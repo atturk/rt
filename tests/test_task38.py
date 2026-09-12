@@ -54,23 +54,24 @@ def test_phase_blocks_navigation_and_confirmation(tmp_path):
     with open(rewrite_job_file, "w", encoding="utf-8") as f:
         yaml.safe_dump(initial_job_content, f)
 
-    # Sequenza mock con 2 job:
-    # 1. Fase 1 (outline): seleziona '➡️ Fase successiva'
-    # 2. Fase 2 (rewrite): seleziona '⬅️ Fase precedente'
-    # 3. Fase 1 (outline): seleziona 'test_prof_1' (passa automaticamente alla Fase 2 rewrite)
-    # 4. Fase 2 (rewrite): seleziona '📋 Vai al riepilogo e conferma'
-    # 5. Riepilogo: seleziona '✅ Conferma e applica configurazione'
-    select_responses = [
-        "➡️ Fase successiva",
-        "⬅️ Fase precedente",
-        "test_prof_1",
-        "📋 Vai al riepilogo e conferma",
-        "✅ Conferma e applica configurazione"
+    # Sequenza tasti:
+    # 1. Card outline: "RIGHT" (passa a rewrite)
+    # 2. Card rewrite: "LEFT" (torna ad outline)
+    # 3. Card outline: "DOWN", "DOWN" (va su test_prof_1), "ENTER" (seleziona test_prof_1)
+    # 4. Card outline: "c" (salta alla card finale di conferma)
+    # 5. Card conferma: "ENTER" (conferma ed applica)
+    key_sequence = [
+        "RIGHT",
+        "LEFT",
+        "DOWN",
+        "DOWN",
+        "ENTER",
+        "c",
+        "ENTER"
     ]
 
     with patch("rt.pipeline.configure.find_job_yaml_paths", return_value={"outline": outline_job_file, "rewrite": rewrite_job_file}):
-        with patch("questionary.select") as mock_sel:
-            mock_sel.return_value.ask.side_effect = select_responses
+        with patch("rt.pipeline.configure.read_single_key", side_effect=key_sequence):
             res = _configure_llm_provider_section(config_dir, env_path)
 
     # Verifica che la conferma abbia effettivamente applicato il profilo al file job outline.yaml
@@ -105,15 +106,19 @@ def test_phase_blocks_no_write_until_confirmation(tmp_path):
     with open(outline_job_file, "w", encoding="utf-8") as f:
         yaml.safe_dump(initial_job_content, f)
 
-    # Sequenza: seleziona 'test_prof_1' ma al riepilogo sceglie '❌ Annulla configurazione modelli'
-    select_responses = [
-        "test_prof_1",
-        "❌ Annulla configurazione modelli"
+    # Sequenza: "DOWN", "DOWN", "ENTER", "c" (va al riepilogo), "DOWN", "DOWN", "ENTER" (Annulla)
+    key_sequence = [
+        "DOWN",
+        "DOWN",
+        "ENTER",
+        "c",
+        "DOWN",
+        "DOWN",
+        "ENTER"
     ]
 
     with patch("rt.pipeline.configure.find_job_yaml_paths", return_value={"outline": outline_job_file}):
-        with patch("questionary.select") as mock_sel:
-            mock_sel.return_value.ask.side_effect = select_responses
+        with patch("rt.pipeline.configure.read_single_key", side_effect=key_sequence):
             res = _configure_llm_provider_section(config_dir, env_path)
 
     assert res == {}
