@@ -62,4 +62,11 @@ describe('repairLatexEscapes', () => {
   it('ripara \\trm in \\mathrm dentro le formule', () => {
     expect(repairLatexEscapes('\trm{RTX}')).toBe('\\mathrm{RTX}')
   })
+
+  it('preserva gli a capo nelle formule su piu righe e ripara i comandi noti', async () => {
+    expect(repairLatexEscapes('$$\na = b\n$$')).toBe('$$\na = b\n$$')
+    expect(repairLatexEscapes('\na = b\n', true)).toBe('\na = b\n')
+    expect(repairLatexEscapes('\nabla')).toBe('\\nabla')
+    expect(repairLatexEscapes('\rho')).toBe('\\rho')
+  })
 })
