@@ -383,9 +383,35 @@ def render_lesson_documents(lesson_dir: str) -> Dict[str, Any]:
     }
 
 
+def _remove_stale_named_documents(lesson_dir: str, keep: str) -> None:
+    """Toglie il documento finale col nome vecchio (titolo, data o materia cambiati). Solo le copie
+    esatte dell'ultimo rielaborato.md scritto da RT: un file modificato a mano resta."""
+    try:
+        with fs.open(lesson_path(lesson_dir, "rielaborato.md"), encoding="utf-8") as f:
+            previous = f.read()
+    except OSError:
+        return
+    try:
+        names = fs.listdir(lesson_dir)
+    except OSError:
+        return
+    for name in names:
+        if name == keep or not (name.startswith("[") and name.endswith(".md") and " - " in name):
+            continue
+        path = os.path.join(lesson_dir, name)
+        try:
+            with fs.open(path, encoding="utf-8") as f:
+                same = f.read() == previous
+            if same:
+                fs.remove(path)
+        except OSError:
+            continue
+
+
 def _write_rendered_documents(lesson_dir: str, docs: Dict[str, Any]) -> str:
     """Il chiamante tiene il lock per l'intero snapshot e tutte le sostituzioni atomiche."""
     named_path = os.path.join(lesson_dir, docs["named_filename"])
+    _remove_stale_named_documents(lesson_dir, docs["named_filename"])
     for name, value in (("pre-elaborato.md", "pre_elaborato"), ("rielaborato.md", "rielaborato"),
                         ("Errori concettuali.md", "errori_concettuali")):
         _atomic_write_text(lesson_path(lesson_dir, name), docs[value])
