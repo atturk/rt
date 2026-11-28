@@ -11,12 +11,12 @@ import subprocess
 import tempfile
 
 
-def transcribe_voice_answer(audio_path: str, stt_engine: str = "macparakeet") -> str:
+def transcribe_voice_answer(audio_path: str, stt_engine: str = "local") -> str:
     """Trascrive un breve file audio (risposta vocale) e ritorna il testo concatenato dei segmenti.
 
-    Solleva un'eccezione chiara se la trascrizione non è possibile (macparakeet-cli non trovato/comando fallito,
+    Solleva un'eccezione chiara se la trascrizione non è possibile (motore non pronto/comando fallito,
     o motore non ancora implementato)."""
-    if stt_engine == "macparakeet":
+    if stt_engine in ("local", "macparakeet", "parakeet"):
         from rt.core.config import effective_engine
         stt_engine = effective_engine(stt_engine)
     if stt_engine == "macparakeet":
@@ -25,7 +25,7 @@ def transcribe_voice_answer(audio_path: str, stt_engine: str = "macparakeet") ->
         parakeet_bin = find_macparakeet_binary()
         if not parakeet_bin:
             raise RuntimeError(
-                "macparakeet-cli non trovato. Scarica il motore da Impostazioni → Componenti."
+                "Il motore di trascrizione di RT non è pronto. Scaricalo da Impostazioni → Componenti."
             )
 
         temp_dir = tempfile.mkdtemp(prefix="recall_stt_")

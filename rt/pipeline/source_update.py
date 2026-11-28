@@ -93,7 +93,7 @@ def _transcribe(path, mock=False, ctx=None, duration=None):
                 cancel_token=ctx.cancel_token if ctx else None,
             )
             if not binary:
-                raise ValueError("macparakeet-cli non disponibile: scarica il motore da Impostazioni → Componenti.")
+                raise ValueError("Il motore di trascrizione di RT non è pronto: scaricalo da Impostazioni → Componenti.")
             from rt.core.stt_slot import local_transcription_slot
             with local_transcription_slot(
                 on_wait=(lambda msg: ctx.progress('prepare', message=msg)) if ctx else None,

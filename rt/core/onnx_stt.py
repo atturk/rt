@@ -419,7 +419,7 @@ def _models(on_progress: Optional[Callable[[str], None]] = None, cancel_token: O
         try:
             import onnx_asr
         except ImportError:
-            raise OnnxSttUnavailable("Motore Parakeet ONNX non installato (pacchetto onnx-asr).") from None
+            raise OnnxSttUnavailable("Il motore di trascrizione di RT non è installato (pacchetto onnx-asr mancante).") from None
         if not model_ready() and on_progress:
             on_progress("Scarico il modello di trascrizione (circa 900 MB, solo la prima volta)...")
         from rt.core import components

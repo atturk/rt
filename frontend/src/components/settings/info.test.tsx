@@ -239,3 +239,28 @@ it('Novità mostra in grassetto il testo tra ** senza gli asterischi', async () 
   expect(current.textContent).not.toContain('**')
   expect(within(current).getByRole('checkbox', { name: 'Token: copia e rigenera.' })).toBeInTheDocument()
 })
+
+it('Riconoscimenti mostra la nota su Parakeet, macparakeet, FluidAudio e i link alle pagine originali', () => {
+  vi.spyOn(api, 'GET').mockResolvedValue(result([]) as never)
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><InfoSection /></QueryClientProvider>)
+  const section = screen.getByRole('region', { name: 'Riconoscimenti' })
+  expect(section).toHaveTextContent(
+    'La trascrizione usa Parakeet TDT 0.6B v3 di NVIDIA (licenza CC-BY-4.0), adattato da RT (quantizzazione int8). Su Mac usa macparakeet (GPL-3.0) e FluidAudio. NVIDIA non è affiliata a RT e non approva questo prodotto.',
+  )
+  expect(within(section).getByRole('link', { name: 'Parakeet TDT 0.6B v3' })).toHaveAttribute(
+    'href',
+    'https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3',
+  )
+  expect(within(section).getByRole('link', { name: 'CC-BY-4.0' })).toHaveAttribute(
+    'href',
+    'https://creativecommons.org/licenses/by/4.0/',
+  )
+  expect(within(section).getByRole('link', { name: 'macparakeet' })).toHaveAttribute(
+    'href',
+    'https://github.com/moona3k/macparakeet',
+  )
+  expect(within(section).getByRole('link', { name: 'FluidAudio' })).toHaveAttribute(
+    'href',
+    'https://github.com/FluidInference/FluidAudio',
+  )
+})

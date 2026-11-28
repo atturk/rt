@@ -58,13 +58,14 @@ def test_components_api_initial_and_404(api_client, isolated_data, monkeypatch):
     assert set(items) == {"macparakeet", "transcription", "browser", "libreoffice"}
     assert items["macparakeet"]["state"] == "not_downloaded"
     assert items["macparakeet"]["required"] is True
+    assert items["macparakeet"]["name"] == "Motore di trascrizione RT"
+    assert items["macparakeet"]["detail"] == "Parakeet v3 di NVIDIA tramite macparakeet (Neural Engine)"
     assert items["transcription"]["state"] == "not_downloaded"
     assert items["transcription"]["required"] is False
+    assert items["transcription"]["name"] == "Motore di trascrizione RT"
     assert items["transcription"]["approx_bytes"] == 900 * 1024 * 1024
-    expected = ("Modello di trascrizione per Windows" if sys.platform == "win32"
-                else "non necessario: alternativa al motore scelto, puoi eliminarlo")
-    assert items["transcription"]["description"] == expected
-    assert items["transcription"]["detail"] == "Parakeet TDT 0.6B v3 di NVIDIA, CC-BY-4.0"
+    assert items["transcription"]["description"] == "non più usato: puoi eliminarlo per liberare spazio"
+    assert items["transcription"]["detail"] == "Parakeet v3 di NVIDIA, ONNX int8 adattato da RT"
     assert items["browser"]["state"] == "not_downloaded"
     assert items["browser"]["required"] is True
     assert items["browser"]["system_browser"] is None

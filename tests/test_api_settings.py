@@ -48,7 +48,21 @@ def test_settings_snapshot(api_client, ws):
     data = _no_secret(api_client.get("/api/v1/settings")).json()
     assert "lessons_root" not in data
     assert [p["job"] for p in data["phases"]] == list(JOBS)
-    assert data["transcription"]["engine"] == "parakeet"  # config.example: Parakeet ONNX predefinito (4.3.10b3)
+    assert data["transcription"]["engine"] == "local"  # config.example: local ("RT") predefinito (4.3.10b8)
+
+
+def test_transcription_put_accepts_legacy_and_converts_to_local(api_client, api_token, ws):
+    from pathlib import Path
+    import yaml
+    from rt.services.settings_service import general_config_path
+
+    for legacy in ("macparakeet", "parakeet", "local"):
+        res = api_client.put("/api/v1/settings/transcription", json={"engine": legacy})
+        assert res.status_code == 200, res.text
+        assert res.json()["transcription"]["engine"] == "local"
+        assert fresh(api_token).get("/api/v1/settings").json()["transcription"]["engine"] == "local"
+        data = yaml.safe_load(general_config_path(Path.cwd()).read_text(encoding="utf-8"))
+        assert data["transcription"]["engine"] == "local"
 
 
 def test_fresh_install_has_no_connections(api_client, ws, monkeypatch):

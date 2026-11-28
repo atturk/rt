@@ -355,7 +355,7 @@ export function NewLessonDialog({
     !!transcriptionComp &&
     transcriptionComp.available &&
     transcriptionComp.state !== 'ready'
-  const compNoun = effectiveEngine === 'macparakeet' ? 'Il motore di trascrizione' : 'Il modello di trascrizione'
+  const compNoun = 'Il motore di trascrizione di RT'
   const approxLabel = effectiveEngine === 'macparakeet' ? '~500 MB' : '~900 MB'
   const transcriptionNotice = !needsTranscriptionComp || !transcriptionComp
     ? null

@@ -33,7 +33,7 @@ def _isolate_encrypted_secret_store(tmp_path_factory):
     portachiavi: la suite punta RT_SECRETS_FILE a un percorso inesistente, così nessun test
     legge segreti reali né interroga il portachiavi. I test di rt.security usano il loro file."""
     # Stesso motore di trascrizione predefinito su Mac, Linux e Windows (vedi default_engine)
-    os.environ["RT_DEFAULT_STT_ENGINE"] = "macparakeet"
+    os.environ["RT_DEFAULT_STT_ENGINE"] = "local"
     # Nessun test deve scaricare modelli reali da Hugging Face (i test di download usano mock)
     os.environ["HF_HUB_OFFLINE"] = "1"
     # Nessun test deve scaricare il vero macparakeet-cli da GitHub (i test usano un server finto locale)

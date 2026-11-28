@@ -110,16 +110,16 @@ class PhaseAssignment(BaseModel):
 
 
 class Transcription(BaseModel):
-    engine: str
+    engine: Literal["local", "custom"]
     base_url: Optional[str] = None
     model: Optional[str] = None
     api_key_set: bool
     recommended: str = Field(description="Motore consigliato su questo sistema")
-    effective_engine: str = Field(description="Motore effettivo usato a runtime")
-    macparakeet_fallback: bool = Field(description="True se su macOS manca macparakeet-cli e si usa Parakeet ONNX")
-    macparakeet_available: bool = Field(description="macparakeet può girare qui (solo macOS)")
+    effective_engine: str = Field(description="Implementazione effettiva usata a runtime")
+    macparakeet_fallback: bool = Field(description="Campo legacy (sempre False con engine='local')")
+    macparakeet_available: bool = Field(description="Implementazione nativa Mac disponibile (Apple Silicon)")
     macparakeet_installed: bool
-    parakeet_available: bool = Field(description="Parakeet ONNX installato (il modello si scarica al primo uso)")
+    parakeet_available: bool = Field(description="Implementazione locale ONNX disponibile")
     parakeet_model_ready: bool
 
 
@@ -201,7 +201,7 @@ class Settings(BaseModel):
 
 
 class TranscriptionIn(BaseModel):
-    engine: Literal["macparakeet", "parakeet", "custom"]
+    engine: Literal["local", "macparakeet", "parakeet", "custom"]
     base_url: str = ""
     model: str = ""
     api_key: Optional[str] = Field(None, description="Lascia vuoto per non cambiarla")
