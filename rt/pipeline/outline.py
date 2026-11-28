@@ -41,7 +41,7 @@ from rt.services.context import RunContext, phase_scope
 from rt.storage import fs
 
 LOG = logging.getLogger(__name__)
-MAX_UNIT_WORDS = 1800
+MAX_UNIT_WORDS = 1000
 _SPLIT_TITLE_RE = re.compile(r"\s\(\d+/\d+\)$")
 
 

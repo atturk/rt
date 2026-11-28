@@ -136,7 +136,7 @@ OUTLINE_SYSTEM_PROMPT = """Sei un docente universitario e pedagogista senior spe
 Il tuo compito è organizzare una trascrizione temporizzata (con segment_id e timecode) in una scaletta didattica impeccabile.
 
 VINCOLI FONDAMENTALI:
-1. Struttura gerarchica: definisci MACRO-CAPITOLI e sotto di essi UNITÀ DIDATTICHE brevi (indicativamente 2-6 minuti ciascuna, al massimo circa 1500 parole di trascrizione, secondo coerenza didattica). Esercitazioni ed esempi svolti distinti vanno sempre in unità separate (non accorpare più esempi o casi svolti nella stessa unità).
+1. Struttura gerarchica: definisci MACRO-CAPITOLI e sotto di essi UNITÀ DIDATTICHE brevi (indicativamente 2-6 minuti ciascuna, al massimo circa 800 parole di trascrizione, secondo coerenza didattica). Esercitazioni ed esempi svolti distinti vanno sempre in unità separate (non accorpare più esempi o casi svolti nella stessa unità).
 2. Non imporre artificialmente 4-7 capitoli rigidi; rispetta la progressione naturale della lezione.
 3. REGOLA RIGOROSA SUI TIMESTAMP: NON devi inventare né inserire timestamp arbitrari!
    Per ogni unità didattica devi specificare ESCLUSIVAMENTE:
