@@ -93,15 +93,40 @@ export function ComponentProgressDetails({ component }: { component: ComponentSt
 export function ComponentActions({
   component,
   allowDelete = true,
+  onlyDelete = false,
   onConfirmDelete,
 }: {
   component: ComponentStatus
   allowDelete?: boolean
+  onlyDelete?: boolean
   onConfirmDelete?: (component: ComponentStatus) => void
 }) {
   const download = useDownloadComponent()
   const cancel = useCancelComponent()
   const busy = download.isPending || cancel.isPending
+
+  if (onlyDelete) {
+    const canDelete =
+      Boolean(allowDelete && onConfirmDelete) &&
+      (component.state === 'ready' ||
+        component.state === 'paused' ||
+        component.state === 'error' ||
+        component.downloaded_bytes > 0)
+    if (!canDelete) return null
+    return (
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() => onConfirmDelete!(component)}
+        >
+          Elimina
+        </Button>
+      </div>
+    )
+  }
 
   if (!component.available) {
     return null
@@ -271,18 +296,13 @@ export function ComponentsSection() {
 
   const rawItems = Array.isArray(components.data) ? components.data : []
   const stt = settings.data?.transcription
-  const items = rawItems.filter((c) => {
-    if (c.id === 'macparakeet') {
-      return c.available || c.state !== 'not_downloaded'
-    }
-    if (c.id === 'transcription') {
-      if (stt?.macparakeet_available) {
-        return stt.engine === 'parakeet' || stt.effective_engine === 'parakeet' || c.state === 'downloading'
-      }
-      return true
-    }
-    return true
-  })
+  const isMacPrimary =
+    stt?.effective_engine === 'macparakeet' ||
+    (stt?.effective_engine !== 'parakeet' && Boolean(stt?.macparakeet_available)) ||
+    (!stt && rawItems.some((x) => x.id === 'macparakeet' && x.required))
+  const isUnusedOther = (c: ComponentStatus) =>
+    (c.id === 'macparakeet' && !isMacPrimary) || (c.id === 'transcription' && isMacPrimary)
+  const items = rawItems.filter((c) => (isUnusedOther(c) ? c.state !== 'not_downloaded' : true))
 
   return (
     <SettingsGroup
@@ -297,8 +317,13 @@ export function ComponentsSection() {
         </div>
       )}
       {items.map((c) => {
+        const unused = isUnusedOther(c)
         const badge = badgeForComponent(c)
-        const showDot = isComponentMissing(c)
+        const showDot = !unused && isComponentMissing(c)
+        const desc =
+          unused && !c.description.toLowerCase().includes('non più usato')
+            ? `${c.description} · non più usato`
+            : c.description
         return (
           <SettingsRow
             key={c.id}
@@ -319,7 +344,7 @@ export function ComponentsSection() {
             }
             description={
               <span className="flex flex-col gap-1">
-                <span>{c.description}</span>
+                <span>{desc}</span>
                 <ComponentProgressDetails component={c} />
               </span>
             }
@@ -328,7 +353,7 @@ export function ComponentsSection() {
                 <Badge tone={badge.tone} data-testid={`component-badge-${c.id}`}>
                   {badge.label}
                 </Badge>
-                <ComponentActions component={c} onConfirmDelete={setConfirmDelete} />
+                <ComponentActions component={c} onlyDelete={unused} onConfirmDelete={setConfirmDelete} />
               </div>
             }
           />

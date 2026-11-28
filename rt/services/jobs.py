@@ -770,8 +770,7 @@ def detect_stt_capability(requested: Optional[str] = "auto", mock: bool = False)
             return "custom"
         if engine == "parakeet":
             from rt.core.onnx_stt import available
-            if available():
-                return "parakeet"
+            return "parakeet" if available() else None
     except Exception:
         pass
     import sys

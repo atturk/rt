@@ -6,9 +6,9 @@ export const testSettings: Settings = {
   preferences: { modalita_scaletta: 'auto', secondi_approvazione: 10, sfondo_gruppi: 'colori', modalita_arricchimento: 'manuale', chiusura_x: 'background', avvia_all_accesso: true },
   rewrite: { context_mode: 'macro', parallel_macros: 4 },
   transcription: {
-    engine: 'parakeet',
+    engine: 'local',
     api_key_set: false,
-    recommended: 'parakeet',
+    recommended: 'local',
     effective_engine: 'parakeet',
     macparakeet_fallback: false,
     macparakeet_available: true,

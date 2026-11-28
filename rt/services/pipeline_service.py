@@ -356,21 +356,21 @@ def transcription_unavailable_reason(mock: bool = False, skip_transcribe: bool =
             from rt.core.onnx_stt import available
             if available():
                 return None
-            return ("Parakeet ONNX scelto ma il pacchetto onnx-asr non è installato. "
-                    "Reinstalla RT oppure scegli un altro motore in Impostazioni.")
+            return ("Il motore di trascrizione di RT non è installato (pacchetto onnx-asr mancante). "
+                    "Reinstalla RT oppure scegli un server personalizzato in Impostazioni.")
         if is_apple_silicon():
             return None
         if sys.platform == "darwin":
             from rt.pipeline.setup import find_macparakeet_binary
             if find_macparakeet_binary():
                 return None
-            return ("macparakeet funziona solo su Mac Apple Silicon e Parakeet ONNX non è disponibile. "
-                    "Reinstalla RT oppure scegli un server di trascrizione in Impostazioni.")
+            return ("Il motore di trascrizione di RT non è disponibile su questo computer. "
+                    "Reinstalla RT oppure scegli un server personalizzato in Impostazioni.")
     except Exception:
         if sys.platform == "darwin":
             return None
-    return ("La trascrizione con macparakeet funziona solo su macOS: in Impostazioni scegli "
-            "Parakeet ONNX (locale) o un server di trascrizione compatibile.")
+    return ("Il motore di trascrizione di RT non è disponibile su questo sistema: "
+            "in Impostazioni scegli un server personalizzato.")
 
 
 def _lesson_created(ctx: RunContext, lesson_dir: str) -> None:

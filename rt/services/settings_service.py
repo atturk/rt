@@ -264,8 +264,7 @@ def save_telegram_notify(project_root: Path, notify: dict[str, bool]) -> dict[st
 
 
 def transcription_engines(cfg: Any = None) -> Dict[str, Any]:
-    """Quali motori locali girano qui e quale consigliare (macparakeet su Mac Apple Silicon,
-    Parakeet ONNX sugli altri sistemi)."""
+    """Implementazione locale risolta per questo computer e stato dei componenti STT."""
     from rt.core import components, onnx_stt
     from rt.core.config import default_engine, effective_engine, is_apple_silicon, load_config
     from rt.pipeline.setup import find_macparakeet_binary
@@ -275,7 +274,6 @@ def transcription_engines(cfg: Any = None) -> Dict[str, Any]:
             cfg = load_config().transcription
         except Exception:
             cfg = default_engine()
-    configured = cfg if isinstance(cfg, str) else getattr(cfg, "engine", default_engine())
     resolved = effective_engine(cfg)
     mac_available = is_apple_silicon()
     mac_installed = mac_available and (
@@ -283,11 +281,10 @@ def transcription_engines(cfg: Any = None) -> Dict[str, Any]:
         or (bool(find_macparakeet_binary()) and not components._macparakeet_incomplete_download())
     )
     parakeet_available = onnx_stt.available()
-    recommended = "macparakeet" if mac_available else "parakeet"
     return {
-        "recommended": recommended,
+        "recommended": "local",
         "effective_engine": resolved,
-        "macparakeet_fallback": configured == "macparakeet" and resolved == "parakeet",
+        "macparakeet_fallback": False,
         "macparakeet_available": mac_available,
         "macparakeet_installed": mac_installed,
         "parakeet_available": parakeet_available,
@@ -299,7 +296,9 @@ def save_transcription(project_root: Path, engine: str, base_url: str,
                        model: str, api_key: str) -> str:
     if api_key.strip():
         _validate_secret(api_key.strip())
-    if engine not in {"macparakeet", "parakeet", "custom"}:
+    if engine in ("macparakeet", "parakeet"):
+        engine = "local"
+    if engine not in {"local", "custom"}:
         raise ValueError("Motore STT non riconosciuto.")
     base_url, model = base_url.strip().rstrip("/"), model.strip()
     if engine == "custom":
@@ -429,7 +428,8 @@ def snapshot(project_root: Path) -> dict[str, Any]:
         })
     return {
         "transcription": {
-            "engine": cfg.transcription.engine, "base_url": cfg.transcription.base_url,
+            "engine": "custom" if cfg.transcription.engine == "custom" else "local",
+            "base_url": cfg.transcription.base_url,
             "model": cfg.transcription.model, "api_key_set": secret_is_set("RT_STT_API_KEY"),
             **transcription_engines(cfg.transcription),
         },
