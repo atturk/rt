@@ -16,6 +16,12 @@ from rt.pipeline.build import run_build
 from rt.core.lesson_paths import lesson_path
 
 
+@pytest.fixture(autouse=True)
+def _macparakeet_impl(monkeypatch):
+    """Questi test provano la pipeline di macparakeet: su Linux/Windows «local» risolverebbe a ONNX."""
+    monkeypatch.setenv("RT_FORCE_STT_IMPL", "macparakeet")
+
+
 def test_rt_setup_clean_initialization(tmp_path):
     dest_dir = str(tmp_path)
     

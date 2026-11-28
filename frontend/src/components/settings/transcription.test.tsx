@@ -131,4 +131,18 @@ describe('Trascrizione: motore RT e server personalizzato', () => {
     })
     expect(screen.getByRole('button', { name: 'Salva chiave' })).toBeDisabled()
   })
+
+  it('da Server personalizzato a RT su Mac mostra il componente del Mac prima del nuovo salvataggio', async () => {
+    vi.spyOn(api, 'PUT').mockResolvedValue({ data: testSettings, response: new Response('{}', { status: 200 }) } as never)
+    renderSection({
+      engine: 'custom',
+      effective_engine: 'custom',
+      macparakeet_available: true,
+      macparakeet_installed: false,
+      parakeet_model_ready: false,
+    })
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Motore' }))
+    await userEvent.setup().click(screen.getByRole('menuitemradio', { name: 'RT · consigliato' }))
+    expect(screen.getByTestId('stt-component-status')).toHaveTextContent('Da scaricare (~500 MB)')
+  })
 })

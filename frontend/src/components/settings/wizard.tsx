@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { SecretInput } from '@/components/ui/secret-input'
+import { localImpl } from '@/lib/sttEngine'
 import { cn } from '@/lib/utils'
 import { SettingsDisclosure, SettingsInfoButton, SettingsRow, SettingsSelect as Select } from './ui'
 import { NewConnectionForm, PhaseRows } from './models'
@@ -408,7 +409,7 @@ function WizardTranscriptionCard({ settings, autoDownload = true }: { settings: 
   const targetId =
     activeEngine === 'custom'
       ? null
-      : t.effective_engine === 'macparakeet'
+      : localImpl(t) === 'macparakeet'
         ? 'macparakeet'
         : 'transcription'
   const comp = targetId ? items.find((c) => c.id === targetId) : undefined
