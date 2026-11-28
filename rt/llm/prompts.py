@@ -776,13 +776,15 @@ class ImageDescription(BaseModel):
 IMAGE_DESCRIPTION_SYSTEM_PROMPT = """Sei un assistente specializzato nell'analisi di slide e immagini didattiche universitarie.
 Analizza l'immagine fornita e restituisci una descrizione strutturata accurata e fedele di ciò che è effettivamente visibile."""
 
-IMAGE_DESCRIPTION_SYSTEM_PROMPT_NO_CONTEXT = IMAGE_DESCRIPTION_SYSTEM_PROMPT + """
+IMAGE_DESCRIPTION_NO_CONTEXT_RULE = """
 
 IMPORTANTE: questa immagine proviene da una ricerca web automatica e potrebbe NON essere
 pertinente all'argomento di alcuna lezione. Descrivi ESCLUSIVAMENTE ciò che è oggettivamente
 visibile nell'immagine, senza assumere o inventare alcuna pertinenza tematica, medica o
 accademica. Se l'immagine è generica o non correlata a un contesto didattico, descrivila
 comunque in modo neutro e letterale."""
+
+IMAGE_DESCRIPTION_SYSTEM_PROMPT_NO_CONTEXT = IMAGE_DESCRIPTION_SYSTEM_PROMPT + IMAGE_DESCRIPTION_NO_CONTEXT_RULE
 
 
 def build_image_description_user_prompt(context: Optional[str] = None) -> str:

@@ -9092,36 +9092,61 @@
         "title": "PreferencesSettings",
         "type": "object"
       },
-      "PromptOverrideIn": {
+      "PromptOut": {
         "properties": {
-          "instruction": {
-            "maxLength": 20000,
-            "title": "Instruction",
-            "type": "string"
-          }
-        },
-        "required": [
-          "instruction"
-        ],
-        "title": "PromptOverrideIn",
-        "type": "object"
-      },
-      "PromptOverrideOut": {
-        "properties": {
+          "customized": {
+            "title": "Customized",
+            "type": "boolean"
+          },
           "default": {
             "title": "Default",
             "type": "string"
           },
-          "instruction": {
-            "title": "Instruction",
+          "default_changed": {
+            "title": "Default Changed",
+            "type": "boolean"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
             "type": "string"
           }
         },
         "required": [
+          "name",
+          "label",
+          "group",
           "default",
-          "instruction"
+          "text",
+          "customized",
+          "default_changed"
         ],
-        "title": "PromptOverrideOut",
+        "title": "PromptOut",
+        "type": "object"
+      },
+      "PromptTextIn": {
+        "properties": {
+          "text": {
+            "maxLength": 20000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "PromptTextIn",
         "type": "object"
       },
       "QuestionSettings": {
@@ -34095,17 +34120,17 @@
     },
     "/api/v1/settings/prompts": {
       "get": {
-        "operationId": "list_prompt_overrides_api_v1_settings_prompts_get",
+        "operationId": "list_prompts_api_v1_settings_prompts_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "$ref": "#/components/schemas/PromptOverrideOut"
+                  "items": {
+                    "$ref": "#/components/schemas/PromptOut"
                   },
-                  "title": "Response List Prompt Overrides Api V1 Settings Prompts Get",
-                  "type": "object"
+                  "title": "Response List Prompts Api V1 Settings Prompts Get",
+                  "type": "array"
                 }
               }
             },
@@ -34167,22 +34192,107 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Istruzioni personalizzabili e predefinite per fase",
+        "summary": "Testo modificabile e predefinito per ogni prompt",
         "tags": [
           "impostazioni"
         ]
       }
     },
-    "/api/v1/settings/prompts/{phase}": {
-      "put": {
-        "operationId": "save_prompt_override_api_v1_settings_prompts__phase__put",
+    "/api/v1/settings/prompts/{name}": {
+      "delete": {
+        "operationId": "reset_prompt_api_v1_settings_prompts__name__delete",
         "parameters": [
           {
             "in": "path",
-            "name": "phase",
+            "name": "name",
             "required": true,
             "schema": {
-              "title": "Phase",
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ripristina il testo predefinito di un prompt",
+        "tags": [
+          "impostazioni"
+        ]
+      },
+      "put": {
+        "operationId": "save_prompt_api_v1_settings_prompts__name__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
               "type": "string"
             }
           }
@@ -34191,7 +34301,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PromptOverrideIn"
+                "$ref": "#/components/schemas/PromptTextIn"
               }
             }
           },
@@ -34201,7 +34311,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PromptOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -34262,7 +34374,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Salva istruzioni per una fase; vuoto ripristina il default",
+        "summary": "Salva il testo di un prompt; vuoto o uguale al predefinito lo ripristina",
         "tags": [
           "impostazioni"
         ]

@@ -20,13 +20,18 @@ from rt.api.routers.question_settings import router as questions_router
 router.include_router(questions_router)
 
 
-class PromptOverrideIn(BaseModel):
-    instruction: str = Field(max_length=20000)
+class PromptTextIn(BaseModel):
+    text: str = Field(max_length=20000)
 
 
-class PromptOverrideOut(BaseModel):
+class PromptOut(BaseModel):
+    name: str
+    label: str
+    group: str
     default: str
-    instruction: str
+    text: str
+    customized: bool
+    default_changed: bool
 
 
 class LessonCostEstimate(BaseModel):
@@ -44,23 +49,24 @@ def get_cost_estimate(provider: Optional[str] = None, model: Optional[str] = Non
     return LessonCostEstimate(cost_eur=cost, formatted=formatted)
 
 
-@router.get("/settings/prompts", response_model=Dict[str, PromptOverrideOut], summary="Istruzioni personalizzabili e predefinite per fase")
-def list_prompt_overrides(actor: Actor):
-    from rt.llm.prompts import (OUTLINE_SYSTEM_PROMPT, REWRITE_SYSTEM_PROMPT, SCIENCE_REVIEW_SYSTEM_PROMPT,
-                                IMAGE_DESCRIPTION_SYSTEM_PROMPT, RECALL_QUIZ_SYSTEM_PROMPT)
-    from rt.services.prompt_settings import global_instruction
-    defaults = {"outline": OUTLINE_SYSTEM_PROMPT, "rewrite": REWRITE_SYSTEM_PROMPT,
-                "review": SCIENCE_REVIEW_SYSTEM_PROMPT, "image_description": IMAGE_DESCRIPTION_SYSTEM_PROMPT,
-                "recall": RECALL_QUIZ_SYSTEM_PROMPT}
-    return {phase: {"default": default, "instruction": global_instruction(phase)}
-            for phase, default in defaults.items()}
+@router.get("/settings/prompts", response_model=List[PromptOut], summary="Testo modificabile e predefinito per ogni prompt")
+def list_prompts(actor: Actor):
+    from rt.services.prompt_settings import list_prompts as _list_prompts
+    return _list_prompts()
 
 
-@router.put("/settings/prompts/{phase}", summary="Salva istruzioni per una fase; vuoto ripristina il default")
-def save_prompt_override(phase: str, body: PromptOverrideIn, actor: Actor):
-    from rt.services.prompt_settings import set_global_instruction
-    _call(set_global_instruction, phase, body.instruction)
-    return {"phase": phase, "instruction": body.instruction.strip()}
+@router.put("/settings/prompts/{name}", response_model=PromptOut, summary="Salva il testo di un prompt; vuoto o uguale al predefinito lo ripristina")
+def save_prompt(name: str, body: PromptTextIn, actor: Actor):
+    from rt.services.prompt_settings import get_prompt, set_prompt
+    _call(set_prompt, name, body.text)
+    return get_prompt(name)
+
+
+@router.delete("/settings/prompts/{name}", response_model=PromptOut, summary="Ripristina il testo predefinito di un prompt")
+def reset_prompt(name: str, actor: Actor):
+    from rt.services.prompt_settings import get_prompt, reset_prompt as _reset_prompt
+    _call(_reset_prompt, name)
+    return get_prompt(name)
 
 
 def _project_root() -> Path:
