@@ -106,6 +106,9 @@ def _isolate_data_dir(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("RT_API_PORT", "65432")
     monkeypatch.setenv("RT_LAUNCH_AGENTS_DIR", str(tmp_path_factory.mktemp("launch-agents")))
     monkeypatch.setenv("RT_MACPARAKEET_MODELS_DIR", str(tmp_path_factory.mktemp("macparakeet-models")))
+    # La CI dell'app imposta RT_STT_MODELS_DIR (cache dei modelli) per tutto il job: components.json e i lock
+    # finirebbero lì, condivisi tra i test. Ogni test usa i modelli della propria cartella dati.
+    monkeypatch.delenv("RT_STT_MODELS_DIR", raising=False)
     # i test usano macparakeet-cli finti nel PATH: l'app vera ignora quello di sistema (vedi find_macparakeet_binary)
     monkeypatch.setenv("RT_USE_SYSTEM_MACPARAKEET", "1")
     empty_data = str(tmp_path_factory.mktemp("no-data-dir"))

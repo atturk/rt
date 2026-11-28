@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 
 import { useComponents, type ComponentStatus } from '@/api/components'
 import { useSaveTranscription, type Settings } from '@/api/settings'
+import { localImpl } from '@/lib/sttEngine'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -28,14 +29,14 @@ function engineHint(t: Settings['transcription'], engine: Engine): ReactNode {
   if (engine === 'custom') {
     return 'Un tuo server di trascrizione, con risposta verbose_json e segmenti temporizzati.'
   }
-  if (t.effective_engine === 'parakeet' && !t.parakeet_available) {
+  if (localImpl(t) === 'parakeet' && !t.parakeet_available) {
     return 'Il motore di trascrizione di RT non è installato: reinstalla RT.'
   }
   return 'Basato su Parakeet di NVIDIA, adattato da RT per questo computer. Funziona senza internet.'
 }
 
 function componentStatusLine(t: Settings['transcription'], components: ComponentStatus[] | undefined): string | null {
-  const effective = t.effective_engine
+  const effective = localImpl(t)
   if (effective === 'parakeet' && !t.parakeet_available) return null
   const compId = effective === 'macparakeet' ? 'macparakeet' : 'transcription'
   const comp = Array.isArray(components) ? components.find((c) => c.id === compId) : undefined
