@@ -1,5 +1,20 @@
 # Novità di RT
 
+## 4.3.10b8 — 2026-11-28
+
+Ottava beta della 4.3.10: un solo motore di trascrizione, «RT», e catture con il browser di sistema.
+
+### Cambiamenti
+
+- **Un solo motore di trascrizione, «RT»**: non si sceglie più tra macparakeet e Parakeet ONNX. RT usa da solo la versione adatta al computer (macparakeet sui Mac con Apple Silicon, Parakeet ONNX su Windows e altrove). Nelle Impostazioni, nella configurazione guidata e in Nuova lezione restano «RT · consigliato» e «Server personalizzato». Chi aveva già scelto un motore passa a «RT» senza fare nulla.
+- **Componenti**: si vede solo il motore di trascrizione adatto al sistema; un modello scaricato prima e non più usato compare come «non più usato» e si può eliminare.
+- **Riconoscimenti** in Informazioni e nella guida (Parakeet di NVIDIA, macparakeet, FluidAudio).
+
+### Correzioni
+
+- **Catture delle visualizzazioni con Chrome di sistema**: Chrome si chiudeva all'improvviso e le catture fallivano; ora funzionano anche senza scaricare il browser minimo.
+- **Pallino sull'ingranaggio**: porta direttamente ai Componenti (o all'aggiornamento disponibile) invece che ad «Aspetto».
+
 ## 4.3.10b7 — 2026-11-28
 
 Settima beta della 4.3.10: LibreOffice come componente per le presentazioni.
