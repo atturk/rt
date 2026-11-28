@@ -902,7 +902,8 @@ def test_libreoffice_download_sha256_extract_mac_and_delete(api_client, isolated
         item = {}
         while time.monotonic() < deadline:
             item = {c["id"]: c for c in api_client.get("/api/v1/components").json()}["libreoffice"]
-            if item["state"] == "ready":
+            # in_use si calcola prima dello stato: a cavallo della fine del download può restare indietro di un giro
+            if item["state"] == "ready" and item["in_use"] == "component":
                 break
             assert item["state"] != "error", item.get("error")
             time.sleep(0.02)
