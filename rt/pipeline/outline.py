@@ -5,10 +5,13 @@ Genera la struttura gerarchica della lezione tramite LLM vincolando i timestamp
 ai soli segment_id esistenti, e ne valida la coerenza e la copertura didattica.
 """
 
+import logging
+import math
 import os
 import json
-from typing import Dict, Any, List, Optional
-from rt.core.models import Outline, LessonTopics
+import re
+from typing import Dict, Any, List, Optional, Set
+from rt.core.models import Outline, OutlineUnit, Segment, SegmentsData, LessonTopics
 from rt.core.segments import load_segments_json, segment_content
 from rt.core.state import read_info_yaml, transition_to, WorkflowState
 from rt.core.manifest import init_or_update_manifest
@@ -36,6 +39,141 @@ from rt.core.idempotency import (
 )
 from rt.services.context import RunContext, phase_scope
 from rt.storage import fs
+
+LOG = logging.getLogger(__name__)
+MAX_UNIT_WORDS = 1800
+_SPLIT_TITLE_RE = re.compile(r"\s\(\d+/\d+\)$")
+
+
+def _split_unit_segments(unit_segs: List[Segment], word_counts: List[int], total_words: int) -> List[List[Segment]]:
+    """Divide i segmenti di un'unità in N = ceil(parole / MAX_UNIT_WORDS) parti consecutive,
+    scegliendo i confini più vicini ai punti ideali e preferendo la pausa più lunga entro ±15%."""
+    m = len(unit_segs)
+    n_parts = min(m, math.ceil(total_words / MAX_UNIT_WORDS))
+    if n_parts <= 1:
+        return [unit_segs]
+
+    cum_words = [0] * (m + 1)
+    for idx, wc in enumerate(word_counts, start=1):
+        cum_words[idx] = cum_words[idx - 1] + wc
+
+    part_words = total_words / n_parts
+    tolerance = 0.15 * part_words
+    prev_b = 0
+    boundaries: List[int] = []
+
+    for k in range(1, n_parts):
+        ideal = total_words * k / n_parts
+        min_b = prev_b + 1
+        max_b = m - (n_parts - k)
+        valid = range(min_b, max_b + 1)
+        in_window = [b for b in valid if abs(cum_words[b] - ideal) <= tolerance]
+        if in_window:
+            best_b = min(
+                in_window,
+                key=lambda b: (
+                    -round(unit_segs[b].start_seconds - unit_segs[b - 1].end_seconds, 6),
+                    abs(cum_words[b] - ideal),
+                    b,
+                ),
+            )
+        else:
+            best_b = min(
+                valid,
+                key=lambda b: (
+                    abs(cum_words[b] - ideal),
+                    -round(unit_segs[b].start_seconds - unit_segs[b - 1].end_seconds, 6),
+                    b,
+                ),
+            )
+        boundaries.append(best_b)
+        prev_b = best_b
+
+    slices = zip([0] + boundaries, boundaries + [m])
+    return [unit_segs[s_idx:e_idx] for s_idx, e_idx in slices]
+
+
+def split_long_units(
+    outline: Outline,
+    segments_data: SegmentsData,
+    *,
+    fixed_unit_ids: Optional[Set[str]] = None,
+) -> Outline:
+    """Divide deterministicamente le unità che superano MAX_UNIT_WORDS parole di trascrizione."""
+    all_segments = segments_data.segments
+    pos_by_id = {s.id: i for i, s in enumerate(all_segments)}
+    fixed = fixed_unit_ids or set()
+    new_macros = []
+
+    for macro in outline.macro_sections:
+        new_units: List[OutlineUnit] = []
+        macro_changed = False
+
+        for unit in macro.units:
+            if unit.id in fixed:
+                new_units.append(unit)
+                continue
+
+            start_pos = pos_by_id.get(unit.start_segment_id)
+            end_pos = pos_by_id.get(unit.end_segment_id)
+            if start_pos is None or end_pos is None or start_pos > end_pos:
+                new_units.append(unit)
+                continue
+
+            unit_segs = all_segments[start_pos : end_pos + 1]
+            if len(unit_segs) < 2:
+                new_units.append(unit)
+                continue
+
+            word_counts = [len(s.text_raw.split()) for s in unit_segs]
+            total_words = sum(word_counts)
+            if total_words <= MAX_UNIT_WORDS:
+                new_units.append(unit)
+                continue
+
+            if _SPLIT_TITLE_RE.search(unit.title.strip()) and total_words <= int(MAX_UNIT_WORDS * 1.35):
+                new_units.append(unit)
+                continue
+
+            parts = _split_unit_segments(unit_segs, word_counts, total_words)
+            if len(parts) <= 1:
+                new_units.append(unit)
+                continue
+
+            macro_changed = True
+            base_title = unit.title.strip()
+            n_parts = len(parts)
+            LOG.info("Scaletta: unità %s divisa in %d (%d parole)", unit.id, n_parts, total_words)
+            for part_idx, part_segs in enumerate(parts, start=1):
+                new_units.append(
+                    OutlineUnit(
+                        id=unit.id,
+                        title=f"{base_title} ({part_idx}/{n_parts})",
+                        start_segment_id=part_segs[0].id,
+                        end_segment_id=part_segs[-1].id,
+                        key_concepts=list(unit.key_concepts),
+                    )
+                )
+
+        if macro_changed:
+            used_ids = {u.id for u in new_units if u.id in fixed}
+            renumbered: List[OutlineUnit] = []
+            counter = 1
+            for u in new_units:
+                if u.id in fixed:
+                    renumbered.append(u)
+                    continue
+                while f"{macro.id}.{counter}" in used_ids:
+                    counter += 1
+                new_id = f"{macro.id}.{counter}"
+                used_ids.add(new_id)
+                counter += 1
+                renumbered.append(u.model_copy(update={"id": new_id}))
+            new_macros.append(macro.model_copy(update={"units": renumbered}))
+        else:
+            new_macros.append(macro)
+
+    return outline.model_copy(update={"macro_sections": new_macros})
 
 
 def get_outline_path(lesson_dir: str) -> str:
@@ -174,6 +312,8 @@ def _run_outline(lesson_dir: str, force: bool = False, force_mock: bool = False)
     outline, validation_report = _generate_validated_outline(
         client, effective_system("outline", OUTLINE_SYSTEM_PROMPT), [], prompt, segments_data, lesson_dir
     )
+    outline = split_long_units(outline, segments_data)
+    validation_report = validate_outline(outline, segments_data)
     
     # Generazione automatica argomenti se non specificati dall'utente
     if not topics_val or not str(topics_val).strip():
@@ -273,6 +413,8 @@ def run_outline_revision(lesson_dir: str, feedback: str, force_mock: bool = Fals
     outline, validation_report = _generate_validated_outline(
         client, effective_system("outline", OUTLINE_SYSTEM_PROMPT), history, followup_prompt, segments_data, lesson_dir
     )
+    outline = split_long_units(outline, segments_data)
+    validation_report = validate_outline(outline, segments_data)
 
     save_outline(outline, lesson_dir)
 

@@ -2,7 +2,7 @@
 from rt.core.models import OutlineUnit
 from rt.core.lesson_paths import lesson_path
 from rt.core.segments import load_segments_json, segment_content
-from rt.pipeline.outline import load_outline, save_outline, _generate_validated_outline
+from rt.pipeline.outline import load_outline, save_outline, _generate_validated_outline, split_long_units
 from rt.pipeline.validator import validate_outline, ValidationError
 from rt.llm.client import LLMClient
 from rt.llm.prompts import OUTLINE_SYSTEM_PROMPT, INTEGRA_OUTLINE_RULE
@@ -98,5 +98,8 @@ def extend_outline(lesson_dir, previous_segments, *, mock=False, ctx=None):
         candidate, report = _generate_validated_outline(
             LLMClient(), effective_system("outline", OUTLINE_SYSTEM_PROMPT), [], prompt,
             current, lesson_dir, additional_validation=validator)
+    fixed_unit_ids = {u.id for m in previous.macro_sections for u in m.units}
+    candidate = split_long_units(candidate, current, fixed_unit_ids=fixed_unit_ids)
+    report = validator(candidate)
     save_outline(candidate, lesson_dir)
     return {"status": "outline_validated", "validation_report": report}
