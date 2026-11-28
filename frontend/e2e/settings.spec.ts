@@ -79,7 +79,7 @@ test('lavorazione: trascrizione, scaletta, modalità unica e job', async ({ page
   await loginViaLink(page)
   await page.goto('/impostazioni/lavorazione')
   const stt = region(page, 'Trascrizione')
-  await choose(stt, 'Motore', 'Server OpenAI-compatible')
+  await choose(stt, 'Motore', 'Server personalizzato')
   await stt.getByLabel('Base URL del server').fill('http://127.0.0.1:9000/v1')
   await stt.getByLabel('Base URL del server').blur()
   await stt.getByLabel('Modello', { exact: true }).fill('whisper-e2e')
