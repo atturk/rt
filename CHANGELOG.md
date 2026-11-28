@@ -13,7 +13,6 @@ Ottava beta della 4.3.10: un solo motore di trascrizione, «RT», e catture con 
 ### Correzioni
 
 - **Catture delle visualizzazioni con Chrome di sistema**: Chrome si chiudeva all'improvviso e le catture fallivano; ora funzionano anche senza scaricare il browser minimo.
-- **Pallino sull'ingranaggio**: porta direttamente ai Componenti (o all'aggiornamento disponibile) invece che ad «Aspetto».
 
 ## 4.3.10b7 — 2026-11-28
 
