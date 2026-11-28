@@ -377,6 +377,19 @@ def test_first_pptx_without_converters_starts_libreoffice_download_once(tmp_path
     # Seconda chiamata: simula download già attivo
     monkeypatch.setattr(components, 'is_download_active', lambda cid: cid == components.LIBREOFFICE_ID and len(started) > 0)
 
+    calls = []
+    _orig_ensure = components.ensure_libreoffice_fallback_download
+
+    def _spy():
+        try:
+            r = _orig_ensure()
+        except Exception as exc:
+            calls.append(('exc', repr(exc)))
+            raise
+        calls.append(r)
+        return r
+
+    monkeypatch.setattr(components, 'ensure_libreoffice_fallback_download', _spy)
     prs = Presentation()
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     slide.shapes.add_textbox(Inches(1), Inches(1), Inches(4), Inches(1)).text = 'Slide senza convertitore'
@@ -396,7 +409,7 @@ def test_first_pptx_without_converters_starts_libreoffice_download_once(tmp_path
 
     assert len(pages1) == 1 and 'Slide senza convertitore' in pages1[0]['testo']
     assert len(pages2) == 1
-    assert started == [components.LIBREOFFICE_ID]
+    assert started == [components.LIBREOFFICE_ID], repr(dict(calls=calls, status=components.get_component(components.LIBREOFFICE_ID), methods=materials.available_slide_methods(), events=[getattr(e, 'message', e) for e in reporter.events][:12], src=(s1.file, getattr(s1, 'estrai', None))))
     messages = [getattr(e, 'message', '') for e in reporter.events]
     assert any(
         'Slide importate senza resa grafica: sto scaricando il convertitore delle presentazioni. '
