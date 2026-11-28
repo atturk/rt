@@ -1,5 +1,17 @@
 # Novità di RT
 
+## 4.3.10b9 — 2026-11-28
+
+Nona beta della 4.3.10: scalette con unità di lunghezza più regolare.
+
+### Cambiamenti
+
+- **Unità della scaletta non troppo lunghe**: RT divide da solo le unità che superano circa 1000 parole di trascrizione, nella pausa più lunga, e chiede al modello unità più brevi tenendo separati esempi ed esercitazioni. Prima un'unità molto lunga veniva riassunta e perdeva gli esempi svolti. Le scalette già approvate non cambiano.
+
+### Correzioni
+
+- **Documento finale doppio**: se cambiano titolo, data o materia, il documento col nome vecchio viene tolto (solo se non è stato modificato a mano) e non finisce più nell'export.
+
 ## 4.3.10b8 — 2026-11-28
 
 Ottava beta della 4.3.10: un solo motore di trascrizione, «RT», e catture con il browser di sistema.
