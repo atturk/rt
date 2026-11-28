@@ -700,7 +700,7 @@ def _component_meta(component_id: str) -> Dict[str, Any]:
             "id": MACPARAKEET_ID,
             "name": "Motore di trascrizione RT",
             "description": desc,
-            "detail": "Parakeet v3 di NVIDIA tramite macparakeet (Neural Engine)",
+            "detail": "Parakeet v3 di NVIDIA, ottimizzato per Apple Silicon",
             "approx_bytes": MACPARAKEET_APPROX_BYTES,
             "required": is_current,
             "available": avail,
@@ -718,7 +718,7 @@ def _component_meta(component_id: str) -> Dict[str, Any]:
             "id": TRANSCRIPTION_ID,
             "name": "Motore di trascrizione RT",
             "description": desc,
-            "detail": "Parakeet v3 di NVIDIA, ONNX int8 adattato da RT",
+            "detail": "Parakeet v3 di NVIDIA, adattato da RT",
             "approx_bytes": TRANSCRIPTION_APPROX_BYTES,
             "required": is_current,
             "available": onnx_stt.available(),
@@ -817,10 +817,12 @@ def get_component(component_id: str) -> Dict[str, Any]:
     if active:
         state = "downloading"
         downloaded = max(int(saved.get("downloaded_bytes") or 0), disk_bytes)
-        total = saved.get("total_bytes")
+        total = saved.get("total_bytes") or meta.get("approx_bytes")
         percent = saved.get("percent")
-        if percent is None and total:
-            percent = min(100, max(0, int(downloaded * 100 / total)))
+        if total:
+            # Ripresa: i byte già su disco contano subito, anche prima che il download scriva il suo %.
+            on_disk = min(99, max(0, int(downloaded * 100 / total)))
+            percent = max(int(percent or 0), on_disk)
         eta_seconds = saved.get("eta_seconds")
         eta_label = saved.get("eta_label")
         error = None

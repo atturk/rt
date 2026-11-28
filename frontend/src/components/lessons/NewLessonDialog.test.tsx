@@ -885,7 +885,7 @@ it('con audio e motore macparakeet mancante avvisa che si scaricherà all’avvi
             id: 'macparakeet',
             name: 'Motore di trascrizione RT',
             description: "necessario per trascrivere l'audio",
-            detail: 'Parakeet v3 di NVIDIA tramite macparakeet (Neural Engine)',
+            detail: 'Parakeet v3 di NVIDIA, ottimizzato per Apple Silicon',
             required: true,
             state: 'not_downloaded',
             downloaded_bytes: 0,

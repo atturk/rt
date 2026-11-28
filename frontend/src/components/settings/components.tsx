@@ -307,6 +307,7 @@ export function ComponentsSection() {
   return (
     <SettingsGroup
       id="componenti"
+      className="scroll-mt-24"
       title="Componenti di RT"
       description="Componenti locali usati da RT per trascrivere l'audio, catturare visualizzazioni e convertire le slide."
     >

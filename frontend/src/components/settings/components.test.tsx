@@ -14,7 +14,7 @@ const baseTranscription: ComponentStatus = {
   id: 'transcription',
   name: 'Motore di trascrizione RT',
   description: "necessario per trascrivere l'audio",
-  detail: 'Parakeet v3 di NVIDIA, ONNX int8 adattato da RT',
+  detail: 'Parakeet v3 di NVIDIA, adattato da RT',
   required: true,
   state: 'not_downloaded',
   downloaded_bytes: 0,
@@ -32,7 +32,7 @@ const baseMacparakeet: ComponentStatus = {
   id: 'macparakeet',
   name: 'Motore di trascrizione RT',
   description: "necessario per trascrivere l'audio",
-  detail: 'Parakeet v3 di NVIDIA tramite macparakeet (Neural Engine)',
+  detail: 'Parakeet v3 di NVIDIA, ottimizzato per Apple Silicon',
   required: true,
   state: 'not_downloaded',
   downloaded_bytes: 0,
@@ -227,7 +227,7 @@ describe('ComponentsSection', () => {
     })
     const macRow = await screen.findByTestId('component-row-macparakeet')
     expect(macRow).toHaveTextContent('Motore di trascrizione RT')
-    expect(macRow).toHaveTextContent('Parakeet v3 di NVIDIA tramite macparakeet (Neural Engine)')
+    expect(macRow).toHaveTextContent('Parakeet v3 di NVIDIA, ottimizzato per Apple Silicon')
     expect(screen.getByTestId('component-row-browser')).toBeVisible()
     expect(screen.queryByTestId('component-row-transcription')).toBeNull()
 
@@ -268,7 +268,7 @@ describe('ComponentsSection', () => {
     )
     const winRow = await screen.findByTestId('component-row-transcription')
     expect(winRow).toHaveTextContent('Motore di trascrizione RT')
-    expect(winRow).toHaveTextContent('Parakeet v3 di NVIDIA, ONNX int8 adattato da RT')
+    expect(winRow).toHaveTextContent('Parakeet v3 di NVIDIA, adattato da RT')
     expect(screen.queryByTestId('component-row-macparakeet')).toBeNull()
   })
 
