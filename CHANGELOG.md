@@ -1,5 +1,11 @@
 # Novità di RT
 
+## 4.3.10b11 — 2026-11-28
+
+### Novità
+
+- **Istruzioni dei prompt**: testo completo modificabile, prompt di recall separati per quiz, mirata, vasta e valutazioni, domande del modello decisionale.
+
 ## 4.3.10b10 — 2026-11-28
 
 Decima beta della 4.3.10: piccole correzioni ai Componenti.

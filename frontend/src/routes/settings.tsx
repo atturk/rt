@@ -315,7 +315,7 @@ export function ModelsSettingsPage() {
           <PhasesSection settings={s} />
           <ConnectionsSection settings={s} />
           <NewConnectionSection />
-          <SettingsGroup id="avanzate" title="Avanzate" description="Routing secondario, classificatore e aggiunte ai prompt.">
+          <SettingsGroup id="avanzate" title="Avanzate" description="Routing secondario, classificatore e testo dei prompt.">
             <SettingsDisclosure id="route" label="Route avanzate" summary="Primaria e secondaria">
               <RoutesSection settings={s} />
             </SettingsDisclosure>
@@ -325,7 +325,7 @@ export function ModelsSettingsPage() {
                 <DecisionModelSection />
               </div>
             </SettingsDisclosure>
-            <SettingsDisclosure id="prompt" label="Istruzioni dei prompt" summary="Aggiunte ai prompt">
+            <SettingsDisclosure id="prompt" label="Istruzioni dei prompt" summary="Testo dei prompt">
               <PromptEditorSection />
             </SettingsDisclosure>
           </SettingsGroup>

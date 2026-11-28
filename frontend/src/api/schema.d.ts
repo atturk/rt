@@ -3209,8 +3209,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Istruzioni personalizzabili e predefinite per fase */
-        get: operations["list_prompt_overrides_api_v1_settings_prompts_get"];
+        /** Testo modificabile e predefinito per ogni prompt */
+        get: operations["list_prompts_api_v1_settings_prompts_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3219,7 +3219,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/settings/prompts/{phase}": {
+    "/api/v1/settings/prompts/{name}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3227,10 +3227,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Salva istruzioni per una fase; vuoto ripristina il default */
-        put: operations["save_prompt_override_api_v1_settings_prompts__phase__put"];
+        /** Salva il testo di un prompt; vuoto o uguale al predefinito lo ripristina */
+        put: operations["save_prompt_api_v1_settings_prompts__name__put"];
         post?: never;
-        delete?: never;
+        /** Ripristina il testo predefinito di un prompt */
+        delete: operations["reset_prompt_api_v1_settings_prompts__name__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8034,17 +8035,27 @@ export interface components {
              */
             sfondo_gruppi: "colori" | "grigi" | "niente";
         };
-        /** PromptOverrideIn */
-        PromptOverrideIn: {
-            /** Instruction */
-            instruction: string;
-        };
-        /** PromptOverrideOut */
-        PromptOverrideOut: {
+        /** PromptOut */
+        PromptOut: {
+            /** Customized */
+            customized: boolean;
             /** Default */
             default: string;
-            /** Instruction */
-            instruction: string;
+            /** Default Changed */
+            default_changed: boolean;
+            /** Group */
+            group: string;
+            /** Label */
+            label: string;
+            /** Name */
+            name: string;
+            /** Text */
+            text: string;
+        };
+        /** PromptTextIn */
+        PromptTextIn: {
+            /** Text */
+            text: string;
         };
         /** QuestionSettings */
         QuestionSettings: {
@@ -24527,7 +24538,7 @@ export interface operations {
             };
         };
     };
-    list_prompt_overrides_api_v1_settings_prompts_get: {
+    list_prompts_api_v1_settings_prompts_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -24542,9 +24553,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: components["schemas"]["PromptOverrideOut"];
-                    };
+                    "application/json": components["schemas"]["PromptOut"][];
                 };
             };
             /** @description Autenticazione mancante o non valida */
@@ -24594,18 +24603,18 @@ export interface operations {
             };
         };
     };
-    save_prompt_override_api_v1_settings_prompts__phase__put: {
+    save_prompt_api_v1_settings_prompts__name__put: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                phase: string;
+                name: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PromptOverrideIn"];
+                "application/json": components["schemas"]["PromptTextIn"];
             };
         };
         responses: {
@@ -24615,7 +24624,74 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PromptOut"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reset_prompt_api_v1_settings_prompts__name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptOut"];
                 };
             };
             /** @description Autenticazione mancante o non valida */

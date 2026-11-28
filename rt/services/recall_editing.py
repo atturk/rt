@@ -143,7 +143,6 @@ def regenerate_comment(lesson_dir: str, question_id: str, *, force_mock: bool = 
     from rt.pipeline.ledger import load_resolved_draft
     from rt.pipeline.recall import load_recall_bank, recall_bank_lock, save_recall_bank
     from rt.services.errors import Conflict
-    from rt.services.prompt_settings import effective_system
 
     bank = load_recall_bank(lesson_dir)
     question = _find(bank, question_id)
@@ -164,7 +163,7 @@ def regenerate_comment(lesson_dir: str, question_id: str, *, force_mock: bool = 
     if client.force_mock:
         text = f"Commento rigenerato per {question.id}: la risposta si ricava dal testo dell'unità."
     else:
-        result = client.call_structured(prompt=prompt, system_prompt=effective_system("recall", system),
+        result = client.call_structured(prompt=prompt, system_prompt=system,
                                         response_model=RegeneratedComment, job_name="recall",
                                         unit_id=", ".join(question.unit_ids), lesson_dir=lesson_dir)
         text = result.testo

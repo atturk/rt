@@ -28,6 +28,8 @@ def classify_units(lesson_dir, ctx=None, *, force_mock=False):
         import logging
         logging.getLogger(__name__).warning("Etichette non disponibili", exc_info=True)
     owner, labels = question_types._sections(lesson_dir, units)
+    from rt.services.prompt_settings import prompt_text
+    qt_instructions = prompt_text("decision_question_type") if qt_enabled else ""
     work_items = []
     for unit in units:
         questions = {}
@@ -43,7 +45,7 @@ def classify_units(lesson_dir, ctx=None, *, force_mock=False):
                 and qt.get("config_hash") == question_types._config_hash(qt_cfg, criteria)
                 and qt.get("mock") == mock and qt.get("candidate") in criteria):
             questions["tipo_consigliato"] = jev_client.JevChoiceQuestion(
-                instructions=question_types.INSTRUCTIONS, criteria=criteria)
+                instructions=qt_instructions, criteria=criteria)
         if questions and not mock:
             # Un modello proprio impedisce di fondere le due richieste.
             same_connection = (rel_cfg.relevance_model, rel_cfg.credential, rel_cfg.base_url) == (qt_cfg.relevance_model, qt_cfg.credential, qt_cfg.base_url)
