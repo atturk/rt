@@ -871,7 +871,7 @@ it('con audio e modello in download mostra la riga informativa con % e tempo sti
 
   const notice = await screen.findByTestId('transcription-download-notice')
   expect(notice).toHaveTextContent(
-    'Il modello di trascrizione si sta scaricando (42%, circa 6 min): la lezione partirà appena è pronto.',
+    'Il motore di trascrizione di RT si sta scaricando (42%, circa 6 min): la lezione partirà appena è pronto.',
   )
   expect(screen.getByRole('button', { name: 'Avvia' })).toBeEnabled()
 })
@@ -883,9 +883,9 @@ it('con audio e motore macparakeet mancante avvisa che si scaricherà all’avvi
         data: [
           {
             id: 'macparakeet',
-            name: 'Motore di trascrizione',
+            name: 'Motore di trascrizione RT',
             description: "necessario per trascrivere l'audio",
-            detail: 'macparakeet + modello parakeet-v3',
+            detail: 'Parakeet v3 di NVIDIA tramite macparakeet (Neural Engine)',
             required: true,
             state: 'not_downloaded',
             downloaded_bytes: 0,
@@ -918,6 +918,6 @@ it('con audio e motore macparakeet mancante avvisa che si scaricherà all’avvi
 
   const notice = await screen.findByTestId('transcription-download-notice')
   expect(notice).toHaveTextContent(
-    'Il motore di trascrizione non è ancora pronto (~500 MB): si scaricherà all’avvio della lezione.',
+    'Il motore di trascrizione di RT non è ancora pronto (~500 MB): si scaricherà all’avvio della lezione.',
   )
 })

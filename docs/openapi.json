@@ -13557,21 +13557,25 @@
             "title": "Base Url"
           },
           "effective_engine": {
-            "description": "Motore effettivo usato a runtime",
+            "description": "Implementazione effettiva usata a runtime",
             "title": "Effective Engine",
             "type": "string"
           },
           "engine": {
+            "enum": [
+              "local",
+              "custom"
+            ],
             "title": "Engine",
             "type": "string"
           },
           "macparakeet_available": {
-            "description": "macparakeet può girare qui (solo macOS)",
+            "description": "Implementazione nativa Mac disponibile (Apple Silicon)",
             "title": "Macparakeet Available",
             "type": "boolean"
           },
           "macparakeet_fallback": {
-            "description": "True se su macOS manca macparakeet-cli e si usa Parakeet ONNX",
+            "description": "Campo legacy (sempre False con engine='local')",
             "title": "Macparakeet Fallback",
             "type": "boolean"
           },
@@ -13591,7 +13595,7 @@
             "title": "Model"
           },
           "parakeet_available": {
-            "description": "Parakeet ONNX installato (il modello si scarica al primo uso)",
+            "description": "Implementazione locale ONNX disponibile",
             "title": "Parakeet Available",
             "type": "boolean"
           },
@@ -13640,6 +13644,7 @@
           },
           "engine": {
             "enum": [
+              "local",
               "macparakeet",
               "parakeet",
               "custom"

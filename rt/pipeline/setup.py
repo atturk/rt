@@ -621,10 +621,18 @@ def run_setup(
     if not mock_asr and not skip_transcribe and not cached:
         from rt.core.config import effective_engine, is_apple_silicon, load_config
         stt_cfg = load_config().transcription
-        if effective_engine(stt_cfg) == "macparakeet" and not is_apple_silicon() and not find_macparakeet_binary():
+        resolved_precheck = effective_engine(stt_cfg)
+        if resolved_precheck == "parakeet":
+            from rt.core import onnx_stt
+            if not onnx_stt.available():
+                raise SetupError(
+                    "Il motore di trascrizione di RT non è disponibile su questo sistema: "
+                    "reinstalla RT oppure scegli un server personalizzato in Impostazioni."
+                )
+        elif resolved_precheck == "macparakeet" and not is_apple_silicon() and not find_macparakeet_binary():
             raise SetupError(
-                "macparakeet-cli non trovato. Scarica il motore da Impostazioni → Componenti "
-                "oppure scegli il motore Parakeet ONNX in Impostazioni."
+                "Il motore di trascrizione di RT non è disponibile su questo sistema: "
+                "reinstalla RT oppure scegli un server personalizzato in Impostazioni."
             )
 
     if fs.is_db_lesson(target_folder_path) or (not os.path.isdir(target_folder_path) and fs.new_lessons_use_db()):
@@ -736,8 +744,8 @@ def run_setup(
                 raise SetupError(str(exc)) from None
             if not parakeet_bin:
                 raise SetupError(
-                    "macparakeet-cli non trovato. Scarica il motore da Impostazioni → Componenti "
-                    "oppure scegli il motore Parakeet ONNX in Impostazioni."
+                    "Il motore di trascrizione di RT non è pronto. Scaricalo da Impostazioni → Componenti "
+                    "oppure scegli un server personalizzato in Impostazioni."
                 )
         if use_custom_stt:
             model = stt.model or ""

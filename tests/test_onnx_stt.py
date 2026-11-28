@@ -440,15 +440,14 @@ def test_default_engine_per_system(monkeypatch, tmp_path):
     monkeypatch.delenv("RT_DEFAULT_STT_ENGINE", raising=False)
     monkeypatch.setattr(onnx_stt, "available", lambda: True)
     monkeypatch.setattr("sys.platform", "win32")
-    assert default_engine() == "parakeet"
+    assert default_engine() == "local"
     monkeypatch.setattr("sys.platform", "darwin")
-    assert default_engine() == "macparakeet"
+    assert default_engine() == "local"
 
     monkeypatch.setattr(onnx_stt, "available", lambda: False)
-    assert default_engine() == "macparakeet"
+    assert default_engine() == "local"
 
-    # Chi ha già salvato transcription.engine in config lo tiene
-    monkeypatch.setattr(onnx_stt, "available", lambda: True)
+    # Config esistenti con valori storici restano caricabili senza errori
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "general.yaml").write_text("transcription:\n  engine: macparakeet\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
@@ -463,35 +462,55 @@ def test_parakeet_engine_runs_on_any_worker(monkeypatch, tmp_path):
     (tmp_path / "config" / "general.yaml").write_text("transcription:\n  engine: parakeet\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("sys.platform", "win32")
+    monkeypatch.setattr("rt.core.config.is_apple_silicon", lambda: False)
     monkeypatch.setattr(onnx_stt, "available", lambda: True)
     assert transcription_unavailable_reason() is None
     assert jobs.detect_stt_capability("auto") == "parakeet"
 
 
-def test_effective_engine_macparakeet_fallback(monkeypatch):
-    from rt.pipeline import setup
+def test_effective_engine_per_system_and_force_env(monkeypatch):
+    monkeypatch.delenv("RT_FORCE_STT_IMPL", raising=False)
 
-    monkeypatch.setattr("sys.platform", "darwin")
-    monkeypatch.setattr(setup, "find_macparakeet_binary", lambda: "")
-    monkeypatch.setattr(onnx_stt, "available", lambda: True)
-
-    # Su Apple Silicon non ricade più su ONNX: il job scarica macparakeet
+    # Apple Silicon: local, macparakeet e parakeet risolvono tutti a macparakeet
     monkeypatch.setattr("rt.core.config.is_apple_silicon", lambda: True)
-    assert effective_engine(TranscriptionConfig(engine="macparakeet")) == "macparakeet"
-
-    # Su Mac Intel senza binario ricade su Parakeet ONNX se disponibile
-    monkeypatch.setattr("rt.core.config.is_apple_silicon", lambda: False)
-    assert effective_engine(TranscriptionConfig(engine="macparakeet")) == "parakeet"
-
-    monkeypatch.setattr(onnx_stt, "available", lambda: False)
-    assert effective_engine(TranscriptionConfig(engine="macparakeet")) == "macparakeet"
-
+    for eng in ("local", "macparakeet", "parakeet"):
+        assert effective_engine(TranscriptionConfig(engine=eng)) == "macparakeet"
     assert effective_engine(TranscriptionConfig(engine="custom")) == "custom"
-    assert effective_engine(TranscriptionConfig(engine="parakeet")) == "parakeet"
 
-    monkeypatch.setattr("sys.platform", "linux")
-    monkeypatch.setattr(onnx_stt, "available", lambda: True)
-    assert effective_engine(TranscriptionConfig(engine="macparakeet")) == "macparakeet"
+    # Non Apple Silicon (Windows, Linux, Docker, Mac Intel): risolvono tutti a parakeet
+    monkeypatch.setattr("rt.core.config.is_apple_silicon", lambda: False)
+    for eng in ("local", "macparakeet", "parakeet"):
+        assert effective_engine(TranscriptionConfig(engine=eng)) == "parakeet"
+    assert effective_engine(TranscriptionConfig(engine="custom")) == "custom"
+
+    # RT_FORCE_STT_IMPL forza l'implementazione per test/diagnosi (non tocca custom)
+    monkeypatch.setenv("RT_FORCE_STT_IMPL", "parakeet")
+    monkeypatch.setattr("rt.core.config.is_apple_silicon", lambda: True)
+    assert effective_engine(TranscriptionConfig(engine="local")) == "parakeet"
+    assert effective_engine(TranscriptionConfig(engine="custom")) == "custom"
+
+    monkeypatch.setenv("RT_FORCE_STT_IMPL", "macparakeet")
+    monkeypatch.setattr("rt.core.config.is_apple_silicon", lambda: False)
+    assert effective_engine(TranscriptionConfig(engine="local")) == "macparakeet"
+    assert effective_engine(TranscriptionConfig(engine="custom")) == "custom"
+
+
+def test_migration_old_parakeet_on_mac_and_save_writes_local(monkeypatch, tmp_path):
+    from rt.core.config import load_config
+    from rt.services.settings_service import save_transcription
+
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "general.yaml").write_text("transcription:\n  engine: parakeet\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("rt.core.config.is_apple_silicon", lambda: True)
+    monkeypatch.delenv("RT_FORCE_STT_IMPL", raising=False)
+
+    assert effective_engine(load_config().transcription) == "macparakeet"
+
+    save_transcription(tmp_path, "parakeet", "", "", "")
+    text = (tmp_path / "config" / "general.yaml").read_text(encoding="utf-8")
+    assert "engine: local" in text
+    assert load_config().transcription.engine == "local"
 
 
 def test_mac_without_macparakeet_uses_parakeet_fallback(monkeypatch, isolated_env):
@@ -579,7 +598,7 @@ def test_mac_without_macparakeet_uses_parakeet_fallback(monkeypatch, isolated_en
     lessons_dir = tmp_path / "lezioni_vuote"
     audio_unavail = tmp_path / "lezione_unavail.m4a"
     audio_unavail.write_bytes(b"fake-audio-unavail")
-    with pytest.raises(setup.SetupError, match="macparakeet-cli non trovato"):
+    with pytest.raises(setup.SetupError, match="motore di trascrizione di RT non è disponibile"):
         setup.run_setup(
             audio=str(audio_unavail),
             date="2026-10-11",
@@ -599,7 +618,7 @@ def test_mac_without_macparakeet_uses_parakeet_fallback(monkeypatch, isolated_en
     sha = compute_file_sha256(str(cached_audio))
     archive.store_transcript(
         sha,
-        "macparakeet",
+        archive.transcript_engine(),
         {
             "duration": 1.0,
             "segments": [{"id": "s1", "start_seconds": 0.0, "end_seconds": 1.0, "text_raw": "Già trascritto."}],

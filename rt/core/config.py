@@ -268,7 +268,7 @@ class TelegramRuntimeConfig(BaseModel):
                         "il recaller ne genera altre da unità selezionate scelte casualmente")
         refill_batch_size: int = Field(default=4, ge=1, description="Domande cercate a ogni rifornimento")
         stt_engine: str = Field(default_factory=lambda: default_engine(),
-                                description="'macparakeet' | 'parakeet' | 'custom' (il vecchio 'api' resta non implementato)")
+                                description="'local' | 'custom' (compatibile con 'macparakeet' e 'parakeet'; 'api' non implementato)")
     recall: "TelegramRuntimeConfig.RecallConfig" = Field(default_factory=RecallConfig)
 
     @model_validator(mode="after")
@@ -304,22 +304,21 @@ def is_apple_silicon() -> bool:
 
 
 def default_engine() -> str:
-    """macparakeet su Mac (più preciso e veloce di ONNX); Parakeet ONNX sugli altri sistemi.
-    RT_DEFAULT_STT_ENGINE lo fissa (la suite di test lo usa per avere lo stesso default su ogni sistema)."""
-    import sys
+    """Motore predefinito: 'local' («RT»), che sceglie l'implementazione per il sistema.
+    RT_DEFAULT_STT_ENGINE lo fissa (se impostato) per test o compatibilità."""
     forced = os.environ.get("RT_DEFAULT_STT_ENGINE", "").strip()
-    if forced in ("macparakeet", "parakeet", "custom"):
+    if forced in ("local", "macparakeet", "parakeet", "custom"):
         return forced
-    return "macparakeet" if sys.platform == "darwin" else "parakeet"
+    return "local"
 
 
 def effective_engine(cfg: Any = None) -> str:
-    """Motore STT usato davvero a runtime.
+    """Implementazione STT usata davvero a runtime.
 
-    Con ``macparakeet`` su Apple Silicon resta ``macparakeet`` (se il binario manca, il job lo
-    scarica); su Mac Intel ricade su ``parakeet`` se Parakeet ONNX è disponibile.
+    ``local`` (e i valori storici ``macparakeet`` / ``parakeet``) risolve a ``macparakeet``
+    su macOS Apple Silicon e ``parakeet`` altrove (Windows, Linux, Docker, Mac Intel).
+    ``RT_FORCE_STT_IMPL=parakeet|macparakeet`` forza l'implementazione per test/diagnosi.
     """
-    import sys
     if cfg is None:
         engine = load_config().transcription.engine
     elif isinstance(cfg, str):
@@ -329,21 +328,25 @@ def effective_engine(cfg: Any = None) -> str:
     else:
         engine = getattr(cfg, "engine", None) or default_engine()
 
-    if engine != "macparakeet":
+    if engine == "custom":
+        return "custom"
+    if engine not in ("local", "macparakeet", "parakeet"):
         return engine
 
-    if sys.platform == "darwin" and not is_apple_silicon():
-        from rt.core import onnx_stt
-        if onnx_stt.available():
-            return "parakeet"
-    return "macparakeet"
+    forced = (os.environ.get("RT_FORCE_STT_IMPL") or "").strip().lower()
+    if forced in ("parakeet", "macparakeet"):
+        return forced
+
+    if is_apple_silicon():
+        return "macparakeet"
+    return "parakeet"
 
 
 class TranscriptionConfig(BaseModel):
-    """Motore ASR usato dal setup delle lezioni e, se scelto, dal recall vocale: macparakeet
-    (predefinito su macOS Apple Silicon), parakeet (Parakeet ONNX locale) o custom (server
-    compatibile OpenAI)."""
-    engine: Literal["macparakeet", "parakeet", "custom"] = Field(default_factory=lambda: default_engine())
+    """Motore ASR usato dal setup delle lezioni e, se scelto, dal recall vocale: local («RT»,
+    predefinito, sceglie l'implementazione per il sistema) o custom (server compatibile OpenAI).
+    I valori storici 'macparakeet' e 'parakeet' restano accettati e risolti come 'local'."""
+    engine: Literal["local", "macparakeet", "parakeet", "custom"] = Field(default_factory=lambda: default_engine())
     base_url: Optional[str] = None
     model: Optional[str] = None
     timeout_seconds: int = Field(default=600, ge=10)

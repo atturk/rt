@@ -18,7 +18,7 @@ RT si collega a servizi esterni solo per quello che chiedi tu:
 - **La ricerca di immagini**, solo se la attivi per arricchire le lezioni. Riceve le parole cercate.
 - **Telegram**, solo se attivi il ripasso via Telegram. Riceve le domande e le tue risposte.
 - **GitHub**, per controllare e scaricare gli aggiornamenti e la guida pubblica. GitHub vede l'indirizzo IP, come per ogni download.
-- **I server dei componenti**, quando li installi (per esempio il modello di trascrizione, il browser per l'arricchimento o il convertitore delle presentazioni LibreOffice).
+- **I server dei componenti**, quando li installi (per esempio il motore di trascrizione di RT, il browser per l'arricchimento o il convertitore delle presentazioni LibreOffice).
 
 ## iPhone e agenti
 
@@ -32,6 +32,10 @@ I file `.rt` (lezioni), `.rtdb` (collezione) e `.rtcal` (orario) contengono i tu
 ## Cancellare i dati
 
 Per togliere tutto basta disinstallare RT e cancellare la cartella dati (menu RT → «Apri cartella dati»). Le chiavi si revocano anche dal sito di ogni fornitore.
+
+## Riconoscimenti
+
+La trascrizione usa [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) di NVIDIA (licenza [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)), adattato da RT (quantizzazione int8). Su Mac usa [macparakeet](https://github.com/moona3k/macparakeet) (GPL-3.0) e [FluidAudio](https://github.com/FluidInference/FluidAudio). NVIDIA non è affiliata a RT e non approva questo prodotto.
 
 ## Contatti
 

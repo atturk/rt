@@ -53,47 +53,38 @@ def check_ffmpeg() -> Check:
 
 def check_transcription() -> Check:
     from rt.core import components
-    from rt.core.config import is_apple_silicon, load_config
-    engine = load_config().transcription.engine
+    from rt.core.config import effective_engine, is_apple_silicon, load_config
+    engine = effective_engine(load_config().transcription)
     if engine == "custom":
-        return Check("Trascrizione", OK, "motore personalizzato (custom)")
+        return Check("Trascrizione", OK, "server personalizzato (custom)")
     if engine == "parakeet":
         from rt.core import onnx_stt
         if not onnx_stt.available():
-            return Check("Trascrizione", FAIL, "Parakeet ONNX scelto ma il pacchetto onnx-asr non è installato.",
-                         "Reinstalla RT oppure scegli un altro motore in Impostazioni.")
+            return Check("Trascrizione", FAIL,
+                         "Il motore di trascrizione di RT non è installato (pacchetto onnx-asr mancante).",
+                         "Reinstalla RT oppure scegli un server personalizzato in Impostazioni.")
         if not onnx_stt.model_ready():
-            return Check("Trascrizione", OK, "Parakeet ONNX: il modello si scarica alla prima trascrizione o da Impostazioni (~900 MB)")
-        return Check("Trascrizione", OK, "Parakeet ONNX pronto")
-    if sys.platform != "darwin":
-        return Check("Trascrizione", WARN, "macparakeet funziona solo su macOS.",
-                     "In Impostazioni scegli Parakeet ONNX (locale) o un server compatibile.")
+            return Check("Trascrizione", OK,
+                         "Il motore di trascrizione di RT si scarica alla prima trascrizione o da Impostazioni → Componenti (~900 MB)")
+        return Check("Trascrizione", OK, "Il motore di trascrizione di RT è pronto")
     from rt.pipeline.setup import find_macparakeet_binary
     if find_macparakeet_binary():
         if components._macparakeet_incomplete_download():
             return Check(
                 "Trascrizione",
                 OK,
-                "macparakeet: il modello si scarica alla prima trascrizione o da Impostazioni → Componenti",
+                "Il motore di trascrizione di RT si scarica alla prima trascrizione o da Impostazioni → Componenti",
             )
-        return Check("Trascrizione", OK, "macparakeet-cli pronto")
+        return Check("Trascrizione", OK, "Il motore di trascrizione di RT è pronto")
     if is_apple_silicon():
         return Check(
             "Trascrizione",
             OK,
-            "macparakeet: motore e modello si scaricano alla prima trascrizione o da Impostazioni → Componenti (~500 MB)",
+            "Il motore di trascrizione di RT si scarica alla prima trascrizione o da Impostazioni → Componenti (~500 MB)",
         )
-    from rt.core import onnx_stt
-    if onnx_stt.available():
-        if not onnx_stt.model_ready():
-            return Check(
-                "Trascrizione",
-                OK,
-                "Parakeet ONNX (macparakeet richiede Apple Silicon) — modello da scaricare al primo uso",
-            )
-        return Check("Trascrizione", OK, "Parakeet ONNX (macparakeet richiede Apple Silicon)")
-    return Check("Trascrizione", WARN, "macparakeet richiede Apple Silicon e Parakeet ONNX non è disponibile.",
-                 "Reinstalla RT oppure scegli un server di trascrizione in Impostazioni.")
+    return Check("Trascrizione", WARN,
+                 "Il motore di trascrizione di RT non è disponibile su questo sistema.",
+                 "Reinstalla RT oppure scegli un server personalizzato in Impostazioni.")
 
 
 def check_data_dir() -> Check:

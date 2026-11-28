@@ -22,7 +22,7 @@ Prima di registrare una lezione chiedi il consenso al docente: molte università
 
 Prima di avviare il processo puoi indicare:
 - La **Lingua principale** dell'audio (es. Italiano).
-- Il **Modello di trascrizione** (Whisper locale o API cloud).
+- Il **Motore di trascrizione di RT** (locale) o un server personalizzato.
 - Parole chiave o vocabolario specialistico per migliorare la trascrizione di termini tecnici.
 
 Cliccando su **Crea lezione**, RT avvierà la trascrizione e la rielaborazione automatica in sottofondo, suddividendo il contenuto in unità di studio.
