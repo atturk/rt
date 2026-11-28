@@ -1,14 +1,12 @@
 # Novità di RT
 
-## 4.3.10b11 — 2026-11-28
+## 4.3.10b10 — 2026-11-28
+
+Decima beta della 4.3.10: istruzioni dei prompt modificabili e piccole correzioni ai Componenti.
 
 ### Novità
 
-- **Istruzioni dei prompt**: testo completo modificabile, prompt di recall separati per quiz, mirata, vasta e valutazioni, domande del modello decisionale.
-
-## 4.3.10b10 — 2026-11-28
-
-Decima beta della 4.3.10: piccole correzioni ai Componenti.
+- **Istruzioni dei prompt**: in Impostazioni › Modelli si vede e si modifica il testo completo di ogni prompt (17, in gruppi), che sostituisce quello predefinito; «Ripristina» torna al predefinito e RT avvisa se il predefinito è cambiato. Prompt di recall separati per quiz, mirata, vasta e valutazioni, e domande del modello decisionale. Le vecchie aggiunte personalizzate vengono portate nel nuovo testo.
 
 ### Correzioni
 
