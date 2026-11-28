@@ -1,5 +1,14 @@
 # Novità di RT
 
+## 4.3.10b10 — 2026-11-28
+
+Decima beta della 4.3.10: piccole correzioni ai Componenti.
+
+### Correzioni
+
+- **Percentuale del download ripreso**: dopo «Riprendi» la percentuale partiva da 0% anche con gran parte del componente già scaricata; ora conta subito i dati già sul disco.
+- **Componenti**: il dettaglio del motore di trascrizione non mostra più nomi tecnici interni, e lo scorrimento automatico ai Componenti non nasconde più il titolo sotto la barra in alto.
+
 ## 4.3.10b9 — 2026-11-28
 
 Nona beta della 4.3.10: scalette con unità di lunghezza più regolare.

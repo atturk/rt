@@ -59,13 +59,13 @@ def test_components_api_initial_and_404(api_client, isolated_data, monkeypatch):
     assert items["macparakeet"]["state"] == "not_downloaded"
     assert items["macparakeet"]["required"] is True
     assert items["macparakeet"]["name"] == "Motore di trascrizione RT"
-    assert items["macparakeet"]["detail"] == "Parakeet v3 di NVIDIA tramite macparakeet (Neural Engine)"
+    assert items["macparakeet"]["detail"] == "Parakeet v3 di NVIDIA, ottimizzato per Apple Silicon"
     assert items["transcription"]["state"] == "not_downloaded"
     assert items["transcription"]["required"] is False
     assert items["transcription"]["name"] == "Motore di trascrizione RT"
     assert items["transcription"]["approx_bytes"] == 900 * 1024 * 1024
     assert items["transcription"]["description"] == "non più usato: puoi eliminarlo per liberare spazio"
-    assert items["transcription"]["detail"] == "Parakeet v3 di NVIDIA, ONNX int8 adattato da RT"
+    assert items["transcription"]["detail"] == "Parakeet v3 di NVIDIA, adattato da RT"
     assert items["browser"]["state"] == "not_downloaded"
     assert items["browser"]["required"] is True
     assert items["browser"]["system_browser"] is None
@@ -296,7 +296,7 @@ def test_worker_waits_for_active_download_and_emits_progress(isolated_data, monk
     components._write_component_state(components.TRANSCRIPTION_ID, {
         "state": "downloading",
         "auto_resume": True,
-        "downloaded_bytes": 450 * 1024 * 1024,
+        "downloaded_bytes": 378 * 1024 * 1024,
         "total_bytes": 900 * 1024 * 1024,
         "percent": 42,
         "eta_label": "circa 6 min",
@@ -1026,3 +1026,16 @@ def test_component_meta_libreoffice_cases(isolated_data, monkeypatch):
     assert meta_ready["required"] is False
     assert meta_ready["in_use"] == "component"
     assert meta_ready["description"] == "RT usa questo convertitore per le slide delle presentazioni"
+
+
+def test_resumed_download_percent_counts_bytes_already_on_disk(isolated_data, monkeypatch):
+    from rt.core import components
+    components._write_component_state(components.MACPARAKEET_ID, {
+        "state": "downloading", "auto_resume": True, "downloaded_bytes": 0,
+        "total_bytes": 500 * 1024 * 1024, "percent": 0,
+    })
+    monkeypatch.setattr(components, "is_download_active", lambda cid: cid == components.MACPARAKEET_ID)
+    monkeypatch.setattr(components, "_macparakeet_partial_bytes", lambda: 466 * 1024 * 1024)
+    status = components.get_component(components.MACPARAKEET_ID)
+    assert status["state"] == "downloading"
+    assert status["percent"] == 93
