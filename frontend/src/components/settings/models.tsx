@@ -27,6 +27,7 @@ import { ConfirmDialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Modal } from '@/components/ui/modal'
 import { SecretInput } from '@/components/ui/secret-input'
+import { Select as NativeSelect } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { optionRevealClass, useOptionKey } from '@/lib/optionKey'
@@ -49,72 +50,234 @@ type Phase = Settings['phases'][number]
 // La sezione "Classificatore" (playground delle domande e mappatura) vive in jev-playground.tsx.
 export { DecisionModelSection } from './jev-playground'
 
+type PromptItem = {
+  name: string
+  label: string
+  group: string
+  default: string
+  text: string
+  customized: boolean
+  default_changed: boolean
+}
+
 export function PromptEditorSection() {
   const client = useQueryClient()
   const prompts = useQuery({ queryKey: ['prompt-overrides'], queryFn: () => unwrap(api.GET('/api/v1/settings/prompts')) })
-  const [phase, setPhase] = useState<'outline' | 'rewrite' | 'review' | 'image_description' | 'recall'>('outline')
-  const [drafts, setDrafts] = useState<Partial<Record<typeof phase, string>>>({})
-  const savedInstruction = prompts.data?.[phase]?.instruction ?? ''
-  const instruction = drafts[phase] ?? savedInstruction
+  const items: PromptItem[] = prompts.data ?? []
+  const [selectedName, setSelectedName] = useState('')
+  const [drafts, setDrafts] = useState<Partial<Record<string, string>>>({})
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false)
+  const [compareOpen, setCompareOpen] = useState(false)
+
+  const current = items.find((p) => p.name === selectedName) ?? items[0]
+  const activeName = current?.name ?? ''
+  const savedText = current?.text ?? ''
+  const textValue = activeName ? (drafts[activeName] ?? savedText) : ''
+
+  const groups: { group: string; items: PromptItem[] }[] = []
+  const byGroup = new Map<string, PromptItem[]>()
+  for (const item of items) {
+    let list = byGroup.get(item.group)
+    if (!list) {
+      list = []
+      byGroup.set(item.group, list)
+      groups.push({ group: item.group, items: list })
+    }
+    list.push(item)
+  }
+
+  const updateCachedPrompt = (updated: PromptItem) => {
+    client.setQueryData<PromptItem[]>(['prompt-overrides'], (old) =>
+      old ? old.map((item) => (item.name === updated.name ? updated : item)) : old,
+    )
+  }
 
   const save = useMutation({
-    mutationFn: (text: string) =>
-      unwrap(api.PUT('/api/v1/settings/prompts/{phase}', { params: { path: { phase } }, body: { instruction: text } })),
-    onSuccess: () => { void client.invalidateQueries({ queryKey: ['prompt-overrides'] }) },
+    mutationFn: ({ name, text }: { name: string; text: string }) =>
+      unwrap(api.PUT('/api/v1/settings/prompts/{name}', { params: { path: { name } }, body: { text } })),
+    onSuccess: (updated, variables) => {
+      updateCachedPrompt(updated)
+      setDrafts((old) => {
+        if (old[variables.name] !== variables.text) return old
+        const next = { ...old }
+        delete next[variables.name]
+        return next
+      })
+      void client.invalidateQueries({ queryKey: ['prompt-overrides'] })
+    },
   })
 
-  const autoSave = useAutoSave(save, instruction, {
+  const resetPrompt = useMutation({
+    mutationFn: (name: string) =>
+      unwrap(api.DELETE('/api/v1/settings/prompts/{name}', { params: { path: { name } } })),
+    onSuccess: (updated, name) => {
+      autoSave.reset()
+      updateCachedPrompt(updated)
+      setDrafts((old) => {
+        if (!(name in old)) return old
+        const next = { ...old }
+        delete next[name]
+        return next
+      })
+      void client.invalidateQueries({ queryKey: ['prompt-overrides'] })
+    },
+  })
+
+  const autoSave = useAutoSave(save, { name: activeName, text: textValue }, {
     delay: 600,
-    enabled: !prompts.isPending,
-    initial: savedInstruction,
+    enabled: !prompts.isPending && Boolean(activeName),
+    initial: { name: activeName, text: savedText },
   })
 
   return (
     <div className="flex flex-col gap-3">
       <p className="text-meta text-muted-foreground">
-        Ciò che scrivi si aggiunge all'istruzione predefinita della fase, non la sostituisce: il predefinito, il contratto strutturato e la validazione di RT restano attivi. Svuota la casella per usare solo il predefinito.
+        Qui vedi il testo completo che RT invia al modello per questa fase. Se lo modifichi, il tuo testo sostituisce quello predefinito. Il formato della risposta e i controlli di RT restano comunque attivi.
       </p>
       <div className="divide-y divide-border/60 rounded-lg border bg-background">
         <SettingsRow
-          label="Fase"
+          label="Prompt"
           htmlFor="prompt-phase"
           control={
-            <Select
+            <NativeSelect
               id="prompt-phase"
-              className="w-full @sm:w-60"
-              value={phase}
+              className="w-full @sm:w-72"
+              value={activeName}
               onChange={(e) => {
                 autoSave.reset()
-                setPhase(e.target.value as typeof phase)
+                setSelectedName(e.target.value)
               }}
             >
-              <option value="outline">Scaletta</option>
-              <option value="rewrite">Rielaborazione</option>
-              <option value="review">Revisione</option>
-              <option value="image_description">Descrizione immagini</option>
-              <option value="recall">Recall</option>
-            </Select>
+              {groups.map((g) => (
+                <optgroup key={g.group} label={g.group}>
+                  {g.items.map((item) => (
+                    <option key={item.name} value={item.name}>
+                      {item.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </NativeSelect>
           }
         />
+        {current?.group === 'Modello decisionale' && (
+          <p className="px-4 py-2.5 text-meta text-muted-foreground" data-testid="prompt-decision-link-row">
+            Le domande di rilevanza e prefiltro errori si modificano in{' '}
+            <a
+              href="#modelli-decisionali"
+              onClick={(e) => {
+                e.preventDefault()
+                window.dispatchEvent(new CustomEvent('rt-settings-reveal', { detail: { id: 'modelli-decisionali' } }))
+                document.getElementById('modelli-decisionali')?.scrollIntoView?.({ block: 'start' })
+              }}
+              className="font-medium text-foreground underline underline-offset-2 hover:no-underline"
+            >
+              Modelli decisionali
+            </a>
+          </p>
+        )}
+        {current?.default_changed && (
+          <div className="px-4 py-3">
+            <Alert tone="warning" className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Il testo predefinito di questo prompt è cambiato in un aggiornamento di RT. Il tuo testo personalizzato resta in uso.
+              </span>
+              <Button type="button" variant="outline" size="sm" onClick={() => setCompareOpen(true)}>
+                Confronta
+              </Button>
+            </Alert>
+          </div>
+        )}
         <SettingsRow
-          label="Istruzioni aggiuntive"
+          label={
+            <span className="flex flex-wrap items-center gap-2">
+              <span>Istruzioni</span>
+              {current && (
+                <Badge tone={current.customized ? 'warning' : 'neutral'}>
+                  {current.customized ? 'Personalizzato' : 'Predefinito'}
+                </Badge>
+              )}
+            </span>
+          }
+          infoLabel="Istruzioni"
           htmlFor="prompt-instruction"
           stacked
           status={autoSave}
           control={
-            <Textarea
-              id="prompt-instruction"
-              className="font-mono text-meta"
-              rows={12}
-              maxLength={20000}
-              placeholder={prompts.data?.[phase]?.default ?? ''}
-              value={instruction}
-              onChange={(e) => setDrafts((old) => ({ ...old, [phase]: e.target.value }))}
-              onBlur={autoSave.flush}
-            />
+            <div className="flex flex-col gap-2">
+              <Textarea
+                id="prompt-instruction"
+                className="font-mono text-meta"
+                rows={16}
+                maxLength={20000}
+                value={textValue}
+                onChange={(e) => {
+                  if (!activeName) return
+                  const next = e.target.value
+                  setDrafts((old) => ({ ...old, [activeName]: next }))
+                }}
+                onBlur={autoSave.flush}
+              />
+              {current?.customized && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={resetPrompt.isPending}
+                    onClick={() => setConfirmResetOpen(true)}
+                  >
+                    Ripristina predefinito
+                  </Button>
+                </div>
+              )}
+              {resetPrompt.isError && (
+                <Alert tone="danger">{errorMessage(resetPrompt.error)}</Alert>
+              )}
+            </div>
           }
         />
       </div>
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title="Ripristina predefinito"
+        confirmLabel="Ripristina"
+        onConfirm={() => {
+          setConfirmResetOpen(false)
+          if (activeName) resetPrompt.mutate(activeName)
+        }}
+        onCancel={() => setConfirmResetOpen(false)}
+      >
+        Vuoi ripristinare il testo predefinito di «{current?.label}»? Le tue modifiche andranno perse.
+      </ConfirmDialog>
+      <Modal
+        open={compareOpen && Boolean(current)}
+        onClose={() => setCompareOpen(false)}
+        title={`Nuovo predefinito: ${current?.label ?? ''}`}
+        className="w-[min(42rem,calc(100vw-2rem))]"
+      >
+        <div className="mt-4 flex flex-col gap-3">
+          <Textarea
+            readOnly
+            aria-label="Nuovo testo predefinito"
+            className="font-mono text-meta"
+            rows={14}
+            value={current?.default ?? ''}
+          />
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              disabled={resetPrompt.isPending}
+              onClick={() => {
+                setCompareOpen(false)
+                if (activeName) resetPrompt.mutate(activeName)
+              }}
+            >
+              Usa il nuovo predefinito
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   )
 }

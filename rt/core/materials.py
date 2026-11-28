@@ -119,7 +119,7 @@ def _page_image(data_or_pixmap) -> tuple[bytes, str]:
 def _describe(data, lesson_dir, mock):
     from rt.llm.client import LLMClient
     from rt.llm.decision_images import normalize_image
-    from rt.llm.prompts import ImageDescription, IMAGE_DESCRIPTION_SYSTEM_PROMPT_NO_CONTEXT
+    from rt.llm.prompts import ImageDescription, IMAGE_DESCRIPTION_NO_CONTEXT_RULE
     from rt.services.prompt_settings import effective_system
     try:
         encoded, mime = normalize_image(data)
@@ -127,7 +127,7 @@ def _describe(data, lesson_dir, mock):
         encoded, mime = data, 'image/png'
     result = LLMClient(force_mock=mock).call_structured(
         prompt='Trascrivi tutto il testo leggibile e descrivi i contenuti della pagina per studiarli.',
-        system_prompt=effective_system('image_description', IMAGE_DESCRIPTION_SYSTEM_PROMPT_NO_CONTEXT),
+        system_prompt=effective_system('image_description') + IMAGE_DESCRIPTION_NO_CONTEXT_RULE,
         response_model=ImageDescription, job_name='image_description', lesson_dir=lesson_dir,
         image_data_url=f'data:{mime};base64,' + base64.b64encode(encoded).decode('ascii'))
     text = description_text(result.slide_title, result.ocr_text, result.visual_elements)

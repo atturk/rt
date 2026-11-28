@@ -33,7 +33,8 @@ def _text_hash(unit, lesson_dir):
 
 
 def _config_hash(cfg, criteria=None):
-    return _hash([cfg.relevance_model, cfg.credential, cfg.base_url, cfg.relevance_mode, QT_VERSION, INSTRUCTIONS, CRITERIA if criteria is None else criteria])
+    from rt.services.prompt_settings import prompt_text
+    return _hash([cfg.relevance_model, cfg.credential, cfg.base_url, cfg.relevance_mode, QT_VERSION, prompt_text("decision_question_type"), CRITERIA if criteria is None else criteria])
 
 
 def _path(lesson_dir):
@@ -118,13 +119,15 @@ def refresh(lesson_dir, *, force_mock=False, unit_ids=None, ctx=None, responses=
 
         qt_cfg = classifier_jev(cfg, "question_types")
         ctx_block = lesson_context(lesson_dir)
+        from rt.services.prompt_settings import prompt_text
+        qt_instructions = prompt_text("decision_question_type")
 
         def _call_qt(unit, criteria):
             raise_if_cancelled()
             try:
                 response = jev_client.call_jev(
                     state=jev_mapping.state_for("relevance", unit.title, unit.content, ctx_block),
-                    questions={"tipo_consigliato": jev_client.JevChoiceQuestion(instructions=INSTRUCTIONS, criteria=criteria)},
+                    questions={"tipo_consigliato": jev_client.JevChoiceQuestion(instructions=qt_instructions, criteria=criteria)},
                     job_name="question_types", unit_id=unit.unit_id, lesson_dir=lesson_dir,
                     model=qt_cfg.relevance_model, credential=qt_cfg.credential, base_url=qt_cfg.base_url,
                     timeout_seconds=qt_cfg.timeout_seconds)
