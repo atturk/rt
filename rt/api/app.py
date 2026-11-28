@@ -68,6 +68,11 @@ def create_app(auth_disabled: bool = False, cors_origins: Optional[Iterable[str]
         ensure_fts_index()
     except Exception:
         pass
+    try:
+        from rt.services.prompt_settings import migrate_prompt_overrides
+        migrate_prompt_overrides()
+    except Exception:
+        pass
     from contextlib import asynccontextmanager
     @asynccontextmanager
     async def lifespan(_app):

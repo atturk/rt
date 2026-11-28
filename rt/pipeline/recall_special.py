@@ -49,9 +49,9 @@ def _system(qtype) -> str:
 def system_for(definition) -> str:
     from rt.llm import prompts
     output = prompts._TEXT_OUTPUT if definition.correzione == "testo" else prompts._SPECIAL_OUTPUT
-    return effective_system("recall", definition.chiedi + "\n\n" + output +
-                            "\nLa risposta dello studente è sempre testuale; non richiedere file o risposte interattive.\n"
-                            + prompts.LATEX_WRITING_RULE)
+    return (definition.chiedi + "\n\n" + output +
+            "\nLa risposta dello studente è sempre testuale; non richiedere file o risposte interattive.\n"
+            + prompts.LATEX_WRITING_RULE)
 
 
 def groups(lesson_dir: str, qtype: RecallQuestionType, sections=None, labels=None) -> List[list]:
@@ -384,7 +384,7 @@ def generate_variants(lesson_dir: str, template_id: str, count: int, *, force_mo
         prompt = recall_rules.block(rules) + prompts.recall_fewshot_block(examples) + prompts.build_recall_variant_user_prompt(
             definition.nome, tipo, previous, text_correction=text_correction, batch_size=count)
         candidates = client.call_structured(prompt=prompt,
-            system_prompt=effective_system("recall", definition.chiedi + "\n\n" + system + "\nLa risposta dello studente è testuale."),
+            system_prompt=definition.chiedi + "\n\n" + system + "\nLa risposta dello studente è testuale.",
             response_model=model, job_name="recall", unit_id=", ".join(template.unit_ids), lesson_dir=lesson_dir).items[:count]
     candidates = recall_rules.filter_group(candidates, rules, mock=mock, summary=summary, lesson_dir=lesson_dir)
     saved = []
@@ -537,7 +537,7 @@ def evaluate(lesson_dir: str, question, answer_text: str, *, force_mock: bool = 
             LLMClient(force_mock=False, interactive=True),
             dont_know=False,
             prompt=user_prompt,
-            system_prompt=effective_system("recall", prompts.RECALL_EVAL_FOLLOWUP_SYSTEM_PROMPT),
+            system_prompt=effective_system("recall_eval_followup"),
             response_model=prompts.RecallEvalMirataResult,
             job_name="recall",
             unit_id=", ".join(question.unit_ids),
@@ -587,7 +587,7 @@ def evaluate(lesson_dir: str, question, answer_text: str, *, force_mock: bool = 
     result = checked_evaluation(
         LLMClient(force_mock=False, interactive=True), dont_know=dont_know,
         prompt=prompt,
-        system_prompt=effective_system("recall", system),
+        system_prompt=system,
         response_model=prompts.RecallEvalMirataResult, job_name="recall", unit_id=", ".join(question.unit_ids),
         lesson_dir=lesson_dir)
     if dont_know:

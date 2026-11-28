@@ -8,7 +8,6 @@ from rt.pipeline.recall import (_compute_units_fingerprint, _next_id, _repair_qu
                                 load_recall_bank, recall_bank_lock, save_recall_bank)
 from rt.services.errors import Conflict, NotFound
 from rt.services.custom_question_types import find_type, question_key, supports_comment, active_types
-from rt.services.prompt_settings import effective_system
 
 
 def regenerate(lesson_dir, question_id, comment, *, job_id, force_mock=False):
@@ -51,7 +50,7 @@ def regenerate(lesson_dir, question_id, comment, *, job_id, force_mock=False):
             data['pregenerated_material'] = 'Schema atteso: analizza i dati, ragiona, concludi.'
         generated = GeneratedRecallQuestion.model_validate(data)
     else:
-        generated = client.call_structured(prompt=prompt, system_prompt=effective_system('recall', system),
+        generated = client.call_structured(prompt=prompt, system_prompt=system,
             response_model=GeneratedRecallQuestion, job_name='recall', unit_id=', '.join(question.unit_ids), lesson_dir=lesson_dir)
     if generated.type != question.type:
         raise ValueError('Il tipo della domanda rigenerata è diverso dall’originale.')

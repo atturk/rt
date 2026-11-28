@@ -383,7 +383,7 @@ def _input_fingerprints(ids: Dict[str, int]) -> Dict[int, str]:
             config_parts.append(f"{os.path.relpath(path, config_dir)}|{stat.st_size}|{stat.st_mtime_ns}")
     with read_scope(_require_db()) as s:
         for key, value in s.execute(select(Setting.key, Setting.value).where(
-                Setting.key.like("prompt_override:%")).order_by(Setting.key)):
+                Setting.key.like("prompt_text:%") | Setting.key.like("prompt_override:%")).order_by(Setting.key)):
             config_parts.append(f"{key}|{value}")
         lesson_meta = {lid: (st, bool(samp)) for lid, st, samp in s.execute(
             select(Lesson.id, Lesson.storage, Lesson.is_sample).where(Lesson.id.in_(lesson_ids))).all()}
