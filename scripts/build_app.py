@@ -366,8 +366,19 @@ def build_macos(work: str, out: str, archive: str, spa_dist: str) -> str:
         "RT", rw_dmg,
     ], check=True)
     hide_dmg_service_files(rw_dmg, work)
-    subprocess.run(["hdiutil", "convert", rw_dmg, "-format", "UDZO", "-imagekey", "zlib-level=9",
-                    "-o", dmg], check=True)
+    # Sui runner macOS hdiutil a volte risponde «Resource temporarily unavailable» (immagine ancora
+    # occupata dopo il detach): riprova qualche volta prima di arrendersi.
+    for attempt in range(4):
+        if os.path.exists(dmg):
+            os.remove(dmg)
+        result = subprocess.run(["hdiutil", "convert", rw_dmg, "-format", "UDZO", "-imagekey", "zlib-level=9",
+                                 "-o", dmg])
+        if result.returncode == 0:
+            break
+        if attempt == 3:
+            raise subprocess.CalledProcessError(result.returncode, "hdiutil convert")
+        import time
+        time.sleep(10 * (attempt + 1))
     if os.path.exists(rw_dmg):
         os.remove(rw_dmg)
     return dmg
