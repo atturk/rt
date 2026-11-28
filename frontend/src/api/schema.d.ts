@@ -9763,19 +9763,22 @@ export interface components {
             base_url?: string | null;
             /**
              * Effective Engine
-             * @description Motore effettivo usato a runtime
+             * @description Implementazione effettiva usata a runtime
              */
             effective_engine: string;
-            /** Engine */
-            engine: string;
+            /**
+             * Engine
+             * @enum {string}
+             */
+            engine: "local" | "custom";
             /**
              * Macparakeet Available
-             * @description macparakeet può girare qui (solo macOS)
+             * @description Implementazione nativa Mac disponibile (Apple Silicon)
              */
             macparakeet_available: boolean;
             /**
              * Macparakeet Fallback
-             * @description True se su macOS manca macparakeet-cli e si usa Parakeet ONNX
+             * @description Campo legacy (sempre False con engine='local')
              */
             macparakeet_fallback: boolean;
             /** Macparakeet Installed */
@@ -9784,7 +9787,7 @@ export interface components {
             model?: string | null;
             /**
              * Parakeet Available
-             * @description Parakeet ONNX installato (il modello si scarica al primo uso)
+             * @description Implementazione locale ONNX disponibile
              */
             parakeet_available: boolean;
             /** Parakeet Model Ready */
@@ -9811,7 +9814,7 @@ export interface components {
              * Engine
              * @enum {string}
              */
-            engine: "macparakeet" | "parakeet" | "custom";
+            engine: "local" | "macparakeet" | "parakeet" | "custom";
             /**
              * Model
              * @default

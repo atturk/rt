@@ -1,6 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 
+import { useComponents, type ComponentStatus } from '@/api/components'
 import { useSaveTranscription, type Settings } from '@/api/settings'
+import { localImpl } from '@/lib/sttEngine'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -16,33 +18,43 @@ export function TranscriptionSection({ settings }: { settings: Settings }) {
   return <TranscriptionFields settings={settings} save={save} />
 }
 
-type Engine = 'macparakeet' | 'parakeet' | 'custom'
+type Engine = 'local' | 'custom'
 
 const ENGINE_LABEL: Record<Engine, string> = {
-  macparakeet: 'macparakeet',
-  parakeet: 'Parakeet ONNX',
-  custom: 'Server OpenAI-compatible',
+  local: 'RT',
+  custom: 'Server personalizzato',
 }
 
 function engineHint(t: Settings['transcription'], engine: Engine): ReactNode {
-  if (engine === 'macparakeet') {
-    if (!t.macparakeet_available) {
-      if (t.macparakeet_fallback && t.parakeet_available) {
-        return 'macparakeet richiede un Mac Apple Silicon: su questo computer RT usa Parakeet ONNX.'
-      }
-      return 'macparakeet funziona solo su Mac Apple Silicon: scegli Parakeet ONNX.'
+  if (engine === 'custom') {
+    return 'Un tuo server di trascrizione, con risposta verbose_json e segmenti temporizzati.'
+  }
+  if (localImpl(t) === 'parakeet' && !t.parakeet_available) {
+    return 'Il motore di trascrizione di RT non è installato: reinstalla RT.'
+  }
+  return 'Basato su Parakeet di NVIDIA, adattato da RT per questo computer. Funziona senza internet.'
+}
+
+function componentStatusLine(t: Settings['transcription'], components: ComponentStatus[] | undefined): string | null {
+  const effective = localImpl(t)
+  if (effective === 'parakeet' && !t.parakeet_available) return null
+  const compId = effective === 'macparakeet' ? 'macparakeet' : 'transcription'
+  const comp = Array.isArray(components) ? components.find((c) => c.id === compId) : undefined
+  if (comp) {
+    if (comp.state === 'ready') return 'Componente pronto'
+    if (comp.state === 'downloading') {
+      return comp.percent != null ? `In download (${comp.percent}%)` : 'In download'
     }
-    return t.macparakeet_installed
-      ? 'Usa il Neural Engine del Mac, senza internet.'
-      : 'Usa il Neural Engine del Mac. Motore e modello (~500 MB) si scaricano qui sotto in «Componenti di RT» oppure alla prima trascrizione.'
+    if (comp.state === 'paused') {
+      return comp.percent != null ? `Download in pausa (${comp.percent}%)` : 'Download in pausa'
+    }
+    if (comp.state === 'error') return 'Download non riuscito: riprova in «Componenti di RT»'
+  } else {
+    const ready = effective === 'macparakeet' ? t.macparakeet_installed : t.parakeet_model_ready
+    if (ready) return 'Componente pronto'
   }
-  if (engine === 'parakeet') {
-    if (!t.parakeet_available) return 'Il motore non è installato: reinstalla RT.'
-    return t.parakeet_model_ready
-      ? 'Gira su questo computer, senza internet.'
-      : 'Gira su questo computer. Il modello (~900 MB) si scarica qui sotto in «Componenti di RT» oppure alla prima trascrizione.'
-  }
-  return 'Un tuo server di trascrizione, con risposta verbose_json e segmenti temporizzati.'
+  const approx = effective === 'macparakeet' ? '~500 MB' : '~900 MB'
+  return `Da scaricare (${approx})`
 }
 
 function TranscriptionFields({
@@ -52,8 +64,9 @@ function TranscriptionFields({
   settings: Settings
   save: ReturnType<typeof useSaveTranscription>
 }) {
+  const components = useComponents()
   const t = settings.transcription
-  const savedEngine = t.engine as Engine
+  const savedEngine: Engine = t.engine === 'custom' ? 'custom' : 'local'
   const savedUrl = t.base_url ?? ''
   const savedModel = t.model ?? ''
 
@@ -71,7 +84,8 @@ function TranscriptionFields({
   const model = modelDraft && modelDraft.base === savedModel ? modelDraft.value : savedModel
 
   const custom = engine === 'custom'
-  const engines: Engine[] = t.macparakeet_available || t.engine === 'macparakeet' ? ['macparakeet', 'parakeet', 'custom'] : ['parakeet', 'custom']
+  const engines: Engine[] = ['local', 'custom']
+  const statusLine = custom ? null : componentStatusLine(t, Array.isArray(components.data) ? components.data : undefined)
 
   const urlAuto = useAutoSave(
     save,
@@ -146,7 +160,16 @@ function TranscriptionFields({
       <SettingsRow
         label="Motore"
         htmlFor="stt-engine"
-        description={<span data-testid="stt-engine-hint">{engineHint(t, engine)}</span>}
+        description={
+          <span className="flex flex-col gap-0.5">
+            <span data-testid="stt-engine-hint">{engineHint(t, engine)}</span>
+            {statusLine && (
+              <span className="text-meta text-muted-foreground" data-testid="stt-component-status">
+                {statusLine}
+              </span>
+            )}
+          </span>
+        }
         status={{
           status: engineStatus,
           error: engineError,
@@ -157,7 +180,7 @@ function TranscriptionFields({
             {engines.map((name) => (
               <option key={name} value={name}>
                 {ENGINE_LABEL[name]}
-                {name === t.recommended ? ' · consigliato' : ''}
+                {name === 'local' ? ' · consigliato' : ''}
               </option>
             ))}
           </Select>

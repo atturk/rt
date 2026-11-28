@@ -121,9 +121,10 @@ class TestTranscribeVoiceAnswer:
                 json.dump(payload, f)
             return MagicMock(returncode=0, stdout="", stderr="")
 
-        with patch("rt.pipeline.setup.find_macparakeet_binary", return_value="/usr/local/bin/macparakeet-cli"), \
+        with patch("rt.core.config.is_apple_silicon", return_value=True), \
+             patch("rt.pipeline.setup.find_macparakeet_binary", return_value="/usr/local/bin/macparakeet-cli"), \
              patch("subprocess.run", side_effect=fake_run) as mock_run:
-            text = transcribe_voice_answer(audio_path, stt_engine="macparakeet")
+            text = transcribe_voice_answer(audio_path, stt_engine="local")
 
         assert text == "Ciao mondo."
         cmd_used = mock_run.call_args[0][0]

@@ -12,14 +12,14 @@ const ok = (data: unknown) => ({ data, error: undefined, response: new Response(
 
 const baseTranscription: ComponentStatus = {
   id: 'transcription',
-  name: 'Modello di trascrizione',
+  name: 'Motore di trascrizione RT',
   description: "necessario per trascrivere l'audio",
-  detail: 'Parakeet ONNX + VAD',
+  detail: 'Parakeet v3 di NVIDIA, ONNX int8 adattato da RT',
   required: true,
   state: 'not_downloaded',
   downloaded_bytes: 0,
   total_bytes: null,
-  approx_bytes: 670 * 1024 * 1024,
+  approx_bytes: 900 * 1024 * 1024,
   percent: null,
   eta_seconds: null,
   eta_label: null,
@@ -30,9 +30,9 @@ const baseTranscription: ComponentStatus = {
 
 const baseMacparakeet: ComponentStatus = {
   id: 'macparakeet',
-  name: 'Motore di trascrizione',
+  name: 'Motore di trascrizione RT',
   description: "necessario per trascrivere l'audio",
-  detail: 'macparakeet + modello parakeet-v3',
+  detail: 'Parakeet v3 di NVIDIA tramite macparakeet (Neural Engine)',
   required: true,
   state: 'not_downloaded',
   downloaded_bytes: 0,
@@ -142,7 +142,7 @@ describe('ComponentsSection', () => {
     ])
 
     const transRow = await screen.findByTestId('component-row-transcription')
-    expect(transRow).toHaveTextContent('Modello di trascrizione')
+    expect(transRow).toHaveTextContent('Motore di trascrizione RT')
     expect(transRow).toHaveTextContent("necessario per trascrivere l'audio")
     expect(transRow).toHaveTextContent('42%')
     expect(transRow).toHaveTextContent('circa 6 min')
@@ -218,35 +218,57 @@ describe('ComponentsSection', () => {
     expect(row).toHaveTextContent(badge)
   })
 
-  it('sul Mac con macparakeet mostra Motore di trascrizione e nasconde ONNX; con ONNX mostra entrambi; su Windows solo ONNX', async () => {
-    // Mac con macparakeet
-    renderComponents([baseMacparakeet, baseTranscription, baseBrowser], undefined, {
-      engine: 'macparakeet',
+  it('mostra solo il componente di sistema; mostra l’altro solo se già scaricato con Elimina e nota non più usato', async () => {
+    // Mac Apple Silicon: mostra solo macparakeet; transcription non scaricato è nascosto
+    renderComponents([baseMacparakeet, { ...baseTranscription, required: false }, baseBrowser], undefined, {
+      engine: 'local',
       effective_engine: 'macparakeet',
       macparakeet_available: true,
     })
-    expect(await screen.findByTestId('component-row-macparakeet')).toHaveTextContent('Motore di trascrizione')
+    const macRow = await screen.findByTestId('component-row-macparakeet')
+    expect(macRow).toHaveTextContent('Motore di trascrizione RT')
+    expect(macRow).toHaveTextContent('Parakeet v3 di NVIDIA tramite macparakeet (Neural Engine)')
     expect(screen.getByTestId('component-row-browser')).toBeVisible()
     expect(screen.queryByTestId('component-row-transcription')).toBeNull()
 
-    // Mac con Parakeet ONNX selezionato
+    // Mac Apple Silicon con vecchio ONNX già scaricato: compare solo con Elimina e nota "non più usato"
     cleanup(); vi.restoreAllMocks()
-    renderComponents([baseMacparakeet, baseTranscription, baseBrowser], undefined, {
-      engine: 'parakeet',
-      effective_engine: 'parakeet',
-      macparakeet_available: true,
-    })
+    renderComponents(
+      [
+        baseMacparakeet,
+        {
+          ...baseTranscription,
+          required: false,
+          state: 'ready',
+          description: 'non più usato: puoi eliminarlo per liberare spazio',
+          downloaded_bytes: 900 * 1024 * 1024,
+        },
+        baseBrowser,
+      ],
+      undefined,
+      {
+        engine: 'local',
+        effective_engine: 'macparakeet',
+        macparakeet_available: true,
+      },
+    )
     expect(await screen.findByTestId('component-row-macparakeet')).toBeVisible()
-    expect(screen.getByTestId('component-row-transcription')).toBeVisible()
+    const unusedOnnx = screen.getByTestId('component-row-transcription')
+    expect(unusedOnnx).toBeVisible()
+    expect(unusedOnnx).toHaveTextContent('non più usato')
+    expect(within(unusedOnnx).getByRole('button', { name: 'Elimina' })).toBeVisible()
+    expect(within(unusedOnnx).queryByRole('button', { name: 'Scarica' })).toBeNull()
 
-    // Windows: macparakeet non disponibile -> solo ONNX + browser
+    // Windows: macparakeet non disponibile -> solo transcription + browser
     cleanup(); vi.restoreAllMocks()
     renderComponents(
       [{ ...baseMacparakeet, available: false, required: false }, baseTranscription, baseBrowser],
       undefined,
-      { engine: 'parakeet', effective_engine: 'parakeet', macparakeet_available: false },
+      { engine: 'local', effective_engine: 'parakeet', macparakeet_available: false },
     )
-    expect(await screen.findByTestId('component-row-transcription')).toBeVisible()
+    const winRow = await screen.findByTestId('component-row-transcription')
+    expect(winRow).toHaveTextContent('Motore di trascrizione RT')
+    expect(winRow).toHaveTextContent('Parakeet v3 di NVIDIA, ONNX int8 adattato da RT')
     expect(screen.queryByTestId('component-row-macparakeet')).toBeNull()
   })
 

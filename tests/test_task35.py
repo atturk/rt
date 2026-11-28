@@ -13,6 +13,12 @@ from rt.pipeline.setup import clean_input_path, run_setup
 from rt.core.segments import parse_segments_from_json
 
 
+@pytest.fixture(autouse=True)
+def _macparakeet_impl(monkeypatch):
+    """Questi test provano la pipeline di macparakeet: su Linux/Windows «local» risolverebbe a ONNX."""
+    monkeypatch.setenv("RT_FORCE_STT_IMPL", "macparakeet")
+
+
 def test_clean_input_path_escaped_comma():
     raw = r"/Users/foo/ANATOMIA I\, 6 maggio.m4a"
     cleaned = clean_input_path(raw)

@@ -59,7 +59,56 @@ export function InfoSection() {
       <UpdateSection />
       <ChangelogSection version={info.data?.version} />
       <CacheSection />
+      <RiconoscimentiSection />
     </>
+  )
+}
+
+export function RiconoscimentiSection() {
+  return (
+    <SettingsGroup id="riconoscimenti" title="Riconoscimenti">
+      <div className="px-4 py-3 text-body text-foreground">
+        <p>
+          La trascrizione usa{' '}
+          <a
+            href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:no-underline"
+          >
+            Parakeet TDT 0.6B v3
+          </a>{' '}
+          di NVIDIA (licenza{' '}
+          <a
+            href="https://creativecommons.org/licenses/by/4.0/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:no-underline"
+          >
+            CC-BY-4.0
+          </a>
+          ), adattato da RT (quantizzazione int8). Su Mac usa{' '}
+          <a
+            href="https://github.com/moona3k/macparakeet"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:no-underline"
+          >
+            macparakeet
+          </a>{' '}
+          (GPL-3.0) e{' '}
+          <a
+            href="https://github.com/FluidInference/FluidAudio"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:no-underline"
+          >
+            FluidAudio
+          </a>
+          . NVIDIA non è affiliata a RT e non approva questo prodotto.
+        </p>
+      </div>
+    </SettingsGroup>
   )
 }
 

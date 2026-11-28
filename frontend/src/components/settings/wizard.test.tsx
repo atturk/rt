@@ -322,17 +322,17 @@ describe('SetupWizard: passo Pronto', () => {
     expect(await screen.findByText('Elenco lezioni')).toBeVisible()
   })
 
-  it('avvia il download del modello di trascrizione al passo Modello e mostra la barra', async () => {
+  it('avvia il download del motore di trascrizione RT al passo Modello e mostra la barra', async () => {
     const comp = {
       id: 'transcription',
-      name: 'Modello di trascrizione',
+      name: 'Motore di trascrizione RT',
       description: "necessario per trascrivere l'audio",
-      detail: 'Parakeet ONNX + VAD',
+      detail: 'Parakeet v3 di NVIDIA, ONNX int8 adattato da RT',
       required: true,
       state: 'not_downloaded',
       downloaded_bytes: 0,
       total_bytes: null,
-      approx_bytes: 670 * 1024 * 1024,
+      approx_bytes: 900 * 1024 * 1024,
       percent: null,
       eta_seconds: null,
       eta_label: null,
@@ -354,25 +354,25 @@ describe('SetupWizard: passo Pronto', () => {
       }),
     )
     expect(await screen.findByTestId('wizard-transcription-download')).toHaveTextContent('Trascrizione')
-    expect(screen.getByTestId('wizard-transcription-download')).toHaveTextContent('Modello di trascrizione')
+    expect(screen.getByTestId('wizard-transcription-download')).toHaveTextContent('Motore di trascrizione RT')
   })
 
-  it('sul Mac scheda Trascrizione avvia macparakeet e «Usa un altro motore» apre la scelta', async () => {
+  it('sul Mac scheda Trascrizione avvia il motore locale e «Usa un server personalizzato» apre le due scelte', async () => {
     const macSettings: Settings = {
       ...unassignedSettings,
       transcription: {
         ...unassignedSettings.transcription,
-        engine: 'macparakeet',
-        recommended: 'macparakeet',
+        engine: 'local',
+        recommended: 'local',
         effective_engine: 'macparakeet',
         macparakeet_available: true,
       },
     }
     const macComp = {
       id: 'macparakeet',
-      name: 'Motore di trascrizione',
+      name: 'Motore di trascrizione RT',
       description: "necessario per trascrivere l'audio",
-      detail: 'macparakeet + modello parakeet-v3',
+      detail: 'Parakeet v3 di NVIDIA tramite macparakeet (Neural Engine)',
       required: true,
       state: 'not_downloaded',
       downloaded_bytes: 0,
@@ -387,14 +387,14 @@ describe('SetupWizard: passo Pronto', () => {
     }
     const onnxComp = {
       id: 'transcription',
-      name: 'Modello di trascrizione',
-      description: "necessario per trascrivere l'audio",
-      detail: 'Parakeet ONNX + VAD',
+      name: 'Motore di trascrizione RT',
+      description: 'non più usato: puoi eliminarlo per liberare spazio',
+      detail: 'Parakeet v3 di NVIDIA, ONNX int8 adattato da RT',
       required: false,
       state: 'not_downloaded',
       downloaded_bytes: 0,
       total_bytes: null,
-      approx_bytes: 670 * 1024 * 1024,
+      approx_bytes: 900 * 1024 * 1024,
       percent: null,
       eta_seconds: null,
       eta_label: null,
@@ -408,7 +408,7 @@ describe('SetupWizard: passo Pronto', () => {
       return Promise.resolve(ok({}))
     }) as never)
     const post = vi.spyOn(api, 'POST').mockResolvedValue(ok({ ...macComp, state: 'downloading', percent: 25, eta_label: 'circa 2 min' }))
-    const put = vi.spyOn(api, 'PUT').mockResolvedValue(ok(macSettings))
+    vi.spyOn(api, 'PUT').mockResolvedValue(ok(macSettings))
 
     renderWizard('/impostazioni/configurazione?passo=2', macSettings)
     await waitFor(() =>
@@ -418,17 +418,17 @@ describe('SetupWizard: passo Pronto', () => {
     )
     const card = await screen.findByTestId('wizard-transcription-download')
     expect(card).toHaveTextContent('Trascrizione')
-    expect(card).toHaveTextContent('Motore di trascrizione')
+    expect(card).toHaveTextContent('Motore di trascrizione RT')
 
     const user = userEvent.setup()
-    await user.click(within(card).getByRole('button', { name: 'Usa un altro motore' }))
-    expect(within(card).getByRole('radio', { name: 'macparakeet · consigliato' })).toBeChecked()
-    expect(within(card).getByRole('radio', { name: 'Parakeet ONNX' })).toBeVisible()
-    expect(within(card).getByRole('radio', { name: 'Server OpenAI-compatible' })).toBeVisible()
+    await user.click(within(card).getByRole('button', { name: 'Usa un server personalizzato' }))
+    expect(within(card).getByRole('radio', { name: /RT · consigliato/ })).toBeChecked()
+    expect(within(card).getByRole('radio', { name: 'Server personalizzato' })).toBeVisible()
+    expect(within(card).queryByRole('radio', { name: /macparakeet/i })).toBeNull()
+    expect(within(card).queryByRole('radio', { name: /Parakeet ONNX/i })).toBeNull()
 
-    await user.click(within(card).getByRole('radio', { name: 'Parakeet ONNX' }))
-    expect(put).toHaveBeenCalledWith('/api/v1/settings/transcription', {
-      body: expect.objectContaining({ engine: 'parakeet' }),
-    })
+    await user.click(within(card).getByRole('radio', { name: 'Server personalizzato' }))
+    expect(within(card).getByLabelText('Base URL del server')).toBeVisible()
+    expect(within(card).getByRole('button', { name: 'Salva server' })).toBeDisabled()
   })
 })

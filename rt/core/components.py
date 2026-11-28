@@ -689,27 +689,38 @@ def _component_meta(component_id: str) -> Dict[str, Any]:
     effective = _effective_engine_safe()
     if component_id == MACPARAKEET_ID:
         avail = macparakeet_available()
+        is_current = avail and effective == "macparakeet"
+        if is_current:
+            desc = "necessario per trascrivere l'audio"
+        elif avail and effective == "custom":
+            desc = "non necessario: usi un server personalizzato"
+        else:
+            desc = "non più usato: puoi eliminarlo per liberare spazio"
         return {
             "id": MACPARAKEET_ID,
-            "name": "Motore di trascrizione",
-            "description": ("necessario per trascrivere l'audio" if avail and effective == "macparakeet"
-                            else "non necessario: alternativa al motore scelto"),
-            "detail": "macparakeet + modello parakeet-v3",
+            "name": "Motore di trascrizione RT",
+            "description": desc,
+            "detail": "Parakeet v3 di NVIDIA tramite macparakeet (Neural Engine)",
             "approx_bytes": MACPARAKEET_APPROX_BYTES,
-            "required": bool(avail and effective == "macparakeet"),
+            "required": is_current,
             "available": avail,
             "unavailable_reason": None if avail else "Disponibile solo su Mac con Apple Silicon.",
         }
     if component_id == TRANSCRIPTION_ID:
+        is_current = effective == "parakeet"
+        if is_current:
+            desc = "necessario per trascrivere l'audio"
+        elif not macparakeet_available() and effective == "custom":
+            desc = "non necessario: usi un server personalizzato"
+        else:
+            desc = "non più usato: puoi eliminarlo per liberare spazio"
         return {
             "id": TRANSCRIPTION_ID,
-            "name": "Modello di trascrizione",
-            "description": ("Modello di trascrizione per Windows" if sys.platform == "win32"
-                            else "necessario per trascrivere l'audio" if effective == "parakeet"
-                            else "non necessario: alternativa al motore scelto, puoi eliminarlo"),
-            "detail": "Parakeet TDT 0.6B v3 di NVIDIA, CC-BY-4.0",
+            "name": "Motore di trascrizione RT",
+            "description": desc,
+            "detail": "Parakeet v3 di NVIDIA, ONNX int8 adattato da RT",
             "approx_bytes": TRANSCRIPTION_APPROX_BYTES,
-            "required": effective == "parakeet",
+            "required": is_current,
             "available": onnx_stt.available(),
             "unavailable_reason": None if onnx_stt.available() else "Pacchetto onnx-asr non installato.",
         }
@@ -1357,7 +1368,7 @@ def ensure_macparakeet(
         return existing
 
     if not macparakeet_available():
-        raise ComponentUnavailable("macparakeet funziona solo su Mac con Apple Silicon.")
+        raise ComponentUnavailable("Questo componente funziona solo su Mac con Apple Silicon.")
 
     lpath = lock_path_for(MACPARAKEET_ID)
     last_emit = 0.0
@@ -2109,8 +2120,7 @@ def cancel_download(component_id: str) -> Dict[str, Any]:
         if component_id in (TRANSCRIPTION_ID, MACPARAKEET_ID):
             # Lo scarica un altro processo (il worker, dentro una lezione): non si termina mai
             # un processo che potrebbe avere altri lavori in corso.
-            label = "Il modello" if component_id == TRANSCRIPTION_ID else "Il motore di trascrizione"
-            raise ComponentBusy(f"{label} si sta scaricando per una lezione in corso: "
+            raise ComponentBusy("Il motore di trascrizione di RT si sta scaricando per una lezione in corso: "
                                 "per fermarlo annulla la lezione.")
         if component_id == LIBREOFFICE_ID:
             raise ComponentBusy("Il convertitore delle presentazioni si sta scaricando in un altro processo.")

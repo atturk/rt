@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { SecretInput } from '@/components/ui/secret-input'
+import { localImpl } from '@/lib/sttEngine'
 import { cn } from '@/lib/utils'
 import { SettingsDisclosure, SettingsInfoButton, SettingsRow, SettingsSelect as Select } from './ui'
 import { NewConnectionForm, PhaseRows } from './models'
@@ -381,12 +382,11 @@ const OPTIONAL_MODEL_ROWS: ReadonlyArray<{ job: 'image_description' | 'enrichmen
   },
 ]
 
-type WizardEngine = 'macparakeet' | 'parakeet' | 'custom'
+type WizardEngine = 'local' | 'custom'
 
 const WIZARD_ENGINE_LABEL: Record<WizardEngine, string> = {
-  macparakeet: 'macparakeet',
-  parakeet: 'Parakeet ONNX',
-  custom: 'Server OpenAI-compatible',
+  local: 'RT',
+  custom: 'Server personalizzato',
 }
 
 function WizardTranscriptionCard({ settings, autoDownload = true }: { settings: Settings; autoDownload?: boolean }) {
@@ -396,7 +396,7 @@ function WizardTranscriptionCard({ settings, autoDownload = true }: { settings: 
   const startedRef = useRef<Set<string>>(new Set())
 
   const t = settings.transcription
-  const savedEngine = (t.engine || t.effective_engine || 'parakeet') as WizardEngine
+  const savedEngine: WizardEngine = t.engine === 'custom' ? 'custom' : 'local'
   const [selectedEngine, setSelectedEngine] = useState<WizardEngine | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [baseUrl, setBaseUrl] = useState(t.base_url ?? '')
@@ -404,20 +404,14 @@ function WizardTranscriptionCard({ settings, autoDownload = true }: { settings: 
   const [apiKey, setApiKey] = useState('')
 
   const activeEngine = selectedEngine ?? savedEngine
-  const effectiveLocal =
-    activeEngine === 'custom'
-      ? null
-      : activeEngine === 'macparakeet' && t.effective_engine === 'parakeet' && !t.macparakeet_available
-        ? 'parakeet'
-        : activeEngine
 
   const items = Array.isArray(components.data) ? components.data : []
   const targetId =
-    effectiveLocal === 'macparakeet'
-      ? 'macparakeet'
-      : effectiveLocal === 'parakeet'
-        ? 'transcription'
-        : null
+    activeEngine === 'custom'
+      ? null
+      : localImpl(t) === 'macparakeet'
+        ? 'macparakeet'
+        : 'transcription'
   const comp = targetId ? items.find((c) => c.id === targetId) : undefined
 
   useEffect(() => {
@@ -434,10 +428,7 @@ function WizardTranscriptionCard({ settings, autoDownload = true }: { settings: 
     }
   }, [autoDownload, comp, download])
 
-  const availableEngines: WizardEngine[] =
-    t.macparakeet_available || savedEngine === 'macparakeet'
-      ? ['macparakeet', 'parakeet', 'custom']
-      : ['parakeet', 'custom']
+  const availableEngines: WizardEngine[] = ['local', 'custom']
 
   function handleEnginePick(next: WizardEngine) {
     setSelectedEngine(next)
@@ -480,16 +471,16 @@ function WizardTranscriptionCard({ settings, autoDownload = true }: { settings: 
           onClick={() => setPickerOpen((v) => !v)}
           className="text-meta font-medium text-link hover:underline cursor-pointer"
         >
-          {pickerOpen ? 'Chiudi' : 'Usa un altro motore'}
+          {pickerOpen ? 'Chiudi' : 'Usa un server personalizzato'}
         </button>
       </div>
 
       <div className="flex flex-col gap-3 px-4 py-3">
         {pickerOpen && (
           <div className="flex flex-col gap-2.5 rounded-md bg-muted/30 p-3">
-            <div role="radiogroup" aria-label="Motore di trascrizione" className="flex flex-col gap-1.5">
+            <div role="radiogroup" aria-label="Motore di trascrizione" className="flex flex-col gap-2">
               {availableEngines.map((eng) => (
-                <label key={eng} className="inline-flex cursor-pointer items-center gap-2 text-meta text-foreground">
+                <label key={eng} className="flex cursor-pointer items-start gap-2 text-meta text-foreground">
                   <input
                     type="radio"
                     name="wizard-stt-engine"
@@ -497,11 +488,18 @@ function WizardTranscriptionCard({ settings, autoDownload = true }: { settings: 
                     checked={activeEngine === eng}
                     disabled={save.isPending}
                     onChange={() => handleEnginePick(eng)}
-                    className="size-3.5 accent-primary"
+                    className="mt-0.5 size-3.5 shrink-0 accent-primary"
                   />
-                  <span>
-                    {WIZARD_ENGINE_LABEL[eng]}
-                    {eng === t.recommended ? ' · consigliato' : ''}
+                  <span className="flex flex-col gap-0.5">
+                    <span>
+                      {WIZARD_ENGINE_LABEL[eng]}
+                      {eng === 'local' ? ' · consigliato' : ''}
+                    </span>
+                    {eng === 'local' && (
+                      <span className="text-muted-foreground">
+                        Basato su Parakeet di NVIDIA, adattato da RT per questo computer. Funziona senza internet.
+                      </span>
+                    )}
                   </span>
                 </label>
               ))}
@@ -545,7 +543,7 @@ function WizardTranscriptionCard({ settings, autoDownload = true }: { settings: 
         {activeEngine === 'custom' ? (
           <div className="flex items-center justify-between gap-2 text-meta text-muted-foreground">
             <span>
-              Server OpenAI-compatible
+              Server personalizzato
               {t.base_url ? ` · ${t.base_url}` : ' · configura indirizzo e modello'}
             </span>
           </div>
