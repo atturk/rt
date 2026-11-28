@@ -1,3 +1,4 @@
+import pytest
 """Test per la divisione deterministica delle unità troppo lunghe della scaletta."""
 import json
 import logging
@@ -7,7 +8,6 @@ from rt.core.segments import save_segments_json
 from rt.core.timestamp import format_timestamp
 from rt.llm.prompts import OUTLINE_SYSTEM_PROMPT
 from rt.pipeline.outline import (
-    MAX_UNIT_WORDS,
     get_outline_path,
     load_outline,
     run_outline,
@@ -20,6 +20,24 @@ from rt.pipeline.prepare import run_prepare
 from rt.pipeline.validator import validate_outline
 from rt.services.outline_service import approve_outline, get_outline_review, is_outline_approved
 
+
+
+# I test dell'algoritmo usano una soglia fissa di 1800 parole; la soglia reale è controllata a parte.
+MAX_UNIT_WORDS = 1800
+
+
+@pytest.fixture(autouse=True)
+def _fixed_threshold(monkeypatch, request):
+    from rt.pipeline import outline
+    if request.node.name == "test_real_threshold_catches_merged_exercise_unit":
+        return
+    monkeypatch.setattr(outline, "MAX_UNIT_WORDS", MAX_UNIT_WORDS)
+
+
+def test_real_threshold_catches_merged_exercise_unit():
+    # RO (28/11): l'unità che fondeva gli esempi svolti aveva 1371 parole; quella buona 924.
+    from rt.pipeline import outline
+    assert 924 < outline.MAX_UNIT_WORDS < 1371
 
 def _make_words(count: int, prefix: str = "parola") -> str:
     return " ".join(f"{prefix}{i}" for i in range(count))
@@ -337,6 +355,6 @@ def test_extend_outline_splits_new_long_unit_and_keeps_existing_units(tmp_path):
 
 
 def test_outline_prompt_mentions_max_words_and_separate_examples():
-    assert "1500 parole" in OUTLINE_SYSTEM_PROMPT
+    assert "800 parole" in OUTLINE_SYSTEM_PROMPT
     assert "esercitazioni" in OUTLINE_SYSTEM_PROMPT.lower()
     assert "esempi svolti" in OUTLINE_SYSTEM_PROMPT.lower()
