@@ -4,6 +4,7 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 import hashlib
 import importlib
+import logging
 import os
 from typing import Any, Callable, Dict, List, Optional, Union
 
@@ -195,7 +196,11 @@ def migrate_prompt_overrides() -> bool:
 def effective_system(name: str, default: Optional[str] = None) -> str:
     if name not in PROMPTS:
         raise ValueError(f"Nome del prompt sconosciuto: {name}")
-    migrate_prompt_overrides()
+    try:
+        migrate_prompt_overrides()
+    except Exception:
+        # Una migrazione non riuscita non deve bloccare le chiamate LLM: si riprova alla prossima.
+        logging.getLogger(__name__).warning("Migrazione delle istruzioni dei prompt non riuscita", exc_info=True)
     saved = _read(f"prompt_text:{name}")
     return saved if saved else default_text(name)
 
