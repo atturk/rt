@@ -1,3 +1,5 @@
+import { useSettings } from '@/api/settings'
+import { isSetupIncomplete } from '@/lib/setup'
 import { cn } from '@/lib/utils'
 import { UPDATE_NOTICE_LABELS, useUpdateNotice } from './useAppUpdate'
 import { useComponentNotice } from './useComponentNotice'
@@ -26,6 +28,20 @@ export function ComponentNoticeDot({ className }: { className?: string }) {
       aria-label={label}
       data-testid="component-notice-dot"
       className={cn('inline-block size-2.5 shrink-0 rounded-full bg-success', className)}
+    />
+  )
+}
+
+/** Pallino finché la configurazione guidata non è completa (chiave o modelli mancanti). */
+export function SetupNoticeDot({ className }: { className?: string }) {
+  const settings = useSettings()
+  if (!isSetupIncomplete(settings.data)) return null
+  return (
+    <span
+      role="img"
+      aria-label="Configurazione da completare"
+      data-testid="setup-notice-dot"
+      className={cn('inline-block size-2.5 shrink-0 rounded-full bg-warning', className)}
     />
   )
 }

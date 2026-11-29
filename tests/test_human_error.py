@@ -129,3 +129,11 @@ def test_human_error_onnx_download_offline():
         "Serve internet la prima volta per scaricare il modello di trascrizione "
         "(circa 900 MB). Riprova quando sei connesso."
     )
+
+
+def test_human_error_missing_core_phase_model():
+    err = "LLMError: La route per il job 'outline' non è configurata (provider o model mancante)."
+    msg = human_error(err)
+    assert "configurazione guidata" in msg
+    # Il testo contiene «Impostazioni › Modelli»: la SPA mostra il pulsante per sistemarlo.
+    assert "Impostazioni › Modelli" in msg

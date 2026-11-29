@@ -21,7 +21,9 @@ import { IconButton, IconLink } from '@/components/ui/icon-button'
 import { useIsPhone } from '@/lib/phone'
 import { useUploadGuard } from '@/lib/uploadQueue'
 import { StudyZenContext, ZenContext, RsvpLayoutContext, IRLEN_COLORS, type RsvpLayoutState } from '@/lib/zen'
-import { ComponentNoticeDot, UpdateNoticeDot } from '@/components/settings/UpdateNoticeDot'
+import { ComponentNoticeDot, SetupNoticeDot, UpdateNoticeDot } from '@/components/settings/UpdateNoticeDot'
+import { useSettings } from '@/api/settings'
+import { isSetupIncomplete } from '@/lib/setup'
 import { useUpdateNotice } from '@/components/settings/useAppUpdate'
 import { cn } from '@/lib/utils'
 
@@ -53,7 +55,9 @@ const SETTINGS: Section = { to: '/impostazioni', label: 'Impostazioni', icon: Se
 
 function SettingsBadge() {
   const { notice } = useUpdateNotice()
+  const settings = useSettings()
   if (notice) return <UpdateNoticeDot className="ring-2 ring-background" />
+  if (isSetupIncomplete(settings.data)) return <SetupNoticeDot className="ring-2 ring-background" />
   return <ComponentNoticeDot className="ring-2 ring-background" />
 }
 

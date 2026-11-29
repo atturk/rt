@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   status: 'open',
   cancel: vi.fn(),
   close: vi.fn(),
+  settings: undefined as unknown,
 }))
 
 vi.mock('@/api/jobs', () => ({
@@ -21,6 +22,7 @@ vi.mock('@/api/jobs', () => ({
   useRetryJob: () => ({ mutate: vi.fn(), isPending: false, error: null }),
 }))
 vi.mock('@/components/lessons/NewLessonDialog', () => ({ NewLessonDialog: ({ initialJob }: { initialJob: { payload: unknown } }) => <div data-testid="correct-lesson">{JSON.stringify(initialJob.payload)}</div> }))
+vi.mock('@/api/settings', () => ({ useSettings: () => ({ data: state.settings }) }))
 vi.mock('@/api/hooks', () => ({
   useLessons: () => ({ data: [{ id: 3, titolo: 'Il rene', materia: 'FISIOLOGIA', data: '2026-09-20' }] }),
 }))
@@ -39,6 +41,7 @@ beforeEach(() => {
   state.status = 'open'
   state.cancel.mockReset()
   state.close.mockReset()
+  state.settings = undefined
 })
 
 describe('JobLive', () => {
@@ -111,6 +114,16 @@ describe('JobLive', () => {
     })
     expect(screen.getByTestId('job-error')).toHaveTextContent('Per leggere le immagini serve un modello di descrizione immagini.')
     expect(screen.getByTestId('missing-model-link')).toHaveAttribute('href', '/impostazioni/modelli')
+  })
+
+  it('senza chiave né modelli (dopo «Configura dopo») il job fallito riapre la configurazione guidata', () => {
+    state.settings = { connections: [], phases: [] }
+    renderJob({
+      state: 'failed',
+      error: 'Manca il modello per questa fase: completa la configurazione guidata o sceglilo in Impostazioni › Modelli. Poi usa Riprova.',
+    })
+    expect(screen.getByTestId('missing-model-setup-link')).toHaveAttribute('href', '/impostazioni/configurazione')
+    expect(screen.queryByTestId('missing-model-link')).toBeNull()
   })
 
   it('un job completato porta alla lezione, tranne nella vista compatta', () => {
