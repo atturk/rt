@@ -45,6 +45,10 @@ if os.path.isfile(venv_python) and not in_target_venv:
     # il venv per ogni nuova sessione di terminale).
     os.execv(venv_python, [venv_python, os.path.abspath(__file__)] + sys.argv[1:])
 
+# Windows: i programmi lanciati dall'app (ffmpeg, soffice, ...) non aprono finestre nere.
+from rt.core.win_console import hide_child_consoles
+hide_child_consoles()
+
 from rt.cli import main
 
 if __name__ == "__main__":
