@@ -79,9 +79,16 @@ class MenuItem:
 
 
 def template_icon_path(active: bool = False) -> str:
-    """Percorso dell'icona template (16 pt, con @2x automatico in AppKit)."""
+    """Percorso dell'icona template a 16 px (1x)."""
     filename = "rt-active-template.png" if active else "rt-template.png"
     return os.path.join(_ASSETS_DIR, filename)
+
+
+def template_icon_paths(active: bool = False) -> List[str]:
+    """Icona template a 1x e @2x (Retina), solo i file presenti."""
+    base = template_icon_path(active=active)
+    stem, ext = os.path.splitext(base)
+    return [p for p in (base, f"{stem}@2x{ext}") if os.path.isfile(p)]
 
 
 def _strip_folder_date(name: str) -> str:
@@ -484,11 +491,20 @@ def run_menubar(base_url: Optional[str] = None) -> int:
     app.setActivationPolicy_(AppKit.NSApplicationActivationPolicyAccessory)
 
     def _load_template(active: bool):
-        path = template_icon_path(active=active)
-        img = AppKit.NSImage.alloc().initWithContentsOfFile_(path)
-        if img is not None:
-            img.setTemplate_(True)
-            img.setSize_(NSMakeSize(16.0, 16.0))
+        # initWithContentsOfFile_ carica solo il file indicato (16 px) e ignora
+        # il gemello @2x: sugli schermi Retina AppKit ingrandiva il 16 px e il
+        # logo appariva sgranato. Aggiungiamo a mano tutte le rappresentazioni,
+        # ognuna dichiarata a 16 pt, così AppKit sceglie quella a 32 px.
+        size = NSMakeSize(16.0, 16.0)
+        img = AppKit.NSImage.alloc().initWithSize_(size)
+        for path in template_icon_paths(active=active):
+            reps = AppKit.NSImageRep.imageRepsWithContentsOfFile_(path) or []
+            for rep in reps:
+                rep.setSize_(size)
+                img.addRepresentation_(rep)
+        if not img.representations():
+            return None
+        img.setTemplate_(True)
         return img
 
     idle_icon = _load_template(active=False)
