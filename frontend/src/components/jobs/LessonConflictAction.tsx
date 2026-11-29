@@ -26,16 +26,10 @@ export function MissingModelAction({ job }: { job: Pick<Job, 'state' | 'result' 
 
 /** Separato: legge le impostazioni solo quando serve il link (dopo «Configura dopo» porta alla guidata). */
 function MissingModelLink({ job }: { job: Pick<Job, 'result'> }) {
-  if (isSetupIncomplete(useSettings().data)) {
-    return (
-      <Link to={SETUP_PATH} className={buttonVariants({ variant: 'outline', size: 'sm' })} data-testid="missing-model-setup-link">
-        Completa la configurazione
-      </Link>
-    )
-  }
+  const setup = isSetupIncomplete(useSettings().data)
   return (
-    <Link to={missingModelPath(job)} className={buttonVariants({ variant: 'outline', size: 'sm' })} data-testid="missing-model-link">
-      Impostazioni › Modelli
+    <Link to={setup ? SETUP_PATH : missingModelPath(job)} className={buttonVariants({ variant: 'outline', size: 'sm' })} data-testid={setup ? 'missing-model-setup-link' : 'missing-model-link'}>
+      {setup ? 'Completa la configurazione' : 'Impostazioni › Modelli'}
     </Link>
   )
 }
