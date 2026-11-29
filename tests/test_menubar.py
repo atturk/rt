@@ -306,3 +306,13 @@ def test_delegate_methods_are_valid_objc_selectors():
             args = len(fn.args.args) - 1
             colons = fn.name.count("_") if fn.name.endswith("_") else 0
             assert python_only or args == colons or (args == 0 and not fn.name.endswith("_")), fn.name
+
+
+def test_template_icon_paths_include_retina_variant():
+    from rt import menubar
+
+    for active in (False, True):
+        paths = menubar.template_icon_paths(active=active)
+        assert len(paths) == 2
+        assert paths[0] == menubar.template_icon_path(active=active)
+        assert paths[1].endswith("@2x.png")
