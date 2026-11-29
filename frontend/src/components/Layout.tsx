@@ -21,7 +21,7 @@ import { IconButton, IconLink } from '@/components/ui/icon-button'
 import { useIsPhone } from '@/lib/phone'
 import { useUploadGuard } from '@/lib/uploadQueue'
 import { StudyZenContext, ZenContext, RsvpLayoutContext, IRLEN_COLORS, type RsvpLayoutState } from '@/lib/zen'
-import { ComponentNoticeDot, SetupNoticeDot, UpdateNoticeDot } from '@/components/settings/UpdateNoticeDot'
+import { ComponentNoticeDot, UpdateNoticeDot } from '@/components/settings/UpdateNoticeDot'
 import { useSettings } from '@/api/settings'
 import { isSetupIncomplete } from '@/lib/setup'
 import { useUpdateNotice } from '@/components/settings/useAppUpdate'
@@ -57,7 +57,8 @@ function SettingsBadge() {
   const { notice } = useUpdateNotice()
   const settings = useSettings()
   if (notice) return <UpdateNoticeDot className="ring-2 ring-background" />
-  if (isSetupIncomplete(settings.data)) return <SetupNoticeDot className="ring-2 ring-background" />
+  // Configurazione guidata da completare (chiave o modelli mancanti): pallino arancione.
+  if (isSetupIncomplete(settings.data)) return <span role="img" aria-label="Configurazione da completare" data-testid="setup-notice-dot" className="inline-block size-2.5 rounded-full bg-warning ring-2 ring-background" />
   return <ComponentNoticeDot className="ring-2 ring-background" />
 }
 
