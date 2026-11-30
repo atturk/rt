@@ -1416,13 +1416,20 @@ def open_window(base_url: str, path: str = "/") -> int:
         permissions_ready = False
         engine_error = []
 
+        opened_at = time.monotonic()
+        first_load = []
+
         def initialized(renderer):
+            _log(f"⏱ Finestra: motore {renderer} pronto in {time.monotonic() - opened_at:.1f} s.")
             if sys.platform == "win32" and renderer != "edgechromium":
                 engine_error.append("WebView2 Runtime non disponibile")
                 return False
 
         def loaded():
             nonlocal pending_path, smoke_done, permissions_ready
+            if not first_load:
+                first_load.append(True)
+                _log(f"⏱ Finestra: prima pagina caricata in {time.monotonic() - opened_at:.1f} s.")
             if sys.platform == "win32" and not permissions_ready:
                 permissions_ready = True
                 try:
