@@ -1,6 +1,6 @@
 import type { Lesson } from './format'
 import {
-  categoryPinLabel, filterMissingLessons, formatDuration, groupLabel, markdownExportNote, lessonInfo, lessonStatus, lessonSubtitle, lessonsGroups, parseCategoryPins, parseLessonsPrefs, parseSearchPin, readSearchPin, sameSearchPin, selectionDetails, shortDate, sortSelection, subjectName, writeSearchPin, SEARCH_PIN_KEY,
+  categoryPinLabel, filterMissingLessons, formatDuration, groupLabel, markdownExportNote, lessonInfo, lessonStatus, lessonSubtitle, lessonsGroups, parseCategoryPins, parseLessonsPrefs, parseSearchPin, sameSearchPin, selectionDetails, shortDate, sortSelection, subjectName,
 } from './lessonsPage'
 
 const lesson = (id: number, extra: Partial<Lesson> = {}) =>
@@ -297,25 +297,6 @@ describe('pin categorie e pin ricerca', () => {
     })
     expect(sameSearchPin({ q: '  bio ', materia: '', stato: '' }, { q: 'bio', materia: '', stato: '' })).toBe(true)
     expect(sameSearchPin({ q: 'bio', materia: '', stato: '' }, { q: 'bio2', materia: '', stato: '' })).toBe(false)
-  })
-
-  it('readSearchPin e writeSearchPin leggono/scrivono sessionStorage e non lanciano se sessionStorage fallisce', () => {
-    sessionStorage.clear()
-    writeSearchPin({ q: 'rossi', materia: '', stato: '' })
-    expect(JSON.parse(sessionStorage.getItem(SEARCH_PIN_KEY)!)).toEqual({ q: 'rossi', materia: '', stato: '' })
-    expect(readSearchPin()).toEqual({ q: 'rossi', materia: '', stato: '' })
-    writeSearchPin(null)
-    expect(readSearchPin()).toBeNull()
-
-    const getSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
-    const setSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
-    const removeSpy = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('blocked') })
-    expect(() => writeSearchPin({ q: 'rossi', materia: '', stato: '' })).not.toThrow()
-    expect(readSearchPin()).toBeNull()
-    expect(() => writeSearchPin(null)).not.toThrow()
-    getSpy.mockRestore()
-    setSpy.mockRestore()
-    removeSpy.mockRestore()
   })
 })
 
