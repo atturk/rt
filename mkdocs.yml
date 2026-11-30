@@ -4,9 +4,49 @@ site_url: https://atturk.github.io/rt/guida/
 repo_url: https://github.com/atturk/rt
 docs_dir: site_docs
 site_dir: site/guida
+repo_name: atturk/rt
+edit_uri: ''
 theme:
-  name: mkdocs
-  locale: it
+  name: material
+  language: it
+  logo: stile/logo.svg
+  favicon: stile/logo.svg
+  font:
+    text: Inter
+    code: JetBrains Mono
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+  - media: '(prefers-color-scheme: light)'
+    scheme: default
+    primary: custom
+    accent: custom
+    toggle:
+      icon: material/weather-night
+      name: Tema scuro
+  - media: '(prefers-color-scheme: dark)'
+    scheme: slate
+    primary: custom
+    accent: custom
+    toggle:
+      icon: material/weather-sunny
+      name: Tema chiaro
+  features:
+  - navigation.instant
+  - navigation.top
+  - navigation.footer
+  - search.highlight
+  - content.code.copy
+extra:
+  generator: false
+copyright: © 2026 Attilio Turco · RT è software libero (AGPL-3.0)
+extra_css:
+- stile/rt.css
+markdown_extensions:
+- admonition
+- attr_list
+- toc:
+    permalink: true
 plugins:
 - search:
     lang: it
