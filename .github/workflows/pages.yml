@@ -40,7 +40,7 @@ jobs:
           python-version: '3.12'
 
       - name: Installa MkDocs
-        run: pip install mkdocs pyyaml
+        run: pip install mkdocs==1.6.1 mkdocs-material==9.8.2 pyyaml
 
       - name: Prepara e compila la documentazione
         run: python scripts/build_docs_site.py

@@ -11,6 +11,7 @@ Nelle pagine di ``docs/sito/`` ``{{VERSIONE}}`` diventa la versione in ``VERSION
 import argparse
 import html
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -54,6 +55,28 @@ def donazioni_html(url: str) -> str:
     return f'          <a class="btn pri" href="{html.escape(url, quote=True)}">Sostieni RT</a>'
 
 
+_VOCE_ELENCO = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
+
+
+def separa_elenchi(testo: str) -> str:
+    """Aggiunge una riga vuota prima di un elenco che segue subito un paragrafo.
+
+    Le pagine della guida (lette anche dall'app) a volte attaccano l'elenco alla frase
+    che lo introduce; Python-Markdown in quel caso lo unirebbe al paragrafo."""
+    righe = testo.split("\n")
+    out: list[str] = []
+    in_codice = False
+    for riga in righe:
+        if riga.lstrip().startswith("```"):
+            in_codice = not in_codice
+        elif not in_codice and _VOCE_ELENCO.match(riga) and out:
+            prec = out[-1]
+            if prec.strip() and not _VOCE_ELENCO.match(prec) and not prec.startswith((" ", "\t", "#", ">", "|")):
+                out.append("")
+        out.append(riga)
+    return "\n".join(out)
+
+
 def prepare_site_docs(target_dir: str = "site_docs", update_mkdocs: bool = True) -> None:
     """Copia in target_dir le pagine della guida elencate in indice.yml e le immagini;
     con update_mkdocs aggiorna la nav di mkdocs.yml."""
@@ -65,7 +88,10 @@ def prepare_site_docs(target_dir: str = "site_docs", update_mkdocs: bool = True)
         src_md = os.path.join(guida_src, f"{slug}.md")
         if not os.path.isfile(src_md):
             continue
-        shutil.copy2(src_md, os.path.join(target_dir, f"{slug}.md"))
+        with open(src_md, "r", encoding="utf-8") as f:
+            testo = f.read()
+        with open(os.path.join(target_dir, f"{slug}.md"), "w", encoding="utf-8") as f:
+            f.write(separa_elenchi(testo))
         title = slug
         with open(src_md, "r", encoding="utf-8") as f:
             for line in f:
@@ -75,14 +101,17 @@ def prepare_site_docs(target_dir: str = "site_docs", update_mkdocs: bool = True)
                     break
         nav_guida.append({title: f"{slug}.md"})
 
-    immagini_src = os.path.join(guida_src, "immagini")
-    if os.path.isdir(immagini_src):
-        immagini_target = os.path.join(target_dir, "immagini")
-        os.makedirs(immagini_target, exist_ok=True)
-        for name in os.listdir(immagini_src):
-            src_file = os.path.join(immagini_src, name)
+    # immagini/ per le pagine, stile/ per il tema del sito (logo e CSS)
+    for cartella in ("immagini", "stile"):
+        cartella_src = os.path.join(guida_src, cartella)
+        if not os.path.isdir(cartella_src):
+            continue
+        cartella_target = os.path.join(target_dir, cartella)
+        os.makedirs(cartella_target, exist_ok=True)
+        for name in os.listdir(cartella_src):
+            src_file = os.path.join(cartella_src, name)
             if os.path.isfile(src_file):
-                shutil.copy2(src_file, os.path.join(immagini_target, name))
+                shutil.copy2(src_file, os.path.join(cartella_target, name))
 
     if update_mkdocs:
         mkdocs_file = os.path.join(ROOT_DIR, "mkdocs.yml")

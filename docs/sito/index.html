@@ -96,6 +96,8 @@ a { color: inherit; }
 .info { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, max-content); gap: 8px 36px; color: var(--mute); }
 .firma { margin: 18px 0 0; font-size: 14px; color: var(--mute); animation: appare .8s var(--ease) .62s both; }
 @media (max-width: 900px) { .info { display: flex; flex-wrap: wrap; gap: 4px 0; } .info li + li::before { content: "·"; margin: 0 .6em; } .firma { font-size: 13px; } }
+/* telefono in verticale: elenco puntato, una voce per riga */
+@media (max-width: 600px) { .info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; } .info li { display: flex; align-items: baseline; gap: .7em; } .info li::before, .info li + li::before { content: ""; flex: none; width: 5px; height: 5px; margin: 0; border-radius: 50%; background: var(--acc-strong); transform: translateY(-2px); } }
 
 /* Scansione: la linea trasforma l'onda in testo, poi arricchimento, studio, planner e ripasso */
 .scan { --x: 0%; --th: 50px; --hlc: color-mix(in srgb, #f2c94c 55%, transparent); position: relative; aspect-ratio: 5 / 4; max-width: 100%; border-radius: 22px; background: var(--soft); border: 1px solid var(--border); overflow: hidden; box-shadow: var(--shadow); animation: appare 1s var(--ease) .2s both; }
