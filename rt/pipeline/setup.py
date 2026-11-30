@@ -7,6 +7,7 @@ Fornisce funzioni riusabili per la CLI nativa (`rt setup`, `rt run <audio>`).
 import os
 import re
 import shutil
+import sys
 import tempfile
 import json
 import subprocess
@@ -148,16 +149,29 @@ def clean_input_path(raw_path: str) -> str:
     return os.path.expanduser(p.strip())
 
 
+_MACPARAKEET_SYSTEM_PATHS = (
+    "/usr/local/bin/macparakeet-cli",
+    "/opt/homebrew/bin/macparakeet-cli",
+)
+
+
 def find_macparakeet_binary() -> str:
-    """Individua il binario macparakeet-cli."""
+    """Individua il binario macparakeet-cli: prima <dati>/bin, poi PATH/Homebrew."""
+    from rt.core import paths
+    # macparakeet invia telemetria anonima di default: RT la spegne per tutti i processi figli
+    os.environ.setdefault("MACPARAKEET_TELEMETRY", "0")
+    local_bin = os.path.join(paths.data_dir(), "bin", "macparakeet-cli")
+    if fs.exists(local_bin) and os.access(local_bin, os.X_OK):
+        return local_bin
+    # Un macparakeet-cli di Homebrew più vecchio può non leggere il database aggiornato da una
+    # versione più nuova (errore «column not found»): RT usa la propria copia verificata (5.1.0)
+    # e quella di sistema solo se richiesta esplicitamente.
+    if sys.platform == "darwin" and os.environ.get("RT_USE_SYSTEM_MACPARAKEET", "") != "1":
+        return ""
     which_bin = shutil.which("macparakeet-cli")
     if which_bin:
         return which_bin
-    candidates = [
-        "/usr/local/bin/macparakeet-cli",
-        "/opt/homebrew/bin/macparakeet-cli",
-    ]
-    for c in candidates:
+    for c in _MACPARAKEET_SYSTEM_PATHS:
         if fs.exists(c) and os.access(c, os.X_OK):
             return c
     return ""
@@ -362,6 +376,7 @@ def _run_transcribe_with_spinner(cmd: List[str], label: str,
 def _read_transcription(proc, cmd, label, console, start, on_percent, on_message):
     last_pct = None
     last_status_text = label
+    tail: List[str] = []
     with console.status(f"[cyan]{label}...", spinner="dots") as status:
         if proc.stdout:
             while True:
@@ -371,6 +386,7 @@ def _read_transcription(proc, cmd, label, console, start, on_percent, on_message
                 if line:
                     line_str = line.strip()
                     if line_str:
+                        tail = (tail + [line_str])[-20:]
                         if on_message:
                             on_message(line_str)
                         match = re.search(r"(\d+)%", line_str)
@@ -388,7 +404,15 @@ def _read_transcription(proc, cmd, label, console, start, on_percent, on_message
                     elapsed = int(time.monotonic() - start)
                     status.update(f"[cyan]{last_status_text} ({elapsed}s)")
     proc.wait()
-    return subprocess.CompletedProcess(cmd, proc.returncode, stdout="", stderr="")
+    # Se macparakeet stampa un JSON con "error", quello è il messaggio da mostrare
+    for line_str in reversed(tail):
+        try:
+            err = json.loads(line_str).get("error") if line_str.startswith("{") else None
+        except (ValueError, AttributeError):
+            err = None
+        if err:
+            return subprocess.CompletedProcess(cmd, proc.returncode, stdout="", stderr=str(err))
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout="\n".join(tail[-5:]), stderr="")
 
 
 def resolve_setup_request(
@@ -585,6 +609,32 @@ def run_setup(
                     cli_hint=f"Usa --force per sovrascrivere o avvia 'rt run {target_folder_path}'.",
                 )
 
+    from rt.core.archive import find, original_path, register_file, cached_transcript, store_transcript, transcript_engine
+    from rt.core.idempotency import compute_file_sha256
+    upload_sha = compute_file_sha256(primary_audio) if len(cleaned_audios) == 1 else None
+    archived = find(upload_sha) if upload_sha else None
+    engine = transcript_engine(mock_asr)
+    cached = cached_transcript(archived['impronta'], engine) if archived else None
+
+    # Controllo motore prima di creare la lezione, così un fallimento iniziale non lascia una lezione vuota.
+    # Se l'audio è già nell'archivio per il motore attivo, la trascrizione si riusa senza controllare il binario.
+    if not mock_asr and not skip_transcribe and not cached:
+        from rt.core.config import effective_engine, is_apple_silicon, load_config
+        stt_cfg = load_config().transcription
+        resolved_precheck = effective_engine(stt_cfg)
+        if resolved_precheck == "parakeet":
+            from rt.core import onnx_stt
+            if not onnx_stt.available():
+                raise SetupError(
+                    "Il motore di trascrizione di RT non è disponibile su questo sistema: "
+                    "reinstalla RT oppure scegli un server personalizzato in Impostazioni."
+                )
+        elif resolved_precheck == "macparakeet" and not is_apple_silicon() and not find_macparakeet_binary():
+            raise SetupError(
+                "Il motore di trascrizione di RT non è disponibile su questo sistema: "
+                "reinstalla RT oppure scegli un server personalizzato in Impostazioni."
+            )
+
     if fs.is_db_lesson(target_folder_path) or (not os.path.isdir(target_folder_path) and fs.new_lessons_use_db()):
         # Lezione nel database: nessuna cartella, i media vanno nella cartella media di RT.
         target_folder_path = fs.create_db_lesson(target_folder_path)
@@ -613,10 +663,6 @@ def run_setup(
 
     # La conversione è opzionale e non modifica mai il file sorgente. Il nome definitivo
     # serve anche nei metadati del trascritto, compresi i rami mock e skip-transcribe.
-    from rt.core.archive import find, original_path, register_file, cached_transcript, store_transcript, transcript_engine
-    from rt.core.idempotency import compute_file_sha256
-    upload_sha = compute_file_sha256(primary_audio) if len(cleaned_audios) == 1 else None
-    archived = find(upload_sha) if upload_sha else None
     transcoded_audio = False
     if archived:
         primary_audio_name = os.path.splitext(primary_audio_name)[0] + archived['estensione']
@@ -633,8 +679,6 @@ def run_setup(
                 fs.copy2(converted_path, os.path.join(target_folder_path, converted_name))
                 primary_audio_name = converted_name
                 transcoded_audio = True
-    engine = transcript_engine(mock_asr)
-    cached = cached_transcript(archived['impronta'], engine) if archived else None
 
     # 5. ESECUZIONE TRASCRIZIONE ASR
     json_path = os.path.join(target_folder_path, "trascritto grezzo.json")
@@ -680,18 +724,29 @@ def run_setup(
         current_status = "pronto_per_rielaborazione"
 
     elif not skip_transcribe:
-        from rt.core.config import load_config, load_env_file
+        from rt.core.config import effective_engine, load_config, load_env_file
         from rt.core.custom_stt import transcribe_custom
 
         stt = load_config().transcription
-        use_custom_stt = stt.engine == "custom"
-        use_onnx = stt.engine == "parakeet"
-        parakeet_bin = None if use_custom_stt or use_onnx else find_macparakeet_binary()
-        if not use_custom_stt and not use_onnx and not parakeet_bin:
-            raise SetupError(
-                "macparakeet-cli non trovato. Installalo con 'brew install moona3k/tap/macparakeet-cli' "
-                "oppure scegli il motore Parakeet ONNX in Impostazioni."
-            )
+        resolved_engine = effective_engine(stt)
+        use_custom_stt = resolved_engine == "custom"
+        use_onnx = resolved_engine == "parakeet"
+        macparakeet_fallback = use_onnx and stt.engine == "macparakeet"
+        parakeet_bin = None
+        if not use_custom_stt and not use_onnx:
+            from rt.core import components
+            try:
+                parakeet_bin = components.ensure_macparakeet(
+                    on_progress=on_progress,
+                    cancel_token=cancel_token,
+                )
+            except RuntimeError as exc:
+                raise SetupError(str(exc)) from None
+            if not parakeet_bin:
+                raise SetupError(
+                    "Il motore di trascrizione di RT non è pronto. Scaricalo da Impostazioni → Componenti "
+                    "oppure scegli un server personalizzato in Impostazioni."
+                )
         if use_custom_stt:
             model = stt.model or ""
             load_env_file()
@@ -702,6 +757,7 @@ def run_setup(
         import logging
         logging.getLogger(__name__).info(
             "[2/9] TRASCRIZIONE STT CUSTOM..." if use_custom_stt
+            else "[2/9] TRASCRIZIONE PARAKEET ONNX (macparakeet-cli non trovato)..." if macparakeet_fallback
             else "[2/9] TRASCRIZIONE PARAKEET ONNX..." if use_onnx
             else "[2/9] MACPARAKEET TRANSCRIPTION (ASR Timecoded)..."
         )
@@ -735,12 +791,15 @@ def run_setup(
                     from rt.core.stt_slot import local_transcription_slot
                     try:
                         with local_transcription_slot(on_wait=on_progress, cancel_token=cancel_token):
-                            raw_data = transcribe_onnx(aud_abs, on_percent=on_transcription_progress, on_progress=on_progress)
+                            onnx_kw = {"on_percent": on_transcription_progress, "on_progress": on_progress}
+                            if cancel_token is not None:
+                                onnx_kw["cancel_token"] = cancel_token
+                            raw_data = transcribe_onnx(aud_abs, **onnx_kw)
                     except RuntimeError as exc:
                         raise SetupError(str(exc)) from None
                 else:
                     cmd_json = [
-                        parakeet_bin, "transcribe", "--format", "json", "--no-diarize",
+                        parakeet_bin, "transcribe", "--format", "json", "--no-diarize", "--no-history",
                         "--output-dir", temp_audio_dir,
                     ]
                     if model:

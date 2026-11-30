@@ -2,7 +2,15 @@
 tests/conftest.py
 Fixture condivise per l'intera suite di test.
 """
+import base64
 import os
+
+# Mai interrogare il portachiavi reale del sistema nei test (evita popup Keychain per master_key).
+os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.null.Keyring"
+# Chiave Fernet di test valida impostata prima di ogni import di rt.
+TEST_MASTER_KEY = base64.urlsafe_b64encode(b"rt-test-master-key-0123456789ab!").decode("ascii")
+os.environ["RT_MASTER_KEY"] = TEST_MASTER_KEY
+
 import pytest
 from rt.llm.credentials import GLOBAL_CREDENTIALS, CredentialRef
 from rt.core.config import RouteConfig, JobRoutingConfig
@@ -25,7 +33,15 @@ def _isolate_encrypted_secret_store(tmp_path_factory):
     portachiavi: la suite punta RT_SECRETS_FILE a un percorso inesistente, così nessun test
     legge segreti reali né interroga il portachiavi. I test di rt.security usano il loro file."""
     # Stesso motore di trascrizione predefinito su Mac, Linux e Windows (vedi default_engine)
-    os.environ["RT_DEFAULT_STT_ENGINE"] = "macparakeet"
+    os.environ["RT_DEFAULT_STT_ENGINE"] = "local"
+    # Nessun test deve scaricare modelli reali da Hugging Face (i test di download usano mock)
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    # Nessun test deve scaricare il vero macparakeet-cli da GitHub (i test usano un server finto locale)
+    os.environ["RT_MACPARAKEET_OFFLINE"] = "1"
+    # Nessun test deve scaricare il vero modello ONNX da GitHub (i test usano mock o server finto locale)
+    os.environ["RT_ONNX_OFFLINE"] = "1"
+    # Nessun test deve scaricare il vero LibreOffice da documentfoundation.org (i test usano server finto locale)
+    os.environ["RT_LIBREOFFICE_OFFLINE"] = "1"
     # GET /api/v1/system/update non deve interrogare GitHub dai test (i test dell'updater
     # sostituiscono _get_json con le loro release finte)
     from rt.core import app_update
@@ -38,7 +54,8 @@ def _isolate_encrypted_secret_store(tmp_path_factory):
     missing = tmp_path_factory.mktemp("secrets") / "absent-secrets.enc"
     previous = os.environ.get("RT_SECRETS_FILE")
     os.environ["RT_SECRETS_FILE"] = str(missing)
-    os.environ.pop("RT_MASTER_KEY", None)
+    os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.null.Keyring"
+    os.environ["RT_MASTER_KEY"] = TEST_MASTER_KEY
     yield
     if previous is None:
         os.environ.pop("RT_SECRETS_FILE", None)
@@ -87,7 +104,16 @@ def _isolate_data_dir(tmp_path_factory, monkeypatch):
     cartella dati impostano RT_DATA_DIR da sé."""
     monkeypatch.delenv("RT_DATA_DIR", raising=False)
     monkeypatch.setenv("RT_API_PORT", "65432")
-    monkeypatch.setattr("rt.core.paths.DEFAULT_DATA_DIR", str(tmp_path_factory.mktemp("no-data-dir")))
+    monkeypatch.setenv("RT_LAUNCH_AGENTS_DIR", str(tmp_path_factory.mktemp("launch-agents")))
+    monkeypatch.setenv("RT_MACPARAKEET_MODELS_DIR", str(tmp_path_factory.mktemp("macparakeet-models")))
+    # app.yml condivide RT_STT_MODELS_DIR (cache dei modelli) per tutto il job: lì starebbero anche
+    # components.json e i lock, condivisi fra i test.
+    monkeypatch.delenv("RT_STT_MODELS_DIR", raising=False)
+    # i test usano macparakeet-cli finti nel PATH: l'app vera ignora quello di sistema (vedi find_macparakeet_binary)
+    monkeypatch.setenv("RT_USE_SYSTEM_MACPARAKEET", "1")
+    empty_data = str(tmp_path_factory.mktemp("no-data-dir"))
+    monkeypatch.setattr("rt.core.paths.DEFAULT_DATA_DIR", empty_data)
+    monkeypatch.setattr("rt.core.paths.PLATFORM_DATA_DIR", empty_data)
 
 
 @pytest.fixture(autouse=True)

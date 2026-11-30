@@ -28,8 +28,8 @@ def _ask_yes(question: str) -> bool:
 def configure_data_parser(p: argparse.ArgumentParser) -> None:
     sub = p.add_subparsers(dest="data_command", required=False, title="Sottocomandi")
     sub.add_parser("status", help="Mostra dove stanno configurazione, segreti, database e media (default)")
-    p_init = sub.add_parser("init", help="Crea la cartella dati (RT_DATA_DIR o ~/.rt)")
-    p_init.add_argument("--path", default=None, help="Cartella da usare (default: RT_DATA_DIR o ~/.rt)")
+    p_init = sub.add_parser("init", help="Crea la cartella dati di RT (o RT_DATA_DIR)")
+    p_init.add_argument("--path", default=None, help="Cartella da usare (default: la cartella dati di RT o RT_DATA_DIR)")
     p_mig = sub.add_parser("migrate", help="Sposta i dati di un'installazione 3.x nella cartella dati")
     p_mig.add_argument("--dry-run", action="store_true", help="Mostra cosa verrebbe spostato, senza toccare nulla")
     sub.add_parser("post-update", help=argparse.SUPPRESS)  # chiamato da 'rt -u' con il codice nuovo
@@ -111,7 +111,7 @@ def configure_service_parser(p: argparse.ArgumentParser) -> None:
                        ("uninstall", "Ferma e rimuove i servizi"), ("start", "Avvia i servizi installati"),
                        ("stop", "Ferma i servizi (ripartono al prossimo login)"), ("restart", "Riavvia i servizi")):
         sp = sub.add_parser(name, help=text)
-        sp.add_argument("names", nargs="*", metavar="servizio", help="api, worker (default: tutti)")
+        sp.add_argument("names", nargs="*", metavar="servizio", help="api, worker, menubar (default: tutti)")
         if name == "install":
             sp.add_argument("--no-start", action="store_true", help="Scrive i file ma non avvia i servizi")
 
@@ -127,7 +127,7 @@ def cmd_service(args: argparse.Namespace) -> None:
         if command == "status":
             if not sm.supported():
                 print("I servizi launchd esistono solo su macOS (su Linux: docker compose, docs/SELF_HOSTING.md).")
-            for name in (names or sm.SERVICES):
+            for name in (names or sm.default_services()):
                 st = sm.status(name)
                 state = ("attivo" + (f", pid {st.pid}" if st.pid else "")) if st.running else (
                     "caricato, fermo" if st.loaded else ("installato, fermo" if st.installed else "non installato"))
@@ -136,7 +136,7 @@ def cmd_service(args: argparse.Namespace) -> None:
                   + ("(risponde)" if sm.api_is_up() else "(non risponde)"))
             return
         if command == "install":
-            chosen = names or list(sm.SERVICES)
+            chosen = names or None
             sm.install(chosen, start=not args.no_start)
             return
         if command == "uninstall":

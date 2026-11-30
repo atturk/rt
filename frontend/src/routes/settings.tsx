@@ -17,16 +17,19 @@ import {
   Wand2,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 
 import { api, errorMessage } from '@/api/client'
 import { useLogout } from '@/api/hooks'
 import { useSettings, useSystemInfo, type Settings } from '@/api/settings'
 import { DeviceAccessSection } from '@/components/settings/device-access'
-import { CloseActionSection, TranscriptionSection } from '@/components/settings/general'
-import { NotificationsCard, TelegramSection } from '@/components/settings/telegram'
+import { ComponentsSection } from '@/components/settings/components'
+import { CloseActionSection, StartAtLoginSection, TranscriptionSection } from '@/components/settings/general'
+import { NotificationsCard, TelegramConnectScreen, TelegramSection } from '@/components/settings/telegram'
 import { InfoSection } from '@/components/settings/info'
+import { ComponentNoticeDot, UpdateNoticeDot } from '@/components/settings/UpdateNoticeDot'
+import { useComponentNotice } from '@/components/settings/useComponentNotice'
 import { ConnectionsSection, DecisionModelSection, NewConnectionSection, PhasesSection, PromptEditorSection, RoutesSection } from '@/components/settings/models'
 import { AppearanceSection, OutlineSettingsSection, SourceDefaultsSection, SpeedSection } from '@/components/settings/preferences'
 import { WebSearchSection } from '@/components/settings/websearch'
@@ -79,7 +82,7 @@ export function SettingsLayout() {
   const phone = useIsPhone()
   const { pathname, hash } = useLocation()
   const index = pathname === '/impostazioni'
-  const targets: Record<string, string> = { telegram: 'telegram', cartella: 'info-aggiornamenti', 'job-paralleli': 'lavorazione', trascrizione: 'lavorazione', preferenze: 'aspetto' }
+  const targets: Record<string, string> = { telegram: 'telegram', cartella: 'info-aggiornamenti', 'job-paralleli': 'lavorazione', trascrizione: 'lavorazione', componenti: 'lavorazione', presentazioni: 'lavorazione', preferenze: 'aspetto' }
   if (index && targets[hash.slice(1)]) return <SettingsRedirect section={targets[hash.slice(1)]} />
   const isSupport = pathname === '/impostazioni/supporta'
   const current = SETTINGS_SECTIONS.find(s => pathname === `/impostazioni/${s.path}`) ?? SETTINGS_SECTIONS[0]
@@ -91,10 +94,11 @@ export function SettingsLayout() {
         {(!phone || index) && <nav aria-label="Sezioni delle impostazioni" className={cn('shrink-0', phone ? 'w-full' : 'sticky top-20 h-fit max-h-[calc(100vh-6rem)] w-64 overflow-y-auto flex flex-col gap-0.5')}>
           {SETTINGS_SECTIONS.map((s) => {
             const Icon = SECTION_ICONS[s.path]
+            const targetTo = `/impostazioni/${s.path}`
             return (
               <NavLink
                 key={s.path}
-                to={`/impostazioni/${s.path}`}
+                to={targetTo}
                 className={({ isActive }) =>
                   cn(
                     'flex items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-body transition-colors',
@@ -112,7 +116,11 @@ export function SettingsLayout() {
                     {phone && <span className="mt-1 block text-meta font-normal text-muted-foreground">{s.description}</span>}
                   </span>
                 </span>
-                {phone && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+                <span className="flex shrink-0 items-center gap-2">
+                  {s.path === 'lavorazione' && <ComponentNoticeDot />}
+                  {s.path === 'info-aggiornamenti' && <UpdateNoticeDot />}
+                  {phone && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+                </span>
               </NavLink>
             )
           })}
@@ -217,6 +225,22 @@ export function SupportSettingsPage() {
   )
 }
 
+/** Sulla pagina Lavorazione senza #: se manca il componente del motore (pallino acceso), porta
+ * una volta ai Componenti. Gli href restano fissi, così la navigazione non cambia col pallino. */
+function ScrollToMissingComponent() {
+  const { hash } = useLocation()
+  const { missing } = useComponentNotice()
+  const done = useRef(false)
+  useEffect(() => {
+    if (hash || missing.length === 0 || done.current) return
+    const target = document.getElementById('componenti')
+    if (!target) return
+    done.current = true
+    target.scrollIntoView?.({ block: 'start' })
+  }, [hash, missing])
+  return null
+}
+
 function ScrollToHash() {
   const { hash } = useLocation()
   useEffect(() => {
@@ -234,17 +258,22 @@ function ScrollToHash() {
 
 export function SettingsIndexPage() {
   const { hash } = useLocation()
-  const targets: Record<string, string> = { telegram: 'telegram', cartella: 'info-aggiornamenti', 'job-paralleli': 'lavorazione', trascrizione: 'lavorazione', preferenze: 'aspetto' }
+  const targets: Record<string, string> = { telegram: 'telegram', cartella: 'info-aggiornamenti', 'job-paralleli': 'lavorazione', trascrizione: 'lavorazione', componenti: 'lavorazione', presentazioni: 'lavorazione', preferenze: 'aspetto' }
   if (targets[hash.slice(1)]) return <SettingsRedirect section={targets[hash.slice(1)]} />
   return <AppearanceSettingsPage />
 }
 export function SetupWizardPage() { return <WithSettings>{s => <SetupWizard settings={s} />}</WithSettings> }
+export function TelegramConnectPage() {
+  const settings = useSettings()
+  return <TelegramConnectScreen settings={settings.data} />
+}
 export function AppearanceSettingsPage() {
   return (
     <WithSettings>
       {(s) => (
         <SettingsPage title="Aspetto e lettura" description="Tema, testo dello Studio, copia, lettura veloce e comportamento della finestra.">
           <AppearanceSection settings={s} />
+          <StartAtLoginSection settings={s} />
           <CloseActionSection settings={s} />
           <ScrollToHash />
         </SettingsPage>
@@ -264,12 +293,14 @@ export function ProcessingSettingsPage() {
           description="Trascrizione, scaletta, fonti predefinite, arricchimento, ricerca web e parallelismo."
         >
           <TranscriptionSection settings={s} />
+          <ComponentsSection />
           <OutlineSettingsSection settings={s} />
           <SourceDefaultsSection />
           <EnrichmentSettingsSection settings={s} />
           <WebSearchSection settings={s} />
           <SpeedSection settings={s} />
           <ScrollToHash />
+          <ScrollToMissingComponent />
         </SettingsPage>
       )}
     </WithSettings>
@@ -284,7 +315,7 @@ export function ModelsSettingsPage() {
           <PhasesSection settings={s} />
           <ConnectionsSection settings={s} />
           <NewConnectionSection />
-          <SettingsGroup id="avanzate" title="Avanzate" description="Routing secondario, classificatore e aggiunte ai prompt.">
+          <SettingsGroup id="avanzate" title="Avanzate" description="Routing secondario, classificatore e testo dei prompt.">
             <SettingsDisclosure id="route" label="Route avanzate" summary="Primaria e secondaria">
               <RoutesSection settings={s} />
             </SettingsDisclosure>
@@ -294,7 +325,7 @@ export function ModelsSettingsPage() {
                 <DecisionModelSection />
               </div>
             </SettingsDisclosure>
-            <SettingsDisclosure id="prompt" label="Istruzioni dei prompt" summary="Aggiunte ai prompt">
+            <SettingsDisclosure id="prompt" label="Istruzioni dei prompt" summary="Testo dei prompt">
               <PromptEditorSection />
             </SettingsDisclosure>
           </SettingsGroup>
@@ -342,8 +373,8 @@ export function InfoSettingsPage() {
     <SettingsPage title="Info e aggiornamenti" description="Versione di RT, aggiornamenti, novità, spazio su disco e sessione.">
       <InfoSection />
       <InfoActions />
+      <ScrollToHash />
     </SettingsPage>
   )
 }
-export { UpdatePopup } from '@/components/settings/UpdatePopup'
 

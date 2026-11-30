@@ -1,13 +1,15 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 
+import { useComponents, type ComponentStatus } from '@/api/components'
 import { useSaveTranscription, type Settings } from '@/api/settings'
+import { localImpl } from '@/lib/sttEngine'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { SecretInput } from '@/components/ui/secret-input'
 import { isAppWindow } from '@/lib/zoom'
 import { ExtraSecretDelete } from './keys'
-import { AutoSaveStatus, SaveFeedback, SecretBadge, SettingsGroup, SettingsInfoButton, SettingsRow, SettingsSelect as Select } from './ui'
+import { AutoSaveStatus, SaveFeedback, SecretBadge, SettingsGroup, SettingsInfoButton, SettingsRow, SettingsSelect as Select, SettingsSwitch } from './ui'
 import { useAutoSave } from './useAutoSave'
 import { useGeneralPreference } from './useGeneralPreference'
 
@@ -16,26 +18,43 @@ export function TranscriptionSection({ settings }: { settings: Settings }) {
   return <TranscriptionFields settings={settings} save={save} />
 }
 
-type Engine = 'macparakeet' | 'parakeet' | 'custom'
+type Engine = 'local' | 'custom'
 
 const ENGINE_LABEL: Record<Engine, string> = {
-  macparakeet: 'macparakeet',
-  parakeet: 'Parakeet ONNX',
-  custom: 'Server OpenAI-compatible',
+  local: 'RT',
+  custom: 'Server personalizzato',
 }
 
-function engineHint(t: Settings['transcription'], engine: Engine): string {
-  if (engine === 'macparakeet') {
-    if (!t.macparakeet_available) return 'macparakeet funziona solo su macOS: qui scegli Parakeet ONNX.'
-    return t.macparakeet_installed ? 'Usa il Neural Engine del Mac: il più veloce.' : 'macparakeet-cli non è installato su questo Mac.'
+function engineHint(t: Settings['transcription'], engine: Engine): ReactNode {
+  if (engine === 'custom') {
+    return 'Un tuo server di trascrizione, con risposta verbose_json e segmenti temporizzati.'
   }
-  if (engine === 'parakeet') {
-    if (!t.parakeet_available) return 'Il motore non è installato: reinstalla RT.'
-    return t.parakeet_model_ready
-      ? 'Gira su questo computer, senza internet.'
-      : 'Gira su questo computer. Il modello (circa 700 MB) si scarica alla prima trascrizione, poi funziona senza internet.'
+  if (localImpl(t) === 'parakeet' && !t.parakeet_available) {
+    return 'Il motore di trascrizione di RT non è installato: reinstalla RT.'
   }
-  return 'Un tuo server di trascrizione, con risposta verbose_json e segmenti temporizzati.'
+  return 'Basato su Parakeet di NVIDIA, adattato da RT per questo computer. Funziona senza internet.'
+}
+
+function componentStatusLine(t: Settings['transcription'], components: ComponentStatus[] | undefined): string | null {
+  const effective = localImpl(t)
+  if (effective === 'parakeet' && !t.parakeet_available) return null
+  const compId = effective === 'macparakeet' ? 'macparakeet' : 'transcription'
+  const comp = Array.isArray(components) ? components.find((c) => c.id === compId) : undefined
+  if (comp) {
+    if (comp.state === 'ready') return 'Componente pronto'
+    if (comp.state === 'downloading') {
+      return comp.percent != null ? `In download (${comp.percent}%)` : 'In download'
+    }
+    if (comp.state === 'paused') {
+      return comp.percent != null ? `Download in pausa (${comp.percent}%)` : 'Download in pausa'
+    }
+    if (comp.state === 'error') return 'Download non riuscito: riprova in «Componenti di RT»'
+  } else {
+    const ready = effective === 'macparakeet' ? t.macparakeet_installed : t.parakeet_model_ready
+    if (ready) return 'Componente pronto'
+  }
+  const approx = effective === 'macparakeet' ? '~500 MB' : '~900 MB'
+  return `Da scaricare (${approx})`
 }
 
 function TranscriptionFields({
@@ -45,8 +64,9 @@ function TranscriptionFields({
   settings: Settings
   save: ReturnType<typeof useSaveTranscription>
 }) {
+  const components = useComponents()
   const t = settings.transcription
-  const savedEngine = t.engine as Engine
+  const savedEngine: Engine = t.engine === 'custom' ? 'custom' : 'local'
   const savedUrl = t.base_url ?? ''
   const savedModel = t.model ?? ''
 
@@ -64,7 +84,8 @@ function TranscriptionFields({
   const model = modelDraft && modelDraft.base === savedModel ? modelDraft.value : savedModel
 
   const custom = engine === 'custom'
-  const engines: Engine[] = t.macparakeet_available || t.engine === 'macparakeet' ? ['macparakeet', 'parakeet', 'custom'] : ['parakeet', 'custom']
+  const engines: Engine[] = ['local', 'custom']
+  const statusLine = custom ? null : componentStatusLine(t, Array.isArray(components.data) ? components.data : undefined)
 
   const urlAuto = useAutoSave(
     save,
@@ -139,7 +160,16 @@ function TranscriptionFields({
       <SettingsRow
         label="Motore"
         htmlFor="stt-engine"
-        description={<span data-testid="stt-engine-hint">{engineHint(t, engine)}</span>}
+        description={
+          <span className="flex flex-col gap-0.5">
+            <span data-testid="stt-engine-hint">{engineHint(t, engine)}</span>
+            {statusLine && (
+              <span className="text-meta text-muted-foreground" data-testid="stt-component-status">
+                {statusLine}
+              </span>
+            )}
+          </span>
+        }
         status={{
           status: engineStatus,
           error: engineError,
@@ -150,7 +180,7 @@ function TranscriptionFields({
             {engines.map((name) => (
               <option key={name} value={name}>
                 {ENGINE_LABEL[name]}
-                {name === t.recommended ? ' · consigliato' : ''}
+                {name === 'local' ? ' · consigliato' : ''}
               </option>
             ))}
           </Select>
@@ -289,6 +319,31 @@ export function CloseActionSection({ settings }: { settings: Settings }) {
       >
         <p>Ogni volta che chiudi la finestra con la X, RT smetterà di lavorare in background e i job in corso si fermeranno.</p>
       </ConfirmDialog>
+    </SettingsGroup>
+  )
+}
+
+export function StartAtLoginSection({ settings }: { settings: Settings }) {
+  const save = useGeneralPreference()
+  const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform || navigator.userAgent)
+  if (!isAppWindow() || !isMac) return null
+  const enabled = settings.preferences?.avvia_all_accesso ?? true
+
+  return (
+    <SettingsGroup id="avvio-accesso" title="Avvio all'accesso">
+      <SettingsSwitch
+        id="pref-start-at-login"
+        label="Avvia RT all'accesso"
+        description="Avvia RT all'accesso: le elaborazioni ripartono da sole dopo il riavvio del Mac."
+        checked={enabled}
+        disabled={save.isPending}
+        onChange={(checked) => save.mutate({ avvia_all_accesso: checked })}
+      />
+      {save.isError && (
+        <div className="px-4 py-3">
+          <SaveFeedback mutation={save} />
+        </div>
+      )}
     </SettingsGroup>
   )
 }

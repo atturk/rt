@@ -268,7 +268,7 @@ class TelegramRuntimeConfig(BaseModel):
                         "il recaller ne genera altre da unità selezionate scelte casualmente")
         refill_batch_size: int = Field(default=4, ge=1, description="Domande cercate a ogni rifornimento")
         stt_engine: str = Field(default_factory=lambda: default_engine(),
-                                description="'macparakeet' | 'parakeet' | 'custom' (il vecchio 'api' resta non implementato)")
+                                description="'local' | 'custom' (compatibile con 'macparakeet' e 'parakeet'; 'api' non implementato)")
     recall: "TelegramRuntimeConfig.RecallConfig" = Field(default_factory=RecallConfig)
 
     @model_validator(mode="after")
@@ -287,21 +287,66 @@ class TelegramRuntimeConfig(BaseModel):
         return self
 
 
-def default_engine() -> str:
-    """macparakeet sul Mac, Parakeet ONNX altrove (Windows, Linux). RT_DEFAULT_STT_ENGINE lo
-    fissa (la suite di test lo usa per avere lo stesso default su ogni sistema)."""
+def is_apple_silicon() -> bool:
+    """True su macOS Apple Silicon (anche sotto Rosetta 2); False su Intel o altri sistemi."""
+    import platform
+    import subprocess
     import sys
+    if sys.platform != "darwin":
+        return False
+    if platform.machine() == "arm64":
+        return True
+    try:  # Python x86_64 sotto Rosetta su un Mac Apple Silicon
+        res = subprocess.run(["sysctl", "-n", "hw.optional.arm64"], capture_output=True, text=True, timeout=5)
+        return res.stdout.strip() == "1"
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def default_engine() -> str:
+    """Motore predefinito: 'local' («RT»), che sceglie l'implementazione per il sistema.
+    RT_DEFAULT_STT_ENGINE lo fissa (se impostato) per test o compatibilità."""
     forced = os.environ.get("RT_DEFAULT_STT_ENGINE", "").strip()
-    if forced in ("macparakeet", "parakeet", "custom"):
+    if forced in ("local", "macparakeet", "parakeet", "custom"):
         return forced
-    return "macparakeet" if sys.platform == "darwin" else "parakeet"
+    return "local"
+
+
+def effective_engine(cfg: Any = None) -> str:
+    """Implementazione STT usata davvero a runtime.
+
+    ``local`` (e i valori storici ``macparakeet`` / ``parakeet``) risolve a ``macparakeet``
+    su macOS Apple Silicon e ``parakeet`` altrove (Windows, Linux, Docker, Mac Intel).
+    ``RT_FORCE_STT_IMPL=parakeet|macparakeet`` forza l'implementazione per test/diagnosi.
+    """
+    if cfg is None:
+        engine = load_config().transcription.engine
+    elif isinstance(cfg, str):
+        engine = cfg
+    elif hasattr(cfg, "transcription"):
+        engine = cfg.transcription.engine
+    else:
+        engine = getattr(cfg, "engine", None) or default_engine()
+
+    if engine == "custom":
+        return "custom"
+    if engine not in ("local", "macparakeet", "parakeet"):
+        return engine
+
+    forced = (os.environ.get("RT_FORCE_STT_IMPL") or "").strip().lower()
+    if forced in ("parakeet", "macparakeet"):
+        return forced
+
+    if is_apple_silicon():
+        return "macparakeet"
+    return "parakeet"
 
 
 class TranscriptionConfig(BaseModel):
-    """Motore ASR usato dal setup delle lezioni e, se scelto, dal recall vocale: macparakeet
-    (solo macOS, consigliato sul Mac), parakeet (Parakeet ONNX locale, ovunque) o custom (server
-    compatibile OpenAI)."""
-    engine: Literal["macparakeet", "parakeet", "custom"] = Field(default_factory=lambda: default_engine())
+    """Motore ASR usato dal setup delle lezioni e, se scelto, dal recall vocale: local («RT»,
+    predefinito, sceglie l'implementazione per il sistema) o custom (server compatibile OpenAI).
+    I valori storici 'macparakeet' e 'parakeet' restano accettati e risolti come 'local'."""
+    engine: Literal["local", "macparakeet", "parakeet", "custom"] = Field(default_factory=lambda: default_engine())
     base_url: Optional[str] = None
     model: Optional[str] = None
     timeout_seconds: int = Field(default=600, ge=10)
@@ -345,6 +390,7 @@ class UiConfig(BaseModel):
     study_statuses: List[CustomStudyStatus] = Field(default_factory=list, description="Stati di studio personalizzati")
     study_status_order: List[str] = Field(default_factory=list, description="Ordine di tutti gli stati di studio")
     close_action: Literal["background", "quit"] = Field(default="background", description="Azione alla chiusura della finestra con la X nell'app desktop: 'background' | 'quit'")
+    start_at_login: bool = Field(default=True, description="Avvia RT all'accesso su macOS (RunAtLoad nei LaunchAgent)")
 
     @model_validator(mode="before")
     @classmethod

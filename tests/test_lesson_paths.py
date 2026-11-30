@@ -302,3 +302,16 @@ class TestBuildFolderRename:
         assert res["lesson_dir"] == str(target_dir) + " (2)"
         assert os.path.isdir(res["lesson_dir"])
         assert marker.read_text(encoding="utf-8") == "non sovrascrivere"
+
+
+def test_build_removes_stale_named_document_only_if_unchanged(tmp_path):
+    from rt.pipeline import build
+    lesson = tmp_path / "lezione"
+    lesson.mkdir()
+    (lesson / "rielaborato.md").write_text("vecchio", encoding="utf-8")
+    (lesson / "[2026-11-02] PGSS - Titolo vecchio.md").write_text("vecchio", encoding="utf-8")
+    (lesson / "[2026-11-02] PGSS - Modificato a mano.md").write_text("vecchio + mie note", encoding="utf-8")
+    (lesson / "appunti.md").write_text("vecchio", encoding="utf-8")
+    build._remove_stale_named_documents(str(lesson), "[2026-11-02] PGSS - Titolo nuovo.md")
+    names = sorted(p.name for p in lesson.iterdir())
+    assert names == ["[2026-11-02] PGSS - Modificato a mano.md", "appunti.md", "rielaborato.md"]

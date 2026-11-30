@@ -87,11 +87,11 @@ def test_llm_call_invalidates_the_cost(tmp_path, monkeypatch, rt_db, counted):
 
 def test_global_prompt_does_not_make_done_phases_stale(tmp_path, monkeypatch, rt_db, counted):
     """Report 2, §5.3: cambiare un prompt vale per le esecuzioni future, non rende STALE le fasi fatte."""
-    from rt.services.prompt_settings import set_global_instruction
+    from rt.services.prompt_settings import set_prompt
     lesson_dir = make_lesson(isolated_workspace(tmp_path, monkeypatch))
     run_mock_pipeline(lesson_dir, with_review=True, auto_accept=True)
     assert lesson_service.list_lessons()[0]["phases"]["rewrite"] == "VALID"
-    set_global_instruction("rewrite", "Metti in evidenza i collegamenti clinici.")
+    set_prompt("rewrite", "Metti in evidenza i collegamenti clinici.")
     lesson_service.clear_summary_cache()
     phases = lesson_service.list_lessons()[0]["phases"]
     assert phases["rewrite"] == "VALID" and phases["review"] == "VALID"

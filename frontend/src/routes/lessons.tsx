@@ -1,4 +1,4 @@
-import { BookOpen, Brain, Download, Image, Info, Plus, SearchX, ShieldCheck } from 'lucide-react'
+import { BookOpen, Brain, Download, Image, Info, SearchX, ShieldCheck } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 
@@ -14,6 +14,7 @@ import { isRewriting, liveRewrite } from '@/components/lesson/lessonWorkflow'
 import { isPanelView, OPEN_QUESTIONS_EVENT, PANEL_ID, usePanelView, type PanelView } from '@/lib/lessonPanel'
 import { PhaseProgress } from '@/components/jobs/PhaseProgress'
 import { RetryButton } from '@/components/jobs/JobParts'
+import { MissingModelAction } from '@/components/jobs/LessonConflictAction'
 import { LessonWaiting } from '@/components/jobs/JobsIndicator'
 import { LessonsHeaderActions, LessonsList, SelectionBar } from '@/components/lessons/LessonsView'
 import { WelcomeBox } from '@/components/lessons/WelcomeBox'
@@ -63,7 +64,6 @@ export function DashboardPage() {
   const openNewLesson = useOpenNewLesson()
   const { filters, setFilter, resetFilters, applyFilters, filtered } = useFilteredLessons(all.data)
   const [prefs, setPrefs] = useLessonsPrefs()
-  const [welcomeDismissed, setWelcomeDismissed] = usePreference('welcome.dismissed', false)
   const { pins, togglePin, unpinGroup } = useCategoryPins()
   const { searchPin, pinSearch, unpinSearch } = useSearchPin()
   const [legacyPinned, setLegacyPinned] = usePreference<unknown>(LEGACY_PINNED_VIEW_PREF, undefined)
@@ -164,6 +164,13 @@ export function DashboardPage() {
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<number>>(() => new Set())
   const running = new Set((jobs.data ?? []).filter((j) => isActive(j.state) && j.lesson_id != null).map((j) => j.lesson_id!))
+  const failedJobs = new Map<number, Schemas['Job']>()
+  const seenLessonJobs = new Set<number>()
+  for (const j of jobs.data ?? []) {
+    if (j.lesson_id == null || seenLessonJobs.has(j.lesson_id)) continue
+    seenLessonJobs.add(j.lesson_id)
+    if (j.state === 'failed') failedJobs.set(j.lesson_id, j)
+  }
   const groups = lessonsGroups(filtered, prefs, undefined, activeCategoryPin)
   const chosen = filtered.filter((l) => selected.has(l.id))
   useSearchShortcut('lessons-search')
@@ -199,18 +206,7 @@ export function DashboardPage() {
           </p>
         )}
         {all.data?.length === 0 && (
-          !welcomeDismissed ? (
-            <WelcomeBox
-              onNewLesson={openNewLesson}
-              onSampleImported={() => void all.refetch()}
-              onDismiss={() => setWelcomeDismissed(true)}
-            />
-          ) : (
-            <p className="flex flex-wrap items-center gap-3 text-body text-muted-foreground" data-testid="lessons-empty">
-              Nessuna lezione.
-              <Button onClick={openNewLesson}><Plus aria-hidden />Nuova lezione</Button>
-            </p>
-          )
+          <WelcomeBox onNewLesson={openNewLesson} onSampleImported={() => void all.refetch()} />
         )}
         {all.data && all.data.length > 0 && filtered.length === 0 && (
           <div className="flex flex-col items-center justify-center gap-3 py-24 text-center text-muted-foreground" data-testid="lessons-empty">
@@ -229,6 +225,7 @@ export function DashboardPage() {
             groups={groups}
             grouping={prefs.group}
             running={running}
+            failedJobs={failedJobs}
             selecting={selecting}
             selected={selected}
             onSelected={setSelected}
@@ -260,14 +257,28 @@ export function DashboardPage() {
 }
 
 /** Caricamento: righe grigie della forma dell'elenco, non uno spinner. */
+/** Caricamento: la forma della pagina vera (gruppi a card, titolo del gruppo, righe con titolo
+ * e sottotitolo) con barre che luccicano, senza testo. */
+const SKELETON_GROUPS = [
+  { title: 18, rows: [[82, 22], [64, 26], [74, 20], [58, 24]] },
+  { title: 14, rows: [[70, 18], [86, 24], [62, 22]] },
+]
+
 function LessonsSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Carico le lezioni" role="status">
-      <div className="mb-4 h-2.5 w-48 rounded-md bg-muted" />
-      {[72, 56, 64, 48].map((width) => (
-        <div key={width} className="flex min-h-14 items-center gap-3 px-2.5">
-          <span className="size-1.5 rounded-full bg-muted" />
-          <span className="h-2.5 rounded-md bg-muted" style={{ width: `${width}%` }} />
+    <div aria-busy="true" aria-label="Carico le lezioni" role="status" data-testid="lessons-skeleton" className="space-y-4">
+      {SKELETON_GROUPS.map((group, g) => (
+        <div key={g} className="rounded-xl bg-muted/40 px-1.5 pt-2.5 pb-1.5" aria-hidden>
+          <div className="px-2.5 pt-1 pb-2"><div className="rt-skeleton h-2.5 rounded-md" style={{ width: `${group.title}%` }} /></div>
+          {group.rows.map(([title, meta], r) => (
+            <div key={r} className="flex items-start gap-3 px-2.5 py-3">
+              <span className="rt-skeleton mt-1.5 size-1.5 shrink-0 rounded-full" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="rt-skeleton h-3 rounded-md" style={{ width: `${title}%` }} />
+                <div className="rt-skeleton h-2 rounded-md" style={{ width: `${meta}%` }} />
+              </div>
+            </div>
+          ))}
         </div>
       ))}
     </div>
@@ -402,7 +413,11 @@ export function LessonPage() {
   // Le lezioni già rielaborate (anche importate da versioni precedenti) non richiedono il gate della scaletta.
   const pendingOutline = !!outline.data && !outline.data.approved && l.phases.rewrite !== 'VALID'
   const sections = document.data?.sections ?? []
-  const path = [l.materia ? subjectName(l.materia) : null, l.data ? shortDate(l.data) : null, l.docente?.trim() || null].filter(Boolean).join(' · ')
+  const path = [
+    l.is_sample ? 'Esempio' : (l.materia ? subjectName(l.materia) : null),
+    l.data ? shortDate(l.data) : null,
+    l.is_sample ? null : (l.docente?.trim() || null),
+  ].filter(Boolean).join(' · ')
   const meta = [l.unit_count != null ? `${l.unit_count} unità` : null, l.duration_seconds ? formatDuration(l.duration_seconds) : null].filter(Boolean).join(' · ')
   const toggle = (view: PanelView) => setPanel(panel === view ? null : view)
   return (
@@ -425,6 +440,7 @@ export function LessonPage() {
               <p className="font-medium">{failedJob.error_message || failedJob.error || 'Elaborazione della lezione fallita.'}</p>
               <div className="flex items-center gap-2">
                 <RetryButton jobId={failedJob.id} />
+                <MissingModelAction job={failedJob} />
                 <Button variant="outline" size="sm" onClick={() => setConfirmDelete(true)}>
                   Elimina
                 </Button>
@@ -435,7 +451,7 @@ export function LessonPage() {
           {outline.isError && !(outline.error instanceof ApiError && outline.error.code === 'outline_not_found') && <Alert tone="danger" className="mt-5">{errorMessage(outline.error)}<Button size="sm" variant="outline" onClick={() => void outline.refetch()}>Riprova</Button></Alert>}
           {outline.data && pendingOutline
             ? <LessonOutline key={outline.data.expires_at ?? JSON.stringify(outline.data.macro_sections)} lessonId={id} outline={outline.data} busy={!!job && isActive(job.state)} mock={job?.payload.mock === true || (typeof job?.payload.options === 'object' && job.payload.options != null && 'mock' in job.payload.options && job.payload.options.mock === true)} refresh={outline.refetch} />
-            : <DocumentCard lesson={l} outline={outline.data} job={job} actionsRef={editorActions} reviewOpen={panel === 'verifica'} classifierOpen={panel === 'classificatore'} onEditingChange={setEditingDocument} />}
+            : <DocumentCard lesson={l} outline={outline.data} job={job} failed={!!failedJob} actionsRef={editorActions} reviewOpen={panel === 'verifica'} classifierOpen={panel === 'classificatore'} onEditingChange={setEditingDocument} />}
         </LessonPageNavigation>
       </div>
       {l.has_audio && <AudioPlayer lessonId={id} panelOpen={!!panel} />}
@@ -550,7 +566,7 @@ function LessonProgress({ lessonId, job, pendingOutline }: { lessonId: number; j
 const LessonEditor = lazy(() => import('@/components/lesson/LessonEditor').then((m) => ({ default: m.LessonEditor })))
 
 /** Documento della lezione: si legge e si modifica nello stesso posto, come in Obsidian. */
-function DocumentCard({ lesson: l, outline, job, onEditingChange, actionsRef, reviewOpen, classifierOpen }: { outline?: Schemas['Outline']; job?: Schemas['Job']; classifierOpen: boolean; reviewOpen: boolean; actionsRef: RefObject<LessonEditorActions | null>; lesson: Schemas['LessonDetail']; onEditingChange: (editing: boolean) => void }) {
+function DocumentCard({ lesson: l, outline, job, failed = false, onEditingChange, actionsRef, reviewOpen, classifierOpen }: { outline?: Schemas['Outline']; job?: Schemas['Job']; failed?: boolean; classifierOpen: boolean; reviewOpen: boolean; actionsRef: RefObject<LessonEditorActions | null>; lesson: Schemas['LessonDetail']; onEditingChange: (editing: boolean) => void }) {
   const id = l.id
   const document = useLessonDocument(id)
   const running = !!job && isActive(job.state)
@@ -558,6 +574,7 @@ function DocumentCard({ lesson: l, outline, job, onEditingChange, actionsRef, re
   const doc = live?.document ?? document.data
   // Il documento non c'è ancora e una fase lo sta preparando: lo scheletro, non il testo che lo spiega.
   const writing = !!doc?.pending && !live && running
+  if (failed && doc?.pending && !running) return null
   return (
     <div className="mt-6">
       {document.isPending && !live && <DocumentSkeleton />}

@@ -52,34 +52,46 @@ def check_ffmpeg() -> Check:
 
 
 def check_transcription() -> Check:
-    from rt.core.config import load_config
-    engine = load_config().transcription.engine
+    from rt.core import components
+    from rt.core.config import effective_engine, is_apple_silicon, load_config
+    engine = effective_engine(load_config().transcription)
     if engine == "custom":
-        return Check("Trascrizione", OK, "motore personalizzato (custom)")
+        return Check("Trascrizione", OK, "server personalizzato (custom)")
     if engine == "parakeet":
         from rt.core import onnx_stt
         if not onnx_stt.available():
-            return Check("Trascrizione", FAIL, "Parakeet ONNX scelto ma il pacchetto onnx-asr non è installato.",
-                         "Reinstalla RT oppure scegli un altro motore in Impostazioni.")
+            return Check("Trascrizione", FAIL,
+                         "Il motore di trascrizione di RT non è installato (pacchetto onnx-asr mancante).",
+                         "Reinstalla RT oppure scegli un server personalizzato in Impostazioni.")
         if not onnx_stt.model_ready():
-            return Check("Trascrizione", OK, "Parakeet ONNX: il modello si scarica alla prima trascrizione (circa 700 MB)")
-        return Check("Trascrizione", OK, "Parakeet ONNX pronto")
-    if sys.platform != "darwin":
-        return Check("Trascrizione", WARN, "macparakeet funziona solo su macOS.",
-                     "In Impostazioni scegli Parakeet ONNX (locale) o un server compatibile.")
-    # L'app aperta dal Finder non ha /opt/homebrew/bin nel PATH: si cerca come fa la trascrizione.
+            return Check("Trascrizione", OK,
+                         "Il motore di trascrizione di RT si scarica alla prima trascrizione o da Impostazioni → Componenti (~900 MB)")
+        return Check("Trascrizione", OK, "Il motore di trascrizione di RT è pronto")
     from rt.pipeline.setup import find_macparakeet_binary
     if find_macparakeet_binary():
-        return Check("Trascrizione", OK, "macparakeet-cli installato")
-    return Check("Trascrizione", WARN, "macparakeet-cli non trovato: le lezioni da audio non si trascrivono.",
-                 "brew install moona3k/tap/macparakeet-cli (serve un Mac Apple Silicon)")
+        if components._macparakeet_incomplete_download():
+            return Check(
+                "Trascrizione",
+                OK,
+                "Il motore di trascrizione di RT si scarica alla prima trascrizione o da Impostazioni → Componenti",
+            )
+        return Check("Trascrizione", OK, "Il motore di trascrizione di RT è pronto")
+    if is_apple_silicon():
+        return Check(
+            "Trascrizione",
+            OK,
+            "Il motore di trascrizione di RT si scarica alla prima trascrizione o da Impostazioni → Componenti (~500 MB)",
+        )
+    return Check("Trascrizione", WARN,
+                 "Il motore di trascrizione di RT non è disponibile su questo sistema.",
+                 "Reinstalla RT oppure scegli un server personalizzato in Impostazioni.")
 
 
 def check_data_dir() -> Check:
     active = paths.active_data_dir()
     if not active:
         return Check("Cartella dati", WARN, "installazione con la disposizione 3.x (config nella cartella di RT).",
-                     "Esegui 'rt data migrate' (o 'rt -u'): sposta tutto in ~/.rt, con copia di sicurezza.")
+                     f"Esegui 'rt data migrate' (o 'rt -u'): sposta tutto nella cartella dati di RT ({paths.default_data_dir()}), con copia di sicurezza.")
     if not os.access(active, os.W_OK):
         return Check("Cartella dati", FAIL, f"{active} non è scrivibile.", f"Controlla i permessi di {active}.")
     free = shutil.disk_usage(active).free
@@ -205,7 +217,7 @@ def check_services() -> List[Check]:
     out = []
     api_up = sm.api_is_up(port)
     if sm.supported():
-        for name in sm.SERVICES:
+        for name in sm.default_services():
             st = sm.status(name)
             label = f"Servizio {name}"
             if not st.installed:

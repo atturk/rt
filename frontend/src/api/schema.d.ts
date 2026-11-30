@@ -656,6 +656,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stato e avanzamento dei componenti scaricabili di RT */
+        get: operations["list_components_endpoint_api_v1_components_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/components/{component_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Elimina da disco i file di un componente scaricato */
+        delete: operations["delete_component_endpoint_api_v1_components__component_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/components/{component_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mette in pausa o annulla il download in corso di un componente */
+        post: operations["cancel_component_endpoint_api_v1_components__component_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/components/{component_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Avvia o riprende il download in background di un componente */
+        post: operations["download_component_endpoint_api_v1_components__component_id__download_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/costs": {
         parameters: {
             query?: never;
@@ -2893,6 +2961,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/connections/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verifica una chiave API scaricando l'elenco dei modelli senza salvare la connessione */
+        post: operations["verify_connection_api_v1_settings_connections_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/connections/{name}": {
         parameters: {
             query?: never;
@@ -2905,6 +2990,23 @@ export interface paths {
         post?: never;
         /** Elimina una connessione con i suoi modelli e le sue chiavi (409 se una route o il classificatore la usa) */
         delete: operations["delete_connection_api_v1_settings_connections__name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/connections/{name}/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalogo dei modelli di una connessione (cache 10 min, fallback ai modelli noti) */
+        get: operations["get_connection_catalog_api_v1_settings_connections__name__catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3107,8 +3209,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Istruzioni personalizzabili e predefinite per fase */
-        get: operations["list_prompt_overrides_api_v1_settings_prompts_get"];
+        /** Testo modificabile e predefinito per ogni prompt */
+        get: operations["list_prompts_api_v1_settings_prompts_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3117,7 +3219,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/settings/prompts/{phase}": {
+    "/api/v1/settings/prompts/{name}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3125,10 +3227,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Salva istruzioni per una fase; vuoto ripristina il default */
-        put: operations["save_prompt_override_api_v1_settings_prompts__phase__put"];
+        /** Salva il testo di un prompt; vuoto o uguale al predefinito lo ripristina */
+        put: operations["save_prompt_api_v1_settings_prompts__name__put"];
         post?: never;
-        delete?: never;
+        /** Ripristina il testo predefinito di un prompt */
+        delete: operations["reset_prompt_api_v1_settings_prompts__name__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5030,6 +5133,22 @@ export interface components {
              */
             number: number;
         };
+        /** CatalogModelOut */
+        CatalogModelOut: {
+            /** Completion Price */
+            completion_price?: number | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Prompt Price */
+            prompt_price?: number | null;
+            /**
+             * Recommended
+             * @default false
+             */
+            recommended: boolean;
+        };
         /** ChangelogGroup */
         ChangelogGroup: {
             /** Items */
@@ -5353,6 +5472,57 @@ export interface components {
             /** Spazio Stimato Liberato */
             spazio_stimato_liberato: number;
         };
+        /** ComponentStatus */
+        ComponentStatus: {
+            /** Approx Bytes */
+            approx_bytes: number;
+            /**
+             * Available
+             * @default true
+             */
+            available: boolean;
+            /** Description */
+            description: string;
+            /** Detail */
+            detail: string;
+            /**
+             * Downloaded Bytes
+             * @default 0
+             */
+            downloaded_bytes: number;
+            /** Error */
+            error?: string | null;
+            /** Eta Label */
+            eta_label?: string | null;
+            /** Eta Seconds */
+            eta_seconds?: number | null;
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "transcription" | "macparakeet" | "browser" | "libreoffice";
+            /** In Use */
+            in_use?: ("component" | "system") | null;
+            /** Name */
+            name: string;
+            /** Percent */
+            percent?: number | null;
+            /** Required */
+            required: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_downloaded" | "downloading" | "paused" | "ready" | "error";
+            /** System App */
+            system_app?: string | null;
+            /** System Browser */
+            system_browser?: string | null;
+            /** Total Bytes */
+            total_bytes?: number | null;
+            /** Unavailable Reason */
+            unavailable_reason?: string | null;
+        };
         /** Connection */
         Connection: {
             /** Base Url */
@@ -5396,6 +5566,33 @@ export interface components {
              * @enum {string}
              */
             provider: "openrouter" | "google" | "deepseek" | "openai_compatible";
+        };
+        /** ConnectionVerifyIn */
+        ConnectionVerifyIn: {
+            /** Api Key */
+            api_key: string;
+            /**
+             * Base Url
+             * @default
+             */
+            base_url: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "openrouter" | "google" | "deepseek" | "openai_compatible";
+        };
+        /** ConnectionVerifyOut */
+        ConnectionVerifyOut: {
+            /** Message */
+            message: string;
+            /**
+             * Models Count
+             * @default 0
+             */
+            models_count: number;
+            /** Ok */
+            ok: boolean;
         };
         /** ConvertersInfo */
         ConvertersInfo: {
@@ -6580,6 +6777,8 @@ export interface components {
             lesson_id?: number | null;
             /** Lesson Path */
             lesson_path?: string | null;
+            /** Lesson Title */
+            lesson_title?: string | null;
             /**
              * Payload
              * @default {}
@@ -6886,6 +7085,11 @@ export interface components {
             has_audio: boolean;
             /** Id */
             id: number;
+            /**
+             * Is Sample
+             * @default false
+             */
+            is_sample: boolean;
             /**
              * Materia
              * @default
@@ -7275,6 +7479,11 @@ export interface components {
             folder_name: string;
             /** Id */
             id: number;
+            /**
+             * Is Sample
+             * @default false
+             */
+            is_sample: boolean;
             /**
              * Materia
              * @default
@@ -7776,9 +7985,21 @@ export interface components {
              * @description Piattaforma del server (sys.platform)
              */
             platform: string;
+            /**
+             * Quicklook Available
+             * @description True su macOS se è disponibile Quick Look (qualità ridotta)
+             * @default false
+             */
+            quicklook_available: boolean;
         };
         /** PreferencesSettings */
         PreferencesSettings: {
+            /**
+             * Avvia All Accesso
+             * @description Avvia RT all'accesso su macOS
+             * @default true
+             */
+            avvia_all_accesso: boolean;
             /**
              * Chiusura X
              * @description Azione chiudendo la finestra dell'app con la X
@@ -7814,17 +8035,27 @@ export interface components {
              */
             sfondo_gruppi: "colori" | "grigi" | "niente";
         };
-        /** PromptOverrideIn */
-        PromptOverrideIn: {
-            /** Instruction */
-            instruction: string;
-        };
-        /** PromptOverrideOut */
-        PromptOverrideOut: {
+        /** PromptOut */
+        PromptOut: {
+            /** Customized */
+            customized: boolean;
             /** Default */
             default: string;
-            /** Instruction */
-            instruction: string;
+            /** Default Changed */
+            default_changed: boolean;
+            /** Group */
+            group: string;
+            /** Label */
+            label: string;
+            /** Name */
+            name: string;
+            /** Text */
+            text: string;
+        };
+        /** PromptTextIn */
+        PromptTextIn: {
+            /** Text */
+            text: string;
         };
         /** QuestionSettings */
         QuestionSettings: {
@@ -9390,7 +9621,7 @@ export interface components {
             config_dir: string;
             /**
              * Data Dir
-             * @description Cartella dati (~/.rt o RT_DATA_DIR): canale, rt.db, media
+             * @description Cartella dati di RT (o RT_DATA_DIR): canale, rt.db, media
              */
             data_dir: string;
             /**
@@ -9541,20 +9772,33 @@ export interface components {
             api_key_set: boolean;
             /** Base Url */
             base_url?: string | null;
-            /** Engine */
-            engine: string;
+            /**
+             * Effective Engine
+             * @description Implementazione effettiva usata a runtime
+             */
+            effective_engine: string;
+            /**
+             * Engine
+             * @enum {string}
+             */
+            engine: "local" | "custom";
             /**
              * Macparakeet Available
-             * @description macparakeet può girare qui (solo macOS)
+             * @description Implementazione nativa Mac disponibile (Apple Silicon)
              */
             macparakeet_available: boolean;
+            /**
+             * Macparakeet Fallback
+             * @description Campo legacy (sempre False con engine='local')
+             */
+            macparakeet_fallback: boolean;
             /** Macparakeet Installed */
             macparakeet_installed: boolean;
             /** Model */
             model?: string | null;
             /**
              * Parakeet Available
-             * @description Parakeet ONNX installato (il modello si scarica al primo uso)
+             * @description Implementazione locale ONNX disponibile
              */
             parakeet_available: boolean;
             /** Parakeet Model Ready */
@@ -9581,7 +9825,7 @@ export interface components {
              * Engine
              * @enum {string}
              */
-            engine: "macparakeet" | "parakeet" | "custom";
+            engine: "local" | "macparakeet" | "parakeet" | "custom";
             /**
              * Model
              * @default
@@ -12601,6 +12845,272 @@ export interface operations {
                 };
             };
             /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_components_endpoint_api_v1_components_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentStatus"][];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_component_endpoint_api_v1_components__component_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                component_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentStatus"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_component_endpoint_api_v1_components__component_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                component_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentStatus"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    download_component_endpoint_api_v1_components__component_id__download_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                component_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentStatus"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22860,6 +23370,75 @@ export interface operations {
             };
         };
     };
+    verify_connection_api_v1_settings_connections_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionVerifyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionVerifyOut"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     delete_connection_api_v1_settings_connections__name__delete: {
         parameters: {
             query?: never;
@@ -22878,6 +23457,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_connection_catalog_api_v1_settings_connections__name__catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogModelOut"][];
                 };
             };
             /** @description Autenticazione mancante o non valida */
@@ -23892,7 +24538,7 @@ export interface operations {
             };
         };
     };
-    list_prompt_overrides_api_v1_settings_prompts_get: {
+    list_prompts_api_v1_settings_prompts_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -23907,9 +24553,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: components["schemas"]["PromptOverrideOut"];
-                    };
+                    "application/json": components["schemas"]["PromptOut"][];
                 };
             };
             /** @description Autenticazione mancante o non valida */
@@ -23959,18 +24603,18 @@ export interface operations {
             };
         };
     };
-    save_prompt_override_api_v1_settings_prompts__phase__put: {
+    save_prompt_api_v1_settings_prompts__name__put: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                phase: string;
+                name: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PromptOverrideIn"];
+                "application/json": components["schemas"]["PromptTextIn"];
             };
         };
         responses: {
@@ -23980,7 +24624,74 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PromptOut"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reset_prompt_api_v1_settings_prompts__name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptOut"];
                 };
             };
             /** @description Autenticazione mancante o non valida */

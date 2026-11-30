@@ -65,6 +65,7 @@ class LessonSummary(BaseModel):
     titolo: str = ""
     argomenti: str = ""
     docente: str = ""
+    is_sample: bool = False
     state: Optional[str] = Field(None, description="Stato effettivo del workflow (come 'rt status')")
     phases: Dict[str, str] = Field(description="fase -> VALID | PARTIAL | STALE | MISSING | INVALID")
     pending_issues: int = 0
@@ -401,6 +402,7 @@ class Job(BaseModel):
     state: str = Field(description="queued | running | waiting_for_decision | waiting_for_provider | succeeded | failed | cancelled")
     lesson_id: Optional[int] = None
     lesson_path: Optional[str] = None
+    lesson_title: Optional[str] = None
     payload: Dict[str, Any] = {}
     result: Optional[Dict[str, Any]] = None
     error: Optional[str] = None
