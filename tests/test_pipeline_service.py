@@ -110,3 +110,66 @@ def test_setup_progress_reports_model_download_to_phase_progress():
     assert progresses[0].phase == "setup" and "700 MB" in progresses[0].message
     assert progresses[1].phase == "setup" and progresses[1].current == 63 and progresses[1].total == 100
     assert "circa 20 minuti" in progresses[1].message
+
+
+def _routes(monkeypatch, **fields):
+    from rt.core import config as config_mod
+    from rt.core.config import RouteConfig
+    real_load = config_mod.load_config
+
+    def patched(*args, **kwargs):
+        cfg = real_load(*args, **kwargs)
+        for job in ("outline", "rewrite", "review"):
+            cfg.jobs[job].primary = RouteConfig(**fields)
+        return cfg
+
+    monkeypatch.setattr(config_mod, "load_config", patched)
+
+
+def test_without_models_does_what_it_can_then_says_what_is_missing(temp_lesson_dir, monkeypatch):
+    """Senza modelli: i materiali si leggono, poi la run si ferma prima della scaletta (nessuna
+    chiamata) con un messaggio che elenca cosa manca."""
+    from rt.services.model_readiness import LessonSetupIncomplete
+    _routes(monkeypatch)
+    from rt.llm import client as client_mod
+
+    def _no_call(*_a, **_k):
+        raise AssertionError("nessuna chiamata a un modello senza configurazione")
+    monkeypatch.setattr(client_mod.LLMClient, "call_structured", _no_call)
+    rep = ListReporter()
+    res = run_pipeline(temp_lesson_dir, PipelineOptions(), RunContext(reporter=rep))
+    assert res.status == PipelineStatus.FAILED
+    assert isinstance(res.error, LessonSetupIncomplete)
+    assert res.error.code == "missing_model"
+    assert [e.phase for e in rep.of_type(PhaseCompleted)] == ["prepare"]
+    msg = res.error.message
+    assert msg.startswith("Materiali letti.")
+    assert "il modello per la scaletta e la rielaborazione" in msg
+    assert "Impostazioni › Modelli" in msg and "Riprova" in msg
+    assert res.error.details["missing_models"] == ["la scaletta", "la rielaborazione"]
+
+
+def test_missing_key_is_reported_by_provider(monkeypatch):
+    from rt.services.model_readiness import LessonSetupIncomplete, missing_lesson_setup
+    from rt.llm.credentials import GLOBAL_CREDENTIALS
+    _routes(monkeypatch, provider="openrouter", model="x/y")
+    monkeypatch.setattr(GLOBAL_CREDENTIALS, "get_api_key", lambda _ref: None)
+    missing = missing_lesson_setup(with_review=True)
+    assert missing.models == [] and missing.keys == ["OpenRouter"]
+    msg = LessonSetupIncomplete(missing, "Trascrizione e materiali pronti.").message
+    assert "manca la chiave API di OpenRouter" in msg
+    assert msg.endswith("RT riparte da qui, senza rifare questa parte.")
+
+
+def test_mock_skips_the_model_check(monkeypatch):
+    from rt.core import config as config_mod
+    from rt.services.model_readiness import missing_lesson_setup
+    real_load = config_mod.load_config
+
+    def patched(*args, **kwargs):
+        cfg = real_load(*args, **kwargs)
+        cfg.mock_llm = True
+        return cfg
+
+    monkeypatch.setattr(config_mod, "load_config", patched)
+    assert not missing_lesson_setup(with_review=True)

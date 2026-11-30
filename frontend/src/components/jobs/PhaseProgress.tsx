@@ -2,9 +2,10 @@ import { ChevronDown, Clock } from 'lucide-react'
 import { useId, useState } from 'react'
 import { useNavigate } from 'react-router'
 
-import { useJob, useJobEvents } from '@/api/jobs'
+import { useCancelJob, useJob, useJobEvents } from '@/api/jobs'
 import { LessonConflictAction, MissingModelAction } from './LessonConflictAction'
-import { hasLessonConflict } from '@/lib/jobs'
+import { hasLessonConflict, isTerminal } from '@/lib/jobs'
+import { Button } from '@/components/ui/button'
 import { RetryButton } from '@/components/jobs/JobParts'
 import { IconButton } from '@/components/ui/icon-button'
 import { useFollowTail } from '@/lib/followTail'
@@ -68,13 +69,16 @@ function headline(job: Job, phase: string | null, detail: string | null): string
  * dettaglio a sinistra, "fase N di M · P%" a destra e la freccia degli eventi dal vivo.
  * Con `events={false}` niente eventi (la pagina del job li mostra già).
  */
-export function PhaseProgress({ jobId, events: withEvents = true, className, onRetried }: {
+export function PhaseProgress({ jobId, events: withEvents = true, cancel: withCancel = true, className, onRetried }: {
   jobId: string
   events?: boolean
+  /** Falso dove il pulsante Annulla c'è già (dettaglio del job). */
+  cancel?: boolean
   className?: string
   onRetried?: (jobId: string) => void
 }) {
   const job = useJob(jobId)
+  const cancel = useCancelJob()
   const [show, setShow] = useShowEvents()
   const open = withEvents && show
   const { events } = useJobEvents(open ? jobId : '', job.data, job.dataUpdatedAt)
@@ -108,6 +112,11 @@ export function PhaseProgress({ jobId, events: withEvents = true, className, onR
         )}
         <LessonConflictAction job={j} />
         <MissingModelAction job={j} />
+        {withCancel && !isTerminal(j.state) && !j.cancel_requested && (
+          <Button variant="outline" size="sm" disabled={cancel.isPending} onClick={() => cancel.mutate(j.id)}>
+            Annulla
+          </Button>
+        )}
         {withEvents && (
           <IconButton
             label={show ? 'Nascondi eventi' : 'Mostra eventi'}
