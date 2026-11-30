@@ -61,6 +61,9 @@ def _transcribe(path, mock=False, ctx=None, duration=None):
         ctx.progress('prepare', message=f'Trascrizione di {os.path.basename(path)} (durata audio {_elapsed(duration)}): avvio del motore')
     stt = load_config().transcription
     resolved_engine = effective_engine(stt)
+    name = os.path.basename(path)
+    # Percentuale del motore: senza, la barra resta a 0% per tutta la trascrizione e sembra bloccata.
+    on_percent = (lambda pct: ctx.progress('prepare', pct, 100, f'Trascrizione di {name}: {pct}%')) if ctx else None
     with fs.materialize(path) as real, tempfile.TemporaryDirectory(prefix="rt-source-") as temp:
         if mock:
             raw_path, _ = generate_deterministic_mock_asr(real, "2026-01-01", "Appunti", "", temp)
@@ -77,6 +80,7 @@ def _transcribe(path, mock=False, ctx=None, duration=None):
                 ):
                     data = transcribe_onnx(
                         real,
+                        on_percent=on_percent,
                         on_progress=(lambda msg: emit_stt_progress(ctx, 'prepare', msg)) if ctx else None,
                         cancel_token=ctx.cancel_token if ctx else None,
                     )
@@ -103,7 +107,7 @@ def _transcribe(path, mock=False, ctx=None, duration=None):
                     [binary, "transcribe", "--format", "json", "--no-diarize", "--no-history", "--output-dir", temp,
                      "--parakeet-model", DEFAULT_MODEL.removeprefix("parakeet-"), real], "Trascrizione della nuova fonte",
                     **({'on_message': lambda message: ctx.progress('prepare', message=message),
-                        'cancel_token': ctx.cancel_token} if ctx else {}))
+                        'on_percent': on_percent, 'cancel_token': ctx.cancel_token} if ctx else {}))
             candidates = [os.path.join(temp, f) for f in os.listdir(temp) if f.endswith(".json")]
             if result.returncode or not candidates:
                 raise ValueError("Trascrizione della nuova fonte fallita")

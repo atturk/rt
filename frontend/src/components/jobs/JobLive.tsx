@@ -102,7 +102,7 @@ export function JobLive({ jobId, compact = false }: { jobId: string; compact?: b
       {isActive(j.state) && (
         <div className="flex flex-col gap-1">
           {/* Le due barre del design 4.2; gli eventi sono già sotto, nel registro del job. */}
-          <PhaseProgress jobId={j.id} events={false} />
+          <PhaseProgress jobId={j.id} events={false} cancel={false} />
           {j.state === 'running' && progress.detail && <span className="text-xs text-muted-foreground">{progress.detail}</span>}
         </div>
       )}
