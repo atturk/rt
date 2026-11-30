@@ -257,12 +257,12 @@ const CLOSE_OPTIONS: ReadonlyArray<{ value: CloseAction; label: string; hint: st
   {
     value: 'background',
     label: 'Continua a lavorare in background (consigliato)',
-    hint: 'RT finisce i job in corso e riceve le risposte dei provider IA che lavorano in modalità batch, più economica ma più lenta.',
+    hint: 'RT finisce i job in corso e riceve le risposte dei provider IA che lavorano in modalità batch, più economica ma più lenta. L\'icona di RT resta nella barra dei menu (Mac) o nell\'area di notifica accanto all\'orologio (Windows): da lì riapri RT o lo chiudi con Esci da RT.',
   },
   {
     value: 'esci',
     label: 'Chiudi del tutto RT',
-    hint: 'Ogni volta che premi la X RT smette di lavorare in background, come con Esci da RT (⌘Q). I job in corso si fermano e riprendono alla prossima apertura.',
+    hint: 'Ogni volta che premi la X RT smette di lavorare in background, come con Esci da RT. I job in corso si fermano e riprendono alla prossima apertura.',
   },
 ]
 

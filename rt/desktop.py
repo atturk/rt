@@ -365,9 +365,19 @@ def _serve(port: int) -> int:
             filtered(message)
     with open(_server_pid_path(), "w", encoding="utf-8", newline="\n") as f:
         f.write(f"{os.getpid()}\n")
+    # Windows: icona nell'area di notifica finché RT lavora in background (anche dopo la X).
+    tray = None
+    try:
+        from rt import tray_windows
+        from rt.services.service_manager import api_is_up
+        tray = tray_windows.start(f"http://127.0.0.1:{port}", say=_sayer(), is_ready=lambda: api_is_up(port))
+    except Exception as exc:
+        _sayer()(f"⚠️  Icona nell'area di notifica non avviata: {exc}")
     try:
         return run_spa(port=port, open_browser=False, say=say)
     finally:
+        if tray is not None:
+            tray.stop()
         if _server_pid() == os.getpid():
             try:
                 os.remove(_server_pid_path())
@@ -384,7 +394,9 @@ def run_windows(port: Optional[int], open_browser: bool, say: Callable[[str], No
     with open(os.path.join(paths.sub_dir("run", create=True), "server-start.lock"), "a+b") as lock:
         lock_file(lock)
         port = port or choose_port(say)
-        if not api_is_up(port):
+        started = time.monotonic()
+        spawned = not api_is_up(port)
+        if spawned:
             pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
             if not os.path.isfile(pythonw):
                 raise RuntimeError("Manca pythonw.exe nell'app: reinstalla RT.")
@@ -398,6 +410,8 @@ def run_windows(port: Optional[int], open_browser: bool, say: Callable[[str], No
             with open(_server_pid_path(), "w", encoding="utf-8", newline="\n") as f:
                 f.write(f"{proc.pid}\n")
         ready = _wait_for_api(port)
+    if ready and spawned:
+        say(f"⏱ API pronta in {time.monotonic() - started:.1f} s.")
     if not ready:
         say("❌ RT non risponde: controlla logs/api.log nella cartella dati.")
         _alert("RT non risponde. Controlla api.log nella cartella dei registri.")

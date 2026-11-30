@@ -316,7 +316,17 @@ export function PhasesSection({ settings }: { settings: Settings }) {
       )}
       {settings.connections.length === 0 && (
         <div className="px-4 py-3">
-          <Alert tone="warning">Crea prima una connessione qui sotto.</Alert>
+          <Alert tone="warning" className="flex flex-wrap items-center justify-between gap-2" data-testid="no-connection-alert">
+            <span>Crea prima una connessione nella sezione successiva.</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => document.getElementById('connessioni')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
+            >
+              Vai alle connessioni
+            </Button>
+          </Alert>
         </div>
       )}
       <PhaseRows settings={settings} />
@@ -579,6 +589,7 @@ export function ConnectionsSection({ settings }: { settings: Settings }) {
   return (
     <SettingsGroup
       id="connessioni"
+      className="scroll-mt-24"
       title="Connessioni"
       description="Provider LLM con le loro chiavi. Con più chiavi RT le alterna automaticamente."
     >

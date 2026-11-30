@@ -73,8 +73,10 @@ def test_write_build_info(tmp_path):
 
 
 def test_launcher_disables_bytecode():
-    from scripts.build_app import LAUNCHER
-    assert "export PYTHONDONTWRITEBYTECODE=1" in LAUNCHER
+    from scripts.build_app import LAUNCHER_SOURCE
+    source = Path(LAUNCHER_SOURCE).read_text(encoding="utf-8")
+    assert 'setenv("PYTHONDONTWRITEBYTECODE", "1", 1)' in source
+    assert '"desktop"' in source
 
 
 def test_dmg_background_dimensions():
@@ -119,10 +121,15 @@ def test_build_macos_signs_macho_then_bundle_and_runs_dmgbuild(tmp_path, monkeyp
         text.write_text("ciao", encoding="utf-8")
 
     monkeypatch.setattr(build_app, "build_payload", fake_build_payload)
+    monkeypatch.setattr(build_app, "compile_macos_launcher",
+                        lambda output: Path(output).write_bytes(b"\xcf\xfa\xed\xfe" + b"\x00" * 20))
+    checked = []
+    monkeypatch.setattr(build_app, "check_macos_architectures", checked.append)
 
     dmg = build_app.build_macos(str(work), str(out), "fake.tar.gz", "fake_dist")
     assert dmg.endswith("RT-4.3.2b2-macos-arm64.dmg")
 
+    assert checked == [str(work / "dmg" / "RT.app")]
     # Controlla sequenza chiamate codesign
     codesign_calls = [c for c in calls if c[0] == "codesign"]
     assert len(codesign_calls) == 3
@@ -146,6 +153,49 @@ def test_build_macos_signs_macho_then_bundle_and_runs_dmgbuild(tmp_path, monkeyp
     assert names.index("hdiutil") > calls.index(dmgbuild_call)
     convert = next(c for c in calls if c[:2] == ["hdiutil", "convert"])
     assert convert[2] == rw_dmg and convert[-2:] == ["-o", dmg]
+
+
+def _fake_app(tmp_path, main: bytes):
+    macos = tmp_path / "RT.app" / "Contents" / "MacOS"
+    macos.mkdir(parents=True)
+    (macos / "RT").write_bytes(main)
+    lib = tmp_path / "RT.app" / "Contents" / "Resources" / "app"
+    lib.mkdir(parents=True)
+    (lib / "uno.so").write_bytes(b"\xcf\xfa\xed\xfe" + b"\x00" * 20)
+    return tmp_path / "RT.app"
+
+
+def _fake_lipo(monkeypatch, archs_by_name):
+    import scripts.build_app as build_app
+
+    def fake_run(cmd, *args, **kwargs):
+        archs = archs_by_name[os.path.basename(cmd[-1])]
+        return type("CompletedProcess", (), {"returncode": 0, "stdout": archs + "\n", "stderr": ""})()
+    monkeypatch.setattr(build_app.subprocess, "run", fake_run)
+
+
+def test_check_architectures_rejects_script_launcher(tmp_path, monkeypatch):
+    """Uno script come eseguibile principale fa chiedere Rosetta ai Mac Apple Silicon."""
+    import scripts.build_app as build_app
+    app = _fake_app(tmp_path, b"#!/bin/sh\nexec python3\n")
+    _fake_lipo(monkeypatch, {"uno.so": "arm64"})
+    with pytest.raises(SystemExit, match="Rosetta"):
+        build_app.check_macos_architectures(str(app))
+
+
+def test_check_architectures_rejects_intel_only_binary(tmp_path, monkeypatch):
+    import scripts.build_app as build_app
+    app = _fake_app(tmp_path, b"\xcf\xfa\xed\xfe" + b"\x00" * 20)
+    _fake_lipo(monkeypatch, {"RT": "arm64", "uno.so": "x86_64"})
+    with pytest.raises(SystemExit, match="uno.so"):
+        build_app.check_macos_architectures(str(app))
+
+
+def test_check_architectures_accepts_arm64_and_universal(tmp_path, monkeypatch):
+    import scripts.build_app as build_app
+    app = _fake_app(tmp_path, b"\xcf\xfa\xed\xfe" + b"\x00" * 20)
+    _fake_lipo(monkeypatch, {"RT": "arm64", "uno.so": "x86_64 arm64"})
+    build_app.check_macos_architectures(str(app))
 
 
 def test_info_plist_contains_rt_types():

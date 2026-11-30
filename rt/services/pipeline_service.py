@@ -161,6 +161,16 @@ def _run(raw_inputs, options: PipelineOptions, ctx: RunContext, notifiers, resul
     ctx.lesson_dir = lesson_dir
 
     result.phase_results["prepare"] = run_prepare(lesson_dir, force=force, ctx=ctx)
+    if not mock:
+        # Trascrizione e materiali non usano modelli: sono fatti. Senza modello o chiave per le
+        # fasi successive ci si ferma qui, prima di qualsiasi chiamata, dicendo cosa manca.
+        from rt.services.model_readiness import LessonSetupIncomplete, missing_lesson_setup
+        missing = missing_lesson_setup(with_review=options.with_review)
+        if missing:
+            done = "Trascrizione e materiali pronti." if "setup" in result.phase_results else "Materiali letti."
+            exc = LessonSetupIncomplete(missing, done)
+            ctx.emit(Notice(level="warning", message=exc.message))
+            raise exc
     result.phase_results["outline"] = run_outline(lesson_dir, force=force, force_mock=mock, ctx=ctx)
 
     if outline_needs_approval(lesson_dir, force):
@@ -417,6 +427,11 @@ def run_phase(lesson_dir: str, phase: str, options: PipelineOptions, ctx: RunCon
     force, mock = options.force, options.mock
     ctx.lesson_dir, ctx.force, ctx.force_mock = lesson_dir, force, mock
     result = PipelineResult(status=PipelineStatus.COMPLETED, lesson_dir=lesson_dir)
+    if phase in ("outline", "rewrite", "review") and not mock:
+        from rt.services.model_readiness import LessonSetupIncomplete, missing_lesson_setup
+        missing = missing_lesson_setup(jobs=[phase])
+        if missing:
+            raise LessonSetupIncomplete(missing, "")
     with ctx.activate():
         if phase == "prepare":
             res = run_prepare(lesson_dir, force=force, ctx=ctx)
