@@ -1,5 +1,27 @@
 # Novità di RT
 
+## 4.3.10 — 2026-11-30
+
+Raccoglie le beta da 4.3.10b1 a 4.3.10b10: RT funziona da sola senza programmi esterni (motore di trascrizione «RT», componenti scaricati quando servono), dati nella cartella di sistema, primo avvio rifatto e istruzioni dei prompt modificabili.
+
+### Novità
+
+- **Un solo motore di trascrizione, «RT»**: RT usa da sola la versione adatta al computer (macparakeet sui Mac con Apple Silicon, Parakeet ONNX su Windows), senza Homebrew; il motore si scarica con percentuale e il download riprende da dove si era fermato.
+- **Componenti di RT** in Impostazioni › Lavorazione delle lezioni: motore di trascrizione, browser per PDF e catture, convertitore delle presentazioni (LibreOffice), con stato, dimensione, «Elimina» e un pallino sull'ingranaggio quando manca qualcosa di necessario.
+- **PDF e catture con il browser già installato** (Chrome o Edge); altrimenti RT scarica una versione minima di Chromium.
+- **Presentazioni senza installare nulla**: se mancano Keynote, PowerPoint e LibreOffice, al primo `.pptx` RT scarica LibreOffice come componente, con i font del Mac e sostituti per Calibri e Cambria.
+- **Cartella dati nella posizione di sistema**: sul Mac ~/Library/Application Support/RT, su Windows %LOCALAPPDATA%\RT; lo spostamento è automatico all'aggiornamento, con una copia di sicurezza del database.
+- **Primo avvio rifatto**: configurazione guidata in 3 passi (servizio e chiave, modello con prezzi, trascrizione) e lezione di esempio come guida rapida.
+- **Istruzioni dei prompt modificabili**: in Impostazioni › Modelli si vede e si modifica il testo completo di ogni prompt, con «Ripristina».
+- **Scalette più regolari**: le unità troppo lunghe vengono divise, così gli esempi svolti non si perdono nel riassunto.
+- **Aggiornamenti senza popup** e «Installa e riavvia» più rapido; **icona di RT nella barra dei menu** e opzione «Avvia RT all'accesso».
+- **Calendario**: più settimane insieme; **Telegram** in una schermata a parte; **Riconoscimenti** in Informazioni.
+
+### Correzioni
+
+- Catture delle visualizzazioni che fallivano con Chrome di sistema, documento finale doppio dopo un cambio di titolo, percentuale del download ripreso, Parakeet ONNX che non riconosceva nulla sui processori x86 meno recenti, ultima frase tagliata nella trascrizione.
+- Tante piccole correzioni elencate nelle beta qui sotto.
+
 ## 4.3.10b10 — 2026-11-28
 
 Decima beta della 4.3.10: istruzioni dei prompt modificabili e piccole correzioni ai Componenti.
