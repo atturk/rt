@@ -84,6 +84,15 @@ describe('JobLive', () => {
     expect(screen.getByRole('link', { name: 'Rivedi la scaletta' })).toHaveAttribute('href', '/lezioni/3')
   })
 
+  it('l\'avanzamento in lezione e nell\'elenco dei job offre Annulla; il dettaglio del job non lo ripete', () => {
+    renderJob({ state: 'running' })
+    expect(screen.getAllByRole('button', { name: /^Annulla/ })).toHaveLength(1)
+    cleanup()
+    render(<MemoryRouter><PhaseProgress jobId="j1" /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: 'Annulla' }))
+    expect(state.cancel).toHaveBeenCalledWith('j1')
+  })
+
   it('in attesa del provider mostra stato con orologio e messaggio informativo sulle 24 ore', () => {
     renderJob({ state: 'waiting_for_provider' })
     expect(screen.getByText('In attesa del provider')).toBeInTheDocument()
