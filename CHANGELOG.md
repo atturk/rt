@@ -1,5 +1,23 @@
 # Novità di RT
 
+## 4.3.11b1 — 2026-11-30
+
+Prima beta della 4.3.11: correzioni dal collaudo su Windows e su un Mac pulito.
+
+### Cambiamenti
+
+- **Windows: icona di RT nell'area di notifica**: dopo la X RT resta acceso con la sua icona accanto all'orologio, da cui si riapre la finestra, si vedono le elaborazioni in corso e si esce da RT.
+- **Senza modelli configurati** RT trascrive l'audio e legge i materiali, poi si ferma con un messaggio chiaro che porta a Impostazioni › Modelli.
+- **Avanzamento delle lezioni**: la trascrizione in «Aggiunta di fonti» mostra la percentuale, e dalla pagina della lezione e dall'elenco Job si può annullare.
+- **Lezioni**: la ricerca fissata con la puntina resta anche dopo aver chiuso RT.
+- **Modelli e connessioni**: senza connessioni, l'avviso porta direttamente alla sezione per crearne una.
+
+### Correzioni
+
+- **Windows**: non si aprono più finestre di terminale durante la trascrizione e le altre lavorazioni.
+- **Mac senza Rosetta**: RT non chiede più di installare Rosetta all'apertura.
+- **Windows**: una lezione non fallisce più dopo la scaletta con l'errore «'NoneType' object has no attribute 'flush'».
+
 ## 4.3.10 — 2026-11-30
 
 Raccoglie le beta da 4.3.10b1 a 4.3.10b10: RT funziona da sola senza programmi esterni (motore di trascrizione «RT», componenti scaricati quando servono), dati nella cartella di sistema, primo avvio rifatto e istruzioni dei prompt modificabili.
