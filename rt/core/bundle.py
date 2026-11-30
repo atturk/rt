@@ -96,6 +96,11 @@ def utf8_console() -> None:
     fallire la stampa. Qui si passa a UTF-8 sostituendo quello che non si può scrivere."""
     if sys.platform != "win32":
         return
+    # Con pythonw.exe (collegamenti dell'app) stdout e stderr sono None: ogni flush() o write()
+    # fallirebbe con «'NoneType' object has no attribute 'flush'» (es. il monitor delle chiamate).
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")

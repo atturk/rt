@@ -108,6 +108,8 @@ def build_payload(target: str, payload: str, archive: str, spa_dist: str) -> str
     if target == "macos":
         _prepare_macos_dependencies(payload)
     subprocess.run([python, "-c", "import webview"], check=True)
+    if target == "windows":
+        subprocess.run([python, "-c", "import pystray._win32, PIL.Image"], check=True)
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store")
     for name in CODE:
         source = os.path.join(ROOT, name)
@@ -198,13 +200,35 @@ def read_version() -> str:
 
 # ------------------------------------------------------------------ macOS
 
-LAUNCHER = """#!/bin/sh
-# Doppio clic su RT: prepara dati e servizi, poi apre la finestra RT (rt/desktop.py)
-APP="$(cd "$(dirname "$0")/../Resources/app" && pwd)"
-cd "$HOME" || exit 1
-export PYTHONDONTWRITEBYTECODE=1
-exec "$APP/python/bin/python3" "$APP/bin/rt" desktop "$@"
-"""
+# Eseguibile principale di RT.app: un binario arm64 vero, non uno script (vedi il sorgente).
+LAUNCHER_SOURCE = os.path.join(ROOT, "packaging", "macos", "launcher.c")
+
+
+def compile_macos_launcher(output: str) -> None:
+    """Compila Contents/MacOS/RT per arm64: con uno script macOS chiederebbe Rosetta."""
+    subprocess.run(["clang", "-arch", "arm64", "-mmacosx-version-min=14.0", "-O2", "-Wall", "-Werror",
+                    "-o", output, LAUNCHER_SOURCE], check=True)
+    os.chmod(output, 0o755)
+
+
+def check_macos_architectures(app: str) -> None:
+    """Ferma la build se in RT.app c'è un binario che non gira nativo su Apple Silicon."""
+    main = os.path.join(app, "Contents", "MacOS", "RT")
+    if not _is_macho(main):
+        raise SystemExit("Contents/MacOS/RT non è un binario Mach-O: macOS chiederebbe Rosetta.")
+    intel_only = []
+    for root, _dirs, files in os.walk(app):
+        for name in files:
+            path = os.path.join(root, name)
+            if not _is_macho(path):
+                continue
+            archs = subprocess.run(["lipo", "-archs", path], check=True, capture_output=True,
+                                   text=True).stdout.split()
+            if "arm64" not in archs:
+                intel_only.append(f"{os.path.relpath(path, app)} ({' '.join(archs)})")
+    if intel_only:
+        raise SystemExit("Binari senza arm64 in RT.app (chiederebbero Rosetta):\n  " + "\n  ".join(intel_only))
+
 
 MACHO_MAGICS = {
     b"\xfe\xed\xfa\xce",
@@ -337,16 +361,14 @@ def build_macos(work: str, out: str, archive: str, spa_dist: str) -> str:
     for sub in ("MacOS", "Resources"):
         os.makedirs(os.path.join(contents, sub))
     build_payload("macos", os.path.join(contents, "Resources", "app"), archive, spa_dist)
-    launcher = os.path.join(contents, "MacOS", "RT")
-    with open(launcher, "w", encoding="utf-8") as f:
-        f.write(LAUNCHER)
-    os.chmod(launcher, 0o755)
+    compile_macos_launcher(os.path.join(contents, "MacOS", "RT"))
     for icon_name in ("rt.icns", "rt-lezioni.icns", "rt-collezione.icns", "rt-orario.icns"):
         src = os.path.join(ROOT, "packaging", "icons", icon_name)
         if os.path.isfile(src):
             shutil.copy2(src, os.path.join(contents, "Resources", icon_name))
     with open(os.path.join(contents, "Info.plist"), "wb") as f:
         plistlib.dump(macos_info_plist(version), f)
+    check_macos_architectures(app)
     sign_macos_app(app)
     os.makedirs(out, exist_ok=True)
     dmg = os.path.join(out, ASSET_NAMES["macos"].format(version=version))
