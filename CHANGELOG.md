@@ -1,5 +1,175 @@
 # Novità di RT
 
+## 4.3.10 — 2026-11-30
+
+Raccoglie le beta da 4.3.10b1 a 4.3.10b10: RT funziona da sola senza programmi esterni (motore di trascrizione «RT», componenti scaricati quando servono), dati nella cartella di sistema, primo avvio rifatto e istruzioni dei prompt modificabili.
+
+### Novità
+
+- **Un solo motore di trascrizione, «RT»**: RT usa da sola la versione adatta al computer (macparakeet sui Mac con Apple Silicon, Parakeet ONNX su Windows), senza Homebrew; il motore si scarica con percentuale e il download riprende da dove si era fermato.
+- **Componenti di RT** in Impostazioni › Lavorazione delle lezioni: motore di trascrizione, browser per PDF e catture, convertitore delle presentazioni (LibreOffice), con stato, dimensione, «Elimina» e un pallino sull'ingranaggio quando manca qualcosa di necessario.
+- **PDF e catture con il browser già installato** (Chrome o Edge); altrimenti RT scarica una versione minima di Chromium.
+- **Presentazioni senza installare nulla**: se mancano Keynote, PowerPoint e LibreOffice, al primo `.pptx` RT scarica LibreOffice come componente, con i font del Mac e sostituti per Calibri e Cambria.
+- **Cartella dati nella posizione di sistema**: sul Mac ~/Library/Application Support/RT, su Windows %LOCALAPPDATA%\RT; lo spostamento è automatico all'aggiornamento, con una copia di sicurezza del database.
+- **Primo avvio rifatto**: configurazione guidata in 3 passi (servizio e chiave, modello con prezzi, trascrizione) e lezione di esempio come guida rapida.
+- **Istruzioni dei prompt modificabili**: in Impostazioni › Modelli si vede e si modifica il testo completo di ogni prompt, con «Ripristina».
+- **Scalette più regolari**: le unità troppo lunghe vengono divise, così gli esempi svolti non si perdono nel riassunto.
+- **Aggiornamenti senza popup** e «Installa e riavvia» più rapido; **icona di RT nella barra dei menu** e opzione «Avvia RT all'accesso».
+- **Calendario**: più settimane insieme; **Telegram** in una schermata a parte; **Riconoscimenti** in Informazioni.
+
+### Correzioni
+
+- Catture delle visualizzazioni che fallivano con Chrome di sistema, documento finale doppio dopo un cambio di titolo, percentuale del download ripreso, Parakeet ONNX che non riconosceva nulla sui processori x86 meno recenti, ultima frase tagliata nella trascrizione.
+- Tante piccole correzioni elencate nelle beta qui sotto.
+
+## 4.3.10b10 — 2026-11-28
+
+Decima beta della 4.3.10: istruzioni dei prompt modificabili e piccole correzioni ai Componenti.
+
+### Novità
+
+- **Istruzioni dei prompt**: in Impostazioni › Modelli si vede e si modifica il testo completo di ogni prompt (17, in gruppi), che sostituisce quello predefinito; «Ripristina» torna al predefinito e RT avvisa se il predefinito è cambiato. Prompt di recall separati per quiz, mirata, vasta e valutazioni, e domande del modello decisionale. Le vecchie aggiunte personalizzate vengono portate nel nuovo testo.
+
+### Correzioni
+
+- **Percentuale del download ripreso**: dopo «Riprendi» la percentuale partiva da 0% anche con gran parte del componente già scaricata; ora conta subito i dati già sul disco.
+- **Componenti**: il dettaglio del motore di trascrizione non mostra più nomi tecnici interni, e lo scorrimento automatico ai Componenti non nasconde più il titolo sotto la barra in alto.
+
+## 4.3.10b9 — 2026-11-28
+
+Nona beta della 4.3.10: scalette con unità di lunghezza più regolare.
+
+### Cambiamenti
+
+- **Unità della scaletta non troppo lunghe**: RT divide da solo le unità che superano circa 1000 parole di trascrizione, nella pausa più lunga, e chiede al modello unità più brevi tenendo separati esempi ed esercitazioni. Prima un'unità molto lunga veniva riassunta e perdeva gli esempi svolti. Le scalette già approvate non cambiano.
+
+### Correzioni
+
+- **Documento finale doppio**: se cambiano titolo, data o materia, il documento col nome vecchio viene tolto (solo se non è stato modificato a mano) e non finisce più nell'export.
+
+## 4.3.10b8 — 2026-11-28
+
+Ottava beta della 4.3.10: un solo motore di trascrizione, «RT», e catture con il browser di sistema.
+
+### Cambiamenti
+
+- **Un solo motore di trascrizione, «RT»**: non si sceglie più tra macparakeet e Parakeet ONNX. RT usa da solo la versione adatta al computer (macparakeet sui Mac con Apple Silicon, Parakeet ONNX su Windows e altrove). Nelle Impostazioni, nella configurazione guidata e in Nuova lezione restano «RT · consigliato» e «Server personalizzato». Chi aveva già scelto un motore passa a «RT» senza fare nulla.
+- **Componenti**: si vede solo il motore di trascrizione adatto al sistema; un modello scaricato prima e non più usato compare come «non più usato» e si può eliminare.
+- **Riconoscimenti** in Informazioni e nella guida (Parakeet di NVIDIA, macparakeet, FluidAudio).
+
+### Correzioni
+
+- **Catture delle visualizzazioni con Chrome di sistema**: Chrome si chiudeva all'improvviso e le catture fallivano; ora funzionano anche senza scaricare il browser minimo.
+
+## 4.3.10b7 — 2026-11-28
+
+Settima beta della 4.3.10: LibreOffice come componente per le presentazioni.
+
+### Cambiamenti
+
+- **Presentazioni senza installare nulla**: se sul computer non c'è Keynote, PowerPoint o LibreOffice, al primo `.pptx` usato in una lezione RT avvisa e scarica LibreOffice come componente (circa 800 MB, in Impostazioni → Componenti, dove si può anche eliminare). Se c'è già un programma adatto il componente risulta «non necessario».
+- **Slide più fedeli**: i font di sistema del Mac vengono usati anche da LibreOffice, con sostituti compatibili per Calibri, Cambria e Cambria Math; emoji e formule si vedono correttamente.
+- **Keynote che non risponde**: se Keynote non converte entro 45 secondi (per esempio perché manca il permesso di Automazione) RT usa LibreOffice e non riprova Keynote per 7 giorni.
+
+## 4.3.10b6 — 2026-11-28
+
+Sesta beta della 4.3.10: PDF e catture con il browser già installato, Parakeet ONNX rifatto per Windows e macparakeet più affidabile sul Mac.
+
+### Cambiamenti
+
+- **Spostamento della cartella dati garantito**: la cartella dati si sposta in Application Support anche aggiornando dall'app da b1–b5 (prima veniva saltata in silenzio); l'esito dello spostamento è sempre scritto nel log.
+- **PDF e catture con il browser di sistema**: se sul computer c'è Google Chrome o Microsoft Edge, RT usa quello e non serve scaricare nulla; il componente «Browser per PDF e catture» lo dice. Senza un browser adatto RT propone di scaricare una versione minima di Chromium (pallino sull'ingranaggio e sulla riga del componente), che si può scaricare anche se il browser c'è e allora viene usata al suo posto. Le vecchie copie di Chromium dell'app vengono cancellate, liberando spazio.
+- **Parakeet ONNX (Windows, alternativa sul Mac)**: nuovo modello int8 più preciso scaricato dalla release stt-models-2 (con controllo SHA256, funziona anche sui processori Intel e AMD meno recenti), audio letto a blocchi e trascritto in finestre da 6 secondi con cucitura per parole. Non perde più le parti a basso volume, non ripete parole ai confini e usa molta meno memoria. Il vecchio modello e il VAD si cancellano dopo il primo download.
+- **macparakeet**: RT usa sempre la propria copia verificata (5.1.0) invece di quella di Homebrew, che dopo un aggiornamento di MacParakeet poteva non funzionare più. Se la trascrizione fallisce, RT mostra il messaggio d'errore vero di macparakeet.
+- **Componenti**: solo il componente del motore scelto è segnato come necessario, l'altro è indicato come alternativa che si può eliminare; «Elimina» non cancella il modello se è installata l'app MacParakeet. Il pallino sull'ingranaggio porta alla sezione Componenti ed è ben visibile anche in modalità chiara.
+
+## 4.3.10b5 — 2026-11-27
+
+Quinta beta della 4.3.10: sul Mac RT scarica da sola il motore di trascrizione, senza Homebrew.
+
+### Novità
+
+- **Motore di trascrizione per Mac** in Impostazioni › Componenti: RT scarica macparakeet 5.1.0 dalla release ufficiale (controllo dell'impronta SHA256) e il suo modello, con percentuale, pausa e ripresa. Se manca quando parte una lezione con audio, lo scarica da sola. Non serve più Homebrew; chi lo ha già installato con brew continua a usarlo.
+- **Pallino sull'ingranaggio** quando manca il componente necessario per trascrivere.
+- **Configurazione guidata**: la scheda Trascrizione avvia subito il download del motore consigliato, con un link per sceglierne un altro.
+
+### Cambiamenti
+
+- **Motore per sistema**: macparakeet consigliato sul Mac, Parakeet ONNX su Windows. Le trascrizioni non finiscono più nella cronologia di MacParakeet e la telemetria di macparakeet è spenta.
+- **Browser per PDF e catture** più leggero (versione headless di Chromium); serve per l'esportazione in PDF e le catture.
+
+## 4.3.10b4 — 2026-11-27
+
+Quarta beta della 4.3.10: i dati di RT passano nella cartella di sistema e sul Mac torna macparakeet come motore predefinito.
+
+### Cambiamenti
+
+- **Cartella dati nella posizione di sistema**: sull'app Mac i dati passano da ~/.rt a ~/Library/Application Support/RT, su Windows in %LOCALAPPDATA%\RT. Lo spostamento avviene una volta sola all'avvio dopo l'aggiornamento, con una copia di sicurezza del database; se non si può fare (lavorazioni in corso, dati su un disco esterno) RT riprova al prossimo avvio. Da terminale e su Linux resta ~/.rt.
+- **macparakeet torna il motore predefinito sul Mac** per le nuove installazioni: sulle lezioni vere è più preciso e circa 20 volte più veloce di Parakeet ONNX. Se macparakeet non è installato RT usa Parakeet ONNX; Windows usa sempre Parakeet ONNX.
+
+## 4.3.10b3 — 2026-11-27
+
+Terza beta della 4.3.10: RT trascrive da sola, senza programmi esterni, e mostra in Impostazioni i componenti che scarica.
+
+### Novità
+
+- **Componenti di RT** in Impostazioni › Lavorazione delle lezioni: modello di trascrizione, browser per le catture e conversione delle presentazioni, con stato, dimensione, download con percentuale, pausa e ripresa.
+- **Download del modello visibile** anche nella configurazione guidata e in Nuova lezione, se una lezione con audio parte mentre il modello si sta scaricando.
+
+### Cambiamenti
+
+- **Parakeet ONNX è il motore di trascrizione predefinito** sulle nuove installazioni: non serve più installare altro con Homebrew. Chi ha già scelto un motore lo tiene.
+- **Presentazioni .pptx**: il pannello dice con cosa vengono convertite (LibreOffice, PowerPoint, Keynote o, se mancano, Quick Look a qualità ridotta).
+
+## 4.3.10b2 — 2026-11-27
+
+Seconda beta della 4.3.10: aggiornamenti dentro Impostazioni senza popup, installazione che chiude subito RT e lavora dietro le quinte, servizi in background col nome di RT.
+
+### Cambiamenti
+
+- **Aggiornamenti senza popup**: un pallino sull'ingranaggio e su Impostazioni › Info e aggiornamenti segnala una versione nuova, il download pronto o un errore; il download mostra la barra e si può continuare a usare RT.
+- **«Installa e riavvia» più rapido**: RT si chiude subito, l'aggiornamento si installa dietro le quinte e RT si riapre da sola; un download interrotto riprende da dove si era fermato.
+- **Tooltip «i» e «?»**: si aprono anche col clic, non solo passandoci sopra.
+- **Caricamento della lista Lezioni**: gruppi a card con barre che luccicano, come la pagina vera.
+- **Icona nella barra dei menu**: all'apertura di RT riparte se era ferma, così c'è sempre mentre RT è aperta o lavora in background.
+
+### Correzioni
+
+- **Icona nella barra dei menu**: nella b1 non compariva mai (il servizio si riavviava ogni 10 secondi per un errore).
+- **Aggiornamento di un'app installata da un altro utente del Mac**: lo dice subito, invece di fermarsi a metà.
+
+## 4.3.10b1 — 2026-11-27
+
+Prima beta della 4.3.10: primo avvio rifatto (configurazione guidata, lezione di esempio come guida rapida), trascrizione sul Mac senza Homebrew, icona nella barra dei menu e le correzioni del collaudo su Mac.
+
+### Novità
+
+- **Configurazione guidata in 3 passi**: servizio e chiave (verificata subito), modello scelto da un elenco con prezzi e stima del costo, modelli per le immagini facoltativi; schermata finale «Pronto» con la lezione di esempio o la tua prima lezione.
+- **Telegram in una schermata a parte**: spiega a cosa serve e come collegarlo in due minuti, con l'ID della chat inseribile a mano se serve.
+- **Trascrizione sul Mac senza Homebrew**: se macparakeet-cli non è installato RT usa Parakeet ONNX da solo; il modello si scarica la prima volta con percentuale e tempo rimanente e il download riprende da dove si era fermato.
+- **Icona di RT nella barra dei menu**: mostra quando RT lavora in background, apre RT, «Esci da RT» ferma anche i servizi; nuova opzione «Avvia RT all'accesso».
+- **Lezione di esempio come guida rapida**: spiega passo passo come creare e studiare la prima lezione e non lascia tracce (niente materia «ESEMPIO» nel calendario, eliminazione pulita).
+- **Calendario: più settimane insieme**: clic, trascinamento, ⌘+clic e ⇧+clic nella scelta dell'intervallo, anche settimane non consecutive.
+- **Modello mancante per le immagini**: l'errore spiega cosa serve e porta a Impostazioni › Modelli.
+
+### Cambiamenti
+
+- **Benvenuto**: riquadro centrato, senza «Non mostrare più»; la stima del costo compare solo quando è disponibile.
+- **Editor**: la barra di formattazione è spenta di base; si accende da Impostazioni › Editor.
+- **Calendario**: icone di modifica in ordine più naturale, la matita diventa una X a menu aperto e con l'orario vuoto si entra subito in modifica.
+- **Meno consumi a riposo**: il worker controlla la coda meno spesso quando non ha lavori.
+- **Immagini dei materiali in WebP**, Fonti comprimibili, pagine non collocate fuori dal testo e foto collocate per orario.
+- **File salvati mostrati nel Finder** (si può disattivare).
+
+### Correzioni
+
+- **Lezione di esempio**: non si apriva più («Errore interno del server»).
+- **Modello di una fase**: non viene più salvato a ogni lettera, solo all'uscita dal campo o con Invio.
+- **Lezione vuota dopo una trascrizione fallita**: mostra l'errore con «Riprova», che rifà la trascrizione.
+- **Ultima frase tagliata** nella trascrizione Parakeet ONNX.
+- **Materiali «Da descrivere»** anche già letti, import di lezioni senza ora con docenti diversi, documenti Word/TXT/MD tra le fonti.
+- **.dmg**: sfondo e icona del volume non si vedono più con «Mostra file nascosti».
+
 ## 4.3.9.1 — 2026-11-26
 
 Correzione dopo la 4.3.9.

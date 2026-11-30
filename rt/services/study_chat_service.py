@@ -19,11 +19,12 @@ from rt.db.session import read_scope, session_scope
 from rt.llm.capabilities import supports_vision
 from rt.llm.client import LLMClient
 from rt.llm.errors import describe_llm_failure
-from rt.llm.prompts import STUDY_CHAT_SYSTEM_PROMPT, PromptPrefix, StudyChatReply
+from rt.llm.prompts import PromptPrefix, StudyChatReply
 from rt.llm.router import RoutingEngine
 from rt.llm.telemetry import current_telemetry
 from rt.pipeline.ledger import load_resolved_draft
 from rt.services.errors import Invalid, NotFound
+from rt.services.prompt_settings import effective_system
 from rt.services.study_notes_service import add_study_note, decorate_study_note, delete_study_note
 from rt.storage import fs
 
@@ -251,7 +252,7 @@ def send_message(
     try:
         reply = client.call_structured(
             prompt=user_prompt,
-            system_prompt=STUDY_CHAT_SYSTEM_PROMPT,
+            system_prompt=effective_system("study_chat"),
             response_model=StudyChatReply,
             job_name="study_chat",
             unit_id=unit_id or None,

@@ -539,7 +539,7 @@ def _generation_policy(qtype, few_shot_examples, force_mock=False):
     cfg = load_config()
     routing = cfg.jobs.get("recall") or cfg.llm.get("recall") or cfg.jobs.get("default") or cfg.llm.get("default")
     return {"version": POLICY_VERSION, "style": qtype.value, "fewshot": few_shot_examples,
-            "system": effective_system("recall", getattr(prompts, "RECALL_" + qtype.value.upper() + "_SYSTEM_PROMPT")),
+            "system": effective_system("recall_" + qtype.value),
             "routing": routing.model_dump(mode="json") if routing else None,
             "guidance": prompts.RICHNESS_GUIDANCE, "neutral": prompts.NEUTRAL_GUIDANCE, "group": prompts.GROUP_GUIDANCE,
             "decision": effective_decision("relevance", cfg.jev).model_dump(mode="json"),
@@ -758,7 +758,7 @@ def generate_recall_batch(
     deferred_calls = []
     last_error = None
     succeeded = False
-    system = getattr(prompts, "RECALL_" + qtype.value.upper() + "_SYSTEM_PROMPT")
+    system_prompt = effective_system("recall_" + qtype.value)
     response_model = {RecallQuestionType.QUIZ: RecallQuizGenerationResult,
                       RecallQuestionType.MIRATA: RecallMirataGenerationResult,
                       RecallQuestionType.VASTA: RecallVastaGenerationResult}[qtype]
@@ -828,7 +828,7 @@ def generate_recall_batch(
                 prompt = recall_rules.block(rules) + prompts.contextualize_recall_prompt(prompt, context, assessment, previous)
                 worker_client = LLMClient(force_mock=force_mock)
                 try:
-                    generated = worker_client.call_structured(prompt=prompt, system_prompt=effective_system("recall", system),
+                    generated = worker_client.call_structured(prompt=prompt, system_prompt=system_prompt,
                         response_model=response_model, job_name="recall", unit_id=", ".join(grp_ids), lesson_dir=lesson_dir).questions
                     return pos, grp, k, fp, grp_ids, wh, hd, generated, assessment, started_t, None
                 except Exception as exc:
@@ -1039,7 +1039,7 @@ def evaluate_recall_answer(lesson_dir: str, question_id: str, answer_text: str, 
             client,
             dont_know=is_dont_know,
             prompt=user_prompt,
-            system_prompt=effective_system("recall", RECALL_EVAL_FOLLOWUP_SYSTEM_PROMPT),
+            system_prompt=effective_system("recall_eval_followup"),
             response_model=RecallEvalMirataResult,
             job_name="recall",
             unit_id=unit_id_str,
@@ -1115,7 +1115,7 @@ def evaluate_recall_answer(lesson_dir: str, question_id: str, answer_text: str, 
         )
         res_m: "RecallEvalMirataResult" = checked_evaluation(client, dont_know=is_dont_know,
             prompt=user_prompt,
-            system_prompt=effective_system("recall", RECALL_EVAL_MIRATA_SYSTEM_PROMPT),
+            system_prompt=effective_system("recall_eval_mirata"),
             response_model=RecallEvalMirataResult,
             job_name="recall",
             unit_id=question.unit_ids[0],
@@ -1155,7 +1155,7 @@ def evaluate_recall_answer(lesson_dir: str, question_id: str, answer_text: str, 
         )
         res_v: "RecallEvalVastaResult" = checked_evaluation(client, dont_know=is_dont_know,
             prompt=user_prompt,
-            system_prompt=effective_system("recall", RECALL_EVAL_VASTA_SYSTEM_PROMPT),
+            system_prompt=effective_system("recall_eval_vasta"),
             response_model=RecallEvalVastaResult,
             job_name="recall",
             unit_id=", ".join(question.unit_ids),

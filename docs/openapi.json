@@ -2888,6 +2888,51 @@
         "title": "Cap",
         "type": "object"
       },
+      "CatalogModelOut": {
+        "properties": {
+          "completion_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Price"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prompt_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Price"
+          },
+          "recommended": {
+            "default": false,
+            "title": "Recommended",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "CatalogModelOut",
+        "type": "object"
+      },
       "ChangelogGroup": {
         "properties": {
           "items": {
@@ -3694,6 +3739,180 @@
         "title": "CompactAudioPreview",
         "type": "object"
       },
+      "ComponentStatus": {
+        "properties": {
+          "approx_bytes": {
+            "minimum": 0.0,
+            "title": "Approx Bytes",
+            "type": "integer"
+          },
+          "available": {
+            "default": true,
+            "title": "Available",
+            "type": "boolean"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "downloaded_bytes": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Downloaded Bytes",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "eta_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Label"
+          },
+          "eta_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Seconds"
+          },
+          "id": {
+            "enum": [
+              "transcription",
+              "macparakeet",
+              "browser",
+              "libreoffice"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "in_use": {
+            "anyOf": [
+              {
+                "enum": [
+                  "component",
+                  "system"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Use"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "not_downloaded",
+              "downloading",
+              "paused",
+              "ready",
+              "error"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "system_app": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System App"
+          },
+          "system_browser": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Browser"
+          },
+          "total_bytes": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Bytes"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "detail",
+          "required",
+          "state",
+          "approx_bytes"
+        ],
+        "title": "ComponentStatus",
+        "type": "object"
+      },
       "Connection": {
         "properties": {
           "base_url": {
@@ -3800,6 +4019,59 @@
           "api_keys"
         ],
         "title": "ConnectionIn",
+        "type": "object"
+      },
+      "ConnectionVerifyIn": {
+        "properties": {
+          "api_key": {
+            "minLength": 1,
+            "title": "Api Key",
+            "type": "string"
+          },
+          "base_url": {
+            "default": "",
+            "title": "Base Url",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "openrouter",
+              "google",
+              "deepseek",
+              "openai_compatible"
+            ],
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "api_key"
+        ],
+        "title": "ConnectionVerifyIn",
+        "type": "object"
+      },
+      "ConnectionVerifyOut": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "models_count": {
+            "default": 0,
+            "title": "Models Count",
+            "type": "integer"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "message"
+        ],
+        "title": "ConnectionVerifyOut",
         "type": "object"
       },
       "ConvertersInfo": {
@@ -6346,6 +6618,17 @@
             ],
             "title": "Lesson Path"
           },
+          "lesson_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson Title"
+          },
           "payload": {
             "additionalProperties": true,
             "default": {},
@@ -6990,6 +7273,11 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "is_sample": {
+            "default": false,
+            "title": "Is Sample",
+            "type": "boolean"
           },
           "materia": {
             "default": "",
@@ -7668,6 +7956,11 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "is_sample": {
+            "default": false,
+            "title": "Is Sample",
+            "type": "boolean"
           },
           "materia": {
             "default": "",
@@ -8720,6 +9013,12 @@
             "description": "Piattaforma del server (sys.platform)",
             "title": "Platform",
             "type": "string"
+          },
+          "quicklook_available": {
+            "default": false,
+            "description": "True su macOS se è disponibile Quick Look (qualità ridotta)",
+            "title": "Quicklook Available",
+            "type": "boolean"
           }
         },
         "required": [
@@ -8732,6 +9031,12 @@
       },
       "PreferencesSettings": {
         "properties": {
+          "avvia_all_accesso": {
+            "default": true,
+            "description": "Avvia RT all'accesso su macOS",
+            "title": "Avvia All Accesso",
+            "type": "boolean"
+          },
           "chiusura_x": {
             "default": "background",
             "description": "Azione chiudendo la finestra dell'app con la X",
@@ -8787,36 +9092,61 @@
         "title": "PreferencesSettings",
         "type": "object"
       },
-      "PromptOverrideIn": {
+      "PromptOut": {
         "properties": {
-          "instruction": {
-            "maxLength": 20000,
-            "title": "Instruction",
-            "type": "string"
-          }
-        },
-        "required": [
-          "instruction"
-        ],
-        "title": "PromptOverrideIn",
-        "type": "object"
-      },
-      "PromptOverrideOut": {
-        "properties": {
+          "customized": {
+            "title": "Customized",
+            "type": "boolean"
+          },
           "default": {
             "title": "Default",
             "type": "string"
           },
-          "instruction": {
-            "title": "Instruction",
+          "default_changed": {
+            "title": "Default Changed",
+            "type": "boolean"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
             "type": "string"
           }
         },
         "required": [
+          "name",
+          "label",
+          "group",
           "default",
-          "instruction"
+          "text",
+          "customized",
+          "default_changed"
         ],
-        "title": "PromptOverrideOut",
+        "title": "PromptOut",
+        "type": "object"
+      },
+      "PromptTextIn": {
+        "properties": {
+          "text": {
+            "maxLength": 20000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "PromptTextIn",
         "type": "object"
       },
       "QuestionSettings": {
@@ -12965,7 +13295,7 @@
             "type": "string"
           },
           "data_dir": {
-            "description": "Cartella dati (~/.rt o RT_DATA_DIR): canale, rt.db, media",
+            "description": "Cartella dati di RT (o RT_DATA_DIR): canale, rt.db, media",
             "title": "Data Dir",
             "type": "string"
           },
@@ -13251,13 +13581,27 @@
             ],
             "title": "Base Url"
           },
+          "effective_engine": {
+            "description": "Implementazione effettiva usata a runtime",
+            "title": "Effective Engine",
+            "type": "string"
+          },
           "engine": {
+            "enum": [
+              "local",
+              "custom"
+            ],
             "title": "Engine",
             "type": "string"
           },
           "macparakeet_available": {
-            "description": "macparakeet può girare qui (solo macOS)",
+            "description": "Implementazione nativa Mac disponibile (Apple Silicon)",
             "title": "Macparakeet Available",
+            "type": "boolean"
+          },
+          "macparakeet_fallback": {
+            "description": "Campo legacy (sempre False con engine='local')",
+            "title": "Macparakeet Fallback",
             "type": "boolean"
           },
           "macparakeet_installed": {
@@ -13276,7 +13620,7 @@
             "title": "Model"
           },
           "parakeet_available": {
-            "description": "Parakeet ONNX installato (il modello si scarica al primo uso)",
+            "description": "Implementazione locale ONNX disponibile",
             "title": "Parakeet Available",
             "type": "boolean"
           },
@@ -13294,6 +13638,8 @@
           "engine",
           "api_key_set",
           "recommended",
+          "effective_engine",
+          "macparakeet_fallback",
           "macparakeet_available",
           "macparakeet_installed",
           "parakeet_available",
@@ -13323,6 +13669,7 @@
           },
           "engine": {
             "enum": [
+              "local",
               "macparakeet",
               "parakeet",
               "custom"
@@ -14209,7 +14556,7 @@
     },
     "securitySchemes": {
       "HTTPBearer": {
-        "description": "Chiave di sola lettura per Open WebUI",
+        "description": "Token mostrato da 'rt api' al primo avvio",
         "scheme": "bearer",
         "type": "http"
       }
@@ -17648,6 +17995,347 @@
         "summary": "Aggiorna abbonamento e chiave da RT Cloud",
         "tags": [
           "rt cloud"
+        ]
+      }
+    },
+    "/api/v1/components": {
+      "get": {
+        "operationId": "list_components_endpoint_api_v1_components_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ComponentStatus"
+                  },
+                  "title": "Response List Components Endpoint Api V1 Components Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stato e avanzamento dei componenti scaricabili di RT",
+        "tags": [
+          "componenti"
+        ]
+      }
+    },
+    "/api/v1/components/{component_id}": {
+      "delete": {
+        "operationId": "delete_component_endpoint_api_v1_components__component_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "component_id",
+            "required": true,
+            "schema": {
+              "title": "Component Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComponentStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Elimina da disco i file di un componente scaricato",
+        "tags": [
+          "componenti"
+        ]
+      }
+    },
+    "/api/v1/components/{component_id}/cancel": {
+      "post": {
+        "operationId": "cancel_component_endpoint_api_v1_components__component_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "component_id",
+            "required": true,
+            "schema": {
+              "title": "Component Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComponentStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Mette in pausa o annulla il download in corso di un componente",
+        "tags": [
+          "componenti"
+        ]
+      }
+    },
+    "/api/v1/components/{component_id}/download": {
+      "post": {
+        "operationId": "download_component_endpoint_api_v1_components__component_id__download_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "component_id",
+            "required": true,
+            "schema": {
+              "title": "Component Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComponentStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Avvia o riprende il download in background di un componente",
+        "tags": [
+          "componenti"
         ]
       }
     },
@@ -31938,6 +32626,92 @@
         ]
       }
     },
+    "/api/v1/settings/connections/verify": {
+      "post": {
+        "operationId": "verify_connection_api_v1_settings_connections_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionVerifyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionVerifyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Verifica una chiave API scaricando l'elenco dei modelli senza salvare la connessione",
+        "tags": [
+          "impostazioni"
+        ]
+      }
+    },
     "/api/v1/settings/connections/{name}": {
       "delete": {
         "operationId": "delete_connection_api_v1_settings_connections__name__delete",
@@ -32020,6 +32794,97 @@
           }
         ],
         "summary": "Elimina una connessione con i suoi modelli e le sue chiavi (409 se una route o il classificatore la usa)",
+        "tags": [
+          "impostazioni"
+        ]
+      }
+    },
+    "/api/v1/settings/connections/{name}/catalog": {
+      "get": {
+        "operationId": "get_connection_catalog_api_v1_settings_connections__name__catalog_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogModelOut"
+                  },
+                  "title": "Response Get Connection Catalog Api V1 Settings Connections  Name  Catalog Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Catalogo dei modelli di una connessione (cache 10 min, fallback ai modelli noti)",
         "tags": [
           "impostazioni"
         ]
@@ -33255,17 +34120,17 @@
     },
     "/api/v1/settings/prompts": {
       "get": {
-        "operationId": "list_prompt_overrides_api_v1_settings_prompts_get",
+        "operationId": "list_prompts_api_v1_settings_prompts_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "$ref": "#/components/schemas/PromptOverrideOut"
+                  "items": {
+                    "$ref": "#/components/schemas/PromptOut"
                   },
-                  "title": "Response List Prompt Overrides Api V1 Settings Prompts Get",
-                  "type": "object"
+                  "title": "Response List Prompts Api V1 Settings Prompts Get",
+                  "type": "array"
                 }
               }
             },
@@ -33327,22 +34192,107 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Istruzioni personalizzabili e predefinite per fase",
+        "summary": "Testo modificabile e predefinito per ogni prompt",
         "tags": [
           "impostazioni"
         ]
       }
     },
-    "/api/v1/settings/prompts/{phase}": {
-      "put": {
-        "operationId": "save_prompt_override_api_v1_settings_prompts__phase__put",
+    "/api/v1/settings/prompts/{name}": {
+      "delete": {
+        "operationId": "reset_prompt_api_v1_settings_prompts__name__delete",
         "parameters": [
           {
             "in": "path",
-            "name": "phase",
+            "name": "name",
             "required": true,
             "schema": {
-              "title": "Phase",
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ripristina il testo predefinito di un prompt",
+        "tags": [
+          "impostazioni"
+        ]
+      },
+      "put": {
+        "operationId": "save_prompt_api_v1_settings_prompts__name__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
               "type": "string"
             }
           }
@@ -33351,7 +34301,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PromptOverrideIn"
+                "$ref": "#/components/schemas/PromptTextIn"
               }
             }
           },
@@ -33361,7 +34311,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PromptOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -33422,7 +34374,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Salva istruzioni per una fase; vuoto ripristina il default",
+        "summary": "Salva il testo di un prompt; vuoto o uguale al predefinito lo ripristina",
         "tags": [
           "impostazioni"
         ]

@@ -94,6 +94,7 @@ def test_ingest_audio_waits_for_metadata_then_resumes(queue, tmp_path):
 
 def test_ingest_audio_needs_macos(queue, tmp_path, monkeypatch):
     monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setattr("rt.core.onnx_stt.available", lambda: False)  # Linux senza il motore ONNX
     shutil.copy(AUDIO_FIXTURE, tmp_path / "demo_lecture.wav")
     for job_type, payload in (
         (INGEST_AUDIO, {"inputs": [str(tmp_path / "demo_lecture.wav")], "options": {"mock": False}}),
@@ -106,12 +107,13 @@ def test_ingest_audio_needs_macos(queue, tmp_path, monkeypatch):
         # un worker che si dichiara capace ma non lo è davvero fallisce con un messaggio chiaro
         Worker(queue, on_message=lambda m: None, stt="macparakeet").run_once()
         job = queue.get(job_id)
-        assert job.state == "failed" and "solo su macOS" in job.error
+        assert job.state == "failed" and "non è installato" in job.error
 
 
 def test_worker_stt_capability(queue, tmp_path, monkeypatch):
     from rt.services.jobs import detect_stt_capability, job_needs_stt
     monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setattr("rt.core.onnx_stt.available", lambda: False)  # Linux senza il motore ONNX
     audio = str(tmp_path / "a.wav")
     shutil.copy(AUDIO_FIXTURE, audio)
     assert job_needs_stt(INGEST_AUDIO, {"inputs": [audio], "options": {}})
@@ -121,6 +123,8 @@ def test_worker_stt_capability(queue, tmp_path, monkeypatch):
     assert detect_stt_capability("auto", mock=True) == "mock"
     assert detect_stt_capability("none") is None
     monkeypatch.setattr("sys.platform", "darwin")
+    monkeypatch.setattr("rt.core.config.is_apple_silicon", lambda: True)  # CI Linux/Intel: simula Apple Silicon
+    monkeypatch.setattr("rt.pipeline.setup.find_macparakeet_binary", lambda: "/opt/homebrew/bin/macparakeet-cli")
     assert detect_stt_capability("auto") == "macparakeet"
     linux = Worker(queue, on_message=lambda m: None, stt="none")
     linux.register()

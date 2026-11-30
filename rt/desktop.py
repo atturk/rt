@@ -17,6 +17,7 @@ import os
 import plistlib
 import subprocess
 import sys
+import threading
 import time
 from typing import Callable, Optional
 
@@ -57,6 +58,15 @@ def _read(path: str) -> str:
 def needs_setup(version: str) -> bool:
     """Prima apertura o app aggiornata: dati, database e servizi vanno (ri)preparati."""
     return not paths.is_initialized() or _read(_stamp()) != version
+
+
+def _move_pending() -> bool:
+    """Spostamento della cartella dati rimasto da fare (rimandato o saltato da una beta)."""
+    try:
+        from rt.services import data_service
+        return data_service.platform_move_pending()
+    except Exception:  # noqa: BLE001 - l'app parte comunque
+        return False
 
 
 def prepare(version: str, say: Callable[[str], None]) -> bool:
@@ -103,30 +113,28 @@ def _browsers_dir() -> Optional[str]:
     return os.environ.get("PLAYWRIGHT_BROWSERS_PATH") if bundle.kind() else None
 
 
-def ensure_capture_browser(say: Callable[[str], None]) -> None:
-    """Chromium per le catture delle visualizzazioni: si scarica in background la prima volta."""
+def ensure_capture_browser(say: Optional[Callable[[str], None]] = None) -> None:
+    """Non scarica più il browser all'avvio: ripulisce in background eventuali vecchie
+    installazioni di Chromium completo o di revisioni obsolete di headless shell."""
     target = _browsers_dir()
     if not target:
+        # Fuori dall'app impacchettata la cartella può essere la cache condivisa di Playwright: non si tocca.
         return
-    if os.path.isdir(target) and any(name.startswith("chromium") for name in os.listdir(target)):
-        return
-    os.makedirs(target, exist_ok=True)
-    log = open(os.path.join(paths.default_data_dir(), "logs", "browser-install.log"), "a", encoding="utf-8")
-    kwargs = {"creationflags": 0x08000000} if sys.platform == "win32" else {"start_new_session": True}
-    try:
-        subprocess.Popen([sys.executable, "-m", "playwright", "install", "chromium"],
-                         stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **kwargs)
-        say("🌐 Scarico in background il browser per le catture delle visualizzazioni.")
-    except OSError as exc:
-        say(f"⚠️  Browser per le catture non scaricato: {exc}")
-    finally:
-        log.close()
+    from rt.core import components
+
+    def _cleanup() -> None:
+        try:
+            components.cleanup_old_browsers(target)
+        except Exception:
+            pass
+
+    threading.Thread(target=_cleanup, name="rt-browser-cleanup", daemon=True).start()
 
 
 def _services_match_app() -> bool:
     """I servizi launchd usano il Python di questa app (non quello di un'altra installazione)."""
     from rt.services import service_manager as sm
-    for name in sm.SERVICES:
+    for name in sm.default_services():
         try:
             with open(sm.plist_path(name), "rb") as f:
                 program = plistlib.load(f)["ProgramArguments"][0]
@@ -275,6 +283,19 @@ def _applescript_string(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def _ensure_services_running(say: Callable[[str], None]) -> None:
+    """Con l'API già su, worker o icona della barra dei menu possono essere fermi (chiusi,
+    caduti): all'apertura di RT si riavviano, così l'icona c'è sempre mentre RT è aperta."""
+    from rt.services import service_manager as sm
+    try:
+        stopped = [name for name in sm.default_services() if name != "api" and not sm.status(name).running]
+        if stopped:
+            sm.start(stopped)
+            say(f"▶️  Riavviati: {', '.join(stopped)}.")
+    except sm.ServiceError as exc:
+        say(f"⚠️  Servizi non riavviati: {exc}")
+
+
 def run_macos(port: int, open_browser: bool, say: Callable[[str], None], browser: bool = False) -> int:
     from rt.api.launcher import run_spa
     from rt.services import service_manager as sm
@@ -298,6 +319,7 @@ def run_macos(port: int, open_browser: bool, say: Callable[[str], None], browser
         else:
             _alert(f"RT non risponde. Il registro è in {log}.")
         return 1
+    _ensure_services_running(say)
     if open_browser and not browser:
         from rt import window
         if window.available():
@@ -423,15 +445,26 @@ def stop_background(base_url: str) -> None:
         auth.drop_session(session)
 
 
+def check_installing() -> bool:
+    """Se l'helper di aggiornamento è vivo mostra l'avviso nativo e restituisce True."""
+    from rt.core import app_update
+    if app_update.is_installing():
+        _alert("RT si sta aggiornando: si riapre da solo tra poco.")
+        return True
+    return False
+
+
 def run(port: Optional[int] = None, open_browser: bool = True, browser: bool = False,
         serve: bool = False) -> int:
     from rt.core.version import get_current_version
     from rt.services.service_manager import choose_port
     say = _sayer()
+    if not serve and check_installing():
+        return 0
     version = get_current_version(paths.project_root())
     if not serve and not check_folder_access(say):
         return 1
-    if needs_setup(version) and not prepare(version, say):
+    if (needs_setup(version) or (not serve and _move_pending())) and not prepare(version, say):
         say("⚠️  Preparazione incompleta: RT parte lo stesso, i dettagli sono qui sopra.")
     if not serve:
         ensure_capture_browser(say)
@@ -454,6 +487,8 @@ def configure_parser(p: argparse.ArgumentParser) -> None:
     p.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--after-update", action="store_true",
                    help="Riapre RT dopo un aggiornamento dell'app")
+    p.add_argument("--update-failed", action="store_true",
+                   help="Riapre RT dopo un aggiornamento non riuscito")
     p.add_argument("--open", nargs="*", default=None,
                    help="Apre uno o più file con RT")
 
@@ -472,8 +507,11 @@ def cmd_desktop(args: argparse.Namespace) -> None:
         try:
             from rt.core import app_update
             app_update.cleanup(None)
+            app_update.clear_last_error()
         except Exception:
             pass
+    if getattr(args, "update_failed", False):
+        _sayer()("⚠️  Aggiornamento non riuscito: riapro RT.")
     # pythonw può partire senza stream: uvicorn e i messaggi hanno comunque un registro.
     if sys.platform == "win32":
         for name in ("stdout", "stderr"):

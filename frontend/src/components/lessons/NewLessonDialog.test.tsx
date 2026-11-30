@@ -828,3 +828,96 @@ it('file aperti dal Finder con la finestra già aperta sostituiscono quelli most
   )
   expect(await screen.findByText(/seconda\.pdf/)).toBeInTheDocument()
 })
+
+it('con audio e modello in download mostra la riga informativa con % e tempo stimato', async () => {
+  vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+    if (path === '/api/v1/components') {
+      return Promise.resolve({
+        data: [
+          {
+            id: 'transcription',
+            name: 'Modello di trascrizione',
+            description: "necessario per trascrivere l'audio",
+            detail: 'Parakeet ONNX + VAD',
+            required: true,
+            state: 'downloading',
+            downloaded_bytes: 281 * 1024 * 1024,
+            total_bytes: 670 * 1024 * 1024,
+            approx_bytes: 670 * 1024 * 1024,
+            percent: 42,
+            eta_seconds: 360,
+            eta_label: 'circa 6 min',
+            error: null,
+            available: true,
+            unavailable_reason: null,
+          },
+        ],
+        error: undefined,
+        response: new Response('[]', { status: 200 }),
+      })
+    }
+    if (path === '/api/v1/settings') {
+      return Promise.resolve({
+        data: { transcription: { effective_engine: 'parakeet' } },
+        error: undefined,
+        response: new Response('{}', { status: 200 }),
+      })
+    }
+    return Promise.resolve({ data: { hours: [] }, error: undefined, response: new Response('{}', { status: 200 }) })
+  }) as never)
+
+  const audioFile = new File(['audio'], 'lezione.mp3', { type: 'audio/mpeg' })
+  renderDialog(true, vi.fn(), '2026-10-21', undefined, [audioFile])
+
+  const notice = await screen.findByTestId('transcription-download-notice')
+  expect(notice).toHaveTextContent(
+    'Il motore di trascrizione di RT si sta scaricando (42%, circa 6 min): la lezione partirà appena è pronto.',
+  )
+  expect(screen.getByRole('button', { name: 'Avvia' })).toBeEnabled()
+})
+
+it('con audio e motore macparakeet mancante avvisa che si scaricherà all’avvio della lezione', async () => {
+  vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+    if (path === '/api/v1/components') {
+      return Promise.resolve({
+        data: [
+          {
+            id: 'macparakeet',
+            name: 'Motore di trascrizione RT',
+            description: "necessario per trascrivere l'audio",
+            detail: 'Parakeet v3 di NVIDIA, ottimizzato per Apple Silicon',
+            required: true,
+            state: 'not_downloaded',
+            downloaded_bytes: 0,
+            total_bytes: null,
+            approx_bytes: 500 * 1024 * 1024,
+            percent: null,
+            eta_seconds: null,
+            eta_label: null,
+            error: null,
+            available: true,
+            unavailable_reason: null,
+          },
+        ],
+        error: undefined,
+        response: new Response('[]', { status: 200 }),
+      })
+    }
+    if (path === '/api/v1/settings') {
+      return Promise.resolve({
+        data: { transcription: { effective_engine: 'macparakeet' } },
+        error: undefined,
+        response: new Response('{}', { status: 200 }),
+      })
+    }
+    return Promise.resolve({ data: { hours: [] }, error: undefined, response: new Response('{}', { status: 200 }) })
+  }) as never)
+
+  const audioFile = new File(['audio'], 'lezione.mp3', { type: 'audio/mpeg' })
+  renderDialog(true, vi.fn(), '2026-10-21', undefined, [audioFile])
+
+  const notice = await screen.findByTestId('transcription-download-notice')
+  expect(notice).toHaveTextContent(
+    'Il motore di trascrizione di RT non è ancora pronto (~500 MB): si scaricherà all’avvio della lezione.',
+  )
+})

@@ -6,6 +6,7 @@ Verifica che il setup crei ESCLUSIVAMENTE i file sorgente e non artefatti di rev
 import os
 import json
 import subprocess
+import sys
 import pytest
 from rt.pipeline.prepare import run_prepare
 from rt.pipeline.outline import run_outline
@@ -13,6 +14,12 @@ from rt.pipeline.rewrite import run_rewrite
 from rt.pipeline.review import run_review
 from rt.pipeline.build import run_build
 from rt.core.lesson_paths import lesson_path
+
+
+@pytest.fixture(autouse=True)
+def _macparakeet_impl(monkeypatch):
+    """Questi test provano la pipeline di macparakeet: su Linux/Windows «local» risolverebbe a ONNX."""
+    monkeypatch.setenv("RT_FORCE_STT_IMPL", "macparakeet")
 
 
 def test_rt_setup_clean_initialization(tmp_path):
@@ -25,7 +32,7 @@ def test_rt_setup_clean_initialization(tmp_path):
         
     # 2. Eseguiamo 'rt setup' via subprocess con --skip-transcribe
     cmd = [
-        "python3",
+        sys.executable,
         "bin/rt",
         "setup",
         audio_file,

@@ -20,8 +20,14 @@ def human_error(text: Optional[str]) -> str:
 
     has_suffix = SUFFIX in text
 
+    # Download modello Parakeet ONNX fallito (rete assente al primo avvio)
+    if "Download del modello" in text and "non riuscito" in text:
+        base = (
+            "Serve internet la prima volta per scaricare il modello di trascrizione "
+            "(circa 900 MB). Riprova quando sei connesso."
+        )
     # Punto 1: errore di rete o disconnessione
-    if any(k in text for k in ("network_error", "RemoteDisconnected", "Connection aborted")):
+    elif any(k in text for k in ("network_error", "RemoteDisconnected", "Connection aborted")):
         base = "Connessione al modello interrotta."
     # Punto 2: SetupError trascrizione macparakeet fallita
     elif "macparakeet" in text and "fallita" in text:
@@ -33,6 +39,15 @@ def human_error(text: Optional[str]) -> str:
     # Punto 3: timeout
     elif "timeout" in text.lower():
         base = "Il modello non ha risposto in tempo."
+    # Punto 3b: modello mancante per descrizione/generazione immagini
+    elif "image_description" in text and ("non è configurata" in text or "nessuna configurazione" in text.lower()):
+        from rt.services.errors import MISSING_PHASE_MODEL_MESSAGES
+        base = MISSING_PHASE_MODEL_MESSAGES["image_description"]
+    elif "Configura il modello Generazione immagini IA" in text or (
+        "enrichment_image" in text and ("non è configurata" in text or "nessuna configurazione" in text.lower())
+    ):
+        from rt.services.errors import MISSING_PHASE_MODEL_MESSAGES
+        base = MISSING_PHASE_MODEL_MESSAGES["enrichment_image"]
     # Punto 4: tutto il resto senza prefisso della classe di errore
     else:
         base = text

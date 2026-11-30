@@ -263,19 +263,31 @@ def save_telegram_notify(project_root: Path, notify: dict[str, bool]) -> dict[st
     return merged
 
 
-def transcription_engines() -> Dict[str, Any]:
-    """Quali motori locali girano qui e quale consigliare (macparakeet sul Mac, Parakeet ONNX
-    altrove)."""
-    import sys
-
-    from rt.core import onnx_stt
-    from rt.core.config import default_engine
+def transcription_engines(cfg: Any = None) -> Dict[str, Any]:
+    """Implementazione locale risolta per questo computer e stato dei componenti STT."""
+    from rt.core import components, onnx_stt
+    from rt.core.config import default_engine, effective_engine, is_apple_silicon, load_config
     from rt.pipeline.setup import find_macparakeet_binary
+
+    if cfg is None:
+        try:
+            cfg = load_config().transcription
+        except Exception:
+            cfg = default_engine()
+    resolved = effective_engine(cfg)
+    mac_available = is_apple_silicon()
+    mac_installed = mac_available and (
+        components.macparakeet_ready()
+        or (bool(find_macparakeet_binary()) and not components._macparakeet_incomplete_download())
+    )
+    parakeet_available = onnx_stt.available()
     return {
-        "recommended": default_engine(),
-        "macparakeet_available": sys.platform == "darwin",
-        "macparakeet_installed": sys.platform == "darwin" and bool(find_macparakeet_binary()),
-        "parakeet_available": onnx_stt.available(),
+        "recommended": "local",
+        "effective_engine": resolved,
+        "macparakeet_fallback": False,
+        "macparakeet_available": mac_available,
+        "macparakeet_installed": mac_installed,
+        "parakeet_available": parakeet_available,
         "parakeet_model_ready": onnx_stt.model_ready(),
     }
 
@@ -284,7 +296,9 @@ def save_transcription(project_root: Path, engine: str, base_url: str,
                        model: str, api_key: str) -> str:
     if api_key.strip():
         _validate_secret(api_key.strip())
-    if engine not in {"macparakeet", "parakeet", "custom"}:
+    if engine in ("macparakeet", "parakeet"):
+        engine = "local"
+    if engine not in {"local", "custom"}:
         raise ValueError("Motore STT non riconosciuto.")
     base_url, model = base_url.strip().rstrip("/"), model.strip()
     if engine == "custom":
@@ -414,9 +428,10 @@ def snapshot(project_root: Path) -> dict[str, Any]:
         })
     return {
         "transcription": {
-            "engine": cfg.transcription.engine, "base_url": cfg.transcription.base_url,
+            "engine": "custom" if cfg.transcription.engine == "custom" else "local",
+            "base_url": cfg.transcription.base_url,
             "model": cfg.transcription.model, "api_key_set": secret_is_set("RT_STT_API_KEY"),
-            **transcription_engines(),
+            **transcription_engines(cfg.transcription),
         },
         "telegram": {
             "enabled": cfg.telegram.enabled,
@@ -442,6 +457,7 @@ def snapshot(project_root: Path) -> dict[str, Any]:
             "sfondo_gruppi": {"none": "niente", "gray": "grigi", "colors": "colori"}.get(cfg.ui.group_background, cfg.ui.group_background),
             "modalita_arricchimento": {"off": "disattivata", "manual": "manuale", "pipeline": "automatica"}[classifier_job(cfg,"enrichment").mode],
             "chiusura_x": {"background": "background", "quit": "esci"}.get(getattr(cfg.ui, "close_action", "background"), "background"),
+            "avvia_all_accesso": bool(getattr(cfg.ui, "start_at_login", True)),
         },
         "stati_studio": [s.model_dump() if hasattr(s, "model_dump") else dict(s) for s in getattr(cfg.ui, "study_statuses", [])],
         "ordine_stati_studio": getattr(cfg.ui, "study_status_order", []) or ["da-imparare", "in-apprendimento", "appreso", "ignorata"],
@@ -567,6 +583,10 @@ def save_preferences(project_root: Path, preferences: dict[str, Any]) -> dict[st
     if "chiusura_x" in preferences:
         ui_data["close_action"] = close_canonical
 
+    start_at_login = bool(preferences.get("avvia_all_accesso", cfg.ui.start_at_login))
+    if "avvia_all_accesso" in preferences:
+        ui_data["start_at_login"] = start_at_login
+
     classifier = cfg.classifier
     current_mode = classifier_job(cfg, "enrichment").mode
     enr_val = preferences.get("modalita_arricchimento", {"off": "disattivata", "manual": "manuale", "pipeline": "automatica"}[current_mode])
@@ -575,12 +595,19 @@ def save_preferences(project_root: Path, preferences: dict[str, Any]) -> dict[st
     write_classifier(data, classifier)
 
     _atomic_yaml(path, data)
+    if "avvia_all_accesso" in preferences:
+        from rt.services import service_manager as sm
+        try:
+            sm.sync_start_at_login(start_at_login)
+        except Exception:
+            pass
     return {
         "modalita_scaletta": mode,
         "secondi_approvazione": secs,
         "sfondo_gruppi": bg_val,
         "modalita_arricchimento": enr_val,
         "chiusura_x": "esci" if close_canonical == "quit" else "background",
+        "avvia_all_accesso": start_at_login,
     }
 
 

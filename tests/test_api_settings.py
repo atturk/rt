@@ -48,7 +48,21 @@ def test_settings_snapshot(api_client, ws):
     data = _no_secret(api_client.get("/api/v1/settings")).json()
     assert "lessons_root" not in data
     assert [p["job"] for p in data["phases"]] == list(JOBS)
-    assert data["transcription"]["engine"] == "macparakeet"
+    assert data["transcription"]["engine"] == "local"  # config.example: local ("RT") predefinito (4.3.10b8)
+
+
+def test_transcription_put_accepts_legacy_and_converts_to_local(api_client, api_token, ws):
+    from pathlib import Path
+    import yaml
+    from rt.services.settings_service import general_config_path
+
+    for legacy in ("macparakeet", "parakeet", "local"):
+        res = api_client.put("/api/v1/settings/transcription", json={"engine": legacy})
+        assert res.status_code == 200, res.text
+        assert res.json()["transcription"]["engine"] == "local"
+        assert fresh(api_token).get("/api/v1/settings").json()["transcription"]["engine"] == "local"
+        data = yaml.safe_load(general_config_path(Path.cwd()).read_text(encoding="utf-8"))
+        assert data["transcription"]["engine"] == "local"
 
 
 def test_fresh_install_has_no_connections(api_client, ws, monkeypatch):
@@ -203,6 +217,7 @@ def test_preferences_persist(api_client, api_token, ws):
         "sfondo_gruppi": "colori",
         "modalita_arricchimento": "manuale",
         "chiusura_x": "background",
+        "avvia_all_accesso": True,
     }
 
     # Update preferences
@@ -214,6 +229,7 @@ def test_preferences_persist(api_client, api_token, ws):
             "sfondo_gruppi": "grigi",
             "modalita_arricchimento": "automatica",
             "chiusura_x": "esci",
+            "avvia_all_accesso": False,
         },
     )
     assert res.status_code == 200, res.text
@@ -223,6 +239,7 @@ def test_preferences_persist(api_client, api_token, ws):
         "sfondo_gruppi": "grigi",
         "modalita_arricchimento": "automatica",
         "chiusura_x": "esci",
+        "avvia_all_accesso": False,
     }
 
     # Persists to fresh app
@@ -233,7 +250,28 @@ def test_preferences_persist(api_client, api_token, ws):
         "sfondo_gruppi": "grigi",
         "modalita_arricchimento": "automatica",
         "chiusura_x": "esci",
+        "avvia_all_accesso": False,
     }
+
+
+def test_preferences_start_at_login_rewrites_plists(api_client, ws, tmp_path, monkeypatch):
+    import plistlib
+    from rt.services import service_manager as sm
+
+    agents = tmp_path / "LaunchAgents"
+    monkeypatch.setenv("RT_LAUNCH_AGENTS_DIR", str(agents))
+    monkeypatch.setattr(sm, "supported", lambda: True)
+    agents.mkdir()
+    for name in sm.SERVICES:
+        with open(sm.plist_path(name), "wb") as f:
+            f.write(sm.render_plist(name, start_at_login=True))
+
+    res = api_client.put("/api/v1/settings/preferences", json={"avvia_all_accesso": False})
+    assert res.status_code == 200, res.text
+    assert res.json()["preferences"]["avvia_all_accesso"] is False
+    for name in sm.SERVICES:
+        with open(sm.plist_path(name), "rb") as f:
+            assert plistlib.load(f)["RunAtLoad"] is False
 
 
 def test_save_single_preference_preserves_other_settings(api_client, ws):

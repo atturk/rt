@@ -209,6 +209,7 @@ describe('stato e Info', () => {
   it('il pallino: in corso prima di tutto, poi errore, da verificare, pronta', () => {
     expect(lessonStatus(lesson(1, { pending_issues: 2 }), true)).toBe('in-corso')
     expect(lessonStatus(lesson(1, { error: 'illeggibile' }), false)).toBe('errore')
+    expect(lessonStatus(lesson(1, { phases: { build: 'MISSING' } }), false, true)).toBe('errore')
     expect(lessonStatus(lesson(1, { pending_issues: 2 }), false)).toBe('da-verificare')
     expect(lessonStatus(lesson(1), false)).toBe('pronta')
     expect(lessonStatus(lesson(1, { phases: { build: 'MISSING' } }), false)).toBe('da-completare')
@@ -410,4 +411,16 @@ describe('filterMissingLessons', () => {
     expect(filterMissingLessons(undefined, 'data', '2026-10-12')).toEqual([])
   })
 })
+
+describe('lezione di esempio', () => {
+  it('mostra Esempio al posto della materia, nasconde docente e non entra nelle statistiche materie/docenti', () => {
+    const sample = lesson(99, { is_sample: true, materia: '', docente: 'Team RT', titolo: 'Introduzione a RT' })
+    expect(lessonSubtitle(sample, 'data', NOW)).toBe('Esempio · 9 unità · 38 domande')
+    expect(lessonInfo(sample, false, NOW).slice(0, 2)).toEqual([['Materia', 'Esempio'], ['Docente', '—']])
+    const details = selectionDetails([sample, lesson(1)])
+    expect(details.subjects).toEqual([{ name: 'Fisiologia', count: 1 }])
+    expect(details.teachers).toEqual([{ name: 'Rossi', count: 1 }])
+  })
+})
+
 

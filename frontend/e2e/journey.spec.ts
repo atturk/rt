@@ -151,7 +151,7 @@ test('percorso completo: dall\'audio al documento con le immagini, con ricarica 
     // L'etichetta del pulsante è il nome breve; la voce del menu può aggiungere «· consigliato».
     await page.getByRole('menuitemradio').filter({ hasText: option }).first().click()
   }
-  await chooseEngine('Server OpenAI-compatible')
+  await chooseEngine('Server personalizzato')
   await card.getByLabel('Base URL del server').fill('http://127.0.0.1:9100/v1')
   await card.getByLabel('Base URL del server').blur()
   await card.getByLabel('Modello', { exact: true }).fill('whisper-percorso')

@@ -136,7 +136,7 @@ OUTLINE_SYSTEM_PROMPT = """Sei un docente universitario e pedagogista senior spe
 Il tuo compito è organizzare una trascrizione temporizzata (con segment_id e timecode) in una scaletta didattica impeccabile.
 
 VINCOLI FONDAMENTALI:
-1. Struttura gerarchica: definisci MACRO-CAPITOLI e sotto di essi UNITÀ DIDATTICHE brevi (indicativamente 2-6 minuti ciascuna, secondo coerenza didattica).
+1. Struttura gerarchica: definisci MACRO-CAPITOLI e sotto di essi UNITÀ DIDATTICHE brevi (indicativamente 2-6 minuti ciascuna, al massimo circa 800 parole di trascrizione, secondo coerenza didattica). Esercitazioni ed esempi svolti distinti vanno sempre in unità separate (non accorpare più esempi o casi svolti nella stessa unità).
 2. Non imporre artificialmente 4-7 capitoli rigidi; rispetta la progressione naturale della lezione.
 3. REGOLA RIGOROSA SUI TIMESTAMP: NON devi inventare né inserire timestamp arbitrari!
    Per ogni unità didattica devi specificare ESCLUSIVAMENTE:
@@ -776,13 +776,15 @@ class ImageDescription(BaseModel):
 IMAGE_DESCRIPTION_SYSTEM_PROMPT = """Sei un assistente specializzato nell'analisi di slide e immagini didattiche universitarie.
 Analizza l'immagine fornita e restituisci una descrizione strutturata accurata e fedele di ciò che è effettivamente visibile."""
 
-IMAGE_DESCRIPTION_SYSTEM_PROMPT_NO_CONTEXT = IMAGE_DESCRIPTION_SYSTEM_PROMPT + """
+IMAGE_DESCRIPTION_NO_CONTEXT_RULE = """
 
 IMPORTANTE: questa immagine proviene da una ricerca web automatica e potrebbe NON essere
 pertinente all'argomento di alcuna lezione. Descrivi ESCLUSIVAMENTE ciò che è oggettivamente
 visibile nell'immagine, senza assumere o inventare alcuna pertinenza tematica, medica o
 accademica. Se l'immagine è generica o non correlata a un contesto didattico, descrivila
 comunque in modo neutro e letterale."""
+
+IMAGE_DESCRIPTION_SYSTEM_PROMPT_NO_CONTEXT = IMAGE_DESCRIPTION_SYSTEM_PROMPT + IMAGE_DESCRIPTION_NO_CONTEXT_RULE
 
 
 def build_image_description_user_prompt(context: Optional[str] = None) -> str:

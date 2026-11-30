@@ -121,9 +121,10 @@ class TestTranscribeVoiceAnswer:
                 json.dump(payload, f)
             return MagicMock(returncode=0, stdout="", stderr="")
 
-        with patch("rt.pipeline.setup.find_macparakeet_binary", return_value="/usr/local/bin/macparakeet-cli"), \
+        with patch("rt.core.config.is_apple_silicon", return_value=True), \
+             patch("rt.pipeline.setup.find_macparakeet_binary", return_value="/usr/local/bin/macparakeet-cli"), \
              patch("subprocess.run", side_effect=fake_run) as mock_run:
-            text = transcribe_voice_answer(audio_path, stt_engine="macparakeet")
+            text = transcribe_voice_answer(audio_path, stt_engine="local")
 
         assert text == "Ciao mondo."
         cmd_used = mock_run.call_args[0][0]
@@ -139,9 +140,27 @@ class TestTranscribeVoiceAnswer:
         with open(audio_path, "wb") as f:
             f.write(b"FAKE_AUDIO")
 
-        with patch("rt.pipeline.setup.find_macparakeet_binary", return_value=""):
-            with pytest.raises(RuntimeError):
+        with patch("rt.core.config.is_apple_silicon", return_value=True), \
+             patch("rt.pipeline.setup.find_macparakeet_binary", return_value=""), \
+             patch("rt.core.onnx_stt.available", return_value=False):
+            with pytest.raises(RuntimeError, match="Componenti") as exc_info:
                 transcribe_voice_answer(audio_path)
+            assert "brew install" not in str(exc_info.value)
+
+    def test_falls_back_to_parakeet_when_macparakeet_not_found(self, tmp_path):
+        audio_path = str(tmp_path / "voice.oga")
+        with open(audio_path, "wb") as f:
+            f.write(b"FAKE_AUDIO")
+
+        with patch("sys.platform", "darwin"), \
+             patch("rt.core.config.is_apple_silicon", return_value=False), \
+             patch("rt.pipeline.setup.find_macparakeet_binary", return_value=""), \
+             patch("rt.core.onnx_stt.available", return_value=True), \
+             patch("rt.core.onnx_stt.transcribe_onnx", return_value={"rawTranscript": "Risposta vocale."}) as mock_onnx:
+            text = transcribe_voice_answer(audio_path, stt_engine="macparakeet")
+
+        assert text == "Risposta vocale."
+        mock_onnx.assert_called_once_with(audio_path)
 
     def test_api_engine_not_implemented(self, tmp_path):
         audio_path = str(tmp_path / "voice.oga")
