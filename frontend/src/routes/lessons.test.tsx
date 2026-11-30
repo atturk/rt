@@ -366,13 +366,25 @@ describe('pagina Lezioni', () => {
       params: { path: { name: 'lessons.pins' } },
     }))
     expect(groups()).toEqual(['Biochimica', 'Patologia'])
-    expect(sessionStorage.getItem('rt.lessons.searchPin')).toBeNull()
+    expect(localStorage.getItem('rt-pref:lessons.search-pin')).toBeNull()
     const normalHeaderPin = within(header).getByRole('button', { name: 'Fissa la ricerca' })
     expect(normalHeaderPin).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('pin della ricerca: disabilitato se ricerca vuota, nasconde i pin di categoria in tutte le viste e li ripristina quando tolto', () => {
+  it('pin della ricerca: disabilitato se ricerca vuota, nasconde i pin di categoria in tutte le viste e li ripristina quando tolto', async () => {
     localStorage.setItem('rt-pref:lessons.pins', JSON.stringify({ materia: 'PATOLOGIA' }))
+    // RT ricorda le preferenze come il server vero: quello che si salva torna alla rilettura.
+    const stored: Record<string, unknown> = { 'lessons.pins': { materia: 'PATOLOGIA' } }
+    type Opts = { params: { path: { name: string } }; body?: unknown }
+    vi.spyOn(api, 'GET').mockImplementation((() => Promise.resolve(ok({ ...stored }))) as never)
+    const put = vi.spyOn(api, 'PUT').mockImplementation(((_: string, o: Opts) => {
+      stored[o.params.path.name] = o.body
+      return Promise.resolve(ok(undefined))
+    }) as never)
+    const del = vi.spyOn(api, 'DELETE').mockImplementation(((_: string, o: Opts) => {
+      delete stored[o.params.path.name]
+      return Promise.resolve(ok(undefined))
+    }) as never)
     renderDashboard()
 
     // Nel raggruppamento data (nessun pin di categoria) con ricerca vuota: pulsante disabilitato
@@ -380,15 +392,19 @@ describe('pagina Lezioni', () => {
     const disabledPin = within(header).getByRole('button', { name: 'Fissa la ricerca' })
     expect(disabledPin).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(disabledPin)
-    expect(sessionStorage.getItem('rt.lessons.searchPin')).toBeNull()
+    expect(put).not.toHaveBeenCalled()
 
-    // Con ricerca attiva: fissa la ricerca in sessionStorage
+    // Con ricerca attiva: fissa la ricerca nelle preferenze di RT (resta dopo il riavvio)
     fireEvent.change(screen.getByLabelText('Cerca'), { target: { value: '  2026  ' } })
     const searchPinBtn = within(header).getByRole('button', { name: 'Fissa la ricerca' })
     expect(searchPinBtn).not.toHaveAttribute('aria-disabled')
     fireEvent.click(searchPinBtn)
 
-    expect(JSON.parse(sessionStorage.getItem('rt.lessons.searchPin')!)).toEqual({ q: '2026', materia: '', stato: '' })
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/preferences/{name}', {
+      params: { path: { name: 'lessons.search-pin' } },
+      body: { q: '2026', materia: '', stato: '' },
+    }))
+    expect(JSON.parse(localStorage.getItem('rt-pref:lessons.search-pin')!)).toEqual({ q: '2026', materia: '', stato: '' })
     expect(within(header).getByRole('button', { name: 'Togli la ricerca fissata' })).toHaveAttribute('aria-pressed', 'true')
 
     // Passando a Per materia, i pin di categoria e le icone sui gruppi sono nascosti
@@ -399,14 +415,17 @@ describe('pagina Lezioni', () => {
 
     // Togliendo il pin della ricerca, i pin di categoria riappaiono e Patologia torna in cima
     fireEvent.click(within(header).getByRole('button', { name: 'Togli la ricerca fissata' }))
-    expect(sessionStorage.getItem('rt.lessons.searchPin')).toBeNull()
+    await waitFor(() => expect(del).toHaveBeenCalledWith('/api/v1/preferences/{name}', {
+      params: { path: { name: 'lessons.search-pin' } },
+    }))
+    expect(localStorage.getItem('rt-pref:lessons.search-pin')).toBeNull()
     expect(screen.getAllByTestId('group-pin').length).toBeGreaterThan(0)
     expect(groups()).toEqual(['Patologia', 'Biochimica'])
     expect(within(header).getByRole('button', { name: 'Togli Patologia dalla cima' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('pin della ricerca salvato in sessionStorage si riapplica aprendo la pagina senza filtri URL', () => {
-    sessionStorage.setItem('rt.lessons.searchPin', JSON.stringify({ q: 'rossi', materia: 'PATOLOGIA', stato: '' }))
+  it('pin della ricerca salvato si riapplica riaprendo l’app senza filtri URL', () => {
+    localStorage.setItem('rt-pref:lessons.search-pin', JSON.stringify({ q: 'rossi', materia: 'PATOLOGIA', stato: '' }))
     renderDashboard()
     expect(screen.getByLabelText('Cerca')).toHaveValue('rossi')
     expect(screen.getByText(/Solo Patologia\./)).toBeInTheDocument()
@@ -414,29 +433,21 @@ describe('pagina Lezioni', () => {
     expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Togli la ricerca fissata' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('sessionStorage che lancia eccezioni non rompe la pagina', () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation((key?: string) => {
-      if (key === 'rt.lessons.searchPin') throw new Error('SecurityError')
-      return null
-    })
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
-      if (key === 'rt.lessons.searchPin') throw new Error('SecurityError')
-      Object.getOwnPropertyDescriptor(Storage.prototype, 'setItem')
-      void value
-    })
-    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation((key: string) => {
-      if (key === 'rt.lessons.searchPin') throw new Error('SecurityError')
-    })
-
+  it('pin della ricerca che arriva da RT dopo il primo disegno si applica lo stesso', async () => {
+    vi.spyOn(api, 'GET').mockImplementation(((path: string) => path === '/api/v1/preferences'
+      ? Promise.resolve(ok({ 'lessons.search-pin': { q: 'rossi', materia: '', stato: '' } }))
+      : Promise.resolve(ok([]))) as never)
     renderDashboard()
-    const header = screen.getByRole('banner')
-    fireEvent.change(screen.getByLabelText('Cerca'), { target: { value: '2026' } })
-    fireEvent.click(within(header).getByRole('button', { name: 'Fissa la ricerca' }))
-    expect(within(header).getByRole('button', { name: 'Togli la ricerca fissata' })).toHaveAttribute('aria-pressed', 'true')
-
-    fireEvent.click(within(header).getByRole('button', { name: 'Togli la ricerca fissata' }))
-    expect(within(header).getByRole('button', { name: 'Fissa la ricerca' })).toHaveAttribute('aria-pressed', 'false')
+    await waitFor(() => expect(screen.getByLabelText('Cerca')).toHaveValue('rossi'))
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Togli la ricerca fissata' })).toHaveAttribute('aria-pressed', 'true')
   })
+
+  it('i filtri nell’URL vincono sul pin della ricerca salvato', () => {
+    localStorage.setItem('rt-pref:lessons.search-pin', JSON.stringify({ q: 'rossi', materia: '', stato: '' }))
+    renderDashboard(['/?q=lipidi'])
+    expect(screen.getByLabelText('Cerca')).toHaveValue('lipidi')
+  })
+
 
   it('migrazione: lessons.pinned non si applica all’avvio e viene rimossa', async () => {
     localStorage.setItem('rt-pref:lessons.pinned', JSON.stringify({
