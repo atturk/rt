@@ -108,6 +108,8 @@ def build_payload(target: str, payload: str, archive: str, spa_dist: str) -> str
     if target == "macos":
         _prepare_macos_dependencies(payload)
     subprocess.run([python, "-c", "import webview"], check=True)
+    if target == "windows":
+        subprocess.run([python, "-c", "import pystray._win32, PIL.Image"], check=True)
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store")
     for name in CODE:
         source = os.path.join(ROOT, name)
