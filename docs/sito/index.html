@@ -69,6 +69,8 @@ a { color: inherit; }
 .top nav a:hover { color: var(--fg); }
 .top nav a.sc { color: var(--fg); font-weight: 600; border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px; }
 .top nav a.sc:hover { border-color: var(--fg); }
+.top nav a.gh { display: inline-grid; place-items: center; width: 36px; height: 36px; margin: 0 -6px; border-radius: 10px; }
+.top nav a.gh svg { width: 21px; height: 21px; }
 
 /* Landing */
 .landing { scroll-snap-align: start; scroll-margin-top: 120px; scroll-snap-stop: always; min-height: calc(100svh - var(--testata)); display: flex; align-items: center; padding-block: 40px 64px; position: relative; overflow: clip; }
@@ -94,6 +96,8 @@ a { color: inherit; }
 .info { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, max-content); gap: 8px 36px; color: var(--mute); }
 .firma { margin: 18px 0 0; font-size: 14px; color: var(--mute); animation: appare .8s var(--ease) .62s both; }
 @media (max-width: 900px) { .info { display: flex; flex-wrap: wrap; gap: 4px 0; } .info li + li::before { content: "·"; margin: 0 .6em; } .firma { font-size: 13px; } }
+/* telefono in verticale: elenco puntato, una voce per riga */
+@media (max-width: 600px) { .info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; } .info li { display: flex; align-items: baseline; gap: .7em; } .info li::before, .info li + li::before { content: ""; flex: none; width: 5px; height: 5px; margin: 0; border-radius: 50%; background: var(--acc-strong); transform: translateY(-2px); } }
 
 /* Scansione: la linea trasforma l'onda in testo, poi arricchimento, studio, planner e ripasso */
 .scan { --x: 0%; --th: 50px; --hlc: color-mix(in srgb, #f2c94c 55%, transparent); position: relative; aspect-ratio: 5 / 4; max-width: 100%; border-radius: 22px; background: var(--soft); border: 1px solid var(--border); overflow: hidden; box-shadow: var(--shadow); animation: appare 1s var(--ease) .2s both; }
@@ -1056,7 +1060,7 @@ a { color: inherit; }
       <a class="opz" href="#chiavi">Chiavi e costi</a>
       <a class="opz" href="#come-funziona">Come funziona</a>
       <a class="opz" href="guida/">Guida</a>
-      <a class="opz" href="https://github.com/atturk/rt">GitHub</a>
+      <a class="gh" href="https://github.com/atturk/rt" aria-label="RT su GitHub" title="GitHub"><svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
       <a class="sc" href="#scarica">Scarica</a>
     </nav>
   </div>

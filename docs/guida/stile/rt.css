@@ -1,0 +1,92 @@
+/* Guida di RT: stessi colori, caratteri e testata del sito (docs/sito/index.html). */
+:root, [data-md-color-scheme="default"] {
+  --rt-bg: #ffffff; --rt-soft: #f5f6f5; --rt-fg: #141614; --rt-mute: #5a605c; --rt-faint: #8b918d;
+  --rt-border: #e1e4e1; --rt-acc: #155f52; --rt-acc-strong: #19a07f; --rt-acc-bg: #e1f2eb;
+  --md-primary-fg-color: #ffffff;
+  --md-primary-fg-color--light: #ffffff;
+  --md-primary-fg-color--dark: #f5f6f5;
+  --md-primary-bg-color: #141614;
+  --md-primary-bg-color--light: #5a605c;
+  --md-accent-fg-color: #19a07f;
+  --md-accent-fg-color--transparent: #e1f2eb;
+  --md-default-bg-color: #ffffff;
+  --md-default-fg-color: #141614;
+  --md-default-fg-color--light: #5a605c;
+  --md-default-fg-color--lighter: #8b918d;
+  --md-default-fg-color--lightest: #e1e4e1;
+  --md-typeset-color: #141614;
+  --md-typeset-a-color: #155f52;
+  --md-code-bg-color: #f5f6f5;
+  --md-footer-bg-color: #f5f6f5;
+  --md-footer-bg-color--dark: #eceeec;
+  --md-footer-fg-color: #141614;
+  --md-footer-fg-color--light: #5a605c;
+  --md-footer-fg-color--lighter: #8b918d;
+}
+[data-md-color-scheme="slate"] {
+  --rt-bg: #121413; --rt-soft: #1a1d1b; --rt-fg: #ecefed; --rt-mute: #a6ada9; --rt-faint: #7b827e;
+  --rt-border: #2c302e; --rt-acc: #84d6bb; --rt-acc-strong: #5fbb97; --rt-acc-bg: #1b3a31;
+  --md-hue: 150;
+  --md-primary-fg-color: #121413;
+  --md-primary-fg-color--light: #121413;
+  --md-primary-fg-color--dark: #1a1d1b;
+  --md-primary-bg-color: #ecefed;
+  --md-primary-bg-color--light: #a6ada9;
+  --md-accent-fg-color: #5fbb97;
+  --md-accent-fg-color--transparent: #1b3a31;
+  --md-default-bg-color: #121413;
+  --md-default-fg-color: #ecefed;
+  --md-default-fg-color--light: #a6ada9;
+  --md-default-fg-color--lighter: #7b827e;
+  --md-default-fg-color--lightest: #2c302e;
+  --md-typeset-color: #ecefed;
+  --md-typeset-a-color: #84d6bb;
+  --md-code-bg-color: #1a1d1b;
+  --md-footer-bg-color: #1a1d1b;
+  --md-footer-bg-color--dark: #121413;
+  --md-footer-fg-color: #ecefed;
+  --md-footer-fg-color--light: #a6ada9;
+  --md-footer-fg-color--lighter: #7b827e;
+}
+
+/* Testata come quella del sito: chiara, sfocata, con una riga sottile */
+.md-header {
+  background: color-mix(in srgb, var(--rt-bg) 86%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: none; border-bottom: 1px solid var(--rt-border);
+}
+.md-header[data-md-state="shadow"], .md-header--shadow { box-shadow: none; }
+.md-header__button.md-logo img { height: 1.7rem; width: auto; border-radius: 9px; }
+.md-header__title { font-weight: 600; letter-spacing: -.01em; }
+.md-search__form { background: var(--rt-soft); border: 1px solid var(--rt-border); border-radius: 10px; }
+.md-search__form:hover { background: var(--rt-soft); }
+.md-search__input::placeholder, .md-search__icon { color: var(--rt-mute); }
+.md-source { color: var(--rt-mute); }
+.md-source:hover { color: var(--rt-fg); }
+.md-tabs { background: transparent; }
+
+/* Testo */
+.md-typeset { font-size: .82rem; line-height: 1.7; }
+.md-typeset h1 { font-weight: 700; letter-spacing: -.035em; color: var(--rt-fg); margin-bottom: .8em; }
+.md-typeset h2 { font-weight: 700; letter-spacing: -.02em; }
+.md-typeset h3 { font-weight: 600; }
+.md-typeset a { text-underline-offset: 3px; }
+.md-typeset a:hover { color: var(--rt-acc-strong); }
+.md-typeset code { border-radius: 6px; }
+.md-typeset img { border-radius: 12px; border: 1px solid var(--rt-border); }
+.md-typeset .admonition, .md-typeset details { border-radius: 12px; }
+
+/* Menu laterale */
+.md-nav__link--active, .md-nav__item .md-nav__link--active { color: var(--rt-acc); font-weight: 600; }
+.md-nav__link:hover, .md-nav__link:focus { color: var(--rt-acc-strong); }
+.md-nav__title { font-weight: 600; }
+.md-nav--primary .md-nav__title[for="__drawer"] { background: var(--rt-soft); color: var(--rt-fg); }
+
+/* Piè di pagina */
+.md-footer { border-top: 1px solid var(--rt-border); }
+.md-footer-meta { background: var(--rt-soft); }
+
+/* Su schermi larghi il titolo del menu ripeterebbe «Guida di RT» */
+@media screen and (min-width: 76.25em) { .md-nav--primary > .md-nav__title { display: none; } }
+/* Logo chiaro sul tema scuro, come nel sito */
+[data-md-color-scheme="slate"] .md-logo img { filter: invert(1) hue-rotate(180deg); }
