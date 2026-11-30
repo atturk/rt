@@ -68,7 +68,11 @@ export function DashboardPage() {
   const { searchPin, pinSearch, unpinSearch } = useSearchPin()
   const [legacyPinned, setLegacyPinned] = usePreference<unknown>(LEGACY_PINNED_VIEW_PREF, undefined)
   const [searchParams] = useSearchParams()
-  const mountedRef = useRef(false)
+  // Il pin può arrivare da RT dopo il primo disegno (copia locale vuota): si applica la prima
+  // volta che è noto, solo se la pagina non è stata aperta con filtri nell'URL.
+  const pinAppliedRef = useRef(false)
+  const [openedWithUrlFilters] = useState(() =>
+    Boolean(searchParams.get('q') || searchParams.get('materia') || searchParams.get('stato')))
 
   useEffect(() => {
     if (legacyPinned !== undefined) {
@@ -77,13 +81,12 @@ export function DashboardPage() {
   }, [legacyPinned, setLegacyPinned])
 
   useEffect(() => {
-    if (mountedRef.current) return
-    mountedRef.current = true
-    const hasUrlFilters = Boolean(searchParams.get('q') || searchParams.get('materia') || searchParams.get('stato'))
-    if (searchPin && !hasUrlFilters) {
+    if (pinAppliedRef.current || !searchPin) return
+    pinAppliedRef.current = true
+    if (!openedWithUrlFilters) {
       applyFilters({ q: searchPin.q, materia: searchPin.materia, stato: searchPin.stato })
     }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searchPin]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [highlightedLessonId, setHighlightedLessonId] = useState<number | null>(null)
   const consumedRef = useRef(false)
