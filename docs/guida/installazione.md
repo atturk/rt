@@ -7,7 +7,7 @@ RT è disponibile per Windows e per Mac. È nuovo e non ha una firma a pagamento
 1. Scarica il file `RT-…-windows-x64-setup.exe` dalla pagina [Scarica](https://atturk.github.io/rt/download.html).
 2. Se il browser dice che il file **«non viene scaricato di frequente»**, non vuol dire che sia pericoloso. In Microsoft Edge apri il pannello dei download, passa sopra al file, premi **…** e scegli **Mantieni**. Lascia stare «Segnala il file come sicuro»: manda un modulo a Microsoft, ma non sblocca il file.
 3. Edge chiede ancora una volta: premi la freccina accanto a **Elimina** e scegli **Conserva comunque**. Con Google Chrome il messaggio è simile: scegli **Conserva** o **Scarica comunque**.
-4. Apri il file. Se compare la schermata blu **«PC protetto da Windows»**, premi **Ulteriori informazioni** e poi **Esegui comunque**.
+4. Apri il file. Se compare la schermata blu di Windows SmartScreen, **«PC protetto da Windows»**, premi **Ulteriori informazioni** e poi **Esegui comunque**.
 5. Premi **Avanti**, **Installa** e **Fine**. Non serve la password di amministratore. RT si apre da solo e poi lo trovi nel menu Start.
 
 Se il pulsante **Esegui comunque** non c'è e il messaggio parla di **Smart App Control**, Windows 11 sta bloccando tutti i programmi senza firma. Puoi disattivarlo da **Sicurezza di Windows → Controllo app e browser → Impostazioni di Smart App Control**. Su molte versioni di Windows, una volta spento non si riaccende senza reinstallare Windows.
