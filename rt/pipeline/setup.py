@@ -627,7 +627,7 @@ def run_setup(
             if not onnx_stt.available():
                 raise SetupError(
                     "Il motore di trascrizione di RT non è disponibile su questo sistema: "
-                    "reinstalla RT oppure scegli un server personalizzato in Impostazioni."
+                    f"{onnx_stt.unavailable_reason()} In alternativa scegli un server personalizzato in Impostazioni."
                 )
         elif resolved_precheck == "macparakeet" and not is_apple_silicon() and not find_macparakeet_binary():
             raise SetupError(

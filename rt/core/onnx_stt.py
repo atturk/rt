@@ -103,13 +103,40 @@ def _model_files() -> List[Tuple[str, str, int, str]]:
     ]
 
 
+_IMPORT_ERROR: Optional[str] = None
+_IMPORT_CHECKED = False
+
+
+def _import_error() -> Optional[str]:
+    """None se onnx-asr si carica, altrimenti il testo dell'errore (registrato una volta nel log)."""
+    global _IMPORT_ERROR, _IMPORT_CHECKED
+    if not _IMPORT_CHECKED:
+        try:
+            import onnx_asr  # noqa: F401
+            _IMPORT_ERROR = None
+        except ImportError as exc:
+            _IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
+            print(f"[trascrizione] onnx-asr non caricabile: {_IMPORT_ERROR}", file=sys.stderr, flush=True)
+        _IMPORT_CHECKED = True
+    return _IMPORT_ERROR
+
+
 def available() -> bool:
-    """Il pacchetto onnx-asr è installato (il modello si scarica al primo uso)."""
-    try:
-        import onnx_asr  # noqa: F401
-        return True
-    except ImportError:
-        return False
+    """Il pacchetto onnx-asr si carica (il modello si scarica al primo uso)."""
+    return _import_error() is None
+
+
+def unavailable_reason() -> Optional[str]:
+    """Perché il motore non parte, in parole per l'utente (None se parte)."""
+    error = _import_error()
+    if error is None:
+        return None
+    if sys.platform == "win32" and "DLL load failed" in error:
+        return ("Mancano le librerie Microsoft Visual C++ su questo computer: installa "
+                "«Microsoft Visual C++ Redistributable x64» (vc_redist.x64.exe) e riapri RT.")
+    if "No module named" in error:
+        return "Pacchetto onnx-asr non installato: reinstalla RT."
+    return f"Il motore non riesce a partire ({error})."
 
 
 def model_ready() -> bool:
