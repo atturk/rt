@@ -180,7 +180,7 @@ function Ruolo($p) {
 # Leggero: Get-Process (veloce) per CPU e RAM di tutti; WMI solo per i processi NUOVI (riga di
 # comando, una volta sola) e per i pochi processi di RT (I/O, thread, handle).
 $prev = @{}       # pid -> ticks CPU (100 ns) / byte letti / byte scritti
-$info = @{}       # pid -> @{nome; padre; exe; cmd; ruolo; inizio}
+$pInfo = @{}       # pid -> @{nome; padre; exe; cmd; ruolo; inizio}
 $tPrev = Get-Date
 $fine = if ($Durata -gt 0) { (Get-Date).AddMinutes($Durata) } else { [datetime]::MaxValue }
 $drive = (Split-Path $dataDir -Qualifier)
@@ -198,9 +198,9 @@ function Scopri($nuovi, $adesso) {
     foreach ($id in $nuovi) {
         $p = $trovati[$id]
         if ($p) {
-            $script:info[$id] = @{ nome = $p.Name; padre = $p.ParentProcessId; cmd = $p.CommandLine; ruolo = (Ruolo $p); inizio = $adesso }
+            $script:pInfo[$id] = @{ nome = $p.Name; padre = $p.ParentProcessId; cmd = $p.CommandLine; ruolo = (Ruolo $p); inizio = $adesso }
         } else {
-            $script:info[$id] = @{ nome = ""; padre = ""; cmd = ""; ruolo = $null; inizio = $adesso }
+            $script:pInfo[$id] = @{ nome = ""; padre = ""; cmd = ""; ruolo = $null; inizio = $adesso }
         }
     }
 }
@@ -216,17 +216,17 @@ try {
         $gp = @(Get-Process -ErrorAction SilentlyContinue)
         $visti = @{}
         $nuovi = New-Object System.Collections.Generic.List[int]
-        foreach ($p in $gp) { $visti[$p.Id] = $p; if (-not $info.ContainsKey($p.Id)) { $nuovi.Add($p.Id) } }
+        foreach ($p in $gp) { $visti[$p.Id] = $p; if (-not $pInfo.ContainsKey($p.Id)) { $nuovi.Add($p.Id) } }
         Scopri $nuovi $adesso
         foreach ($id in $nuovi) {
-            $i = $info[$id]
+            $i = $pInfo[$id]
             if ($i.ruolo -and $giro -gt 1) {
                 $wEve.WriteLine(("{0},avvio,{1},{2},{3},{4},,{5}" -f $ora, $id, $i.padre, $i.ruolo, $i.nome, (Csv $i.cmd)))
             }
         }
 
         # I/O, thread e handle solo per i processi di RT (pochi): una query WMI filtrata
-        $rtIds = @($visti.Keys | Where-Object { $info[$_].ruolo })
+        $rtIds = @($visti.Keys | Where-Object { $pInfo[$_].ruolo })
         $cimRt = @{}
         if ($rtIds.Count -gt 0) {
             try {
@@ -245,7 +245,7 @@ try {
             $cpu = 0.0
             if ($prev.ContainsKey($id)) { $cpu = [math]::Max(0, ($t - $prev[$id].t) / 1e7 / $dt / $cores * 100) }
             $stato = @{ t = $t; r = 0.0; w = 0.0 }
-            $i = $info[$id]
+            $i = $pInfo[$id]
             if ($i -and $i.ruolo) {
                 $c = $cimRt[$id]
                 $rd = 0.0; $wr = 0.0; $thr = ""; $hnd = ""; $priv = ""
@@ -265,13 +265,13 @@ try {
             }
             $prev[$id] = $stato
         }
-        foreach ($id in @($info.Keys)) {
+        foreach ($id in @($pInfo.Keys)) {
             if (-not $visti.ContainsKey($id)) {
-                $i = $info[$id]
+                $i = $pInfo[$id]
                 if ($i.ruolo) {
                     $wEve.WriteLine(("{0},fine,{1},{2},{3},{4},{5},{6}" -f $ora, $id, $i.padre, $i.ruolo, $i.nome, (N (($adesso - $i.inizio).TotalSeconds) 0), (Csv $i.cmd)))
                 }
-                $info.Remove($id); $prev.Remove($id)
+                $pInfo.Remove($id); $prev.Remove($id)
             }
         }
         foreach ($a in ($altri | Sort-Object cpu -Descending | Select-Object -First 3)) {
