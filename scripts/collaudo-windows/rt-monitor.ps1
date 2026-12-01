@@ -166,11 +166,33 @@ function Ruolo($p) {
 }
 
 # --- Ciclo di misura ------------------------------------------------------------------------
-$prev = @{}       # pid -> @{t=cpu100ns; r=readBytes; w=writeBytes}
-$vivi = @{}       # pid -> @{inizio; ruolo; nome; padre; cmd}
+# Leggero: Get-Process (veloce) per CPU e RAM di tutti; WMI solo per i processi NUOVI (riga di
+# comando, una volta sola) e per i pochi processi di RT (I/O, thread, handle).
+$prev = @{}       # pid -> ticks CPU (100 ns) / byte letti / byte scritti
+$info = @{}       # pid -> @{nome; padre; exe; cmd; ruolo; inizio}
 $tPrev = Get-Date
 $fine = if ($Durata -gt 0) { (Get-Date).AddMinutes($Durata) } else { [datetime]::MaxValue }
 $drive = (Split-Path $dataDir -Qualifier)
+$giro = 0; $libero = ""
+$propCim = @("ProcessId", "ParentProcessId", "Name", "ExecutablePath", "CommandLine")
+
+function Scopri($nuovi, $adesso) {
+    if ($nuovi.Count -eq 0) { return }
+    try {
+        if ($nuovi.Count -gt 15) { $cim = Get-CimInstance Win32_Process -Property $propCim }
+        else { $cim = Get-CimInstance Win32_Process -Filter (($nuovi | ForEach-Object { "ProcessId=$_" }) -join " OR ") -Property $propCim }
+    } catch { $cim = @() }
+    $trovati = @{}
+    foreach ($p in $cim) { $trovati[[int]$p.ProcessId] = $p }
+    foreach ($id in $nuovi) {
+        $p = $trovati[$id]
+        if ($p) {
+            $script:info[$id] = @{ nome = $p.Name; padre = $p.ParentProcessId; cmd = $p.CommandLine; ruolo = (Ruolo $p); inizio = $adesso }
+        } else {
+            $script:info[$id] = @{ nome = ""; padre = ""; cmd = ""; ruolo = $null; inizio = $adesso }
+        }
+    }
+}
 
 try {
     while ((Get-Date) -lt $fine) {
@@ -178,64 +200,86 @@ try {
         $adesso = Get-Date
         $dt = [math]::Max(0.2, ($adesso - $tPrev).TotalSeconds)
         $tPrev = $adesso
+        $giro++
 
-        try { $procs = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine,KernelModeTime,UserModeTime,WorkingSetSize,PrivatePageCount,ThreadCount,HandleCount,ReadTransferCount,WriteTransferCount }
-        catch { Start-Sleep -Seconds $Intervallo; continue }
-
+        $gp = @(Get-Process -ErrorAction SilentlyContinue)
         $visti = @{}
+        $nuovi = New-Object System.Collections.Generic.List[int]
+        foreach ($p in $gp) { $visti[$p.Id] = $p; if (-not $info.ContainsKey($p.Id)) { $nuovi.Add($p.Id) } }
+        Scopri $nuovi $adesso
+        foreach ($id in $nuovi) {
+            $i = $info[$id]
+            if ($i.ruolo -and $giro -gt 0) {
+                $wEve.WriteLine(("{0},avvio,{1},{2},{3},{4},,{5}" -f $ora, $id, $i.padre, $i.ruolo, $i.nome, (Csv $i.cmd)))
+            }
+        }
+
+        # I/O, thread e handle solo per i processi di RT (pochi): una query WMI filtrata
+        $rtIds = @($visti.Keys | Where-Object { $info[$_].ruolo })
+        $cimRt = @{}
+        if ($rtIds.Count -gt 0) {
+            try {
+                foreach ($c in Get-CimInstance Win32_Process -Filter (($rtIds | ForEach-Object { "ProcessId=$_" }) -join " OR ") -Property ProcessId,ThreadCount,HandleCount,PrivatePageCount,ReadTransferCount,WriteTransferCount) {
+                    $cimRt[[int]$c.ProcessId] = $c
+                }
+            } catch {}
+        }
+
         $altri = New-Object System.Collections.Generic.List[object]
         $cpuRt = 0.0; $ramRt = 0.0; $nRt = 0
-        foreach ($p in $procs) {
-            $id = [int]$p.ProcessId
-            $t = [double]$p.KernelModeTime + [double]$p.UserModeTime
-            $r = [double]$p.ReadTransferCount; $w = [double]$p.WriteTransferCount
-            $cpu = 0.0; $rd = 0.0; $wr = 0.0
-            if ($prev.ContainsKey($id)) {
-                $cpu = [math]::Max(0, ($t - $prev[$id].t) / 1e7 / $dt / $cores * 100)
-                $rd = [math]::Max(0, ($r - $prev[$id].r) / 1MB / $dt)
-                $wr = [math]::Max(0, ($w - $prev[$id].w) / 1MB / $dt)
-            }
-            $prev[$id] = @{ t = $t; r = $r; w = $w }
-            $visti[$id] = $true
-            $ruolo = Ruolo $p
-            if ($ruolo) {
-                $nRt++; $cpuRt += $cpu; $ramRt += $p.WorkingSetSize / 1MB
-                $wPro.WriteLine(("{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12}" -f $ora, $id, $p.ParentProcessId, $ruolo, $p.Name,
-                    (N $cpu), (N ($p.WorkingSetSize/1MB) 0), (N ($p.PrivatePageCount/1MB) 0), $p.ThreadCount, $p.HandleCount,
-                    (N $rd 2), (N $wr 2), (Csv $p.CommandLine)))
-                if (-not $vivi.ContainsKey($id)) {
-                    $vivi[$id] = @{ inizio = $adesso; ruolo = $ruolo; nome = $p.Name; padre = $p.ParentProcessId; cmd = $p.CommandLine }
-                    $wEve.WriteLine(("{0},avvio,{1},{2},{3},{4},,{5}" -f $ora, $id, $p.ParentProcessId, $ruolo, $p.Name, (Csv $p.CommandLine)))
+        foreach ($p in $gp) {
+            $id = $p.Id
+            $t = 0.0
+            try { $tp = $p.TotalProcessorTime; if ($tp) { $t = [double]$tp.Ticks } } catch {}
+            $cpu = 0.0
+            if ($prev.ContainsKey($id)) { $cpu = [math]::Max(0, ($t - $prev[$id].t) / 1e7 / $dt / $cores * 100) }
+            $stato = @{ t = $t; r = 0.0; w = 0.0 }
+            $i = $info[$id]
+            if ($i -and $i.ruolo) {
+                $c = $cimRt[$id]
+                $rd = 0.0; $wr = 0.0; $thr = ""; $hnd = ""; $priv = ""
+                if ($c) {
+                    $stato.r = [double]$c.ReadTransferCount; $stato.w = [double]$c.WriteTransferCount
+                    if ($prev.ContainsKey($id)) {
+                        $rd = [math]::Max(0, ($stato.r - $prev[$id].r) / 1MB / $dt)
+                        $wr = [math]::Max(0, ($stato.w - $prev[$id].w) / 1MB / $dt)
+                    }
+                    $thr = $c.ThreadCount; $hnd = $c.HandleCount; $priv = N ($c.PrivatePageCount/1MB) 0
                 }
-            } elseif ($id -gt 4 -and $p.Name -ne "Idle") {
-                $altri.Add([pscustomobject]@{ id = $id; nome = $p.Name; cpu = $cpu; ram = $p.WorkingSetSize / 1MB })
+                $nRt++; $cpuRt += $cpu; $ramRt += $p.WorkingSet64 / 1MB
+                $wPro.WriteLine(("{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12}" -f $ora, $id, $i.padre, $i.ruolo, $i.nome,
+                    (N $cpu), (N ($p.WorkingSet64/1MB) 0), $priv, $thr, $hnd, (N $rd 2), (N $wr 2), (Csv $i.cmd)))
+            } elseif ($id -gt 4) {
+                $altri.Add([pscustomobject]@{ id = $id; nome = $p.ProcessName; cpu = $cpu; ram = $p.WorkingSet64 / 1MB })
             }
+            $prev[$id] = $stato
         }
-        foreach ($id in @($vivi.Keys)) {
+        foreach ($id in @($info.Keys)) {
             if (-not $visti.ContainsKey($id)) {
-                $v = $vivi[$id]
-                $wEve.WriteLine(("{0},fine,{1},{2},{3},{4},{5},{6}" -f $ora, $id, $v.padre, $v.ruolo, $v.nome, (N (($adesso - $v.inizio).TotalSeconds) 0), (Csv $v.cmd)))
-                $vivi.Remove($id)
+                $i = $info[$id]
+                if ($i.ruolo) {
+                    $wEve.WriteLine(("{0},fine,{1},{2},{3},{4},{5},{6}" -f $ora, $id, $i.padre, $i.ruolo, $i.nome, (N (($adesso - $i.inizio).TotalSeconds) 0), (Csv $i.cmd)))
+                }
+                $info.Remove($id); $prev.Remove($id)
             }
         }
-        foreach ($id in @($prev.Keys)) { if (-not $visti.ContainsKey($id)) { $prev.Remove($id) } }
         foreach ($a in ($altri | Sort-Object cpu -Descending | Select-Object -First 3)) {
             if ($a.cpu -ge 1) { $wAlt.WriteLine(("{0},{1},{2},{3},{4}" -f $ora, $a.id, $a.nome, (N $a.cpu), (N $a.ram 0))) }
         }
 
         # Sistema (classi WMI con nomi uguali in ogni lingua)
-        $cpuTot = ""; $ramLib = ""; $ramImp = ""; $ramLim = ""; $pag = ""; $dOcc = ""; $dCoda = ""; $dL = ""; $dS = ""; $libero = ""
-        try { $cpuTot = (Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'").PercentProcessorTime } catch {}
+        $cpuTot = ""; $ramLib = ""; $ramImp = ""; $ramLim = ""; $pag = ""; $dOcc = ""; $dCoda = ""; $dL = ""; $dS = ""
+        try { $cpuTot = (Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -Property PercentProcessorTime).PercentProcessorTime } catch {}
         try {
-            $m = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory
+            $m = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory -Property AvailableMBytes,CommittedBytes,CommitLimit,PagesPersec
             $ramLib = $m.AvailableMBytes; $ramImp = N ($m.CommittedBytes/1MB) 0; $ramLim = N ($m.CommitLimit/1MB) 0; $pag = $m.PagesPersec
         } catch {}
         try {
-            $d = Get-CimInstance Win32_PerfFormattedData_PerfDisk_PhysicalDisk -Filter "Name='_Total'"
+            $d = Get-CimInstance Win32_PerfFormattedData_PerfDisk_PhysicalDisk -Filter "Name='_Total'" -Property PercentDiskTime,CurrentDiskQueueLength,DiskReadBytesPersec,DiskWriteBytesPersec
             $dOcc = [math]::Min(100, [double]$d.PercentDiskTime); $dCoda = $d.CurrentDiskQueueLength
             $dL = N ($d.DiskReadBytesPersec/1MB) 2; $dS = N ($d.DiskWriteBytesPersec/1MB) 2
         } catch {}
-        try { $libero = N ((Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$drive'").FreeSpace/1GB) 2 } catch {}
+        if ($giro % 15 -eq 1) { try { $libero = N ((Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$drive'").FreeSpace/1GB) 2 } catch {} }
         $wSis.WriteLine(("{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13}" -f $ora, $cpuTot, $ramLib, $ramImp, $ramLim, $pag,
             $dOcc, $dCoda, $dL, $dS, $libero, $nRt, (N $cpuRt), (N $ramRt 0)))
 
