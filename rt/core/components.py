@@ -722,7 +722,7 @@ def _component_meta(component_id: str) -> Dict[str, Any]:
             "approx_bytes": TRANSCRIPTION_APPROX_BYTES,
             "required": is_current,
             "available": onnx_stt.available(),
-            "unavailable_reason": None if onnx_stt.available() else "Pacchetto onnx-asr non installato.",
+            "unavailable_reason": onnx_stt.unavailable_reason(),
         }
     if component_id == BROWSER_ID:
         avail = browser_available()

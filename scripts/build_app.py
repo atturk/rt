@@ -90,6 +90,23 @@ def python_exe(payload: str, target: str) -> str:
     return os.path.join(payload, "python", "bin", "python3")
 
 
+# Librerie Visual C++ (ridistribuibili) che onnxruntime e pymupdf caricano: un Windows appena installato non le ha,
+# e python-build-standalone porta solo vcruntime140*.dll. Copiate accanto a python.exe.
+VC_RUNTIME_DLLS = ("msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+
+
+def _bundle_vc_runtime(payload: str) -> None:
+    system32 = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+    dest = os.path.join(payload, "python")
+    for name in VC_RUNTIME_DLLS:
+        if os.path.isfile(os.path.join(dest, name)):
+            continue
+        source = os.path.join(system32, name)
+        if not os.path.isfile(source):
+            raise SystemExit(f"Manca {name} in {system32}: serve per onnxruntime sui Windows senza VC++.")
+        shutil.copy2(source, dest)
+
+
 def build_payload(target: str, payload: str, archive: str, spa_dist: str) -> str:
     """La cartella dell'app: python/, codice di RT, web app e marcatore BUNDLE."""
     shutil.rmtree(payload, ignore_errors=True)
@@ -109,7 +126,9 @@ def build_payload(target: str, payload: str, archive: str, spa_dist: str) -> str
         _prepare_macos_dependencies(payload)
     subprocess.run([python, "-c", "import webview"], check=True)
     if target == "windows":
+        _bundle_vc_runtime(payload)
         subprocess.run([python, "-c", "import pystray._win32, PIL.Image"], check=True)
+        subprocess.run([python, "-c", "import onnx_asr, onnxruntime, fitz"], check=True)
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store")
     for name in CODE:
         source = os.path.join(ROOT, name)

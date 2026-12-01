@@ -30,7 +30,7 @@ function engineHint(t: Settings['transcription'], engine: Engine): ReactNode {
     return 'Un tuo server di trascrizione, con risposta verbose_json e segmenti temporizzati.'
   }
   if (localImpl(t) === 'parakeet' && !t.parakeet_available) {
-    return 'Il motore di trascrizione di RT non è installato: reinstalla RT.'
+    return 'Il motore di trascrizione di RT non riesce a partire: il motivo è in Componenti di RT, qui sotto.'
   }
   return 'Basato su Parakeet di NVIDIA, adattato da RT per questo computer. Funziona senza internet.'
 }
