@@ -26,6 +26,17 @@ param(
 )
 
 $ErrorActionPreference = "Continue"
+
+# Un clic nella finestra attiva la "Selezione" (QuickEdit) e sospende lo script senza avvisi: la spegniamo.
+try {
+    Add-Type -Namespace RtMon -Name Con -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern IntPtr GetStdHandle(int h);
+[DllImport("kernel32.dll")] public static extern bool GetConsoleMode(IntPtr h, out uint m);
+[DllImport("kernel32.dll")] public static extern bool SetConsoleMode(IntPtr h, uint m);
+'@
+    $hIn = [RtMon.Con]::GetStdHandle(-10); $modo = [uint32]0
+    if ([RtMon.Con]::GetConsoleMode($hIn, [ref]$modo)) { [void][RtMon.Con]::SetConsoleMode($hIn, (($modo -band 0xFFFFFFBF) -bor 0x80)) }
+} catch {}
 $inv = [System.Globalization.CultureInfo]::InvariantCulture
 
 function Ora { (Get-Date).ToString("yyyy-MM-dd HH:mm:ss.fff", $inv) }
