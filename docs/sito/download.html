@@ -36,9 +36,10 @@
           <div class="os" data-os="mac">
             <span class="badge-tuo">Il tuo sistema</span>
             <h2>macOS</h2>
-            <p class="req">Mac con chip Apple (M1 o successivi).</p>
+            <p class="req">Mac con chip Apple (M1 o successivi), macOS 14 o più recente.</p>
             <a class="btn pri" data-file="mac" href="https://github.com/atturk/rt/releases/download/v{{VERSIONE}}/RT-{{VERSIONE}}-macos-arm64.dmg">Scarica per Mac (.dmg)</a>
             <span class="file" data-nome="mac">RT-{{VERSIONE}}-macos-arm64.dmg</span>
+            <a class="come" href="#mac">Come si installa, passo per passo ↓</a>
           </div>
           <div class="os" data-os="win">
             <span class="badge-tuo">Il tuo sistema</span>
@@ -46,36 +47,190 @@
             <p class="req">PC con Windows a 64 bit.</p>
             <a class="btn pri" data-file="win" href="https://github.com/atturk/rt/releases/download/v{{VERSIONE}}/RT-{{VERSIONE}}-windows-x64-setup.exe">Scarica per Windows (.exe)</a>
             <span class="file" data-nome="win">RT-{{VERSIONE}}-windows-x64-setup.exe</span>
+            <a class="come" href="#windows">Come si installa, passo per passo ↓</a>
           </div>
         </div>
         <p class="nota">Tutte le versioni, le somme di controllo (SHA256SUMS) e il codice sorgente sono nella <a href="https://github.com/atturk/rt/releases/latest">pagina delle release su GitHub</a>.</p>
       </div>
     </section>
 
-    <section>
+    <section id="installa">
       <div class="wrap">
-        <h2>Primo avvio</h2>
-        <p class="intro">RT non passa dagli store e non ha ancora una firma a pagamento di Apple o Microsoft, quindi la prima volta il sistema chiede una conferma. Succede una volta sola.</p>
-        <div class="due">
-          <div class="riquadro">
-            <h3>macOS</h3>
-            <ol class="istr">
-              <li>Apri il file <code>.dmg</code> e trascina RT nella cartella <strong>Applicazioni</strong>.</li>
-              <li>Apri RT. Se il Mac dice che lo sviluppatore non è verificato, vai in <strong>Impostazioni di Sistema → Privacy e sicurezza</strong>.</li>
-              <li>Scorri fino a <strong>Sicurezza</strong> e premi <strong>Apri comunque</strong> accanto al messaggio su RT.</li>
-            </ol>
-            <p class="nota">Dal Terminale puoi anche togliere la quarantena:</p>
-            <pre><code>xattr -dr com.apple.quarantine /Applications/RT.app</code></pre>
-          </div>
-          <div class="riquadro">
-            <h3>Windows</h3>
-            <ol class="istr">
-              <li>Apri il file <code>.exe</code> che hai scaricato.</li>
-              <li>Se compare la schermata blu «PC protetto da Windows», premi <strong>Ulteriori informazioni</strong>.</li>
-              <li>Premi <strong>Esegui comunque</strong> e segui l'installazione.</li>
-            </ol>
+        <h2>Come si installa</h2>
+        <p class="intro">Ci vogliono un paio di minuti. RT è nuovo e non ha una firma a pagamento di Microsoft o Apple, quindi la prima volta il computer mostra qualche avviso. È normale: segui i passi qui sotto e non lo vedrai più, nemmeno con gli aggiornamenti.</p>
+
+        <div class="schede-os" role="tablist" aria-label="Sistema operativo" hidden>
+          <button type="button" role="tab" id="tab-windows" aria-controls="windows" aria-selected="true">Windows</button>
+          <button type="button" role="tab" id="tab-mac" aria-controls="mac" aria-selected="false">macOS</button>
+        </div>
+
+        <div class="guida" id="windows" role="tabpanel" aria-labelledby="tab-windows">
+          <h3 class="guida-os">Su Windows</h3>
+          <ol class="passi">
+            <li class="passo">
+              <div class="testo">
+                <h4>Scarica il file</h4>
+                <p>Premi <strong>Scarica per Windows</strong> qui sopra. Il file si chiama <code>RT-…-windows-x64-setup.exe</code> e finisce nella cartella <strong>Download</strong>.</p>
+              </div>
+            </li>
+            <li class="passo">
+              <div class="testo">
+                <h4>Il browser dice «non viene scaricato di frequente»</h4>
+                <p>Vuol dire solo che RT è poco conosciuto, non che sia pericoloso. In Microsoft Edge apri il pannello dei download (la freccia in alto a destra), passa sopra al file, premi <strong>…</strong> e scegli <strong>Mantieni</strong>.</p>
+                <p class="piccolo">Lascia stare «Segnala il file come sicuro»: manda un modulo a Microsoft, ma non sblocca il file.</p>
+              </div>
+              <figure class="mock" aria-hidden="true">
+                <div class="m-edge">
+                  <div class="m-edge-file"><span class="m-scudo">!</span><span><b>RT-…-setup.exe</b> non viene scaricato di frequente. Assicurati che sia attendibile prima di aprirlo.</span><span class="m-punti clic" data-n="1">…</span></div>
+                  <div class="m-menu"><span>Elimina</span><span class="clic" data-n="2">Mantieni</span><span class="m-off">Segnala il file come sicuro</span><span class="m-off">Altre informazioni</span></div>
+                </div>
+                <figcaption class="mock-nota">Premi prima 1, poi 2.</figcaption>
+              </figure>
+            </li>
+            <li class="passo">
+              <div class="testo">
+                <h4>Conferma che vuoi tenerlo</h4>
+                <p>Edge chiede ancora una volta. Premi la freccina accanto a <strong>Elimina</strong> e scegli <strong>Conserva comunque</strong>.</p>
+                <p class="piccolo">Con Google Chrome il messaggio è simile: scegli <strong>Conserva</strong> o <strong>Scarica comunque</strong>.</p>
+              </div>
+              <figure class="mock" aria-hidden="true">
+                <div class="m-dialogo">
+                  <b class="m-tit">Assicurati che RT-…-setup.exe sia attendibile prima di aprirlo</b>
+                  <span class="m-riga"></span><span class="m-riga corta"></span>
+                  <span class="m-piccolo">Entità di pubblicazione: Sconosciuto</span>
+                  <div class="m-bottoni"><span class="m-b">Annulla</span><span class="m-b scuro clic" data-n="1">Elimina ⌄</span></div>
+                  <span class="m-tendina clic" data-n="2">Conserva comunque</span>
+                </div>
+                <figcaption class="mock-nota">Premi prima 1, poi 2.</figcaption>
+              </figure>
+            </li>
+            <li class="passo">
+              <div class="testo">
+                <h4>Apri il file e supera la schermata blu</h4>
+                <p>Premi <strong>Apri file</strong> nel pannello dei download, oppure fai doppio clic sul file nella cartella <strong>Download</strong>. Se compare la schermata blu <strong>«PC protetto da Windows»</strong>, premi <strong>Ulteriori informazioni</strong> e poi <strong>Esegui comunque</strong>.</p>
+              </div>
+              <figure class="mock" aria-hidden="true">
+                <div class="m-blu">
+                  <b>PC protetto da Windows</b>
+                  <span class="m-riga"></span><span class="m-riga corta"></span>
+                  <span class="m-link clic" data-n="1">Ulteriori informazioni</span>
+                  <div class="m-bottoni"><span class="m-b chiaro clic" data-n="2">Esegui comunque</span><span class="m-b chiaro">Non eseguire</span></div>
+                </div>
+                <figcaption class="mock-nota">Premi prima 1, poi 2.</figcaption>
+              </figure>
+            </li>
+            <li class="passo">
+              <div class="testo">
+                <h4>Installa</h4>
+                <p>Premi <strong>Avanti</strong> e poi <strong>Installa</strong>. Non serve la password di amministratore. Alla fine lascia la spunta su <strong>Apri RT</strong> e premi <strong>Fine</strong>. Da quel momento trovi RT nel menu Start.</p>
+              </div>
+            </li>
+          </ol>
+
+          <div class="dubbi">
+            <details>
+              <summary>Non c'è il pulsante «Esegui comunque»</summary>
+              <p>Se il messaggio dice che <strong>Smart App Control</strong> ha bloccato l'app, il pulsante non c'è proprio: Smart App Control, su alcuni PC con Windows 11, blocca tutti i programmi senza firma. Puoi disattivarlo da <strong>Sicurezza di Windows → Controllo app e browser → Impostazioni di Smart App Control → Disattivato</strong>. Attenzione: su molte versioni di Windows, una volta spento non si riaccende senza reinstallare Windows.</p>
+              <p>Su un PC della scuola o del lavoro può bloccarlo l'amministratore: in quel caso chiedi a lui.</p>
+            </details>
+            <details>
+              <summary>L'antivirus ha messo il file in quarantena</summary>
+              <p>Controlla di averlo scaricato da questa pagina o dalla <a href="https://github.com/atturk/rt/releases/latest">pagina ufficiale su GitHub</a>, poi ripristinalo dalla quarantena dell'antivirus. Se ti serve aiuto, <a href="https://github.com/atturk/rt/issues">scrivici su GitHub</a>.</p>
+            </details>
+            <details>
+              <summary>Devo rifare tutto a ogni aggiornamento?</summary>
+              <p>No. RT si aggiorna da solo, dalle Impostazioni, e gli avvisi non compaiono più.</p>
+            </details>
           </div>
         </div>
+
+        <div class="guida" id="mac" role="tabpanel" aria-labelledby="tab-mac">
+          <h3 class="guida-os">Su Mac</h3>
+          <ol class="passi">
+            <li class="passo">
+              <div class="testo">
+                <h4>Scarica e apri il file</h4>
+                <p>Premi <strong>Scarica per Mac</strong> qui sopra. Apri il file <code>RT-…-macos-arm64.dmg</code> con un doppio clic: lo trovi nella cartella <strong>Download</strong>.</p>
+              </div>
+            </li>
+            <li class="passo">
+              <div class="testo">
+                <h4>Trascina RT in Applicazioni</h4>
+                <p>Nella finestra che si apre, trascina l'icona di <strong>RT</strong> sulla cartella <strong>Applicazioni</strong>. Poi chiudi la finestra. Non aprire RT da lì: va aperto sempre dalla cartella Applicazioni.</p>
+              </div>
+              <figure class="mock" aria-hidden="true">
+                <div class="m-dmg">
+                  <span class="m-ico rt">rt</span><span class="m-freccia">→</span><span class="m-ico cartella">Applicazioni</span>
+                </div>
+              </figure>
+            </li>
+            <li class="passo">
+              <div class="testo">
+                <h4>Prova ad aprire RT e premi «Fine»</h4>
+                <p>Apri <strong>Applicazioni</strong> nel Finder e fai doppio clic su RT. Il Mac dice che non può verificare l'app: premi <strong>Fine</strong>. Non premere «Sposta nel cestino».</p>
+              </div>
+              <figure class="mock" aria-hidden="true">
+                <div class="m-alert">
+                  <span class="m-ico rt piccola">rt</span>
+                  <b>«RT» non è stato aperto</b>
+                  <span class="m-piccolo">Apple non è riuscita a verificare che «RT» sia privo di malware.</span>
+                  <span class="m-b pieno clic">Fine</span>
+                  <span class="m-b">Sposta nel cestino</span>
+                </div>
+              </figure>
+            </li>
+            <li class="passo">
+              <div class="testo">
+                <h4>Sblocca RT dalle Impostazioni</h4>
+                <p>Apri <strong>Impostazioni di Sistema</strong> (dal menu con la mela, in alto a sinistra) e vai in <strong>Privacy e sicurezza</strong>. Scorri in basso fino a <strong>Sicurezza</strong>: vedi la scritta su RT. Premi <strong>Apri comunque</strong> e inserisci la password del Mac o usa Touch ID.</p>
+              </div>
+              <figure class="mock" aria-hidden="true">
+                <div class="m-pannello">
+                  <span class="m-piccolo forte">Sicurezza</span>
+                  <div class="m-voce"><span>«RT» è stato bloccato per proteggere il Mac.</span><span class="m-b clic">Apri comunque</span></div>
+                </div>
+              </figure>
+            </li>
+            <li class="passo">
+              <div class="testo">
+                <h4>Ultima conferma</h4>
+                <p>Il Mac chiede un'ultima volta: premi <strong>Apri comunque</strong>. RT si apre e da qui in poi parte normalmente, anche dopo gli aggiornamenti.</p>
+              </div>
+              <figure class="mock" aria-hidden="true">
+                <div class="m-alert">
+                  <span class="m-ico rt piccola">rt</span>
+                  <b>Aprire «RT»?</b>
+                  <span class="m-piccolo">Apple non è riuscita a verificare che «RT» sia privo di malware.</span>
+                  <span class="m-b pieno clic">Apri comunque</span>
+                  <span class="m-b">Fine</span>
+                </div>
+              </figure>
+            </li>
+          </ol>
+
+          <div class="dubbi">
+            <details>
+              <summary>Non trovo «Apri comunque»</summary>
+              <p>Il pulsante compare solo dopo che hai provato ad aprire RT, e resta per circa un'ora. Rifai il passo 3 e poi torna subito in <strong>Privacy e sicurezza</strong>.</p>
+              <p>Su macOS Sonoma (14) c'è anche una scorciatoia: in Applicazioni fai clic destro su RT, scegli <strong>Apri</strong> e poi ancora <strong>Apri</strong>.</p>
+            </details>
+            <details>
+              <summary>Il Mac dice che RT «è danneggiato»</summary>
+              <p>Non è danneggiato: è lo stesso blocco, scritto in un altro modo. Apri l'app <strong>Terminale</strong> (cercala con ⌘ Spazio), incolla questa riga e premi Invio:</p>
+              <pre><code>xattr -dr com.apple.quarantine /Applications/RT.app</code></pre>
+              <p>Poi apri RT normalmente.</p>
+            </details>
+            <details>
+              <summary>Che Mac serve?</summary>
+              <p>Un Mac con chip Apple (M1 o successivi) e macOS Sonoma (14) o più recente. I Mac con processore Intel non sono supportati.</p>
+            </details>
+          </div>
+        </div>
+
+        <details class="perche">
+          <summary>Perché questi avvisi? RT è sicuro?</summary>
+          <p>Windows e macOS avvisano per ogni programma che non ha una firma digitale a pagamento o che pochi hanno già scaricato. RT è gratuito e lo sviluppa uno studente, quindi per ora non ha queste firme. Il codice di RT è pubblico su <a href="https://github.com/atturk/rt">GitHub</a>, e ogni versione viene costruita lì in automatico. Se vuoi controllare che il file sia proprio quello, nella <a href="https://github.com/atturk/rt/releases/latest">pagina delle release</a> trovi le somme di controllo (SHA256SUMS).</p>
+        </details>
       </div>
     </section>
 
