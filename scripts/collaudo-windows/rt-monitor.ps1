@@ -134,7 +134,7 @@ function Apri([string]$nome, [string]$intestazione) {
     $w.WriteLine($intestazione)
     return $w
 }
-$wSis = Apri "sistema.csv" "ora,cpu_pct,ram_libera_mb,ram_impegnata_mb,ram_impegnabile_mb,pagine_sec,disco_occupato_pct,disco_coda,disco_lettura_mbs,disco_scrittura_mbs,spazio_libero_dati_gb,processi_rt,cpu_rt_pct,ram_rt_mb"
+$wSis = Apri "sistema.csv" "ora,cpu_pct,cpu_frequenza_pct,ram_libera_mb,ram_impegnata_mb,ram_impegnabile_mb,pagine_sec,disco_occupato_pct,disco_coda,disco_lettura_mbs,disco_scrittura_mbs,spazio_libero_dati_gb,processi_rt,cpu_rt_pct,ram_rt_mb"
 $wPro = Apri "processi.csv" "ora,pid,padre,ruolo,nome,cpu_pct,ram_mb,privata_mb,thread,handle,lettura_mbs,scrittura_mbs,riga_comando"
 $wAlt = Apri "altri.csv" "ora,pid,nome,cpu_pct,ram_mb"
 $wEve = Apri "eventi.csv" "ora,evento,pid,padre,ruolo,nome,durata_s,riga_comando"
@@ -209,7 +209,7 @@ try {
         Scopri $nuovi $adesso
         foreach ($id in $nuovi) {
             $i = $info[$id]
-            if ($i.ruolo -and $giro -gt 0) {
+            if ($i.ruolo -and $giro -gt 1) {
                 $wEve.WriteLine(("{0},avvio,{1},{2},{3},{4},,{5}" -f $ora, $id, $i.padre, $i.ruolo, $i.nome, (Csv $i.cmd)))
             }
         }
@@ -268,8 +268,10 @@ try {
         }
 
         # Sistema (classi WMI con nomi uguali in ogni lingua)
-        $cpuTot = ""; $ramLib = ""; $ramImp = ""; $ramLim = ""; $pag = ""; $dOcc = ""; $dCoda = ""; $dL = ""; $dS = ""
+        $cpuTot = ""; $cpuFreq = ""; $ramLib = ""; $ramImp = ""; $ramLim = ""; $pag = ""; $dOcc = ""; $dCoda = ""; $dL = ""; $dS = ""
         try { $cpuTot = (Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -Property PercentProcessorTime).PercentProcessorTime } catch {}
+        # Frequenza effettiva in % della nominale (oltre 100 = turbo, sotto ~80 sotto carico = rallenta, es. per calore)
+        try { $cpuFreq = (Get-CimInstance Win32_PerfFormattedData_Counters_ProcessorInformation -Filter "Name='_Total'" -Property PercentProcessorPerformance).PercentProcessorPerformance } catch {}
         try {
             $m = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory -Property AvailableMBytes,CommittedBytes,CommitLimit,PagesPersec
             $ramLib = $m.AvailableMBytes; $ramImp = N ($m.CommittedBytes/1MB) 0; $ramLim = N ($m.CommitLimit/1MB) 0; $pag = $m.PagesPersec
@@ -280,7 +282,7 @@ try {
             $dL = N ($d.DiskReadBytesPersec/1MB) 2; $dS = N ($d.DiskWriteBytesPersec/1MB) 2
         } catch {}
         if ($giro % 15 -eq 1) { try { $libero = N ((Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$drive'").FreeSpace/1GB) 2 } catch {} }
-        $wSis.WriteLine(("{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13}" -f $ora, $cpuTot, $ramLib, $ramImp, $ramLim, $pag,
+        $wSis.WriteLine(("{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13},{14}" -f $ora, $cpuTot, $cpuFreq, $ramLib, $ramImp, $ramLim, $pag,
             $dOcc, $dCoda, $dL, $dS, $libero, $nRt, (N $cpuRt), (N $ramRt 0)))
 
         $spesa = ((Get-Date) - $adesso).TotalSeconds
