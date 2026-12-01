@@ -620,23 +620,13 @@ def test_detect_system_browser_windows_mac_linux(isolated_data, monkeypatch):
 
     if _os.name == "nt":
         return  # i percorsi Mac/Linux simulati non hanno senso con ntpath
-    # 2. Mac: Chrome prima di Edge prima di Chromium
+    # 2. Mac: i browser installati non si usano (avviso «modificare le app» di macOS)
     monkeypatch.setattr(enrichment_media.sys, "platform", "darwin")
-    fake_home = isolated_data / "fake_home"
-    mac_chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-    mac_edge = _os.path.join(str(fake_home), "Applications", "Microsoft Edge.app", "Contents", "MacOS", "Microsoft Edge")
-    mac_chromium = "/Applications/Chromium.app/Contents/MacOS/Chromium"
-
-    present = {mac_chrome, mac_edge, mac_chromium}
-    assert enrichment_media.detect_system_browser() == enrichment_media.SystemBrowser(name="Google Chrome", channel="chrome")
-
-    present = {mac_edge, mac_chromium}
-    assert enrichment_media.detect_system_browser() == enrichment_media.SystemBrowser(name="Microsoft Edge", channel="msedge")
-
-    present = {mac_chromium}
-    assert enrichment_media.detect_system_browser() == enrichment_media.SystemBrowser(name="Chromium", executable_path=mac_chromium)
-
-    present = set()
+    present = {
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    }
     assert enrichment_media.detect_system_browser() is None
 
     # 3. Linux/Docker: chromium poi google-chrome

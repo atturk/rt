@@ -427,3 +427,30 @@ def test_stamp_first_page_returns_original_pdf_on_error(caplog):
         res = lessons_router._stamp_first_page(original, b"not-a-valid-pdf")
     assert res == original
     assert any("timbro QR" in rec.message for rec in caplog.records)
+
+
+def test_pdf_metadata_from_lesson_details(api_client, ws):
+    """Il PDF esportato porta i metadati della scheda dettagli: titolo, autore «RT - prof»
+    (solo «RT» senza docente), materia e data come oggetto, argomenti come parole chiave."""
+    import pymupdf
+    from rt.core.state import update_info_yaml
+
+    lesson = make_lesson(ws)
+    lid = api_client.get("/api/v1/lessons").json()[0]["id"]
+    blank = pymupdf.open()
+    blank.new_page()
+    pdf = blank.tobytes()
+
+    meta = pymupdf.open(stream=lessons_router._apply_pdf_metadata(pdf, lid), filetype="pdf").metadata
+    assert meta["author"] == "RT"
+    assert meta["keywords"] == "Lipidi"
+    assert meta["subject"] == "BIOCHIMICA · 2026-09-05"
+
+    update_info_yaml(lesson_path(lesson, "info.yaml"), {
+        "titolo": "Lipidi di membrana", "docente": "Mario Rossi", "argomenti": "Lipidi, Fosfolipidi,  Colesterolo",
+    })
+    meta = pymupdf.open(stream=lessons_router._apply_pdf_metadata(pdf, lid), filetype="pdf").metadata
+    assert meta["title"] == "Lipidi di membrana"
+    assert meta["author"] == "RT - Mario Rossi"
+    assert meta["keywords"] == "Lipidi, Fosfolipidi, Colesterolo"
+    assert meta["creator"] == "RT"
