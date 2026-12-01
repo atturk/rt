@@ -131,22 +131,11 @@ def _iter_system_browser_candidates() -> List[Tuple[SystemBrowser, str]]:
         return found
 
     if sys.platform == "darwin":
-        roots = ("/Applications", os.path.expanduser("~/Applications"))
-        for root in roots:
-            cand = os.path.join(root, "Google Chrome.app", "Contents", "MacOS", "Google Chrome")
-            if os.path.isfile(cand):
-                found.append((SystemBrowser(name="Google Chrome", channel="chrome"), cand))
-                break
-        for root in roots:
-            cand = os.path.join(root, "Microsoft Edge.app", "Contents", "MacOS", "Microsoft Edge")
-            if os.path.isfile(cand):
-                found.append((SystemBrowser(name="Microsoft Edge", channel="msedge"), cand))
-                break
-        for root in roots:
-            cand = os.path.join(root, "Chromium.app", "Contents", "MacOS", "Chromium")
-            if os.path.isfile(cand):
-                found.append((SystemBrowser(name="Chromium", executable_path=cand), cand))
-                break
+        # Su Mac non si usano Chrome/Edge/Chromium installati: avviati da RT, all'apertura
+        # toccano il proprio pacchetto .app e macOS mostra «A "RT" è stato impedito di
+        # modificare le app sul Mac» a ogni PDF (e chiede di nuovo il permesso a ogni
+        # aggiornamento, perché RT non ha una firma Apple stabile). Si usa solo il browser
+        # minimo scaricato in Componenti, che non è un'app e non fa scattare l'avviso.
         return found
 
     chromium_path = shutil.which("chromium")
