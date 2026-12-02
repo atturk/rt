@@ -13,7 +13,7 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
 import { defaultOptions, sourceReasons, useSourceDefaults, type Uso } from '@/lib/sourceDefaults'
-import { ExtractOptions, NotaControl, ReliabilityOptions, SourceFileIcon, UseOptions, type Affidabilita } from './SourceControls'
+import { ExtractOptions, NotaControl, OptionGroup, ReliabilityOptions, SourceFileIcon, UseOptions, type Affidabilita } from './SourceControls'
 
 export { UseOptions } from './SourceControls'
 
@@ -171,10 +171,16 @@ export function AddSourceDialog({
             )}
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-3">
-          <ExtractOptions value={estrai} onChange={setEstrai} unavailable={reasons.extract} />
-          <UseOptions value={uso} onChange={setUso} unavailable={reasons.use} off={reasons.off} />
-          <ReliabilityOptions value={affidabilita} onChange={setAffidabilita} />
+        <div className="flex flex-wrap items-end gap-3">
+          <OptionGroup caption="Contenuto">
+            <ExtractOptions value={estrai} onChange={setEstrai} unavailable={reasons.extract} />
+          </OptionGroup>
+          <OptionGroup caption="Ruolo">
+            <UseOptions value={uso} onChange={setUso} unavailable={reasons.use} off={reasons.off} />
+          </OptionGroup>
+          <OptionGroup caption="Affidabilità">
+            <ReliabilityOptions value={affidabilita} onChange={setAffidabilita} />
+          </OptionGroup>
         </div>
         <NotaControl value={nota} onChange={setNota} disabled={busy} />
         {problem && <Alert tone="danger">{problem}</Alert>}
