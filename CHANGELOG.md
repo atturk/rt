@@ -1,5 +1,20 @@
 # Novità di RT
 
+## 4.3.12b1 — 2026-12-02
+
+Prima beta della 4.3.12: Archivio rifatto, anteprime degli allegati e componenti pronti da subito.
+
+### Novità
+
+- **Archivio riorganizzato**: miniature vere delle pagine, raggruppamento per lezione o per tipo, sezione «Da continuare», «Usato in» e vista Foto con selezione; la ricerca trova anche i titoli delle lezioni.
+- **Allegati della nuova lezione**: miniature reali, anteprima del file (immagini, testo, PDF), selezione multipla con Shift e ⌘/Ctrl, modifica di più file insieme e scelta delle pagine di inizio e fine di un PDF.
+- **Componenti pronti da subito**: all'avvio RT scarica da solo, uno alla volta, motore di trascrizione, browser e convertitore delle presentazioni; il convertitore di RT ha la precedenza su PowerPoint e Keynote.
+
+### Correzioni
+
+- Galleria dei media: le pagine dell'Archivio sono raggruppate e non compare più «1 pagine».
+- Barra degli avvisi del PDF non più trasparente sopra il player audio.
+
 ## 4.3.11 — 2026-12-02
 
 Raccoglie le beta da 4.3.11b1 a 4.3.11b3: RT collaudato da capo su un PC Windows pulito e su un Mac pulito.
