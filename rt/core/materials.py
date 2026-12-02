@@ -1,5 +1,6 @@
 """Testo e pagine immagine derivati una volta sola da una fonte immutabile."""
 import base64
+import inspect
 import io
 import json
 import os
@@ -254,6 +255,7 @@ def _libreoffice_component_command(soffice_bin: str, target: str, real: str) -> 
         f'-env:UserInstallation={profile_uri}',
         '--headless',
         '--norestore',
+        '--nologo',
         '--convert-to',
         'pdf',
         '--outdir',
@@ -302,11 +304,13 @@ def _slide_render_methods(real, target):
         methods.append(('Keynote', ['osascript', '-e', script, real, pdf_out]))
     comp_soffice = _component_soffice()
     if comp_soffice:
+        from rt.core.components import ensure_libreoffice_vc_runtime
+        ensure_libreoffice_vc_runtime(os.path.dirname(comp_soffice))  # componenti estratti prima della b3
         methods.append(('LibreOffice', _libreoffice_component_command(comp_soffice, target, real)))
     else:
         sys_soffice = _soffice()
         if sys_soffice:
-            methods.append(('LibreOffice', [sys_soffice, '--headless', '--convert-to', 'pdf', '--outdir', target, real]))
+            methods.append(('LibreOffice', [sys_soffice, '--headless', '--norestore', '--nologo', '--convert-to', 'pdf', '--outdir', target, real]))
     if sys.platform == 'darwin' and shutil.which('qlmanage'):
         methods.append(('Quick Look', [shutil.which('qlmanage'), '-p', '-o', target, real]))
     return methods
@@ -357,6 +361,7 @@ def _quicklook_slides(real, count):
                         run_kwargs['env'] = {**os.environ, **extra_env}
                 if sys.platform == 'win32':
                     run_kwargs['creationflags'] = 0x08000000
+                run_kwargs['stdin'] = subprocess.DEVNULL
                 subprocess.run(command, **run_kwargs)
                 for path in Path(target).rglob('*.pdf'):
                     candidate = fitz.open(path)
@@ -382,16 +387,26 @@ def _quicklook_slides(real, count):
                     elif p.is_dir():
                         shutil.rmtree(p, ignore_errors=True)
             except subprocess.TimeoutExpired:
+                logger.warning("Resa delle slide con %s scaduta (%ss) per '%s'", name, timeout, os.path.basename(real))
                 if name == 'Keynote':
-                    logger.warning("Keynote ha superato il timeout (%ss) per '%s': passo al convertitore successivo", timeout, os.path.basename(real))
                     _mark_keynote_blocked()
                 continue
             except subprocess.CalledProcessError as exc:
-                if name == 'Keynote' and '-1743' in _error_output_text(exc):
-                    logger.warning("Keynote non autorizzato (-1743) per '%s': passo al convertitore successivo", os.path.basename(real))
+                err_out = _error_output_text(exc).strip()
+                code = exc.returncode
+                code_str = f"{code} (0x{code & 0xFFFFFFFF:08X})" if code < 0 or code > 255 else str(code)
+                logger.warning(
+                    "Resa delle slide con %s fallita per '%s' (codice %s)%s",
+                    name,
+                    os.path.basename(real),
+                    code_str,
+                    f": {err_out[:500]}" if err_out else "",
+                )
+                if name == 'Keynote' and '-1743' in err_out:
                     _mark_keynote_blocked()
                 continue
-            except (OSError, subprocess.SubprocessError, ValueError, RuntimeError):
+            except (OSError, subprocess.SubprocessError, ValueError, RuntimeError) as exc:
+                logger.warning("Resa delle slide con %s fallita per '%s': %s", name, os.path.basename(real), exc)
                 continue
 
         if render is None:
@@ -567,7 +582,7 @@ def _document_pages(real, images=False):
         yield '\n\n'.join(texts), pictures, bool(pictures), page_title
 
 
-def _extract(real):
+def _extract(real, *, slide_render_result=None):
     suffix = os.path.splitext(real)[1].lower()
     if suffix in ('.docx', '.txt', '.md'):
         yield from _document_pages(real, images=True)
@@ -584,6 +599,8 @@ def _extract(real):
         sw = getattr(presentation, 'slide_width', None)
         sh = getattr(presentation, 'slide_height', None)
         with _quicklook_slides(real, len(presentation.slides)) as render:
+            if slide_render_result is not None and len(presentation.slides) > 0:
+                slide_render_result['failed'] = render is None
             for i, slide in enumerate(presentation.slides):
                 text, _ = _slide_content(slide)
                 if render:
@@ -613,7 +630,7 @@ def _extract_text(real):
         yield '', [], False, None
 
 
-def _extract_images(real, previous):
+def _extract_images(real, previous, *, slide_render_result=None):
     """Upgrade di una cache testuale: conserva il testo, rende le sole immagini mancanti."""
     if real.lower().endswith('.pdf'):
         import pymupdf as fitz
@@ -624,18 +641,19 @@ def _extract_images(real, previous):
                 old = previous[i] if i < len(previous) else {}
                 yield old.get('testo', ''), [_page_image(page.get_pixmap(matrix=fitz.Matrix(2, 2)))[0]], figures[i], old.get('titolo') or _pdf_page_title(page)
     else:
-        yield from _extract(real)
+        yield from _extract(real, slide_render_result=slide_render_result)
 
 
 def cached_pages(lesson_dir, source):
     if not source.impronta:
         return None
-    from rt.core.archive import import_material_cache, entry_dir, read_json, pages_for_use
+    from rt.core.archive import import_material_cache, find, entry_dir, read_json, pages_for_use
     import_material_cache(lesson_dir, source)
-    data = read_json(os.path.join(entry_dir(source.impronta), 'pages.json'))
+    meta = find(source.impronta) or {}
+    data = read_json(os.path.join(entry_dir(meta.get('impronta', source.impronta)), 'pages.json'))
     if not data:
         return None
-    pages = pages_for_use(source.impronta, getattr(source, 'pagine', None))
+    pages = pages_for_use(source.impronta, getattr(source, 'pagine', None), data=data)
     return for_mode(pages, getattr(source, 'estrai', None))
 
 
@@ -735,11 +753,28 @@ def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, 
 
     maybe_start_libreoffice_fallback()
     extracted = []
+    slide_render_result = {}
     # I PNG si liberano a ogni iterazione, senza accumulare l'intero PDF in RAM.
     with fs.materialize(path) as real:
         from rt.core.archive import read_json
         previous = read_json(os.path.join(folder, 'pages.json'), {}).get('pages', [])
-        extraction = (_extract_images(real, previous) if upgrading and previous else _extract(real)) if extract != 'testo' else _extract_text(real)
+        if extract != 'testo':
+            if upgrading and previous:
+                ext_kwargs = (
+                    {'slide_render_result': slide_render_result}
+                    if 'slide_render_result' in inspect.signature(_extract_images).parameters
+                    else {}
+                )
+                extraction = _extract_images(real, previous, **ext_kwargs)
+            else:
+                ext_kwargs = (
+                    {'slide_render_result': slide_render_result}
+                    if 'slide_render_result' in inspect.signature(_extract).parameters
+                    else {}
+                )
+                extraction = _extract(real, **ext_kwargs)
+        else:
+            extraction = _extract_text(real)
         crops = (load_meta(source.impronta) or {}).get('ritagli', {})
         for number, item in enumerate(extraction, 1):
             text, images, has_figures = item[:3]
@@ -765,6 +800,26 @@ def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, 
                     filenames.append(relative)
             extracted.append((text, filenames, has_figures, page_title))
     maybe_start_libreoffice_fallback()
+    if is_pptx_images and not mock and 'failed' in slide_render_result:
+        from rt.services.lesson_notices import (
+            SLIDE_RENDER_NOTICE_ID,
+            SLIDE_RENDER_NOTICE_LINK,
+            SLIDE_RENDER_NOTICE_LINK_LABEL,
+            SLIDE_RENDER_NOTICE_MESSAGE,
+            add_lesson_notice,
+            clear_lesson_notice,
+        )
+        with lesson_lock(lesson_dir):
+            if slide_render_result['failed']:
+                add_lesson_notice(
+                    lesson_dir,
+                    SLIDE_RENDER_NOTICE_ID,
+                    SLIDE_RENDER_NOTICE_MESSAGE,
+                    link=SLIDE_RENDER_NOTICE_LINK,
+                    link_label=SLIDE_RENDER_NOTICE_LINK_LABEL,
+                )
+            else:
+                clear_lesson_notice(lesson_dir, SLIDE_RENDER_NOTICE_ID)
     if not extracted:
         raise ValueError('Il materiale non ha pagine')
     cleaned = cleaned_page_texts([text for text, _, _, _ in extracted])

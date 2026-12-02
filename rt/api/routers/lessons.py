@@ -114,6 +114,14 @@ def get_lesson(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
     return lesson_service.lesson_detail(lesson_id, lesson_dir)
 
 
+@router.post("/lessons/{lesson_id}/notices/{notice_id}/dismiss", response_model=schemas.Message,
+             summary="Chiude un avviso sulla lezione")
+def dismiss_lesson_notice_endpoint(lesson_id: int, notice_id: str, lesson_dir: LessonDir, _actor: Actor):
+    from rt.services.lesson_notices import dismiss_lesson_notice
+    dismiss_lesson_notice(lesson_dir, notice_id)
+    return {"message": "Avviso chiuso."}
+
+
 @router.patch("/lessons/{lesson_id}/metadata", response_model=schemas.LessonDetail,
               summary="Modifica i metadati e rinomina la cartella; 409 con un job attivo")
 def patch_metadata(lesson_id: int, body: schemas.LessonMetadataUpdate, lesson_dir: LessonDir, _actor: Actor):
@@ -316,7 +324,50 @@ def _stamp_first_page(pdf: bytes, stamp: bytes) -> bytes:
         return pdf
 
 
+def _pdf_metadata(lesson_id: int) -> dict:
+    """Metadati della scheda dettagli da scrivere nel PDF (titolo, autore, oggetto, parole chiave)."""
+    from rt.core.state import read_info_yaml
+    from rt.services.lesson_service import resolve_lesson_dir
+    from rt.core.lesson_paths import lesson_path
+    from rt.db.sync import is_sample_info
+
+    lesson_dir = resolve_lesson_dir(lesson_id)
+    info = read_info_yaml(lesson_path(lesson_dir, "info.yaml"))
+    sample = is_sample_info(info)
+    docente = "" if sample else str(info.get("docente") or "").strip()
+    materia = "" if sample else str(info.get("materia") or "").strip().upper()
+    data = str(info.get("data") or "").strip()
+    topics = [t.strip() for t in str(info.get("argomenti") or "").replace("\n", ",").split(",") if t.strip()]
+    return {
+        "title": str(info.get("titolo") or "").strip() or os.path.basename(lesson_dir),
+        "author": f"RT - {docente}" if docente else "RT",
+        "subject": " · ".join(x for x in (materia, data) if x),
+        "keywords": ", ".join(topics),
+        "creator": "RT",
+    }
+
+
+def _apply_pdf_metadata(pdf: bytes, lesson_id: int) -> bytes:
+    """Scrive nel PDF i metadati della lezione. Se non riesce restituisce `pdf` invariato."""
+    try:
+        import pymupdf
+
+        meta = _pdf_metadata(lesson_id)
+        with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+            current = dict(doc.metadata or {})
+            current.update({k: v for k, v in meta.items() if v})
+            doc.set_metadata(current)
+            return doc.tobytes(garbage=3, deflate=True)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("PDF: metadati non scritti: %s", exc)
+        return pdf
+
+
 def _render_pdf(lesson_id: int, port: int) -> bytes:
+    return _apply_pdf_metadata(_render_pdf_pages(lesson_id, port), lesson_id)
+
+
+def _render_pdf_pages(lesson_id: int, port: int) -> bytes:
     from playwright.sync_api import sync_playwright
     from rt.api import auth
     from rt.core import components

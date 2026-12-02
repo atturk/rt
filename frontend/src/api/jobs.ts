@@ -7,6 +7,7 @@ import { subjectsKeys } from './subjects'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 
+import { isPageHidden, onVisibilityChange } from '@/lib/visibility'
 import { api, unwrap, type Schemas } from './client'
 import { lessonKeys, queryKeys } from './hooks'
 import type { paths } from './schema'
@@ -90,6 +91,19 @@ export function useRetryJob() {
     onSettled: (accepted) => {
       invalidateAfterJob(client, accepted?.lesson_id)
       if (accepted?.lesson_id != null) void client.invalidateQueries({ queryKey: lessonKeys.all(accepted.lesson_id) })
+    },
+  })
+}
+
+/** POST /jobs/{id}/dismiss: chiude l'avviso di un job fallito senza eliminare la lezione né il job. */
+export function useDismissJob() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST('/api/v1/jobs/{job_id}/dismiss', { params: { path: { job_id: id } } })),
+    onSettled: (job) => {
+      invalidateAfterJob(client, job?.lesson_id)
+      if (job?.id) void client.invalidateQueries({ queryKey: jobKeys.job(job.id) })
+      if (job?.lesson_id != null) void client.invalidateQueries({ queryKey: lessonKeys.all(job.lesson_id) })
     },
   })
 }
@@ -271,42 +285,76 @@ export function useJobEvents(
   useEffect(() => {
     if (!shouldStream) return
     let refresh: ReturnType<typeof setTimeout> | undefined
-    const refetchJob = () => {
+    let source: EventSource | null = null
+    let lastProgressText: string | null = null
+
+    const refetchJob = (delayMs = 300) => {
       clearTimeout(refresh)
-      refresh = setTimeout(() => void client.invalidateQueries({ queryKey: jobKeys.job(jobId) }), 300)
+      refresh = setTimeout(() => void client.invalidateQueries({ queryKey: jobKeys.job(jobId) }), delayMs)
     }
-    const url = `${EVENTS_PATH.replace('{job_id}', encodeURIComponent(jobId))}?after=${lastId.current}`
-    const source = new EventSource(url, { withCredentials: true })
-    source.onopen = () => {
-      setEndedAt(0)
-      setStatus('open')
-    }
-    source.onerror = () => setStatus(source.readyState === EventSource.CLOSED ? 'error' : 'reconnecting')
-    source.onmessage = () => undefined
+
+    const types = [
+      'job_queued', 'job_started', 'job_requeued', 'job_resumed', 'job_cancel_requested', 'job_waiting', 'job_finished', 'job_dismissed',
+      'review_units_queued', 'review_unit_started', 'review_unit_done', 'phase_started', 'phase_progress', 'phase_completed', 'phase_failed', 'cost_updated', 'decision_required', 'notice',
+    ]
+
     const onEvent = (message: MessageEvent<string>) => {
       const event = JSON.parse(message.data) as JobEvent
       lastId.current = Math.max(lastId.current, event.id)
+      if (event.type === 'phase_progress') {
+        const text = `${(event.payload as { phase?: string } | null)?.phase ?? ''}:${(event.payload as { current?: unknown } | null)?.current ?? ''}:${(event.payload as { message?: string } | null)?.message ?? ''}`
+        if (text === lastProgressText) {
+          onEventRef.current?.(event)
+          return
+        }
+        lastProgressText = text
+      } else {
+        lastProgressText = null
+      }
       setEvents((current) => mergeEvents(current, [event]))
       setStatus('open')
-      refetchJob()
+      refetchJob(event.type === 'phase_progress' ? 2000 : 300)
       onEventRef.current?.(event)
     }
-    const types = [
-      'job_queued', 'job_started', 'job_requeued', 'job_resumed', 'job_cancel_requested', 'job_waiting', 'job_finished',
-      'review_units_queued', 'review_unit_started', 'review_unit_done', 'phase_started', 'phase_progress', 'phase_completed', 'phase_failed', 'cost_updated', 'decision_required', 'notice',
-    ]
-    for (const type of types) source.addEventListener(type, onEvent)
-    source.addEventListener('end', () => {
-      source.close()
-      setStatus('ended')
-      setEndedAt(Date.now())
+
+    const disconnect = () => {
       clearTimeout(refresh)
-      void client.invalidateQueries({ queryKey: jobKeys.job(jobId) })
-      invalidateAfterJob(client, lessonId.current)
+      refresh = undefined
+      source?.close()
+      source = null
+    }
+
+    const connect = () => {
+      if (isPageHidden() || source) return
+      const url = `${EVENTS_PATH.replace('{job_id}', encodeURIComponent(jobId))}?after=${lastId.current}`
+      const es = new EventSource(url, { withCredentials: true })
+      source = es
+      es.onopen = () => {
+        setEndedAt(0)
+        setStatus('open')
+      }
+      es.onerror = () => setStatus(es.readyState === EventSource.CLOSED ? 'error' : 'reconnecting')
+      es.onmessage = () => undefined
+      for (const type of types) es.addEventListener(type, onEvent)
+      es.addEventListener('end', () => {
+        es.close()
+        source = null
+        setStatus('ended')
+        setEndedAt(Date.now())
+        clearTimeout(refresh)
+        void client.invalidateQueries({ queryKey: jobKeys.job(jobId) })
+        invalidateAfterJob(client, lessonId.current)
+      })
+    }
+
+    const stopVisibility = onVisibilityChange((hidden) => {
+      if (hidden) disconnect()
+      else connect()
     })
+    connect()
     return () => {
-      clearTimeout(refresh)
-      source.close()
+      stopVisibility()
+      disconnect()
     }
   }, [client, jobId, shouldStream])
 

@@ -8,6 +8,7 @@
 import { useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useEffect } from 'react'
 
+import { isPageHidden, onVisibilityChange } from '@/lib/visibility'
 import { lessonKeys, queryKeys, reviewKeys } from './hooks'
 import type { paths } from './schema'
 
@@ -107,14 +108,23 @@ export function useLiveUpdates(enabled: boolean) {
       pending.clear()
     }
     const startFallback = () => {
+      if (isPageHidden()) return
       fallback ??= setInterval(() => invalidateJobQueries(client), FALLBACK_MS)
     }
     const stopFallback = () => {
       clearInterval(fallback)
       fallback = undefined
     }
+    const pause = () => {
+      source?.close()
+      source = null
+      clearTimeout(retryTimer)
+      retryTimer = undefined
+      stopFallback()
+    }
 
     const connect = () => {
+      if (isPageHidden() || source) return
       // Senza EventSource (es. jsdom nei test) resta solo il ripiego.
       if (typeof EventSource === 'undefined') return startFallback()
       const url = lastId === null ? EVENTS_PATH : `${EVENTS_PATH}?after=${encodeURIComponent(lastId)}`
@@ -135,17 +145,26 @@ export function useLiveUpdates(enabled: boolean) {
         startFallback()
         if (es.readyState !== EventSource.CLOSED) return // si riconnette il browser
         es.close()
+        source = null
+        if (isPageHidden()) return
         retryTimer = setTimeout(connect, retryMs)
         retryMs = Math.min(retryMs * 2, RETRY_MAX_MS)
       }
     }
 
+    const stopVisibility = onVisibilityChange((hidden) => {
+      if (hidden) pause()
+      else {
+        retryMs = RETRY_MIN_MS
+        connect()
+      }
+    })
+
     connect()
     return () => {
-      source?.close()
-      clearTimeout(retryTimer)
+      stopVisibility()
+      pause()
       clearTimeout(flushTimer)
-      stopFallback()
     }
   }, [client, enabled])
 }

@@ -187,35 +187,50 @@ describe('ComponentsSection', () => {
 
   it.each([
     {
+      comp: { ...baseLibreOffice, state: 'ready' as const },
       pptx: { available: true, methods: ['LibreOffice'], quicklook_available: false, platform: 'darwin' },
-      expected: 'Presentazioni .pptx convertite con: LibreOffice',
-      badge: 'Pronto',
+      badge: 'In uso: LibreOffice',
+      canDownload: false,
     },
     {
+      comp: { ...baseLibreOffice, required: false, system_app: 'Microsoft PowerPoint', in_use: 'system' as const },
       pptx: { available: true, methods: ['PowerPoint'], quicklook_available: false, platform: 'win32' },
-      expected: 'Presentazioni .pptx convertite con: PowerPoint',
-      badge: 'Pronto',
+      badge: 'In uso: PowerPoint',
+      canDownload: true,
     },
     {
+      comp: { ...baseLibreOffice, required: false, system_app: 'Keynote', in_use: 'system' as const },
       pptx: { available: true, methods: ['Keynote'], quicklook_available: false, platform: 'darwin' },
-      expected: 'Presentazioni .pptx convertite con: Keynote',
-      badge: 'Pronto',
+      badge: 'In uso: Keynote',
+      canDownload: true,
     },
     {
+      comp: baseLibreOffice,
       pptx: { available: false, methods: [], quicklook_available: true, platform: 'darwin' },
-      expected: 'Presentazioni .pptx convertite con: Quick Look (qualità ridotta)',
-      badge: 'Qualità ridotta',
+      badge: 'Quick Look (qualità ridotta)',
+      canDownload: true,
     },
     {
+      comp: baseLibreOffice,
       pptx: { available: false, methods: [], quicklook_available: false, platform: 'win32' },
-      expected: 'Presentazioni .pptx convertite con: nessuno (solo testo)',
-      badge: 'Solo testo',
+      badge: 'Non scaricato',
+      canDownload: true,
     },
-  ])('riga Presentazioni: $expected', async ({ pptx, expected, badge }) => {
-    renderComponents([baseTranscription], pptx)
-    const row = await screen.findByTestId('presentations-row')
-    await waitFor(() => expect(row).toHaveTextContent(expected))
-    expect(row).toHaveTextContent(badge)
+  ])('riga unificata Convertitore delle presentazioni: $badge', async ({ comp, pptx, badge, canDownload }) => {
+    renderComponents([baseTranscription, comp], pptx)
+    const row = await screen.findByTestId('component-row-libreoffice')
+    expect(screen.queryByTestId('presentations-row')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Scarica LibreOffice' })).toBeNull()
+    expect(row).toHaveTextContent('Convertitore delle presentazioni')
+    expect(row).toHaveTextContent(
+      'Serve per convertire le presentazioni PowerPoint (.pptx) in PDF, così RT vede le slide come immagini. Senza convertitore RT legge solo il testo.',
+    )
+    await waitFor(() => expect(within(row).getByTestId('component-badge-libreoffice')).toHaveTextContent(badge))
+    if (canDownload) {
+      expect(within(row).getByRole('button', { name: 'Scarica' })).toBeVisible()
+    } else {
+      expect(within(row).queryByRole('button', { name: 'Scarica' })).toBeNull()
+    }
   })
 
   it('mostra solo il componente di sistema; mostra l’altro solo se già scaricato con Elimina e nota non più usato', async () => {
@@ -310,7 +325,7 @@ describe('ComponentsSection', () => {
     expect(browserRow).toHaveTextContent('Serve per esportare in PDF e per le visualizzazioni: scaricalo')
   })
 
-  it('libreoffice con app di sistema rilevata: nessun pallino, badge Non necessario e Scarica presente', async () => {
+  it('libreoffice con app di sistema rilevata: nessun pallino, badge In uso e Scarica presente', async () => {
     const post = vi.spyOn(api, 'POST').mockResolvedValue(ok({ ...baseLibreOffice, state: 'downloading' }))
     renderComponents([
       { ...baseTranscription, state: 'ready' },
@@ -325,8 +340,7 @@ describe('ComponentsSection', () => {
 
     const loRow = await screen.findByTestId('component-row-libreoffice')
     expect(within(loRow).queryByTestId('component-row-dot-libreoffice')).toBeNull()
-    expect(within(loRow).getByTestId('component-badge-libreoffice')).toHaveTextContent('Non necessario')
-    expect(loRow).toHaveTextContent('Rilevato Keynote: RT usa quello, scaricare questo componente non è necessario')
+    expect(within(loRow).getByTestId('component-badge-libreoffice')).toHaveTextContent('In uso: Keynote')
     expect(loRow).toHaveTextContent('LibreOffice 26.8.3 (MPL-2.0)')
 
     const user = userEvent.setup()
@@ -334,7 +348,30 @@ describe('ComponentsSection', () => {
     expect(post).toHaveBeenCalledWith('/api/v1/components/{component_id}/download', { params: { path: { component_id: 'libreoffice' } } })
   })
 
+  it('libreoffice in errore mostra messaggio italiano, Riprova e Dettagli apribili', async () => {
+    renderComponents([
+      { ...baseTranscription, state: 'ready' },
+      {
+        ...baseLibreOffice,
+        state: 'error',
+        error: 'Non sono riuscito a preparare il convertitore delle presentazioni.',
+        error_detail: 'soffice.bin mancante in program',
+      } as ComponentStatus,
+    ])
+
+    const loRow = await screen.findByTestId('component-row-libreoffice')
+    expect(within(loRow).getByTestId('component-badge-libreoffice')).toHaveTextContent('Errore')
+    expect(loRow).toHaveTextContent('Non sono riuscito a preparare il convertitore delle presentazioni.')
+    expect(loRow).not.toHaveTextContent('soffice.bin mancante')
+    expect(within(loRow).getByRole('button', { name: 'Riprova' })).toBeVisible()
+
+    const user = userEvent.setup()
+    await user.click(within(loRow).getByRole('button', { name: 'Dettagli' }))
+    expect(loRow).toHaveTextContent('soffice.bin mancante in program')
+  })
+
   it('libreoffice mancante o Keynote bloccato: mostra pallino sulla riga e messaggio Preparo… al 99%', async () => {
+    const noPptx: ConvertersInfo['pptx'] = { available: false, methods: [], quicklook_available: false, platform: 'darwin' }
     renderComponents([
       { ...baseTranscription, state: 'ready' },
       {
@@ -342,7 +379,7 @@ describe('ComponentsSection', () => {
         description:
           'Keynote non risponde: consenti a RT di controllarlo in Impostazioni di Sistema › Privacy e sicurezza › Automazione, oppure scarica il convertitore',
       },
-    ])
+    ], noPptx)
 
     const loRow = await screen.findByTestId('component-row-libreoffice')
     expect(within(loRow).getByTestId('component-row-dot-libreoffice')).toBeInTheDocument()
@@ -366,5 +403,23 @@ describe('ComponentsSection', () => {
     expect(within(downloadingRow).queryByTestId('component-row-dot-libreoffice')).toBeNull()
     expect(downloadingRow).toHaveTextContent('99%')
     expect(downloadingRow).toHaveTextContent('Preparo…')
+  })
+
+  it('libreoffice pronto mostra dimensioni scaricate e su disco', async () => {
+    renderComponents([
+      { ...baseTranscription, state: 'ready' },
+      {
+        ...baseLibreOffice,
+        state: 'ready',
+        downloaded_bytes: 1_181_116_006,
+        total_bytes: 1_181_116_006,
+        download_bytes: 327 * 1024 * 1024,
+        disk_bytes: 1_181_116_006,
+        percent: 100,
+      },
+    ])
+
+    const row = await screen.findByTestId('component-row-libreoffice')
+    expect(row).toHaveTextContent('Scaricati 327 MB · 1,1 GB su disco')
   })
 })

@@ -2,12 +2,12 @@ import { ArrowDown, Clock } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 
 import { LessonConflictAction, MissingModelAction } from './LessonConflictAction'
-import { hasLessonConflict } from '@/lib/jobs'
+import { hasLessonConflict, hasMissingModelError } from '@/lib/jobs'
 import { errorMessage } from '@/api/client'
 import { useLessons } from '@/api/hooks'
 import { useState } from 'react'
 
-import { useCancelJob, useCloseJob, useJob, useJobEvents, type StreamStatus } from '@/api/jobs'
+import { useCancelJob, useCloseJob, useDismissJob, useJob, useJobEvents, type StreamStatus } from '@/api/jobs'
 import { JobStateBadge, RetryButton } from '@/components/jobs/JobParts'
 import { PhaseProgress } from '@/components/jobs/PhaseProgress'
 import { Alert } from '@/components/ui/alert'
@@ -43,6 +43,7 @@ export function JobLive({ jobId, compact = false }: { jobId: string; compact?: b
   const { events, status } = useJobEvents(jobId, job.data, job.dataUpdatedAt)
   const cancel = useCancelJob()
   const close = useCloseJob()
+  const dismiss = useDismissJob()
   const [confirmClose, setConfirmClose] = useState(false)
   const lessons = useLessons()
   const navigate = useNavigate()
@@ -63,11 +64,16 @@ export function JobLive({ jobId, compact = false }: { jobId: string; compact?: b
       <div className="flex flex-wrap items-center gap-3">
         <h2 className={cn('mr-auto font-bold tracking-tight', compact ? 'text-base' : 'text-lg')}>{jobTypeLabel(j)}</h2>
         <JobStateBadge state={j.state} />
-        {j.state === 'failed' && !j.retried_by && (
+        {j.state === 'failed' && !j.retried_by && !hasMissingModelError(j) && (
           <RetryButton title={conflict ? 'Esiste già una lezione con questi dati' : undefined} jobId={j.id} onRetried={compact ? undefined : (id) => navigate(`/job/${id}`)} />
         )}
         <LessonConflictAction job={j} />
         <MissingModelAction job={j} />
+        {j.state === 'failed' && !j.dismissed && (
+          <Button variant="ghost" size="sm" disabled={dismiss.isPending} onClick={() => dismiss.mutate(j.id)} data-testid="dismiss-job">
+            Chiudi
+          </Button>
+        )}
         {canCloseJob(j) && (
           <Button size="sm" disabled={close.isPending} onClick={() => { close.reset(); setConfirmClose(true) }}>
             Chiudi e decidi dopo
@@ -102,7 +108,7 @@ export function JobLive({ jobId, compact = false }: { jobId: string; compact?: b
       {isActive(j.state) && (
         <div className="flex flex-col gap-1">
           {/* Le due barre del design 4.2; gli eventi sono già sotto, nel registro del job. */}
-          <PhaseProgress jobId={j.id} events={false} />
+          <PhaseProgress jobId={j.id} events={false} cancel={false} />
           {j.state === 'running' && progress.detail && <span className="text-xs text-muted-foreground">{progress.detail}</span>}
         </div>
       )}
@@ -124,8 +130,14 @@ export function JobLive({ jobId, compact = false }: { jobId: string; compact?: b
         </Alert>
       )}
       {j.state === 'failed' && (j.error_message || j.error) && (
-        <Alert tone="danger" data-testid="job-error">
-          {j.error_message || j.error}
+        <Alert tone="danger" className="flex flex-col gap-2" data-testid="job-error">
+          <p>{j.error_message || j.error}</p>
+          {j.error && j.error_message && j.error !== j.error_message && (
+            <details className="text-xs text-muted-foreground" data-testid="job-error-details">
+              <summary className="cursor-pointer select-none">Dettagli</summary>
+              <pre className="mt-1 whitespace-pre-wrap break-words font-mono">{j.error}</pre>
+            </details>
+          )}
         </Alert>
       )}
       {j.retried_by && (

@@ -90,6 +90,119 @@ def python_exe(payload: str, target: str) -> str:
     return os.path.join(payload, "python", "bin", "python3")
 
 
+# Librerie Visual C++ (ridistribuibili) che onnxruntime e pymupdf caricano: un Windows appena installato non le ha,
+# e python-build-standalone porta solo vcruntime140*.dll. Copiate accanto a python.exe.
+VC_RUNTIME_DLLS = ("msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+
+
+def _bundle_vc_runtime(payload: str) -> None:
+    system32 = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+    dest = os.path.join(payload, "python")
+    for name in VC_RUNTIME_DLLS:
+        if os.path.isfile(os.path.join(dest, name)):
+            continue
+        source = os.path.join(system32, name)
+        if not os.path.isfile(source):
+            raise SystemExit(f"Manca {name} in {system32}: serve per onnxruntime sui Windows senza VC++.")
+        shutil.copy2(source, dest)
+
+
+# DLL di sistema sempre presenti su Windows 10/11 pulito (KnownDLLs e libreria Win32/UCRT base).
+# Non include msvcp140*.dll o vcruntime140*.dll: quelle vanno incluse nel pacchetto.
+WINDOWS_ALWAYS_PRESENT_DLLS = frozenset({
+    "advapi32.dll", "avrt.dll", "bcrypt.dll", "bcryptprimitives.dll", "mscoree.dll", "cabinet.dll", "cfgmgr32.dll", "clbcatq.dll",
+    "comctl32.dll", "comdlg32.dll", "credui.dll", "crtdll.dll", "crypt32.dll", "cryptui.dll",
+    "d2d1.dll", "d3d11.dll", "d3d12.dll", "dbghelp.dll", "dnsapi.dll", "dwmapi.dll",
+    "dwrite.dll", "dxgi.dll", "faultrep.dll", "gdi32.dll", "gdiplus.dll", "hid.dll",
+    "iertutil.dll", "imagehlp.dll", "imm32.dll", "iphlpapi.dll", "kernel32.dll",
+    "kernelbase.dll", "lpk.dll", "mf.dll", "mfplat.dll", "mfreadwrite.dll", "mmdevapi.dll",
+    "mpr.dll", "msctf.dll", "msi.dll", "msimg32.dll", "msvcrt.dll", "ncrypt.dll",
+    "netapi32.dll", "normaliz.dll", "ntdll.dll", "ole32.dll", "oleacc.dll", "oleaut32.dll",
+    "oledlg.dll", "pdh.dll", "powrprof.dll", "profapi.dll", "propsys.dll", "psapi.dll",
+    "rpcrt4.dll", "sechost.dll", "secur32.dll", "setupapi.dll", "shcore.dll", "shell32.dll",
+    "shlwapi.dll", "sspicli.dll", "ucrtbase.dll", "uiautomationcore.dll", "urlmon.dll",
+    "user32.dll", "userenv.dll", "usp10.dll", "uxtheme.dll", "version.dll", "wer.dll",
+    "wevtapi.dll", "windowscodecs.dll", "winhttp.dll", "wininet.dll", "winmm.dll",
+    "winspool.drv", "wldap32.dll", "ws2_32.dll", "wsock32.dll", "wtsapi32.dll",
+})
+
+
+def _windows_known_dlls() -> set[str]:
+    known = set(WINDOWS_ALWAYS_PRESENT_DLLS)
+    if sys.platform != "win32":
+        return known
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\KnownDLLs") as key:
+            idx = 0
+            while True:
+                try:
+                    _name, val, _kind = winreg.EnumValue(key, idx)
+                    if isinstance(val, str) and val.lower().endswith((".dll", ".drv")):
+                        known.add(val.lower())
+                    idx += 1
+                except OSError:
+                    break
+    except OSError:
+        pass
+    return known
+
+
+def _is_always_present_windows_dll(name: str, system_dlls: set[str]) -> bool:
+    low = name.lower()
+    return low in system_dlls or low.startswith(("api-ms-win-", "ext-ms-win-"))
+
+
+def _pe_imported_dlls(pe_module, path: str) -> list[str]:
+    pe = pe_module.PE(path, fast_load=True)
+    try:
+        pe.parse_data_directories(directories=[pe_module.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_IMPORT"]])
+        imports = getattr(pe, "DIRECTORY_ENTRY_IMPORT", None) or []
+        out: list[str] = []
+        for entry in imports:
+            raw = getattr(entry, "dll", None)
+            if not raw:
+                continue
+            out.append(raw.decode("ascii", errors="replace") if isinstance(raw, (bytes, bytearray)) else str(raw))
+        return out
+    finally:
+        pe.close()
+
+
+def check_windows_dll_dependencies(payload: str, *, system_dlls: set[str] | None = None, pe_module=None) -> None:
+    """Verifica che tutti i .pyd e .dll nel payload abbiano le DLL importate nel pacchetto o di sistema."""
+    if pe_module is None:
+        try:
+            import pefile as pe_module  # type: ignore[no-redef]
+        except ImportError as exc:
+            raise SystemExit("Modulo 'pefile' mancante: installalo in build per verificare le DLL Windows.") from exc
+
+    allowed = system_dlls if system_dlls is not None else _windows_known_dlls()
+    bundled_dlls: set[str] = set()
+    pe_files: list[str] = []
+    for root, _dirs, files in os.walk(payload):
+        for name in files:
+            low = name.lower()
+            full = os.path.join(root, name)
+            if low.endswith(".dll"):
+                bundled_dlls.add(low)
+                pe_files.append(full)
+            elif low.endswith(".pyd"):
+                pe_files.append(full)
+
+    missing: list[tuple[str, str]] = []
+    for pe_path in sorted(pe_files):
+        rel = os.path.relpath(pe_path, payload)
+        for dll_name in _pe_imported_dlls(pe_module, pe_path):
+            low = dll_name.lower()
+            if low not in bundled_dlls and not _is_always_present_windows_dll(low, allowed):
+                missing.append((rel, dll_name))
+
+    if missing:
+        lines = "\n  ".join(f"{src} -> {dll}" for src, dll in missing)
+        raise SystemExit(f"Dipendenze DLL mancanti nel pacchetto Windows:\n  {lines}")
+
+
 def build_payload(target: str, payload: str, archive: str, spa_dist: str) -> str:
     """La cartella dell'app: python/, codice di RT, web app e marcatore BUNDLE."""
     shutil.rmtree(payload, ignore_errors=True)
@@ -108,6 +221,10 @@ def build_payload(target: str, payload: str, archive: str, spa_dist: str) -> str
     if target == "macos":
         _prepare_macos_dependencies(payload)
     subprocess.run([python, "-c", "import webview"], check=True)
+    if target == "windows":
+        _bundle_vc_runtime(payload)
+        subprocess.run([python, "-c", "import pystray._win32, PIL.Image"], check=True)
+        subprocess.run([python, "-c", "import onnx_asr, onnxruntime, fitz"], check=True)
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store")
     for name in CODE:
         source = os.path.join(ROOT, name)
@@ -127,6 +244,8 @@ def build_payload(target: str, payload: str, archive: str, spa_dist: str) -> str
         f.write(target + "\n")
     write_build_info(payload, target)
     _trim(payload, target)
+    if target == "windows":
+        check_windows_dll_dependencies(payload)
     # prova: il Python dell'app importa RT e risponde alla versione
     subprocess.run([python, os.path.join(payload, "bin", "rt"), "desktop", "--help"], check=True,
                    stdout=subprocess.DEVNULL, env={**os.environ, "RT_UPDATE_OFFLINE": "1", "PYTHONDONTWRITEBYTECODE": "1"})
@@ -198,13 +317,35 @@ def read_version() -> str:
 
 # ------------------------------------------------------------------ macOS
 
-LAUNCHER = """#!/bin/sh
-# Doppio clic su RT: prepara dati e servizi, poi apre la finestra RT (rt/desktop.py)
-APP="$(cd "$(dirname "$0")/../Resources/app" && pwd)"
-cd "$HOME" || exit 1
-export PYTHONDONTWRITEBYTECODE=1
-exec "$APP/python/bin/python3" "$APP/bin/rt" desktop "$@"
-"""
+# Eseguibile principale di RT.app: un binario arm64 vero, non uno script (vedi il sorgente).
+LAUNCHER_SOURCE = os.path.join(ROOT, "packaging", "macos", "launcher.c")
+
+
+def compile_macos_launcher(output: str) -> None:
+    """Compila Contents/MacOS/RT per arm64: con uno script macOS chiederebbe Rosetta."""
+    subprocess.run(["clang", "-arch", "arm64", "-mmacosx-version-min=14.0", "-O2", "-Wall", "-Werror",
+                    "-o", output, LAUNCHER_SOURCE], check=True)
+    os.chmod(output, 0o755)
+
+
+def check_macos_architectures(app: str) -> None:
+    """Ferma la build se in RT.app c'è un binario che non gira nativo su Apple Silicon."""
+    main = os.path.join(app, "Contents", "MacOS", "RT")
+    if not _is_macho(main):
+        raise SystemExit("Contents/MacOS/RT non è un binario Mach-O: macOS chiederebbe Rosetta.")
+    intel_only = []
+    for root, _dirs, files in os.walk(app):
+        for name in files:
+            path = os.path.join(root, name)
+            if not _is_macho(path):
+                continue
+            archs = subprocess.run(["lipo", "-archs", path], check=True, capture_output=True,
+                                   text=True).stdout.split()
+            if "arm64" not in archs:
+                intel_only.append(f"{os.path.relpath(path, app)} ({' '.join(archs)})")
+    if intel_only:
+        raise SystemExit("Binari senza arm64 in RT.app (chiederebbero Rosetta):\n  " + "\n  ".join(intel_only))
+
 
 MACHO_MAGICS = {
     b"\xfe\xed\xfa\xce",
@@ -337,16 +478,14 @@ def build_macos(work: str, out: str, archive: str, spa_dist: str) -> str:
     for sub in ("MacOS", "Resources"):
         os.makedirs(os.path.join(contents, sub))
     build_payload("macos", os.path.join(contents, "Resources", "app"), archive, spa_dist)
-    launcher = os.path.join(contents, "MacOS", "RT")
-    with open(launcher, "w", encoding="utf-8") as f:
-        f.write(LAUNCHER)
-    os.chmod(launcher, 0o755)
+    compile_macos_launcher(os.path.join(contents, "MacOS", "RT"))
     for icon_name in ("rt.icns", "rt-lezioni.icns", "rt-collezione.icns", "rt-orario.icns"):
         src = os.path.join(ROOT, "packaging", "icons", icon_name)
         if os.path.isfile(src):
             shutil.copy2(src, os.path.join(contents, "Resources", icon_name))
     with open(os.path.join(contents, "Info.plist"), "wb") as f:
         plistlib.dump(macos_info_plist(version), f)
+    check_macos_architectures(app)
     sign_macos_app(app)
     os.makedirs(out, exist_ok=True)
     dmg = os.path.join(out, ASSET_NAMES["macos"].format(version=version))

@@ -1,5 +1,91 @@
 # Novità di RT
 
+## 4.3.11 — 2026-12-02
+
+Raccoglie le beta da 4.3.11b1 a 4.3.11b3: RT collaudato da capo su un PC Windows pulito e su un Mac pulito.
+
+### Novità
+
+- **Windows al livello del Mac**: icona nell'area di notifica, riapertura immediata dopo la X, nessuna finestra di console, niente barra dei menu (le sue funzioni sono in **Impostazioni › Avanzate**, disponibile anche sul Mac).
+- **Avvio più rapido** con schermata iniziale che mostra la fase in corso, «Dettagli» con i tempi e «Copia diagnostica» se qualcosa non parte.
+- **Schermate molto più veloci**: Domande della lezione, Ripasso e apertura della lezione (sul PC del collaudo Domande da 8,9 a 2,3 s, Ripasso da 3,4 a 1,2 s); l'elenco resta reattivo durante una trascrizione.
+- **Configurazione guidata**: il motore di trascrizione si scarica dal primo passo, la verifica della chiave non fa saltare i pulsanti, il modello consigliato è segnato e viene configurato anche il classificatore delle foto.
+- **Lavori non riusciti più chiari**: un errore di domande, verifica, immagini o esportazioni non fa più sembrare fallita tutta la lezione; ogni avviso ha «Chiudi» ed «Elimina» compare solo per una lezione senza contenuto.
+- **IA non configurata**: le azioni che usano un modello lo dicono prima di partire, con «Configura».
+- **Convertitore delle presentazioni** in una sola riga, con conversione di prova dopo il download e avviso chiudibile se le slide di una lezione non si convertono.
+- **Lezione di esempio** che funziona senza configurazione e senza rete.
+- **Registri utili**: api.log e worker.log con orari, richieste lente ed errori registrati.
+
+### Correzioni
+
+- Windows: il convertitore delle presentazioni non partiva su un PC senza Visual C++; finestre di sistema che bloccavano RT; icona fantasma nell'area di notifica; lezione che falliva dopo la scaletta con «'NoneType' object has no attribute 'flush'».
+- Mac senza Rosetta: RT non chiede più di installare Rosetta.
+- Foto delle lezioni che fallivano tutte con «Invalid URL 'None'» quando il classificatore non era configurato.
+- Logo nitido nella barra dei menu del Mac.
+
+## 4.3.11b3 — 2026-12-02
+
+Terza beta della 4.3.11: seconda tornata del collaudo su Windows.
+
+### Cambiamenti
+
+- **Schermate più veloci**: Domande della lezione, Ripasso, apertura della lezione ed elenco lezioni non rileggono più gli stessi file a ogni domanda; durante una trascrizione l'elenco resta reattivo.
+- **Avvio**: su Windows il motore di RT parte insieme alla schermata iniziale, e un database nuovo si crea in un colpo solo.
+- **Niente finestre di sistema che bloccano RT**: conferme e avvisi compaiono dentro l'app; «Copia token» mostra «Copiato ✓».
+- **«Esci da RT»** in Avanzate chiude anche la finestra.
+- **Configurazione guidata**: «Continua» aspetta la verifica della chiave senza far saltare il pulsante; la guidata imposta anche il classificatore delle immagini; il modello consigliato è segnato come tale e la stima dei costi usa i prezzi del catalogo.
+- **Meno processore**: con la finestra nascosta o ridotta a icona RT smette di aggiornare la pagina; la trascrizione usa tanti thread quanti sono i core fisici.
+- **Convertitore delle presentazioni**: alla fine del download fa una vera conversione di prova (che prepara anche il primo avvio), la card mostra MB scaricati e spazio su disco, e se le slide di una lezione non si convertono compare un avviso chiudibile.
+- **Avanzate**: Diagnostica con riassunto nella pagina; spiegazione quando «Apri nel browser» non è disponibile.
+- **Registri**: ogni errore delle richieste finisce in api.log; le fasi salvano anche l'ora di inizio.
+
+### Correzioni
+
+- **Windows**: il convertitore delle presentazioni non partiva su un PC senza Visual C++ (le slide venivano lette solo come testo).
+- Foto delle lezioni che fallivano tutte con «Invalid URL 'None'» quando il classificatore non era configurato.
+
+## 4.3.11b2 — 2026-12-02
+
+Seconda beta della 4.3.11: correzioni dal primo collaudo completo su un PC Windows.
+
+### Cambiamenti
+
+- **Schermata di avvio**: appena si apre RT compare l'icona con la fase in corso («Preparo i dati…», «Avvio il motore…», «Apro l'interfaccia…»); «Dettagli» mostra i tempi, e se qualcosa non parte c'è «Copia diagnostica».
+- **Avvio più rapido**: il motore di RT parte subito e carica solo quello che serve; la finestra apre direttamente la pagina giusta, senza passare dalle Lezioni vuote.
+- **Windows: riapertura immediata** dopo la X, dall'icona o dal menu Start.
+- **Windows: niente barra dei menu**; le sue funzioni sono in **Impostazioni › Avanzate** (cartella dati, registri, diagnostica, permessi, token, Esci da RT), disponibile anche sul Mac.
+- **Configurazione guidata**: il motore di trascrizione si scarica dal primo passo con l'avanzamento sempre visibile; convertitore delle presentazioni e browser compaiono come facoltativi.
+- **Convertitore delle presentazioni** in una sola riga, con lo stato reale («In uso: PowerPoint», «In uso: LibreOffice», «Non scaricato»).
+- **Lavori non riusciti**: un errore di domande, verifica, immagini o esportazioni non fa più sembrare fallita tutta la lezione; ogni avviso ha «Chiudi», ed «Elimina» compare solo se la lezione non ha contenuto.
+- **IA non configurata**: le azioni che usano un modello lo dicono prima di partire, con «Configura» e «Annulla»; messaggi d'errore più chiari, dettagli tecnici a parte.
+- **Lezione di esempio**: Studio e Ripasso funzionano senza configurazione e senza rete.
+- **Registri più utili**: api.log e worker.log scritti subito e con orari, richieste lente e download dei componenti registrati.
+- **Meno carico**: per default al massimo 4 lavori in parallelo.
+
+### Correzioni
+
+- **Windows**: nessuna finestra di console da LibreOffice e dagli altri programmi; niente icona fantasma nell'area di notifica dopo l'uscita.
+- **Convertitore delle presentazioni**: dopo un errore non riscarica tutto e mostra un messaggio comprensibile con «Riprova».
+- Su un'installazione nuova i dati non risultano più «migrati dalla 3.x».
+
+## 4.3.11b1 — 2026-11-30
+
+Prima beta della 4.3.11: correzioni dal collaudo su Windows e su un Mac pulito.
+
+### Cambiamenti
+
+- **Windows: icona di RT nell'area di notifica**: dopo la X RT resta acceso con la sua icona accanto all'orologio, da cui si riapre la finestra, si vedono le elaborazioni in corso e si esce da RT.
+- **Senza modelli configurati** RT trascrive l'audio e legge i materiali, poi si ferma con un messaggio chiaro che porta a Impostazioni › Modelli.
+- **Avanzamento delle lezioni**: la trascrizione in «Aggiunta di fonti» mostra la percentuale, e dalla pagina della lezione e dall'elenco Job si può annullare.
+- **Lezioni**: la ricerca fissata con la puntina resta anche dopo aver chiuso RT.
+- **Modelli e connessioni**: senza connessioni, l'avviso porta direttamente alla sezione per crearne una.
+
+### Correzioni
+
+- **Windows**: non si aprono più finestre di terminale durante la trascrizione e le altre lavorazioni.
+- **Mac senza Rosetta**: RT non chiede più di installare Rosetta all'apertura.
+- **Windows**: una lezione non fallisce più dopo la scaletta con l'errore «'NoneType' object has no attribute 'flush'».
+
 ## 4.3.10 — 2026-11-30
 
 Raccoglie le beta da 4.3.10b1 a 4.3.10b10: RT funziona da sola senza programmi esterni (motore di trascrizione «RT», componenti scaricati quando servono), dati nella cartella di sistema, primo avvio rifatto e istruzioni dei prompt modificabili.

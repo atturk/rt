@@ -863,6 +863,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{job_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Chiude l'avviso di un job fallito (il job resta nella cronologia) */
+        post: operations["dismiss_job_api_v1_jobs__job_id__dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}/events": {
         parameters: {
             query?: never;
@@ -1831,6 +1848,23 @@ export interface paths {
         head?: never;
         /** Modifica i metadati e rinomina la cartella; 409 con un job attivo */
         patch: operations["patch_metadata_api_v1_lessons__lesson_id__metadata_patch"];
+        trace?: never;
+    };
+    "/api/v1/lessons/{lesson_id}/notices/{notice_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Chiude un avviso sulla lezione */
+        post: operations["dismiss_lesson_notice_endpoint_api_v1_lessons__lesson_id__notices__notice_id__dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/lessons/{lesson_id}/outline": {
@@ -5485,6 +5519,10 @@ export interface components {
             description: string;
             /** Detail */
             detail: string;
+            /** Disk Bytes */
+            disk_bytes?: number | null;
+            /** Download Bytes */
+            download_bytes?: number | null;
             /**
              * Downloaded Bytes
              * @default 0
@@ -5492,6 +5530,8 @@ export interface components {
             downloaded_bytes: number;
             /** Error */
             error?: string | null;
+            /** Error Detail */
+            error_detail?: string | null;
             /** Eta Label */
             eta_label?: string | null;
             /** Eta Seconds */
@@ -6765,6 +6805,11 @@ export interface components {
             decision?: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * Dismissed
+             * @default false
+             */
+            dismissed: boolean;
             /** Error */
             error?: string | null;
             /** Error Message */
@@ -7102,6 +7147,11 @@ export interface components {
              */
             media_count: number;
             /**
+             * Notices
+             * @description Avvisi sulla lezione chiudibili dall'utente
+             */
+            notices?: components["schemas"]["LessonNotice"][];
+            /**
              * Ora
              * @default
              */
@@ -7349,6 +7399,17 @@ export interface components {
             ora?: string | null;
             /** Titolo */
             titolo?: string | null;
+        };
+        /** LessonNotice */
+        LessonNotice: {
+            /** Id */
+            id: string;
+            /** Link */
+            link?: string | null;
+            /** Link Label */
+            link_label?: string | null;
+            /** Message */
+            message: string;
         };
         /** LessonOutline */
         LessonOutline: {
@@ -13624,6 +13685,73 @@ export interface operations {
             };
         };
     };
+    dismiss_job_api_v1_jobs__job_id__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     stream_events_api_v1_jobs__job_id__events_get: {
         parameters: {
             query?: {
@@ -18213,6 +18341,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LessonDetail"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    dismiss_lesson_notice_endpoint_api_v1_lessons__lesson_id__notices__notice_id__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+                notice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
                 };
             };
             /** @description Autenticazione mancante o non valida */
@@ -24055,6 +24252,8 @@ export interface operations {
             query?: {
                 provider?: string | null;
                 model?: string | null;
+                prompt_price?: number | null;
+                completion_price?: number | null;
             };
             header?: never;
             path?: never;

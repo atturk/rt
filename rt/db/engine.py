@@ -175,6 +175,58 @@ def head_revision() -> str:
     return ScriptDirectory.from_config(alembic_config("sqlite://")).get_current_head()
 
 
+def _fast_head_revision() -> Optional[str]:
+    """Legge la revisione head dai file di migrazione senza importare alembic."""
+    import ast
+    versions_dir = os.path.join(MIGRATIONS_DIR, "versions")
+    if not os.path.isdir(versions_dir):
+        return None
+    revs: set[str] = set()
+    parents: set[str] = set()
+    for name in os.listdir(versions_dir):
+        if not name.endswith(".py") or name.startswith("_"):
+            continue
+        try:
+            with open(os.path.join(versions_dir, name), encoding="utf-8") as f:
+                tree = ast.parse(f.read(), filename=name)
+        except (OSError, SyntaxError):
+            return None
+        rev = down = None
+        for node in tree.body:
+            target_id = None
+            val_node = None
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                target_id, val_node = node.targets[0].id, node.value
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                target_id, val_node = node.target.id, node.value
+            if target_id == "revision" and isinstance(val_node, ast.Constant) and isinstance(val_node.value, str):
+                rev = val_node.value
+            elif target_id == "down_revision" and isinstance(val_node, ast.Constant) and isinstance(val_node.value, (str, type(None))):
+                down = val_node.value
+            elif target_id == "down_revision" and isinstance(val_node, (ast.Tuple, ast.List)):
+                for elt in val_node.elts:
+                    if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                        parents.add(elt.value)
+        if rev:
+            revs.add(rev)
+        if isinstance(down, str):
+            parents.add(down)
+    heads = revs - parents
+    return next(iter(heads)) if len(heads) == 1 else None
+
+
+def _fast_current_revision(engine: Engine) -> Optional[str]:
+    """Legge alembic_version direttamente senza importare alembic; None se assente o ambiguo."""
+    from sqlalchemy import text
+    from sqlalchemy.exc import SQLAlchemyError
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(text("SELECT version_num FROM alembic_version")).fetchall()
+        return rows[0][0] if len(rows) == 1 else None
+    except SQLAlchemyError:
+        return None
+
+
 class DatabaseUnavailable(RuntimeError):
     """Il database non si apre o non si migra: RT non può proseguire (la coda dei job ci vive
     dentro). Il messaggio spiega come ripristinarlo."""
@@ -206,17 +258,63 @@ def migration_lock_path(url: str) -> Optional[str]:
     return os.path.abspath(path) + ".migrate.lock" if path else None
 
 
+def _has_user_tables(engine: Engine) -> bool:
+    """True se il database contiene già almeno una tabella applicativa (oltre ad alembic_version)."""
+    from sqlalchemy import inspect, text
+    if engine.dialect.name == "sqlite":
+        with engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT 1 FROM sqlite_master WHERE type='table' AND name != 'alembic_version' LIMIT 1")
+            ).fetchone()
+            return row is not None
+    return any(name != "alembic_version" for name in inspect(engine).get_table_names())
+
+
+def _create_fresh_schema(engine: Engine, head_rev: str) -> None:
+    """Crea l'intero schema finale in una sola transazione e segna la revisione head senza Alembic."""
+    from sqlalchemy import text
+    from rt.db.models import Base
+
+    with engine.begin() as conn:
+        Base.metadata.create_all(conn)
+        conn.execute(text(
+            "CREATE TABLE IF NOT EXISTS alembic_version ("
+            "version_num VARCHAR(32) NOT NULL, "
+            "CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num))"
+        ))
+        conn.execute(text("DELETE FROM alembic_version"))
+        conn.execute(text("INSERT INTO alembic_version (version_num) VALUES (:rev)"), {"rev": head_rev})
+
+
 def open_database(url: str, create: bool = True) -> Database:
     """Apre il DB applicando le migrazioni pendenti; solleva DatabaseUnavailable se non riesce.
     Le migrazioni girano sotto un file lock accanto al file SQLite, così due processi rt
     avviati insieme non migrano in parallelo; se è già tutto aggiornato il lock non si prende
-    (costo: la sola lettura della revisione corrente)."""
+    (costo: la sola lettura della revisione corrente). Per un DB nuovo crea lo schema finale
+    in una transazione unica senza eseguire le migrazioni passo passo."""
     engine = None
     try:
         path = sqlite_file(url)
         if path:
             os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         engine = create_db_engine(url)
+        fast_head = _fast_head_revision()
+        if fast_head is not None and _fast_current_revision(engine) == fast_head:
+            return Database(url=url, engine=engine, sessions=sessionmaker(bind=engine, expire_on_commit=False))
+        if fast_head is not None and not _has_user_tables(engine):
+            lock = migration_lock_path(url)
+            if lock:
+                from rt.core.filelock import file_lock
+                os.makedirs(os.path.dirname(lock), exist_ok=True)
+                with file_lock(lock, retries=600, backoff=0.05, stale_sec=300):
+                    if _fast_current_revision(engine) != fast_head:
+                        if not _has_user_tables(engine):
+                            _create_fresh_schema(engine, fast_head)
+                        else:
+                            upgrade_database(url, engine)
+            else:
+                _create_fresh_schema(engine, fast_head)
+            return Database(url=url, engine=engine, sessions=sessionmaker(bind=engine, expire_on_commit=False))
         head = head_revision()
         if current_revision(engine) != head:
             lock = migration_lock_path(url)

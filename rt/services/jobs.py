@@ -121,6 +121,7 @@ class JobInfo:
     max_attempts: int = DEFAULT_MAX_ATTEMPTS
     worker_id: Optional[str] = None
     cancel_requested: bool = False
+    dismissed: bool = False
     created_by: Optional[str] = None
     created_at: Optional[datetime] = None
     started_at: Optional[datetime] = None
@@ -151,7 +152,7 @@ class JobInfo:
             payload=dict(row.payload or {}), result=row.result, error=row.error,
             progress=row.progress, decision=row.decision, attempts=row.attempts,
             max_attempts=row.max_attempts, worker_id=row.worker_id,
-            cancel_requested=bool(row.cancel_requested), created_by=row.created_by,
+            cancel_requested=bool(row.cancel_requested), dismissed=bool(row.dismissed), created_by=row.created_by,
             created_at=row.created_at, started_at=row.started_at, finished_at=row.finished_at,
             retry_of=row.retry_of,
         )
@@ -295,13 +296,13 @@ class DbJobQueue:
         return infos
 
     def get(self, job_id: str) -> Optional[JobInfo]:
-        with session_scope(self.db) as s:
+        with read_scope(self.db) as s:
             row = s.get(Job, job_id)
             return self._with_retries(s, [JobInfo.from_row(row)])[0] if row is not None else None
 
     def list(self, state: Optional[Union[str, Sequence[str]]] = None, lesson_id: LessonRef = None,
              limit: int = 50, job_type: Optional[str] = None) -> List[JobInfo]:
-        with session_scope(self.db) as s:
+        with read_scope(self.db) as s:
             stmt = select(Job).order_by(Job.created_at.desc(), Job.id).limit(limit)
             if job_type:
                 stmt = stmt.where(Job.type == job_type)
@@ -387,8 +388,21 @@ class DbJobQueue:
                            payload={"state": row.state, "closed": True, "kind": kind, "message": message}))
             return JobInfo.from_row(row)
 
-    def events(self, job_id: str, after_id: int = 0) -> List[JobEventInfo]:
+    def dismiss(self, job_id: str) -> JobInfo:
+        """Archivia l'avviso di un job fallito: sparisce dalle lezioni ma il job resta in cronologia."""
         with session_scope(self.db) as s:
+            row = s.get(Job, job_id)
+            if row is None:
+                raise JobError(f"Job {job_id} inesistente")
+            if row.state != JobState.FAILED.value:
+                raise JobError("Si può chiudere solo l'avviso di un job fallito.")
+            if not row.dismissed:
+                row.dismissed = True
+                s.add(JobEvent(job_id=job_id, type="job_dismissed", payload={}))
+            return self._with_retries(s, [JobInfo.from_row(row)])[0]
+
+    def events(self, job_id: str, after_id: int = 0) -> List[JobEventInfo]:
+        with read_scope(self.db) as s:
             stmt = select(JobEvent).where(JobEvent.job_id == job_id, JobEvent.id > after_id).order_by(JobEvent.id)
             return [JobEventInfo(id=e.id, job_id=e.job_id, type=e.type, payload=dict(e.payload or {}),
                                  created_at=e.created_at) for e in s.scalars(stmt)]
@@ -695,7 +709,7 @@ class DbJobQueue:
         """Worker con battito recente (che eseguono job_type, se indicato, e sanno trascrivere,
         se needs_stt)."""
         cutoff = utcnow() - timedelta(seconds=max_age_seconds)
-        with session_scope(self.db) as s:
+        with read_scope(self.db) as s:
             rows = s.scalars(select(Worker).where(Worker.stopped_at.is_(None), Worker.last_seen >= cutoff))
             out = [{"id": w.id, "hostname": w.hostname, "pid": w.pid, "platform": w.platform,
                     "job_types": list(w.job_types or []), "current_job_id": w.current_job_id,

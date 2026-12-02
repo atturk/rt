@@ -120,7 +120,7 @@ export function LessonUpdateBar({ lessonId, className }: LessonUpdateBarProps) {
           {job.percent != null ? (
             <div className="h-full rounded-full bg-primary" style={{ width: `${job.percent}%` }} />
           ) : (
-            <div className="h-full w-2/3 animate-pulse rounded-full bg-primary" />
+            <div className="h-full w-2/3 rounded-full bg-primary/75" />
           )}
         </div>
       </div>

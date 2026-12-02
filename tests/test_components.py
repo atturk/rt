@@ -620,23 +620,13 @@ def test_detect_system_browser_windows_mac_linux(isolated_data, monkeypatch):
 
     if _os.name == "nt":
         return  # i percorsi Mac/Linux simulati non hanno senso con ntpath
-    # 2. Mac: Chrome prima di Edge prima di Chromium
+    # 2. Mac: i browser installati non si usano (avviso «modificare le app» di macOS)
     monkeypatch.setattr(enrichment_media.sys, "platform", "darwin")
-    fake_home = isolated_data / "fake_home"
-    mac_chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-    mac_edge = _os.path.join(str(fake_home), "Applications", "Microsoft Edge.app", "Contents", "MacOS", "Microsoft Edge")
-    mac_chromium = "/Applications/Chromium.app/Contents/MacOS/Chromium"
-
-    present = {mac_chrome, mac_edge, mac_chromium}
-    assert enrichment_media.detect_system_browser() == enrichment_media.SystemBrowser(name="Google Chrome", channel="chrome")
-
-    present = {mac_edge, mac_chromium}
-    assert enrichment_media.detect_system_browser() == enrichment_media.SystemBrowser(name="Microsoft Edge", channel="msedge")
-
-    present = {mac_chromium}
-    assert enrichment_media.detect_system_browser() == enrichment_media.SystemBrowser(name="Chromium", executable_path=mac_chromium)
-
-    present = set()
+    present = {
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    }
     assert enrichment_media.detect_system_browser() is None
 
     # 3. Linux/Docker: chromium poi google-chrome
@@ -891,6 +881,9 @@ def test_libreoffice_download_sha256_extract_mac_and_delete(api_client, isolated
             elif len(cmd) >= 2 and cmd[1] == "--version":
                 assert kwargs.get("timeout") == 60
                 assert "libreoffice.partial" in cmd[0]
+            elif "--convert-to" in cmd:
+                outdir = Path(cmd[cmd.index("--outdir") + 1])
+                (outdir / "verify.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
             return SimpleNamespace(returncode=0, stdout="LibreOffice 26.8.3\n", stderr="")
 
         monkeypatch.setattr(components.subprocess, "run", fake_run)
@@ -962,8 +955,13 @@ def test_libreoffice_windows_extract_and_resume_range(isolated_data, monkeypatch
                 prog = target_dir / "LibreOffice" / "program"
                 prog.mkdir(parents=True, exist_ok=True)
                 (prog / "soffice.exe").write_bytes(b"win-soffice")
+                (prog / "soffice.bin").write_bytes(b"win-soffice-bin")
+                (prog / "version.ini").write_text("[Version]\n")
             elif len(cmd) >= 2 and cmd[1] == "--version":
-                assert cmd[0].endswith("soffice.exe")
+                raise AssertionError("su Windows soffice --version apre una console in attesa di Invio")
+            elif "--convert-to" in cmd:
+                outdir = Path(cmd[cmd.index("--outdir") + 1])
+                (outdir / "verify.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
             return SimpleNamespace(returncode=0, stdout="", stderr="")
 
         monkeypatch.setattr(components.subprocess, "run", fake_run)
@@ -1040,3 +1038,107 @@ def test_resumed_download_percent_counts_bytes_already_on_disk(isolated_data, mo
     status = components.get_component(components.MACPARAKEET_ID)
     assert status["state"] == "downloading"
     assert status["percent"] == 93
+
+
+def test_libreoffice_verification_error_keeps_extraction_and_reuses_part(api_client, isolated_data, monkeypatch):
+    import hashlib
+    from pathlib import Path
+    from rt.core import materials
+
+    payload = b"fake-msi-payload" * 512
+    sha = hashlib.sha256(payload).hexdigest()
+    srv, url = _serve_bytes(payload)
+    try:
+        monkeypatch.setattr(components.sys, "platform", "win32")
+        monkeypatch.setattr(materials, "_has_powerpoint", lambda: False)
+        monkeypatch.setattr(materials, "_soffice", lambda: None)
+        monkeypatch.setattr("rt.pipeline.setup.find_macparakeet_binary", lambda: None)
+        monkeypatch.setattr(components, "LIBREOFFICE_WIN_URL", url)
+        monkeypatch.setattr(components, "LIBREOFFICE_WIN_BYTES", len(payload))
+        monkeypatch.setattr(components, "LIBREOFFICE_WIN_SHA256", sha)
+
+        # Prima estrazione senza soffice.bin/version.ini -> verifica fallisce:
+        # l'estrazione parziale e il .msi.part restano su disco, e il messaggio è in italiano.
+        def fake_run_fail(cmd, **kwargs):
+            if cmd[0] == "msiexec":
+                target_arg = next(arg for arg in cmd if arg.startswith("TARGETDIR="))
+                prog = Path(target_arg.removeprefix("TARGETDIR=")) / "LibreOffice" / "program"
+                prog.mkdir(parents=True, exist_ok=True)
+                (prog / "soffice.exe").write_bytes(b"win-soffice")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        monkeypatch.setattr(components.subprocess, "run", fake_run_fail)
+        res = api_client.post("/api/v1/components/libreoffice/download")
+        assert res.status_code == 202
+
+        deadline = time.monotonic() + 5.0
+        item = {}
+        while time.monotonic() < deadline:
+            item = {c["id"]: c for c in api_client.get("/api/v1/components").json()}["libreoffice"]
+            if item["state"] == "error":
+                break
+            time.sleep(0.02)
+
+        assert item["state"] == "error"
+        assert item["error"] == "Non sono riuscito a preparare il convertitore delle presentazioni."
+        assert item["error_detail"]
+        assert Path(components.libreoffice_partial_dir(), "program", "soffice.exe").is_file()
+        assert Path(components.libreoffice_part_path()).is_file()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    # Riprova: il server non c'è più, ma il .msi.part già scaricato e verificato viene riusato senza scaricare!
+    def fake_run_ok(cmd, **kwargs):
+        if cmd[0] == "msiexec":
+            target_arg = next(arg for arg in cmd if arg.startswith("TARGETDIR="))
+            prog = Path(target_arg.removeprefix("TARGETDIR=")) / "LibreOffice" / "program"
+            prog.mkdir(parents=True, exist_ok=True)
+            (prog / "soffice.exe").write_bytes(b"win-soffice")
+            (prog / "soffice.bin").write_bytes(b"win-soffice-bin")
+            (prog / "version.ini").write_text("[Version]\n")
+        elif "--convert-to" in cmd:
+            outdir = Path(cmd[cmd.index("--outdir") + 1])
+            (outdir / "verify.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(components.subprocess, "run", fake_run_ok)
+    components._download_libreoffice_under_lock()
+    assert components.libreoffice_ready()
+    assert not Path(components.libreoffice_part_path()).exists()
+
+
+def test_libreoffice_vc_runtime_copied_next_to_soffice_on_windows(tmp_path, monkeypatch):
+    from rt.core import components
+    python_dir = tmp_path / "python"
+    python_dir.mkdir()
+    (python_dir / "python.exe").write_bytes(b"")
+    (python_dir / "msvcp140.dll").write_bytes(b"vc")
+    (python_dir / "vcruntime140.dll").write_bytes(b"vc")
+    program = tmp_path / "libreoffice" / "program"
+    program.mkdir(parents=True)
+    (program / "vcruntime140.dll").write_bytes(b"own")
+    monkeypatch.setattr(components.sys, "platform", "win32")
+    monkeypatch.setattr(components.sys, "executable", str(python_dir / "python.exe"))
+    components.ensure_libreoffice_vc_runtime(str(program))
+    assert (program / "msvcp140.dll").read_bytes() == b"vc"
+    assert (program / "vcruntime140.dll").read_bytes() == b"own"  # non sovrascrive
+    assert not (program / "msvcp140_1.dll").exists()  # manca anche in RT: nessun errore
+
+
+def test_ready_dir_size_is_cached_until_folder_changes(tmp_path, monkeypatch):
+    from rt.core import components
+    folder = tmp_path / "libreoffice"
+    folder.mkdir()
+    (folder / "a.bin").write_bytes(b"x" * 10)
+    calls = []
+    real = components._dir_size
+    monkeypatch.setattr(components, "_dir_size", lambda p: calls.append(p) or real(p))
+    assert components._ready_dir_size(str(folder)) == 10
+    assert components._ready_dir_size(str(folder)) == 10
+    assert len(calls) == 1
+    import os, time
+    (folder / "b.bin").write_bytes(b"y" * 5)
+    os.utime(folder, ns=(time.time_ns(), time.time_ns() + 1_000_000))
+    assert components._ready_dir_size(str(folder)) == 15
+    assert components._ready_dir_size(str(tmp_path / "manca")) == 0

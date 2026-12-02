@@ -772,24 +772,19 @@
 .rt-unit-pending > div:nth-child(2) { width: 88%; }
 .rt-unit-pending > div:nth-child(3) { width: 60%; }
 
-/* Righe vuote del testo che si sta scrivendo: un riflesso le attraversa, come nelle altre IA. */
+/* Righe vuote del testo in attesa: sfondo statico senza loop CSS continuo. */
 .rt-unit-pending > div,
 .rt-skeleton,
 .rt-shimmer {
   background-color: var(--muted);
-  background-image: linear-gradient(90deg, transparent 0%, var(--skeleton-shine) 50%, transparent 100%);
-  background-repeat: no-repeat;
-  background-size: 240px 100%;
-  animation: rt-skeleton-shine 1.6s ease-in-out infinite;
 }
-@keyframes rt-skeleton-shine {
-  from { background-position: -240px 0; }
-  to { background-position: calc(100% + 240px) 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .rt-unit-pending > div,
-  .rt-skeleton,
-  .rt-shimmer { background-image: none; animation: none; }
+
+/* Quando la finestra è nascosta, sospende eventuali animazioni residue per azzerare il lavoro grafico. */
+html.rt-hidden *,
+html.rt-hidden *::before,
+html.rt-hidden *::after {
+  animation-play-state: paused !important;
+  transition-duration: 0s !important;
 }
 
 /* Sezioni richiudibili (folding) come in Obsidian (K2) */

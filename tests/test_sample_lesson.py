@@ -183,3 +183,41 @@ def test_sample_generation_without_and_with_dummy_screenshot(api_client, rt_db, 
 
     imgs = api_client.get(f"/api/v1/lessons/{lesson_id}/images").json()["images"]
     assert any(img["in_assets"] and "1.1" in img["units"] for img in imgs)
+
+
+def test_sample_lesson_works_offline_without_ai(api_client, rt_db, tmp_path, monkeypatch):
+    """C4: La lezione di esempio si apre in Studio e Ripasso (5 quiz pronti) senza configurazione IA."""
+    from rt.core import paths as rt_paths
+    from rt.core.config import RTConfig
+    from scripts.make_sample_lesson import build_sample_lesson
+    from tests.api_support import isolated_workspace
+
+    isolated_workspace(tmp_path, monkeypatch, lessons_root=False)
+    sample_src = tmp_path / "sample_offline"
+    build_sample_lesson(str(sample_src))
+    monkeypatch.setattr(rt_paths, "sample_lesson_path", lambda: str(sample_src))
+    monkeypatch.setattr("rt.core.config.load_config", lambda *a, **k: RTConfig())
+
+    created = api_client.post("/api/v1/lessons/sample")
+    assert created.status_code == 201, created.text
+    lesson_id = created.json()["lesson_id"]
+
+    assert api_client.get(f"/api/v1/lessons/{lesson_id}/study").status_code == 200
+    overview = api_client.get(f"/api/v1/lessons/{lesson_id}/recall").json()
+    assert overview["questions"]["quiz"]["pending"] == 5
+
+    # Tutte e 5 le domande pronte vengono servite e corrette senza IA né code di refill
+    for _ in range(5):
+        q = api_client.post(f"/api/v1/lessons/{lesson_id}/recall/next", params={"qtype": "quiz"})
+        assert q.status_code == 200, q.text
+        qid = q.json()["id"]
+        ans = api_client.post(f"/api/v1/lessons/{lesson_id}/recall/answer", json={"question_id": qid, "choice": 0})
+        assert ans.status_code == 200 and isinstance(ans.json()["correct"], bool)
+
+    assert [j for j in api_client.get("/api/v1/jobs").json() if j["type"] != "documents"] == []
+
+    # Solo chiedere nuove domande richiede l'IA, con errore 409 model_not_configured
+    gen = api_client.post(f"/api/v1/lessons/{lesson_id}/recall/generate", json={"qtype": "quiz"})
+    assert gen.status_code == 409
+    assert gen.json()["error"]["code"] == "model_not_configured"
+    assert [j for j in api_client.get("/api/v1/jobs").json() if j["type"] != "documents"] == []

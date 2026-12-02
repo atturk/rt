@@ -275,12 +275,29 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
 }
 
-/** Aggiunge eventi nuovi evitando duplicati (lo stream può ripetere dopo una ripresa). */
+/** Aggiunge eventi nuovi evitando duplicati e progressivi con lo stesso testo mostrato all'utente. */
 export function mergeEvents(current: JobEvent[], incoming: JobEvent[]): JobEvent[] {
   const seen = new Set(current.map((e) => e.id))
   const fresh = incoming.filter((e) => !seen.has(e.id))
   if (fresh.length === 0) return current
-  return [...current, ...fresh].sort((a, b) => a.id - b.id)
+  const next = [...current]
+  let changed = false
+  for (const event of [...fresh].sort((a, b) => a.id - b.id)) {
+    const last = next[next.length - 1]
+    if (
+      last &&
+      event.type === 'phase_progress' &&
+      last.type === 'phase_progress' &&
+      (event.payload as Record<string, unknown> | null)?.phase ===
+        (last.payload as Record<string, unknown> | null)?.phase &&
+      describeEvent(last).text === describeEvent(event).text
+    ) {
+      continue
+    }
+    next.push(event)
+    changed = true
+  }
+  return changed ? next : current
 }
 
 
@@ -288,11 +305,30 @@ export function hasLessonConflict(job: Job) {
   return (job.result as { code?: string } | null)?.code === 'lesson_exists'
 }
 
+export function isMainPipelineJob(job: Pick<Job, 'type' | 'payload'>) {
+  if (job.type === 'run_pipeline' || job.type === 'ingest_audio' || job.type === 'setup' || job.type === 'transcribe') return true
+  if (job.type !== 'run_phase') return false
+  const phase = String((job.payload as { phase?: string } | null)?.phase ?? '')
+  return phase === 'setup' || phase === 'transcribe' || phase === 'outline' || phase === 'rewrite' || phase === 'build'
+}
+
 export function hasMissingModelError(job: Pick<Job, 'state' | 'result' | 'error' | 'error_message'>) {
   if (job.state !== 'failed') return false
-  if ((job.result as { code?: string } | null)?.code === 'missing_model') return true
+  const code = (job.result as { code?: string } | null)?.code
+  if (code === 'missing_model' || code === 'model_not_configured') return true
   const msg = job.error_message || job.error || ''
-  return msg.includes('Impostazioni › Modelli')
+  // Solo i messaggi di modello/servizio mancante: chiave non valida, risposta non valida o
+  // limiti di richieste citano anche Impostazioni › Modelli ma si risolvono con Riprova.
+  const low = msg.toLowerCase()
+  return [
+    'sceglilo in impostazioni › modelli',
+    'serve un modello',
+    'manca il modello',
+    'manca il servizio di ia',
+    'mancano ancora',
+    'completa la configurazione in impostazioni',
+    'impostazioni › configurazione',
+  ].some((k) => low.includes(k))
 }
 
 export function missingModelPath(job: Pick<Job, 'result'>) {

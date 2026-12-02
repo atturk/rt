@@ -22,10 +22,71 @@ def worker_command(extra: Optional[List[str]] = None) -> List[str]:
     return [sys.executable, os.path.join(_PROJECT_ROOT, "bin", "rt"), "worker"] + list(extra or [])
 
 
+def _physical_cores() -> int:
+    """Numero di core fisici della CPU (con ripiego su os.cpu_count())."""
+    if sys.platform == "darwin":
+        try:
+            out = subprocess.check_output(
+                ["sysctl", "-n", "hw.physicalcpu"],
+                text=True, timeout=2, stderr=subprocess.DEVNULL,
+            ).strip()
+            if out.isdigit() and int(out) > 0:
+                return int(out)
+        except Exception:
+            pass
+    elif sys.platform == "win32":
+        try:
+            import ctypes
+            import struct
+            from ctypes import wintypes
+
+            # SYSTEM_LOGICAL_PROCESSOR_INFORMATION: ULONG_PTR mask, int Relationship, union da
+            # 16 byte. Buffer grezzo della dimensione chiesta da Windows (niente overflow) e
+            # passo calcolato qui: 32 byte a 64 bit, 24 a 32 bit.
+            k32 = ctypes.windll.kernel32
+            size = wintypes.DWORD(0)
+            k32.GetLogicalProcessorInformation(None, ctypes.byref(size))
+            if size.value:
+                buf = ctypes.create_string_buffer(size.value)
+                if k32.GetLogicalProcessorInformation(buf, ctypes.byref(size)):
+                    ptr = ctypes.sizeof(ctypes.c_void_p)
+                    stride = ptr + 8 + 16 if ptr == 8 else ptr + 4 + 16
+                    raw = buf.raw[:size.value]
+                    cores = sum(1 for off in range(0, len(raw) - stride + 1, stride)
+                                if struct.unpack_from("<i", raw, off + ptr)[0] == 0)
+                    if cores > 0:
+                        return cores
+        except Exception:
+            pass
+    elif sys.platform.startswith("linux"):
+        try:
+            pairs = set()
+            phys = None
+            core = None
+            with open("/proc/cpuinfo", encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    stripped = line.strip()
+                    if not stripped:
+                        if phys is not None and core is not None:
+                            pairs.add((phys, core))
+                        phys = core = None
+                    elif stripped.startswith("physical id"):
+                        phys = stripped.split(":", 1)[1].strip()
+                    elif stripped.startswith("core id"):
+                        core = stripped.split(":", 1)[1].strip()
+                if phys is not None and core is not None:
+                    pairs.add((phys, core))
+            if pairs:
+                return len(pairs)
+        except Exception:
+            pass
+    return max(1, os.cpu_count() or 1)
+
+
 def worker_concurrency() -> int:
-    """Job in parallelo del worker (8 fissi)."""
+    """Job in parallelo del worker: min(4, core fisici) per default."""
     from rt.services.settings_service import WORKER_CONCURRENCY
-    return WORKER_CONCURRENCY
+    return max(1, min(WORKER_CONCURRENCY, _physical_cores()))
 
 
 def _open_when_ready(base: str, url: str, say: Callable[[str], None], open_browser: bool) -> None:
@@ -58,7 +119,8 @@ def _already_running(port: int) -> bool:
 
 def run_spa(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, open_browser: bool = True,
             worker: bool = True, worker_args: Optional[List[str]] = None,
-            say: Callable[[str], None] = print, verbose: bool = False) -> int:
+            say: Callable[[str], None] = print, verbose: bool = False,
+            worker_log: Optional[str] = None) -> int:
     import uvicorn
     from rt.api import auth
     from rt.api.app import create_app
@@ -100,7 +162,19 @@ def run_spa(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, open_browser: bo
         concurrency = worker_concurrency() if "--concurrency" not in args else None
         if concurrency:
             args += ["--concurrency", str(concurrency)]
-        child = subprocess.Popen(worker_command(args))
+        from rt.core.win_console import win_subprocess_kwargs
+        cmd = worker_command(args)
+        if worker_log is not None:
+            os.makedirs(os.path.dirname(os.path.abspath(worker_log)), exist_ok=True)
+            with open(worker_log, "a", encoding="utf-8", newline="\n") as log_stream:
+                child = subprocess.Popen(cmd, stdout=log_stream, stderr=subprocess.STDOUT,
+                                         env={**os.environ, "PYTHONUNBUFFERED": "1"},
+                                         **win_subprocess_kwargs())
+        elif sys.platform == "win32":
+            child = subprocess.Popen(cmd, env={**os.environ, "PYTHONUNBUFFERED": "1"},
+                                     **win_subprocess_kwargs())
+        else:
+            child = subprocess.Popen(cmd, **win_subprocess_kwargs(include_stdin=False))
         say(f"👷 Worker avviato (pid {child.pid}" + (f", {concurrency} job in parallelo)." if concurrency else ")."))
     threading.Thread(target=_open_when_ready, args=(base, login_url, say, open_browser), daemon=True).start()
     say(f"🚀 RT su {base}  ·  API {base}/api/v1  ·  Ctrl+C per fermare API e worker")
@@ -111,8 +185,9 @@ def run_spa(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, open_browser: bo
                                              timeout_graceful_shutdown=5))
         app.state.uvicorn_server = server
         app.state.bind_host = bind
-        from rt.api.server import watch_lan
+        from rt.api.server import watch_lan, warm_caches_async
         watch_lan(app, server)
+        warm_caches_async()
         server.run()
     finally:
         if child is not None and child.poll() is None:

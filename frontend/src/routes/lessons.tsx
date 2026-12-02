@@ -1,9 +1,9 @@
 import { BookOpen, Brain, Download, Image, Info, SearchX, ShieldCheck } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ApiError, errorMessage, type Schemas } from '@/api/client'
-import { useDeleteLesson, useLesson, useLessonDocument, useLessons } from '@/api/hooks'
+import { useDeleteLesson, useDismissLessonNotice, useLesson, useLessonDocument, useLessons } from '@/api/hooks'
 import { LessonPageNavigation } from '@/components/shared/LessonPageNavigation'
 import { AudioPlayer } from '@/components/lesson/AudioPlayer'
 import { AudioProvider } from '@/components/lesson/audio'
@@ -20,10 +20,10 @@ import { LessonsHeaderActions, LessonsList, SelectionBar } from '@/components/le
 import { WelcomeBox } from '@/components/lessons/WelcomeBox'
 import { PageHeader } from '@/components/shell/PageHeader'
 import { useOpenNewLesson } from '@/components/shell/newLesson'
-import { useJob, useJobs, useOutline } from '@/api/jobs'
+import { useDismissJob, useJob, useJobs, useOutline } from '@/api/jobs'
 import { useSources } from '@/api/sources'
 import { LessonUpdateBar } from '@/components/lesson/LessonUpdateBar'
-import { isActive } from '@/lib/jobs'
+import { hasMissingModelError, isActive, isMainPipelineJob } from '@/lib/jobs'
 import { useFilteredLessons } from '@/lib/lessonFilters'
 import {
   LEGACY_PINNED_VIEW_PREF,
@@ -68,7 +68,11 @@ export function DashboardPage() {
   const { searchPin, pinSearch, unpinSearch } = useSearchPin()
   const [legacyPinned, setLegacyPinned] = usePreference<unknown>(LEGACY_PINNED_VIEW_PREF, undefined)
   const [searchParams] = useSearchParams()
-  const mountedRef = useRef(false)
+  // Il pin può arrivare da RT dopo il primo disegno (copia locale vuota): si applica la prima
+  // volta che è noto, solo se la pagina non è stata aperta con filtri nell'URL.
+  const pinAppliedRef = useRef(false)
+  const [openedWithUrlFilters] = useState(() =>
+    Boolean(searchParams.get('q') || searchParams.get('materia') || searchParams.get('stato')))
 
   useEffect(() => {
     if (legacyPinned !== undefined) {
@@ -77,13 +81,12 @@ export function DashboardPage() {
   }, [legacyPinned, setLegacyPinned])
 
   useEffect(() => {
-    if (mountedRef.current) return
-    mountedRef.current = true
-    const hasUrlFilters = Boolean(searchParams.get('q') || searchParams.get('materia') || searchParams.get('stato'))
-    if (searchPin && !hasUrlFilters) {
+    if (pinAppliedRef.current || !searchPin) return
+    pinAppliedRef.current = true
+    if (!openedWithUrlFilters) {
       applyFilters({ q: searchPin.q, materia: searchPin.materia, stato: searchPin.stato })
     }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searchPin]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [highlightedLessonId, setHighlightedLessonId] = useState<number | null>(null)
   const consumedRef = useRef(false)
@@ -169,7 +172,7 @@ export function DashboardPage() {
   for (const j of jobs.data ?? []) {
     if (j.lesson_id == null || seenLessonJobs.has(j.lesson_id)) continue
     seenLessonJobs.add(j.lesson_id)
-    if (j.state === 'failed') failedJobs.set(j.lesson_id, j)
+    if (j.state === 'failed' && !j.dismissed) failedJobs.set(j.lesson_id, j)
   }
   const groups = lessonsGroups(filtered, prefs, undefined, activeCategoryPin)
   const chosen = filtered.filter((l) => selected.has(l.id))
@@ -395,8 +398,12 @@ export function LessonPage() {
     enabled: !!lesson.data?.phases?.outline && lesson.data.phases.outline !== 'MISSING',
   })
   const jobs = useJobs({ lesson_id: id, limit: 20 })
+  const dismissJob = useDismissJob()
+  const dismissNotice = useDismissLessonNotice(id)
   const latestJob = jobs.data?.[0]
-  const failedJob = latestJob?.state === 'failed' ? latestJob : null
+  const failedJob = latestJob?.state === 'failed' && !latestJob.dismissed ? latestJob : null
+  const lessonHasContent = lesson.data?.phases.rewrite === 'VALID' || (Boolean(document.data?.markdown?.trim()) && !document.data?.pending)
+  const isBrokenLessonFailure = Boolean(failedJob && isMainPipelineJob(failedJob) && !lessonHasContent)
   const job = jobs.data?.find((j) => j.type !== 'documents' && isActive(j.state)) ?? jobs.data?.find((j) => j.state === 'waiting_for_decision')
   const back = { to: '/', label: 'Lezioni' }
   if (lesson.isPending || lesson.isError) {
@@ -436,17 +443,87 @@ export function LessonPage() {
           {meta && <p className="text-meta text-muted-foreground" data-testid="lesson-meta">{meta}</p>}
         </>}>
           {failedJob && (
-            <Alert tone="danger" className="mt-5 flex flex-col gap-2" data-testid="failed-lesson-banner">
-              <p className="font-medium">{failedJob.error_message || failedJob.error || 'Elaborazione della lezione fallita.'}</p>
-              <div className="flex items-center gap-2">
-                <RetryButton jobId={failedJob.id} />
+            <Alert
+              tone="danger"
+              className="mt-5 flex flex-col gap-2"
+              data-testid={isBrokenLessonFailure ? 'failed-lesson-banner' : 'failed-job-notice'}
+            >
+              <p className="font-medium">
+                {failedJob.error_message || failedJob.error || (isBrokenLessonFailure ? 'Elaborazione della lezione fallita.' : 'Operazione non riuscita.')}
+              </p>
+              {failedJob.error && failedJob.error_message && failedJob.error !== failedJob.error_message && (
+                <details className="text-xs text-muted-foreground">
+                  <summary className="cursor-pointer select-none">Dettagli</summary>
+                  <pre className="mt-1 whitespace-pre-wrap break-words font-mono">{failedJob.error}</pre>
+                </details>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {!hasMissingModelError(failedJob) && <RetryButton jobId={failedJob.id} />}
                 <MissingModelAction job={failedJob} />
-                <Button variant="outline" size="sm" onClick={() => setConfirmDelete(true)}>
-                  Elimina
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={dismissJob.isPending}
+                  onClick={() => dismissJob.mutate(failedJob.id)}
+                  data-testid="dismiss-failed-job"
+                >
+                  Chiudi
                 </Button>
+                {isBrokenLessonFailure && (
+                  <Button variant="outline" size="sm" onClick={() => setConfirmDelete(true)}>
+                    Elimina
+                  </Button>
+                )}
               </div>
             </Alert>
           )}
+          {l.notices?.map((notice) => {
+            const label = notice.link_label || 'Componenti di RT'
+            const linkIndex = notice.link ? notice.message.indexOf(label) : -1
+            return (
+              <Alert
+                key={notice.id}
+                tone="warning"
+                className="mt-5 flex flex-col gap-2"
+                data-testid={`lesson-notice-${notice.id}`}
+              >
+                <p className="font-medium">
+                  {notice.link && linkIndex >= 0 ? (
+                    <>
+                      {notice.message.slice(0, linkIndex)}
+                      <Link to={notice.link} className="font-medium text-link underline">
+                        {label}
+                      </Link>
+                      {notice.message.slice(linkIndex + label.length)}
+                    </>
+                  ) : (
+                    <>
+                      {notice.message}
+                      {notice.link && (
+                        <>
+                          {' '}
+                          <Link to={notice.link} className="font-medium text-link underline">
+                            {label}
+                          </Link>
+                        </>
+                      )}
+                    </>
+                  )}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={dismissNotice.isPending}
+                    onClick={() => dismissNotice.mutate(notice.id)}
+                    data-testid={`dismiss-lesson-notice-${notice.id}`}
+                  >
+                    Chiudi
+                  </Button>
+                </div>
+              </Alert>
+            )
+          })}
           <LessonProgress lessonId={l.id} job={job} pendingOutline={pendingOutline} />
           {outline.isError && !(outline.error instanceof ApiError && outline.error.code === 'outline_not_found') && <Alert tone="danger" className="mt-5">{errorMessage(outline.error)}<Button size="sm" variant="outline" onClick={() => void outline.refetch()}>Riprova</Button></Alert>}
           {outline.data && pendingOutline
@@ -480,7 +557,7 @@ export function LessonPage() {
       )}
       <ConfirmDialog
         open={confirmDelete}
-        title="Elimina lezione"
+        title={`Elimina «${lessonTitle(l)}»`}
         confirmLabel="Elimina"
         confirmDisabled={deleteLesson.isPending}
         onCancel={() => setConfirmDelete(false)}
@@ -493,7 +570,7 @@ export function LessonPage() {
           })
         }}
       >
-        Eliminare questa lezione? L'azione non può essere annullata.
+        Eliminare «{lessonTitle(l)}»? L'azione non può essere annullata.
       </ConfirmDialog>
     </AudioProvider>
   )

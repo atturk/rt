@@ -140,24 +140,27 @@ def phase_scope(
     """Incornicia l'esecuzione di una fase: PhaseStarted all'ingresso, PhaseFailed su
     eccezione (poi rilanciata), CostUpdated all'uscita se sono cambiati i costi. Il
     PhaseCompleted parte da scope.complete(result). Senza contesto non fa nulla."""
+    from rt.core.idempotency import phase_timing
+
     scope = _PhaseScope(ctx, phase, step, total_steps)
-    if ctx is None:
-        yield scope
-        return
-    requests_before = ctx.telemetry.get_summary()["total_requests"]
-    ctx.emit(PhaseStarted(phase=phase, step=step, total_steps=total_steps))
-    try:
-        with ctx.activate():
+    with phase_timing(phase):
+        if ctx is None:
             yield scope
-    except BaseException as exc:
-        from rt.llm.errors import DeferredCall, DeferredPhase
-        if not isinstance(exc, (DeferredCall, DeferredPhase)):
-            ctx.emit(PhaseFailed(
-                phase=phase,
-                error_class=getattr(exc, "failure_class", None) or type(exc).__name__,
-                message=_sanitize(str(exc)),
-            ))
-        raise
-    finally:
-        if ctx.telemetry.get_summary()["total_requests"] != requests_before:
-            ctx.emit_cost()
+            return
+        requests_before = ctx.telemetry.get_summary()["total_requests"]
+        ctx.emit(PhaseStarted(phase=phase, step=step, total_steps=total_steps))
+        try:
+            with ctx.activate():
+                yield scope
+        except BaseException as exc:
+            from rt.llm.errors import DeferredCall, DeferredPhase
+            if not isinstance(exc, (DeferredCall, DeferredPhase)):
+                ctx.emit(PhaseFailed(
+                    phase=phase,
+                    error_class=getattr(exc, "failure_class", None) or type(exc).__name__,
+                    message=_sanitize(str(exc)),
+                ))
+            raise
+        finally:
+            if ctx.telemetry.get_summary()["total_requests"] != requests_before:
+                ctx.emit_cost()

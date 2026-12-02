@@ -5,6 +5,8 @@ import { useState } from 'react'
 import { errorMessage, type Schemas } from '@/api/client'
 import { jobFinished, useJobStatus } from '@/api/jobStatus'
 import { useRecallTypes, BASE_RECALL_TYPES, useEditQuestion, useRecallQuestions, useRegenerateComment, type RecallQuestionDetail } from '@/api/recall'
+import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
+import { MissingModelAction } from '@/components/jobs/LessonConflictAction'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -43,8 +45,8 @@ export function QuestionEditModal({ lessonId, question, open, onClose }: {
         <Alert tone="danger" className="mt-3">{errorMessage(revealed.error)}</Alert>
       ) : !full ? (
         <div className="mt-4 flex flex-col gap-2" aria-busy="true" role="status" aria-label="Carico la domanda">
-          <div className="h-16 animate-pulse rounded bg-muted" />
-          <div className="h-8 animate-pulse rounded bg-muted" />
+          <div className="h-16 rounded bg-muted" />
+          <div className="h-8 rounded bg-muted" />
         </div>
       ) : (
         <EditForm key={full.id} lessonId={lessonId} question={full} onClose={onClose} />
@@ -160,9 +162,14 @@ function EditForm({ lessonId, question, onClose }: {
         </div>
       )}
 
-      {job.data?.state === 'failed' && <Alert tone="danger">{job.data.error ?? 'Rigenerazione non riuscita.'}</Alert>}
-      {regenerate.isError && <Alert tone="danger">{errorMessage(regenerate.error)}</Alert>}
-      {edit.isError && <Alert tone="danger">{errorMessage(edit.error)}</Alert>}
+      {job.data?.state === 'failed' && (
+        <Alert tone="danger" className="flex flex-col gap-2">
+          <p>{job.data.error_message || job.data.error || 'Rigenerazione non riuscita.'}</p>
+          <MissingModelAction job={job.data} />
+        </Alert>
+      )}
+      {regenerate.isError && <ActionErrorAlert error={regenerate.error} onDismiss={regenerate.reset} />}
+      {edit.isError && <ActionErrorAlert error={edit.error} onDismiss={edit.reset} />}
 
       <p className="text-meta text-muted-foreground">La domanda modificata torna fra quelle da porre.</p>
       <div className="flex items-center justify-end gap-2 border-t pt-3">

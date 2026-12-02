@@ -112,7 +112,8 @@ export function useCategoryPins(): {
 }
 
 export type SearchPin = { q: string; materia: string; stato: string }
-export const SEARCH_PIN_KEY = 'rt.lessons.searchPin'
+/** Preferenza di RT (non del browser): resta dopo la chiusura dell'app e il ritorno dal background. */
+export const SEARCH_PIN_PREF = 'lessons.search-pin'
 
 export function parseSearchPin(raw: unknown): SearchPin | null {
   try {
@@ -136,41 +137,22 @@ export function sameSearchPin(a: SearchPin, b: SearchPin): boolean {
   return a.q.trim() === b.q.trim() && a.materia === b.materia && a.stato === b.stato
 }
 
-export function readSearchPin(): SearchPin | null {
-  try {
-    return parseSearchPin(sessionStorage.getItem(SEARCH_PIN_KEY))
-  } catch {
-    return null
-  }
-}
-
-export function writeSearchPin(pin: SearchPin | null): void {
-  try {
-    if (pin) sessionStorage.setItem(SEARCH_PIN_KEY, JSON.stringify(pin))
-    else sessionStorage.removeItem(SEARCH_PIN_KEY)
-  } catch {
-    /* sessionStorage non disponibile: vale solo in memoria per questa pagina */
-  }
-}
-
 export function useSearchPin(): {
   searchPin: SearchPin | null
   pinSearch: (pin: SearchPin) => void
   unpinSearch: () => void
 } {
-  const [searchPin, setSearchPin] = useState<SearchPin | null>(() => readSearchPin())
+  const [pref, setPref] = usePreference<SearchPin | undefined>(SEARCH_PIN_PREF, undefined)
+  const searchPin = useMemo(() => parseSearchPin(pref), [pref])
 
   const pinSearch = useCallback((pin: SearchPin) => {
     const normalized = parseSearchPin(pin)
-    if (!normalized) return
-    writeSearchPin(normalized)
-    setSearchPin(normalized)
-  }, [])
+    if (normalized) setPref(normalized)
+  }, [setPref])
 
   const unpinSearch = useCallback(() => {
-    writeSearchPin(null)
-    setSearchPin(null)
-  }, [])
+    if (pref !== undefined) setPref(undefined)
+  }, [pref, setPref])
 
   return { searchPin, pinSearch, unpinSearch }
 }

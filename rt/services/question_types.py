@@ -2,6 +2,8 @@
 import hashlib
 import json
 import logging
+import re
+import unicodedata
 from datetime import datetime, timezone
 
 from rt.core.config import load_config, classifier_jev, classifier_job
@@ -59,6 +61,43 @@ def offered(lesson_dir, section, labels, *, cfg=None):
 def current_choice(row, criteria):
     value = row.get("override") if row.get("override") in criteria else row.get("candidate", row.get("type"))
     return value if value in criteria else None
+
+
+def _slug_choice(text: str) -> str:
+    norm = unicodedata.normalize("NFKD", text)
+    ascii_only = "".join(ch for ch in norm if not unicodedata.combining(ch)).lower()
+    ascii_only = re.sub(r"[\s_]+", "-", ascii_only.strip())
+    return ascii_only.strip("\"'`«».,:;!()[]-")
+
+
+_CHOICE_ALIASES = {
+    "quiz": ("quiz", "scelta-multipla", "risposta-multipla", "domanda-a-risposta-multipla", "multiple-choice"),
+    "mirata": ("mirata", "domanda-mirata", "domanda-aperta", "risposta-aperta", "aperta", "open-ended"),
+}
+
+
+def _normalize_choice(raw: object, criteria) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    if raw in criteria:
+        return raw
+    stripped = raw.strip().strip("\"'`«».,:;!()[]")
+    if stripped in criteria:
+        return stripped
+    low = stripped.lower()
+    for key in criteria:
+        if key.lower() == low:
+            return key
+    slug = _slug_choice(stripped)
+    if not slug:
+        return None
+    for key in criteria:
+        if _slug_choice(key) == slug:
+            return key
+    for canonical, aliases in _CHOICE_ALIASES.items():
+        if canonical in criteria and slug in aliases:
+            return canonical
+    return None
 
 
 def _sections(lesson_dir, units):
@@ -152,6 +191,7 @@ def refresh(lesson_dir, *, force_mock=False, unit_ids=None, ctx=None, responses=
                 raise
 
     result = {}
+    invalid_choice_logged = False
     for unit in units:
         old = previous.get(unit.unit_id, {})
         digest = _text_hash(unit, lesson_dir)
@@ -183,9 +223,17 @@ def refresh(lesson_dir, *, force_mock=False, unit_ids=None, ctx=None, responses=
                         if response is None:
                             raise ValueError("Risposta tipo consigliato mancante")
                     answer = response.answers.get("tipo_consigliato")
-                    if answer is None or answer.type != "choice" or answer.choice not in criteria:
-                        raise ValueError("Tipo consigliato non valido")
-                    row.update(candidate=answer.choice, confidence=answer.confidence, probabilities=answer.probabilities)
+                    normalized = _normalize_choice(getattr(answer, "choice", None), criteria) if answer is not None and answer.type == "choice" else None
+                    if normalized is None:
+                        if not invalid_choice_logged:
+                            LOG.warning(
+                                "Tipo consigliato non valido (es. unità %s, valore %r); valore ignorato.",
+                                unit.unit_id,
+                                getattr(answer, "choice", None),
+                            )
+                            invalid_choice_logged = True
+                    else:
+                        row.update(candidate=normalized, confidence=answer.confidence, probabilities=answer.probabilities)
             except Exception as exc:
                 LOG.warning("Tipo consigliato %s: %s", unit.unit_id, exc)
                 if ctx is not None:
@@ -220,18 +268,36 @@ def suggestions(lesson_dir):
     if not enabled():
         return {}
     from rt.pipeline.ledger import load_resolved_draft
+    from rt.services.custom_question_types import active_types
+    from rt.services.prompt_settings import prompt_text
+    from rt.services.recall_context import lesson_context
     try:
         units = load_resolved_draft(lesson_dir).units
     except (OSError, ValueError):
         return {}
     owner, labels = _sections(lesson_dir, units)
     records, cfg = _load(lesson_dir), load_config()
+    qt_cfg = classifier_jev(cfg, "question_types")
+    ctx_block = lesson_context(lesson_dir)
+    prompt_val = prompt_text("decision_question_type")
+    active_custom = active_types(lesson_dir=lesson_dir, cfg=cfg)
+    section_cache: dict = {}
     out = {}
     for unit in units:
         row = records.get(unit.unit_id, {})
-        criteria = offered(lesson_dir, owner.get(unit.unit_id), labels, cfg=cfg)
-        if row.get("text_hash") == _text_hash(unit, lesson_dir) and (
-                row.get("override") in criteria or row.get("config_hash") == _config_hash(classifier_jev(cfg, "question_types"), criteria)):
+        sec_id = owner.get(unit.unit_id)
+        cached = section_cache.get(sec_id)
+        if cached is None:
+            sec_labels = labels.get(sec_id, {})
+            criteria = {**CRITERIA, **{t.id: t.cerca for t in active_custom if sec_labels.get(t.id) == "presente"}}
+            cfg_hash = _hash([qt_cfg.relevance_model, qt_cfg.credential, qt_cfg.base_url, qt_cfg.relevance_mode,
+                              QT_VERSION, prompt_val, criteria])
+            cached = (criteria, cfg_hash)
+            section_cache[sec_id] = cached
+        criteria, cfg_hash = cached
+        text_hash = _hash([unit.title, unit.content, ctx_block])
+        if row.get("text_hash") == text_hash and (
+                row.get("override") in criteria or row.get("config_hash") == cfg_hash):
             out[unit.unit_id] = current_choice(row, criteria)
     return out
 
