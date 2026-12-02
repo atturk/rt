@@ -88,7 +88,7 @@ def test_components_api_initial_and_404(api_client, isolated_data, monkeypatch):
         lambda: enrichment_media.SystemBrowser(name="Microsoft Edge", channel="msedge"),
     )
     items_with_edge = {c["id"]: c for c in api_client.get("/api/v1/components").json()}
-    assert items_with_edge["browser"]["required"] is False
+    assert items_with_edge["browser"]["required"] is True
     assert items_with_edge["browser"]["system_browser"] == "Microsoft Edge"
     assert items_with_edge["browser"]["in_use"] == "system"
 
@@ -779,12 +779,11 @@ def test_component_meta_browser_three_cases(isolated_data, monkeypatch):
         lambda: enrichment_media.SystemBrowser(name="Google Chrome", channel="chrome"),
     )
     meta_sys = components._component_meta(components.BROWSER_ID)
-    assert meta_sys["required"] is False
+    assert meta_sys["required"] is True
     assert meta_sys["system_browser"] == "Google Chrome"
     assert meta_sys["in_use"] == "system"
     assert meta_sys["description"] == (
-        "Rilevato Google Chrome: RT usa quello, scaricare questo componente non è necessario. "
-        "Se lo scarichi, RT usa questo"
+        "Serve per esportare in PDF e per le visualizzazioni. Finché non è pronto RT usa Google Chrome"
     )
 
     # Caso 3: componente pronto (ha precedenza sul browser di sistema)
@@ -792,7 +791,7 @@ def test_component_meta_browser_three_cases(isolated_data, monkeypatch):
     shell_exe.parent.mkdir(parents=True)
     shell_exe.write_bytes(b"shell")
     meta_ready = components._component_meta(components.BROWSER_ID)
-    assert meta_ready["required"] is False
+    assert meta_ready["required"] is True
     assert meta_ready["system_browser"] == "Google Chrome"
     assert meta_ready["in_use"] == "component"
     assert meta_ready["description"] == "RT usa il browser scaricato per esportare in PDF e per le visualizzazioni"
@@ -994,13 +993,15 @@ def test_component_meta_libreoffice_cases(isolated_data, monkeypatch):
     assert meta_missing["in_use"] is None
     assert meta_missing["description"] == "Serve per trasformare le presentazioni (.pptx) in slide: scaricalo"
 
-    # 2. Keynote presente -> required=False, system_app="Keynote"
+    # 2. Keynote presente -> required resta True (RT scarica comunque il suo), system_app="Keynote"
     monkeypatch.setattr(materials, "_has_keynote", lambda: True)
     meta_keynote = components._component_meta(components.LIBREOFFICE_ID)
-    assert meta_keynote["required"] is False
+    assert meta_keynote["required"] is True
     assert meta_keynote["system_app"] == "Keynote"
     assert meta_keynote["in_use"] == "system"
-    assert meta_keynote["description"] == "Rilevato Keynote: RT usa quello, scaricare questo componente non è necessario"
+    assert meta_keynote["description"] == (
+        "Serve per trasformare le presentazioni (.pptx) in slide. Finché non è pronto RT usa Keynote"
+    )
 
     # 3. Keynote bloccato (senza LibreOffice di sistema) -> NON conta come app rilevata, required=True, avviso
     components.mark_keynote_blocked()
@@ -1010,10 +1011,10 @@ def test_component_meta_libreoffice_cases(isolated_data, monkeypatch):
     assert meta_blocked["in_use"] is None
     assert meta_blocked["description"].startswith("Keynote non risponde: consenti a RT di controllarlo")
 
-    # 4. LibreOffice di sistema presente (anche con Keynote bloccato) -> required=False, system_app="LibreOffice"
+    # 4. LibreOffice di sistema presente (anche con Keynote bloccato) -> required resta True, system_app="LibreOffice"
     monkeypatch.setattr(materials, "_soffice", lambda: "/Applications/LibreOffice.app/Contents/MacOS/soffice")
     meta_sys_lo = components._component_meta(components.LIBREOFFICE_ID)
-    assert meta_sys_lo["required"] is False
+    assert meta_sys_lo["required"] is True
     assert meta_sys_lo["system_app"] == "LibreOffice"
     assert meta_sys_lo["in_use"] == "system"
 
@@ -1022,7 +1023,7 @@ def test_component_meta_libreoffice_cases(isolated_data, monkeypatch):
     exe.parent.mkdir(parents=True)
     exe.write_bytes(b"soffice")
     meta_ready = components._component_meta(components.LIBREOFFICE_ID)
-    assert meta_ready["required"] is False
+    assert meta_ready["required"] is True
     assert meta_ready["in_use"] == "component"
     assert meta_ready["description"] == "RT usa questo convertitore per le slide delle presentazioni"
 
@@ -1142,3 +1143,78 @@ def test_ready_dir_size_is_cached_until_folder_changes(tmp_path, monkeypatch):
     os.utime(folder, ns=(time.time_ns(), time.time_ns() + 1_000_000))
     assert components._ready_dir_size(str(folder)) == 15
     assert components._ready_dir_size(str(tmp_path / "manca")) == 0
+
+
+def test_ensure_all_components_downloads_all_in_order(isolated_data, monkeypatch):
+    """Stabilità: RT scarica subito motore, browser e LibreOffice, uno dopo l'altro."""
+    monkeypatch.setenv("RT_COMPONENTS_AUTO", "1")
+    monkeypatch.setattr(components, "_effective_engine_safe", lambda: "macparakeet")
+    monkeypatch.setattr(components, "macparakeet_available", lambda: True)
+    statuses = {cid: "not_downloaded" for cid in components.VALID_COMPONENT_IDS}
+    started = []
+
+    monkeypatch.setattr(components, "get_component",
+                        lambda cid: {"id": cid, "available": True, "state": statuses[cid]})
+    monkeypatch.setattr(components, "is_download_active", lambda cid: False)
+
+    def fake_start(cid):
+        started.append(cid)
+        return {}
+
+    monkeypatch.setattr(components, "start_download", fake_start)
+    assert components.ensure_all_components() == ["macparakeet", "browser", "libreoffice"]
+    assert started == ["macparakeet", "browser", "libreoffice"]
+
+    # Pronti, in pausa, in errore o eliminati a mano: non si riscaricano
+    started.clear()
+    statuses.update({"macparakeet": "ready", "browser": "error"})
+    components._write_component_state("libreoffice", {"user_deleted": True})
+    assert components.ensure_all_components() == []
+    components._write_component_state("libreoffice", {"user_deleted": False, "state": "paused"})
+    assert components.ensure_all_components() == []
+    assert started == []
+
+    # Motore ONNX (Windows): scarica quello, non macparakeet; server personalizzato: nessun motore
+    statuses.update({"browser": "ready", "libreoffice": "ready"})
+    monkeypatch.setattr(components, "_effective_engine_safe", lambda: "parakeet")
+    assert components.auto_download_targets() == ["transcription", "browser", "libreoffice"]
+    assert components.ensure_all_components() == ["transcription"]
+    monkeypatch.setattr(components, "_effective_engine_safe", lambda: "custom")
+    assert components.auto_download_targets() == ["browser", "libreoffice"]
+
+    # Spento nei test e negli smoke della CI
+    monkeypatch.setenv("RT_COMPONENTS_AUTO", "0")
+    assert components.ensure_all_components() == []
+    assert components.start_auto_downloads() is None
+
+
+def test_delete_marks_user_deleted_and_download_clears_it(isolated_data, monkeypatch):
+    monkeypatch.setattr(components, "cancel_download", lambda cid: {})
+    components.delete_component(components.BROWSER_ID)
+    assert components._read_all_states()["browser"]["user_deleted"] is True
+
+
+def test_wait_for_libreoffice_waits_for_running_download(isolated_data, monkeypatch):
+    """Prima .pptx mentre LibreOffice si scarica: si aspetta (con avanzamento) invece di perdere le slide."""
+    active = iter([True, True, False])
+    ready = {"v": False}
+    monkeypatch.setattr(components, "libreoffice_ready", lambda: ready["v"])
+    monkeypatch.setattr(components, "ensure_libreoffice_fallback_download",
+                        lambda: {"available": True, "state": "downloading"})
+
+    def fake_active(cid):
+        value = next(active)
+        if not value:
+            ready["v"] = True
+        return value
+
+    monkeypatch.setattr(components, "is_download_active", fake_active)
+    monkeypatch.setattr(components, "get_component", lambda cid: {"percent": 40})
+    messages = []
+    assert components.wait_for_libreoffice(on_progress=messages.append, poll_seconds=0) is True
+    assert messages and "si sta scaricando (40%)" in messages[0]
+
+    # Non disponibile su questo computer: si prosegue subito col solo testo
+    ready["v"] = False
+    monkeypatch.setattr(components, "ensure_libreoffice_fallback_download", lambda: {"available": False})
+    assert components.wait_for_libreoffice(poll_seconds=0) is False

@@ -963,7 +963,7 @@ it('con audio e modello in download mostra la riga informativa con % e tempo sti
 
   const notice = await screen.findByTestId('transcription-download-notice')
   expect(notice).toHaveTextContent(
-    'Il motore di trascrizione di RT si sta scaricando (42%, circa 6 min): la lezione partirà appena è pronto.',
+    'Il motore di trascrizione di RT si sta scaricando (42%, circa 6 min) e sarà pronto a breve: la lezione partirà appena è pronto. Vedi l’avanzamento in Impostazioni › Lavorazione delle lezioni › Componenti.',
   )
   expect(screen.getByRole('button', { name: 'Avvia' })).toBeEnabled()
 })

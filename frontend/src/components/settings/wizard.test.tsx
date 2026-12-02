@@ -562,7 +562,8 @@ describe('SetupWizard: passo Pronto', () => {
     expect(screen.getByTestId('wizard-summary')).toHaveTextContent('Trascrizione — Non disponibile')
 
     const opt = screen.getByTestId('wizard-optional-components')
-    expect(opt).toHaveTextContent('FACOLTATIVO')
+    expect(opt).toHaveTextContent('Altri componenti')
+    expect(opt).not.toHaveTextContent('FACOLTATIVO')
     expect(within(opt).getByTestId('wizard-optional-libreoffice')).toHaveTextContent('Convertitore delle presentazioni')
     expect(within(opt).getByTestId('wizard-optional-browser')).toHaveTextContent('Browser per PDF e catture')
     expect(within(opt).getAllByRole('button', { name: 'Scarica' })).toHaveLength(2)
