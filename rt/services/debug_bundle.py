@@ -5,7 +5,6 @@ istanza RT (endpoint "Copia log" e "Copia registri", più collect_diagnostic_tex
 """
 from datetime import datetime, timedelta
 import json
-import math
 import os
 import platform
 import re
@@ -490,6 +489,14 @@ def logs_debug_text(hours: int = 12) -> Tuple[str, Dict[str, Any]]:
         lines = _read_tail_lines(path, max_bytes=MAX_READ_BYTES)
         total = len(lines)
         kept, mode = _filter_recent_lines(lines, hours, now)
+        # Il risultato non supera LOGS_LIMIT: inutile mascherare più di 2× quel volume per file.
+        budget, start = 2 * LOGS_LIMIT, len(kept)
+        while start > 0 and budget > 0:
+            start -= 1
+            budget -= _utf8_bytes(kept[start]) + 1
+        capped = start > 0
+        if capped:
+            kept = kept[start:]
         # Maschera prima di misurare
         masked_text = mask_secrets("\n".join(kept))
         masked_lines = masked_text.split("\n") if kept else []
@@ -500,7 +507,7 @@ def logs_debug_text(hours: int = 12) -> Tuple[str, Dict[str, Any]]:
             "mode": mode,
             "lines": masked_lines,
             "min_keep": min_keep,
-            "reduced": False,
+            "reduced": capped,
         })
 
     if not entries:
@@ -512,49 +519,23 @@ def logs_debug_text(hours: int = 12) -> Tuple[str, Dict[str, Any]]:
     if total_bytes <= LOGS_LIMIT:
         return text, {"bytes": total_bytes, "troncato": False}
 
-    # Riduci proporzionalmente dalla testa di ogni file, tenendo almeno min_keep (50) righe.
-    excess = total_bytes - LOGS_LIMIT + len(entries) * len(", ridotto") + 64
-    trimmable_bytes = []
-    for entry in entries:
-        trimmable_count = max(0, len(entry["lines"]) - entry["min_keep"])
-        tb = sum(_utf8_bytes(ln) + 1 for ln in entry["lines"][:trimmable_count])
-        trimmable_bytes.append(tb)
-
-    total_trimmable = sum(trimmable_bytes)
-    if total_trimmable > 0:
-        for entry, tb in zip(entries, trimmable_bytes):
-            if tb <= 0:
-                continue
-            target_drop = math.ceil(excess * (tb / total_trimmable))
-            dropped = 0
-            drop_idx = 0
-            max_drop = len(entry["lines"]) - entry["min_keep"]
-            while drop_idx < max_drop and dropped < target_drop:
-                dropped += _utf8_bytes(entry["lines"][drop_idx]) + 1
-                drop_idx += 1
-            if drop_idx > 0:
-                entry["lines"] = entry["lines"][drop_idx:]
-                entry["reduced"] = True
-
-    # Aggiustamento fine nel caso manchi qualche byte, sempre rispettando min_keep.
-    text = mask_secrets(_assemble_logs_text(header_block, entries))
-    while _utf8_bytes(text) > LOGS_LIMIT:
-        # Trova il file con più byte trimmabili residui sopra min_keep
-        best_idx = -1
-        best_tb = 0
-        for idx, entry in enumerate(entries):
-            trimmable_count = len(entry["lines"]) - entry["min_keep"]
-            if trimmable_count > 0:
-                tb = sum(_utf8_bytes(ln) + 1 for ln in entry["lines"][:trimmable_count])
-                if tb > best_tb:
-                    best_tb = tb
-                    best_idx = idx
-        if best_idx < 0:
+    # Riduci dalla testa del file più grande (in byte), tenendo almeno min_keep (50) righe per file:
+    # così i registri piccoli (es. worker.log) restano interi e paga chi ha scritto di più (di solito api.log).
+    sizes = [sum(_utf8_bytes(ln) + 1 for ln in e["lines"]) for e in entries]
+    current = total_bytes
+    while current > LOGS_LIMIT:
+        candidates = [i for i, e in enumerate(entries) if len(e["lines"]) > e["min_keep"]]
+        if not candidates:
             break
-        entry = entries[best_idx]
-        entry["lines"].pop(0)
-        entry["reduced"] = True
-        text = mask_secrets(_assemble_logs_text(header_block, entries))
+        idx = max(candidates, key=lambda i: sizes[i])
+        entry = entries[idx]
+        removed = _utf8_bytes(entry["lines"].pop(0)) + 1
+        sizes[idx] -= removed
+        current -= removed
+        if not entry["reduced"]:
+            entry["reduced"] = True
+            current += len(", ridotto")
+    text = _assemble_logs_text(header_block, entries)
 
     troncato = any(entry["reduced"] for entry in entries)
     return text, {"bytes": _utf8_bytes(text), "troncato": troncato}
