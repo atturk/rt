@@ -11,11 +11,12 @@ from starlette.concurrency import run_in_threadpool
 from rt.api import schemas
 from rt.api.deps import Actor, LessonDir
 from rt.api.errors import ApiError
-from rt.services.study_chat_service import MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES
 from rt.storage import fs
 
 router = APIRouter(tags=["studio"])
 
+MAX_CHAT_IMAGES = 4
+MAX_CHAT_IMAGE_BYTES = 10 * 1024 * 1024
 _CHAT_IMAGE_NAME = re.compile(r"^[A-Za-z0-9_-]+\.(png|jpe?g|webp|gif)$", re.IGNORECASE)
 
 

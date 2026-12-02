@@ -27,11 +27,12 @@ export function useHealth() {
   return useQuery({ queryKey: queryKeys.health, queryFn: () => unwrap(api.GET('/api/v1/health')), staleTime: 60_000 })
 }
 
-export function useLessons(filters: LessonFilters = {}) {
+export function useLessons(filters: LessonFilters = {}, enabled = true) {
   const query = Object.fromEntries(Object.entries(filters).filter(([, v]) => v)) as LessonFilters
   return useQuery({
     queryKey: queryKeys.lessons(query),
     queryFn: () => unwrap(api.GET('/api/v1/lessons', { params: { query } })),
+    enabled,
   })
 }
 

@@ -45,6 +45,7 @@ const path = (id: number) => ({ path: { lesson_id: id } })
 export function useRecallOverview(id: number) {
   return useQuery({
     queryKey: recallKeys.overview(id),
+    enabled: id > 0,
     queryFn: () => unwrap(api.GET('/api/v1/lessons/{lesson_id}/recall', { params: path(id) })),
   })
 }
@@ -142,9 +143,10 @@ export function useSelectRecallUnits(id: number) {
 export type RecallQuestionDetail = Schemas['RecallQuestionDetail'] & { precedente?: boolean }
 
 /** Tutte le domande della lezione da rivedere; le soluzioni di quelle da porre solo con reveal. */
-export function useRecallQuestions(id: number, reveal: boolean) {
+export function useRecallQuestions(id: number, reveal: boolean, enabled = true) {
   return useQuery<{ questions: RecallQuestionDetail[] }>({
     queryKey: recallKeys.questions(id, reveal),
+    enabled: enabled && id > 0,
     queryFn: () => unwrap(api.GET('/api/v1/lessons/{lesson_id}/recall/questions', { params: { ...path(id), query: { reveal } } })) as Promise<{ questions: RecallQuestionDetail[] }>,
   })
 }
@@ -156,13 +158,18 @@ export function useDeleteQuestions(id: number) {
 }
 
 export function useNextQuestion(id: number) {
-  return useRecallMutation(id, (vars: { qtype: RecallType | 'mista'; excludeId?: string; unitId?: string }) =>
-    unwrap(
-      api.POST('/api/v1/lessons/{lesson_id}/recall/next', {
-        params: { ...path(id), query: { qtype: vars.qtype, exclude_id: vars.excludeId, unit_id: vars.unitId } },
-      }),
-    ),
-  )
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { qtype: RecallType | 'mista'; excludeId?: string; unitId?: string }) =>
+      unwrap(
+        api.POST('/api/v1/lessons/{lesson_id}/recall/next', {
+          params: { ...path(id), query: { qtype: vars.qtype, exclude_id: vars.excludeId, unit_id: vars.unitId } },
+        }),
+      ),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: recallKeys.overview(id) })
+    },
+  })
 }
 
 export type StudyLesson = Schemas['StudyLesson']
@@ -224,9 +231,15 @@ export function useAnswerVoice(id: number) {
 }
 
 export function useVote(id: number) {
-  return useRecallMutation(id, (vars: { questionId: string; vote: Vote; reasons?: Schemas['RecallVote']['reasons']; comment?: string }) =>
-    unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/vote', { params: path(id), body: { question_id: vars.questionId, vote: vars.vote, reasons: vars.reasons ?? [], comment: vars.comment ?? null } })),
-  )
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { questionId: string; vote: Vote; reasons?: Schemas['RecallVote']['reasons']; comment?: string }) =>
+      unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/vote', { params: path(id), body: { question_id: vars.questionId, vote: vars.vote, reasons: vars.reasons ?? [], comment: vars.comment ?? null } })),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: recallKeys.history(id) })
+      void client.invalidateQueries({ queryKey: ['recall', id, 'questions'] })
+    },
+  })
 }
 
 export function useRegenerateQuestion(id: number) {
@@ -368,9 +381,14 @@ function useSubjectMutation<TVars, TData>(fn: (vars: TVars) => Promise<TData>) {
 }
 
 export function useSubjectNext(materia: string) {
-  return useSubjectMutation((vars: { qtype: RecallType | 'mista'; exclude?: string }) =>
-    unwrap(api.POST('/api/v1/recall/subject/next', { params: { query: { materia, qtype: vars.qtype, exclude: vars.exclude } } })),
-  )
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { qtype: RecallType | 'mista'; exclude?: string }) =>
+      unwrap(api.POST('/api/v1/recall/subject/next', { params: { query: { materia, qtype: vars.qtype, exclude: vars.exclude } } })),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: subjectKeys.all })
+    },
+  })
 }
 
 export function useSubjectEnd(materia: string) {
@@ -382,7 +400,12 @@ export function useSubjectGenerate(materia: string) {
 }
 
 export function useAnswerSeen(id: number) {
-  return useRecallMutation(id, (questionId: string) =>
-    unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/seen', { params: path(id), body: { question_id: questionId } })),
-  )
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (questionId: string) =>
+      unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/seen', { params: path(id), body: { question_id: questionId } })),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: recallKeys.history(id) })
+    },
+  })
 }

@@ -1128,6 +1128,7 @@ def _extract_and_verify_macparakeet(part_path: str, bin_path: str) -> None:
                     dst.write(chunk)
         if digest.hexdigest() != MACPARAKEET_BINARY_SHA256.lower():
             raise ComponentError("Verifica SHA256 del binario macparakeet-cli non riuscita.")
+        onnx_stt._log_component("macparakeet-cli: SHA256 verificato.")
         os.chmod(tmp_bin, 0o755)
         os.replace(tmp_bin, bin_path)
     except ComponentError:
@@ -1166,6 +1167,7 @@ def _download_macparakeet_model(
     on_progress: Optional[Callable[[str], None]] = None,
     cancel_token: Optional[Any] = None,
     active_entry: Optional[_ActiveDownload] = None,
+    tracker: Optional[onnx_stt.DownloadLogTracker] = None,
 ) -> None:
     models_root = macparakeet_models_root()
     os.makedirs(models_root, exist_ok=True)
@@ -1244,6 +1246,8 @@ def _download_macparakeet_model(
             else:
                 downloaded_bytes = tarball_bytes + model_bytes
                 pct = min(99, max(0, int(downloaded_bytes * 100 / total_bytes)))
+            if tracker is not None:
+                tracker.update(downloaded_bytes, total_bytes=total_bytes)
             if pct != last_pct and (now - last_emit >= 0.5 or pct in (0, 99)) or (now - last_emit >= 1.5):
                 last_emit = now
                 last_pct = pct
@@ -1296,6 +1300,8 @@ def _download_macparakeet_under_lock(
     bin_path = macparakeet_bin_path()
     part_path = macparakeet_part_path()
     total_approx = MACPARAKEET_APPROX_BYTES
+    tracker = onnx_stt.DownloadLogTracker("macparakeet", total_approx, _macparakeet_partial_bytes())
+    tracker.start()
 
     if not (os.path.isfile(bin_path) and os.access(bin_path, os.X_OK)):
         started = time.monotonic()
@@ -1306,6 +1312,7 @@ def _download_macparakeet_under_lock(
             nonlocal last_emit, last_pct
             tar_total = total_hint or MACPARAKEET_TARBALL_BYTES
             overall_total = tar_total + MACPARAKEET_MODEL_APPROX_BYTES
+            tracker.update(done, total_bytes=overall_total)
             pct = min(99, max(0, int(done * 100 / overall_total))) if overall_total else 0
             now = time.monotonic()
             if pct != last_pct and (now - last_emit >= 0.5 or pct == 0):
@@ -1337,9 +1344,11 @@ def _download_macparakeet_under_lock(
         on_progress=on_progress,
         cancel_token=cancel_token,
         active_entry=active_entry,
+        tracker=tracker,
     )
 
     ready_size = _macparakeet_ready_bytes() or total_approx
+    tracker.finish(ready_size, sha256_verified=True)
     _write_component_state(MACPARAKEET_ID, {
         "state": "ready",
         "model_ready": True,
@@ -1525,6 +1534,8 @@ def run_browser_download_sync(
     last_emit = started - 1.0
     last_pct = -1
     known_total = BROWSER_APPROX_BYTES
+    tracker = onnx_stt.DownloadLogTracker("browser", BROWSER_APPROX_BYTES)
+    tracker.start()
 
     try:
         with open(log_file_path, "a", encoding="utf-8") as log_stream:
@@ -1565,6 +1576,7 @@ def run_browser_download_sync(
                     if total_b:
                         known_total = total_b
                     if pct is not None:
+                        tracker.update(int(known_total * pct / 100), total_bytes=known_total)
                         now = time.monotonic()
                         if pct != last_pct and (now - last_emit >= 0.5 or pct in (0, 100)):
                             last_emit = now
@@ -1609,6 +1621,7 @@ def run_browser_download_sync(
             })
             return False
         ready_size = _browser_disk_bytes() or known_total
+        tracker.finish(ready_size)
         _write_component_state(BROWSER_ID, {
             "state": "ready",
             "auto_resume": False,
@@ -1895,12 +1908,15 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
 
     started = time.monotonic()
     initial_bytes = _entry_size(part_path)
+    tracker = onnx_stt.DownloadLogTracker("LibreOffice", approx_bytes, initial_bytes)
+    tracker.start()
     last_emit = started - 1.5
     last_pct = -1
 
     def on_bytes(done: int, total_hint: Optional[int]) -> None:
         nonlocal last_emit, last_pct
         total = total_hint or approx_bytes
+        tracker.update(done, total_bytes=total)
         pct = min(99, max(0, int(done * 99 / total))) if total else 0
         now = time.monotonic()
         if pct != last_pct and (now - last_emit >= 0.5 or pct in (0, 99)):
@@ -1962,6 +1978,7 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
         except OSError:
             pass
         raise ComponentError("Verifica SHA256 di LibreOffice non riuscita.")
+    onnx_stt._log_component("LibreOffice: SHA256 verificato.")
 
     try:
         if ext == ".dmg":
@@ -1985,6 +2002,7 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
 
     prepare_libreoffice_runtime()
     ready_size = _libreoffice_ready_bytes() or downloaded_size
+    tracker.finish(downloaded_size, sha256_verified=True)
     _write_component_state(LIBREOFFICE_ID, {
         "state": "ready",
         "auto_resume": False,
