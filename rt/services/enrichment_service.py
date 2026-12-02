@@ -14,9 +14,17 @@ from pydantic import BaseModel, Field
 
 from rt.core.config import EnrichmentConfig, load_config, classifier_job
 from rt.core.lesson_paths import lesson_path
-from rt.llm.cancel import raise_if_cancelled
 from rt.storage import fs
-from rt.services.review_service import lesson_lock
+
+
+def raise_if_cancelled() -> None:
+    from rt.llm.cancel import raise_if_cancelled as _check
+    _check()
+
+
+def lesson_lock(lesson_dir: str):
+    from rt.services.review_service import lesson_lock as _lock
+    return _lock(lesson_dir)
 
 # image: illustrazione dal modello di immagini, solo su richiesta dall'editor (Genera).
 Kind = Literal["infographic", "visualization", "image"]

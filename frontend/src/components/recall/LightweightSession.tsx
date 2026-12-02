@@ -117,8 +117,8 @@ export function LightweightSession({
   const types = useRecallTypes(lessonId, subjectKey || undefined).data ?? BASE_RECALL_TYPES
   const sessionTypes = [{ id: 'mista', label: 'Mista' }, ...types.filter(t => !unit || t.id !== 'vasta').map(t => ({ id: t.id, label: t.nome }))]
 
-  const overviewQuery = useRecallOverview(lessonId ?? 0)
-  const subjectRecallQuery = useSubjectRecall(subjectKey)
+  const overviewQuery = useRecallOverview(unit ? 0 : (lessonId ?? 0))
+  const subjectRecallQuery = useSubjectRecall(unit ? '' : subjectKey)
 
   // Lezione della domanda corrente: nella selezione arriva insieme alla domanda
   const [questionLessonId, setQuestionLessonId] = useState<number | null>(null)
@@ -145,19 +145,23 @@ export function LightweightSession({
   const skipMutation = useSkip(activeLessonId)
   const endLessonSession = useEndSession(lessonId ?? 0)
   const endSubjectSession = useSubjectEnd(subjectKey)
-  const restorable = useRestorable(lessonId ?? 0, Boolean(lessonId && !isSelection))
+  const restorable = useRestorable(lessonId ?? 0, Boolean(lessonId && !isSelection && !unit))
   const restore = useRestoreQuestions(lessonId ?? 0)
   const askedCount = restorable.data?.asked ?? 0
   const wrongCount = restorable.data?.wrong ?? 0
 
-  const issuesQuery = useIssues(lessonId ?? 0, Boolean(lessonId && !isSelection))
-  const recallQuestionsQuery = useRecallQuestions(lessonId ?? 0, Boolean(lessonId && !isSelection))
+  const issuesQuery = useIssues(lessonId ?? 0, Boolean(lessonId && !isSelection && !unit))
   const pendingUnitIds = useMemo(() => new Set(
     (issuesQuery.data?.items ?? [])
       .filter(item => !item.decision || item.needs_reconfirmation)
       .map(item => String((item.issue as { unit_id?: string })?.unit_id || ''))
       .filter(Boolean)
   ), [issuesQuery.data])
+  const recallQuestionsQuery = useRecallQuestions(
+    lessonId ?? 0,
+    Boolean(lessonId && !isSelection),
+    Boolean(lessonId && !isSelection && !unit && pendingUnitIds.size > 0),
+  )
 
   const questionsInPendingUnits = useMemo(() => {
     if (!lessonId || pendingUnitIds.size === 0) return 0

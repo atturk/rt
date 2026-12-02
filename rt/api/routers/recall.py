@@ -50,9 +50,10 @@ def recall_types(_actor: Actor, lesson_id: Optional[int] = Query(None), materia:
     marked, classifiable = set(), section_labels.mode() != "disabled"
     for path in lesson_dirs:
         current = section_labels.labels(path)
+        path_types = active_types(lesson_dir=path)
         for section in section_labels.sections(path):
             row = current.get(section["id"])
-            for t in active_types(lesson_dir=path):
+            for t in path_types:
                 # Una sezione non ancora classificata per il tipo: Genera la classifica prima di generare.
                 if (row is None or t.id not in row) and classifiable or row and row.get(t.id) == "presente":
                     marked.add(t.id)

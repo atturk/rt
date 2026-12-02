@@ -253,6 +253,60 @@ class _DownloadProgressReporter:
             )
 
 
+def _log_component(message: str) -> None:
+    print(f"[componenti] {message}", flush=True)
+
+
+class DownloadLogTracker:
+    """Registra inizio, avanzamento (25/50/75%) e fine (durata, MB/s, SHA256) nei log."""
+
+    def __init__(self, label: str, total_bytes: int, initial_bytes: int = 0):
+        self._label = label
+        self._total = max(0, int(total_bytes))
+        self._initial = max(0, int(initial_bytes))
+        self._started = time.monotonic()
+        self._milestones: set[int] = set()
+
+    def start(self) -> None:
+        total_mb = self._total / (1024 * 1024)
+        suffix = f" ({total_mb:.1f} MB)" if self._total > 0 else ""
+        if self._initial > 0 and self._total > 0:
+            pct = min(99, int(self._initial * 100 / self._total))
+            suffix = f" ({total_mb:.1f} MB, ripresa da {pct}%)"
+            for m in (25, 50, 75):
+                if pct >= m:
+                    self._milestones.add(m)
+        _log_component(f"Download {self._label} avviato{suffix}.")
+
+    def update(self, downloaded_bytes: int, total_bytes: Optional[int] = None) -> None:
+        if total_bytes and total_bytes > 0:
+            self._total = int(total_bytes)
+        if self._total <= 0:
+            return
+        pct = min(100, max(0, int(downloaded_bytes * 100 / self._total)))
+        elapsed = max(0.001, time.monotonic() - self._started)
+        session_bytes = max(0, downloaded_bytes - self._initial)
+        mb_s = (session_bytes / (1024 * 1024)) / elapsed
+        for m in (25, 50, 75):
+            if pct >= m and m not in self._milestones:
+                self._milestones.add(m)
+                done_mb = downloaded_bytes / (1024 * 1024)
+                total_mb = self._total / (1024 * 1024)
+                _log_component(
+                    f"Download {self._label}: {m}% ({done_mb:.1f}/{total_mb:.1f} MB, {mb_s:.1f} MB/s)"
+                )
+
+    def finish(self, downloaded_bytes: Optional[int] = None, *, sha256_verified: bool = False) -> None:
+        elapsed = max(0.001, time.monotonic() - self._started)
+        final_bytes = downloaded_bytes if downloaded_bytes is not None else self._total
+        session_bytes = max(0, final_bytes - self._initial)
+        mb_s = (session_bytes / (1024 * 1024)) / elapsed if session_bytes > 0 else 0.0
+        sha_note = ", SHA256 verificato" if sha256_verified else ""
+        _log_component(
+            f"Download {self._label} completato in {elapsed:.1f} s ({mb_s:.1f} MB/s){sha_note}."
+        )
+
+
 def _verify_and_promote(
     part_file: str,
     dest_file: str,
@@ -269,6 +323,7 @@ def _verify_and_promote(
         if actual_sha != expected_sha256.lower():
             os.unlink(part_file)
             raise OSError(f"Verifica SHA256 non riuscita per {os.path.basename(dest_file)}.")
+        _log_component(f"{os.path.basename(dest_file)}: SHA256 verificato.")
     os.replace(part_file, dest_file)
 
 
@@ -399,6 +454,9 @@ def _download_resumable(
             pending.append((rel_path, url, expected_size, expected_sha, dest_file))
 
         reporter = _DownloadProgressReporter(on_progress, total_bytes, downloaded_bytes, on_stats=on_stats)
+        tracker = DownloadLogTracker("modello di trascrizione", total_bytes, downloaded_bytes)
+        if pending:
+            tracker.start()
         if pending and downloaded_bytes > 0:
             reporter.update(downloaded_bytes, force=True)
 
@@ -406,6 +464,7 @@ def _download_resumable(
             nonlocal downloaded_bytes
             downloaded_bytes = max(0, downloaded_bytes + delta)
             reporter.update(downloaded_bytes)
+            tracker.update(downloaded_bytes)
 
         for _rel_path, url, expected_size, expected_sha, dest_file in pending:
             _download_file_resumable(
@@ -417,6 +476,8 @@ def _download_resumable(
                 cancel_token=cancel_token,
             )
         reporter.update(downloaded_bytes, force=True)
+        if pending:
+            tracker.finish(downloaded_bytes, sha256_verified=True)
     except RuntimeError as exc:
         if "annullat" in str(exc).lower():
             raise

@@ -21,7 +21,6 @@ from rt.api.readonly_auth import require_readonly_auth
 from rt.db.engine import get_database
 from rt.db.models import Lesson
 from rt.db.session import read_scope
-from rt.pipeline.ledger import load_resolved_draft
 from rt.services.fts_service import search_lessons_fts
 
 router = APIRouter(
@@ -160,6 +159,7 @@ def get_lesson_outline(
             raise ApiError(404, "lesson_not_found", f"Lezione {lesson_id} non trovata.")
 
         try:
+            from rt.pipeline.ledger import load_resolved_draft
             draft = load_resolved_draft(lesson.path)
             units = [
                 LessonOutlineUnit(unit_id=u.unit_id, title=u.title or "", order=idx + 1)
@@ -198,6 +198,7 @@ def get_lesson_unit(
             raise ApiError(404, "lesson_not_found", f"Lezione {lesson_id} non trovata.")
 
         try:
+            from rt.pipeline.ledger import load_resolved_draft
             draft = load_resolved_draft(lesson.path)
             unit = next((u for u in draft.units if u.unit_id == unit_id), None)
         except Exception as e:

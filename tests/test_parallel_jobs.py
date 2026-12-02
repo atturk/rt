@@ -91,7 +91,8 @@ def test_two_mock_pipelines_in_parallel_on_sqlite_wal(ws, rt_db):
         assert types[-1] == "job_finished" and "phase_completed" in types
 
 
-def test_worker_concurrency_returns_8_and_loads_config(ws):
+def test_worker_concurrency_returns_capped_physical_cores_and_loads_config(ws, monkeypatch):
+    import rt.api.launcher as launcher
     from rt.api.launcher import worker_concurrency
     from rt.core.config import load_config
     from rt.services.settings_service import general_config_path
@@ -102,17 +103,22 @@ def test_worker_concurrency_returns_8_and_loads_config(ws):
     cfg_file.write_text(yaml.safe_dump({"worker": {"concurrency": 2}}), encoding="utf-8")
     cfg = load_config(str(Path(ws).parent))
     assert cfg.worker is not None
-    assert worker_concurrency() == 8
+    monkeypatch.setattr(launcher, "_physical_cores", lambda: 8)
+    assert worker_concurrency() == 4
+    monkeypatch.setattr(launcher, "_physical_cores", lambda: 2)
+    assert worker_concurrency() == 2
 
 
 def test_rt_worker_concurrency_cli(monkeypatch):
     import argparse
+    import rt.api.launcher as launcher
     from rt.cli_jobs import cmd_worker
     called = []
 
     def fake_run_workers(queue_factory, concurrency, **kwargs):
         called.append(concurrency)
 
+    monkeypatch.setattr(launcher, "_physical_cores", lambda: 8)
     monkeypatch.setattr("rt.services.worker.run_workers", fake_run_workers)
     monkeypatch.setattr("rt.cli_jobs._queue", lambda: None)
     monkeypatch.setattr("rt.cli_jobs.prepare_worker_process", lambda q: None)
@@ -121,7 +127,7 @@ def test_rt_worker_concurrency_cli(monkeypatch):
 
     args = argparse.Namespace(concurrency=None, types="prepare", lease=None, poll=1.0, mock=True, stt="none", once=False)
     cmd_worker(args)
-    assert called == [8]
+    assert called == [4]
 
     called.clear()
     args_1 = argparse.Namespace(concurrency=1, types="prepare", lease=None, poll=1.0, mock=True, stt="none", once=False)

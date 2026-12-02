@@ -88,6 +88,7 @@ def restart_process() -> None:
     from rt.core import paths
     with open(os.path.join(paths.sub_dir("logs", create=True), "api.log"), "a", encoding="utf-8", newline="\n") as log:
         subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                         env={**os.environ, "PYTHONUNBUFFERED": "1"},
                          creationflags=0x08000000 | 0x00000008 | 0x00000200, close_fds=True)
 
 

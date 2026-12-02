@@ -59,23 +59,34 @@ def create_app(auth_disabled: bool = False, cors_origins: Optional[Iterable[str]
             allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "Last-Event-ID"],
         )
 
+    app.add_middleware(SlowRequestMiddleware)
     app.add_middleware(UploadTimingMiddleware)
     app.include_router(system.router, prefix=API_PREFIX)
     for router in _domain_routers():
         app.include_router(router, prefix=API_PREFIX, responses=COMMON_RESPONSES)
-    try:
-        from rt.services.fts_service import ensure_fts_index
-        ensure_fts_index()
-    except Exception:
-        pass
-    try:
-        from rt.services.prompt_settings import migrate_prompt_overrides
-        migrate_prompt_overrides()
-    except Exception:
-        pass
     from contextlib import asynccontextmanager
     @asynccontextmanager
     async def lifespan(_app):
+        def _background_startup():
+            for label, fn_path in (
+                ("Indice ricerca", "rt.services.fts_service:ensure_fts_index"),
+                ("Migrazione prompt", "rt.services.prompt_settings:migrate_prompt_overrides"),
+                ("Ripresa componenti", "rt.core.components:resume_interrupted_downloads"),
+            ):
+                try:
+                    mod_name, attr_name = fn_path.split(":")
+                    import importlib
+                    getattr(importlib.import_module(mod_name), attr_name)()
+                except Exception:
+                    import logging
+                    logging.getLogger(__name__).exception("%s all'avvio", label)
+            try:
+                from rt.services.lesson_service import list_lessons
+                list_lessons()
+            except Exception:
+                import logging
+                logging.getLogger(__name__).exception("Riscaldamento elenco lezioni all'avvio")
+
         try:
             from rt.services.archive_backfill import start_backfill
             start_backfill()
@@ -84,31 +95,62 @@ def create_app(auth_disabled: bool = False, cors_origins: Optional[Iterable[str]
             logging.getLogger(__name__).exception('Avvio popolamento archivio')
         try:
             import threading
-
-            def _warmup_lessons():
-                try:
-                    from rt.services.lesson_service import list_lessons
-                    list_lessons()
-                except Exception:
-                    import logging
-                    logging.getLogger(__name__).exception("Riscaldamento elenco lezioni all'avvio")
-
-            threading.Thread(target=_warmup_lessons, daemon=True, name="lesson-summary-warmup").start()
+            threading.Thread(target=_background_startup, daemon=True, name="api-startup-warmup").start()
         except Exception:
             import logging
-            logging.getLogger(__name__).exception("Avvio riscaldamento elenco lezioni")
-        try:
-            from rt.core.components import resume_interrupted_downloads
-            resume_interrupted_downloads()
-        except Exception:
-            import logging
-            logging.getLogger(__name__).exception("Ripresa dei componenti interrotti all'avvio")
+            logging.getLogger(__name__).exception("Avvio riscaldamento iniziale API")
         yield
     app.router.lifespan_context = lifespan
     if serve_spa:
         from rt.api.spa import find_spa_dir, install_spa
         install_spa(app, spa_dir or find_spa_dir())
     return app
+
+
+SLOW_REQUEST_MS = 300.0
+
+
+class SlowRequestMiddleware:
+    """Registra in api.log le richieste API che superano 300 ms (esclusi gli stream SSE)."""
+
+    def __init__(self, app, threshold_ms: float = SLOW_REQUEST_MS):
+        self.app = app
+        self.threshold_ms = threshold_ms
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        path = scope.get("path", "")
+        if not path.startswith(API_PREFIX) or path.endswith("/events"):
+            return await self.app(scope, receive, send)
+        import logging
+        import time
+
+        started = time.monotonic()
+        status = [None]
+        is_sse = [False]
+
+        async def tracked_send(message):
+            if message["type"] == "http.response.start":
+                status[0] = message["status"]
+                for k, v in message.get("headers") or ():
+                    if k.lower() == b"content-type" and b"text/event-stream" in v.lower():
+                        is_sse[0] = True
+                        break
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracked_send)
+        finally:
+            elapsed_ms = (time.monotonic() - started) * 1000.0
+            if not is_sse[0] and elapsed_ms > self.threshold_ms:
+                logging.getLogger("uvicorn.error").warning(
+                    "Richiesta lenta %s %s: %.0f ms (stato %s)",
+                    scope.get("method", "?"),
+                    path,
+                    elapsed_ms,
+                    status[0] or "interrotto",
+                )
 
 
 class UploadTimingMiddleware:
