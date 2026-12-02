@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from rt.core.idempotency import compute_file_sha256
 from rt.core.lesson_paths import lesson_path
@@ -31,6 +31,17 @@ def format_source_duration(seconds: float | None) -> str:
     return f"{m} min"
 
 
+def normalize_source_nota(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.replace("\r\n", "\n").strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > 1000:
+        raise ValueError("La nota per il file può contenere al massimo 1000 caratteri.")
+    return cleaned
+
+
 class Source(BaseModel):
     id: str
     tipo: Literal["audio", "appunti", "materiale"]
@@ -44,6 +55,12 @@ class Source(BaseModel):
     estrai: Literal['testo', 'immagini', 'solo_immagini'] | None = None
     uso: Literal['contesto', 'integra'] | None = None
     affidabilita: Literal['alta', 'normale', 'bassa'] | None = None
+    nota: str | None = None
+
+    @field_validator("nota")
+    @classmethod
+    def _validate_nota(cls, value: str | None) -> str | None:
+        return normalize_source_nota(value)
 
 
 def _save(lesson_dir: str, sources: list[Source]) -> None:
@@ -90,7 +107,7 @@ def add_source(lesson_dir: str, tipo: Literal["audio", "appunti", "materiale"],
                filename: str, content: bytes | None, ordine: int | None = None,
                source_path: str | None = None,
                parti: list[SourcePart] | list[dict] | None = None,
-               pagine=None, estrai=None, uso=None, affidabilita=None) -> Source:
+               pagine=None, estrai=None, uso=None, affidabilita=None, nota=None) -> Source:
     """Aggiunge una copia privata: nessuna operazione sovrascrive una fonte.
     source_path (file locale, per i caricamenti grandi) si copia senza leggerlo in memoria."""
     if tipo not in ("audio", "appunti", "materiale"):
@@ -99,6 +116,7 @@ def add_source(lesson_dir: str, tipo: Literal["audio", "appunti", "materiale"],
         uso = 'contesto'
     if affidabilita not in (None, 'alta', 'normale', 'bassa'):
         raise ValueError('Affidabilità della fonte non valida')
+    nota = normalize_source_nota(nota)
     from rt.core.source_options import parse_pages, default_extraction, text_only
     if estrai not in (None, 'testo', 'immagini', 'solo_immagini') or uso not in (None, 'guida', 'contesto', 'integra'):
         raise ValueError('Opzioni della fonte non valide')
@@ -170,7 +188,7 @@ def add_source(lesson_dir: str, tipo: Literal["audio", "appunti", "materiale"],
                     impronta=compute_file_sha256(path),
                     aggiunta_il=datetime.now(timezone.utc).isoformat(), ordine=position,
                     parti=parsed_parts, pagine=pagine, estrai=estrai, uso='contesto' if uso == 'guida' else uso,
-                    affidabilita=affidabilita)
+                    affidabilita=affidabilita, nota=nota)
     if tipo != 'appunti':
         register_file(path, nome=name, tipo=file_type(path, tipo), sha=source.impronta, alias=[upload_sha])
     sources.insert(position - 1, source)
@@ -215,10 +233,7 @@ def update_source(lesson_dir, source_id, **options):
     source = next((s for s in sources if s.id == source_id), None)
     if source is None:
         raise KeyError(source_id)
-    state = _read_state(lesson_dir)
-    # Conserva anche per le lezioni storiche l'insieme usato, prima che la fonte
-    # modificata venga segnata come pendente e la sua cache invalidata.
-    state.setdefault('ordine_usato', selection(lesson_dir)['ordine_usato'])
+    prev_options = (source.pagine, source.estrai, source.uso, source.affidabilita)
     if 'pagine' in options:
         from rt.core.materials import page_count
         source.pagine = parse_pages(options['pagine'], page_count(os.path.join(lesson_dir, source.file)))
@@ -235,6 +250,19 @@ def update_source(lesson_dir, source_id, **options):
         if options['affidabilita'] not in (None, 'alta', 'normale', 'bassa'):
             raise ValueError('Affidabilità non valida')
         source.affidabilita = options['affidabilita']
+    if 'nota' in options:
+        source.nota = normalize_source_nota(options['nota'])
+    non_nota_changed = (
+        (source.pagine, source.estrai, source.uso, source.affidabilita) != prev_options
+        or options.get('uso') == 'guida'
+    )
+    if 'nota' in options and not non_nota_changed:
+        _save(lesson_dir, sources)
+        return source
+    state = _read_state(lesson_dir)
+    # Conserva anche per le lezioni storiche l'insieme usato, prima che la fonte
+    # modificata venga segnata come pendente e la sua cache invalidata.
+    state.setdefault('ordine_usato', selection(lesson_dir)['ordine_usato'])
     _save(lesson_dir, sources)
     state['used'] = [sid for sid in state.get('used', []) if sid != source_id]
     state.get('sources', {}).pop(source_id, None)

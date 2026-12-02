@@ -25,4 +25,13 @@ Prima di avviare il processo puoi indicare:
 - Il **Motore di trascrizione di RT** (locale) o un server personalizzato.
 - Parole chiave o vocabolario specialistico per migliorare la trascrizione di termini tecnici.
 
+## Commento per l'IA e note sui file
+
+Se vuoi dare indicazioni mirate prima che parta la lavorazione, hai due livelli diversi:
+- **Commento per l'IA** (generale, sulla lezione): vale per l'intera lezione e viene letto dalla scaletta, dalla rielaborazione e dalla revisione (ciascuna usa solo ciò che riguarda il proprio compito). Esempi utili:
+  - *«Le registrazioni 2 e 3 si sovrappongono per circa 5 minuti: considera il passaggio una volta sola.»*
+  - *«Usa uno stile più discorsivo e mantieni i nomi originali dei recettori senza abbreviarli.»*
+  - *«Al minuto 40 il docente corregge la formula della pressione osmotica detta all'inizio.»*
+- **Nota per l'IA** (sul singolo allegato): si scrive nelle opzioni del singolo file (nuova lezione, aggiunta o pannello Fonti) e segue le pagine e le immagini di quel file nella rielaborazione, nella revisione e nella descrizione delle immagini. Esempio: *«La slide 12 ha un errore di segno nel secondo membro.»*
+
 Cliccando su **Crea lezione**, RT avvierà la trascrizione e la rielaborazione automatica in sottofondo, suddividendo il contenuto in unità di studio.

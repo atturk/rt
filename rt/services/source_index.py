@@ -81,6 +81,7 @@ class IndexedPage:
     attached_unit_ids: Set[str] = field(default_factory=set)
     attached_macro_ids: Set[str] = field(default_factory=set)
     affidabilita: str = "normale"
+    nota: Optional[str] = None
 
 
 @dataclass
@@ -92,6 +93,7 @@ class SourcePageMatch:
     score: float = 0.0
     source_id: str = ""
     affidabilita: str = "normale"
+    nota: Optional[str] = None
 
 
 class SourceIndex:
@@ -182,6 +184,7 @@ class SourceIndex:
                         attached_unit_ids=attached_u,
                         attached_macro_ids=attached_m,
                         affidabilita=source.affidabilita or "normale",
+                        nota=source.nota,
                     )
                 )
 
@@ -277,6 +280,7 @@ class SourceIndex:
                         score=score,
                         source_id=page.source_id,
                         affidabilita=page.affidabilita,
+                        nota=page.nota,
                     )
                     for score, page, da_desc in attached_scored[:3]
                 ]
@@ -292,6 +296,7 @@ class SourceIndex:
                 score=score,
                 source_id=page.source_id,
                 affidabilita=page.affidabilita,
+                nota=page.nota,
             )
             for score, page, da_desc in all_scored[:3]
         ]

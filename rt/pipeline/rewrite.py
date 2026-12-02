@@ -21,7 +21,7 @@ from rt.core.manifest import load_manifest, init_or_update_manifest
 from rt.core.config import load_config
 from rt.llm.client import LLMClient
 from rt.llm.prompts import REWRITE_SYSTEM_PROMPT, build_rewrite_user_prompt, build_rewrite_prefix_parts
-from rt.services.prompt_settings import append_extra, effective_system
+from rt.services.prompt_settings import append_extra, effective_system, lesson_comment_block
 from rt.pipeline.outline import load_outline
 from rt.pipeline.validator import validate_draft
 from rt.core.lesson_paths import lesson_path
@@ -324,6 +324,7 @@ def _run_rewrite(
     material_parts = material_context_parts(lesson_dir, mock=force_mock, ctx=ctx, include_materials=False)
     if material_parts:
         material_parts = cap_material_parts(material_parts, _configured_context_length(client))
+    lesson_notes = lesson_comment_block(lesson_dir, "rewrite")
     # Ultimo uso osservato (modello, usage, output riservato): una chiamata fallita senza usage non lo azzera.
     observed = (None, None, None)
 
@@ -415,6 +416,7 @@ def _run_rewrite(
                     outline_summary,
                     [f"Unità {unit.unit_id}: {unit.title}\n{unit.content}" for unit in retained],
                     materials_text="\n\n".join(macro_material_parts),
+                    notes_text=lesson_notes,
                 )
 
                 u_macro_id = unit_to_macro.get(u.id, "")
@@ -569,7 +571,8 @@ def _run_rewrite(
                 context_floor = outline_position[previous_units[0].unit_id]
             prefix = build_rewrite_prefix_parts(outline_summary, [
                 f"Unità {unit.unit_id}: {unit.title}\n{unit.content}" for unit in retained],
-                materials_text="\n\n".join(material_parts))
+                materials_text="\n\n".join(material_parts),
+                notes_text=lesson_notes)
             
             u_macro_id = unit_to_macro.get(u.id, "")
             unit_mat_text = material_context_for_unit(lesson_dir, u.id, u_macro_id)

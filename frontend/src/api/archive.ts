@@ -8,6 +8,7 @@ export type SourceOptions = {
   estrai?: Extraction
   uso?: 'guida' | 'contesto' | 'integra'
   affidabilita?: 'alta' | 'normale' | 'bassa' | null
+  nota?: string | null
 }
 export type ArchiveUsage = {
   lezione_id: number | null

@@ -190,6 +190,33 @@ def _cancel_pending(futures) -> None:
         fut.cancel()
 
 
+def _source_note_for_image(sources: list, img: ExtractedImage) -> str:
+    if not sources:
+        return ""
+    matched = None
+    fp = getattr(img, "file_fingerprint", "") or ""
+    if fp:
+        matched = next((s for s in sources if s.impronta == fp), None)
+    label = getattr(img, "source_label", "") or ""
+    if matched is None and label.startswith("material:"):
+        parts = label.split(":", 2)
+        if len(parts) >= 2:
+            key = parts[1]
+            matched = next((s for s in sources if s.id == key or s.impronta == key), None)
+    if matched is None and label.startswith("archive:"):
+        parts = label.split(":", 2)
+        if len(parts) >= 2:
+            key = parts[1]
+            matched = next((s for s in sources if s.impronta == key), None)
+    if matched is None and label.startswith("pdf:"):
+        name = label.split(":", 1)[1].rsplit("#", 1)[0]
+        matched = next((s for s in sources if os.path.basename(s.file) == name), None)
+    if matched is None and label.startswith("folder:"):
+        name = label.split(":", 1)[1]
+        matched = next((s for s in sources if os.path.basename(s.file) == name), None)
+    return (getattr(matched, "nota", None) or "").strip() if matched else ""
+
+
 def describe_new_images(
     lesson_dir: str,
     new_images: List[Tuple[ExtractedImage, str]],
@@ -204,10 +231,15 @@ def describe_new_images(
         return
 
     from rt.core.config import load_config
+    from rt.core.sources import load_sources
     from rt.llm.cancel import RunCancelled, raise_if_cancelled
 
     if lesson_context is None:
         lesson_context = get_lesson_context(lesson_dir)
+    try:
+        lesson_sources = load_sources(lesson_dir, readonly=True)
+    except Exception:
+        lesson_sources = []
 
     client = LLMClient(force_mock=force_mock)
     existing_descriptions = load_image_descriptions(lesson_dir)
@@ -264,6 +296,9 @@ def describe_new_images(
         else:
             sys_prompt += IMAGE_DESCRIPTION_NO_CONTEXT_RULE
             user_prompt = build_image_description_user_prompt(context=None)
+        source_nota = _source_note_for_image(lesson_sources, img)
+        if source_nota:
+            user_prompt += f"\n\nNota dello studente su questo file: «{source_nota}»"
 
         return client.call_structured(
             prompt=user_prompt,
