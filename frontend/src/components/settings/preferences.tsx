@@ -369,7 +369,6 @@ export function SourceDefaultsSection() {
             use: (
               <UseOptions
                 className="grid w-[9.75rem] grid-cols-3 justify-items-center sm:w-[11.25rem]"
-                showLabel={false}
                 value={defaults[kind].uso}
                 off={defaults[kind].estrai === 'solo_immagini' ? 'Solo immagini: nessun testo da usare' : null}
                 unavailable={{ guida: 'La guida si sceglie nell’import' }}

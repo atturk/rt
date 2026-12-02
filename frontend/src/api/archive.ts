@@ -41,7 +41,7 @@ export type FileFacts = {
 }
 const NO_FACTS: FileFacts = { entry: null, pagine_totali: null, estrai: null, anteprima: null }
 
-/** Cosa si sa di un file prima di caricarlo: dall'archivio se c'è, altrimenti (PDF, presentazioni e DOCX) dal server. */
+/** Cosa si sa di un file prima di caricarlo: dall'archivio se c'è, altrimenti (PDF, presentazioni, DOCX, TXT e MD) dal server. */
 export async function fileFacts(file: File): Promise<FileFacts> {
   let entry: ArchiveLookup | null = null
   try {
@@ -54,7 +54,7 @@ export async function fileFacts(file: File): Promise<FileFacts> {
   if (entry && !isDocx) {
     return { entry, pagine_totali: entry.pagine_totali, estrai: entry.estrai ?? null, anteprima: null }
   }
-  if (!isDocx && !/\.(pdf|pptx)$/i.test(file.name)) {
+  if (!textOnly(file.name) && !/\.(pdf|pptx)$/i.test(file.name)) {
     return entry ? { entry, pagine_totali: entry.pagine_totali, estrai: entry.estrai ?? null, anteprima: null } : NO_FACTS
   }
   try {

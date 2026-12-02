@@ -56,6 +56,42 @@ export function pageRange(value: string | number[] | null | undefined): [number,
   return numbers.length ? [Math.min(...numbers), Math.max(...numbers)] : null
 }
 
+export type GuideCandidate = {
+  name: string
+  size?: number
+  estrai?: Extraction | null
+  pagine_totali?: number | null
+}
+
+function pickLongestGuide(candidates: GuideCandidate[]): GuideCandidate | null {
+  if (candidates.length === 0) return null
+  let best = candidates[0]
+  for (let i = 1; i < candidates.length; i++) {
+    const candidate = candidates[i]
+    const bestPages = best.pagine_totali ?? null
+    const curPages = candidate.pagine_totali ?? null
+    if (bestPages !== null && curPages !== null) {
+      if (curPages > bestPages) best = candidate
+    } else if (curPages !== null && bestPages === null) {
+      best = candidate
+    } else if (bestPages === null && curPages === null) {
+      if ((candidate.size ?? 0) > (best.size ?? 0)) best = candidate
+    }
+  }
+  return best
+}
+
+/** Guida predefinita senza audio: testi (DOCX/TXT/MD) più lunghi, poi PDF/PPTX più lunghi, poi prima immagine. */
+export function defaultGuide(items: GuideCandidate[]): string | null {
+  const eligible = items.filter((item) => item.estrai !== 'solo_immagini')
+  if (eligible.length === 0) return null
+  const texts = eligible.filter((item) => textOnly(item.name))
+  if (texts.length > 0) return pickLongestGuide(texts)?.name ?? null
+  const paged = eligible.filter((item) => hasPages(item.name))
+  if (paged.length > 0) return pickLongestGuide(paged)?.name ?? null
+  return eligible[0]?.name ?? null
+}
+
 /** Perché un pulsante delle fonti non è disponibile. */
 export function sourceReasons({ name, options, hasAudio, isGuide }: { name: string; options: SourceOptions; hasAudio: boolean; isGuide: boolean }) {
   const onlyText = textOnly(name) ? 'Solo testo per Word, TXT e MD' : null

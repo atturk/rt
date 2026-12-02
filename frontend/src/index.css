@@ -204,6 +204,16 @@
 :is(textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"],
     [type="submit"], [type="reset"], [type="file"], [type="color"])):focus-visible { outline: none; }
 
+input[type="number"].no-spinner::-webkit-inner-spin-button,
+input[type="number"].no-spinner::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"].no-spinner {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
 @keyframes rt-pulse {
   50% {
     opacity: 0.4;
