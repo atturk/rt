@@ -13,7 +13,8 @@ from rt.core.materials import material_pages
 from rt.core.models import Draft, DraftUnit, Outline, OutlineMacro, OutlineUnit, Segment, SegmentsData
 from rt.core.sources import Source, add_source, _save as save_sources
 from rt.llm.prompts import ImageDescription
-from rt.pipeline.add_images import compute_image_hash, save_image_descriptions, save_raw_image, _mock_png
+from rt.pipeline.add_images import compute_image_hash, save_image_descriptions, save_raw_image
+from tests.api_support import mock_png as _mock_png
 from rt.pipeline.build import render_lesson_documents
 from rt.pipeline.image_placement import save_image_placement
 from rt.pipeline.outline import save_outline

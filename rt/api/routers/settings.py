@@ -170,11 +170,6 @@ class NoticeIn(BaseModel):
     dismissed: bool = True
 
 
-class WebSearchSettings(BaseModel):
-    searxng_base_url: Optional[str] = Field(None, description="URL base di SearXNG per la ricerca immagini web")
-    contextual_verification: bool = Field(default=False, description="Cerca sul web durante la verifica contestuale")
-
-
 class CustomStudyStatusIn(BaseModel):
     id: str = Field(max_length=16)
     nome: str = Field(max_length=24)
@@ -211,7 +206,6 @@ class Settings(BaseModel):
     connections: List[Connection]
     credentials: List[CredentialState]
     pricing: Dict[str, Dict[str, Dict[str, Any]]]
-    web_search: WebSearchSettings
     preferences: PreferencesSettings = Field(default_factory=PreferencesSettings, description="Preferenze generali")
     stati_studio: List[CustomStudyStatusIn] = Field(default_factory=list, description="Stati di studio personalizzati")
     ordine_stati_studio: List[str] = Field(default_factory=lambda: ["da-imparare", "in-apprendimento", "appreso", "ignorata"], description="Ordine di tutti gli stati di studio")
@@ -363,23 +357,6 @@ class ModelTestOut(BaseModel):
     reply: Optional[str] = Field(None, description="Inizio della risposta del modello")
     message: str = Field(description="Esito leggibile, anche l'errore del provider (sanificato)")
     vision_verified: bool = False
-
-
-class WebSearchIn(BaseModel):
-    searxng_base_url: Optional[str] = Field(None, description="Vuoto per rimuoverlo; assente o null lo lascia invariato")
-    contextual_verification: Optional[bool] = Field(None, description="Cerca sul web durante la verifica contestuale")
-
-
-class WebSearchTestIn(BaseModel):
-    searxng_base_url: str
-    mock: bool = False
-
-
-class WebSearchTestOut(BaseModel):
-    ok: bool
-    results: int = Field(description="Immagini restituite dalla ricerca di prova")
-    latency_ms: Optional[int] = None
-    message: str
 
 
 # ---------------------------------------------------------------- lettura
@@ -792,20 +769,6 @@ def put_decision_model(body: DecisionModelIn, _actor: Actor):
     data["jev"] = jev
     config_service.write_yaml_atomic(path, data)
     return get_decision_model(_actor)
-
-
-@router.put("/settings/web-search", response_model=Settings, summary="Ricerca web: URL base di SearXNG e verifica contestuale")
-def put_web_search(body: WebSearchIn, _actor: Actor):
-    from rt.services.settings_service import save_web_search, snapshot
-    _call(save_web_search, _project_root(), body.searxng_base_url, body.contextual_verification)
-    return snapshot(_project_root())
-
-
-@router.post("/settings/web-search/test", response_model=WebSearchTestOut,
-             summary="Ricerca immagini di prova su SearXNG: quanti risultati tornano")
-def post_web_search_test(body: WebSearchTestIn, _actor: Actor):
-    from rt.services.probes import probe_searxng
-    return _call(probe_searxng, body.searxng_base_url, body.mock)
 
 
 @router.put("/secrets/{name}", response_model=SecretSaved,

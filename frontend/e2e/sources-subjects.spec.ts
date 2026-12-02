@@ -4,8 +4,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { test, apiGet, authHeaders, loginViaLink, openLessonDetails } from './support'
 
-// 4.2.5b2: Materie in Impostazioni, Fonti nel pannello Dettagli, chip Consigliato e interruttore
-// della ricerca web nella verifica contestuale.
+// 4.2.5b2: Materie in Impostazioni, Fonti nel pannello Dettagli e chip Consigliato.
 
 type Lesson = { id: number; materia: string }
 
@@ -101,20 +100,6 @@ test('domande: il chip Consigliato sta prima dei tipi e i tipi di prima restano'
   await expect(group.getByRole('button', { name: 'Consigliato', exact: true })).toBeVisible()
   await expect(group.getByRole('button', { name: 'Quiz', exact: true })).toBeVisible()
   await expect(group.getByRole('button', { name: 'Mirata', exact: true })).toBeVisible()
-})
-
-test('ricerca web: l\'interruttore della verifica è spento di default e non cancella l\'indirizzo', async ({ page }) => {
-  await loginViaLink(page)
-  await page.goto('/impostazioni/lavorazione')
-  const toggle = page.getByRole('switch', { name: 'Cerca sul web durante la verifica contestuale' })
-  await expect(toggle).toHaveAttribute('aria-checked', 'false')
-  const before = await apiGet<{ web_search?: { searxng_base_url?: string | null } }>(page.request, '/settings')
-  await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-checked', 'true')
-  const after = await apiGet<{ web_search?: { searxng_base_url?: string | null } }>(page.request, '/settings')
-  expect(after.web_search?.searxng_base_url ?? null).toBe(before.web_search?.searxng_base_url ?? null)
-  await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-checked', 'false')
 })
 
 test('fonti: conferma, fonti usate tolte e ripristino; una fonte mai usata non lascia la riga', async ({ page }) => {

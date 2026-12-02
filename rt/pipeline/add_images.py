@@ -1,8 +1,8 @@
 """
 rt.pipeline.add_images
 Comando supplementare (fuori da 'rt run', come review-asr/recall) che integra immagini
-(slide PDF, foto, o risultati di ricerca web) nel documento della lezione, sotto la
-sottounità a cui appartengono per contenuto (macro per le immagini web senza provenienza).
+(slide PDF, foto) nel documento della lezione, sotto la sottounità a cui appartengono
+per contenuto.
 
 Lavora sulla bozza: basta il rewrite (prepare, outline e rewrite VALID). Il posizionamento
 scelto finisce in assets/images/placement.json (rt.pipeline.image_placement), che
@@ -23,7 +23,6 @@ from typing import Callable, Dict, Any, Optional, List, Tuple
 from rt.services.context import RunContext
 from rt.core.lesson_paths import lesson_path
 from rt.core.image_extract import ExtractedImage, extract_images
-from rt.core.searxng_client import search_images, download_image
 from rt.llm.client import LLMClient
 from rt.llm.prompts import (
     ImageDescription,
@@ -502,138 +501,8 @@ def judge_images_by_macro(lesson_dir: str, outline: Any, force_mock: bool = Fals
     return results
 
 
-def _unit_query(unit: Any) -> str:
-    """Query di ricerca di un'unità: i primi 3 key_concepts (deduplicati, in ordine), oppure il
-    titolo dell'unità se non ne ha."""
-    seen: List[str] = []
-    for kc in getattr(unit, "key_concepts", []) or []:
-        clean = str(kc).strip()
-        if clean and clean not in seen:
-            seen.append(clean)
-    if seen:
-        return " ".join(seen[:3])
-    return re.sub(r'[/\\:*?"<>|]', ' ', str(getattr(unit, "title", "") or getattr(unit, "id", ""))).strip()
-
-
 def outline_unit_ids(outline: Any) -> List[str]:
     return [str(u.id) for macro in getattr(outline, "macro_sections", []) for u in getattr(macro, "units", [])]
-
-
-def build_unit_search_queries(outline: Any, unit_ids: Optional[List[str]] = None) -> Dict[str, str]:
-    """Una query di ricerca per unità, nell'ordine dell'outline: {unit_id: query}. unit_ids
-    limita la ricerca alle unità scelte (None = tutte); un id che non è nell'outline è un
-    errore (ValueError)."""
-    wanted = None
-    if unit_ids is not None:
-        wanted = [str(u) for u in unit_ids]
-        unknown = sorted(set(wanted) - set(outline_unit_ids(outline)))
-        if unknown:
-            raise ValueError(f"Unità inesistenti nella scaletta: {', '.join(unknown)}.")
-    queries: Dict[str, str] = {}
-    for macro in getattr(outline, "macro_sections", []):
-        for unit in getattr(macro, "units", []):
-            unit_id = str(unit.id)
-            if wanted is None or unit_id in wanted:
-                queries[unit_id] = _unit_query(unit)
-    return queries
-
-
-def _mock_png(seed: str) -> bytes:
-    """PNG valido 8x8 di un colore ricavato da seed (immagini web finte in mock: diverse per
-    unità, e visualizzabili nell'anteprima)."""
-    import struct
-    import zlib
-    r, g, b = hashlib.sha256(seed.encode("utf-8")).digest()[:3]
-
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
-
-    rows = b"".join(b"\x00" + bytes((r, g, b)) * 8 for _ in range(8))
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 8, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
-
-
-def fetch_web_images(
-    lesson_dir: str,
-    outline: Any,
-    per_unit: int,
-    base_url: Optional[str] = None,
-    force_mock: bool = False,
-    unit_ids: Optional[List[str]] = None,
-) -> Tuple[List[ExtractedImage], Dict[str, int]]:
-    """Cerca immagini dal web via SearXNG: una query per unità e fino a per_unit risultati per
-    ciascuna, sulle unità scelte (unit_ids, None = tutte). Restituisce le immagini scaricate e
-    quante ne sono arrivate per unità."""
-    if not base_url and not force_mock:
-        raise ValueError(
-            "Impossibile eseguire la ricerca immagini web: l'URL di SearXNG non è configurato "
-            "(searxng_base_url). Impostalo in Impostazioni › Ricerca web."
-        )
-
-    queries = build_unit_search_queries(outline, unit_ids)
-    if not queries or per_unit <= 0:
-        return [], {}
-
-    extracted: List[ExtractedImage] = []
-    found: Dict[str, int] = {unit_id: 0 for unit_id in queries}
-    search_errors: List[str] = []
-
-    if force_mock:
-        for unit_id, query in queries.items():
-            for i in range(per_unit):
-                extracted.append(ExtractedImage(image_bytes=_mock_png(f"{unit_id}#{i}"),
-                                                source_label=f"websearch:{query}#{i+1}", unit_id=unit_id))
-                found[unit_id] += 1
-        return extracted, found
-
-    from rt.core.config import load_config
-    from rt.llm.cancel import raise_if_cancelled
-
-    def _fetch_one(unit_id: str, query: str) -> List[ExtractedImage]:
-        raise_if_cancelled()
-        web_results = search_images(base_url, query, count=per_unit)
-        unit_images: List[ExtractedImage] = []
-        for res in web_results[:per_unit]:
-            raise_if_cancelled()
-            try:
-                data = download_image(res.image_url)
-            except Exception:
-                continue
-            unit_images.append(ExtractedImage(image_bytes=data, source_label=f"websearch:{query}", unit_id=unit_id))
-        return unit_images
-
-    by_unit: Dict[str, List[ExtractedImage]] = {}
-    max_workers = max(1, min(load_config().pipeline.parallel_pages, len(queries)))
-    with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="rt-web-img") as pool:
-        futures = {}
-        try:
-            for unit_id, query in queries.items():
-                raise_if_cancelled()
-                futures[pool.submit(copy_context().run, _fetch_one, unit_id, query)] = unit_id
-            for fut in as_completed(futures):
-                raise_if_cancelled()
-                unit_id = futures[fut]
-                try:
-                    by_unit[unit_id] = fut.result()
-                except Exception as exc:
-                    from rt.llm.cancel import RunCancelled
-                    if isinstance(exc, RunCancelled):
-                        _cancel_pending(futures)
-                        raise
-                    search_errors.append(str(exc))
-        except BaseException:
-            _cancel_pending(futures)
-            raise
-
-    for unit_id in queries:
-        unit_images = by_unit.get(unit_id, [])
-        extracted.extend(unit_images)
-        found[unit_id] = len(unit_images)
-
-    if search_errors and len(search_errors) == len(queries):
-        # Nessuna ricerca riuscita (SearXNG spento, formato json disattivato…): meglio dirlo.
-        raise ValueError(f"Ricerca immagini web non riuscita: {search_errors[-1]}")
-    return extracted, found
 
 
 def prepare_uploaded_images(lesson_dir, images, *, force_mock=False, failures=None, progress=None):
@@ -964,17 +833,13 @@ def resolve_selected_images(
 def run_add_images(
     lesson_dir: str,
     input_path: Optional[str] = None,
-    web_search_count: Optional[int] = None,
     force_mock: bool = False,
-    unit_ids: Optional[List[str]] = None,
     selected_images: Optional[List[str]] = None,
     pages_only: bool = False,
     tolerate_failures: bool = False,
     ctx: Optional[RunContext] = None,
 ) -> Dict[str, Any]:
-    """Orchestratore principale di 'rt add-images'. web_search_count: immagini da cercare sul
-    web per ogni unità (unit_ids: solo quelle unità, None = tutte). Con tolerate_failures (job
-    del worker) un'immagine o una sezione che il modello non riesce a elaborare non ferma le
+    """Orchestratore principale di 'rt add-images'. Con tolerate_failures (job del worker) un'immagine o una sezione che il modello non riesce a elaborare non ferma le
     altre: il posizionamento si scrive con le immagini riuscite e il risultato elenca le non
     riuscite (failed_units). Con pages_only=True estrae solo le immagini nei media senza
     chiamare modelli né collocarle. Con selected_images colloca solo quelle selezionate."""
@@ -993,8 +858,6 @@ def run_add_images(
 
     outline = load_outline(lesson_dir)
     uploaded: List[ExtractedImage] = []
-    extracted: List[ExtractedImage] = []
-    web_found: Dict[str, int] = {}
     tracker = UnitFailureTracker() if tolerate_failures else None
     tolerant = {"failures": tracker} if tracker is not None else {}
 
@@ -1035,7 +898,6 @@ def run_add_images(
             "images_added": len(uploaded),
             "macros_with_images": [],
             "units_with_images": [],
-            "web_images_by_unit": {},
             "placement": get_placement_path(lesson_dir),
             "placement_changed": False,
             "build_stale": False,
@@ -1051,81 +913,16 @@ def run_add_images(
     elif input_path:
         uploaded = extract_images(input_path, progress=report(0, 20, "Leggo le pagine"))
 
-    if web_search_count and web_search_count > 0:
-        if ctx:
-            ctx.progress("add_images", 25, 100, "Cerco immagini sul web")
-        from rt.core.config import load_config
-        cfg = load_config()
-        searxng_url = getattr(cfg, "searxng_base_url", None)
-        web_extracted, web_found = fetch_web_images(
-            lesson_dir=lesson_dir,
-            outline=outline,
-            per_unit=web_search_count,
-            base_url=searxng_url,
-            force_mock=force_mock,
-            unit_ids=unit_ids,
-        )
-        extracted.extend(web_extracted)
-
     if uploaded and not selected_images:
         prepare_uploaded_images(lesson_dir, uploaded, force_mock=force_mock,
                                 progress=report(30, 20, "Leggo le pagine"), **tolerant)
         from rt.core.image_extract import update_archived_descriptions
         update_archived_descriptions(uploaded, load_image_descriptions(lesson_dir))
 
-    from rt.pipeline.image_decision import uses_decision_reader
-    by_decision = uses_decision_reader()
-    if extracted:
-        new_images, _cached = partition_new_vs_cached_images(lesson_dir, extracted)
-        if new_images and by_decision:
-            descriptions = load_image_descriptions(lesson_dir)
-            for image, image_hash in new_images:
-                _mime, ext = _get_image_mime_type(image.source_label)
-                descriptions[image_hash] = {
-                    "filename": save_raw_image(lesson_dir, image.image_bytes, image_hash, ext=ext),
-                    "source": image.source_label,
-                }
-            save_image_descriptions(lesson_dir, descriptions)
-        elif new_images:
-            lesson_context = get_lesson_context(lesson_dir)
-            describe_new_images(lesson_dir, new_images, lesson_context=lesson_context, force_mock=force_mock,
-                                progress=report(50, 10, "Leggo le pagine"), **tolerant)
-
     uploaded_units, uploaded_macros = place_uploaded_images(
         lesson_dir, outline, uploaded, force_mock=force_mock, ctx=ctx,
         progress=report(60, 25, "Colloco le immagini"), **tolerant,
     ) if uploaded else ({}, {})
-    # La ricerca nasce già da una sottounità: la provenienza non va persa nel giudice macro.
-    web_units = {}
-    without_origin = []
-    descriptions = load_image_descriptions(lesson_dir)
-    known_units = set(outline_unit_ids(outline))
-    for i, image in enumerate(extracted, 1):
-        image_hash = compute_image_hash(image.image_bytes)
-        if image.unit_id in known_units and image_hash in descriptions:
-            hashes = web_units.setdefault(image.unit_id, [])
-            if image_hash not in hashes:
-                hashes.append(image_hash)
-            origins = descriptions[image_hash].setdefault('origin_unit_ids', [])
-            if image.unit_id not in origins:
-                origins.append(image.unit_id)
-        elif image_hash in descriptions:
-            without_origin.append(image_hash)
-        report(85, 5, "Colloco le immagini")(i, len(extracted))
-    if extracted:
-        save_image_descriptions(lesson_dir, descriptions)
-    if without_origin and by_decision:
-        by_hash = {compute_image_hash(image.image_bytes): image.image_bytes for image in extracted}
-        web_decided, assignments = decide_images(
-            lesson_dir, outline, [(h, by_hash[h], "") for h in without_origin],
-            force_mock=force_mock, ctx=ctx, progress=report(90, 5, "Colloco le immagini"), **tolerant)
-        for unit_id, hashes in web_decided.items():
-            web_units.setdefault(unit_id, []).extend(h for h in hashes if h not in web_units.get(unit_id, []))
-    else:
-        assignments = judge_images_by_macro(
-            lesson_dir, outline, force_mock=force_mock, image_hashes=without_origin,
-            progress=report(90, 5, "Colloco le immagini"), **tolerant,
-        ) if without_origin else {}
 
     from rt.pipeline.image_placement import load_image_placement
     from rt.pipeline.material_mapping import append_page_placements
@@ -1133,7 +930,7 @@ def run_add_images(
     placement = previous.get("macros", {})
     unit_placement = previous.get("units", {})
     assigned_hashes = set()
-    for added, section_kind in ((uploaded_units, 'units'), (web_units, 'units'), (uploaded_macros, 'macros'), (assignments, 'macros')):
+    for added, section_kind in ((uploaded_units, 'units'), (uploaded_macros, 'macros')):
         for section_id, hashes in added.items():
             for image_hash in hashes:
                 append_page_placements(unit_placement, placement, image_hash,
@@ -1163,7 +960,6 @@ def run_add_images(
         "images_added": len(assigned_hashes),
         "macros_with_images": list(placement.keys()),
         "units_with_images": list(unit_placement.keys()),
-        "web_images_by_unit": web_found,
         "placement": get_placement_path(lesson_dir),
         "placement_changed": changed,
         "build_stale": build_stale,

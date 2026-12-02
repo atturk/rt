@@ -4,9 +4,9 @@ La pagina `/arricchimento` sostituisce Immagini. I vecchi URL restano utilizzabi
 
 ## Immagini delle lezioni
 
-PDF, foto e immagini cercate sul web conservano il flusso di acquisizione e descrizione Vision. Il posizionamento usa ora la Decision API: **una descrizione d'immagine per richiesta**, insieme al testo completo della lezione, suddiviso nelle macro unità. Le etichette `macro_0`, `macro_1`, ecc. sono associate deterministicamente agli ID delle macro unità; `none` lascia l'immagine non assegnata. Più immagini possono ricevere la stessa etichetta. La cache si invalida quando cambiano descrizione, testo o modello.
+PDF e foto conservano il flusso di acquisizione e descrizione Vision. Il posizionamento usa ora la Decision API: **una descrizione d'immagine per richiesta**, insieme al testo completo della lezione, suddiviso nelle macro unità. Le etichette `macro_0`, `macro_1`, ecc. sono associate deterministicamente agli ID delle macro unità; `none` lascia l'immagine non assegnata. Più immagini possono ricevere la stessa etichetta. La cache si invalida quando cambiano descrizione, testo o modello.
 
-Il testo usato include correzioni approvate e modifiche manuali. Non viene troncato: una lezione oltre il contesto del modello produce un errore visibile, da risolvere scegliendo un modello decisionale con contesto maggiore. Sono supportate fino a 254 macro unità più `none`. La ricerca web può ancora essere selezionata per subunità: la destinazione finale dell'immagine è una macro unità.
+Il testo usato include correzioni approvate e modifiche manuali. Non viene troncato: una lezione oltre il contesto del modello produce un errore visibile, da risolvere scegliendo un modello decisionale con contesto maggiore. Sono supportate fino a 254 macro unità più `none`.
 
 ## Idee e generazione
 
