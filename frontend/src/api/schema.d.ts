@@ -1350,6 +1350,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lessons/{lesson_id}/debug-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Raccoglie log e dettagli tecnici della lezione per il debug (senza segreti) */
+        get: operations["get_lesson_debug_log_api_v1_lessons__lesson_id__debug_log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lessons/{lesson_id}/decisions": {
         parameters: {
             query?: never;
@@ -3946,6 +3963,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/logs/debug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Raccoglie i registri di RT delle ultime ore per il debug (senza segreti) */
+        get: operations["get_system_debug_logs_api_v1_system_logs_debug_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/opened-files/{token}": {
         parameters: {
             query?: never;
@@ -5829,6 +5863,18 @@ export interface components {
              * @default false
              */
             salta: boolean;
+        };
+        /** DebugLogOut */
+        DebugLogOut: {
+            /** Bytes */
+            bytes: number;
+            /** Testo */
+            testo: string;
+            /**
+             * Troncato
+             * @default false
+             */
+            troncato: boolean;
         };
         /** Decision */
         Decision: {
@@ -16047,6 +16093,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClassifierOverview"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_lesson_debug_log_api_v1_lessons__lesson_id__debug_log_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebugLogOut"];
                 };
             };
             /** @description Autenticazione mancante o non valida */
@@ -27808,6 +27922,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_system_debug_logs_api_v1_system_logs_debug_get: {
+        parameters: {
+            query?: {
+                /** @description Numero di ore di registro da includere (1..72) */
+                hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebugLogOut"];
                 };
             };
             /** @description Validation Error */
