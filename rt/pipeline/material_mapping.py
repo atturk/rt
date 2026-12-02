@@ -1376,21 +1376,30 @@ def material_context_for_unit(lesson_dir: str, unit_id: str, macro_id: str) -> s
     try:
         sources = load_sources(lesson_dir, readonly=True)
         source_rel = {s.id: s.affidabilita or 'normale' for s in sources}
+        source_notes = {s.id: (s.nota or '').strip() for s in sources if (s.nota or '').strip()}
     except Exception:
         source_rel = {}
+        source_notes = {}
 
     seen = set()
+    noted_sources = set()
     parts = []
     by_rel: Dict[str, List[str]] = {"alta": [], "normale": [], "bassa": []}
     for item in items:
+        sid = str(item.get("source_id") or "")
         key = (item.get("source_id"), item.get("page"))
         if key in seen:
             continue
         seen.add(key)
-        rel = source_rel.get(str(item.get("source_id")), "normale")
+        rel = source_rel.get(sid, "normale")
         if rel not in ("alta", "normale", "bassa"):
             rel = "normale"
-        entry_text = f"[Fonte: {item.get('source_file')}, pag. {item.get('page')}]\n{item.get('text', '')}"
+        header = f"[Fonte: {item.get('source_file')}, pag. {item.get('page')}]"
+        nota = source_notes.get(sid, "")
+        if nota and sid not in noted_sources:
+            noted_sources.add(sid)
+            header += f"\nNota dello studente su questo file: «{nota}»"
+        entry_text = f"{header}\n{item.get('text', '')}"
         parts.append(entry_text)
         by_rel[rel].append(entry_text)
 

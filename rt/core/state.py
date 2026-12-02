@@ -41,10 +41,11 @@ VALID_TRANSITIONS = {
 
 
 def read_info_yaml(yaml_path: str) -> Dict[str, str]:
-    """Legge info.yaml e restituisce un dizionario di stringhe."""
+    """Legge info.yaml e restituisce un dizionario di stringhe.
+    I valori tra virgolette doppie sono stringhe JSON (format_yaml_value le usa per i testi multiriga)."""
     if not fs.exists(yaml_path):
         raise FileNotFoundError(f"info.yaml non trovato in '{yaml_path}'")
-    
+    import json
     data: Dict[str, str] = {}
     with fs.open(yaml_path, "r", encoding="utf-8") as f:
         for line in f:
@@ -56,17 +57,29 @@ def read_info_yaml(yaml_path: str) -> Dict[str, str]:
                 value = v.strip()
                 if value.startswith("'") and value.endswith("'"):
                     value = value[1:-1].replace("''", "'")
-                elif value.startswith('"') and value.endswith('"'):
-                    value = value[1:-1]
+                elif value.startswith('"') and value.endswith('"') and len(value) >= 2:
+                    try:
+                        decoded = json.loads(value)
+                        value = decoded if isinstance(decoded, str) else value[1:-1]
+                    except ValueError:
+                        value = value[1:-1]
                 data[k.strip()] = value
     return data
 
 
+def info_yaml_line(key: str, value: Any) -> str:
+    """Riga info.yaml leggibile da read_info_yaml anche per i testi multiriga (yaml.safe_dump li spezzerebbe)."""
+    return f"{key}: {format_yaml_value(value)}\n"
+
+
 def format_yaml_value(value: Any) -> str:
     """Formatta in modo sicuro un valore per info.yaml."""
+    import json
     s = str(value)
     if not s:
         return "''"
+    if "\n" in s or "\r" in s or "\t" in s:
+        return json.dumps(s, ensure_ascii=False)
     if re.match(r"^[a-zA-Z0-9_-]+$", s):
         return s
     escaped = s.replace("'", "''")
@@ -74,29 +87,30 @@ def format_yaml_value(value: Any) -> str:
 
 
 def update_info_yaml(yaml_path: str, updates: Dict[str, Any]) -> None:
-    """Aggiorna le chiavi specificate in info.yaml in modo atomico preservando commenti e ordine."""
+    """Aggiorna le chiavi specificate in info.yaml in modo atomico preservando commenti e ordine.
+    Un valore None rimuove la chiave."""
     if not fs.exists(yaml_path):
         raise FileNotFoundError(f"info.yaml non trovato in '{yaml_path}'")
-    
+
     with fs.open(yaml_path, "r", encoding="utf-8") as f:
         lines = f.readlines()
-    
+
     updated_keys = set()
     new_lines = []
-    
+
     for line in lines:
         stripped = line.strip()
         if stripped and ":" in stripped and not stripped.startswith("#") and not stripped.startswith("-"):
             key = stripped.split(":", 1)[0].strip()
             if key in updates:
-                formatted = format_yaml_value(updates[key])
-                new_lines.append(f"{key}: {formatted}\n")
+                if updates[key] is not None:
+                    new_lines.append(f"{key}: {format_yaml_value(updates[key])}\n")
                 updated_keys.add(key)
                 continue
         new_lines.append(line)
-    
+
     for k, v in updates.items():
-        if k not in updated_keys:
+        if k not in updated_keys and v is not None:
             formatted = format_yaml_value(v)
             new_lines.append(f"{k}: {formatted}\n")
     

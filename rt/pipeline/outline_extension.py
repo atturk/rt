@@ -6,7 +6,7 @@ from rt.pipeline.outline import load_outline, save_outline, _generate_validated_
 from rt.pipeline.validator import validate_outline, ValidationError
 from rt.llm.client import LLMClient
 from rt.llm.prompts import OUTLINE_SYSTEM_PROMPT, INTEGRA_OUTLINE_RULE
-from rt.services.prompt_settings import effective_system
+from rt.services.prompt_settings import effective_system, lesson_comment_block
 
 
 def validate_extension(candidate, previous, old_segments, current):
@@ -90,6 +90,9 @@ def extend_outline(lesson_dir, previous_segments, *, mock=False, ctx=None):
         "SEGMENTI NELL'ORDINE ATTUALE (testo solo dei nuovi):\n" + "\n".join(
             f"[{s.id}] " + (segment_content(s) if s.id not in old_ids else "(esistente, fisso)") for s in current.segments)
     )
+    comment_block = lesson_comment_block(lesson_dir, "outline")
+    if comment_block:
+        prompt += "\n\n" + comment_block
     validator = lambda candidate: validate_extension(candidate, previous, previous_segments, current)
     if mock:
         candidate = _mock_extension(previous, previous_segments, current)

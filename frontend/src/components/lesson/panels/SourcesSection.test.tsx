@@ -569,4 +569,57 @@ describe('SourcesSection: Fonti comprimibili e foto raggruppate', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Togli' }))
     await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith('/api/v1/lessons/42/sources/s_photo_3'))
   })
+
+  it("salva la nota della fonte con PATCH contenente solo nota", async () => {
+    const matView: SourcesView = {
+      sources: [
+        {
+          id: 's_mat_1',
+          tipo: 'materiale',
+          file: 'Slide_anemie.pdf',
+          impronta: 'imp4',
+          aggiunta_il: '2026-10-12',
+          ordine: 1,
+          nome: 'Slide_anemie.pdf',
+          pagine_totali: 34,
+          usata: true,
+        },
+      ],
+      has_unused_sources: false,
+      can_undo: false,
+      ultimo_aggiornamento: null,
+      principale: 's_mat_1',
+      ordine_usato: ['s_mat_1'],
+      principale_usato: 's_mat_1',
+      solo_ricostruzione: false,
+    }
+    vi.spyOn(api, 'GET').mockImplementation((path: string) => {
+      if (path === '/api/v1/lessons/42/sources') {
+        return Promise.resolve({ data: matView, error: undefined, response: new Response('{}', { status: 200 }) } as never)
+      }
+      return Promise.resolve({ data: [], error: undefined, response: new Response('[]', { status: 200 }) } as never)
+    })
+    const patchSpy = vi.spyOn(api, 'PATCH').mockResolvedValue({
+      data: { ...matView.sources[0], nota: 'Nota salvata' },
+      error: undefined,
+      response: new Response('{}', { status: 200 }),
+    } as never)
+
+    renderComponent(42)
+    await screen.findByTestId('source-row-s_mat_1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni Slide_anemie.pdf' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: "Nota per l'IA" }))
+
+    const noteTextarea = screen.getByLabelText("Nota per l'IA")
+    fireEvent.change(noteTextarea, { target: { value: 'Nota salvata' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salva' }))
+
+    await waitFor(() =>
+      expect(patchSpy).toHaveBeenCalledWith('/api/v1/lessons/{lesson_id}/sources/{sid}', {
+        params: { path: { lesson_id: 42, sid: 's_mat_1' } },
+        body: { nota: 'Nota salvata' },
+      }),
+    )
+  })
 })

@@ -407,7 +407,7 @@ def test_a6_slow_request_middleware_logs_only_above_threshold(api_client, caplog
     from rt.api.app import SlowRequestMiddleware
 
     app = FastAPI()
-    app.add_middleware(SlowRequestMiddleware, threshold_ms=30.0)
+    app.add_middleware(SlowRequestMiddleware, threshold_ms=250.0)
 
     @app.get("/api/v1/fast")
     def fast():
@@ -415,12 +415,12 @@ def test_a6_slow_request_middleware_logs_only_above_threshold(api_client, caplog
 
     @app.get("/api/v1/slow")
     def slow():
-        time.sleep(0.05)
+        time.sleep(0.4)
         return {"ok": True}
 
     @app.get("/api/v1/jobs/1/events")
     def events():
-        time.sleep(0.05)
+        time.sleep(0.4)
         return {"ok": True}
 
     client = TestClient(app)

@@ -1015,12 +1015,19 @@ def material_context_parts(lesson_dir, *, mock=False, ctx=None, include_material
     for source in sources:
         if source.id in in_segments:
             continue
+        nota = (getattr(source, 'nota', None) or '').strip()
+        note_line = f"Nota dello studente su questo file: «{nota}»\n" if nota else ""
         if source.tipo == 'materiale':
             if include_materials:
+                first = True
                 for page in material_pages(lesson_dir, source, mock=mock, ctx=ctx):
-                    parts.append(f"[{source.id}, {os.path.basename(source.file)}, pagina {page['numero']}]\n{page['testo']}")
+                    header = f"[{source.id}, {os.path.basename(source.file)}, pagina {page['numero']}]\n"
+                    if first and note_line:
+                        header += note_line
+                        first = False
+                    parts.append(f"{header}{page['testo']}")
         else:
             texts = [segment['text_raw'] for segment in cache.get(source.id, {}).get('segments', [])]
             if texts:
-                parts.append(f'[{source.id}, {os.path.basename(source.file)}]\n' + '\n'.join(texts))
+                parts.append(f'[{source.id}, {os.path.basename(source.file)}]\n{note_line}' + '\n'.join(texts))
     return parts
