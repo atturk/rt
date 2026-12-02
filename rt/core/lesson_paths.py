@@ -52,6 +52,7 @@ _STATE_ENTRIES: Set[str] = {
     "telegram_pending.json",
     "telemetry_summary.json",
     "prepare_timing.json",
+    "lesson_notices.json",
     "llm_debug.log",
     "pre-elaborato.md",
     "rielaborato.md",

@@ -44,6 +44,19 @@ export function useLesson(id: number) {
   })
 }
 
+export function useDismissLessonNotice(id: number) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (noticeId: string) =>
+      unwrap(api.POST('/api/v1/lessons/{lesson_id}/notices/{notice_id}/dismiss', {
+        params: { path: { lesson_id: id, notice_id: noticeId } },
+      })),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: queryKeys.lesson(id), exact: true })
+    },
+  })
+}
+
 export function useLogin() {
   const client = useQueryClient()
   return useMutation({

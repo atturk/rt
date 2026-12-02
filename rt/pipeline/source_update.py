@@ -1,4 +1,5 @@
 """Preparazione incrementale richiesta dall'utente; gli originali restano intatti."""
+import copy
 import json
 import logging
 import os
@@ -22,12 +23,26 @@ from rt.core.state import update_info_yaml
 from rt.storage import fs
 
 
-def _read_state(lesson_dir):
+_state_cache = {}
+_state_cache_lock = threading.Lock()
+
+
+def _read_state(lesson_dir, *, readonly: bool = False):
     path = lesson_path(lesson_dir, "source_update.json")
-    if not fs.isfile(path):
+    key = fs.file_cache_key(path)
+    if key is None:
         return {"next_segment": 1, "sources": {}}
+    with _state_cache_lock:
+        hit = _state_cache.get(key[0])
+        if hit is not None and hit[0] == key[1]:
+            return hit[1] if readonly else copy.deepcopy(hit[1])
     with fs.open(path, encoding="utf-8") as stream:
-        return json.load(stream)
+        data = json.load(stream)
+    with _state_cache_lock:
+        if len(_state_cache) >= 256:
+            _state_cache.clear()
+        _state_cache[key[0]] = (key[1], data)
+    return data if readonly else copy.deepcopy(data)
 
 
 def _write_state(lesson_dir, state):
@@ -35,6 +50,8 @@ def _write_state(lesson_dir, state):
     with fs.open(path + ".tmp", "w", encoding="utf-8") as stream:
         json.dump(state, stream, ensure_ascii=False, indent=2)
     fs.replace(path + ".tmp", path)
+    with _state_cache_lock:
+        _state_cache.pop(os.path.abspath(os.fspath(path)), None)
 
 
 def _duration(path):

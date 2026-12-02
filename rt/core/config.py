@@ -989,6 +989,13 @@ def _migrate_image_threshold(path, data):
 
 def load_config(config_path: Optional[str] = None) -> RTConfig:
     """Cache dei YAML, invalidata anche per aggiunta/rimozione di file e cambio di sorgente."""
+    return _read_cached_config(config_path).model_copy(deep=True)
+
+
+_ORIGINAL_LOAD_CONFIG = load_config
+
+
+def _read_cached_config(config_path: Optional[str] = None) -> RTConfig:
     from rt.core.paths import config_home
     explicit = os.path.abspath(config_path) if config_path is not None else None
     home = config_home(_default_project_root()) if explicit is None else os.path.dirname(explicit)
@@ -1007,4 +1014,11 @@ def load_config(config_path: Optional[str] = None) -> RTConfig:
         except FileNotFoundError:
             stamps.append((path, None, None))
     key = explicit, home, tuple(stamps), os.environ.get('RT_TELEGRAM_ENABLED')
-    return _cached_config(key).model_copy(deep=True)
+    return _cached_config(key)
+
+
+def read_config(config_path: Optional[str] = None) -> RTConfig:
+    """Configurazione in sola lettura dalla cache (nessuna deepcopy)."""
+    if load_config is not _ORIGINAL_LOAD_CONFIG:
+        return load_config(config_path) if config_path is not None else load_config()
+    return _read_cached_config(config_path)

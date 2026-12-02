@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shutil
+import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -168,10 +169,50 @@ def import_material_cache(lesson_dir, source):
                 'estrai': 'immagini' if any(p.get('immagini') for p in data['pages']) else 'testo'})
 
 
-def pages_for_use(sha, pagine=None):
+_page_numbers_cache = {}
+_page_numbers_lock = threading.Lock()
+
+
+def _stat_stamp(path):
+    try:
+        st = os.stat(path)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def page_numbers_for_use(sha, pagine=None):
+    """Numeri delle pagine utilizzabili di una fonte nell'archivio (con cache mtime+size)."""
+    meta = find(sha) or {}
+    target_sha = meta.get('impronta', sha)
+    folder = entry_dir(target_sha)
+    pages_path = os.path.join(folder, 'pages.json')
+    meta_path = os.path.join(folder, 'meta.json')
+    stamp = (_stat_stamp(pages_path), _stat_stamp(meta_path))
+    if stamp[0] is None:
+        return None
+    excluded = set(meta.get('ignorate', [])) | set(meta.get('eliminate', []))
+    with _page_numbers_lock:
+        hit = _page_numbers_cache.get(target_sha)
+    if hit is not None and hit[0] == stamp:
+        all_numbers = hit[1]
+    else:
+        data = read_json(pages_path)
+        if not data:
+            return None
+        all_numbers = tuple(int(p['numero']) for p in data.get('pages', []))
+        with _page_numbers_lock:
+            if len(_page_numbers_cache) >= 512:
+                _page_numbers_cache.clear()
+            _page_numbers_cache[target_sha] = (stamp, all_numbers)
+    return [n for n in all_numbers if n not in excluded and (pagine is None or n in pagine)]
+
+
+def pages_for_use(sha, pagine=None, *, data=None):
     from rt.core.captions import clean_caption
     meta = find(sha) or {}
-    data = read_json(os.path.join(entry_dir(meta.get('impronta', sha)), 'pages.json'), {})
+    if data is None:
+        data = read_json(os.path.join(entry_dir(meta.get('impronta', sha)), 'pages.json'), {})
     excluded = set(meta.get('ignorate', [])) | set(meta.get('eliminate', []))
     is_image = meta.get('tipo') == 'immagine'
     result = []

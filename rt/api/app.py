@@ -111,7 +111,7 @@ SLOW_REQUEST_MS = 300.0
 
 
 class SlowRequestMiddleware:
-    """Registra in api.log le richieste API che superano 300 ms (esclusi gli stream SSE)."""
+    """Registra in api.log le richieste API che superano 300 ms (esclusi gli stream SSE) e gli errori 4xx/5xx."""
 
     def __init__(self, app, threshold_ms: float = SLOW_REQUEST_MS):
         self.app = app
@@ -123,12 +123,15 @@ class SlowRequestMiddleware:
         path = scope.get("path", "")
         if not path.startswith(API_PREFIX) or path.endswith("/events"):
             return await self.app(scope, receive, send)
+        import json
         import logging
         import time
 
         started = time.monotonic()
         status = [None]
         is_sse = [False]
+        unhandled = [False]
+        err_buf = bytearray()
 
         async def tracked_send(message):
             if message["type"] == "http.response.start":
@@ -137,19 +140,44 @@ class SlowRequestMiddleware:
                     if k.lower() == b"content-type" and b"text/event-stream" in v.lower():
                         is_sse[0] = True
                         break
+            elif message["type"] == "http.response.body" and status[0] is not None and status[0] >= 400 and not is_sse[0]:
+                chunk = message.get("body") or b""
+                if chunk and len(err_buf) < 8192:
+                    err_buf.extend(chunk[: 8192 - len(err_buf)])
             await send(message)
 
         try:
             await self.app(scope, receive, tracked_send)
+        except Exception:
+            unhandled[0] = True
+            raise
         finally:
             elapsed_ms = (time.monotonic() - started) * 1000.0
-            if not is_sse[0] and elapsed_ms > self.threshold_ms:
+            code = 500 if (unhandled[0] and status[0] is None) else status[0]
+            if not is_sse[0] and code is not None and code >= 400:
+                api_code = "internal_error" if (unhandled[0] and not err_buf) else "-"
+                if err_buf:
+                    try:
+                        parsed = json.loads(bytes(err_buf).decode("utf-8", errors="ignore"))
+                        if isinstance(parsed, dict) and isinstance(parsed.get("error"), dict):
+                            api_code = str(parsed["error"].get("code") or "-")
+                    except ValueError:
+                        pass
+                logging.getLogger("uvicorn.error").warning(
+                    "Errore API %s %s: %d (%s) in %.0f ms",
+                    scope.get("method", "?"),
+                    path,
+                    code,
+                    api_code,
+                    elapsed_ms,
+                )
+            elif not is_sse[0] and elapsed_ms > self.threshold_ms:
                 logging.getLogger("uvicorn.error").warning(
                     "Richiesta lenta %s %s: %.0f ms (stato %s)",
                     scope.get("method", "?"),
                     path,
                     elapsed_ms,
-                    status[0] or "interrotto",
+                    code or "interrotto",
                 )
 
 

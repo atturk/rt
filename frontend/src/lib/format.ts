@@ -22,6 +22,7 @@ export const STATE_LABELS: Record<string, string> = {
   revisione_completata: 'Revisione completata',
   in_attesa_revisione_umana: 'Da rivedere',
   pronto_per_build: 'Pronta per il documento',
+  in_lavorazione: 'In lavorazione',
   completato: 'Completata',
   fallito: 'Fallita',
 }

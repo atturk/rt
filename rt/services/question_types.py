@@ -2,6 +2,8 @@
 import hashlib
 import json
 import logging
+import re
+import unicodedata
 from datetime import datetime, timezone
 
 from rt.core.config import load_config, classifier_jev, classifier_job
@@ -59,6 +61,43 @@ def offered(lesson_dir, section, labels, *, cfg=None):
 def current_choice(row, criteria):
     value = row.get("override") if row.get("override") in criteria else row.get("candidate", row.get("type"))
     return value if value in criteria else None
+
+
+def _slug_choice(text: str) -> str:
+    norm = unicodedata.normalize("NFKD", text)
+    ascii_only = "".join(ch for ch in norm if not unicodedata.combining(ch)).lower()
+    ascii_only = re.sub(r"[\s_]+", "-", ascii_only.strip())
+    return ascii_only.strip("\"'`«».,:;!()[]-")
+
+
+_CHOICE_ALIASES = {
+    "quiz": ("quiz", "scelta-multipla", "risposta-multipla", "domanda-a-risposta-multipla", "multiple-choice"),
+    "mirata": ("mirata", "domanda-mirata", "domanda-aperta", "risposta-aperta", "aperta", "open-ended"),
+}
+
+
+def _normalize_choice(raw: object, criteria) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    if raw in criteria:
+        return raw
+    stripped = raw.strip().strip("\"'`«».,:;!()[]")
+    if stripped in criteria:
+        return stripped
+    low = stripped.lower()
+    for key in criteria:
+        if key.lower() == low:
+            return key
+    slug = _slug_choice(stripped)
+    if not slug:
+        return None
+    for key in criteria:
+        if _slug_choice(key) == slug:
+            return key
+    for canonical, aliases in _CHOICE_ALIASES.items():
+        if canonical in criteria and slug in aliases:
+            return canonical
+    return None
 
 
 def _sections(lesson_dir, units):
@@ -152,6 +191,7 @@ def refresh(lesson_dir, *, force_mock=False, unit_ids=None, ctx=None, responses=
                 raise
 
     result = {}
+    invalid_choice_logged = False
     for unit in units:
         old = previous.get(unit.unit_id, {})
         digest = _text_hash(unit, lesson_dir)
@@ -183,9 +223,17 @@ def refresh(lesson_dir, *, force_mock=False, unit_ids=None, ctx=None, responses=
                         if response is None:
                             raise ValueError("Risposta tipo consigliato mancante")
                     answer = response.answers.get("tipo_consigliato")
-                    if answer is None or answer.type != "choice" or answer.choice not in criteria:
-                        raise ValueError("Tipo consigliato non valido")
-                    row.update(candidate=answer.choice, confidence=answer.confidence, probabilities=answer.probabilities)
+                    normalized = _normalize_choice(getattr(answer, "choice", None), criteria) if answer is not None and answer.type == "choice" else None
+                    if normalized is None:
+                        if not invalid_choice_logged:
+                            LOG.warning(
+                                "Tipo consigliato non valido (es. unità %s, valore %r); valore ignorato.",
+                                unit.unit_id,
+                                getattr(answer, "choice", None),
+                            )
+                            invalid_choice_logged = True
+                    else:
+                        row.update(candidate=normalized, confidence=answer.confidence, probabilities=answer.probabilities)
             except Exception as exc:
                 LOG.warning("Tipo consigliato %s: %s", unit.unit_id, exc)
                 if ctx is not None:

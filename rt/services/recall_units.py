@@ -25,19 +25,25 @@ def suggested(signal: dict) -> bool:
     return signal.get("level") != 0
 
 
-def unit_rows(lesson_dir: str, units: Optional[list] = None) -> List[Dict]:
+def unit_rows(lesson_dir: str, units: Optional[list] = None, *, context=None) -> List[Dict]:
     """Per ogni unità: titolo, giudizio del classificatore, se è suggerita e se è selezionata."""
+    from rt.core.config import classifier_jev
     from rt.pipeline.recall import load_recall_bank
-    from rt.services.unit_relevance import _load, recall_signal
+    from rt.services.recall_context import lesson_context
+    from rt.services.unit_relevance import _cfg, _config_hash, _load, recall_signal
     units = _units(lesson_dir) if units is None else units
-    records = _load(lesson_dir, "resolved")
+    cfg = classifier_jev(_cfg(), "relevance")
+    classifier_on = bool(cfg.relevance_model.strip() and cfg.relevance_mode != "disabled")
+    records = _load(lesson_dir, "resolved") if classifier_on else {}
+    ctx = (context if context is not None else lesson_context(lesson_dir)) if (classifier_on and records) else None
+    cfg_hash = _config_hash(cfg) if (classifier_on and records) else None
     stored = load_recall_bank(lesson_dir).unit_selection or {}
     chosen, known = set(stored.get("selected") or []), set(stored.get("known") or [])
     from rt.services.study_progress_service import ignored_unit_ids
     ignored = ignored_unit_ids(lesson_dir)
     rows = []
     for unit in units:
-        signal = recall_signal(lesson_dir, unit, records)
+        signal = recall_signal(lesson_dir, unit, records, cfg=cfg, context=ctx, config_hash=cfg_hash)
         default = suggested(signal) and unit.unit_id not in ignored
         custom = bool(stored) and unit.unit_id in known
         rows.append({"unit_id": unit.unit_id, "title": unit.title, **signal, "suggested": default,
@@ -45,19 +51,19 @@ def unit_rows(lesson_dir: str, units: Optional[list] = None) -> List[Dict]:
     return rows
 
 
-def selected_units(lesson_dir: str, units: Optional[list] = None) -> list:
+def selected_units(lesson_dir: str, units: Optional[list] = None, *, context=None) -> list:
     """Le unità selezionate, nell'ordine della lezione."""
     units = _units(lesson_dir) if units is None else units
-    picked = {row["unit_id"] for row in unit_rows(lesson_dir, units) if row["selected"]}
+    picked = {row["unit_id"] for row in unit_rows(lesson_dir, units, context=context) if row["selected"]}
     return [u for u in units if u.unit_id in picked]
 
 
-def selected_unit_ids(lesson_dir: str) -> Optional[set]:
+def selected_unit_ids(lesson_dir: str, *, context=None) -> Optional[set]:
     """ID delle unità selezionate; None se la bozza non si legge (nessun filtro)."""
     units = _units(lesson_dir)
     if not units:
         return None
-    return {u.unit_id for u in selected_units(lesson_dir, units)}
+    return {u.unit_id for u in selected_units(lesson_dir, units, context=context)}
 
 
 def set_selection(lesson_dir: str, unit_ids: Optional[Iterable[str]]) -> List[Dict]:
