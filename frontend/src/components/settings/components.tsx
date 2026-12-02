@@ -55,7 +55,7 @@ function badgeForComponent(
     return STATE_BADGE[c.state]
   }
   if (c.state === 'not_downloaded' && c.id === 'browser' && c.system_browser) {
-    return { label: 'Non necessario', tone: 'neutral' }
+    return { label: `In uso: ${c.system_browser}`, tone: 'success' }
   }
   return STATE_BADGE[c.state]
 }

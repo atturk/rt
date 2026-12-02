@@ -203,7 +203,7 @@ jobs:
           # La finestra dello smoke si è chiusa: open avvia una nuova istanza, che deve usare
           # la stessa cartella dati per scrivere nel log controllato qui sotto.
           open -a "$RUNNER_TEMP/Applications/RT.app" --env "RT_DATA_DIR=$RUNNER_TEMP/rt-window" \
-            --env RT_API_PORT=8798 --env RT_UPDATE_OFFLINE=1 "$RUNNER_TEMP/prova.txt"
+            --env RT_API_PORT=8798 --env RT_UPDATE_OFFLINE=1 --env RT_COMPONENTS_AUTO=0 "$RUNNER_TEMP/prova.txt"
           found=0
           for _ in $(seq 1 60); do
             if grep -q "File aperto:" "$RUNNER_TEMP/rt-window/logs/desktop.log" 2>/dev/null; then found=1; break; fi

@@ -109,11 +109,13 @@ def test_slide_render_methods_order(tmp_path, monkeypatch):
     methods = _slide_render_methods('slides.pptx', '/tmp/target')
     assert [name for name, _ in methods] == ['Keynote', 'LibreOffice', 'Quick Look']
 
-    # Componente LibreOffice ha la precedenza sul LibreOffice di sistema e usa il profilo dedicato
+    # Componente LibreOffice pronto: va per primo (anche prima di Keynote) e usa il profilo dedicato
     comp_bin = '/fake/components/libreoffice/LibreOffice.app/Contents/MacOS/soffice'
     monkeypatch.setattr('rt.core.materials._component_soffice', lambda: comp_bin)
     methods = _slide_render_methods('slides.pptx', '/tmp/target')
-    assert [name for name, _ in methods] == ['Keynote', 'LibreOffice', 'Quick Look']
+    assert [name for name, _ in methods] == ['LibreOffice', 'Keynote', 'Quick Look']
+    from rt.core.materials import available_slide_methods
+    assert available_slide_methods() == ['LibreOffice', 'Keynote']
     lo_cmd = dict(methods)['LibreOffice']
     assert lo_cmd[0] == comp_bin
     assert lo_cmd[1].startswith('-env:UserInstallation=file://')
@@ -376,6 +378,9 @@ def test_first_pptx_without_converters_starts_libreoffice_download_once(tmp_path
     monkeypatch.setattr(components, 'start_download', fake_start_download)
     # Seconda chiamata: simula download già attivo
     monkeypatch.setattr(components, 'is_download_active', lambda cid: cid == components.LIBREOFFICE_ID and len(started) > 0)
+    # Il download non finisce in tempo (wait_for_libreoffice scade): si prosegue col solo testo
+    waited = []
+    monkeypatch.setattr(components, 'wait_for_libreoffice', lambda **kw: waited.append(kw) or False)
 
     prs = Presentation()
     slide = prs.slides.add_slide(prs.slide_layouts[6])
