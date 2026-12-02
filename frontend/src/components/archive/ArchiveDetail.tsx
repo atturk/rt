@@ -719,7 +719,6 @@ export function PhotoClusterView({
               key={photo.impronta}
               type="button"
               aria-label={shownName}
-              title={shownName !== photo.nome ? photo.nome : undefined}
               aria-pressed={active}
               onClick={(e) => {
                 setSelectedIndexes(
