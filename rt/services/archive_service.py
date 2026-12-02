@@ -107,15 +107,49 @@ def default_mode(meta):
         return default_extraction(meta.get('nome', ''))
 
 
+PREVIEW_LIMIT = 20_000
+
+
+def _document_preview(path, name):
+    """Pagine totali e testo iniziale (prime pagine unite con riga vuota, max 20.000 caratteri)."""
+    from rt.core.materials import _document_pages
+    from rt.core.source_options import TEXT_DOCUMENTS
+    from rt.storage import fs
+
+    suffix = os.path.splitext(name or path)[1].lower()
+    if suffix not in TEXT_DOCUMENTS:
+        return None
+    with fs.materialize(path) as real:
+        pages = list(_document_pages(real))
+    chunks = []
+    length = 0
+    for text, *_ in pages:
+        if not text:
+            continue
+        if chunks:
+            length += 2
+        chunks.append(text)
+        length += len(text)
+        if length >= PREVIEW_LIMIT:
+            break
+    return len(pages), '\n\n'.join(chunks)[:PREVIEW_LIMIT]
+
+
 def inspect_upload(path, name):
-    """Pagine e modalità predefinita di un file non ancora in archivio (popup di import)."""
+    """Pagine, modalità predefinita ed eventuale anteprima testo di un file (popup di import)."""
     from rt.core.materials import page_count
     from rt.core.source_options import default_extraction
+
+    preview = None
     try:
-        total = page_count(path)
+        doc_info = _document_preview(path, name)
+        if doc_info is not None:
+            total, preview = doc_info
+        else:
+            total = page_count(path)
     except Exception:
         total = None
-    return {'pagine_totali': total, 'estrai': default_extraction(name, path)}
+    return {'pagine_totali': total, 'estrai': default_extraction(name, path), 'anteprima': preview}
 
 
 def require_entry(sha):
