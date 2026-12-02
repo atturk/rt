@@ -165,6 +165,17 @@
             "title": "Lesson Id",
             "type": "integer"
           },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
+          },
           "pagine": {
             "anyOf": [
               {
@@ -1051,6 +1062,11 @@
             ],
             "title": "Calendar Entry Id"
           },
+          "commento_ia": {
+            "default": "",
+            "title": "Commento Ia",
+            "type": "string"
+          },
           "consenti_duplicato": {
             "default": false,
             "title": "Consenti Duplicato",
@@ -1263,6 +1279,17 @@
               }
             ],
             "title": "File"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
           },
           "ordine": {
             "anyOf": [
@@ -7277,6 +7304,17 @@
             "title": "Argomenti",
             "type": "string"
           },
+          "commento_ia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commento Ia"
+          },
           "cost": {
             "anyOf": [
               {
@@ -7765,6 +7803,17 @@
       },
       "LessonMetadataUpdate": {
         "properties": {
+          "commento_ia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commento Ia"
+          },
           "data": {
             "anyOf": [
               {
@@ -8025,6 +8074,17 @@
             "default": "",
             "title": "Argomenti",
             "type": "string"
+          },
+          "commento_ia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commento Ia"
           },
           "cost_usd": {
             "anyOf": [
@@ -12084,6 +12144,17 @@
             "title": "Impronta",
             "type": "string"
           },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
+          },
           "ordine": {
             "minimum": 1.0,
             "title": "Ordine",
@@ -12197,6 +12268,17 @@
               }
             ],
             "title": "Estrai"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
           },
           "pagine": {
             "anyOf": [
@@ -12363,6 +12445,17 @@
           "nome": {
             "title": "Nome",
             "type": "string"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
           },
           "ordine": {
             "minimum": 1.0,

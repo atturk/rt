@@ -4190,6 +4190,8 @@ export interface components {
             estrai: "testo" | "immagini" | "solo_immagini";
             /** Lesson Id */
             lesson_id: number;
+            /** Nota */
+            nota?: string | null;
             /** Pagine */
             pagine?: number[] | null;
             /**
@@ -4536,6 +4538,11 @@ export interface components {
             /** Calendar Entry Id */
             calendar_entry_id?: string | null;
             /**
+             * Commento Ia
+             * @default
+             */
+            commento_ia: string;
+            /**
              * Consenti Duplicato
              * @default false
              */
@@ -4638,6 +4645,8 @@ export interface components {
             estrai?: ("testo" | "immagini" | "solo_immagini") | null;
             /** File */
             file?: string[] | null;
+            /** Nota */
+            nota?: string | null;
             /** Ordine */
             ordine?: number | null;
             /** Pagine */
@@ -7127,6 +7136,8 @@ export interface components {
              * @default
              */
             argomenti: string;
+            /** Commento Ia */
+            commento_ia?: string | null;
             /**
              * Cost
              * @description Stesso report di 'rt cost --json'
@@ -7423,6 +7434,8 @@ export interface components {
         };
         /** LessonMetadataUpdate */
         LessonMetadataUpdate: {
+            /** Commento Ia */
+            commento_ia?: string | null;
             /** Data */
             data?: string | null;
             /** Docente */
@@ -7549,6 +7562,8 @@ export interface components {
              * @default
              */
             argomenti: string;
+            /** Commento Ia */
+            commento_ia?: string | null;
             /** Cost Usd */
             cost_usd?: number | null;
             /**
@@ -9252,6 +9267,8 @@ export interface components {
             id: string;
             /** Impronta */
             impronta: string;
+            /** Nota */
+            nota?: string | null;
             /** Ordine */
             ordine: number;
             /** Pagine */
@@ -9274,6 +9291,8 @@ export interface components {
             affidabilita?: ("alta" | "normale" | "bassa") | null;
             /** Estrai */
             estrai?: ("testo" | "immagini" | "solo_immagini") | null;
+            /** Nota */
+            nota?: string | null;
             /** Pagine */
             pagine?: string | number[] | null;
             /** Uso */
@@ -9316,6 +9335,8 @@ export interface components {
             impronta: string;
             /** Nome */
             nome: string;
+            /** Nota */
+            nota?: string | null;
             /** Ordine */
             ordine: number;
             /** Pagine */

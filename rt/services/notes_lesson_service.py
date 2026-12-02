@@ -10,13 +10,14 @@ from rt.pipeline.setup import parse_flexible_date, sanitize_filename_part
 from rt.storage import fs
 
 
-def create_notes_lesson(text, *, date, materia, docente="", ora="", dest_dir):
+def create_notes_lesson(text, *, date, materia, docente="", ora="", commento_ia="", dest_dir):
     if not text or not text.strip():
         raise ValueError("Inserisci il testo degli appunti")
     date = parse_flexible_date(date)
     materia = sanitize_filename_part(materia.strip().upper())
     if not materia:
         raise ValueError("Indica la materia")
+    commento = (commento_ia or "").replace("\r\n", "\n").strip()
     from rt.services.lesson_conflicts import require_no_lesson_conflict, create_lesson_directory
     require_no_lesson_conflict(date, materia, ora, dest_dir)
     lesson_dir = create_lesson_directory(date, materia, ora, dest_dir)
@@ -28,6 +29,9 @@ def create_notes_lesson(text, *, date, materia, docente="", ora="", dest_dir):
                 "fase_corrente": "setup_completato", "stato": "pronto_per_rielaborazione"}
         with fs.open(lesson_path(lesson_dir, "info.yaml"), "w", encoding="utf-8") as stream:
             yaml.safe_dump(info, stream, allow_unicode=True, sort_keys=False)
+            if commento:
+                from rt.core.state import info_yaml_line
+                stream.write(info_yaml_line("commento_ia", commento))
         add_source(lesson_dir, "appunti", "appunti.txt", text.encode("utf-8"))
         from rt.db.sync import dual_write_lesson
         dual_write_lesson(lesson_dir)
