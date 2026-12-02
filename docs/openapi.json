@@ -378,6 +378,10 @@
       },
       "ArchiveDetail": {
         "properties": {
+          "aggiunto_il": {
+            "title": "Aggiunto Il",
+            "type": "string"
+          },
           "da_continuare": {
             "anyOf": [
               {
@@ -455,6 +459,10 @@
           "usi": {
             "title": "Usi",
             "type": "integer"
+          },
+          "versione": {
+            "title": "Versione",
+            "type": "integer"
           }
         },
         "required": [
@@ -464,11 +472,13 @@
           "pagine_totali",
           "durata_s",
           "dimensione",
+          "aggiunto_il",
           "materie",
           "usi",
-          "da_continuare",
-          "pagine",
           "lezioni",
+          "da_continuare",
+          "versione",
+          "pagine",
           "trascrizione_inizio"
         ],
         "title": "ArchiveDetail",
@@ -490,6 +500,11 @@
               }
             ],
             "title": "Id"
+          },
+          "materia": {
+            "default": "",
+            "title": "Materia",
+            "type": "string"
           },
           "pagine": {
             "anyOf": [
@@ -551,6 +566,10 @@
       },
       "ArchiveRow": {
         "properties": {
+          "aggiunto_il": {
+            "title": "Aggiunto Il",
+            "type": "string"
+          },
           "da_continuare": {
             "anyOf": [
               {
@@ -581,6 +600,13 @@
             "title": "Impronta",
             "type": "string"
           },
+          "lezioni": {
+            "items": {
+              "$ref": "#/components/schemas/ArchiveLesson"
+            },
+            "title": "Lezioni",
+            "type": "array"
+          },
           "materie": {
             "items": {
               "type": "string"
@@ -610,6 +636,10 @@
           "usi": {
             "title": "Usi",
             "type": "integer"
+          },
+          "versione": {
+            "title": "Versione",
+            "type": "integer"
           }
         },
         "required": [
@@ -619,9 +649,12 @@
           "pagine_totali",
           "durata_s",
           "dimensione",
+          "aggiunto_il",
           "materie",
           "usi",
-          "da_continuare"
+          "lezioni",
+          "da_continuare",
+          "versione"
         ],
         "title": "ArchiveRow",
         "type": "object"
@@ -15913,6 +15946,117 @@
           }
         ],
         "summary": "Page Info",
+        "tags": [
+          "archivio"
+        ]
+      }
+    },
+    "/api/v1/archive/{sha}/pages/{n}/thumb.webp": {
+      "get": {
+        "operationId": "page_thumb_api_v1_archive__sha__pages__n__thumb_webp_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sha",
+            "required": true,
+            "schema": {
+              "title": "Sha",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "title": "N",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "V"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {}
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Page Thumb",
         "tags": [
           "archivio"
         ]

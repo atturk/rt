@@ -83,6 +83,13 @@ export const textOnly = (name: string) => /\.(docx|txt|md)$/i.test(name)
 /** Default prima di guardare il file; per i PDF lo decide l'orientamento (archiveApi.inspect). */
 export const defaultExtraction = (name: string): Extraction => (textOnly(name) ? 'testo' : 'immagini')
 
+export type ArchiveLesson = {
+  id: number | null
+  titolo: string
+  data: string
+  materia: string
+  pagine: number[] | null
+}
 export type ArchiveRow = {
   impronta: string
   nome: string
@@ -90,16 +97,22 @@ export type ArchiveRow = {
   pagine_totali: number | null
   durata_s: number | null
   dimensione: number
+  aggiunto_il: string
   materie: string[]
   usi: number
+  lezioni: ArchiveLesson[]
   da_continuare: string | null
+  versione: number
 }
 export type ArchivePage = { numero: number; ignorata: boolean; lezione_id: number | null }
 export type ArchiveDetail = ArchiveRow & {
   pagine: ArchivePage[]
-  lezioni: { id: number | null; titolo: string; data: string; pagine: number[] | null }[]
   trascrizione_inizio: string
 }
+export const thumbUrl = (sha: string, n: number, versione = 0) =>
+  `/api/v1/archive/${sha}/pages/${n}/thumb.webp?v=${versione}`
+export const pageImageUrl = (sha: string, n: number, versione = 0) =>
+  `/api/v1/archive/${sha}/pages/${n}.png?v=${versione}`
 export const archiveFilesApi = {
   list: (filters: { materia?: string; tipo?: string; q?: string }): Promise<ArchiveRow[]> =>
     unwrap(api.GET('/api/v1/archive', { params: { query: filters } })),
