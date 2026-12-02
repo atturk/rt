@@ -110,7 +110,7 @@ def _bundle_vc_runtime(payload: str) -> None:
 # DLL di sistema sempre presenti su Windows 10/11 pulito (KnownDLLs e libreria Win32/UCRT base).
 # Non include msvcp140*.dll o vcruntime140*.dll: quelle vanno incluse nel pacchetto.
 WINDOWS_ALWAYS_PRESENT_DLLS = frozenset({
-    "advapi32.dll", "avrt.dll", "bcrypt.dll", "cabinet.dll", "cfgmgr32.dll", "clbcatq.dll",
+    "advapi32.dll", "avrt.dll", "bcrypt.dll", "bcryptprimitives.dll", "mscoree.dll", "cabinet.dll", "cfgmgr32.dll", "clbcatq.dll",
     "comctl32.dll", "comdlg32.dll", "credui.dll", "crtdll.dll", "crypt32.dll", "cryptui.dll",
     "d2d1.dll", "d3d11.dll", "d3d12.dll", "dbghelp.dll", "dnsapi.dll", "dwmapi.dll",
     "dwrite.dll", "dxgi.dll", "faultrep.dll", "gdi32.dll", "gdiplus.dll", "hid.dll",
