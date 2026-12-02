@@ -48,6 +48,12 @@ def human_error(text: Optional[str]) -> str:
     ):
         from rt.services.errors import MISSING_PHASE_MODEL_MESSAGES
         base = MISSING_PHASE_MODEL_MESSAGES["enrichment_image"]
+    # Punto 3c: fase principale senza modello (es. dopo «Configura dopo» nella configurazione guidata)
+    elif "non è configurata (provider o model mancante)" in text:
+        base = (
+            "Manca il modello per questa fase: completa la configurazione guidata "
+            "o sceglilo in Impostazioni › Modelli. Poi usa Riprova."
+        )
     # Punto 4: tutto il resto senza prefisso della classe di errore
     else:
         base = text
