@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 
+import { useComponents, useDownloadComponent, type ComponentStatus } from '@/api/components'
 import { useConverters } from '@/api/converters'
 import { ConfirmDialog } from '@/components/ui/dialog'
 
@@ -33,6 +34,13 @@ export function usePptxConverterGuard() {
   } | null>(null)
 
   const pptxInfo = convertersQuery.data?.pptx
+  const componentsQuery = useComponents()
+  const download = useDownloadComponent()
+  const libreoffice: ComponentStatus | undefined = Array.isArray(componentsQuery.data)
+    ? componentsQuery.data.find((c) => c.id === 'libreoffice')
+    : undefined
+  // Il convertitore di RT si può scaricare su questo computer: si avvisa che arriva, non di installare altro.
+  const componentComing = Boolean(libreoffice?.available && libreoffice.state !== 'ready')
 
   const guardPptxFiles = useCallback(
     (files: File[], onProceed: () => void) => {
@@ -51,7 +59,39 @@ export function usePptxConverterGuard() {
     [pptxInfo],
   )
 
-  const warningDialog = (
+  const percent = libreoffice?.state === 'downloading' && libreoffice.percent != null ? ` (${libreoffice.percent}%)` : ''
+
+  const comingDialog = (
+    <ConfirmDialog
+      open={pending !== null}
+      title="Il convertitore delle slide si sta scaricando"
+      confirmLabel="Continua"
+      cancelLabel="Annulla"
+      onCancel={() => setPending(null)}
+      onConfirm={() => {
+        const current = pending
+        setPending(null)
+        if (!current) return
+        if (libreoffice && libreoffice.state !== 'downloading') download.mutate('libreoffice')
+        current.pptxFiles.forEach((file) => confirmedPptxFiles.add(file))
+        current.onProceed()
+      }}
+    >
+      <div className="flex flex-col gap-2 text-body" data-testid="pptx-converter-coming">
+        <p>
+          {libreoffice?.state === 'downloading'
+            ? `RT sta scaricando il convertitore delle presentazioni${percent}: sarà pronto a breve.`
+            : 'RT deve ancora scaricare il convertitore delle presentazioni: lo scarica adesso.'}{' '}
+          Puoi continuare: la lezione aspetta il convertitore e poi trasforma le slide in immagini.
+        </p>
+        <p className="text-meta text-muted-foreground">
+          Vedi l’avanzamento in Impostazioni › Lavorazione delle lezioni › Componenti.
+        </p>
+      </div>
+    </ConfirmDialog>
+  )
+
+  const installDialog = (
     <ConfirmDialog
       open={pending !== null}
       title="Nessun convertitore per le slide"
@@ -85,6 +125,8 @@ export function usePptxConverterGuard() {
       </div>
     </ConfirmDialog>
   )
+
+  const warningDialog = componentComing ? comingDialog : installDialog
 
   return { guardPptxFiles, warningDialog }
 }

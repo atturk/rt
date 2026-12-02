@@ -1192,3 +1192,29 @@ def test_delete_marks_user_deleted_and_download_clears_it(isolated_data, monkeyp
     monkeypatch.setattr(components, "cancel_download", lambda cid: {})
     components.delete_component(components.BROWSER_ID)
     assert components._read_all_states()["browser"]["user_deleted"] is True
+
+
+def test_wait_for_libreoffice_waits_for_running_download(isolated_data, monkeypatch):
+    """Prima .pptx mentre LibreOffice si scarica: si aspetta (con avanzamento) invece di perdere le slide."""
+    active = iter([True, True, False])
+    ready = {"v": False}
+    monkeypatch.setattr(components, "libreoffice_ready", lambda: ready["v"])
+    monkeypatch.setattr(components, "ensure_libreoffice_fallback_download",
+                        lambda: {"available": True, "state": "downloading"})
+
+    def fake_active(cid):
+        value = next(active)
+        if not value:
+            ready["v"] = True
+        return value
+
+    monkeypatch.setattr(components, "is_download_active", fake_active)
+    monkeypatch.setattr(components, "get_component", lambda cid: {"percent": 40})
+    messages = []
+    assert components.wait_for_libreoffice(on_progress=messages.append, poll_seconds=0) is True
+    assert messages and "si sta scaricando (40%)" in messages[0]
+
+    # Non disponibile su questo computer: si prosegue subito col solo testo
+    ready["v"] = False
+    monkeypatch.setattr(components, "ensure_libreoffice_fallback_download", lambda: {"available": False})
+    assert components.wait_for_libreoffice(poll_seconds=0) is False

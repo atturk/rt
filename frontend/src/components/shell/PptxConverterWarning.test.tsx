@@ -68,7 +68,7 @@ describe('PptxConverterWarning', () => {
     const { container } = wrap(<GuardHarness onProceed={onProceed} />)
 
     await waitFor(() => expect(container.querySelector('[data-converters-ready="yes"]')).not.toBeNull())
-    expect(getSpy).toHaveBeenCalledTimes(1)
+    expect(getSpy.mock.calls.filter(([path]) => path === '/api/v1/system/converters')).toHaveLength(1)
 
     // Un .pdf non apre l'avviso
     fireEvent.click(screen.getByRole('button', { name: 'Aggiungi PDF' }))
@@ -93,7 +93,7 @@ describe('PptxConverterWarning', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Aggiungi PPTX' }))
     fireEvent.click(screen.getByRole('button', { name: 'Continua comunque' }))
     expect(onProceed).toHaveBeenCalledTimes(2)
-    expect(getSpy).toHaveBeenCalledTimes(1)
+    expect(getSpy.mock.calls.filter(([path]) => path === '/api/v1/system/converters')).toHaveLength(1)
   })
 
   it('non mostra l’avviso se available è true e su Windows cita PowerPoint quando manca', async () => {
@@ -158,5 +158,38 @@ describe('PptxConverterWarning', () => {
     const input = document.querySelector('input[accept*=".pptx"]') as HTMLInputElement
     fireEvent.change(input, { target: { files: [new File(['slide'], 'altro.pptx')] } })
     expect(screen.getByRole('button', { name: 'Continua comunque' })).toBeInTheDocument()
+  })
+
+  it('con il convertitore di RT in download avvisa che arriva a breve e rimanda alle Impostazioni', async () => {
+    vi.spyOn(api, 'GET').mockImplementation((path: string) => {
+      if (path === '/api/v1/system/converters') {
+        return Promise.resolve({
+          data: { pptx: { available: false, methods: [], platform: 'win32' } },
+          error: undefined,
+          response: new Response('{}', { status: 200 }),
+        } as never)
+      }
+      if (path === '/api/v1/components') {
+        return Promise.resolve({
+          data: [{ id: 'libreoffice', available: true, state: 'downloading', percent: 37 }],
+          error: undefined,
+          response: new Response('{}', { status: 200 }),
+        } as never)
+      }
+      return Promise.resolve({ data: {}, response: new Response('{}', { status: 200 }) } as never)
+    })
+    const post = vi.spyOn(api, 'POST')
+    const onProceed = vi.fn()
+    const { container } = wrap(<GuardHarness onProceed={onProceed} />)
+    await waitFor(() => expect(container.querySelector('[data-converters-ready="yes"]')).not.toBeNull())
+    await waitFor(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Aggiungi PPTX' }))
+      expect(screen.getByTestId('pptx-converter-coming')).toHaveTextContent('(37%): sarà pronto a breve')
+    })
+    expect(screen.getByTestId('pptx-converter-coming')).toHaveTextContent('Impostazioni › Lavorazione delle lezioni › Componenti')
+    expect(screen.queryByText(/LibreOffice \(gratuito\)/i)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Continua' }))
+    expect(onProceed).toHaveBeenCalledTimes(1)
+    expect(post).not.toHaveBeenCalled()
   })
 })
