@@ -303,6 +303,8 @@ def _slide_render_methods(real, target):
         methods.append(('Keynote', ['osascript', '-e', script, real, pdf_out]))
     comp_soffice = _component_soffice()
     if comp_soffice:
+        from rt.core.components import ensure_libreoffice_vc_runtime
+        ensure_libreoffice_vc_runtime(os.path.dirname(comp_soffice))  # componenti estratti prima della b3
         methods.append(('LibreOffice', _libreoffice_component_command(comp_soffice, target, real)))
     else:
         sys_soffice = _soffice()
