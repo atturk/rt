@@ -264,8 +264,10 @@ def test_lifespan_warmup_runs_on_app_startup(tmp_path, monkeypatch, rt_db, count
 
     app = create_app()
     with TestClient(app):
-        # Il thread daemon parte durante l'entrata nel lifespan
-        time.sleep(0.2)
+        # Il thread daemon parte durante l'entrata nel lifespan (dopo indice e altri lavori di avvio)
+        deadline = time.monotonic() + 10
+        while not counted and time.monotonic() < deadline:
+            time.sleep(0.05)
 
     assert len(counted) >= 1
 

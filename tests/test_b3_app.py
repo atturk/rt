@@ -257,7 +257,8 @@ def test_a3_open_database_nuovo_db_una_transazione_senza_alembic(isolated_rt_env
         db.engine.dispose()
 
     monkeypatch.undo()
-    cfg = Config()
+    import io
+    cfg = Config(stdout=io.StringIO())
     cfg.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "rt" / "db" / "migrations"))
     cfg.set_main_option("sqlalchemy.url", db_url)
     check_engine = create_engine(db_url)
