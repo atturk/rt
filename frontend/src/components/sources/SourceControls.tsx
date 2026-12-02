@@ -1,5 +1,5 @@
-import { Brackets, Files, FileText, Image, Shield } from 'lucide-react'
-import type { ReactNode, SVGProps } from 'react'
+import { Brackets, Files, FileText, Image, Shield, StickyNote } from 'lucide-react'
+import { useId, type ReactNode, type SVGProps } from 'react'
 
 import { textOnly, type Extraction, type SourceOptions } from '@/api/archive'
 import { IconButton } from '@/components/ui/icon-button'
@@ -136,8 +136,9 @@ export function SourceBadges({ options }: { options: SourceOptions }) {
   const Mode = EXTRACTIONS.find(([key]) => key === (options.estrai ?? 'immagini'))?.[1]
   const Use = options.estrai === 'solo_immagini' ? null : USES.find(([key]) => key === (options.uso ?? 'contesto'))?.[1]
   const affidabilita = options.affidabilita
+  const nota = options.nota?.trim()
   return (
-    <span className="absolute right-1 bottom-1 flex gap-0.5 rounded bg-card/80 px-0.5 text-muted-foreground [&_svg]:size-3" aria-hidden={!affidabilita ? true : undefined}>
+    <span className="absolute right-1 bottom-1 flex gap-0.5 rounded bg-card/80 px-0.5 text-muted-foreground [&_svg]:size-3" aria-hidden={!affidabilita && !nota ? true : undefined}>
       {Mode && <Mode />}
       {Use && <Use />}
       {affidabilita === 'alta' && (
@@ -150,6 +151,48 @@ export function SourceBadges({ options }: { options: SourceOptions }) {
           <Shield />
         </span>
       )}
+      {nota && (
+        <span title="Nota per l'IA" aria-label="Nota per l'IA" data-testid="badge-note">
+          <StickyNote />
+        </span>
+      )}
     </span>
+  )
+}
+
+export function NotaControl({
+  value,
+  onChange,
+  disabled = false,
+  multiple = false,
+  className,
+}: {
+  value: string
+  onChange: (value: string) => void
+  disabled?: boolean
+  multiple?: boolean
+  className?: string
+}) {
+  const id = useId()
+  const isDisabled = disabled || multiple
+  return (
+    <div className={cn('flex flex-col gap-1', className)}>
+      <label htmlFor={id} className="text-meta text-muted-foreground">
+        Nota per l'IA
+      </label>
+      <textarea
+        id={id}
+        rows={2}
+        maxLength={1000}
+        disabled={isDisabled}
+        value={multiple ? '' : value}
+        placeholder={multiple ? 'La nota si scrive un file alla volta' : 'Es. la slide 12 ha un errore di segno'}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full rounded-md border border-input bg-card px-2.5 py-1.5 text-body text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+      />
+      {multiple && (
+        <span className="text-meta text-muted-foreground">La nota si scrive un file alla volta</span>
+      )}
+    </div>
   )
 }

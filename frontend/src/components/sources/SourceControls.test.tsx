@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { ReliabilityOptions, SourceBadges } from './SourceControls'
+import { NotaControl, ReliabilityOptions, SourceBadges } from './SourceControls'
 
 describe('ReliabilityOptions', () => {
   it('mostra le tre opzioni e chiama onChange al clic', () => {
@@ -36,5 +36,28 @@ describe('SourceBadges', () => {
     rerender(<SourceBadges options={{ affidabilita: 'normale' }} />)
     expect(screen.queryByTestId('badge-reliability-alta')).not.toBeInTheDocument()
     expect(screen.queryByTestId('badge-reliability-bassa')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('badge-note')).not.toBeInTheDocument()
+
+    rerender(<SourceBadges options={{ nota: 'Slide 12 segno sbagliato' }} />)
+    expect(screen.getByTestId('badge-note')).toBeInTheDocument()
+  })
+})
+
+describe('NotaControl', () => {
+  it('funziona in modalità singola e si disabilita in selezione multipla', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(<NotaControl value="" onChange={onChange} />)
+    const textarea = screen.getByLabelText("Nota per l'IA")
+    expect(textarea).toBeEnabled()
+    expect(textarea).toHaveAttribute('maxLength', '1000')
+    expect(textarea).toHaveAttribute('placeholder', 'Es. la slide 12 ha un errore di segno')
+    fireEvent.change(textarea, { target: { value: 'Nota singola' } })
+    expect(onChange).toHaveBeenCalledWith('Nota singola')
+
+    rerender(<NotaControl value="Nota singola" multiple onChange={onChange} />)
+    const disabledTextarea = screen.getByLabelText("Nota per l'IA")
+    expect(disabledTextarea).toBeDisabled()
+    expect(disabledTextarea).toHaveValue('')
+    expect(screen.getByText('La nota si scrive un file alla volta')).toBeInTheDocument()
   })
 })

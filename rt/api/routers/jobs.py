@@ -261,10 +261,14 @@ def create_lesson(
     calendar_date: Optional[str] = Form(None),
     unisci: bool = Form(True),
     consenti_duplicato: bool = Form(False),
+    commento_ia: str = Form(""),
 ):
     from rt.pipeline.setup import SUPPORTED_AUDIO_EXTENSIONS
     from rt.services.lesson_service import lessons_root
     from rt.services.lesson_conflicts import require_no_lesson_conflict
+    commento = commento_ia.replace("\r\n", "\n").strip()
+    if len(commento) > 4000:
+        raise ApiError(422, "validation_error", "Il commento per l'IA può contenere al massimo 4000 caratteri.")
     try:
         require_no_lesson_conflict(date, materia, ora, lessons_root())
     except ValueError as exc:
@@ -323,7 +327,8 @@ def create_lesson(
                 raise ApiError(422, "validation_error", "Fonte principale inesistente.")
             options = {"date": date, "materia": materia, "docente": docente.strip(),
                 "ora": ora, "dest_dir": lessons_root(), "mock": mock, "with_review": with_review,
-                "with_enrichment": with_enrichment, "auto_accept": auto_accept, "channel": "api"}
+                "with_enrichment": with_enrichment, "auto_accept": auto_accept, "channel": "api",
+                "commento_ia": commento}
             return enqueue_job("ingest_sources", None, {"audio": paths[:len(audio)], "materiali": documents,
                 "appunti": appunti, "principale": principale, "opzioni": source_options,
                 "allega_materiali": True if allega_materiali is None else allega_materiali,
@@ -337,7 +342,8 @@ def create_lesson(
             raise ApiError(413, "payload_too_large", "Gli appunti superano la dimensione massima.")
         options = {"date": date, "materia": materia, "docente": docente.strip(),
                    "ora": ora, "dest_dir": lessons_root(), "mock": mock, "with_review": with_review,
-                   "with_enrichment": with_enrichment, "auto_accept": auto_accept, "channel": "api"}
+                   "with_enrichment": with_enrichment, "auto_accept": auto_accept, "channel": "api",
+                   "commento_ia": commento}
         return enqueue_job("ingest_notes", None, {"text": appunti, "run": run, "options": options, **calendar}, actor)
     target = _upload_dir()
 
@@ -350,7 +356,7 @@ def create_lesson(
         options = {"date": date, "materia": materia, "docente": docente.strip() or None, "ora": ora or None,
                    "dest_dir": lessons_root(),
                    "mock": mock, "with_review": with_review, "with_enrichment": with_enrichment,
-                   "auto_accept": auto_accept, "channel": "api"}
+                   "auto_accept": auto_accept, "channel": "api", "commento_ia": commento}
         if len(paths) > 1:
             return enqueue_job("ingest_sources", None, {"audio": paths, "materiali": [],
                 "appunti": "", "principale": None, "allega_materiali": False, "unisci": unisci,

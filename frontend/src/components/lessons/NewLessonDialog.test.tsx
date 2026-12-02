@@ -1013,3 +1013,41 @@ it('con audio e motore macparakeet mancante avvisa che si scaricherà all’avvi
     'Il motore di trascrizione di RT non è ancora pronto (~500 MB): si scaricherà all’avvio della lezione.',
   )
 })
+
+it('mostra sezione commento per l’IA richiudibile, contatore oltre 3500 e invia commento_ia e nota allegato', async () => {
+  renderDialog(true, vi.fn(), '2026-10-21')
+  const toggleSummary = screen.getByText("Commento per l'IA (facoltativo)")
+  const detailsEl = toggleSummary.closest('details')!
+  expect(detailsEl).not.toHaveAttribute('open')
+
+  fireEvent.click(toggleSummary)
+  const commentBox = screen.getByTestId('lesson-ai-comment')
+  expect(screen.queryByText(/\/4000/)).toBeNull()
+  fireEvent.change(commentBox, { target: { value: 'a'.repeat(3501) } })
+  expect(screen.getByText('3501/4000')).toBeInTheDocument()
+  fireEvent.change(commentBox, { target: { value: 'Le registrazioni 2 e 3 si sovrappongono.' } })
+
+  // Carica due materiali e verifica NotaControl in singolo vs multiplo e badge-note
+  const fileA = new File(['a'], 'slideA.pdf', { type: 'application/pdf' })
+  const fileB = new File(['b'], 'slideB.pdf', { type: 'application/pdf' })
+  fireEvent.change(screen.getByLabelText('Audio o pacchetto della lezione'), { target: { files: [fileA, fileB] } })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Opzioni slideA.pdf' }))
+  const noteInput = screen.getByRole('textbox', { name: "Nota per l'IA" })
+  expect(noteInput).toBeEnabled()
+  fireEvent.change(noteInput, { target: { value: 'Slide 12 segno invertito' } })
+  expect(within(screen.getByTestId('material-thumb-0')).getByTestId('badge-note')).toBeInTheDocument()
+
+  // Selezione multipla: campo nota disabilitato
+  fireEvent.click(screen.getByRole('button', { name: 'Opzioni slideB.pdf' }), { ctrlKey: true })
+  expect(screen.getByRole('textbox', { name: "Nota per l'IA" })).toBeDisabled()
+  expect(screen.getByText('La nota si scrive un file alla volta')).toBeInTheDocument()
+
+  fireEvent.change(screen.getByLabelText('Materia'), { target: { value: 'BIOCHIMICA' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Avvia' }))
+
+  await waitFor(() => expect(mutateCreate).toHaveBeenCalledTimes(1))
+  const sent = mutateCreate.mock.calls[0][0] as Record<string, unknown>
+  expect(sent.commento_ia).toBe('Le registrazioni 2 e 3 si sovrappongono.')
+  expect((sent.opzioni as Record<string, { nota?: string }>)['slideA.pdf'].nota).toBe('Slide 12 segno invertito')
+})

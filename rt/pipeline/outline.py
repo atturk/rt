@@ -25,7 +25,7 @@ from rt.llm.prompts import (
 from rt.pipeline.validator import validate_outline, ValidationError
 from rt.core.lesson_paths import lesson_path
 from rt.core.config import load_config
-from rt.services.prompt_settings import append_extra, effective_system
+from rt.services.prompt_settings import append_extra, effective_system, lesson_comment_block
 
 
 from rt.core.encoding import sanitize_object_encoding
@@ -263,6 +263,48 @@ def _generate_validated_outline(
     raise last_error
 
 
+def _source_separator_label(source_id: str, by_id: Dict[str, Any], audio_num: Dict[str, int]) -> str:
+    src = by_id.get(source_id)
+    if src is None:
+        return f"--- {source_id} ---"
+    name = os.path.basename(src.file)
+    if src.tipo == "audio":
+        num = audio_num.get(src.id)
+        return f"--- Registrazione {num}: {name} ---" if num is not None else f"--- Registrazione: {name} ---"
+    if src.tipo == "appunti":
+        return f"--- Appunti: {name} ---"
+    return f"--- Materiale: {name} ---"
+
+
+def segments_summary(lesson_dir: str, segments_data: SegmentsData) -> str:
+    """Costruisce il sommario dei segmenti per il prompt dell'outline, inserendo i segnaposti
+    al cambio fonte quando la lezione ha più di una fonte nei segmenti."""
+    distinct_sources = {s.source_file for s in segments_data.segments if s.source_file}
+    multi_source = len(distinct_sources) > 1
+    by_id: Dict[str, Any] = {}
+    audio_num: Dict[str, int] = {}
+    if multi_source:
+        from rt.core.sources import load_sources
+        try:
+            sources = load_sources(lesson_dir, readonly=True)
+        except Exception:
+            sources = []
+        by_id = {src.id: src for src in sources}
+        audio_sources = sorted((src for src in sources if src.tipo == "audio"), key=lambda src: src.ordine)
+        audio_num = {src.id: idx for idx, src in enumerate(audio_sources, 1)}
+
+    summary_lines: List[str] = []
+    prev_source: Any = object()
+    for s in segments_data.segments:
+        if multi_source and s.source_file and s.source_file != prev_source:
+            summary_lines.append(_source_separator_label(s.source_file, by_id, audio_num))
+        if multi_source:
+            prev_source = s.source_file
+        text_preview = " ".join(segment_content(s).split()[:18])
+        summary_lines.append(f"[{s.id}] {s.start_formatted} - {s.end_formatted}: {text_preview}")
+    return "\n".join(summary_lines)
+
+
 def run_outline(lesson_dir: str, force: bool = False, force_mock: bool = False, ctx: "Optional[RunContext]" = None) -> Dict[str, Any]:
     """Genera e valida l'outline della lezione (eventi su ctx, se dato)."""
     with phase_scope(ctx, "outline") as scope:
@@ -300,13 +342,13 @@ def _run_outline(lesson_dir: str, force: bool = False, force_mock: bool = False)
     action = "FORCE" if force else "RUN"
     
     # Costruzione sommario segmenti per prompt
-    summary_lines = []
-    for s in segments_data.segments:
-        text_preview = " ".join(segment_content(s).split()[:18])
-        summary_lines.append(f"[{s.id}] {s.start_formatted} - {s.end_formatted}: {text_preview}")
-    segments_summary = "\n".join(summary_lines)
-    
-    prompt = append_extra(lesson_dir, "outline", build_outline_user_prompt(date_val, subject_val, topics_val, segments_summary))
+    summary = segments_summary(lesson_dir, segments_data)
+
+    prompt = build_outline_user_prompt(date_val, subject_val, topics_val, summary)
+    comment_block = lesson_comment_block(lesson_dir, "outline")
+    if comment_block:
+        prompt += "\n\n" + comment_block
+    prompt = append_extra(lesson_dir, "outline", prompt)
     client = LLMClient(force_mock=force_mock)
     
     outline, validation_report = _generate_validated_outline(
@@ -393,16 +435,16 @@ def run_outline_revision(lesson_dir: str, feedback: str, force_mock: bool = Fals
     segments_path = lesson_path(lesson_dir, "segments.json")
     segments_data = load_segments_json(segments_path)
 
-    summary_lines = []
-    for s in segments_data.segments:
-        text_preview = " ".join(s.text_raw.split()[:18])
-        summary_lines.append(f"[{s.id}] {s.start_formatted} - {s.end_formatted}: {text_preview}")
-    segments_summary = "\n".join(summary_lines)
+    summary = segments_summary(lesson_dir, segments_data)
 
     previous_outline = load_outline(lesson_dir)
     previous_outline_json = json.dumps(previous_outline.model_dump(mode="json"), ensure_ascii=False, indent=2)
 
-    original_user_prompt = append_extra(lesson_dir, "outline", build_outline_user_prompt(date_val, subject_val, topics_val, segments_summary))
+    original_user_prompt = build_outline_user_prompt(date_val, subject_val, topics_val, summary)
+    comment_block = lesson_comment_block(lesson_dir, "outline")
+    if comment_block:
+        original_user_prompt += "\n\n" + comment_block
+    original_user_prompt = append_extra(lesson_dir, "outline", original_user_prompt)
     client = LLMClient(force_mock=force_mock)
 
     history = [

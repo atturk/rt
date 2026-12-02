@@ -376,3 +376,33 @@ it('i suggerimenti dei docenti seguono la materia nei Dettagli', () => {
   fireEvent.change(screen.getByLabelText('Materia'), { target: { value: 'ANATOMIA' } })
   expect(list.querySelector('option')).toHaveValue('Bianchi')
 })
+
+it("mostra il commento per l'IA, consente modifica, annullamento e salvataggio via PATCH", () => {
+  const { rerender } = render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
+  const section = screen.getByTestId('lesson-comment-section')
+  expect(within(section).getByText('Nessuno')).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: "Modifica commento per l'IA" }))
+  expect(screen.getByText('Vale dalla prossima rigenerazione di scaletta, rielaborazione o revisione.')).toBeInTheDocument()
+  const textarea = screen.getByLabelText("Commento per l'IA")
+  fireEvent.change(textarea, { target: { value: 'Usa tono discorsivo' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Annulla' }))
+  expect(mutateMetadata).not.toHaveBeenCalled()
+  expect(within(section).getByText('Nessuno')).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: "Modifica commento per l'IA" }))
+  fireEvent.change(screen.getByLabelText("Commento per l'IA"), { target: { value: 'Usa tono discorsivo' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Salva' }))
+  expect(mutateMetadata).toHaveBeenCalledWith(
+    { commento_ia: 'Usa tono discorsivo' },
+    expect.objectContaining({ onSuccess: expect.any(Function) }),
+  )
+  ;(mutateMetadata.mock.calls[0][1] as { onSuccess: () => void }).onSuccess()
+
+  rerender(
+    <MemoryRouter>
+      <DetailsPanel lesson={{ ...(sampleLesson as object), commento_ia: 'Commento salvato' } as never} sections={[]} editingDocument={false} />
+    </MemoryRouter>,
+  )
+  expect(within(screen.getByTestId('lesson-comment-section')).getByText('Commento salvato')).toBeInTheDocument()
+})

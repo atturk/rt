@@ -13,7 +13,7 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
 import { defaultOptions, sourceReasons, useSourceDefaults, type Uso } from '@/lib/sourceDefaults'
-import { ExtractOptions, ReliabilityOptions, SourceFileIcon, UseOptions, type Affidabilita } from './SourceControls'
+import { ExtractOptions, NotaControl, ReliabilityOptions, SourceFileIcon, UseOptions, type Affidabilita } from './SourceControls'
 
 export { UseOptions } from './SourceControls'
 
@@ -50,6 +50,7 @@ export function AddSourceDialog({
     initial?.uso ?? (hasSources || hasAudio ? defaultOptions(name, defaults).uso ?? 'contesto' : 'guida'),
   )
   const [affidabilita, setAffidabilita] = useState<Affidabilita>(initial?.affidabilita ?? 'normale')
+  const [nota, setNota] = useState(initial?.nota ?? '')
   const reasons = sourceReasons({ name, options: { estrai }, hasAudio, isGuide })
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -96,7 +97,10 @@ export function AddSourceDialog({
       const pagine = pageText || (from && to ? `${from}-${to}` : null)
       if (hasPages && ((from && Number(from) < 1) || (to && Number(to) < Number(from))))
         throw new Error('Pagine fuori intervallo')
-      await onSubmit({ pagine: hasPages ? pagine : null, estrai, uso: estrai === 'solo_immagini' ? 'contesto' : uso, affidabilita })
+      const trimmedNota = nota.trim()
+      const hadInitialNota = Boolean(initial?.nota?.trim())
+      const notaPatch = trimmedNota ? { nota: trimmedNota } : hadInitialNota ? { nota: '' } : {}
+      await onSubmit({ pagine: hasPages ? pagine : null, estrai, uso: estrai === 'solo_immagini' ? 'contesto' : uso, affidabilita, ...notaPatch })
     } catch (error) {
       setProblem(errorMessage(error))
     } finally {
@@ -172,6 +176,7 @@ export function AddSourceDialog({
           <UseOptions value={uso} onChange={setUso} unavailable={reasons.use} off={reasons.off} />
           <ReliabilityOptions value={affidabilita} onChange={setAffidabilita} />
         </div>
+        <NotaControl value={nota} onChange={setNota} disabled={busy} />
         {problem && <Alert tone="danger">{problem}</Alert>}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose} disabled={busy}>
