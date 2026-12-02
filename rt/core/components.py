@@ -57,19 +57,21 @@ MACPARAKEET_APPROX_BYTES = MACPARAKEET_TARBALL_BYTES + MACPARAKEET_MODEL_APPROX_
 TRANSCRIPTION_APPROX_BYTES = 900 * 1024 * 1024
 BROWSER_APPROX_BYTES = 110 * 1024 * 1024
 
-LIBREOFFICE_VERSION = "26.8.3"
-LIBREOFFICE_MAC_URL = (
-    f"https://download.documentfoundation.org/libreoffice/stable/{LIBREOFFICE_VERSION}/mac/aarch64/"
-    f"LibreOffice_{LIBREOFFICE_VERSION}_MacOS_aarch64.dmg"
-)
-LIBREOFFICE_MAC_BYTES = 299_927_705
-LIBREOFFICE_MAC_SHA256 = "de943203795e5057785f65515063e2db5eb60b0bb6d8e2534fec59e5cc5fb988"
-LIBREOFFICE_WIN_URL = (
-    f"https://download.documentfoundation.org/libreoffice/stable/{LIBREOFFICE_VERSION}/win/x86_64/"
-    f"LibreOffice_{LIBREOFFICE_VERSION}_Win_x86-64.msi"
-)
+# Versione fissa e collaudata con RT: si cambia solo in una beta. Serve il numero completo
+# della build perché l'archivio di LibreOffice usa quello (old/26.8.3.1/…), mentre la cartella
+# stable usa solo le prime tre cifre (stable/26.8.3/…).
+LIBREOFFICE_BUILD = "26.8.3.1"
+LIBREOFFICE_VERSION = LIBREOFFICE_BUILD.rsplit(".", 1)[0]
+# L'hash NON è scritto qui: The Document Foundation può ripubblicare lo stesso file con lo stesso
+# nome (è successo con il .dmg 26.8.3 il 28/11/2026) e un hash fisso rompeva il download.
+# Si legge ogni volta dal .sha256 ufficiale, sempre dal server di TDF e mai da un mirror.
+LIBREOFFICE_STABLE_BASE = "https://download.documentfoundation.org/libreoffice/stable"
+LIBREOFFICE_ARCHIVE_BASE = "https://downloadarchive.documentfoundation.org/libreoffice/old"
+# Dimensioni solo indicative per la UI prima che il server dica quella vera.
+LIBREOFFICE_MAC_BYTES = 300_731_117
 LIBREOFFICE_WIN_BYTES = 376_311_808
-LIBREOFFICE_WIN_SHA256 = "0e6918c273eabbdbbd800ee0dacbbf130a14c13c2e4cec861b06dd59e015bf94"
+# Team ID Apple di The Document Foundation: l'app estratta dal .dmg deve essere firmata da loro.
+LIBREOFFICE_MAC_TEAM_ID = "7P5S3ZLCN7"
 KEYNOTE_BLOCK_SECONDS = 7 * 24 * 60 * 60
 
 LOCK_STALE_SECONDS = 30.0
@@ -362,11 +364,21 @@ def libreoffice_fontcache_dir() -> str:
     return os.path.join(components_dir(), "libreoffice-fontcache")
 
 
+def _libreoffice_file_urls(subdir: str, name_fmt: str) -> Tuple[str, str]:
+    """(indirizzo in stable, indirizzo nell'archivio) dello stesso file di LibreOffice."""
+    stable = f"{LIBREOFFICE_STABLE_BASE}/{LIBREOFFICE_VERSION}/{subdir}/{name_fmt.format(LIBREOFFICE_VERSION)}"
+    archive = f"{LIBREOFFICE_ARCHIVE_BASE}/{LIBREOFFICE_BUILD}/{subdir}/{name_fmt.format(LIBREOFFICE_BUILD)}"
+    return stable, archive
+
+
 def _libreoffice_platform_spec() -> Optional[Tuple[str, int, str, str]]:
+    """(indirizzo in stable, byte indicativi, indirizzo nell'archivio, estensione)."""
     if sys.platform == "darwin" and rt_config.is_apple_silicon():
-        return (LIBREOFFICE_MAC_URL, LIBREOFFICE_MAC_BYTES, LIBREOFFICE_MAC_SHA256, ".dmg")
+        stable, archive = _libreoffice_file_urls("mac/aarch64", "LibreOffice_{}_MacOS_aarch64.dmg")
+        return (stable, LIBREOFFICE_MAC_BYTES, archive, ".dmg")
     if sys.platform == "win32":
-        return (LIBREOFFICE_WIN_URL, LIBREOFFICE_WIN_BYTES, LIBREOFFICE_WIN_SHA256, ".msi")
+        stable, archive = _libreoffice_file_urls("win/x86_64", "LibreOffice_{}_Win_x86-64.msi")
+        return (stable, LIBREOFFICE_WIN_BYTES, archive, ".msi")
     return None
 
 
@@ -1056,6 +1068,47 @@ def _validate_safe_member_name(name: str) -> None:
         raise ComponentError(f"Percorso non sicuro nell'archivio macparakeet: {name!r}")
 
 
+def _part_meta_path(part_path: str) -> str:
+    return part_path + ".meta.json"
+
+
+def _read_part_meta(part_path: str) -> Dict[str, Any]:
+    try:
+        with open(_part_meta_path(part_path), "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_part_meta(part_path: str, sha256: str, validator: Optional[str]) -> None:
+    """Annota accanto al .part quale file si sta scaricando: hash atteso e validatore HTTP
+    (Last-Modified, uguale su tutti i mirror; altrimenti ETag) per riprendere solo lo stesso file."""
+    try:
+        with open(_part_meta_path(part_path), "w", encoding="utf-8") as fh:
+            json.dump({"sha256": sha256, "validator": validator}, fh)
+    except OSError as exc:
+        logger.warning("Non riesco a scrivere %s: %s", _part_meta_path(part_path), exc)
+
+
+def _remove_part(part_path: str) -> None:
+    for path in (part_path, _part_meta_path(part_path)):
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def _response_validator(resp: Any) -> Optional[str]:
+    last_modified = resp.headers.get("Last-Modified")
+    if last_modified:
+        return str(last_modified)
+    etag = resp.headers.get("ETag")
+    if etag and not str(etag).startswith("W/"):
+        return str(etag)
+    return None
+
+
 def _download_resumable_file(
     url: str,
     part_path: str,
@@ -1073,10 +1126,28 @@ def _download_resumable_file(
         raise ComponentError(f"Download di {label} disattivato nei test.")
 
     os.makedirs(os.path.dirname(part_path), exist_ok=True)
+    expected = expected_sha256.lower()
     resume_from = os.path.getsize(part_path) if os.path.isfile(part_path) else 0
-    headers: Dict[str, str] = {"Range": f"bytes={resume_from}-"} if resume_from > 0 else {}
+    meta = _read_part_meta(part_path)
+    if resume_from > 0 and meta.get("sha256") != expected:
+        # Il .part è di un altro file (versione cambiata o file ripubblicato sul server, oppure
+        # scaricato da una versione di RT che non annotava l'hash): attaccarci il resto darebbe
+        # un file misto che non passa mai la verifica. Si riparte da zero.
+        logger.info("%s: download parziale di un file diverso da quello atteso, riparto da zero.", label)
+        _remove_part(part_path)
+        resume_from = 0
+    headers: Dict[str, str] = {}
+    if resume_from > 0:
+        headers["Range"] = f"bytes={resume_from}-"
+        validator = meta.get("validator")
+        if validator:
+            # Se il file sul server è cambiato dall'inizio del download, il server risponde 200
+            # con il file intero invece del pezzo mancante (RFC 9110, If-Range).
+            headers["If-Range"] = validator
 
     def _stream(resp: Any, start_at: int) -> None:
+        if start_at == 0:
+            _write_part_meta(part_path, expected, _response_validator(resp))
         total_hint: Optional[int] = None
         content_len = resp.headers.get("Content-Length")
         if content_len and str(content_len).isdigit():
@@ -1094,22 +1165,30 @@ def _download_resumable_file(
                 if on_bytes:
                     on_bytes(downloaded, total_hint)
 
+    def _download_from_zero() -> None:
+        _remove_part(part_path)
+        with requests.get(url, stream=True, timeout=(15, 60), allow_redirects=True) as resp_full:
+            resp_full.raise_for_status()
+            _stream(resp_full, 0)
+
     try:
         with requests.get(url, headers=headers, stream=True, timeout=(15, 60), allow_redirects=True) as resp:
             if resp.status_code == 416 and resume_from > 0:
-                if _sha256_file(part_path) == expected_sha256.lower():
+                if _sha256_file(part_path) == expected:
                     return
-                os.unlink(part_path)
-                with requests.get(url, stream=True, timeout=(15, 60), allow_redirects=True) as resp2:
-                    resp2.raise_for_status()
-                    _stream(resp2, 0)
+                resp.close()
+                _download_from_zero()
                 return
             resp.raise_for_status()
             if resp.status_code == 206:
                 content_range = resp.headers.get("Content-Range", "")
                 if content_range and not content_range.startswith(f"bytes {resume_from}-"):
-                    resume_from = 0
+                    # Pezzo diverso da quello chiesto: non si può né attaccare né usare come inizio.
+                    resp.close()
+                    _download_from_zero()
+                    return
             elif resume_from > 0:
+                logger.info("%s: il file sul server è cambiato o non supporta la ripresa, riparto da zero.", label)
                 resume_from = 0
             _stream(resp, resume_from)
     except RuntimeError:
@@ -1140,7 +1219,7 @@ def _extract_and_verify_macparakeet(part_path: str, bin_path: str) -> None:
     actual_tar_sha = _sha256_file(part_path)
     if actual_tar_sha != MACPARAKEET_TARBALL_SHA256.lower():
         try:
-            os.unlink(part_path)
+            _remove_part(part_path)
         except OSError:
             pass
         raise ComponentError("Verifica SHA256 dell'archivio macparakeet-cli non riuscita.")
@@ -1177,7 +1256,7 @@ def _extract_and_verify_macparakeet(part_path: str, bin_path: str) -> None:
             except OSError:
                 pass
         try:
-            os.unlink(part_path)
+            _remove_part(part_path)
         except OSError:
             pass
         raise
@@ -1188,13 +1267,13 @@ def _extract_and_verify_macparakeet(part_path: str, bin_path: str) -> None:
             except OSError:
                 pass
         try:
-            os.unlink(part_path)
+            _remove_part(part_path)
         except OSError:
             pass
         raise ComponentError(f"Estrazione di macparakeet-cli non riuscita: {exc}") from exc
 
     try:
-        os.unlink(part_path)
+        _remove_part(part_path)
     except OSError:
         pass
 
@@ -2035,12 +2114,115 @@ def _verify_libreoffice_binary(exe_path: str) -> None:
             )
 
 
+class _NotPublished(Exception):
+    """Il file non è (più) pubblicato a quell'indirizzo (404/410)."""
+
+
+def _is_local_test_url(url: str) -> bool:
+    return url.startswith(("http://127.0.0.1", "http://localhost"))
+
+
+def _fetch_official_sha256(file_url: str) -> str:
+    """Legge l'hash dal .sha256 che The Document Foundation pubblica accanto a ogni file.
+    Si chiede direttamente al loro server in HTTPS senza seguire redirect, così l'hash non arriva
+    mai da un mirror: il file può arrivare da un mirror qualunque, l'hash no."""
+    import requests
+
+    if not (file_url.startswith("https://") or _is_local_test_url(file_url)):
+        raise ComponentError("Indirizzo di LibreOffice non sicuro.", detail=file_url)
+    sha_url = file_url + ".sha256"
+    resp = requests.get(sha_url, timeout=(10, 30), allow_redirects=False)
+    if resp.status_code in (404, 410) or 300 <= resp.status_code < 400:
+        raise _NotPublished(f"{sha_url}: HTTP {resp.status_code}")
+    resp.raise_for_status()
+    parts = resp.text.strip().split()
+    expected_name = file_url.rsplit("/", 1)[-1]
+    if (
+        len(parts) < 2
+        or not re.fullmatch(r"[0-9a-fA-F]{64}", parts[0])
+        or parts[1].lstrip("*") != expected_name
+    ):
+        raise ComponentError(
+            "Il file di verifica di LibreOffice non è nel formato atteso.",
+            detail=f"{sha_url}: {resp.text[:200]!r}",
+        )
+    return parts[0].lower()
+
+
+def _resolve_libreoffice_source(stable_url: str, archive_url: str) -> Tuple[str, str, str]:
+    """(indirizzo del file, hash ufficiale, indirizzo dell'hash). Prima la cartella stable;
+    quando TDF sposta la versione nell'archivio (all'uscita della successiva) si usa l'archivio."""
+    if os.environ.get("RT_LIBREOFFICE_OFFLINE") == "1" and not _is_local_test_url(stable_url):
+        raise ComponentError("Download di LibreOffice disattivato nei test.")
+    problems: List[str] = []
+    network_error = False
+    for file_url in (stable_url, archive_url):
+        try:
+            return file_url, _fetch_official_sha256(file_url), file_url + ".sha256"
+        except _NotPublished as exc:
+            problems.append(str(exc))
+        except ComponentError:
+            raise
+        except Exception as exc:  # rete, DNS, timeout, 5xx
+            network_error = True
+            problems.append(f"{file_url}.sha256: {exc}")
+    detail = "; ".join(problems)
+    logger.warning("LibreOffice %s: hash ufficiale non disponibile: %s", LIBREOFFICE_BUILD, detail)
+    if network_error:
+        raise ComponentError(
+            "Non riesco a raggiungere il sito di LibreOffice per verificare il file. Controlla la connessione e riprova.",
+            detail=detail,
+        )
+    raise ComponentError(
+        f"LibreOffice {LIBREOFFICE_VERSION} non si trova più sul sito ufficiale: serve un aggiornamento di RT.",
+        detail=detail,
+    )
+
+
+def _verify_libreoffice_signature_macos(app_path: str) -> None:
+    """L'app estratta deve avere una firma Apple valida e intatta di The Document Foundation:
+    è il controllo di autenticità vero, indipendente da hash e mirror."""
+    requirement = (
+        f'=anchor apple generic and certificate leaf[subject.OU] = "{LIBREOFFICE_MAC_TEAM_ID}"'
+    )
+    try:
+        proc = subprocess.run(
+            ["codesign", "--verify", "--deep", "--strict", "-R", requirement, app_path],
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning("Controllo firma LibreOffice non eseguito (%s): %s", app_path, exc)
+        raise ComponentVerificationError(
+            "Non sono riuscito a controllare la firma del convertitore delle presentazioni.",
+            detail=str(exc),
+        ) from exc
+    if proc.returncode != 0:
+        output = "\n".join(p.strip() for p in (proc.stderr, proc.stdout) if p and p.strip())
+        detail = f"codesign: codice {proc.returncode}" + (f": {output[:500]}" if output else "")
+        logger.warning("Firma di LibreOffice non valida (%s): %s", app_path, detail)
+        raise ComponentVerificationError(
+            "La firma del convertitore delle presentazioni non è quella di LibreOffice.",
+            detail=detail,
+        )
+    onnx_stt._log_component(f"LibreOffice: firma Apple di The Document Foundation ({LIBREOFFICE_MAC_TEAM_ID}) verificata.")
+
+
 def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
     spec = _libreoffice_platform_spec()
     if spec is None:
         raise ComponentUnavailable("LibreOffice portabile non disponibile su questo sistema.")
-    url, approx_bytes, expected_sha256, ext = spec
+    stable_url, approx_bytes, archive_url, ext = spec
     part_path = os.path.join(components_dir(), f"libreoffice{ext}.part")
+    # Un file già scaricato per intero e verificato (es. su Riprova dopo un errore di estrazione)
+    # si riusa anche senza rete: l'hash ufficiale con cui era stato verificato è annotato accanto.
+    noted_sha = str(_read_part_meta(part_path).get("sha256") or "")
+    already_verified_part = bool(noted_sha) and os.path.isfile(part_path) and _sha256_file(part_path) == noted_sha
+    if already_verified_part:
+        url, expected_sha256, sha_url = stable_url, noted_sha, "hash annotato al download precedente"
+    else:
+        url, expected_sha256, sha_url = _resolve_libreoffice_source(stable_url, archive_url)
     partial_dir = libreoffice_partial_dir()
     final_dir = libreoffice_dir()
 
@@ -2083,20 +2265,45 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
                 "error_detail": None,
             })
 
-    already_verified_part = os.path.isfile(part_path) and _sha256_file(part_path) == expected_sha256.lower()
     if already_verified_part:
         logger.info("LibreOffice: riuso il file già scaricato e verificato (%s)", part_path)
     else:
-        _download_resumable_file(
-            url,
-            part_path,
-            expected_sha256=expected_sha256,
-            offline_env="RT_LIBREOFFICE_OFFLINE",
-            label="LibreOffice",
-            cancel_message="Download annullato",
-            on_bytes=on_bytes,
-            cancel_token=cancel_token,
-        )
+        for attempt in (1, 2):
+            _download_resumable_file(
+                url,
+                part_path,
+                expected_sha256=expected_sha256,
+                offline_env="RT_LIBREOFFICE_OFFLINE",
+                label="LibreOffice",
+                cancel_message="Download annullato",
+                on_bytes=on_bytes,
+                cancel_token=cancel_token,
+            )
+            if cancel_token is not None and getattr(cancel_token, "cancelled", False):
+                raise RuntimeError("Download annullato")
+            actual_sha = _sha256_file(part_path)
+            if actual_sha == expected_sha256.lower():
+                break
+            size = _entry_size(part_path)
+            _remove_part(part_path)
+            detail = (
+                f"SHA256 atteso {expected_sha256.lower()} (da {sha_url}), "
+                f"trovato {actual_sha} su {size} byte scaricati da {url}"
+            )
+            logger.warning("LibreOffice: verifica SHA256 non riuscita (tentativo %d): %s", attempt, detail)
+            # Se TDF ha ripubblicato il file durante il download, l'hash ufficiale è cambiato:
+            # si rilegge e si riprova una volta. Altrimenti il file arrivato è rovinato.
+            if attempt == 1:
+                url, new_sha, sha_url = _resolve_libreoffice_source(stable_url, archive_url)
+                if new_sha != expected_sha256.lower():
+                    logger.info("LibreOffice: l'hash ufficiale è cambiato durante il download, riprovo.")
+                    expected_sha256 = new_sha
+                    continue
+            raise ComponentError(
+                "Il file di LibreOffice scaricato non corrisponde a quello ufficiale. Riprova tra poco.",
+                detail=detail,
+            )
+        onnx_stt._log_component(f"LibreOffice: SHA256 verificato ({expected_sha256.lower()}, da {sha_url}).")
 
     if cancel_token is not None and getattr(cancel_token, "cancelled", False):
         raise RuntimeError("Download annullato")
@@ -2114,16 +2321,6 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
         "error": None,
         "error_detail": None,
     })
-
-    if not already_verified_part:
-        actual_sha = _sha256_file(part_path)
-        if actual_sha != expected_sha256.lower():
-            try:
-                os.unlink(part_path)
-            except OSError:
-                pass
-            raise ComponentError("Verifica SHA256 di LibreOffice non riuscita.")
-        onnx_stt._log_component("LibreOffice: SHA256 verificato.")
 
     def _set_warming_state() -> None:
         _write_component_state(LIBREOFFICE_ID, {
@@ -2148,6 +2345,8 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
         if os.path.isfile(exe_candidate):
             try:
                 _set_warming_state()
+                if ext == ".dmg":
+                    _verify_libreoffice_signature_macos(os.path.join(partial_dir, "LibreOffice.app"))
                 _verify_libreoffice_binary(exe_candidate)
                 exe_in_partial = exe_candidate
             except ComponentVerificationError:
@@ -2158,6 +2357,8 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
                 if cancel_token is not None and getattr(cancel_token, "cancelled", False):
                     raise RuntimeError("Download annullato")
                 _set_warming_state()
+                if ext == ".dmg":
+                    _verify_libreoffice_signature_macos(os.path.join(partial_dir, "LibreOffice.app"))
                 _verify_libreoffice_binary(exe_in_partial)
         else:
             if ext == ".dmg":
@@ -2167,6 +2368,8 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
             if cancel_token is not None and getattr(cancel_token, "cancelled", False):
                 raise RuntimeError("Download annullato")
             _set_warming_state()
+            if ext == ".dmg":
+                _verify_libreoffice_signature_macos(os.path.join(partial_dir, "LibreOffice.app"))
             _verify_libreoffice_binary(exe_in_partial)
         shutil.rmtree(final_dir, ignore_errors=True)
         os.makedirs(os.path.dirname(final_dir), exist_ok=True)
@@ -2179,7 +2382,7 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
         raise
 
     try:
-        os.unlink(part_path)
+        _remove_part(part_path)
     except OSError:
         pass
 
@@ -2399,7 +2602,7 @@ def delete_component(component_id: str) -> Dict[str, Any]:
         onnx_stt._cleanup_legacy_models()
         onnx_stt.clear_loaded()
     elif component_id == MACPARAKEET_ID:
-        for path in (macparakeet_bin_path(), macparakeet_part_path()):
+        for path in (macparakeet_bin_path(), macparakeet_part_path(), _part_meta_path(macparakeet_part_path())):
             if os.path.isfile(path) or os.path.islink(path):
                 try:
                     os.unlink(path)
@@ -2437,6 +2640,8 @@ def delete_component(component_id: str) -> Dict[str, Any]:
         for file_path in (
             os.path.join(components_dir(), "libreoffice.dmg.part"),
             os.path.join(components_dir(), "libreoffice.msi.part"),
+            _part_meta_path(os.path.join(components_dir(), "libreoffice.dmg.part")),
+            _part_meta_path(os.path.join(components_dir(), "libreoffice.msi.part")),
             libreoffice_fonts_conf_path(),
         ):
             if os.path.isfile(file_path) or os.path.islink(file_path):
