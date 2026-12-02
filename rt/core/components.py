@@ -2563,6 +2563,43 @@ def ensure_libreoffice_fallback_download() -> Dict[str, Any]:
     return _ensure_fallback_download(LIBREOFFICE_ID)
 
 
+def wait_for_libreoffice(
+    on_progress: Optional[Callable[[str], None]] = None,
+    check_cancelled: Optional[Callable[[], None]] = None,
+    timeout: float = 30 * 60,
+    poll_seconds: float = 1.0,
+) -> bool:
+    """Se il convertitore delle presentazioni si sta scaricando (o va scaricato), aspetta che sia pronto.
+
+    Serve alla prima .pptx subito dopo l'installazione: invece di importare le slide solo come testo,
+    la lezione aspetta il download già avviato all'avvio. False se non disponibile, in pausa, in errore
+    o oltre il timeout: allora si prosegue col solo testo come prima.
+    """
+    if libreoffice_ready():
+        return True
+    status = ensure_libreoffice_fallback_download()
+    if not status.get("available"):
+        return False
+    deadline = time.monotonic() + timeout
+    last_pct: Optional[int] = None
+    while is_download_active(LIBREOFFICE_ID):
+        if check_cancelled is not None:
+            check_cancelled()
+        if time.monotonic() >= deadline:
+            return False
+        if on_progress is not None:
+            pct = get_component(LIBREOFFICE_ID).get("percent")
+            if pct != last_pct or last_pct is None:
+                last_pct = pct if pct is not None else -1
+                detail = f" ({pct}%)" if pct is not None else ""
+                on_progress(
+                    f"Aspetto il convertitore delle presentazioni, che si sta scaricando{detail}: "
+                    "poi trasformo le slide in immagini"
+                )
+        time.sleep(poll_seconds)
+    return libreoffice_ready()
+
+
 def pdf_browser_missing_message(status: Dict[str, Any]) -> str:
     """Messaggio 409 per PDF senza nessun browser disponibile."""
     if not status.get("available"):
@@ -2580,9 +2617,12 @@ def pdf_browser_missing_message(status: Dict[str, Any]) -> str:
             f"Per il PDF serve un browser, ma il download del browser minimo non è riuscito{detail}. "
             "Riprova in Impostazioni › Lavorazione delle lezioni › Componenti."
         )
+    pct = status.get("percent")
+    detail = f", {pct}%" if state == "downloading" and pct is not None else ""
     return (
-        "Per il PDF serve un browser: sto scaricando il browser minimo (circa 110 MB). "
-        "Vedi l'avanzamento in Impostazioni › Lavorazione delle lezioni › Componenti, poi riprova."
+        f"Per il PDF serve il browser minimo di RT, che si sta scaricando (circa 110 MB{detail}) "
+        "e sarà pronto a breve. Vedi l'avanzamento in Impostazioni › Lavorazione delle lezioni › "
+        "Componenti, poi riprova."
     )
 
 

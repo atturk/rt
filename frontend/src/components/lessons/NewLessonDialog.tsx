@@ -366,7 +366,7 @@ export function NewLessonDialog({
           if (transcriptionComp.percent != null) parts.push(`${transcriptionComp.percent}%`)
           if (transcriptionComp.eta_label) parts.push(transcriptionComp.eta_label)
           const detail = parts.length > 0 ? ` (${parts.join(', ')})` : ''
-          return `${compNoun} si sta scaricando${detail}: la lezione partirà appena è pronto.`
+          return `${compNoun} si sta scaricando${detail} e sarà pronto a breve: la lezione partirà appena è pronto. Vedi l’avanzamento in Impostazioni › Lavorazione delle lezioni › Componenti.`
         })()
       : transcriptionComp.state === 'error'
         ? `${compNoun} non è ancora pronto: il download riprenderà all’avvio della lezione.`

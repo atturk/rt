@@ -742,9 +742,16 @@ def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, 
         nonlocal fallback_notified
         if not is_pptx_images or fallback_notified or available_slide_methods():
             return
-        from rt.core.components import ensure_libreoffice_fallback_download
-        status = ensure_libreoffice_fallback_download()
+        from rt.core.components import ensure_libreoffice_fallback_download, wait_for_libreoffice
         fallback_notified = True
+        if not mock:
+            # Primo avvio: il convertitore si sta ancora scaricando, si aspetta invece di perdere le slide
+            def say(message):
+                if ctx:
+                    ctx.progress('prepare', message=message)
+            if wait_for_libreoffice(on_progress=say, check_cancelled=ctx.check_cancelled if ctx else None):
+                return
+        status = ensure_libreoffice_fallback_download()
         if ctx and status.get('available') and status.get('state') == 'downloading':
             ctx.progress(
                 'prepare',

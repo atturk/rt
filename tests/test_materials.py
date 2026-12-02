@@ -378,6 +378,9 @@ def test_first_pptx_without_converters_starts_libreoffice_download_once(tmp_path
     monkeypatch.setattr(components, 'start_download', fake_start_download)
     # Seconda chiamata: simula download già attivo
     monkeypatch.setattr(components, 'is_download_active', lambda cid: cid == components.LIBREOFFICE_ID and len(started) > 0)
+    # Il download non finisce in tempo (wait_for_libreoffice scade): si prosegue col solo testo
+    waited = []
+    monkeypatch.setattr(components, 'wait_for_libreoffice', lambda **kw: waited.append(kw) or False)
 
     prs = Presentation()
     slide = prs.slides.add_slide(prs.slide_layouts[6])
