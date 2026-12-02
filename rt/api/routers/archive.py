@@ -61,6 +61,14 @@ def inspect(_actor: Actor, file: UploadFile = File(...)):
         return archive_service.inspect_upload(path, os.path.basename(path))
 
 
+class ArchiveLesson(BaseModel):
+    id: int | None
+    titolo: str
+    data: str
+    materia: str = ''
+    pagine: list[int] | None
+
+
 class ArchiveRow(BaseModel):
     impronta: str
     nome: str
@@ -68,9 +76,12 @@ class ArchiveRow(BaseModel):
     pagine_totali: int | None
     durata_s: float | None
     dimensione: int
+    aggiunto_il: str
     materie: list[str]
     usi: int
+    lezioni: list[ArchiveLesson]
     da_continuare: str | None
+    versione: int
 
 
 class ArchivePage(BaseModel):
@@ -79,16 +90,8 @@ class ArchivePage(BaseModel):
     lezione_id: int | None
 
 
-class ArchiveLesson(BaseModel):
-    id: int | None
-    titolo: str
-    data: str
-    pagine: list[int] | None
-
-
 class ArchiveDetail(ArchiveRow):
     pagine: list[ArchivePage]
-    lezioni: list[ArchiveLesson]
     trascrizione_inizio: str
 
 
@@ -145,6 +148,20 @@ def page_image(sha: str, n: int, _actor: Actor):
     data = archive_service.page_bytes(sha, n)
     return Response(data, media_type=image_mime(data),
         headers={'Cache-Control': 'private, no-cache', 'X-Content-Type-Options': 'nosniff'})
+
+
+@router.get('/archive/{sha}/pages/{n}/thumb.webp', response_class=Response,
+            responses={200: {'content': {'image/webp': {}}}})
+def page_thumb(sha: str, n: int, _actor: Actor, v: int | str | None = None):
+    data = archive_service.page_thumb_bytes(sha, n)
+    return Response(
+        data,
+        media_type='image/webp',
+        headers={
+            'Cache-Control': 'private, max-age=31536000, immutable',
+            'X-Content-Type-Options': 'nosniff',
+        },
+    )
 
 
 @router.get('/archive/{sha}/pages/{n}/info', response_model=ImageInfo)
