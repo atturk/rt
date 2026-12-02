@@ -8,6 +8,7 @@ import { errorMessage, type Schemas } from '@/api/client'
 import { useOutline } from '@/api/jobs'
 import { useSubjects, useTeacherSuggestions } from '@/api/subjects'
 import { useSources, useSourcesJob, useUpdateLesson } from '@/api/sources'
+import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { createPortal } from 'react-dom'
 import {
   isActiveJob,
@@ -534,8 +535,8 @@ export function DetailsPanel({
           </p>
         )}
         {phases.isError && <Alert tone="danger">{errorMessage(phases.error)}</Alert>}
-        {run.isError && <Alert tone="danger">{errorMessage(run.error)}</Alert>}
-        {updateSources.isError && <Alert tone="danger">{errorMessage(updateSources.error)}</Alert>}
+        {run.isError && <ActionErrorAlert error={run.error} onDismiss={run.reset} />}
+        {updateSources.isError && <ActionErrorAlert error={updateSources.error} onDismiss={updateSources.reset} />}
         {sourceJob.error && <Alert tone="danger">{sourceJob.error}</Alert>}
 
         <ul className="flex flex-col divide-y divide-border/60">

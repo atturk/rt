@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { errorMessage } from '@/api/client'
 import { jobFinished, useJobStatus } from '@/api/jobStatus'
 import { BASE_RECALL_TYPES, useRecallTypes, recallKeys, useGenerateRecall, useStudyLesson, type RecallType } from '@/api/recall'
+import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { JobProgress } from '@/components/JobProgress'
-import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { QuestionTypeChips } from './QuestionTypeChips'
@@ -48,6 +47,6 @@ export function EmptyGeneration({ lessonId, unit, available = true, onGenerated 
       <QuestionTypeChips lessonId={lessonId} types={types} value={customType} onChange={setCustomType} suggested={suggested} unit={!!unit} disabled={generate.isPending} groupLabel="Tipo di domanda da generare" />
       <Button disabled={generate.isPending || (!unit && types.some(t => t.id === customType && t.custom && !t.available))} onClick={() => start(customType)}>Genera</Button>
     </div>}
-    {generate.isError && <Alert tone="danger" className="mt-2">{errorMessage(generate.error)}</Alert>}
+    {generate.isError && <ActionErrorAlert error={generate.error} onDismiss={generate.reset} className="mt-2" />}
   </div>
 }

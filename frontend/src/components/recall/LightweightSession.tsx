@@ -46,7 +46,7 @@ import { JobProgress } from '@/components/JobProgress'
 import { MathText } from '@/components/MathText'
 import { PageHeader } from '@/components/shell/PageHeader'
 import { VoiceRecorder } from '@/components/VoiceRecorder'
-import { Alert } from '@/components/ui/alert'
+import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
 import { IconButton } from '@/components/ui/icon-button'
@@ -194,7 +194,7 @@ export function LightweightSession({
   const [writtenAnswer, setWrittenAnswer] = useState<string>('')
   const [showVoiceRecorder, setShowVoiceRecorder] = useState<boolean>(false)
   const [emptyPoolError, setEmptyPoolError] = useState<boolean>(false)
-  const [generalError, setGeneralError] = useState<string | null>(null)
+  const [generalError, setGeneralError] = useState<unknown>(null)
   const [nextError, setNextError] = useState<string | null>(null)
 
   // Esito dopo risposta
@@ -253,7 +253,7 @@ export function LightweightSession({
         followupAttinenza: saved.followup_attinenza,
         parteMancante: saved.parte_mancante,
       })
-    }).catch(error => { if (active) setGeneralError(errorMessage(error)) })
+    }).catch(error => { if (active) setGeneralError(error) })
     return () => { active = false }
   }, [currentQuestion, activeLessonId, markSeen])
 
@@ -369,7 +369,7 @@ export function LightweightSession({
       prefetchStatic(activeLessonId)
     } catch (err) {
       setSelectedChoice(null)
-      setGeneralError(errorMessage(err))
+      setGeneralError(err)
     }
   }
 
@@ -384,7 +384,7 @@ export function LightweightSession({
       setFailedEvaluationJob(null)
       if (result.job) setEvaluationJob(result.job.job_id)
     } catch (err) {
-      setGeneralError(errorMessage(err))
+      setGeneralError(err)
     }
   }
 
@@ -399,7 +399,7 @@ export function LightweightSession({
       setFailedEvaluationJob(null)
       setEvaluationJob(job.job_id)
     } catch (err) {
-      setGeneralError(errorMessage(err))
+      setGeneralError(err)
     }
   }
 
@@ -447,7 +447,7 @@ export function LightweightSession({
       setFailedEvaluationJob(null)
       if (result.job) setEvaluationJob(result.job.job_id)
     } catch (err) {
-      setGeneralError(errorMessage(err))
+      setGeneralError(err)
     }
   }
 
@@ -463,7 +463,7 @@ export function LightweightSession({
       setFailedEvaluationJob(null)
       setEvaluationJob(job.job_id)
     } catch (err) {
-      setGeneralError(errorMessage(err))
+      setGeneralError(err)
     }
   }
 
@@ -478,7 +478,7 @@ export function LightweightSession({
       })
       if (res.job) setEvaluationJob(res.job.job_id)
     } catch (err) {
-      setGeneralError(errorMessage(err))
+      setGeneralError(err)
     }
   }
 
@@ -500,7 +500,7 @@ export function LightweightSession({
       }
       setEvaluatedResult((prev) => (prev ? { ...prev, domandaFollowup: null, parteMancante } : null))
     } catch (err) {
-      setGeneralError(errorMessage(err))
+      setGeneralError(err)
     }
   }
 
@@ -522,7 +522,7 @@ export function LightweightSession({
       })
       prefetchStatic(activeLessonId)
     } catch (err) {
-      setGeneralError(errorMessage(err))
+      setGeneralError(err)
     }
   }
 
@@ -534,7 +534,7 @@ export function LightweightSession({
       // la saltata torna in coda: non deve essere subito la prossima
       void askNext(qtype, currentQuestion.id)
     } catch (err) {
-      setGeneralError(errorMessage(err))
+      setGeneralError(err)
     }
   }
 
@@ -578,7 +578,7 @@ export function LightweightSession({
         void askNext()
       }
     } catch (err) {
-      setGeneralError(errorMessage(err))
+      setGeneralError(err)
     }
   }
 
@@ -728,7 +728,7 @@ export function LightweightSession({
             })}
           </div>
 
-          {generalError && <Alert tone="danger">{generalError}</Alert>}
+          <ActionErrorAlert error={generalError} onDismiss={() => setGeneralError(null)} />
 
           {nextError && (
             <div className="rounded-lg border border-danger/30 bg-danger-soft p-4" data-testid="recall-next-error">
@@ -780,7 +780,7 @@ export function LightweightSession({
                 setQtype('mista')
                 void askNext('mista')
               }} />}
-              {restore.isError && <Alert tone="danger" className="mt-3">{errorMessage(restore.error)}</Alert>}
+              {restore.isError && <ActionErrorAlert error={restore.error} onDismiss={restore.reset} className="mt-3" />}
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                 {/* Prova mista: solo quando serve davvero (tipo diverso da mista e domande da porre > 0) */}
                 {qtype !== 'mista' && (unit ? unitPending > 0 : daPorreCount > 0) && (

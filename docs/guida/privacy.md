@@ -31,7 +31,7 @@ I file `.rt` (lezioni), `.rtdb` (collezione) e `.rtcal` (orario) contengono i tu
 
 ## Cancellare i dati
 
-Per togliere tutto basta disinstallare RT e cancellare la cartella dati (menu RT → «Apri cartella dati»). Le chiavi si revocano anche dal sito di ogni fornitore.
+Per togliere tutto basta disinstallare RT e cancellare la cartella dati (Impostazioni → Avanzate → «Apri cartella dati»). Le chiavi si revocano anche dal sito di ogni fornitore.
 
 ## Riconoscimenti
 

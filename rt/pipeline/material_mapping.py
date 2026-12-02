@@ -809,11 +809,12 @@ def _audio_creation_time(path: str) -> Optional[datetime]:
     if not ffprobe or not path or not fs.isfile(path):
         return None
     try:
+        from rt.core.win_console import win_subprocess_kwargs
         with fs.materialize(path) as real:
             res = subprocess.run(
                 [ffprobe, "-v", "error", "-show_entries", "format_tags=creation_time",
                  "-of", "default=noprint_wrappers=1:nokey=1", real],
-                capture_output=True, text=True, timeout=15,
+                capture_output=True, text=True, timeout=15, **win_subprocess_kwargs(),
             )
         if res.returncode != 0:
             return None

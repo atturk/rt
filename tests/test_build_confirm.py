@@ -349,7 +349,7 @@ def test_api_images_job_works_without_build(api_client, api_lesson, rt_db, tmp_p
     png = tmp_path / "slide.png"
     Image.new("RGB", (24, 24), (30, 120, 200)).save(png, format="PNG")
     with open(png, "rb") as f:
-        res = api_client.post(f"/api/v1/lessons/{lesson_id}/images", files={"files": ("slide.png", f, "image/png")})
+        res = api_client.post(f"/api/v1/lessons/{lesson_id}/images", files={"files": ("slide.png", f, "image/png")}, data={"mock": "true"})
     assert res.status_code == 202, res.text
     worker = Worker(DbJobQueue(rt_db), worker_id="w", mock=True)
     while worker.run_once() is not None:

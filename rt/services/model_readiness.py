@@ -9,7 +9,7 @@ Il controllo segue le stesse regole di LLMClient.call: una route serve se ha pro
 modello, e la sua credenziale ha una chiave (tranne il provider 'mock').
 """
 from dataclasses import dataclass, field
-from typing import List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
 from rt.services.errors import Conflict
 
@@ -107,3 +107,82 @@ class LessonSetupIncomplete(Conflict):
             "missing_models": list(missing.models),
             "missing_keys": list(missing.keys),
         })
+
+
+class ModelNotConfigured(Conflict):
+    """Manca la configurazione IA per l'azione richiesta (409 model_not_configured)."""
+
+    def __init__(self, message: str, *, phase: Optional[str] = None):
+        super().__init__("model_not_configured", message, details={
+            "phase": phase,
+            "path": "/impostazioni/configurazione",
+        })
+
+
+_JOB_ROUTE_MESSAGES: Dict[str, tuple[str, str]] = {
+    "recall_generate": ("recall", "Per generare nuove domande serve un servizio di IA."),
+    "recall_batch": ("recall", "Per generare nuove domande serve un servizio di IA."),
+    "recall_refill": ("recall", "Per generare nuove domande serve un servizio di IA."),
+    "recall_regenerate": ("recall", "Per generare nuove domande serve un servizio di IA."),
+    "recall_evaluate": ("recall", "Per valutare le risposte aperte serve un servizio di IA."),
+    "recall_comment": ("recall", "Per rigenerare il commento serve un servizio di IA."),
+    "recall_rules_update": ("recall", "Per aggiornare le regole delle domande serve un servizio di IA."),
+    "review_unit": ("review", "Per verificare la lezione serve un servizio di IA."),
+    "review_part": ("review", "Per verificare questa parte serve un servizio di IA."),
+    "study_note": ("review", "Per questa azione di studio serve un servizio di IA."),
+    "rewrite_unit": ("rewrite", "Per rielaborare l'unità serve un servizio di IA."),
+    "outline_revision": ("outline", "Per modificare la scaletta serve un servizio di IA."),
+    "enrichment_analyze": ("enrichment_writer", "Per creare idee di arricchimento serve un servizio di IA."),
+    "enrichment_generate": ("enrichment_visualizer", "Per generare questo arricchimento serve un servizio di IA."),
+    "describe_images": ("image_description", "Per descrivere le immagini serve un servizio di IA."),
+    "study_chat": ("study_chat", "Per usare la chat di studio serve un servizio di IA."),
+}
+
+
+def _is_mock_payload(payload: Optional[Dict[str, Any]]) -> bool:
+    import os
+    if os.environ.get("RT_API_MOCK", "").strip().lower() in {"1", "true", "yes"}:
+        return True
+    if not payload:
+        return False
+    if payload.get("mock") or payload.get("force_mock"):
+        return True
+    opts = payload.get("options")
+    return isinstance(opts, dict) and bool(opts.get("mock"))
+
+
+def check_job_model_configured(job_type: str, payload: Optional[Dict[str, Any]] = None) -> None:
+    """Verifica che la route IA richiesta da un job sia configurata prima di accodarlo."""
+    if _is_mock_payload(payload):
+        return
+    from rt.core.config import load_config
+    cfg = load_config()
+    if getattr(cfg, "mock_llm", False):
+        return
+
+    target_job: Optional[str] = None
+    message: Optional[str] = None
+    if job_type == "run_phase":
+        phase = str((payload or {}).get("phase") or "")
+        phase_msgs = {
+            "outline": "Per generare la scaletta serve un servizio di IA.",
+            "rewrite": "Per rielaborare la lezione serve un servizio di IA.",
+            "review": "Per verificare la lezione serve un servizio di IA.",
+        }
+        if phase in phase_msgs:
+            target_job, message = phase, phase_msgs[phase]
+    elif job_type == "add_images":
+        if not (payload or {}).get("pages_only"):
+            target_job = "image_unit_judge"
+            message = "Per collocare o cercare le immagini serve un servizio di IA."
+    elif job_type in _JOB_ROUTE_MESSAGES:
+        target_job, message = _JOB_ROUTE_MESSAGES[job_type]
+
+    if not target_job or not message:
+        return
+
+    routes = _job_routes(cfg, target_job)
+    if not routes and target_job == "study_chat":
+        routes = _job_routes(cfg, "review")
+    if not routes:
+        raise ModelNotConfigured(message, phase=target_job)

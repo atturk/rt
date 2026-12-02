@@ -3,11 +3,12 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 
-import { errorMessage, type Schemas } from '@/api/client'
+import { type Schemas } from '@/api/client'
 import { useEnrichmentActions } from '@/api/enrichment'
 import { useRunJob } from '@/api/hooks'
 import { useJob } from '@/api/jobs'
 import { isActive } from '@/lib/jobs'
+import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { Card } from '@/components/ui/card'
 import { IconButton } from '@/components/ui/icon-button'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -47,7 +48,7 @@ export function DocumentMenu({ lessonId, unitIds, ready, locate, beforeReview, r
   const [generate, setGenerate] = useState<Part | null>(null)
   const [queued, setQueued] = useState<string[] | null>(null)
   const run = useRunJob(lessonId)
-  const [review, setReview] = useState<{ jobId?: string; unit: string; failure?: string } | null>(null)
+  const [review, setReview] = useState<{ jobId?: string; unit: string; failure?: unknown } | null>(null)
   const [sending, setSending] = useState(false)
   const verify = async (part: Part) => {
     if (!part.reviewParts?.length || sending) return
@@ -58,7 +59,7 @@ export function DocumentMenu({ lessonId, unitIds, ready, locate, beforeReview, r
       const accepted = await run.mutateAsync({ type: 'review_part', parts: part.reviewParts })
       setReview({ jobId: accepted.job_id, unit: part.reviewParts[0].unit_id })
     } catch (error) {
-      setReview({ unit: part.reviewParts[0].unit_id, failure: errorMessage(error) })
+      setReview({ unit: part.reviewParts[0].unit_id, failure: error })
     } finally { setSending(false) }
   }
   // Il documento (l'<article> del DocumentView) sta dentro questo contenitore.
@@ -160,15 +161,22 @@ export function DocumentMenu({ lessonId, unitIds, ready, locate, beforeReview, r
 }
 
 /** In basso resta visibile anche se la selezione è lontana dall'inizio del documento. */
-function PartReviewNotice({ lessonId, jobId, unit, failure, onClose }: { lessonId: number; jobId?: string; unit: string; failure?: string; onClose: () => void }) {
+function PartReviewNotice({ lessonId, jobId, unit, failure, onClose }: { lessonId: number; jobId?: string; unit: string; failure?: unknown; onClose: () => void }) {
   const job = useJob(jobId ?? '')
-  const error = failure ?? (job.data?.state === 'failed' ? job.data.error : job.isError ? errorMessage(job.error) : null)
+  const rawError = failure ?? (job.data?.state === 'failed' ? (job.data.error_message || job.data.error || 'Verifica non riuscita') : job.isError ? job.error : null)
   const finished = !!job.data && !isActive(job.data.state)
   const count = typeof job.data?.result?.issues === 'number' ? job.data.result.issues : 0
-  return <Card role={error ? 'alert' : 'status'} data-testid="part-review-notice" className="fixed inset-x-3 bottom-4 z-40 mx-auto flex max-w-xl items-center gap-2 px-3 py-2 text-meta shadow-panel">
+  if (rawError) {
+    return (
+      <div data-testid="part-review-notice" className="fixed inset-x-3 bottom-4 z-40 mx-auto max-w-xl shadow-panel">
+        <ActionErrorAlert error={rawError} onDismiss={onClose} dismissLabel="Chiudi" />
+      </div>
+    )
+  }
+  return <Card role="status" data-testid="part-review-notice" className="fixed inset-x-3 bottom-4 z-40 mx-auto flex max-w-xl items-center gap-2 px-3 py-2 text-meta shadow-panel">
     <ShieldCheck className="size-4 shrink-0" aria-hidden />
-    <span className="flex-1">{error || (job.data?.state === 'cancelled' ? 'Verifica annullata' : finished ? `${count} issue trovate` : 'Verifica in corso…')}
-      {!error && finished && job.data?.state === 'succeeded' && <> · <Link to={`/lezioni/${lessonId}?panel=verifica&review_unit=${encodeURIComponent(unit)}`} className="font-semibold text-link hover:underline">Apri Verifica</Link></>}
+    <span className="flex-1">{job.data?.state === 'cancelled' ? 'Verifica annullata' : finished ? `${count} issue trovate` : 'Verifica in corso…'}
+      {finished && job.data?.state === 'succeeded' && <> · <Link to={`/lezioni/${lessonId}?panel=verifica&review_unit=${encodeURIComponent(unit)}`} className="font-semibold text-link hover:underline">Apri Verifica</Link></>}
     </span>
     <IconButton label="Chiudi l’avviso di verifica" icon={X} onClick={onClose} />
   </Card>
@@ -375,7 +383,7 @@ function GeneratePopover({ lessonId, part, onClose, onQueued }: { lessonId: numb
         maxLength={2000}
         className="my-2 block min-h-16 w-full resize-y rounded-md border bg-card px-3 py-2.5 text-meta text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
       />
-      {generate.isError && <p role="alert" className="mb-2 text-meta text-danger">{errorMessage(generate.error)}</p>}
+      {generate.isError && <ActionErrorAlert error={generate.error} onDismiss={generate.reset} className="mb-2" />}
       <div className="flex items-center justify-end gap-2">
         <span className="mr-auto text-meta text-muted-foreground">{partLabel(part.units)}</span>
         <IconButton label="Genera" icon={SendHorizontal} variant="solid" onClick={submit} unavailable={request.trim() ? null : 'scrivi cosa vuoi vedere'} />

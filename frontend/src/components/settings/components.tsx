@@ -27,17 +27,41 @@ const STATE_BADGE: Record<ComponentStatus['state'], { label: string; tone: 'neut
   error: { label: 'Errore', tone: 'danger' },
 }
 
-function badgeForComponent(c: ComponentStatus): { label: string; tone: 'neutral' | 'success' | 'warning' | 'danger' } {
-  if (
-    c.state === 'not_downloaded' &&
-    ((c.id === 'browser' && c.system_browser) || (c.id === 'libreoffice' && c.system_app))
-  ) {
+type PptxInfo = NonNullable<ReturnType<typeof useConverters>['data']>['pptx']
+
+function shortSlideAppName(name: string): string {
+  if (name === 'Microsoft PowerPoint') return 'PowerPoint'
+  return name
+}
+
+function badgeForComponent(
+  c: ComponentStatus,
+  pptx?: PptxInfo,
+): { label: string; tone: 'neutral' | 'success' | 'warning' | 'danger' } {
+  if (c.id === 'libreoffice') {
+    if (c.state === 'ready') {
+      return { label: 'In uso: LibreOffice', tone: 'success' }
+    }
+    if (c.state === 'not_downloaded') {
+      const app = c.system_app ? shortSlideAppName(c.system_app) : pptx?.methods?.[0] ? shortSlideAppName(pptx.methods[0]) : null
+      if (app) {
+        return { label: `In uso: ${app}`, tone: 'success' }
+      }
+      if (pptx?.quicklook_available) {
+        return { label: 'Quick Look (qualità ridotta)', tone: 'warning' }
+      }
+      return { label: 'Non scaricato', tone: 'neutral' }
+    }
+    return STATE_BADGE[c.state]
+  }
+  if (c.state === 'not_downloaded' && c.id === 'browser' && c.system_browser) {
     return { label: 'Non necessario', tone: 'neutral' }
   }
   return STATE_BADGE[c.state]
 }
 
-const LIBREOFFICE_URL = 'https://www.libreoffice.org/download/'
+const PRESENTATIONS_DESCRIPTION =
+  'Serve per convertire le presentazioni PowerPoint (.pptx) in PDF, così RT vede le slide come immagini. Senza convertitore RT legge solo il testo.'
 
 function sizeSummary(c: ComponentStatus): string {
   if (c.state === 'ready') {
@@ -50,8 +74,10 @@ function sizeSummary(c: ComponentStatus): string {
   return `~${formatBytes(c.approx_bytes)}`
 }
 
-export function ComponentProgressDetails({ component }: { component: ComponentStatus }) {
+export function ComponentProgressDetails({ component }: { component: ComponentStatus & { error_detail?: string | null } }) {
   const showBar = component.state === 'downloading' || component.state === 'paused'
+  const [showDetail, setShowDetail] = useState(false)
+  const detailText = component.error_detail
   return (
     <div className="flex flex-col gap-1.5" data-testid={`component-progress-${component.id}`}>
       <div className="flex flex-wrap items-center gap-2 text-meta text-muted-foreground">
@@ -79,9 +105,25 @@ export function ComponentProgressDetails({ component }: { component: ComponentSt
         />
       )}
       {component.state === 'error' && component.error && (
-        <p className="text-meta text-danger" role="alert">
-          {component.error}
-        </p>
+        <div className="flex flex-col gap-1" role="alert">
+          <div className="flex flex-wrap items-center gap-2 text-meta text-danger">
+            <span>{component.error}</span>
+            {detailText && (
+              <button
+                type="button"
+                onClick={() => setShowDetail((v) => !v)}
+                className="font-medium text-link hover:underline cursor-pointer"
+              >
+                {showDetail ? 'Nascondi dettagli' : 'Dettagli'}
+              </button>
+            )}
+          </div>
+          {showDetail && detailText && (
+            <code className="block whitespace-pre-wrap break-all rounded bg-muted/60 px-2.5 py-1.5 font-mono text-xs text-muted-foreground">
+              {detailText}
+            </code>
+          )}
+        </div>
       )}
       {!component.available && component.unavailable_reason && (
         <p className="text-meta text-muted-foreground">{component.unavailable_reason}</p>
@@ -225,75 +267,14 @@ export function ComponentActions({
   )
 }
 
-export function PresentationsRow() {
-  const converters = useConverters()
-  const pptx = converters.data?.pptx
-
-  let statusText = 'Controllo dei convertitori…'
-  let hint: string | null = null
-  let showLink = false
-
-  if (pptx) {
-    if (pptx.methods.length > 0) {
-      statusText = `Presentazioni .pptx convertite con: ${pptx.methods.join(', ')}`
-    } else if (pptx.quicklook_available) {
-      statusText = 'Presentazioni .pptx convertite con: Quick Look (qualità ridotta)'
-      hint =
-        pptx.platform === 'darwin'
-          ? 'Per una qualità migliore puoi installare LibreOffice (gratuito) o Keynote.'
-          : 'Per una qualità migliore puoi installare LibreOffice (gratuito).'
-      showLink = true
-    } else {
-      statusText = 'Presentazioni .pptx convertite con: nessuno (solo testo)'
-      hint =
-        pptx.platform === 'darwin'
-          ? 'Per vedere le slide come immagini puoi installare LibreOffice (gratuito) o Keynote, oppure esportare in PDF.'
-          : 'Per vedere le slide come immagini puoi installare LibreOffice (gratuito) o PowerPoint, oppure esportare in PDF.'
-      showLink = true
-    }
-  }
-
-  return (
-    <SettingsRow
-      testId="presentations-row"
-      label="Presentazioni"
-      description={
-        <span className="flex flex-col gap-1">
-          <span>{statusText}</span>
-          {hint && (
-            <span>
-              {hint}{' '}
-              {showLink && (
-                <a
-                  href={LIBREOFFICE_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline hover:no-underline"
-                >
-                  Scarica LibreOffice
-                </a>
-              )}
-            </span>
-          )}
-        </span>
-      }
-      control={
-        pptx ? (
-          <Badge tone={pptx.available ? 'success' : pptx.quicklook_available ? 'warning' : 'neutral'}>
-            {pptx.available ? 'Pronto' : pptx.quicklook_available ? 'Qualità ridotta' : 'Solo testo'}
-          </Badge>
-        ) : null
-      }
-    />
-  )
-}
-
 export function ComponentsSection() {
   const components = useComponents()
+  const converters = useConverters()
   const settings = useSettings()
   const remove = useDeleteComponent()
   const [confirmDelete, setConfirmDelete] = useState<ComponentStatus | null>(null)
 
+  const pptx = converters.data?.pptx
   const rawItems = Array.isArray(components.data) ? components.data : []
   const stt = settings.data?.transcription
   const isMacPrimary =
@@ -319,12 +300,15 @@ export function ComponentsSection() {
       )}
       {items.map((c) => {
         const unused = isUnusedOther(c)
-        const badge = badgeForComponent(c)
+        const badge = badgeForComponent(c, pptx)
         const showDot = !unused && isComponentMissing(c)
-        const desc =
-          unused && !c.description.toLowerCase().includes('non più usato')
+        const isLibreOffice = c.id === 'libreoffice'
+        const desc = isLibreOffice
+          ? PRESENTATIONS_DESCRIPTION
+          : unused && !c.description.toLowerCase().includes('non più usato')
             ? `${c.description} · non più usato`
             : c.description
+        const keynoteHint = isLibreOffice && c.description.includes('Keynote non risponde') ? c.description : null
         return (
           <SettingsRow
             key={c.id}
@@ -346,6 +330,7 @@ export function ComponentsSection() {
             description={
               <span className="flex flex-col gap-1">
                 <span>{desc}</span>
+                {keynoteHint && <span className="text-warning">{keynoteHint}</span>}
                 <ComponentProgressDetails component={c} />
               </span>
             }
@@ -360,7 +345,6 @@ export function ComponentsSection() {
           />
         )
       })}
-      <PresentationsRow />
       <ConfirmDialog
         open={confirmDelete !== null}
         title={`Eliminare ${confirmDelete?.name ?? 'questo componente'}?`}

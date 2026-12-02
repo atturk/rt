@@ -29,7 +29,7 @@ function MissingModelLink({ job }: { job: Pick<Job, 'result'> }) {
   const setup = isSetupIncomplete(useSettings().data)
   return (
     <Link to={setup ? SETUP_PATH : missingModelPath(job)} className={buttonVariants({ variant: 'outline', size: 'sm' })} data-testid={setup ? 'missing-model-setup-link' : 'missing-model-link'}>
-      {setup ? 'Completa la configurazione' : 'Impostazioni › Modelli'}
+      Configura
     </Link>
   )
 }
