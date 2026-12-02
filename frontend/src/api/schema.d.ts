@@ -212,6 +212,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/archive/{sha}/pages/{n}/thumb.webp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Page Thumb */
+        get: operations["page_thumb_api_v1_archive__sha__pages__n__thumb_webp_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login-link": {
         parameters: {
             query?: never;
@@ -4276,6 +4293,8 @@ export interface components {
         };
         /** ArchiveDetail */
         ArchiveDetail: {
+            /** Aggiunto Il */
+            aggiunto_il: string;
             /** Da Continuare */
             da_continuare: string | null;
             /** Dimensione */
@@ -4300,6 +4319,8 @@ export interface components {
             trascrizione_inizio: string;
             /** Usi */
             usi: number;
+            /** Versione */
+            versione: number;
         };
         /** ArchiveLesson */
         ArchiveLesson: {
@@ -4307,6 +4328,11 @@ export interface components {
             data: string;
             /** Id */
             id: number | null;
+            /**
+             * Materia
+             * @default
+             */
+            materia: string;
             /** Pagine */
             pagine: number[] | null;
             /** Titolo */
@@ -4323,6 +4349,8 @@ export interface components {
         };
         /** ArchiveRow */
         ArchiveRow: {
+            /** Aggiunto Il */
+            aggiunto_il: string;
             /** Da Continuare */
             da_continuare: string | null;
             /** Dimensione */
@@ -4331,6 +4359,8 @@ export interface components {
             durata_s: number | null;
             /** Impronta */
             impronta: string;
+            /** Lezioni */
+            lezioni: components["schemas"]["ArchiveLesson"][];
             /** Materie */
             materie: string[];
             /** Nome */
@@ -4341,6 +4371,8 @@ export interface components {
             tipo: string;
             /** Usi */
             usi: number;
+            /** Versione */
+            versione: number;
         };
         /** ArchiveSummary */
         ArchiveSummary: {
@@ -11148,6 +11180,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImageInfo"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    page_thumb_api_v1_archive__sha__pages__n__thumb_webp_get: {
+        parameters: {
+            query?: {
+                v?: number | string | null;
+            };
+            header?: never;
+            path: {
+                sha: string;
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": unknown;
                 };
             };
             /** @description Autenticazione mancante o non valida */
