@@ -300,7 +300,18 @@ export function hasMissingModelError(job: Pick<Job, 'state' | 'result' | 'error'
   const code = (job.result as { code?: string } | null)?.code
   if (code === 'missing_model' || code === 'model_not_configured') return true
   const msg = job.error_message || job.error || ''
-  return msg.includes('Impostazioni › Modelli') || msg.includes('Impostazioni › Configurazione')
+  // Solo i messaggi di modello/servizio mancante: chiave non valida, risposta non valida o
+  // limiti di richieste citano anche Impostazioni › Modelli ma si risolvono con Riprova.
+  const low = msg.toLowerCase()
+  return [
+    'sceglilo in impostazioni › modelli',
+    'serve un modello',
+    'manca il modello',
+    'manca il servizio di ia',
+    'mancano ancora',
+    'completa la configurazione in impostazioni',
+    'impostazioni › configurazione',
+  ].some((k) => low.includes(k))
 }
 
 export function missingModelPath(job: Pick<Job, 'result'>) {

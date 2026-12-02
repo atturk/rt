@@ -201,7 +201,7 @@ def test_launcher_passes_concurrency_to_worker(ws, monkeypatch):
     class FakePopen:
         pid = 1
 
-        def __init__(self, cmd):
+        def __init__(self, cmd, **_kwargs):
             started["cmd"] = cmd
 
         def poll(self):
