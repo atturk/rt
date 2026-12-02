@@ -149,34 +149,6 @@ def alembic_config(url: str, engine: Optional[Engine] = None):
     return cfg
 
 
-def _normalize_stored_lesson_paths(engine: Engine) -> None:
-    """Converte eventuali percorsi assoluti già nel DB sotto data_dir() in relativi con '/'."""
-    from sqlalchemy import inspect as sa_inspect, text
-    from rt.db.models import _is_abs_any, to_data_relative_path
-
-    targets = (
-        ("lessons", "id", "path"),
-        ("jobs", "id", "lesson_path"),
-        ("jobs", "id", "active_lesson"),
-        ("recall_sessions", "id", "lesson_path"),
-        ("telegram_commands", "id", "lesson_path"),
-        ("llm_deferred", "key", "lesson_path"),
-    )
-    insp = sa_inspect(engine)
-    existing_tables = set(insp.get_table_names())
-    with engine.begin() as conn:
-        for table, pk, col in targets:
-            if table not in existing_tables:
-                continue
-            rows = conn.execute(text(f"SELECT {pk}, {col} FROM {table} WHERE {col} IS NOT NULL")).all()
-            for row_id, raw in rows:
-                if not isinstance(raw, str) or not _is_abs_any(raw):
-                    continue
-                rel = to_data_relative_path(raw)
-                if rel != raw:
-                    conn.execute(text(f"UPDATE {table} SET {col} = :rel WHERE {pk} = :pk"), {"rel": rel, "pk": row_id})
-
-
 def upgrade_database(url: str, engine: Optional[Engine] = None) -> None:
     """Applica tutte le migrazioni Alembic (crea la cartella del file SQLite se manca)."""
     from alembic import command
@@ -187,7 +159,6 @@ def upgrade_database(url: str, engine: Optional[Engine] = None) -> None:
     engine = engine or create_db_engine(url)
     try:
         command.upgrade(alembic_config(url, engine), "head")
-        _normalize_stored_lesson_paths(engine)
     finally:
         if own_engine:
             engine.dispose()

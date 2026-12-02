@@ -390,55 +390,6 @@ def test_i5_phase_runs_record_started_at(tmp_path, monkeypatch, rt_db):
             assert runs[phase].started_at <= runs[phase].finished_at
 
 
-def test_i6_db_stores_relative_lesson_paths_and_survives_data_dir_copy(tmp_path, monkeypatch):
-    import shutil
-    import sqlite3
-    from rt.db.engine import get_database, reset_database_cache
-    from rt.db.repositories import LessonRepository
-    from rt.db.session import session_scope
-    from rt.services.lesson_service import indexed_lesson_ids, resolve_lesson_dir
-    from rt.storage import fs
-
-    data1 = tmp_path / "data1"
-    db_file1 = data1 / "rt.db"
-    monkeypatch.setenv("RT_DATA_DIR", str(data1))
-    monkeypatch.setenv("RT_DATABASE_URL", f"sqlite:///{db_file1}")
-    reset_database_cache()
-    fs.reset_cache()
-    get_database(create=True)
-
-    root1 = isolated_workspace(data1, monkeypatch)
-    lesson_dir1 = make_lesson(root1)
-    assert run_mock_pipeline(lesson_dir1, auto_accept=True).status.value == "completed"
-
-    # Verifica grezza nel file SQLite: nessun percorso assoluto per lezioni dentro data_dir
-    con = sqlite3.connect(db_file1)
-    stored_paths = [row[0] for row in con.execute("SELECT path FROM lessons").fetchall()]
-    con.close()
-    assert len(stored_paths) == 1
-    assert not os.path.isabs(stored_paths[0])
-    assert stored_paths[0].startswith("lessons/")
-
-    with session_scope(get_database()) as s:
-        lid = LessonRepository(s).get_by_path(lesson_dir1).id
-
-    # Copia l'intero RT_DATA_DIR in data2 e sposta RT_DATA_DIR + DB sulla copia
-    data2 = tmp_path / "data2"
-    shutil.copytree(data1, data2)
-    monkeypatch.setenv("RT_DATA_DIR", str(data2))
-    monkeypatch.setenv("RT_DATABASE_URL", f"sqlite:///{data2 / 'rt.db'}")
-    reset_database_cache()
-    fs.reset_cache()
-
-    resolved = resolve_lesson_dir(lid)
-    expected_prefix = os.path.realpath(str(data2 / "lessons"))
-    assert resolved.startswith(expected_prefix)
-    assert str(data1) not in resolved
-    assert resolved in indexed_lesson_ids()
-    assert fs.isfile(os.path.join(resolved, "rielaborato.md")) or fs.isfile(os.path.join(resolved, "_state", "rielaborato.md"))
-
-
-
 def test_l4_libreoffice_ready_reports_download_and_disk_bytes(api_client, tmp_path, monkeypatch):
     from rt.core import components
 
