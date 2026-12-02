@@ -36,6 +36,7 @@ class LookupEntry(BaseModel):
 class InspectedFile(BaseModel):
     pagine_totali: int | None
     estrai: Literal['testo', 'immagini', 'solo_immagini']
+    anteprima: str | None = None
 
 
 @router.post('/archive/lookup', response_model=dict[str, LookupEntry | None])

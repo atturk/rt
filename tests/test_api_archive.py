@@ -282,3 +282,41 @@ def test_thumbnails_created_resized_regenerated_and_404_when_deleted(api_client,
     assert del_res.status_code == 200
     assert not (folder / 'miniature' / 'page-2.webp').exists()
     assert api_client.get(f'/api/v1/archive/{src.impronta}/pages/2/thumb.webp').status_code == 404
+
+
+def test_inspect_upload_docx_preview_and_non_text_none(api_client, tmp_path, monkeypatch):
+    from docx import Document
+    from rt.services.archive_service import inspect_upload
+
+    data_dir = tmp_path / 'rt-data'
+    data_dir.mkdir()
+    monkeypatch.setenv('RT_DATA_DIR', str(data_dir))
+    monkeypatch.setenv('HOME', str(tmp_path))
+
+    doc = Document()
+    doc.add_heading('Titolo uno', level=1)
+    doc.add_paragraph('Primo paragrafo del documento Word.')
+    doc.add_heading('Titolo due', level=1)
+    doc.add_paragraph('Secondo paragrafo del documento Word.')
+    docx_path = tmp_path / 'appunti.docx'
+    doc.save(docx_path)
+
+    info = inspect_upload(str(docx_path), 'appunti.docx')
+    assert info['estrai'] == 'testo'
+    assert info['pagine_totali'] == 2
+    assert 'Primo paragrafo del documento Word.' in info['anteprima']
+    assert 'Secondo paragrafo del documento Word.' in info['anteprima']
+
+    res = api_client.post('/api/v1/archive/inspect', files={'file': ('appunti.docx', docx_path.read_bytes(), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')})
+    assert res.status_code == 200, res.text
+    assert res.json()['anteprima'] == info['anteprima']
+
+    pdf_res = api_client.post('/api/v1/archive/inspect', files={'file': ('slide.pdf', pdf(1), 'application/pdf')})
+    assert pdf_res.status_code == 200, pdf_res.text
+    assert pdf_res.json()['anteprima'] is None
+
+    long_doc = Document()
+    long_doc.add_paragraph('a' * 25000)
+    long_path = tmp_path / 'lungo.docx'
+    long_doc.save(long_path)
+    assert len(inspect_upload(str(long_path), 'lungo.docx')['anteprima']) == 20000

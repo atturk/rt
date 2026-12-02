@@ -21,7 +21,7 @@ export function Segmented({ label, children, className }: { label: string; child
   )
 }
 
-export function ExtractOptions({ value, onChange, unavailable = {}, className }: { value: Extraction; onChange: (value: Extraction) => void; unavailable?: Reasons<Extraction>; className?: string }) {
+export function ExtractOptions({ value, onChange, unavailable = {}, className }: { value: Extraction | null; onChange: (value: Extraction) => void; unavailable?: Reasons<Extraction>; className?: string }) {
   return (
     <Segmented label="Estrai" className={className}>
       {EXTRACTIONS.map(([key, icon, label]) => (
@@ -32,7 +32,12 @@ export function ExtractOptions({ value, onChange, unavailable = {}, className }:
   )
 }
 
-export function UseOptions({ value, onChange, unavailable = {}, off, showLabel = true, className }: { value: Uso; onChange: (value: Uso) => void; unavailable?: Reasons<Uso>; off?: string | null; showLabel?: boolean; className?: string }) {
+export function UseOptions({ value, onChange, unavailable = {}, off, showLabel = true, className }: { value: Uso | 'misto' | null; onChange: (value: Uso) => void; unavailable?: Reasons<Uso>; off?: string | null; showLabel?: boolean; className?: string }) {
+  const labelText = off
+    ? '—'
+    : value === 'misto' || value == null
+      ? 'Misto'
+      : USES.find(([key]) => key === value)?.[2]
   return (
     <div className="flex items-center gap-2">
       <Segmented label="Uso" className={className}>
@@ -41,7 +46,7 @@ export function UseOptions({ value, onChange, unavailable = {}, off, showLabel =
             unavailable={off || unavailable[key]} onClick={() => onChange(key)} />
         ))}
       </Segmented>
-      {showLabel && <span className="min-w-16 text-meta text-muted-foreground">{off ? '—' : USES.find(([key]) => key === value)?.[2]}</span>}
+      {showLabel && <span className="min-w-16 text-meta text-muted-foreground">{labelText}</span>}
     </div>
   )
 }
@@ -95,10 +100,10 @@ export function ReliabilityOptions({
   value = 'normale',
   onChange,
 }: {
-  value?: Affidabilita | null
+  value?: Affidabilita | 'misto' | null
   onChange: (value: Affidabilita) => void
 }) {
-  const current = value ?? 'normale'
+  const current = value === 'misto' ? null : (value ?? 'normale')
   return (
     <div className="flex items-center gap-2">
       <Segmented label="Affidabilità">
@@ -132,7 +137,7 @@ export function SourceBadges({ options }: { options: SourceOptions }) {
   const Use = options.estrai === 'solo_immagini' ? null : USES.find(([key]) => key === (options.uso ?? 'contesto'))?.[1]
   const affidabilita = options.affidabilita
   return (
-    <span className="absolute right-1 bottom-1 flex gap-0.5 text-muted-foreground [&_svg]:size-3" aria-hidden={!affidabilita ? true : undefined}>
+    <span className="absolute right-1 bottom-1 flex gap-0.5 rounded bg-card/80 px-0.5 text-muted-foreground [&_svg]:size-3" aria-hidden={!affidabilita ? true : undefined}>
       {Mode && <Mode />}
       {Use && <Use />}
       {affidabilita === 'alta' && (

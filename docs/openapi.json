@@ -6185,6 +6185,17 @@
       },
       "InspectedFile": {
         "properties": {
+          "anteprima": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anteprima"
+          },
           "estrai": {
             "enum": [
               "testo",

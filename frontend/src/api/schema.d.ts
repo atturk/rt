@@ -6644,6 +6644,8 @@ export interface components {
         };
         /** InspectedFile */
         InspectedFile: {
+            /** Anteprima */
+            anteprima?: string | null;
             /**
              * Estrai
              * @enum {string}

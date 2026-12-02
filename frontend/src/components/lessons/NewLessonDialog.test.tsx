@@ -10,6 +10,15 @@ import { NewLessonDialog } from './NewLessonDialog'
 const mutateCreate = vi.fn()
 const mutateZips = vi.fn()
 
+vi.mock('@/lib/pdf', () => ({
+  createPdfSession: () => ({
+    getPageCount: vi.fn().mockResolvedValue(4),
+    renderPage: vi.fn().mockResolvedValue('data:image/png;base64,iVBORw0KGgo='),
+    releaseFile: vi.fn(),
+    destroyAll: vi.fn(),
+  }),
+}))
+
 vi.mock('@/api/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/hooks')>()
   return {
@@ -413,6 +422,89 @@ describe('Import nuovo: fonti con il layer delle opzioni', () => {
       'note.md': { estrai: 'testo', uso: 'contesto' },
       'lavagna.png': { estrai: 'immagini', uso: 'contesto' },
     })
+  })
+
+  it('Shift+clic su 3 immagini → «Bassa» le mette tutte a bassa; valori diversi → nessun pulsante attivo', async () => {
+    renderDialog()
+    const img = (name: string) => new File(['img'], name, { type: 'image/png' })
+    choose(img('foto1.png'), img('foto2.png'), img('foto3.png'))
+
+    const t0 = screen.getByRole('button', { name: 'Opzioni foto1.png' })
+    const t2 = screen.getByRole('button', { name: 'Opzioni foto3.png' })
+    fireEvent.click(t0)
+    fireEvent.click(t2, { shiftKey: true })
+
+    expect(screen.getByTestId('selection-summary')).toHaveTextContent('3 file selezionati')
+    const layer = screen.getByTestId('source-layer')
+    const affidabilitaGroup = within(layer).getByRole('group', { name: 'Affidabilità' })
+    fireEvent.click(within(affidabilitaGroup).getByRole('button', { name: 'Bassa' }))
+
+    expect(screen.getAllByTestId('badge-reliability-bassa')).toHaveLength(3)
+
+    // Cambia solo foto1.png a Alta → poi seleziona tutte e 3: nessun pulsante Affidabilità attivo
+    fireEvent.click(t0)
+    fireEvent.click(within(within(screen.getByTestId('source-layer')).getByRole('group', { name: 'Affidabilità' })).getByRole('button', { name: 'Alta' }))
+    fireEvent.keyDown(t0, { key: 'a', ctrlKey: true })
+
+    const mixedGroup = within(screen.getByTestId('source-layer')).getByRole('group', { name: 'Affidabilità' })
+    expect(within(mixedGroup).getByRole('button', { name: 'Alta' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(mixedGroup).getByRole('button', { name: 'Normale' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(mixedGroup).getByRole('button', { name: 'Bassa' })).toHaveAttribute('aria-pressed', 'false')
+
+    // Esc nel pannello deseleziona senza chiudere il modale
+    fireEvent.keyDown(screen.getByTestId('materials-container'), { key: 'Escape' })
+    expect(screen.queryByTestId('source-layer')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Nuova lezione' })).toBeInTheDocument()
+
+    // Deseleziona e poi Elimina 3 fonti
+    fireEvent.click(t0)
+    fireEvent.click(t2, { shiftKey: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Elimina 3 fonti' }))
+    expect(screen.queryByText('foto1.png')).toBeNull()
+    expect(screen.queryByText('foto2.png')).toBeNull()
+    expect(screen.queryByText('foto3.png')).toBeNull()
+  })
+
+  it('mostra l’anteprima TXT/DOCX e la griglia pagine PDF con marcatori sincronizzati a Da/A', async () => {
+    facts.mockImplementation((file: File) => {
+      if (file.name === 'dispensa.pdf') return { entry: null, pagine_totali: 4, estrai: 'immagini' }
+      if (file.name === 'appunti.docx') return { entry: null, pagine_totali: 1, estrai: 'testo', anteprima: 'Testo dal server Word' }
+      return { entry: null, pagine_totali: null, estrai: null }
+    })
+    renderDialog()
+    choose(
+      pdf('dispensa.pdf'),
+      new File(['Riga di testo'], 'note.txt', { type: 'text/plain' }),
+      new File(['word'], 'appunti.docx'),
+    )
+
+    // Anteprima TXT
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni note.txt' }))
+    const txtPreview = screen.getByTestId('source-preview')
+    expect(await within(txtPreview).findByText('Riga di testo')).toBeInTheDocument()
+
+    // Anteprima DOCX
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni appunti.docx' }))
+    expect(await within(screen.getByTestId('source-preview')).findByText('Testo dal server Word')).toBeInTheDocument()
+
+    // Anteprima PDF e scelta Inizio/Fine nella griglia
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni dispensa.pdf' }))
+    const grid = await screen.findByTestId('pdf-pages-grid')
+    fireEvent.click(within(grid).getByRole('button', { name: 'Pagina 3' }))
+    expect(within(grid).getByTestId('page-mark-start')).toHaveTextContent('Inizio')
+    fireEvent.click(within(grid).getByRole('button', { name: 'Pagina 1' }))
+    // Scambio automatico: 1 diventa Inizio, 3 diventa Fine
+    expect(within(grid).getByTestId('page-mark-start')).toHaveTextContent('Inizio')
+    expect(within(grid).getByTestId('page-mark-end')).toHaveTextContent('Fine')
+    const layer = screen.getByTestId('source-layer')
+    expect(within(layer).getByLabelText('Da')).toHaveValue(1)
+    expect(within(layer).getByLabelText('A')).toHaveValue(3)
+
+    // Togli Inizio → resta Fine in attesa
+    fireEvent.click(within(grid).getByRole('button', { name: 'Rimuovi Inizio' }))
+    expect(within(grid).queryByTestId('page-mark-start')).toBeNull()
+    expect(within(grid).getByTestId('page-mark-end')).toHaveTextContent('Fine')
+    expect(within(layer).queryByLabelText('Da')).toBeNull()
   })
 })
 
