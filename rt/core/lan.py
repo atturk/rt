@@ -76,8 +76,10 @@ def bind_host() -> str:
 
 
 def _run(*args: str) -> str:
+    from rt.core.win_console import win_subprocess_kwargs
     try:
-        return subprocess.run(list(args), capture_output=True, text=True, timeout=2, check=False).stdout
+        return subprocess.run(list(args), capture_output=True, text=True, timeout=2, check=False,
+                              **win_subprocess_kwargs()).stdout
     except (OSError, subprocess.SubprocessError):
         return ""
 

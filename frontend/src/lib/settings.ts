@@ -84,6 +84,7 @@ export const SETTINGS_SECTIONS = [
   { path: 'telegram', label: 'Telegram', description: 'Notifiche nella tua chat' },
   { path: 'accesso', label: 'Accesso da altri dispositivi', description: 'Indirizzo e QR di accesso' },
   { path: 'info-aggiornamenti', label: 'Info e aggiornamenti', description: 'Versione, canale e cartelle' },
+  { path: 'avanzate', label: 'Avanzate', description: 'Backup, dati, diagnostica, token e chiusura' },
 ] as const
 
 export const SETTINGS_REDIRECTS: Record<string, string> = {

@@ -20,6 +20,7 @@ vi.mock('@/api/jobs', () => ({
   useCancelJob: () => ({ mutate: state.cancel, isPending: false, isError: false }),
   useCloseJob: () => ({ mutate: state.close, reset: vi.fn(), isPending: false, isError: false }),
   useRetryJob: () => ({ mutate: vi.fn(), isPending: false, error: null }),
+  useDismissJob: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
 }))
 vi.mock('@/components/lessons/NewLessonDialog', () => ({ NewLessonDialog: ({ initialJob }: { initialJob: { payload: unknown } }) => <div data-testid="correct-lesson">{JSON.stringify(initialJob.payload)}</div> }))
 vi.mock('@/api/settings', () => ({ useSettings: () => ({ data: state.settings }) }))
@@ -28,7 +29,7 @@ vi.mock('@/api/hooks', () => ({
 }))
 
 function renderJob(job: Record<string, unknown>, compact = false) {
-  state.job = { isPending: false, isError: false, data: { id: 'j1', type: 'run_pipeline', payload: {}, lesson_id: 3, cancel_requested: false, ...job } }
+  state.job = { isPending: false, isError: false, data: { id: 'j1', type: 'run_pipeline', payload: {}, lesson_id: 3, cancel_requested: false, dismissed: false, ...job } }
   render(
     <MemoryRouter>
       <JobLive jobId="j1" compact={compact} />

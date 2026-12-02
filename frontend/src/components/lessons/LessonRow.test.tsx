@@ -67,6 +67,7 @@ it('mostra stato errore, messaggio e Riprova se l ultimo job della lezione è fa
     error_message: 'macparakeet-cli non trovato.',
     attempts: 1,
     cancel_requested: false,
+    dismissed: false,
     payload: {},
   } as Schemas['Job']
   render(
@@ -87,6 +88,59 @@ it('mostra stato errore, messaggio e Riprova se l ultimo job della lezione è fa
     </QueryClientProvider>,
   )
   expect(screen.getByTestId('lesson-status')).toHaveAttribute('data-status', 'errore')
-  expect(screen.getByTestId('lesson-row-error')).toHaveTextContent('macparakeet-cli non trovato.')
-  expect(screen.getByRole('button', { name: 'Riprova' })).toBeInTheDocument()
+  expect(screen.getByTestId('lesson-row-error')).toHaveTextContent('⚠ errore')
+  expect(screen.queryByRole('button', { name: 'Riprova' })).toBeNull()
+})
+
+it('se la lezione è già pronta ma un job secondario è fallito, non la marca come rotta e nasconde l indicatore dopo dismissed', () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const secondaryFail = {
+    id: 'j-sec',
+    type: 'recall_generate',
+    state: 'failed',
+    error: 'RuntimeError',
+    error_message: 'Errore nella generazione delle domande.',
+    attempts: 1,
+    cancel_requested: false,
+    dismissed: false,
+    payload: {},
+  } as Schemas['Job']
+  const { rerender } = render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <ul>
+          <LessonRow
+            lesson={lesson}
+            grouping="materia"
+            running={false}
+            failedJob={secondaryFail}
+            selecting={false}
+            selected={false}
+            onSelect={() => {}}
+          />
+        </ul>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  expect(screen.getByTestId('lesson-status')).not.toHaveAttribute('data-status', 'errore')
+  expect(screen.getByTestId('lesson-row-error')).toHaveTextContent('⚠ errore')
+
+  rerender(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <ul>
+          <LessonRow
+            lesson={lesson}
+            grouping="materia"
+            running={false}
+            failedJob={{ ...secondaryFail, dismissed: true }}
+            selecting={false}
+            selected={false}
+            onSelect={() => {}}
+          />
+        </ul>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  expect(screen.queryByTestId('lesson-row-error')).toBeNull()
 })

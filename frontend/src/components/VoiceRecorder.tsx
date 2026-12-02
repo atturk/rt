@@ -38,7 +38,7 @@ export function VoiceRecorder({ onRecorded, disabled }: { onRecorded: (audio: Fi
       const denied = err instanceof Error && err.name === 'NotAllowedError'
       // Nell'app il permesso si richiede dal menu RT (rt/window_permissions.py).
       const inApp = 'pywebview' in window
-      setError(denied ? (inApp ? 'Microfono non consentito. Menu RT › Controlla permessi.' : 'Il browser non ha il permesso di usare il microfono.') : 'Microfono non disponibile.')
+      setError(denied ? (inApp ? 'Microfono non consentito. Impostazioni › Avanzate › Controlla permessi.' : 'Il browser non ha il permesso di usare il microfono.') : 'Microfono non disponibile.')
     }
   }
 

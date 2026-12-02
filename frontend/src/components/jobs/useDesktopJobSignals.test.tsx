@@ -15,6 +15,7 @@ function makeJob(id: string, type: string, state: string, lessonId = 1, lessonTi
     state: state as Job['state'],
     attempts: 1,
     cancel_requested: false,
+    dismissed: false,
     lesson_id: lessonId,
     payload: { lesson_title: lessonTitle },
   }

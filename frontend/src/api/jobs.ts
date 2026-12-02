@@ -94,6 +94,19 @@ export function useRetryJob() {
   })
 }
 
+/** POST /jobs/{id}/dismiss: chiude l'avviso di un job fallito senza eliminare la lezione né il job. */
+export function useDismissJob() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST('/api/v1/jobs/{job_id}/dismiss', { params: { path: { job_id: id } } })),
+    onSettled: (job) => {
+      invalidateAfterJob(client, job?.lesson_id)
+      if (job?.id) void client.invalidateQueries({ queryKey: jobKeys.job(job.id) })
+      if (job?.lesson_id != null) void client.invalidateQueries({ queryKey: lessonKeys.all(job.lesson_id) })
+    },
+  })
+}
+
 // Contratto 4.2.5b2: alla fusione si passa a schema.d.ts
 export type NewLesson = {
   files: File[]
@@ -292,7 +305,7 @@ export function useJobEvents(
       onEventRef.current?.(event)
     }
     const types = [
-      'job_queued', 'job_started', 'job_requeued', 'job_resumed', 'job_cancel_requested', 'job_waiting', 'job_finished',
+      'job_queued', 'job_started', 'job_requeued', 'job_resumed', 'job_cancel_requested', 'job_waiting', 'job_finished', 'job_dismissed',
       'review_units_queued', 'review_unit_started', 'review_unit_done', 'phase_started', 'phase_progress', 'phase_completed', 'phase_failed', 'cost_updated', 'decision_required', 'notice',
     ]
     for (const type of types) source.addEventListener(type, onEvent)

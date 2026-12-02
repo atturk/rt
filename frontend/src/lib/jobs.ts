@@ -288,11 +288,19 @@ export function hasLessonConflict(job: Job) {
   return (job.result as { code?: string } | null)?.code === 'lesson_exists'
 }
 
+export function isMainPipelineJob(job: Pick<Job, 'type' | 'payload'>) {
+  if (job.type === 'run_pipeline' || job.type === 'ingest_audio' || job.type === 'setup' || job.type === 'transcribe') return true
+  if (job.type !== 'run_phase') return false
+  const phase = String((job.payload as { phase?: string } | null)?.phase ?? '')
+  return phase === 'setup' || phase === 'transcribe' || phase === 'outline' || phase === 'rewrite' || phase === 'build'
+}
+
 export function hasMissingModelError(job: Pick<Job, 'state' | 'result' | 'error' | 'error_message'>) {
   if (job.state !== 'failed') return false
-  if ((job.result as { code?: string } | null)?.code === 'missing_model') return true
+  const code = (job.result as { code?: string } | null)?.code
+  if (code === 'missing_model' || code === 'model_not_configured') return true
   const msg = job.error_message || job.error || ''
-  return msg.includes('Impostazioni › Modelli')
+  return msg.includes('Impostazioni › Modelli') || msg.includes('Impostazioni › Configurazione')
 }
 
 export function missingModelPath(job: Pick<Job, 'result'>) {
