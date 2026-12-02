@@ -1,4 +1,5 @@
 import { AddSourceDialog } from '@/components/sources/AddSourceDialog'
+import { NotaControl } from '@/components/sources/SourceControls'
 import { compressPages, type SourceOptions } from '@/api/archive'
 import { ImageInfoModal, type ImageInfoTarget } from '@/components/images/ImageInfoModal'
 import { RT_MEDIA_DRAG_TYPE } from '../lessonImages'
@@ -17,6 +18,7 @@ import {
   RotateCw,
   Shield,
   Star,
+  StickyNote,
   Undo2,
   X,
 } from 'lucide-react'
@@ -86,6 +88,9 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
   const phone = useIsPhone()
   const [pendingMaterials, setPendingMaterials] = useState<File[]>([])
   const [editingSource, setEditingSource] = useState<SourceItem | null>(null)
+  const [editingNoteSourceId, setEditingNoteSourceId] = useState<string | null>(null)
+  const [noteDraft, setNoteDraft] = useState('')
+  const [savingNote, setSavingNote] = useState(false)
   const [infoTarget, setInfoTarget] = useState<ImageInfoTarget | null>(null)
   const [openState, setOpenState] = useState<{ lessonId: number; override: boolean | null }>(() => ({
     lessonId,
@@ -184,13 +189,44 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
 
   const saveMaterial = async (options: SourceOptions) => {
     if (editingSource) {
-      await sourcesApi.patchSource(lessonId, editingSource.id, options)
+      const initialPages = editingSource.pagine ? compressPages(editingSource.pagine) : null
+      const nextPages = options.pagine
+        ? (Array.isArray(options.pagine) ? compressPages(options.pagine) : options.pagine)
+        : null
+      const initialUse = sourcesView?.principale === editingSource.id ? 'guida' : (editingSource.uso ?? 'contesto')
+      const initialEstrai = editingSource.estrai ?? 'immagini'
+      const initialRel = editingSource.affidabilita ?? 'normale'
+      const onlyNotaChanged =
+        'nota' in options &&
+        nextPages === initialPages &&
+        options.estrai === initialEstrai &&
+        options.uso === initialUse &&
+        (options.affidabilita ?? 'normale') === initialRel
+      await sourcesApi.patchSource(
+        lessonId,
+        editingSource.id,
+        onlyNotaChanged ? { nota: options.nota ?? '' } : options,
+      )
       setEditingSource(null)
     } else {
       await sourcesApi.addMaterials(lessonId, [pendingMaterials[0]], options)
       setPendingMaterials((files) => files.slice(1))
     }
     await sourcesQuery.refetch()
+  }
+
+  const saveSourceNote = async (sourceId: string) => {
+    setSavingNote(true)
+    setActionError(null)
+    try {
+      await sourcesApi.patchSource(lessonId, sourceId, { nota: noteDraft.trim() })
+      setEditingNoteSourceId(null)
+      await sourcesQuery.refetch()
+    } catch (err) {
+      setActionError(errorMessage(err))
+    } finally {
+      setSavingNote(false)
+    }
   }
 
   const handleNotesSubmit = async () => {
@@ -353,7 +389,8 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
         source={editingSource ?? undefined}
         initial={editingSource ? { pagine: editingSource.pagine, estrai: editingSource.estrai ?? undefined,
           uso: sourcesView?.principale === editingSource.id ? 'guida' : editingSource.uso ?? 'contesto',
-          affidabilita: editingSource.affidabilita ?? 'normale' } : undefined}
+          affidabilita: editingSource.affidabilita ?? 'normale',
+          nota: editingSource.nota ?? undefined } : undefined}
         hasSources={sources.length > 0}
         hasAudio={audioSources.length > 0}
         isGuide={!!editingSource && audioSources.length === 0 && sourcesView?.principale === editingSource.id}
@@ -533,6 +570,16 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
                                     data-testid="source-unused-dot"
                                   />
                                 )}
+                                {photo.nota && (
+                                  <span
+                                    className="absolute left-1 bottom-1 flex size-4 items-center justify-center rounded bg-background/90 text-muted-foreground shadow-xs"
+                                    title={photo.nota}
+                                    aria-label="Nota per l'IA"
+                                    data-testid="badge-note"
+                                  >
+                                    <StickyNote className="size-3" />
+                                  </span>
+                                )}
                               </button>
                               <div className="absolute right-1 top-1 opacity-0 transition-opacity group-hover/photo:opacity-100 group-focus-within/photo:opacity-100 focus-within:opacity-100">
                                 <LinkMenuButton
@@ -541,6 +588,7 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
                                   buttonClassName="size-6 min-w-6 bg-background/90 shadow-xs"
                                   items={[
                                     { label: 'Modifica', icon: Pencil, onSelect: () => setEditingSource(photo) },
+                                    { label: "Nota per l'IA", icon: StickyNote, onSelect: () => { setEditingNoteSourceId(photo.id); setNoteDraft(photo.nota ?? '') } },
                                     ...(!photoPrimary
                                       ? [{ label: 'Usa come principale', icon: Star, onSelect: () => handleSelectPrimary(photo) }]
                                       : []),
@@ -554,6 +602,19 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
                             </div>
                           )
                         })}
+                      </div>
+                    )}
+                    {photosOpen && editingNoteSourceId && photoSources.some((p) => p.id === editingNoteSourceId) && (
+                      <div className="flex flex-col gap-2 rounded-md border bg-card p-2.5">
+                        <NotaControl value={noteDraft} onChange={setNoteDraft} disabled={savingNote} />
+                        <div className="flex justify-end gap-2">
+                          <Button type="button" variant="outline" size="sm" disabled={savingNote} onClick={() => setEditingNoteSourceId(null)}>
+                            Annulla
+                          </Button>
+                          <Button type="button" size="sm" disabled={savingNote} onClick={() => saveSourceNote(editingNoteSourceId)}>
+                            Salva
+                          </Button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -657,7 +718,34 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
                     )}
                   </div>
 
-                  {s.tipo === 'materiale' && <LinkMenuButton icon={MoreHorizontal} label={`Opzioni ${s.nome}`} items={[{ label: 'Modifica', icon: Pencil, onSelect: () => setEditingSource(s) }]} />}
+                  {s.nota && (
+                    <span
+                      title={s.nota}
+                      aria-label="Nota per l'IA"
+                      data-testid="badge-note"
+                      className="inline-flex shrink-0 text-muted-foreground"
+                    >
+                      <StickyNote className="size-3.5" />
+                    </span>
+                  )}
+
+                  {s.tipo === 'materiale' ? (
+                    <LinkMenuButton
+                      icon={MoreHorizontal}
+                      label={`Opzioni ${s.nome}`}
+                      items={[
+                        { label: 'Modifica', icon: Pencil, onSelect: () => setEditingSource(s) },
+                        { label: "Nota per l'IA", icon: StickyNote, onSelect: () => { setEditingNoteSourceId(s.id); setNoteDraft(s.nota ?? '') } },
+                      ]}
+                    />
+                  ) : (
+                    <IconButton
+                      icon={StickyNote}
+                      label={`Nota per l'IA ${s.nome}`}
+                      className={cn(!s.nota && 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100')}
+                      onClick={() => { setEditingNoteSourceId(s.id); setNoteDraft(s.nota ?? '') }}
+                    />
+                  )}
                   {/* Misura */}
                   {!phone && sizeText && (
                     <span className="shrink-0 whitespace-nowrap text-meta text-muted-foreground tabular-nums">{sizeText}</span>
@@ -684,6 +772,19 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
                   />
                   </div>
                   {isAudio && s.parti && s.parti.length > 1 && <SourceAudioParts sourceId={s.id} parts={s.parti} />}
+                  {editingNoteSourceId === s.id && (
+                    <div className="flex flex-col gap-2 rounded-md border bg-card p-2.5" data-testid={`source-note-editor-${s.id}`}>
+                      <NotaControl value={noteDraft} onChange={setNoteDraft} disabled={savingNote} />
+                      <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" size="sm" disabled={savingNote} onClick={() => setEditingNoteSourceId(null)}>
+                          Annulla
+                        </Button>
+                        <Button type="button" size="sm" disabled={savingNote} onClick={() => saveSourceNote(s.id)}>
+                          Salva
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )
             })}
