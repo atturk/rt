@@ -546,3 +546,18 @@ def test_create_lesson_opzioni_and_archive_add_to_lesson_preserve_nota(api_clien
     joined = "\n".join(parts)
     assert joined.count("Nota dello studente su questo file: «Nota da archivio»") == 1
 
+
+
+def test_info_yaml_multiline_comment_keeps_line_parser_values(tmp_path):
+    """Il commento multiriga si scrive come stringa JSON su una riga: gli altri valori non quotati
+    (es. nomi di file con # o [ ]) restano letti come prima."""
+    from rt.core.state import info_yaml_line, read_info_yaml, update_info_yaml
+    path = tmp_path / "info.yaml"
+    path.write_text("file_audio: [2026-11-25] Lezione #3.m4a\nmateria: BIO\n"
+                    + info_yaml_line("commento_ia", 'Riga "uno"\nRiga due: l\'altra'), encoding="utf-8")
+    info = read_info_yaml(str(path))
+    assert info["file_audio"] == "[2026-11-25] Lezione #3.m4a"
+    assert info["commento_ia"] == 'Riga "uno"\nRiga due: l\'altra'
+    update_info_yaml(str(path), {"commento_ia": None})
+    assert "commento_ia" not in read_info_yaml(str(path))
+    assert read_info_yaml(str(path))["file_audio"] == "[2026-11-25] Lezione #3.m4a"

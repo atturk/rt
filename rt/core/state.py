@@ -41,40 +41,35 @@ VALID_TRANSITIONS = {
 
 
 def read_info_yaml(yaml_path: str) -> Dict[str, str]:
-    """Legge info.yaml e restituisce un dizionario di stringhe (supporta valori multiriga YAML)."""
+    """Legge info.yaml e restituisce un dizionario di stringhe.
+    I valori tra virgolette doppie sono stringhe JSON (format_yaml_value le usa per i testi multiriga)."""
     if not fs.exists(yaml_path):
         raise FileNotFoundError(f"info.yaml non trovato in '{yaml_path}'")
-
-    with fs.open(yaml_path, "r", encoding="utf-8") as f:
-        raw = f.read()
-
-    import yaml
-    try:
-        loaded = yaml.load(raw, Loader=yaml.BaseLoader)
-        if isinstance(loaded, dict):
-            return {
-                str(k): ("" if v is None else str(v))
-                for k, v in loaded.items()
-            }
-        if loaded is None:
-            return {}
-    except yaml.YAMLError:
-        pass
-
+    import json
     data: Dict[str, str] = {}
-    for line in raw.splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#") or stripped.startswith("-"):
-            continue
-        if ":" in stripped:
-            k, v = stripped.split(":", 1)
-            value = v.strip()
-            if value.startswith("'") and value.endswith("'"):
-                value = value[1:-1].replace("''", "'")
-            elif value.startswith('"') and value.endswith('"'):
-                value = value[1:-1]
-            data[k.strip()] = value
+    with fs.open(yaml_path, "r", encoding="utf-8") as f:
+        for line in f:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#") or stripped.startswith("-"):
+                continue
+            if ":" in stripped:
+                k, v = stripped.split(":", 1)
+                value = v.strip()
+                if value.startswith("'") and value.endswith("'"):
+                    value = value[1:-1].replace("''", "'")
+                elif value.startswith('"') and value.endswith('"') and len(value) >= 2:
+                    try:
+                        decoded = json.loads(value)
+                        value = decoded if isinstance(decoded, str) else value[1:-1]
+                    except ValueError:
+                        value = value[1:-1]
+                data[k.strip()] = value
     return data
+
+
+def info_yaml_line(key: str, value: Any) -> str:
+    """Riga info.yaml leggibile da read_info_yaml anche per i testi multiriga (yaml.safe_dump li spezzerebbe)."""
+    return f"{key}: {format_yaml_value(value)}\n"
 
 
 def format_yaml_value(value: Any) -> str:
@@ -102,37 +97,17 @@ def update_info_yaml(yaml_path: str, updates: Dict[str, Any]) -> None:
 
     updated_keys = set()
     new_lines = []
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-        is_top_key = bool(line) and not line[0].isspace() and not line.startswith("#") and not line.startswith("-") and ":" in line
-        if is_top_key:
-            key = line.split(":", 1)[0].strip()
+
+    for line in lines:
+        stripped = line.strip()
+        if stripped and ":" in stripped and not stripped.startswith("#") and not stripped.startswith("-"):
+            key = stripped.split(":", 1)[0].strip()
             if key in updates:
-                updated_keys.add(key)
                 if updates[key] is not None:
-                    formatted = format_yaml_value(updates[key])
-                    new_lines.append(f"{key}: {formatted}\n")
-                # Salta eventuali righe continuazione (blocchi multiriga indentati)
-                i += 1
-                while i < len(lines):
-                    nxt = lines[i]
-                    if nxt.strip() == "":
-                        # Salta righe vuote solo se seguite da continuazione indentata
-                        j = i + 1
-                        while j < len(lines) and lines[j].strip() == "":
-                            j += 1
-                        if j < len(lines) and lines[j][0].isspace():
-                            i += 1
-                            continue
-                        break
-                    if nxt[0].isspace():
-                        i += 1
-                        continue
-                    break
+                    new_lines.append(f"{key}: {format_yaml_value(updates[key])}\n")
+                updated_keys.add(key)
                 continue
         new_lines.append(line)
-        i += 1
 
     for k, v in updates.items():
         if k not in updated_keys and v is not None:
