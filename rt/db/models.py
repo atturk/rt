@@ -3,65 +3,11 @@ rt.db.models
 Modelli SQLAlchemy 2.0. Ogni modifica qui va accompagnata da una revisione Alembic in
 rt/db/migrations/versions (tests/test_db_schema.py verifica che coincidano).
 """
-import os
-import re
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, TypeDecorator, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
-
-
-_WIN_ABS_RE = re.compile(r"^[A-Za-z]:[/\\]")
-
-
-def _is_abs_any(path: str) -> bool:
-    return os.path.isabs(path) or bool(_WIN_ABS_RE.match(path))
-
-
-def to_data_relative_path(path: str) -> str:
-    """Rende path relativo con '/' rispetto a paths.data_dir() se vi ricade dentro;
-    altrimenti restituisce il percorso reale assoluto normalizzato."""
-    if not path:
-        return path
-    if not _is_abs_any(path):
-        clean = path.replace("\\", "/")
-        return clean[2:] if clean.startswith("./") else clean
-    from rt.core import paths as rt_paths
-    norm = os.path.realpath(os.path.abspath(os.path.expanduser(path)))
-    base = os.path.realpath(os.path.abspath(rt_paths.data_dir()))
-    try:
-        if os.path.commonpath([base, norm]) == base and norm != base:
-            return os.path.relpath(norm, base).replace(os.sep, "/")
-    except ValueError:
-        pass
-    return norm
-
-
-def from_data_relative_path(value: str) -> str:
-    """Risolve un percorso relativo salvato nel DB rispetto al data_dir() attivo."""
-    if not value or _is_abs_any(value):
-        return value
-    from rt.core import paths as rt_paths
-    parts = [p for p in value.replace("\\", "/").split("/") if p]
-    return os.path.realpath(os.path.abspath(os.path.join(rt_paths.data_dir(), *parts)))
-
-
-class DataRelativePath(TypeDecorator):
-    """Salva nel DB un percorso relativo a data_dir() quando vi ricade dentro, e lo risolve in lettura."""
-
-    impl = String(1024)
-    cache_ok = True
-
-    def process_bind_param(self, value: Optional[str], dialect: Any) -> Optional[str]:
-        if value is None:
-            return None
-        return to_data_relative_path(value)
-
-    def process_result_value(self, value: Optional[str], dialect: Any) -> Optional[str]:
-        if value is None:
-            return None
-        return from_data_relative_path(value)
 
 
 def utcnow() -> datetime:
@@ -77,7 +23,7 @@ class Lesson(Base):
     __tablename__ = "lessons"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    path: Mapped[str] = mapped_column(DataRelativePath(), unique=True)
+    path: Mapped[str] = mapped_column(String(1024), unique=True)
     folder_name: Mapped[str] = mapped_column(String(512))
     data: Mapped[str] = mapped_column(String(32), default="")
     materia: Mapped[str] = mapped_column(String(256), default="")
@@ -234,8 +180,8 @@ class Job(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     type: Mapped[str] = mapped_column(String(64))
     state: Mapped[str] = mapped_column(String(32))
-    lesson_path: Mapped[Optional[str]] = mapped_column(DataRelativePath(), nullable=True, index=True)
-    active_lesson: Mapped[Optional[str]] = mapped_column(DataRelativePath(), nullable=True, unique=True)
+    lesson_path: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True, index=True)
+    active_lesson: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True, unique=True)
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     result: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -246,7 +192,7 @@ class Job(Base):
     worker_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     lease_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
-    dismissed: Mapped[bool] = mapped_column(Boolean, default=False)
+    dismissed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     # Job fallito di cui questo è il nuovo tentativo ('Riprova', RT4-FA1)
     retry_of: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
@@ -304,7 +250,7 @@ class RecallSession(Base):
     __table_args__ = (Index("ix_recall_sessions_state_channel", "state", "channel"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    lesson_path: Mapped[str] = mapped_column(DataRelativePath(), index=True)
+    lesson_path: Mapped[str] = mapped_column(String(1024), index=True)
     subject: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, index=True)
     channel: Mapped[str] = mapped_column(String(16))
     state: Mapped[str] = mapped_column(String(16))
@@ -371,7 +317,7 @@ class TelegramCommand(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     kind: Mapped[str] = mapped_column(String(32))
-    lesson_path: Mapped[Optional[str]] = mapped_column(DataRelativePath(), nullable=True, index=True)
+    lesson_path: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True, index=True)
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     state: Mapped[str] = mapped_column(String(16), default="pending")
     error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -516,7 +462,7 @@ class LlmDeferred(Base):
 
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     job_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
-    lesson_path: Mapped[Optional[str]] = mapped_column(DataRelativePath(), nullable=True, index=True)
+    lesson_path: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True, index=True)
     batch_id: Mapped[Optional[str]] = mapped_column(String(256), nullable=True, index=True)
     provider: Mapped[str] = mapped_column(String(64))
     model: Mapped[str] = mapped_column(String(256))
