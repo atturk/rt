@@ -263,43 +263,67 @@ def _generate_validated_outline(
     raise last_error
 
 
-def _source_separator_label(source_id: str, by_id: Dict[str, Any], audio_num: Dict[str, int]) -> str:
+def _source_separator_label(source_id: str, by_id: Dict[str, Any], audio_num: Dict[Any, int],
+                            part: int = 0) -> str:
     src = by_id.get(source_id)
     if src is None:
         return f"--- {source_id} ---"
     name = os.path.basename(src.file)
     if src.tipo == "audio":
-        num = audio_num.get(src.id)
+        if src.parti and len(src.parti) > 1:
+            name = src.parti[part].nome
+        num = audio_num.get((src.id, part))
         return f"--- Registrazione {num}: {name} ---" if num is not None else f"--- Registrazione: {name} ---"
     if src.tipo == "appunti":
         return f"--- Appunti: {name} ---"
     return f"--- Materiale: {name} ---"
 
 
+def _part_starts(src: Any) -> Optional[List[float]]:
+    """Inizio (secondi) di ogni registrazione dentro un audio unito; None se non è unito o mancano le durate."""
+    parti = src.parti or []
+    if src.tipo != "audio" or len(parti) < 2 or any(p.durata_s is None for p in parti):
+        return None
+    starts, total = [], 0.0
+    for p in parti:
+        starts.append(total)
+        total += float(p.durata_s)
+    return starts
+
+
 def segments_summary(lesson_dir: str, segments_data: SegmentsData) -> str:
     """Costruisce il sommario dei segmenti per il prompt dell'outline, inserendo i segnaposti
-    al cambio fonte quando la lezione ha più di una fonte nei segmenti."""
+    al cambio fonte (o di registrazione dentro un audio unito) quando ce n'è più di una."""
+    import bisect
     distinct_sources = {s.source_file for s in segments_data.segments if s.source_file}
-    multi_source = len(distinct_sources) > 1
     by_id: Dict[str, Any] = {}
-    audio_num: Dict[str, int] = {}
-    if multi_source:
+    if distinct_sources:
         from rt.core.sources import load_sources
         try:
-            sources = load_sources(lesson_dir, readonly=True)
+            by_id = {src.id: src for src in load_sources(lesson_dir, readonly=True)}
         except Exception:
-            sources = []
-        by_id = {src.id: src for src in sources}
-        audio_sources = sorted((src for src in sources if src.tipo == "audio"), key=lambda src: src.ordine)
-        audio_num = {src.id: idx for idx, src in enumerate(audio_sources, 1)}
+            by_id = {}
+    part_starts = {sid: starts for sid in distinct_sources
+                   if sid in by_id and (starts := _part_starts(by_id[sid])) is not None}
+    markers = len(distinct_sources) > 1 or bool(part_starts)
+    audio_num: Dict[Any, int] = {}
+    if markers:
+        audio_sources = sorted((src for src in by_id.values() if src.tipo == "audio"), key=lambda src: src.ordine)
+        for src in audio_sources:
+            for part in range(len(part_starts[src.id]) if src.id in part_starts else 1):
+                audio_num[(src.id, part)] = len(audio_num) + 1
 
     summary_lines: List[str] = []
-    prev_source: Any = object()
+    prev_key: Any = object()
     for s in segments_data.segments:
-        if multi_source and s.source_file and s.source_file != prev_source:
-            summary_lines.append(_source_separator_label(s.source_file, by_id, audio_num))
-        if multi_source:
-            prev_source = s.source_file
+        if markers and s.source_file:
+            starts = part_starts.get(s.source_file)
+            # Un segmento che inizia a cavallo della giunzione (entro mezzo secondo) va alla registrazione nuova.
+            part = max(0, bisect.bisect_right(starts, s.start_seconds + 0.5) - 1) if starts else 0
+            key = (s.source_file, part)
+            if key != prev_key:
+                summary_lines.append(_source_separator_label(s.source_file, by_id, audio_num, part))
+            prev_key = key
         text_preview = " ".join(segment_content(s).split()[:18])
         summary_lines.append(f"[{s.id}] {s.start_formatted} - {s.end_formatted}: {text_preview}")
     return "\n".join(summary_lines)
