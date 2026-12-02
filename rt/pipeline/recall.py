@@ -88,10 +88,14 @@ def save_recall_bank(bank: RecallBank, lesson_dir: str) -> None:
 # Pool: domande da porre delle unità selezionate
 # -----------------------------------------------------------------------
 
-def get_pool_count(lesson_dir: str, qtype: RecallQuestionType) -> int:
+_UNSET = object()
+
+
+def get_pool_count(lesson_dir: str, qtype: RecallQuestionType, *, allowed=_UNSET) -> int:
     """Domande PENDING di un tipo nel pool (solo delle unità selezionate)."""
     bank = load_recall_bank(lesson_dir)
-    allowed = _allowed_units(lesson_dir)
+    if allowed is _UNSET:
+        allowed = _allowed_units(lesson_dir)
     return sum(1 for q in bank.questions if question_key(q) == type_key(qtype) and q.status == RecallQuestionStatus.PENDING
                and _question_allowed(q, allowed))
 
@@ -99,11 +103,11 @@ def get_pool_count(lesson_dir: str, qtype: RecallQuestionType) -> int:
 get_reserve_count = get_pool_count  # nome storico
 
 
-def _allowed_units(lesson_dir: str) -> Optional[set]:
+def _allowed_units(lesson_dir: str, *, context=None) -> Optional[set]:
     """Unità selezionate per il recall (None = tutte, bozza illeggibile), calcolate una volta
     per chiamata: prima bozza e classificazioni si rileggevano per ogni domanda del bank."""
     from rt.services.recall_units import selected_unit_ids
-    return selected_unit_ids(lesson_dir)
+    return selected_unit_ids(lesson_dir, context=context)
 
 
 def _question_allowed(question: RecallQuestion, allowed: Optional[set]) -> bool:
@@ -157,6 +161,10 @@ def get_next_pending_question(
     exclude_id: Optional[str] = None,
     unit_id: Optional[str] = None,
     include_asked: bool = False,
+    *,
+    allowed=_UNSET,
+    ignored: Optional[set] = None,
+    pending_issue_units: Optional[set] = None,
 ) -> Optional[RecallQuestion]:
     """Seleziona la prossima domanda pendente del tipo richiesto secondo l'ordine specificato.
 
@@ -176,13 +184,16 @@ def get_next_pending_question(
     """
     from rt.services.study_progress_service import ignored_unit_ids
     from rt.pipeline.ledger import get_pending_issues
-    allowed = None if unit_id is not None else _allowed_units(lesson_dir)
-    ignored = set() if unit_id is not None else ignored_unit_ids(lesson_dir)
-    _, pending_issues = get_pending_issues(lesson_dir)
-    pending_issue_units = {
-        iss.unit_id for iss in pending_issues
-        if iss.unit_id and not str(getattr(iss.type, "value", iss.type)).startswith("ERR_ASR")
-    }
+    if allowed is _UNSET:
+        allowed = None if unit_id is not None else _allowed_units(lesson_dir)
+    if ignored is None:
+        ignored = set() if unit_id is not None else ignored_unit_ids(lesson_dir)
+    if pending_issue_units is None:
+        _, pending_issues = get_pending_issues(lesson_dir)
+        pending_issue_units = {
+            iss.unit_id for iss in pending_issues
+            if iss.unit_id and not str(getattr(iss.type, "value", iss.type)).startswith("ERR_ASR")
+        }
     with recall_bank_lock(lesson_dir):
         bank = load_recall_bank(lesson_dir)
         if repair_duplicate_ids(bank):

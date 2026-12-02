@@ -141,6 +141,35 @@ describe('SetupWizard: 3 passi e Connessione', () => {
       },
     }))
   })
+
+  it('riserva altezza stato chiave e su Continua attende la verifica in corso senza salvare se invalida', async () => {
+    vi.spyOn(api, 'GET').mockResolvedValue(ok({ available: false }))
+    let resolveVerify!: (value: unknown) => void
+    const post = vi.spyOn(api, 'POST').mockImplementation(((path: string) => {
+      if (path === '/api/v1/settings/connections/verify') {
+        return new Promise((resolve) => { resolveVerify = resolve })
+      }
+      return Promise.resolve(ok(testSettings))
+    }) as never)
+
+    renderWizard('/impostazioni/configurazione?passo=1')
+    const user = userEvent.setup()
+
+    expect(screen.getByTestId('key-verify-placeholder')).toBeInTheDocument()
+
+    const keyInput = screen.getByLabelText('Chiave API')
+    await user.click(keyInput)
+    await user.paste('sk-or-v1-bad-key')
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/settings/connections/verify', expect.anything()))
+
+    await user.click(screen.getByRole('button', { name: 'Continua' }))
+    expect(screen.getByRole('button', { name: 'Verifico la chiave…' })).toBeDisabled()
+    expect(post).toHaveBeenCalledTimes(1)
+
+    resolveVerify(ok({ ok: false, models_count: 0, message: 'Chiave API non valida o non autorizzata.' }))
+    expect(await screen.findByTestId('key-verify-status')).toHaveTextContent('Chiave API non valida o non autorizzata.')
+    expect(post).toHaveBeenCalledTimes(1)
+  })
 })
 
 const unassignedSettings: Settings = {
@@ -162,7 +191,7 @@ const catalogModels = [
 
 describe('SetupWizard: passo Modello e combobox', () => {
   it('combobox ARIA filtra, naviga da tastiera, ha autoComplete=off e non salva prima della scelta', async () => {
-    vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+    const getSpy = vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
       if (path === '/api/v1/settings/connections/{name}/catalog') return Promise.resolve(ok(catalogModels))
       if (path === '/api/v1/settings/estimate') return Promise.resolve(ok({ cost_eur: 0.04, formatted: 'circa 0,04 € a lezione (stima)' }))
       return Promise.resolve(ok({}))
@@ -197,6 +226,16 @@ describe('SetupWizard: passo Modello e combobox', () => {
     expect(combo).toHaveValue('google/gemini-2.5-flash')
     expect(continueBtn).toBeEnabled()
     expect(await screen.findByTestId('wizard-cost-estimate')).toHaveTextContent('circa 0,04 € a lezione (stima)')
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/settings/estimate', {
+      params: {
+        query: {
+          provider: 'openai_compatible',
+          model: 'google/gemini-2.5-flash',
+          prompt_price: 0.075,
+          completion_price: 0.3,
+        },
+      },
+    })
 
     // Nessun salvataggio prima di Continua
     expect(put).not.toHaveBeenCalled()

@@ -296,13 +296,13 @@ class DbJobQueue:
         return infos
 
     def get(self, job_id: str) -> Optional[JobInfo]:
-        with session_scope(self.db) as s:
+        with read_scope(self.db) as s:
             row = s.get(Job, job_id)
             return self._with_retries(s, [JobInfo.from_row(row)])[0] if row is not None else None
 
     def list(self, state: Optional[Union[str, Sequence[str]]] = None, lesson_id: LessonRef = None,
              limit: int = 50, job_type: Optional[str] = None) -> List[JobInfo]:
-        with session_scope(self.db) as s:
+        with read_scope(self.db) as s:
             stmt = select(Job).order_by(Job.created_at.desc(), Job.id).limit(limit)
             if job_type:
                 stmt = stmt.where(Job.type == job_type)
@@ -402,7 +402,7 @@ class DbJobQueue:
             return self._with_retries(s, [JobInfo.from_row(row)])[0]
 
     def events(self, job_id: str, after_id: int = 0) -> List[JobEventInfo]:
-        with session_scope(self.db) as s:
+        with read_scope(self.db) as s:
             stmt = select(JobEvent).where(JobEvent.job_id == job_id, JobEvent.id > after_id).order_by(JobEvent.id)
             return [JobEventInfo(id=e.id, job_id=e.job_id, type=e.type, payload=dict(e.payload or {}),
                                  created_at=e.created_at) for e in s.scalars(stmt)]
@@ -709,7 +709,7 @@ class DbJobQueue:
         """Worker con battito recente (che eseguono job_type, se indicato, e sanno trascrivere,
         se needs_stt)."""
         cutoff = utcnow() - timedelta(seconds=max_age_seconds)
-        with session_scope(self.db) as s:
+        with read_scope(self.db) as s:
             rows = s.scalars(select(Worker).where(Worker.stopped_at.is_(None), Worker.last_seen >= cutoff))
             out = [{"id": w.id, "hostname": w.hostname, "pid": w.pid, "platform": w.platform,
                     "job_types": list(w.job_types or []), "current_job_id": w.current_job_id,

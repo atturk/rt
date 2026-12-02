@@ -63,8 +63,21 @@ function badgeForComponent(
 const PRESENTATIONS_DESCRIPTION =
   'Serve per convertire le presentazioni PowerPoint (.pptx) in PDF, così RT vede le slide come immagini. Senza convertitore RT legge solo il testo.'
 
+function formatComponentBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(1).replace('.', ',')} GB`
+  }
+  if (bytes >= 1024 * 1024) {
+    return `${Math.round(bytes / (1024 * 1024))} MB`
+  }
+  return formatBytes(bytes)
+}
+
 function sizeSummary(c: ComponentStatus): string {
   if (c.state === 'ready') {
+    if (c.id === 'libreoffice' && c.download_bytes != null && c.disk_bytes != null) {
+      return `Scaricati ${formatComponentBytes(c.download_bytes)} · ${formatComponentBytes(c.disk_bytes)} su disco`
+    }
     return formatBytes(c.downloaded_bytes || c.approx_bytes)
   }
   if ((c.state === 'downloading' || c.state === 'paused') && c.downloaded_bytes > 0) {

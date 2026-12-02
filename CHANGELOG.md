@@ -1,5 +1,26 @@
 # Novità di RT
 
+## 4.3.11b3 — 2026-12-02
+
+Terza beta della 4.3.11: seconda tornata del collaudo su Windows.
+
+### Cambiamenti
+
+- **Schermate più veloci**: Domande della lezione, Ripasso, apertura della lezione ed elenco lezioni non rileggono più gli stessi file a ogni domanda; durante una trascrizione l'elenco resta reattivo.
+- **Avvio**: su Windows il motore di RT parte insieme alla schermata iniziale, e un database nuovo si crea in un colpo solo.
+- **Niente finestre di sistema che bloccano RT**: conferme e avvisi compaiono dentro l'app; «Copia token» mostra «Copiato ✓».
+- **«Esci da RT»** in Avanzate chiude anche la finestra.
+- **Configurazione guidata**: «Continua» aspetta la verifica della chiave senza far saltare il pulsante; la guidata imposta anche il classificatore delle immagini; il modello consigliato è segnato come tale e la stima dei costi usa i prezzi del catalogo.
+- **Meno processore**: con la finestra nascosta o ridotta a icona RT smette di aggiornare la pagina; la trascrizione usa tanti thread quanti sono i core fisici.
+- **Convertitore delle presentazioni**: alla fine del download fa una vera conversione di prova (che prepara anche il primo avvio), la card mostra MB scaricati e spazio su disco, e se le slide di una lezione non si convertono compare un avviso chiudibile.
+- **Avanzate**: Diagnostica con riassunto nella pagina; spiegazione quando «Apri nel browser» non è disponibile.
+- **Registri**: ogni errore delle richieste finisce in api.log; le fasi salvano anche l'ora di inizio.
+
+### Correzioni
+
+- **Windows**: il convertitore delle presentazioni non partiva su un PC senza Visual C++ (le slide venivano lette solo come testo).
+- Foto delle lezioni che fallivano tutte con «Invalid URL 'None'» quando il classificatore non era configurato.
+
 ## 4.3.11b2 — 2026-12-02
 
 Seconda beta della 4.3.11: correzioni dal primo collaudo completo su un PC Windows.

@@ -31,6 +31,7 @@
       "status": "VALID",
       "source_fingerprint": "<SHA256>",
       "processor_version": "outline_v1.0",
+      "started_at": "<TS>",
       "updated_at": "<TS>",
       "artifact_fingerprints": {
         "outline.json": "<SHA256>"
@@ -43,6 +44,7 @@
       "stale_reason": null,
       "source_fingerprint": "<SHA256>",
       "processor_version": "rewrite_v1.0",
+      "started_at": "<TS>",
       "updated_at": "<TS>",
       "input_hashes": {
         "segments.json": "<SHA256>",
@@ -62,6 +64,7 @@
       "stale_reason": null,
       "source_fingerprint": "<SHA256>",
       "processor_version": "review_v1.2",
+      "started_at": "<TS>",
       "updated_at": "<TS>",
       "input_hashes": {
         "draft.json": "<SHA256>",
@@ -88,6 +91,7 @@
       "status": "VALID",
       "source_fingerprint": "<SHA256>",
       "processor_version": "build_v1.0",
+      "started_at": "<TS>",
       "updated_at": "<TS>",
       "input_hashes": {
         "segments.json": "<SHA256>",

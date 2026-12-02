@@ -258,11 +258,40 @@ def migration_lock_path(url: str) -> Optional[str]:
     return os.path.abspath(path) + ".migrate.lock" if path else None
 
 
+def _has_user_tables(engine: Engine) -> bool:
+    """True se il database contiene già almeno una tabella applicativa (oltre ad alembic_version)."""
+    from sqlalchemy import inspect, text
+    if engine.dialect.name == "sqlite":
+        with engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT 1 FROM sqlite_master WHERE type='table' AND name != 'alembic_version' LIMIT 1")
+            ).fetchone()
+            return row is not None
+    return any(name != "alembic_version" for name in inspect(engine).get_table_names())
+
+
+def _create_fresh_schema(engine: Engine, head_rev: str) -> None:
+    """Crea l'intero schema finale in una sola transazione e segna la revisione head senza Alembic."""
+    from sqlalchemy import text
+    from rt.db.models import Base
+
+    with engine.begin() as conn:
+        Base.metadata.create_all(conn)
+        conn.execute(text(
+            "CREATE TABLE IF NOT EXISTS alembic_version ("
+            "version_num VARCHAR(32) NOT NULL, "
+            "CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num))"
+        ))
+        conn.execute(text("DELETE FROM alembic_version"))
+        conn.execute(text("INSERT INTO alembic_version (version_num) VALUES (:rev)"), {"rev": head_rev})
+
+
 def open_database(url: str, create: bool = True) -> Database:
     """Apre il DB applicando le migrazioni pendenti; solleva DatabaseUnavailable se non riesce.
     Le migrazioni girano sotto un file lock accanto al file SQLite, così due processi rt
     avviati insieme non migrano in parallelo; se è già tutto aggiornato il lock non si prende
-    (costo: la sola lettura della revisione corrente)."""
+    (costo: la sola lettura della revisione corrente). Per un DB nuovo crea lo schema finale
+    in una transazione unica senza eseguire le migrazioni passo passo."""
     engine = None
     try:
         path = sqlite_file(url)
@@ -271,6 +300,20 @@ def open_database(url: str, create: bool = True) -> Database:
         engine = create_db_engine(url)
         fast_head = _fast_head_revision()
         if fast_head is not None and _fast_current_revision(engine) == fast_head:
+            return Database(url=url, engine=engine, sessions=sessionmaker(bind=engine, expire_on_commit=False))
+        if fast_head is not None and not _has_user_tables(engine):
+            lock = migration_lock_path(url)
+            if lock:
+                from rt.core.filelock import file_lock
+                os.makedirs(os.path.dirname(lock), exist_ok=True)
+                with file_lock(lock, retries=600, backoff=0.05, stale_sec=300):
+                    if _fast_current_revision(engine) != fast_head:
+                        if not _has_user_tables(engine):
+                            _create_fresh_schema(engine, fast_head)
+                        else:
+                            upgrade_database(url, engine)
+            else:
+                _create_fresh_schema(engine, fast_head)
             return Database(url=url, engine=engine, sessions=sessionmaker(bind=engine, expire_on_commit=False))
         head = head_revision()
         if current_revision(engine) != head:

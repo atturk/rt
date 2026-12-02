@@ -19,10 +19,24 @@ def classify_units(lesson_dir, ctx=None, *, force_mock=False):
     qt_enabled = question_types.enabled() and classifier_job(cfg, "question_types").mode == "pipeline"
     allowed = unit_relevance.included_ids(lesson_dir, units)
     rel_enabled = rel_enabled and classifier_job(cfg, "relevance").mode in ("observe", "pipeline")
+    if not mock:
+        if rel_enabled:
+            rel_ready, rel_reason = jev_client.classifier_job_available(classifier_job(cfg, "relevance"))
+            if not rel_ready:
+                import logging
+                logging.getLogger(__name__).warning("Classificatore rilevanza saltato: %s", rel_reason)
+                rel_enabled = False
+        if qt_enabled:
+            qt_ready, qt_reason = jev_client.classifier_job_available(classifier_job(cfg, "question_types"))
+            if not qt_ready:
+                import logging
+                logging.getLogger(__name__).warning("Classificatore tipi di domanda saltato: %s", qt_reason)
+                qt_enabled = False
     context = lesson_context(lesson_dir)
     from rt.services import section_labels
     try:
-        if classifier_job(cfg, "section_labels").mode == "pipeline":
+        sl_job = classifier_job(cfg, "section_labels")
+        if sl_job.mode == "pipeline" and (mock or jev_client.classifier_job_available(sl_job)[0]):
             section_labels.refresh(lesson_dir, force_mock=mock)
     except Exception:
         import logging

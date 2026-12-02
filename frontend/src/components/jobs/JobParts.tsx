@@ -29,7 +29,7 @@ export function ProgressBar({ value, label, className }: { value: number | null;
       className={cn('h-2 w-full overflow-hidden rounded-full bg-muted', className)}
     >
       <div
-        className={cn('h-full rounded-full bg-success transition-[width]', value == null && 'w-1/3 animate-pulse')}
+        className={cn('h-full rounded-full bg-success transition-[width] duration-300', value == null && 'w-1/3 bg-success/75')}
         style={value == null ? undefined : { width: `${value}%` }}
       />
     </div>

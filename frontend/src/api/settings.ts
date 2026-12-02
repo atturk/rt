@@ -104,13 +104,23 @@ export function useConnectionCatalog(connectionName: string | undefined) {
   })
 }
 
-export function useCostEstimate(provider?: string, model?: string) {
+export function useCostEstimate(
+  provider?: string,
+  model?: string,
+  promptPrice?: number | null,
+  completionPrice?: number | null,
+) {
+  const hasPrices = promptPrice != null && completionPrice != null
   return useQuery({
-    queryKey: ['settings', 'estimate', provider ?? '', model ?? ''],
+    queryKey: ['settings', 'estimate', provider ?? '', model ?? '', hasPrices ? promptPrice : null, hasPrices ? completionPrice : null],
     enabled: !!provider && !!model,
     queryFn: () =>
       unwrap(api.GET('/api/v1/settings/estimate', {
-        params: { query: { provider, model } },
+        params: {
+          query: hasPrices
+            ? { provider, model, prompt_price: promptPrice, completion_price: completionPrice }
+            : { provider, model },
+        },
       })),
   })
 }

@@ -345,18 +345,20 @@ def save_notice(project_root: Path, notice: str, dismissed: bool) -> str:
 # Vista d'insieme e pricing (RT4-E4): usate dall'API. Nessun valore segreto esce da qui.
 # ---------------------------------------------------------------------------
 
-def secret_is_set(env_var: str) -> bool:
-    from rt.core.config import load_env_file
-    load_env_file()
+def secret_is_set(env_var: str, *, reload_env: bool = True) -> bool:
+    if reload_env:
+        from rt.core.config import load_env_file
+        load_env_file()
     value = os.environ.get(env_var, "").strip()
     return bool(value) and value != "test-disabled-token"
 
 
-def telegram_value(field: str) -> str:
+def telegram_value(field: str, *, reload_env: bool = True) -> str:
     """Valore completo del token del bot o del Chat ID ("" se non impostato). Solo per
     l'endpoint di rivelazione su richiesta esplicita: snapshot() ne espone solo l'anteprima."""
-    from rt.core.config import load_env_file
-    load_env_file()
+    if reload_env:
+        from rt.core.config import load_env_file
+        load_env_file()
     env_var = {"bot_token": "RT_TELEGRAM_BOT_TOKEN", "chat_id": "RT_TELEGRAM_CHAT_ID"}[field]
     value = (os.environ.get(env_var) or "").strip()
     return "" if value == "test-disabled-token" else value
@@ -383,13 +385,18 @@ def snapshot(project_root: Path) -> dict[str, Any]:
         if isinstance(item, dict) and item.get("name"):
             env_var = item.get("env_var") or ""
             credentials.append({"name": item["name"], "provider": item.get("provider") or "",
-                                "env_var": env_var, "set": bool(env_var) and secret_is_set(env_var)})
+                                "env_var": env_var,
+                                "set": bool(env_var) and secret_is_set(env_var, reload_env=False)})
     set_by_name = {c["name"]: c["set"] for c in credentials}
     connections = []
     all_connections = list_connections(project_root)  # legge molti YAML: una volta sola
     from rt.llm.pricing import openrouter_batch_models
     from rt.llm.providers import get_provider
-    known_or_batch = set(openrouter_batch_models())
+    has_openrouter_models = any(
+        (conn.get("provider") or "") == "openrouter" and conn.get("models")
+        for conn in all_connections
+    )
+    known_or_batch = set(openrouter_batch_models(fetch=False)) if has_openrouter_models else set()
     for conn in all_connections:
         prov_name = conn.get("provider") or ""
         try:
@@ -430,15 +437,15 @@ def snapshot(project_root: Path) -> dict[str, Any]:
         "transcription": {
             "engine": "custom" if cfg.transcription.engine == "custom" else "local",
             "base_url": cfg.transcription.base_url,
-            "model": cfg.transcription.model, "api_key_set": secret_is_set("RT_STT_API_KEY"),
+            "model": cfg.transcription.model, "api_key_set": secret_is_set("RT_STT_API_KEY", reload_env=False),
             **transcription_engines(cfg.transcription),
         },
         "telegram": {
             "enabled": cfg.telegram.enabled,
-            "bot_token_set": secret_is_set("RT_TELEGRAM_BOT_TOKEN"),
-            "bot_token_preview": mask_value(telegram_value("bot_token")),
-            "chat_id_set": bool(telegram_value("chat_id")),
-            "chat_id_preview": mask_value(telegram_value("chat_id")),
+            "bot_token_set": secret_is_set("RT_TELEGRAM_BOT_TOKEN", reload_env=False),
+            "bot_token_preview": mask_value(telegram_value("bot_token", reload_env=False)),
+            "chat_id_set": bool(telegram_value("chat_id", reload_env=False)),
+            "chat_id_preview": mask_value(telegram_value("chat_id", reload_env=False)),
             "notify": dict(cfg.telegram.notify),
         },
         "worker": {"running": _running_workers()},

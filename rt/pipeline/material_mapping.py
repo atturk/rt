@@ -414,6 +414,7 @@ def classify_material_page(
     ctx: Any = None,
     idf: Optional[Dict[str, float]] = None,
     cache_lock: Any = None,
+    classifier_available: Optional[bool] = None,
 ) -> Tuple[List[str], List[str]]:
     """
     Classifica una pagina rispetto alle sottounità candidate usando Jev (MF1b).
@@ -431,7 +432,7 @@ def classify_material_page(
 
     from rt.core.config import load_config, classifier_job
     from rt.services.enrichment_service import digest, decision
-    from rt.llm.jev_client import JevNoulQuestion, JevNoulAnswer
+    from rt.llm.jev_client import JevNoulQuestion, JevNoulAnswer, classifier_job_available
     from rt.llm.client import LLMClient
 
     cfg = classifier_job(load_config(), "images")
@@ -445,6 +446,12 @@ def classify_material_page(
 
     threshold = cfg.threshold if getattr(cfg, "threshold", None) is not None else 0.7
     force_mock = LLMClient(force_mock=mock).force_mock
+    if not force_mock and classifier_available is False:
+        page["unplaced"] = False
+        page["off_topic"] = False
+        page["_didactic_ok"] = False
+        page["_best_prob"] = 0.0
+        return [], []
 
     # Domande noul, una per candidata
     questions: Dict[str, JevNoulQuestion] = {}
@@ -498,6 +505,12 @@ def classify_material_page(
         with lock:
             cached[pid] = {"key": key, "probabilities": probabilities}
             _write_json(lesson_dir, CACHE_FILE, cached)
+    elif classifier_available is None and not classifier_job_available(cfg)[0]:
+        page["unplaced"] = False
+        page["off_topic"] = False
+        page["_didactic_ok"] = False
+        page["_best_prob"] = 0.0
+        return [], []
     else:
         try:
             if ctx:
@@ -596,7 +609,7 @@ class PageSourceIdentity:
 
 
 def place_page_in_outline(page, corpus, idf, source, lesson_dir, cached, *, mock=False, ctx=None,
-                          mock_fallback=False, cache_lock=None):
+                          mock_fallback=False, cache_lock=None, classifier_available=None):
     """Candidate TF-IDF e stessa decisione per import materiali e Arricchimento.
 
     Il fallback serve soltanto a conservare i fixture storici dell'import in mock.
@@ -611,7 +624,7 @@ def place_page_in_outline(page, corpus, idf, source, lesson_dir, cached, *, mock
     if not candidates and mock and mock_fallback and corpus and page_dict.get("testo", "").strip():
         entry = corpus[0]
         candidates = [CandidateSubunit(entry.unit_id, entry.macro_id, entry.title, entry.transcript, 1.0)]
-    res = classify_material_page(page_dict, candidates, source, lesson_dir, cached, mock=mock, ctx=ctx, idf=idf, cache_lock=cache_lock)
+    res = classify_material_page(page_dict, candidates, source, lesson_dir, cached, mock=mock, ctx=ctx, idf=idf, cache_lock=cache_lock, classifier_available=classifier_available)
     for flag in ("unplaced", "off_topic", "_didactic_ok", "_best_prob"):
         if flag in page_dict:
             page[flag] = page_dict[flag]
@@ -1003,10 +1016,22 @@ def assign_material_pages(
 
     descriptions = load_image_descriptions(lesson_dir)
 
+    from rt.core.config import load_config, classifier_job
     from rt.core.materials import image_ext
+    from rt.llm.client import LLMClient
+    from rt.llm.jev_client import classifier_job_available
     image_cache = None
     from rt.pipeline.image_decision import uses_image_for_material_pages
     read_page_images = uses_image_for_material_pages()
+    img_cfg = classifier_job(load_config(), "images")
+    if LLMClient(force_mock=mock).force_mock:
+        classifier_available = True
+    else:
+        classifier_available, img_reason = classifier_job_available(img_cfg)
+        if not classifier_available and img_cfg.mode != "off":
+            import logging
+            logging.getLogger(__name__).warning("Classificatore immagini saltato: %s", img_reason)
+            print(f"ℹ️ Classificatore immagini saltato ({img_reason}): le pagine non già collocate restano in attesa.", flush=True)
     for source in sources:
         is_primary = (source.id == primary_id)
         pages = material_pages(lesson_dir, source, mock=mock, ctx=ctx)
@@ -1049,7 +1074,7 @@ def assign_material_pages(
         if source.estrai == "solo_immagini":
             # Solo immagini: niente testo né contesto; il modello decisionale guarda ogni pagina.
             from rt.pipeline.image_decision import decide_image, load_cache, images_job_on
-            if not enabled or not images_job_on():
+            if not enabled or not images_job_on() or not classifier_available:
                 continue
             image_cache = load_cache(lesson_dir) if image_cache is None else image_cache
             for page in pages:
@@ -1131,6 +1156,7 @@ def assign_material_pages(
                     return place_page_in_outline(
                         p, corpus, idf, source, lesson_dir, cached_decisions,
                         mock=mock, ctx=ctx, mock_fallback=True, cache_lock=cache_lock,
+                        classifier_available=classifier_available,
                     )
 
                 max_workers = max(1, min(load_config().pipeline.parallel_pages, len(pages)))
@@ -1168,7 +1194,7 @@ def assign_material_pages(
                     ctx.check_cancelled()
                 placed = None
                 used_image_decision = False
-                if read_page_images and page.get("has_figures") and page.get("immagini") and not page.get("mapping_skip"):
+                if classifier_available and read_page_images and page.get("has_figures") and page.get("immagini") and not page.get("mapping_skip"):
                     # Il modello decisionale guarda la pagina invece della sola descrizione.
                     from rt.pipeline.image_decision import decide_image, load_cache
                     image_cache = load_cache(lesson_dir) if image_cache is None else image_cache
@@ -1197,6 +1223,7 @@ def assign_material_pages(
                     placed = place_page_in_outline(
                         page, corpus, idf, source, lesson_dir, cached_decisions,
                         mock=mock, ctx=ctx, mock_fallback=True,
+                        classifier_available=classifier_available,
                     )
                 assigned_units, assigned_macros = placed
                 classified_records.append({

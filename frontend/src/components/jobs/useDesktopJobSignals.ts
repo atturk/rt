@@ -5,6 +5,7 @@ import { api, unwrap, type Schemas } from '@/api/client'
 import { jobKeys } from '@/api/jobs'
 import { decisionLink, isActive, jobTypeLabel, QUIET_JOB_TYPES } from '@/lib/jobs'
 import { isUploadActive, useUploads, type UploadItem } from '@/lib/uploadQueue'
+import { isPageHidden } from '@/lib/visibility'
 import { isAppWindow } from '@/lib/zoom'
 
 export type Job = Schemas['Job']
@@ -27,8 +28,8 @@ export function useDesktopJobSignals() {
     queryKey: jobKeys.list({ limit: 50 }),
     queryFn: () => unwrap(api.GET('/api/v1/jobs', { params: { query: { limit: 50 } } })),
     enabled: isApp,
-    refetchInterval: 5000,
-    refetchIntervalInBackground: true,
+    refetchInterval: () => (isPageHidden() ? false : 5000),
+    refetchIntervalInBackground: false,
   })
 
   const prevStatesRef = useRef<Map<string, string> | null>(null)

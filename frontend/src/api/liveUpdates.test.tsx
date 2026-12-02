@@ -137,6 +137,21 @@ describe('useLiveUpdates', () => {
     expect(has(invalidated(), ['jobs'])).toBe(true)
   })
 
+  it('ferma EventSource a finestra nascosta e lo riapre quando torna visibile', () => {
+    setup(true)
+    const first = FakeEventSource.all[0]
+    expect(first.closed).toBe(false)
+
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(first.closed).toBe(true)
+
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(FakeEventSource.all).toHaveLength(2)
+    expect(FakeEventSource.all[1].closed).toBe(false)
+  })
+
   it("senza accesso non apre nulla e all'uscita chiude lo stream", () => {
     const { view } = setup(false)
     expect(FakeEventSource.all).toHaveLength(0)

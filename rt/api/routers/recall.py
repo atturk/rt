@@ -13,11 +13,11 @@ router = APIRouter(tags=["recall"])
 VOICE_SUFFIXES = {".m4a", ".mp3", ".wav", ".ogg", ".oga", ".opus", ".webm", ".aac", ".flac"}
 
 
-def _refill_later(lesson_dir: str, question, mock: bool, actor: str) -> None:
+def _refill_later(lesson_dir: str, question, mock: bool, actor: str, *, allowed=None, _has_allowed: bool = False) -> None:
     """Come il recall da terminale dopo ogni domanda mostrata: se il pool del tipo è alla
     soglia, un job ne genera altre (la risposta non aspetta l'LLM)."""
     from rt.services.errors import ServiceError
-    from rt.services.recall_service import needs_refill
+    from rt.services.recall_service import _UNSET, needs_refill
     from rt.services.custom_question_types import question_key
     from rt.storage import fs
     if fs.isfile(f"{lesson_dir}/info.yaml"):
@@ -29,12 +29,16 @@ def _refill_later(lesson_dir: str, question, mock: bool, actor: str) -> None:
                     return
         except Exception:
             pass
-    if question is not None and needs_refill(lesson_dir, question_key(question), force_mock=mock):
+    if question is not None and needs_refill(lesson_dir, question_key(question), force_mock=mock,
+                                             allowed=allowed if _has_allowed else _UNSET):
         try:
             enqueue_job("recall_refill", lesson_dir, {"qtype": question_key(question), "mock": mock}, actor)
         except ServiceError as exc:
             if exc.code != "model_not_configured":
                 raise
+
+
+_ORIG_REFILL_LATER = _refill_later
 
 
 def _require_draft(lesson_dir: str) -> None:
@@ -235,18 +239,34 @@ def next_question(lesson_id: int, lesson_dir: LessonDir, actor: Actor,
                   exclude_id: Optional[str] = Query(None, description="Domanda appena saltata"),
                   mock: bool = Query(False, description="Rifornimento del pool in mock"),
                   unit_id: Optional[str] = Query(None, description="Solo le domande di questa unità (Leggi e ripeti)")):
-    from rt.services.recall_service import next_question_for, question_resume_view
-    _require_draft(lesson_dir)
+    from rt.core.config import classifier_jev
     from rt.services.custom_question_types import lesson_types
-    if qtype != "mista" and qtype not in lesson_types(lesson_dir):
-        raise ApiError(422, "validation_error", "Tipo di domanda non disponibile nella materia.")
-    question = next_question_for(lesson_dir, qtype, order=order, exclude_id=exclude_id, unit_id=unit_id)
-    if question is None:
-        raise ApiError(404, "no_questions", "Nessuna domanda pendente di questo tipo: generane altre.")
-    from rt.services.recall_service import pending_count
-    remaining = max(0, pending_count(lesson_dir, qtype, unit_id=unit_id) - 1)
-    _refill_later(lesson_dir, question, mock, actor)
-    return {**question_resume_view(lesson_dir, question, actor), "remaining": remaining}
+    from rt.services.recall_context import lesson_context
+    from rt.services.recall_service import next_question_for, pending_count, question_resume_view
+    from rt.services.recall_units import selected_unit_ids
+    from rt.services.unit_relevance import _cfg
+    from rt.storage import fs
+    _require_draft(lesson_dir)
+    with fs.read_snapshot():
+        cfg = _cfg()
+        jev = classifier_jev(cfg, "relevance")
+        needs_ctx = bool(
+            cfg.recall.custom_types
+            or (unit_id is None and jev.relevance_model.strip() and jev.relevance_mode != "disabled")
+        )
+        ctx = lesson_context(lesson_dir) if needs_ctx else None
+        if qtype != "mista" and qtype not in lesson_types(lesson_dir, context=ctx):
+            raise ApiError(422, "validation_error", "Tipo di domanda non disponibile nella materia.")
+        allowed = None if unit_id is not None else selected_unit_ids(lesson_dir, context=ctx)
+        question = next_question_for(lesson_dir, qtype, order=order, exclude_id=exclude_id, unit_id=unit_id, allowed=allowed, context=ctx)
+        if question is None:
+            raise ApiError(404, "no_questions", "Nessuna domanda pendente di questo tipo: generane altre.")
+        remaining = max(0, pending_count(lesson_dir, qtype, unit_id=unit_id, allowed=allowed, context=ctx) - 1)
+        if _refill_later is _ORIG_REFILL_LATER:
+            _refill_later(lesson_dir, question, mock, actor, allowed=allowed, _has_allowed=unit_id is None)
+        else:
+            _refill_later(lesson_dir, question, mock, actor)
+        return {**question_resume_view(lesson_dir, question, actor), "remaining": remaining}
 
 
 @router.post("/lessons/{lesson_id}/recall/answer", summary="Risponde: quiz subito, risposta scritta con un job di valutazione",

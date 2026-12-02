@@ -602,7 +602,13 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
       }))
 
   const effectiveMainModel = fallbackMode ? inputValue.trim() : selectedModel
-  const estimate = useCostEstimate(selectedConn?.provider, effectiveMainModel || undefined)
+  const selectedCatalogItem = catalogItems.find((m) => m.id === effectiveMainModel)
+  const estimate = useCostEstimate(
+    selectedConn?.provider,
+    effectiveMainModel || undefined,
+    selectedCatalogItem?.prompt_price,
+    selectedCatalogItem?.completion_price,
+  )
 
   function setMode(next: boolean) {
     setPerPhase(next)

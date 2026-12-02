@@ -40,10 +40,27 @@ class LessonCostEstimate(BaseModel):
 
 
 @router.get("/settings/estimate", response_model=LessonCostEstimate, summary="Stima dei costi per una lezione di 90 minuti")
-def get_cost_estimate(provider: Optional[str] = None, model: Optional[str] = None):
+def get_cost_estimate(
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+    prompt_price: Optional[float] = None,
+    completion_price: Optional[float] = None,
+):
     from rt.llm.pricing import estimate_lesson_cost, format_cost_estimate, estimate_configured_lesson_cost
     if provider and model:
-        cost = estimate_lesson_cost(provider, model)
+        custom_pricing = None
+        if prompt_price is not None and completion_price is not None and prompt_price >= 0 and completion_price >= 0:
+            prov_key = provider.lower().strip()
+            mod_key = model.lower().strip().lstrip("~")
+            custom_pricing = {
+                prov_key: {
+                    mod_key: {
+                        "input_per_million": float(prompt_price),
+                        "output_per_million": float(completion_price),
+                    }
+                }
+            }
+        cost = estimate_lesson_cost(provider, model, custom_pricing=custom_pricing)
         return LessonCostEstimate(cost_eur=cost, formatted=format_cost_estimate(cost))
     cost, formatted = estimate_configured_lesson_cost()
     return LessonCostEstimate(cost_eur=cost, formatted=formatted)
