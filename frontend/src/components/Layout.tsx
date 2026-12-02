@@ -15,7 +15,6 @@ import { NewLessonContext, type NewLessonOptions } from '@/components/shell/newL
 import { GlobalFileDrop } from '@/components/shell/GlobalFileDrop'
 import { useConverters } from '@/api/converters'
 import { ImageViewer } from '@/components/images/ImageViewer'
-import { BackupDialog } from '@/components/shell/BackupDialog'
 import { Alert } from '@/components/ui/alert'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
 import { useIsPhone } from '@/lib/phone'
@@ -31,6 +30,7 @@ import { cn } from '@/lib/utils'
 // Il promemoria Supporta RT compare di rado: caricato a parte, fuori dal JavaScript iniziale.
 const SupportRailButton = lazy(() => import('@/components/shell/SupportRailButton').then((m) => ({ default: m.SupportRailButton })))
 const FileStatusBar = lazy(() => import('@/components/ui/file-status').then((m) => ({ default: m.FileStatusBar })))
+const BackupDialog = lazy(() => import('@/components/shell/BackupDialog').then((m) => ({ default: m.BackupDialog })))
 
 // Il popup si scarica quando lo si apre: non serve per mostrare la prima pagina.
 const NewLessonDialog = lazy(() => import('@/components/lessons/NewLessonDialog').then((m) => ({ default: m.NewLessonDialog })))
@@ -237,7 +237,7 @@ export function Layout() {
         onDropFiles={(files) => openNewLesson({ initialFiles: files })}
       />
       <ImageViewer />
-      <BackupDialog />
+      <Suspense fallback={null}><BackupDialog /></Suspense>
       <Suspense fallback={null}><FileStatusBar /></Suspense>
       {openedFileError && (
         <div className="fixed bottom-4 right-4 z-50 max-w-md">

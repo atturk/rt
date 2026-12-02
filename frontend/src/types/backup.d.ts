@@ -6,9 +6,42 @@ export type BackupEvent =
 
 export type OpenedFileItem = { token: string; name: string; size: number }
 
+export type DesktopActionConfirmation = {
+  titolo: string
+  messaggio: string
+  azione: string
+  percorso: string
+}
+
+export type DiagnosticsCheck = {
+  name: string
+  status: 'ok' | 'warn' | 'fail'
+  message: string
+  fix?: string
+}
+
+export type DiagnosticsReport = {
+  status: 'ok' | 'warn' | 'fail'
+  riassunto: string
+  percorso?: string
+  controlli: DiagnosticsCheck[]
+}
+
+export type DesktopActionResult = {
+  ok?: boolean
+  errore?: string
+  messaggio?: string
+  percorso?: string
+  copiato?: boolean
+  login_code?: string
+  conferma?: DesktopActionConfirmation
+  diagnostica?: DiagnosticsReport
+}
+
 declare global {
   interface Window {
     __rtBackup?: (evento: BackupEvent) => void
+    __rtNotice?: (messaggio: string) => void
     rtOpenedFiles?: (items: OpenedFileItem[]) => void
     rtNavigate?: (to: string) => void
     pywebview?: {
@@ -26,17 +59,8 @@ declare global {
         file_in_attesa?: () => Promise<OpenedFileItem[]> | OpenedFileItem[]
         importa_collezione?: (token: string) => Promise<{ ok?: boolean; errore?: string }> | { ok?: boolean; errore?: string }
         azioni_avanzate?: () => Promise<string[]> | string[]
-        azione_avanzata?: (nome: string) => Promise<{
-          ok?: boolean
-          errore?: string
-          messaggio?: string
-          percorso?: string
-        }> | {
-          ok?: boolean
-          errore?: string
-          messaggio?: string
-          percorso?: string
-        }
+        azione_avanzata?: (nome: string) => Promise<DesktopActionResult> | DesktopActionResult
+        conferma_azione?: (azione: string, percorso: string) => Promise<DesktopActionResult> | DesktopActionResult
       }
     }
   }

@@ -9,6 +9,7 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { exportLessonsMultiple } from '@/lib/fileStatus'
+import type { DesktopActionConfirmation, DesktopActionResult, DiagnosticsReport } from '@/types/backup'
 
 type DesktopActionSpec = {
   id: string
@@ -169,9 +170,60 @@ function useDesktopAdvancedBridge() {
 export function AvanzateSection() {
   const { hasBridge, actions } = useDesktopAdvancedBridge()
   const [busyAction, setBusyAction] = useState<string | null>(null)
+  const [copiedToken, setCopiedToken] = useState(false)
+  const [diagnostics, setDiagnostics] = useState<DiagnosticsReport | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pendingConfirm, setPendingConfirm] = useState<DesktopActionSpec | null>(null)
+  const [pendingServerConfirm, setPendingServerConfirm] = useState<DesktopActionConfirmation | null>(null)
+  const copyTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+    }
+  }, [])
+
+  function handleActionResult(id: string, res: DesktopActionResult | undefined) {
+    if (!res) return
+    if (res.login_code) {
+      void fetch(`/login?code=${encodeURIComponent(res.login_code)}`, { credentials: 'same-origin' }).catch(() => {})
+    }
+    if (res.errore) {
+      setError(res.errore)
+      return
+    }
+    if (res.ok === false) {
+      setError(res.messaggio ?? 'Operazione non riuscita.')
+      return
+    }
+    if (res.conferma) {
+      setPendingServerConfirm(res.conferma)
+      return
+    }
+    if (res.diagnostica) {
+      setDiagnostics(res.diagnostica)
+      return
+    }
+    if (res.copiato || id === 'copia_token') {
+      setCopiedToken(true)
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedToken(false)
+        copyTimerRef.current = null
+      }, 2000)
+      return
+    }
+    if (res.messaggio) {
+      setNotice(res.messaggio)
+    } else if (res.percorso) {
+      setNotice(`Completato: ${res.percorso}`)
+    }
+  }
 
   async function runDesktopAction(id: string) {
     const fn = window.pywebview?.api?.azione_avanzata
@@ -181,13 +233,23 @@ export function AvanzateSection() {
     setNotice(null)
     try {
       const res = await fn(id)
-      if (res?.errore) {
-        setError(res.errore)
-      } else if (res?.messaggio) {
-        setNotice(res.messaggio)
-      } else if (res?.percorso) {
-        setNotice(`Completato: ${res.percorso}`)
-      }
+      handleActionResult(id, res)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  async function runConfirmedAction(confirm: DesktopActionConfirmation) {
+    const fn = window.pywebview?.api?.conferma_azione
+    if (!fn) return
+    setBusyAction(confirm.azione)
+    setError(null)
+    setNotice(null)
+    try {
+      const res = await fn(confirm.azione, confirm.percorso)
+      handleActionResult(confirm.azione, res)
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -214,33 +276,81 @@ export function AvanzateSection() {
         <>
           {DESKTOP_GROUPS.map((group) => {
             const visible = DESKTOP_ACTIONS.filter(
-              (item) => item.group === group.key && (!actions || actions.has(item.id)),
+              (item) =>
+                item.group === group.key &&
+                (!actions || actions.has(item.id) || item.id === 'apri_nel_browser'),
             )
             if (visible.length === 0) return null
             return (
               <SettingsGroup key={group.key} title={group.title}>
-                {visible.map((item) => (
-                  <SettingsRow
-                    key={item.id}
-                    label={item.label}
-                    description={item.description}
-                    compactControl
-                    control={
-                      <Button
-                        size="sm"
-                        variant={item.variant === 'destructive' ? 'destructive' : 'outline'}
-                        disabled={busyAction !== null}
-                        data-testid={`advanced-action-${item.id}`}
-                        onClick={() => {
-                          if (item.confirmTitle) setPendingConfirm(item)
-                          else void runDesktopAction(item.id)
-                        }}
-                      >
-                        {busyAction === item.id ? 'Attendi…' : item.buttonLabel}
-                      </Button>
-                    }
-                  />
-                ))}
+                {visible.map((item) => {
+                  const browserDisabled = item.id === 'apri_nel_browser' && actions !== null && !actions.has('apri_nel_browser')
+                  const buttonLabel =
+                    busyAction === item.id
+                      ? 'Attendi…'
+                      : item.id === 'copia_token' && copiedToken
+                        ? 'Copiato ✓'
+                        : item.buttonLabel
+                  const description = browserDisabled ? (
+                    <>
+                      {item.description}{' '}
+                      <span className="text-foreground" data-testid="browser-disabled-reason">
+                        Serve l&apos;accesso dalla rete: attivalo in{' '}
+                        <Link to="/impostazioni/accesso" className="font-medium text-link hover:underline">
+                          Accesso da altri dispositivi
+                        </Link>
+                        .
+                      </span>
+                    </>
+                  ) : (
+                    item.description
+                  )
+                  return (
+                    <div key={item.id}>
+                      <SettingsRow
+                        label={item.label}
+                        description={description}
+                        compactControl
+                        control={
+                          <Button
+                            size="sm"
+                            variant={item.variant === 'destructive' ? 'destructive' : 'outline'}
+                            disabled={busyAction !== null || browserDisabled}
+                            data-testid={`advanced-action-${item.id}`}
+                            onClick={() => {
+                              if (item.confirmTitle) setPendingConfirm(item)
+                              else void runDesktopAction(item.id)
+                            }}
+                          >
+                            {buttonLabel}
+                          </Button>
+                        }
+                      />
+                      {item.id === 'diagnostica' && diagnostics && (
+                        <div className="px-4 pb-3" data-testid="diagnostics-summary">
+                          <Alert
+                            tone={diagnostics.status === 'fail' ? 'danger' : diagnostics.status === 'warn' ? 'warning' : 'neutral'}
+                            className="flex flex-col gap-1.5 text-sm"
+                          >
+                            <p className="font-medium">{diagnostics.riassunto}</p>
+                            {diagnostics.controlli.some((c) => c.status !== 'ok') && (
+                              <ul className="list-disc space-y-1 pl-5 text-xs">
+                                {diagnostics.controlli
+                                  .filter((c) => c.status !== 'ok')
+                                  .map((c) => (
+                                    <li key={c.name}>
+                                      <strong>{c.name}:</strong> {c.message}
+                                      {c.fix ? ` — ${c.fix}` : ''}
+                                    </li>
+                                  ))}
+                              </ul>
+                            )}
+                          </Alert>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
               </SettingsGroup>
             )
           })}
@@ -257,6 +367,20 @@ export function AvanzateSection() {
             }}
           >
             {pendingConfirm?.confirmBody}
+          </ConfirmDialog>
+          <ConfirmDialog
+            open={Boolean(pendingServerConfirm)}
+            title={pendingServerConfirm?.titolo ?? ''}
+            confirmLabel="Continua"
+            confirmDisabled={busyAction !== null}
+            onCancel={() => setPendingServerConfirm(null)}
+            onConfirm={() => {
+              const target = pendingServerConfirm
+              setPendingServerConfirm(null)
+              if (target) void runConfirmedAction(target)
+            }}
+          >
+            {pendingServerConfirm?.messaggio}
           </ConfirmDialog>
         </>
       ) : (

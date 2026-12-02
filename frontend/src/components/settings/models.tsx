@@ -750,7 +750,10 @@ export function NewConnectionForm({
   const [helpOpen, setHelpOpen] = useState(false)
   const [confirmTrash, setConfirmTrash] = useState<number | null>(null)
   const [verifyState, setVerifyState] = useState<{ index: number; status: 'pending' | 'ok' | 'error'; message?: string } | null>(null)
+  const [waitingForVerify, setWaitingForVerify] = useState(false)
   const pastePendingRef = useRef<number | null>(null)
+  const verifyPromiseRef = useRef<Promise<boolean> | null>(null)
+  const verifyRunIdRef = useRef(0)
 
   const defaultName = uniqueConnectionName(provider, existingNames)
   const effectiveName = variant === 'wizard' ? (name.trim() || (provider === 'openai_compatible' ? '' : defaultName)) : name.trim()
@@ -758,6 +761,9 @@ export function NewConnectionForm({
   function selectProvider(next: Provider) {
     if (!baseUrl.trim() || baseUrl === defaultBaseUrl(provider)) setBaseUrl(defaultBaseUrl(next))
     setProvider(next)
+    verifyRunIdRef.current += 1
+    verifyPromiseRef.current = null
+    setWaitingForVerify(false)
     setVerifyState(null)
     verify.reset()
   }
@@ -765,25 +771,39 @@ export function NewConnectionForm({
   function runVerify(index: number, rawKey: string) {
     const clean = rawKey.trim()
     if (!clean) {
+      verifyRunIdRef.current += 1
+      verifyPromiseRef.current = null
       setVerifyState(null)
       return
     }
+    const runId = ++verifyRunIdRef.current
     setVerifyState({ index, status: 'pending' })
-    verify.mutate(
-      { provider, base_url: baseUrl.trim(), api_key: clean },
-      {
-        onSuccess: (res) => {
-          setVerifyState({
-            index,
-            status: res.ok ? 'ok' : 'error',
-            message: res.ok ? '✓ Chiave valida · elenco dei modelli scaricato' : res.message,
-          })
+    const promise = new Promise<boolean>((resolve) => {
+      verify.mutate(
+        { provider, base_url: baseUrl.trim(), api_key: clean },
+        {
+          onSuccess: (res) => {
+            if (verifyRunIdRef.current === runId) {
+              verifyPromiseRef.current = null
+              setVerifyState({
+                index,
+                status: res.ok ? 'ok' : 'error',
+                message: res.ok ? '✓ Chiave valida · elenco dei modelli scaricato' : res.message,
+              })
+            }
+            resolve(Boolean(res.ok))
+          },
+          onError: (err) => {
+            if (verifyRunIdRef.current === runId) {
+              verifyPromiseRef.current = null
+              setVerifyState({ index, status: 'error', message: errorMessage(err) })
+            }
+            resolve(false)
+          },
         },
-        onError: (err) => {
-          setVerifyState({ index, status: 'error', message: errorMessage(err) })
-        },
-      },
-    )
+      )
+    })
+    verifyPromiseRef.current = promise
   }
 
   function removeOrClearKey(index: number) {
@@ -794,17 +814,29 @@ export function NewConnectionForm({
       setKeys([''])
       setRevealed({})
     }
-    if (verifyState?.index === index) setVerifyState(null)
+    if (verifyState?.index === index) {
+      verifyRunIdRef.current += 1
+      verifyPromiseRef.current = null
+      setVerifyState(null)
+    }
     setConfirmTrash(null)
   }
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault()
+    if (verifyPromiseRef.current) {
+      setWaitingForVerify(true)
+      const verified = await verifyPromiseRef.current
+      setWaitingForVerify(false)
+      if (!verified) return
+    }
     const body = { name: effectiveName, provider, base_url: baseUrl.trim(), api_keys: keys.map((k) => k.trim()).filter(Boolean) }
     create.mutate(body, {
       onSuccess: () => {
         setName('')
         setKeys([''])
+        verifyRunIdRef.current += 1
+        verifyPromiseRef.current = null
         setVerifyState(null)
         onCreated?.(body.name)
       },
@@ -815,7 +847,7 @@ export function NewConnectionForm({
     const help = provider !== 'openai_compatible' ? KEY_HELP[provider] : null
     const showAdvancedFields = provider === 'openai_compatible' || advancedOpen
     const hasKey = keys.some((k) => k.trim().length > 0)
-    const canSubmit = Boolean(effectiveName) && hasKey && (provider !== 'openai_compatible' || Boolean(baseUrl.trim())) && !create.isPending
+    const canSubmit = Boolean(effectiveName) && hasKey && (provider !== 'openai_compatible' || Boolean(baseUrl.trim())) && !create.isPending && !waitingForVerify
 
     return (
       <form className="flex flex-col gap-4" onSubmit={submit} aria-label="Nuova connessione">
@@ -935,6 +967,8 @@ export function NewConnectionForm({
                           pastePendingRef.current = null
                           runVerify(i, nextVal)
                         } else if (verifyState?.index === i) {
+                          verifyRunIdRef.current += 1
+                          verifyPromiseRef.current = null
                           setVerifyState(null)
                         }
                       }}
@@ -964,20 +998,24 @@ export function NewConnectionForm({
                     <Trash2 className="size-4" aria-hidden />
                   </Button>
                 </div>
-                {statusForRow && (
+                {(statusForRow || i === 0) && (
                   <p
                     role="status"
                     className={cn(
-                      'text-meta',
-                      statusForRow.status === 'ok'
+                      'min-h-5 text-meta leading-5',
+                      statusForRow?.status === 'ok'
                         ? 'text-success'
-                        : statusForRow.status === 'error'
+                        : statusForRow?.status === 'error'
                           ? 'text-danger'
                           : 'text-muted-foreground',
                     )}
-                    data-testid="key-verify-status"
+                    data-testid={statusForRow ? 'key-verify-status' : 'key-verify-placeholder'}
                   >
-                    {statusForRow.status === 'pending' ? 'Verifica della chiave…' : statusForRow.message}
+                    {statusForRow
+                      ? statusForRow.status === 'pending'
+                        ? 'Verifica della chiave…'
+                        : statusForRow.message
+                      : '\u00A0'}
                   </p>
                 )}
               </div>
@@ -1011,7 +1049,7 @@ export function NewConnectionForm({
             )}
           </div>
           <Button type="submit" className="h-11 px-6" disabled={!canSubmit}>
-            {submitLabel}
+            {waitingForVerify ? 'Verifico la chiave…' : submitLabel}
           </Button>
         </div>
 
