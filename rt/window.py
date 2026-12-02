@@ -176,6 +176,7 @@ def _start_signal_listener(window, wake_event: Optional[threading.Event] = None)
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.bind(("127.0.0.1", 0))
     srv.listen(4)
+    srv.settimeout(0.5)
     port = srv.getsockname()[1]
     token = secrets.token_hex(16)
     sig_file = _signal_path(create=True)
@@ -184,7 +185,6 @@ def _start_signal_listener(window, wake_event: Optional[threading.Event] = None)
     stopped = threading.Event()
 
     def serve():
-        srv.settimeout(0.5)
         while not stopped.is_set():
             try:
                 conn, _ = srv.accept()
