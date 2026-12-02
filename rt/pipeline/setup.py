@@ -664,11 +664,12 @@ def run_setup(
         "creato_il": now_iso, "fase_corrente": "metadata_only",
         "stato": "in_attesa_di_trascrizione",
     }
-    if commento_val:
-        provisional_info["commento_ia"] = commento_val
     info_yaml_path = os.path.join(target_folder_path, "info.yaml")
     with fs.open(info_yaml_path + ".tmp", "w", encoding="utf-8") as f:
         yaml.safe_dump(provisional_info, f, allow_unicode=True, sort_keys=False)
+        if commento_val:
+            from rt.core.state import info_yaml_line
+            f.write(info_yaml_line("commento_ia", commento_val))
     fs.replace(info_yaml_path + ".tmp", info_yaml_path)
     if on_lesson_created:
         on_lesson_created(target_folder_path)
@@ -984,7 +985,8 @@ stato: {current_status}
     if docente_val:
         info_content += yaml.safe_dump({"docente": docente_val}, allow_unicode=True, default_flow_style=False)
     if commento_val:
-        info_content += yaml.safe_dump({"commento_ia": commento_val}, allow_unicode=True, default_flow_style=False)
+        from rt.core.state import info_yaml_line
+        info_content += info_yaml_line("commento_ia", commento_val)
     tmp_info = info_yaml_path + ".tmp"
     with fs.open(tmp_info, "w", encoding="utf-8") as f:
         f.write(info_content)

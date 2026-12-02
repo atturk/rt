@@ -27,10 +27,11 @@ def create_notes_lesson(text, *, date, materia, docente="", ora="", commento_ia=
                 "ora": ora, "cartella": os.path.basename(lesson_dir), "file_audio": "",
                 "creato_il": datetime.now(timezone.utc).isoformat(),
                 "fase_corrente": "setup_completato", "stato": "pronto_per_rielaborazione"}
-        if commento:
-            info["commento_ia"] = commento
         with fs.open(lesson_path(lesson_dir, "info.yaml"), "w", encoding="utf-8") as stream:
             yaml.safe_dump(info, stream, allow_unicode=True, sort_keys=False)
+            if commento:
+                from rt.core.state import info_yaml_line
+                stream.write(info_yaml_line("commento_ia", commento))
         add_source(lesson_dir, "appunti", "appunti.txt", text.encode("utf-8"))
         from rt.db.sync import dual_write_lesson
         dual_write_lesson(lesson_dir)
