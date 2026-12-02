@@ -158,6 +158,36 @@ def add_model(project_root: Path, connection_name: str, model: str) -> str:
 BATCH_INELIGIBLE_PHASES = frozenset({"image_description", "enrichment_image"})
 
 
+def _maybe_assign_classifier(project_root: Path, connection: dict) -> None:
+    """Alla prima assegnazione delle fasi (es. guidata), collega il classificatore alla
+    connessione OpenRouter consigliata se non ha ancora una configurazione valida."""
+    if connection.get("provider") != "openrouter":
+        return
+    credentials = connection.get("credentials") or []
+    if not credentials:
+        return
+    from rt.core.config import RTConfig, load_config
+    from rt.llm.credentials import GLOBAL_CREDENTIALS
+    from rt.llm.jev_client import DEFAULT_JEV_BASE_URL, DEFAULT_JEV_MODEL
+    from rt.services.classifier_settings import write_classifier
+    path = general_config_path(project_root)
+    data = _read_yaml(path)
+    cfg = RTConfig.model_validate(data)
+    current = cfg.classifier
+    load_config(str(path))
+    has_key = bool(current.credential and GLOBAL_CREDENTIALS.get_api_key(current.credential))
+    has_url = bool((current.base_url or "").strip())
+    if "classifier" in data and has_key and has_url:
+        return
+    updated = current.model_copy(update={
+        "model": (current.model or DEFAULT_JEV_MODEL).strip() or DEFAULT_JEV_MODEL,
+        "credential": credentials[0],
+        "base_url": DEFAULT_JEV_BASE_URL,
+    })
+    write_classifier(data, updated)
+    _atomic_yaml(path, data)
+
+
 def assign_phase(project_root: Path, job: str, connection_name: str, model: str, batch: bool = False) -> str:
     if job not in dict(PHASES):
         raise ValueError("Fase non riconosciuta.")
@@ -177,6 +207,8 @@ def assign_phase(project_root: Path, job: str, connection_name: str, model: str,
     clean_model = add_model(project_root, connection_name, clean_model)
     connection = find_connection(project_root, connection_name)
     credentials = connection["credentials"]
+    if job == "outline":
+        _maybe_assign_classifier(project_root, connection)
     return save_route(project_root, job, "primary", connection["provider"],
                       credentials[0], clean_model, connection["base_url"],
                       len(credentials) > 1, credentials, batch=batch)

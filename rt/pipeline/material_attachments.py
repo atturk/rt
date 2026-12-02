@@ -72,6 +72,14 @@ def attach_material_pages(lesson_dir, outline, *, mock=False, ctx=None):
         cfg = classifier_job(load_config(), 'images')
         cached = _read(lesson_dir, CACHE)
         force_mock = LLMClient(force_mock=mock).force_mock
+        from rt.llm.jev_client import classifier_job_available
+        ready, reason = (True, None) if force_mock else classifier_job_available(cfg)
+        if not ready:
+            if cfg.mode != 'off':
+                import logging
+                logging.getLogger(__name__).warning("Classificatore materiali saltato: %s", reason)
+                print(f"ℹ️ Classificatore materiali saltato ({reason}).", flush=True)
+            sources = []
         for source in sources:
             for page in material_pages(lesson_dir, source, mock=mock, ctx=ctx):
                 if ctx:

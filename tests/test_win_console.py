@@ -121,7 +121,6 @@ def test_all_rt_win32_subprocesses_use_no_console_helper_or_flag():
     }
     unix_only_funcs = {
         "_extract_libreoffice_macos",
-        "_verify_libreoffice_binary",
         "copy_app_from_dmg",
         "install_macos",
         "_reveal_mac",

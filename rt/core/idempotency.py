@@ -7,6 +7,9 @@ freschezza degli artefatti e invalidazione a cascata nel workflow RT 2.0.
 import os
 import hashlib
 import json
+import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
 from enum import Enum
 from datetime import datetime
 from typing import Dict, Any, Optional, Tuple, List
@@ -205,8 +208,8 @@ def compute_source_fingerprint(
         seg_path = lesson_path(lesson_dir, "segments.json")
         draft_hash = compute_file_sha256(draft_path)
         seg_hash = compute_file_sha256(seg_path)
-        from rt.core.config import load_config, classifier_jev
-        cfg = classifier_jev(load_config(), "relevance")
+        from rt.core.config import read_config, classifier_jev
+        cfg = classifier_jev(read_config(), "relevance")
         relevance_path = lesson_path(lesson_dir, "unit_relevance.json")
         relevance_hash = (compute_file_sha256(relevance_path) if cfg.relevance_model and cfg.relevance_mode == "active"
                           and fs.isfile(relevance_path) else "")
@@ -314,20 +317,26 @@ def upstream_acknowledgement(lesson_dir: str, phase_name: str) -> Dict[str, str]
     return ack
 
 
+_segments_ro_cache: Dict[str, Tuple[Any, Any]] = {}
+_segments_ro_lock = threading.Lock()
+
+
 def _get_segments_data(seg_path: str):
-    import copy
-    cache = getattr(fs._snapshot, "segments_cache", None)
-    if cache is not None:
-        key = fs.file_cache_key(seg_path)
-        if key is not None and key in cache:
-            return copy.deepcopy(cache[key])
-        from rt.core.segments import load_segments_json
-        data = load_segments_json(seg_path)
-        if key is not None:
-            cache[key] = copy.deepcopy(data)
-        return copy.deepcopy(data)
+    """Dati dei segmenti in sola lettura, memorizzati per impronta del file senza deepcopy."""
+    key = fs.file_cache_key(seg_path)
+    if key is not None:
+        with _segments_ro_lock:
+            hit = _segments_ro_cache.get(key[0])
+            if hit is not None and hit[0] == key[1]:
+                return hit[1]
     from rt.core.segments import load_segments_json
-    return load_segments_json(seg_path)
+    data = load_segments_json(seg_path)
+    if key is not None:
+        with _segments_ro_lock:
+            if len(_segments_ro_cache) >= 64:
+                _segments_ro_cache.clear()
+            _segments_ro_cache[key[0]] = (key[1], data)
+    return data
 
 
 def check_phase_status(
@@ -344,7 +353,7 @@ def check_phase_status(
     """
     cache = getattr(fs._snapshot, "phase_status_cache", None)
     if cache is not None:
-        manifest_path = lesson_path(lesson_dir, "manifest.yaml")
+        manifest_path = lesson_path(lesson_dir, "manifest.json")
         mkey = fs.file_cache_key(manifest_path)
         cache_key = (os.path.abspath(lesson_dir), phase_name, target_unit_id, mkey)
         if cache_key in cache:
@@ -526,9 +535,9 @@ def _check_phase_status_impl(
         if recorded_fp and recorded_fp != current_fp:
             # Bozza e segmenti hanno l'impronta registrata e stale_reason li nomina; se non sono
             # cambiati, con il filtro attivo resta la classificazione di rilevanza delle unità.
-            from rt.core.config import load_config
+            from rt.core.config import read_config
             from rt.core.config import classifier_jev
-            jev = classifier_jev(load_config(), "relevance")
+            jev = classifier_jev(read_config(), "relevance")
             generic = ("Classificazione di rilevanza delle unità modificata dopo la revisione scientifica"
                        if jev.relevance_model and jev.relevance_mode == "active"
                        else "draft.json o segments.json modificati dopo la revisione scientifica")
@@ -580,13 +589,33 @@ def _check_phase_status_impl(
     return PhaseStatus.MISSING, f"Fase sconosciuta: {phase_name}"
 
 
+_phase_starts: ContextVar[Optional[Dict[str, str]]] = ContextVar("_rt_phase_starts", default=None)
+
+
+@contextmanager
+def phase_timing(phase_name: str):
+    """Registra l'istante di avvio della fase nel ContextVar corrente per manifest.json / phase_runs."""
+    current = dict(_phase_starts.get() or {})
+    current[phase_name] = datetime.now().isoformat()
+    token = _phase_starts.set(current)
+    try:
+        yield current[phase_name]
+    finally:
+        _phase_starts.reset(token)
+
+
+def _current_phase_start(phase_name: str) -> Optional[str]:
+    return (_phase_starts.get() or {}).get(phase_name)
+
+
 def record_phase_fingerprint(
     lesson_dir: str,
     phase_name: str,
     source_fingerprint: str,
     artifact_fingerprints: Optional[Dict[str, str]] = None,
     unit_id: Optional[str] = None,
-    metadata: Optional[Dict[str, Any]] = None
+    metadata: Optional[Dict[str, Any]] = None,
+    started_at: Optional[str] = None,
 ) -> None:
     """
     Registra in modo atomico nel manifest.json l'impronta e lo stato VALID per la fase (o aggiorna una singola unità).
@@ -642,8 +671,16 @@ def record_phase_fingerprint(
         # in metadata (vedi upstream_acknowledgement).
         record.pop("upstream_acknowledged", None)
 
+    now_iso = datetime.now().isoformat()
     record["processor_version"] = PROCESSOR_VERSIONS.get(phase_name, "v1.0")
-    record["updated_at"] = datetime.now().isoformat()
+    record["started_at"] = (
+        started_at
+        or (metadata or {}).get("started_at")
+        or _current_phase_start(phase_name)
+        or record.get("started_at")
+        or now_iso
+    )
+    record["updated_at"] = now_iso
     if phase_name in PHASE_INPUT_FILES:
         record["input_hashes"] = phase_input_hashes(lesson_dir, phase_name)
 
@@ -678,7 +715,8 @@ def record_phase_checkpoint(
     source_fingerprint: str,
     artifact_fingerprints: Optional[Dict[str, str]] = None,
     completed_items: Optional[List[Any]] = None,
-    metadata: Optional[Dict[str, Any]] = None
+    metadata: Optional[Dict[str, Any]] = None,
+    started_at: Optional[str] = None,
 ) -> None:
     """
     Registra in modo atomico nel manifest.json un checkpoint parziale (PARTIAL)
@@ -694,8 +732,16 @@ def record_phase_checkpoint(
     record["status"] = PhaseStatus.PARTIAL.value
     record["stale_reason"] = None
     record["source_fingerprint"] = source_fingerprint
+    now_iso = datetime.now().isoformat()
     record["processor_version"] = PROCESSOR_VERSIONS.get(phase_name, "v1.0")
-    record["updated_at"] = datetime.now().isoformat()
+    record["started_at"] = (
+        started_at
+        or (metadata or {}).get("started_at")
+        or _current_phase_start(phase_name)
+        or record.get("started_at")
+        or now_iso
+    )
+    record["updated_at"] = now_iso
     if phase_name in PHASE_INPUT_FILES:
         record["input_hashes"] = phase_input_hashes(lesson_dir, phase_name)
 

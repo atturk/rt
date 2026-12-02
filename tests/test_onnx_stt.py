@@ -431,7 +431,14 @@ def test_models_loaded_once_with_q8pc_default_options_and_no_vad(isolated_env, m
     onnx_stt.ensure_model()
     onnx_stt.transcribe_onnx("a.m4a")
     onnx_stt.transcribe_onnx("b.m4a")
-    assert loads == [(onnx_stt.MODEL_NAME, model_path, {"quantization": "q8pc"})]
+    assert len(loads) == 1
+    assert loads[0][0] == onnx_stt.MODEL_NAME
+    assert loads[0][1] == model_path
+    assert loads[0][2]["quantization"] == "q8pc"
+    sess_opts = loads[0][2].get("sess_options")
+    assert sess_opts is not None
+    assert sess_opts.intra_op_num_threads == onnx_stt._physical_cpu_count()
+    assert sess_opts.inter_op_num_threads == 1
 
 
 def test_default_engine_per_system(monkeypatch, tmp_path):

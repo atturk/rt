@@ -127,13 +127,15 @@ def recall_by_subject() -> List[Dict[str, Any]]:
     """Per la pagina del recall: ogni materia con il pool delle sue lezioni e la sessione per
     materia in corso. Le lezioni senza materia stanno sotto materia vuota."""
     from rt.services.lesson_service import list_lessons
-    classifying = _classifying()
-    subjects: Dict[str, List[Dict[str, Any]]] = {}
-    for summary in list_lessons():
-        if summary.get("is_sample"):
-            continue
-        subjects.setdefault(summary["materia"] or "", []).append(lesson_stats(summary, classifying))
-    active = {s["subject"]: s for s in _subject_sessions(state=ACTIVE)}
+    from rt.storage import fs
+    with fs.read_snapshot():
+        classifying = _classifying()
+        subjects: Dict[str, List[Dict[str, Any]]] = {}
+        for summary in list_lessons():
+            if summary.get("is_sample"):
+                continue
+            subjects.setdefault(summary["materia"] or "", []).append(lesson_stats(summary, classifying))
+        active = {s["subject"]: s for s in _subject_sessions(state=ACTIVE)}
     out = [{"materia": materia, "lessons": lessons, "session": active.get(materia) if materia else None}
            for materia, lessons in sorted(subjects.items())]
     # Sessioni del giorno e delle selezioni in corso: senza lezioni proprie (sono già sotto le loro materie).
@@ -142,11 +144,13 @@ def recall_by_subject() -> List[Dict[str, Any]]:
 
 
 def subject_overview(materia: str) -> Dict[str, Any]:
+    from rt.storage import fs
     subject = normalize_subject(materia)
-    classifying = _classifying()
-    lessons = [lesson_stats(s, classifying) for s in subject_lessons(subject)]
-    return {"materia": subject, "lessons": lessons, "session": active_subject_session(subject),
-            "last": last_ended_subject_session(subject)}
+    with fs.read_snapshot():
+        classifying = _classifying()
+        lessons = [lesson_stats(s, classifying) for s in subject_lessons(subject)]
+        return {"materia": subject, "lessons": lessons, "session": active_subject_session(subject),
+                "last": last_ended_subject_session(subject)}
 
 
 def lessons_without_reserve(materia: str) -> List[Dict[str, Any]]:

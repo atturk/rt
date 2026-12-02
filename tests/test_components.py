@@ -881,6 +881,9 @@ def test_libreoffice_download_sha256_extract_mac_and_delete(api_client, isolated
             elif len(cmd) >= 2 and cmd[1] == "--version":
                 assert kwargs.get("timeout") == 60
                 assert "libreoffice.partial" in cmd[0]
+            elif "--convert-to" in cmd:
+                outdir = Path(cmd[cmd.index("--outdir") + 1])
+                (outdir / "verify.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
             return SimpleNamespace(returncode=0, stdout="LibreOffice 26.8.3\n", stderr="")
 
         monkeypatch.setattr(components.subprocess, "run", fake_run)
@@ -956,6 +959,9 @@ def test_libreoffice_windows_extract_and_resume_range(isolated_data, monkeypatch
                 (prog / "version.ini").write_text("[Version]\n")
             elif len(cmd) >= 2 and cmd[1] == "--version":
                 raise AssertionError("su Windows soffice --version apre una console in attesa di Invio")
+            elif "--convert-to" in cmd:
+                outdir = Path(cmd[cmd.index("--outdir") + 1])
+                (outdir / "verify.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
             return SimpleNamespace(returncode=0, stdout="", stderr="")
 
         monkeypatch.setattr(components.subprocess, "run", fake_run)
@@ -1091,6 +1097,9 @@ def test_libreoffice_verification_error_keeps_extraction_and_reuses_part(api_cli
             (prog / "soffice.exe").write_bytes(b"win-soffice")
             (prog / "soffice.bin").write_bytes(b"win-soffice-bin")
             (prog / "version.ini").write_text("[Version]\n")
+        elif "--convert-to" in cmd:
+            outdir = Path(cmd[cmd.index("--outdir") + 1])
+            (outdir / "verify.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     monkeypatch.setattr(components.subprocess, "run", fake_run_ok)

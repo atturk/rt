@@ -7,15 +7,17 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { FileStatusBar } from '@/components/ui/file-status'
 import { LessonPage } from './lessons'
 
-const workflow = vi.hoisted(() => ({ outline: undefined as Schemas['Outline'] | undefined, document: undefined as Schemas['LessonDocument'] | undefined, jobs: [] as Schemas['Job'][], ready: false }))
+const workflow = vi.hoisted(() => ({ outline: undefined as Schemas['Outline'] | undefined, document: undefined as Schemas['LessonDocument'] | undefined, jobs: [] as Schemas['Job'][], ready: false, notices: [] as NonNullable<Schemas['LessonDetail']['notices']> }))
 const mockDeleteLesson = vi.fn()
+const mockDismissNotice = vi.fn()
 const mockRetryJob = vi.fn()
 
 vi.mock('@/api/hooks', () => ({
   useLessons: () => ({ data: [] }),
-  useLesson: () => ({ data: { id: 1, titolo: 'Acidosi', materia: 'FISIOLOGIA', data: '2026-10-02', docente: 'Rossi', unit_count: 9, duration_seconds: 4800, phases: { rewrite: workflow.ready ? 'VALID' : 'MISSING' }, has_audio: false, actions: { recall: { available: false, preview: false }, images: { available: false, preview: false }, export_markdown: { available: true, preview: false }, export_zip: { available: true, preview: false } } } }),
+  useLesson: () => ({ data: { id: 1, titolo: 'Acidosi', materia: 'FISIOLOGIA', data: '2026-10-02', docente: 'Rossi', unit_count: 9, duration_seconds: 4800, phases: { rewrite: workflow.ready ? 'VALID' : 'MISSING' }, has_audio: false, notices: workflow.notices, actions: { recall: { available: false, preview: false }, images: { available: false, preview: false }, export_markdown: { available: true, preview: false }, export_zip: { available: true, preview: false } } } }),
   useLessonDocument: () => ({ data: workflow.document }),
   useDeleteLesson: () => ({ mutate: mockDeleteLesson, isPending: false }),
+  useDismissLessonNotice: () => ({ mutate: mockDismissNotice, isPending: false }),
 }))
 vi.mock('@/api/jobs', () => ({
   useJobs: () => ({ data: workflow.jobs }),
@@ -34,7 +36,7 @@ vi.mock('@/components/lesson/panels/EnrichmentPanel', () => ({ EnrichmentPanel: 
 vi.mock('@/components/lesson/panels/ClassifierPanel', () => ({ ClassifierPanel: () => null }))
 vi.mock('@/components/lesson/LessonEditor', () => ({ LessonEditor: ({ document, locked, unitTasks }: { document: Schemas['LessonDocument']; locked: boolean; unitTasks?: Record<string, string> }) => <><textarea aria-label="Editor" value={document.markdown} readOnly={locked} onChange={() => undefined} /><output aria-label="Stati unità">{JSON.stringify(unitTasks)}</output></> }))
 
-beforeEach(() => { localStorage.clear(); workflow.outline = undefined; workflow.document = undefined; workflow.jobs = []; workflow.ready = false })
+beforeEach(() => { localStorage.clear(); workflow.outline = undefined; workflow.document = undefined; workflow.jobs = []; workflow.ready = false; workflow.notices = []; mockDismissNotice.mockReset() })
 afterEach(() => vi.restoreAllMocks())
 
 it('la preferenza sul server controlla lo stato di studio nell esportazione ZIP', async () => {
@@ -297,4 +299,23 @@ it('su errore di modello mancante mostra Configura invece di Riprova e nasconde 
   const banner = screen.getByTestId('failed-lesson-banner')
   expect(within(banner).queryByRole('button', { name: 'Riprova' })).toBeNull()
   expect(within(banner).getByRole('link', { name: 'Configura' })).toBeInTheDocument()
+})
+
+
+it('mostra l avviso persistente sulle slide fallite con link a Componenti di RT e pulsante Chiudi', () => {
+  workflow.notices = [
+    {
+      id: 'slide_render_failed',
+      message: 'Non sono riuscito a convertire le slide in immagini: RT ha usato solo il testo. Controlla Componenti di RT.',
+      link: '/impostazioni/lavorazione#componenti',
+      link_label: 'Componenti di RT',
+    },
+  ]
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/lezioni/1']}><Routes><Route path="/lezioni/:lessonId" element={<LessonPage />} /></Routes></MemoryRouter></QueryClientProvider>)
+  const banner = screen.getByTestId('lesson-notice-slide_render_failed')
+  expect(banner).toHaveTextContent('Non sono riuscito a convertire le slide in immagini')
+  const link = within(banner).getByRole('link', { name: 'Componenti di RT' })
+  expect(link).toHaveAttribute('href', '/impostazioni/lavorazione#componenti')
+  fireEvent.click(within(banner).getByRole('button', { name: 'Chiudi' }))
+  expect(mockDismissNotice).toHaveBeenCalledWith('slide_render_failed')
 })

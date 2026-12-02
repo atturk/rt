@@ -18,6 +18,7 @@ funziona anche con questo motore.
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import os
 import re
@@ -72,8 +73,79 @@ CONFIG_SHA256 = "666903c76b9798caf2c210afd4f6cd60b08a8dbf9800ec8d7a3bc0d2148ac46
 _SENTENCE_END_RE = re.compile(r"[.!?…][\"'”»)\]]*$")
 _WORD_STRIP_CHARS = ".,;:!?"
 
+logger = logging.getLogger(__name__)
+
 _lock = threading.Lock()
 _loaded: Dict[str, Any] = {}
+_logged_thread_config = False
+
+
+def _physical_cpu_count() -> int:
+    """Restituisce il numero di core fisici (compreso tra 1 e i core logici)."""
+    logical = os.cpu_count() or 1
+    physical: Optional[int] = None
+    try:
+        if sys.platform == "darwin":
+            import ctypes
+            import ctypes.util
+
+            libc_path = ctypes.util.find_library("c")
+            libc = ctypes.CDLL(libc_path) if libc_path else ctypes.CDLL(None)
+            count = ctypes.c_int(0)
+            size = ctypes.c_size_t(ctypes.sizeof(count))
+            if libc.sysctlbyname(b"hw.physicalcpu", ctypes.byref(count), ctypes.byref(size), None, 0) == 0 and count.value > 0:
+                physical = int(count.value)
+        elif sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+
+            class _SYSTEM_LOGICAL_PROCESSOR_INFORMATION(ctypes.Structure):
+                _fields_ = [
+                    ("ProcessorMask", ctypes.c_size_t),
+                    ("Relationship", ctypes.c_int),
+                    ("Reserved", ctypes.c_uint64 * 2),
+                ]
+
+            kernel32 = ctypes.windll.kernel32
+            buf_len = wintypes.DWORD(0)
+            kernel32.GetLogicalProcessorInformation(None, ctypes.byref(buf_len))
+            elem_size = ctypes.sizeof(_SYSTEM_LOGICAL_PROCESSOR_INFORMATION)
+            if buf_len.value >= elem_size > 0:
+                count = buf_len.value // elem_size
+                arr = (_SYSTEM_LOGICAL_PROCESSOR_INFORMATION * count)()
+                if kernel32.GetLogicalProcessorInformation(arr, ctypes.byref(buf_len)):
+                    cores = sum(1 for item in arr if item.Relationship == 0)
+                    if cores > 0:
+                        physical = cores
+        else:
+            if os.path.isfile("/proc/cpuinfo"):
+                pairs = set()
+                phys_id = "0"
+                core_id = None
+                with open("/proc/cpuinfo", "r", encoding="utf-8", errors="ignore") as f:
+                    for line in f:
+                        stripped = line.strip()
+                        if not stripped:
+                            if core_id is not None:
+                                pairs.add((phys_id, core_id))
+                            phys_id, core_id = "0", None
+                            continue
+                        if ":" in stripped:
+                            k, v = (p.strip() for p in stripped.split(":", 1))
+                            if k == "physical id":
+                                phys_id = v
+                            elif k == "core id":
+                                core_id = v
+                    if core_id is not None:
+                        pairs.add((phys_id, core_id))
+                if pairs:
+                    physical = len(pairs)
+    except Exception:
+        physical = None
+
+    if physical is None or physical <= 0:
+        physical = max(1, logical // 2)
+    return max(1, min(physical, logical))
 
 
 class OnnxSttUnavailable(RuntimeError):
@@ -500,7 +572,8 @@ def clear_loaded() -> None:
 
 
 def _models(on_progress: Optional[Callable[[str], None]] = None, cancel_token: Optional[Any] = None):
-    """ASR con timestamp, caricato una volta per processo con le opzioni predefinite."""
+    """ASR con timestamp, caricato una volta per processo limitando i thread ai core fisici."""
+    global _logged_thread_config
     with _lock:
         if "asr" in _loaded:
             return _loaded["asr"]
@@ -515,7 +588,26 @@ def _models(on_progress: Optional[Callable[[str], None]] = None, cancel_token: O
             on_progress=on_progress,
             cancel_token=cancel_token,
         )
-        model = onnx_asr.load_model(MODEL_NAME, model_path, quantization=QUANTIZATION)
+        threads = _physical_cpu_count()
+        sess_options = None
+        try:
+            import onnxruntime as ort
+            sess_options = ort.SessionOptions()
+            sess_options.intra_op_num_threads = threads
+            sess_options.inter_op_num_threads = 1
+        except Exception:
+            sess_options = None
+        if not _logged_thread_config:
+            _logged_thread_config = True
+            logger.info(
+                "ONNX STT thread config: intra_op_num_threads=%d, inter_op_num_threads=1 (core logici=%s)",
+                threads,
+                os.cpu_count(),
+            )
+        load_kwargs: Dict[str, Any] = {"quantization": QUANTIZATION}
+        if sess_options is not None:
+            load_kwargs["sess_options"] = sess_options
+        model = onnx_asr.load_model(MODEL_NAME, model_path, **load_kwargs)
         _loaded["asr"] = model.with_timestamps()
         return _loaded["asr"]
 
