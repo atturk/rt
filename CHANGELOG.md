@@ -1,5 +1,13 @@
 # Novità di RT
 
+## 4.3.12b2 — 2026-12-02
+
+### Novità
+
+- **Commento per l'IA nella nuova lezione**: un testo libero (per esempio «il professore ha insistito sul capitolo 3») che RT usa per scaletta, rielaborazione e verifica; si modifica anche dopo, in Dettagli.
+- **Nota per ogni allegato**: una riga per spiegare a RT cos'è un file, senza doverlo rielaborare se cambia solo la nota.
+- **Scaletta più precisa con più registrazioni**: RT vede dove finisce una registrazione e inizia la successiva, o dove iniziano appunti e materiali.
+
 ## 4.3.12b1 — 2026-12-02
 
 Prima beta della 4.3.12: Archivio rifatto, anteprime degli allegati e componenti pronti da subito.
