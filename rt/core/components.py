@@ -1863,7 +1863,15 @@ def _extract_libreoffice_windows(msi_path: str, partial_dir: str) -> str:
 def _verify_libreoffice_binary(exe_path: str) -> None:
     if not os.path.isfile(exe_path):
         raise ComponentError("Installazione di LibreOffice incompleta: eseguibile soffice mancante.")
-    kwargs: Dict[str, Any] = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
+    if sys.platform == "win32":
+        # soffice.exe --version apre una console propria con «Press Enter to continue...» e resta
+        # in attesa: su Windows si controllano solo i file del programma, senza avviarlo.
+        program = os.path.dirname(exe_path)
+        if not os.path.isfile(os.path.join(program, "soffice.bin")) or not os.path.isfile(
+            os.path.join(program, "version.ini")
+        ):
+            raise ComponentError("Installazione di LibreOffice incompleta: file del programma mancanti.")
+        return
     try:
         subprocess.run(
             [exe_path, "--version"],
@@ -1871,7 +1879,6 @@ def _verify_libreoffice_binary(exe_path: str) -> None:
             capture_output=True,
             text=True,
             timeout=60,
-            **kwargs,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise ComponentError(f"Verifica di LibreOffice non riuscita: {exc}") from exc

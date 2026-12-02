@@ -952,8 +952,10 @@ def test_libreoffice_windows_extract_and_resume_range(isolated_data, monkeypatch
                 prog = target_dir / "LibreOffice" / "program"
                 prog.mkdir(parents=True, exist_ok=True)
                 (prog / "soffice.exe").write_bytes(b"win-soffice")
+                (prog / "soffice.bin").write_bytes(b"win-soffice-bin")
+                (prog / "version.ini").write_text("[Version]\n")
             elif len(cmd) >= 2 and cmd[1] == "--version":
-                assert cmd[0].endswith("soffice.exe")
+                raise AssertionError("su Windows soffice --version apre una console in attesa di Invio")
             return SimpleNamespace(returncode=0, stdout="", stderr="")
 
         monkeypatch.setattr(components.subprocess, "run", fake_run)
