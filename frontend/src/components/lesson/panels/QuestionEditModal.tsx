@@ -45,8 +45,8 @@ export function QuestionEditModal({ lessonId, question, open, onClose }: {
         <Alert tone="danger" className="mt-3">{errorMessage(revealed.error)}</Alert>
       ) : !full ? (
         <div className="mt-4 flex flex-col gap-2" aria-busy="true" role="status" aria-label="Carico la domanda">
-          <div className="h-16 animate-pulse rounded bg-muted" />
-          <div className="h-8 animate-pulse rounded bg-muted" />
+          <div className="h-16 rounded bg-muted" />
+          <div className="h-8 rounded bg-muted" />
         </div>
       ) : (
         <EditForm key={full.id} lessonId={lessonId} question={full} onClose={onClose} />

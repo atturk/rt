@@ -1,6 +1,7 @@
 import { subjectsKeys } from './subjects'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { isPageHidden } from '@/lib/visibility'
 import { api, unwrap, type Schemas } from './client'
 
 export const queryKeys = {
@@ -125,7 +126,7 @@ export function useWaveform(id: number, enabled: boolean) {
     enabled,
     staleTime: Infinity,
     // Polling voluto finché non è pronta: la calcola un thread dell'API, non un job (niente eventi live).
-    refetchInterval: (query) => (query.state.data && !query.state.data.ready ? 1500 : false),
+    refetchInterval: (query) => (!isPageHidden() && query.state.data && !query.state.data.ready ? 2000 : false),
   })
 }
 

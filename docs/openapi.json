@@ -33617,6 +33617,38 @@
               ],
               "title": "Model"
             }
+          },
+          {
+            "in": "query",
+            "name": "prompt_price",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Prompt Price"
+            }
+          },
+          {
+            "in": "query",
+            "name": "completion_price",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Completion Price"
+            }
           }
         ],
         "responses": {

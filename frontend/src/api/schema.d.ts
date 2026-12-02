@@ -24146,6 +24146,8 @@ export interface operations {
             query?: {
                 provider?: string | null;
                 model?: string | null;
+                prompt_price?: number | null;
+                completion_price?: number | null;
             };
             header?: never;
             path?: never;

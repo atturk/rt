@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { isPageHidden } from '@/lib/visibility'
 import { api, unwrap, type Schemas } from './client'
 import { settingsKeys } from './settings'
 
@@ -16,8 +17,9 @@ export function useComponents(options?: { enabled?: boolean }) {
     queryFn: () => unwrap(api.GET('/api/v1/components')),
     enabled: options?.enabled ?? true,
     refetchInterval: (query) => {
+      if (isPageHidden()) return false
       const items = query.state.data
-      return Array.isArray(items) && items.some((c) => c.state === 'downloading') ? 1000 : false
+      return Array.isArray(items) && items.some((c) => c.state === 'downloading') ? 2000 : false
     },
   })
 }

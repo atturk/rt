@@ -267,8 +267,55 @@ def _open_path(path: str) -> None:
         subprocess.Popen(["open", path])
 
 
+_ui_action_tls = threading.local()
+
+
+def _is_ui_action() -> bool:
+    return bool(getattr(_ui_action_tls, "active", False))
+
+
 def _notice(window, message: str) -> None:
+    if not window:
+        return
+    try:
+        handled = window.evaluate_js(
+            f"Boolean(window.__rtNotice && (window.__rtNotice({json.dumps(message)}), true))"
+        )
+        if handled:
+            return
+    except Exception:
+        pass
     window.evaluate_js(f"alert({json.dumps(message)})")
+
+
+def close_existing_window(timeout: float = 2.0) -> None:
+    """Chiude l'eventuale finestra desktop aperta in un altro processo (stessa sequenza del vassoio)."""
+    pid = _read_pid()
+    if pid <= 0 or pid == os.getpid() or not _pid_alive(pid):
+        return
+    if _send_window_signal("quit", pid=pid):
+        deadline = time.monotonic() + timeout
+        while _pid_alive(pid) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        if not _pid_alive(pid):
+            return
+    if sys.platform == "win32":
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(pid), "/T", "/F"],
+                check=False,
+                capture_output=True,
+                stdin=subprocess.DEVNULL,
+                creationflags=0x08000000,
+            )
+        except OSError:
+            pass
+    else:
+        try:
+            import signal
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
 
 
 def _command(command: str) -> subprocess.CompletedProcess:
@@ -375,22 +422,29 @@ def _allow_quit_close(window, base_url: str) -> bool:
 
 
 def _quit_rt(window, base_url: str) -> None:
-    jobs = _fetch_active_jobs(base_url)
-    warning = active_jobs_quit_message(jobs) if jobs is not None else None
-    if warning:
-        confirmed = _confirm_quit_with_jobs(window, warning)
-    else:
-        confirmed = window.create_confirmation_dialog("Esci da RT", "RT smetterà di lavorare in background. Uscire?")
-    if confirmed:
-        def stop():
-            try:
-                from rt.desktop import stop_background
-                stop_background(base_url)
-                _destroy_window(window)
-            except Exception as exc:
-                _log(f"RT non si è fermato: {exc}")
-                _notice(window, f"Non riesco a fermare RT: {exc}")
-        threading.Thread(target=stop, name="rt-quit", daemon=True).start()
+    if not _is_ui_action():
+        jobs = _fetch_active_jobs(base_url)
+        warning = active_jobs_quit_message(jobs) if jobs is not None else None
+        if warning:
+            confirmed = _confirm_quit_with_jobs(window, warning)
+        else:
+            confirmed = window.create_confirmation_dialog("Esci da RT", "RT smetterà di lavorare in background. Uscire?")
+        if not confirmed:
+            return
+
+    def stop():
+        # Prima si chiude la finestra (come Esci dal vassoio), poi si fermano server e worker.
+        try:
+            _destroy_window(window)
+        except Exception as exc:
+            _log(f"Chiusura finestra non riuscita: {exc}")
+        try:
+            from rt.desktop import stop_background
+            stop_background(base_url)
+        except Exception as exc:
+            _log(f"RT non si è fermato: {exc}")
+
+    threading.Thread(target=stop, name="rt-quit", daemon=False).start()
 
 
 def _open_in_browser(base_url: str) -> None:
@@ -837,11 +891,47 @@ class DesktopApi:
                 "apri_nel_browser": lambda: _open_in_browser(self._base_url),
                 "esci": lambda: _quit_rt(self._window, self._base_url),
             }
-            actions[nome]()
-            return {"ok": True}
+            prev_ui = getattr(_ui_action_tls, "active", False)
+            _ui_action_tls.active = True
+            try:
+                res = actions[nome]()
+            finally:
+                _ui_action_tls.active = prev_ui
+            return res if isinstance(res, dict) else {"ok": True}
         except Exception as exc:
             _log(f"Azione avanzata '{nome}' non riuscita: {exc}")
             return {"ok": False, "messaggio": str(exc)}
+
+    def conferma_azione(self, azione: str, percorso: str) -> dict:
+        """Completa esportazione o importazione già confermata nel dialogo in pagina (senza modali nativi)."""
+        if not self._window:
+            return {"ok": False, "errore": "Finestra non disponibile."}
+        if not percorso or not isinstance(percorso, str):
+            return {"ok": False, "errore": "Percorso non valido."}
+        if azione == "esporta_tutto":
+            from rt import window_reveal
+            started = _stream_backup(
+                self._window, ["export", percorso, "--yes", "--json"], tipo="esporta",
+                on_success=lambda: window_reveal.saved([percorso]),
+            )
+            return {"ok": True} if started else {"ok": False, "errore": "Un trasferimento è già in corso."}
+        if azione == "importa":
+            def stop():
+                from rt.desktop import stop_background
+                from rt.db.engine import reset_database_cache
+                stop_background(self._base_url)
+                reset_database_cache()
+
+            def ready():
+                global _import_ready
+                _import_ready = True
+
+            started = _stream_backup(
+                self._window, ["restore", percorso, "--yes", "--json"], tipo="importa",
+                before_start=stop, on_success=ready, on_failure=ready,
+            )
+            return {"ok": True} if started else {"ok": False, "errore": "Un trasferimento è già in corso."}
+        return {"ok": False, "errore": f"Azione non supportata: {azione}"}
 
     def copia_diagnostica(self) -> dict:
         """Copia negli appunti versione, piattaforma e ultime righe dei registri di avvio/API/worker."""
@@ -1120,7 +1210,8 @@ def _stream_backup(window, args: list[str], tipo: str = "backup", *, before_star
     with _backup_lock:
         if _backup_running:
             # Un backup o una copia è già in corso: il popup resta su quello, il nuovo non parte.
-            _notice(window, "Un backup è già in corso.")
+            if not _is_ui_action():
+                _notice(window, "Un backup è già in corso.")
             return False
         _backup_running = True
 
@@ -1229,10 +1320,65 @@ def _stream_backup(window, args: list[str], tipo: str = "backup", *, before_star
     return True
 
 
-def _maintenance(window, command: str) -> None:
+def _run_doctor_report() -> dict:
+    """Esegue la diagnostica, salva diagnostica.txt e restituisce un riassunto strutturato."""
+    from rt.services.doctor_service import FAIL, OK, WARN, run_checks, summary
+
+    checks = run_checks()
+    worst = summary(checks)
+    icons = {OK: "✅", WARN: "⚠️ ", FAIL: "❌"}
+    lines = []
+    for c in checks:
+        lines.append(f"{icons[c.status]} {c.name}: {c.message}")
+        if c.fix and c.status != OK:
+            lines.append(f"   → {c.fix}")
+    lines.append("")
+    lines.append({
+        None: "Tutto a posto.",
+        WARN: "Funziona, con qualche avviso.",
+        FAIL: "Ci sono problemi da sistemare (vedi →).",
+    }[worst])
+    target = os.path.join(paths.sub_dir("logs", create=True), "diagnostica.txt")
+    with open(target, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+    _open_path(target)
+    problems = [c for c in checks if c.status != OK]
+    fail_count = sum(1 for c in checks if c.status == FAIL)
+    warn_count = sum(1 for c in checks if c.status == WARN)
+    if not problems:
+        riassunto = "Tutto a posto"
+    else:
+        labels = [f"{c.name}: {c.message}" for c in problems[:3]]
+        extra = f" (+{len(problems) - 3})" if len(problems) > 3 else ""
+        if fail_count:
+            count_label = "1 problema" if fail_count == 1 else f"{fail_count} problemi"
+        else:
+            count_label = "1 avviso" if warn_count == 1 else f"{warn_count} avvisi"
+        riassunto = f"{count_label}: {'; '.join(labels)}{extra}"
+    return {
+        "ok": True,
+        "diagnostica": {
+            "status": worst or OK,
+            "riassunto": riassunto,
+            "percorso": target,
+            "controlli": [c.as_dict() for c in checks],
+        },
+    }
+
+
+def _maintenance(window, command: str):
     if command == "backup":
-        _stream_backup(window, ["backup", "--progress-json"], tipo="backup")
-        return
+        started = _stream_backup(window, ["backup", "--progress-json"], tipo="backup")
+        if _is_ui_action() and not started:
+            return {"ok": False, "errore": "Un backup è già in corso."}
+        return {"ok": True} if _is_ui_action() else None
+
+    if command == "doctor" and _is_ui_action():
+        try:
+            return _run_doctor_report()
+        except Exception as exc:
+            _log(f"doctor: {exc}")
+            return {"ok": False, "errore": str(exc)}
 
     def work():
         try:
@@ -1253,12 +1399,14 @@ def _maintenance(window, command: str) -> None:
     threading.Thread(target=work, name=f"rt-{command}", daemon=True).start()
 
 
-def _check_permissions(window, base_url: str = "") -> None:
+def _check_permissions(window, base_url: str = ""):
     from rt import window_permissions
     try:
         window_permissions.check(window, base_url)
     except Exception as exc:
         _log(f"Controllo dei permessi non riuscito: {exc}")
+        if _is_ui_action():
+            return {"ok": False, "errore": f"Non riesco a controllare i permessi: {exc}"}
         _notice(window, f"Non riesco a controllare i permessi: {exc}")
 
 
@@ -1275,26 +1423,34 @@ def _copy_to_clipboard(text: str) -> None:
         raise RuntimeError("appunti non disponibili su questo sistema")
 
 
-def _copy_token(window) -> None:
+def _copy_token(window):
     from rt.api import auth
     token = auth.saved_token()
     if not token:
-        _notice(window, "Il token attuale non è salvato, quindi non posso copiarlo (è stato creato da "
-                        "una versione precedente di RT o senza portachiavi). Usa Rigenera token: "
-                        "quello nuovo viene copiato negli appunti.")
+        msg = ("Il token attuale non è salvato, quindi non posso copiarlo (è stato creato da "
+               "una versione precedente di RT o senza portachiavi). Usa Rigenera token: "
+               "quello nuovo viene copiato negli appunti.")
+        if _is_ui_action():
+            return {"ok": False, "errore": msg}
+        _notice(window, msg)
         return
     try:
         _copy_to_clipboard(token)
     except Exception as exc:
         _log(f"Token non copiato: {exc}")
+        if _is_ui_action():
+            return {"ok": False, "errore": f"Non riesco a copiare il token negli appunti: {exc}"}
         _notice(window, f"Non riesco a copiare il token negli appunti: {exc}")
         return
+    if _is_ui_action():
+        return {"ok": True, "copiato": True}
     _notice(window, "Token copiato negli appunti.")
 
 
-def _regenerate_token(window, base_url: str) -> None:
+def _regenerate_token(window, base_url: str):
     from rt.api import auth
-    if not window.create_confirmation_dialog(
+    via_ui = _is_ui_action()
+    if not via_ui and not window.create_confirmation_dialog(
             "Rigenera token", "Il token attuale smette di funzionare: script, Swagger e browser "
             "collegati dovranno usare quello nuovo. Continuare?"):
         return
@@ -1302,6 +1458,8 @@ def _regenerate_token(window, base_url: str) -> None:
         token = auth.reset_token()
     except Exception as exc:
         _log(f"Token non rigenerato: {exc}")
+        if via_ui:
+            return {"ok": False, "errore": f"Non riesco a rigenerare il token: {exc}"}
         _notice(window, f"Non riesco a rigenerare il token: {exc}")
         return
     try:
@@ -1310,8 +1468,11 @@ def _regenerate_token(window, base_url: str) -> None:
     except Exception as exc:
         _log(f"Token nuovo non copiato: {exc}")
         copied = False
-    _notice(window, "Token nuovo copiato negli appunti." if copied else
-            "Token rigenerato, ma non riesco a copiarlo negli appunti: riprova con Copia token.")
+    msg = ("Token nuovo copiato negli appunti." if copied else
+           "Token rigenerato, ma non riesco a copiarlo negli appunti: riprova con Copia token.")
+    if via_ui:
+        return {"ok": True, "messaggio": msg, "login_code": auth.create_login_code()}
+    _notice(window, msg)
     # Il reset chiude anche la sessione di questa finestra: la riapre con un link monouso.
     window.load_url(f"{base_url}/login?code={auth.create_login_code()}")
 
@@ -1826,15 +1987,9 @@ def _run_window(
     shift_pressed: Optional[bool] = None,
 ) -> int:
     """Apre una sessione nella finestra (o prima lo splash locale, poi la SPA); se non riesce usa il browser."""
-    from rt.api import auth
-    from rt.core import opened_files
     global _window_start_time, _programmatic_close
     _window_start_time = time.time()
     _programmatic_close = False
-    try:
-        opened_files.cleanup_expired(600)
-    except Exception:
-        pass
     window = None
     owns_pid = False
     lock = None
@@ -1866,12 +2021,11 @@ def _run_window(
         elif sys.platform == "win32":
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("atturk.RT")
         webview.settings["ALLOW_DOWNLOADS"] = True
-        from rt import window_reveal
-        window_reveal.install_download_hooks()
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
         webview.settings["OPEN_DEVTOOLS_IN_DEBUG"] = False
         api = DesktopApi(None, base_url=base_url or "")
         if prepare_fn is None:
+            from rt.api import auth
             url = f"{base_url}/login?code={auth.create_login_code()}&app=1"
             window = webview.create_window("RT", url, width=1280, height=820, min_size=(900, 600),
                                            text_select=True, zoomable=True, js_api=api)
@@ -1886,6 +2040,13 @@ def _run_window(
             window = webview.create_window("RT", html=splash_html, width=1280, height=820, min_size=(900, 600),
                                            text_select=True, zoomable=True, js_api=api)
         api._window = window
+        from rt import window_reveal
+        window_reveal.install_download_hooks()
+        from rt.core import opened_files
+        try:
+            opened_files.cleanup_expired(600)
+        except Exception:
+            pass
         pending_path = path if path.startswith("/") and not path.startswith("//") else "/"
         smoke_done = False
         permissions_ready = False
@@ -2030,6 +2191,7 @@ def _run_window(
                 _push_splash("Apro l'interfaccia…")
                 navigated_to_spa = True
                 try:
+                    from rt.api import auth
                     window.load_url(f"{ready_clean}/login?code={auth.create_login_code()}&app=1")
                 except Exception as exc:
                     _log(f"Apertura interfaccia non riuscita: {exc}")
@@ -2075,6 +2237,7 @@ def _run_window(
                 fallback_base = None
         if fallback_base:
             # Il primo caricamento potrebbe avere già consumato il codice.
+            from rt.api import auth
             webbrowser.open(f"{fallback_base.rstrip('/')}/login?code={auth.create_login_code()}")
         return 0
     finally:
@@ -2133,7 +2296,10 @@ def _chosen_file(window, *, save=False):
 
 
 def _export_collection(window):
+    via_ui = _is_ui_action()
     if _backup_running:
+        if via_ui:
+            return {"ok": False, "errore": "Un trasferimento è già in corso."}
         _notice(window, "Un trasferimento è già in corso.")
         return
     from rt.db.engine import require_database
@@ -2142,19 +2308,25 @@ def _export_collection(window):
     try:
         chosen = _chosen_file(window, save=True)
         if not chosen:
-            return
+            return {"ok": True} if via_ui else None
         folders = folder_lessons(require_database(), configured_lessons_root())
-        if folders and not window.create_confirmation_dialog('Esporta tutto',
-                f'{len(folders)} lezioni sono ancora in una cartella: le sposto nel database e continuo?'):
-            return
+        if folders:
+            msg = f'{len(folders)} lezioni sono ancora in una cartella: le sposto nel database e continuo?'
+            if via_ui:
+                return {"ok": True, "conferma": {"titolo": "Esporta tutto", "messaggio": msg,
+                                                  "azione": "esporta_tutto", "percorso": chosen}}
+            if not window.create_confirmation_dialog('Esporta tutto', msg):
+                return
         from rt import window_reveal
         _stream_backup(window, ['export', chosen, '--yes', '--json'], tipo='esporta',
                        on_success=lambda: window_reveal.saved([chosen]))
     except Exception as exc:
+        if via_ui:
+            return {"ok": False, "errore": str(exc)}
         _notice(window, str(exc))
 
 
-def _restart_after_import(window):
+def _restart_after_import(window, *, via_ui: bool = False):
     """Il nuovo launcher aspetta la chiusura di questa finestra prima di avviare i servizi."""
     app = bundle.app_path() if sys.platform == 'darwin' else None
     if app:
@@ -2162,7 +2334,8 @@ def _restart_after_import(window):
     elif sys.platform == 'win32' and bundle.kind():
         command = [sys.executable, os.path.join(paths.project_root(), 'bin', 'rt'), 'desktop']
     else:
-        _notice(window, 'Riapri RT')
+        if not via_ui:
+            _notice(window, 'Riapri RT')
         _destroy_window(window)
         return
     script = (
@@ -2181,7 +2354,10 @@ def _restart_after_import(window):
 
 
 def _import_collection(window, base_url, chosen=None):
+    via_ui = _is_ui_action()
     if _backup_running:
+        if via_ui:
+            return {"ok": False, "errore": "Un trasferimento è già in corso."}
         _notice(window, "Un trasferimento è già in corso.")
         return
     from rt.services import backup_service as bs
@@ -2189,14 +2365,18 @@ def _import_collection(window, base_url, chosen=None):
         if not chosen:
             chosen = _chosen_file(window)
         if not chosen:
-            return
+            return {"ok": True} if via_ui else None
         manifest = bs.inspect_backup_zip(chosen)
         if manifest.get('segreti') is not False:
             raise bs.BackupError('Per importare una collezione usa un file creato con «Esporta tutto».')
         created = manifest.get('created', '').split('T')[0]
         version = manifest.get('rt_version', '')
-        if not window.create_confirmation_dialog('Importa',
-                f'Sostituisce tutte le lezioni, il database e il calendario attuali. Quelli attuali vengono messi da parte. Collezione del {created} (RT {version}).'):
+        msg = (f'Sostituisce tutte le lezioni, il database e il calendario attuali. '
+               f'Quelli attuali vengono messi da parte. Collezione del {created} (RT {version}).')
+        if via_ui:
+            return {"ok": True, "conferma": {"titolo": "Importa", "messaggio": msg,
+                                              "azione": "importa", "percorso": chosen}}
+        if not window.create_confirmation_dialog('Importa', msg):
             return
         def stop():
             from rt.desktop import stop_background
@@ -2210,21 +2390,27 @@ def _import_collection(window, base_url, chosen=None):
         _stream_backup(window, ['restore', chosen, '--yes', '--json'], tipo='importa',
                        before_start=stop, on_success=ready, on_failure=ready)
     except Exception as exc:
+        if via_ui:
+            return {"ok": False, "errore": str(exc)}
         _notice(window, str(exc))
 
 
 def _restore_pre_update(window, base_url):
+    via_ui = _is_ui_action()
     from rt.services import backup_service as bs
     backups = bs.list_pre_update_backups()
     if not backups:
-        _notice(window, "Nessun backup trovato prima di un aggiornamento.")
+        msg = "Nessun backup trovato prima di un aggiornamento."
+        if via_ui:
+            return {"ok": False, "errore": msg}
+        _notice(window, msg)
         return
     most_recent = backups[0]
     ver = most_recent.get("version", "?")
     created = most_recent.get("created", "").replace("T", " ")[:16]
     msg = (f"Ripristinare i dati salvati con RT {ver} il {created}, prima dell'aggiornamento?\n\n"
            f"Il database e i file di testo attuali verranno messi da parte. I file audio e le immagini resteranno intatti.")
-    if not window.create_confirmation_dialog("Ripristina dati prima di un aggiornamento", msg):
+    if not via_ui and not window.create_confirmation_dialog("Ripristina dati prima di un aggiornamento", msg):
         return
 
     def stop():
@@ -2236,8 +2422,11 @@ def _restore_pre_update(window, base_url):
     try:
         stop()
         aside = bs.restore_pre_update_backup(most_recent["path"])
-        _notice(window, f"Ripristino completato.\nI dati precedenti sono stati messi da parte in:\n{aside}\n\nRT si riavvia.")
-        _restart_after_import(window)
+        if not via_ui:
+            _notice(window, f"Ripristino completato.\nI dati precedenti sono stati messi da parte in:\n{aside}\n\nRT si riavvia.")
+        _restart_after_import(window, via_ui=via_ui)
     except Exception as exc:
+        if via_ui:
+            return {"ok": False, "errore": f"Ripristino non riuscito: {exc}"}
         _notice(window, f"Ripristino non riuscito: {exc}")
 

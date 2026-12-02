@@ -72,6 +72,7 @@ def _move_pending() -> bool:
 def prepare(version: str, say: Callable[[str], None]) -> bool:
     """Cartella dati, database (migrazioni comprese), lezioni da importare, segreti."""
     from rt.services import data_service
+    t0 = time.monotonic()
     say("⚙️  Preparo RT (solo alla prima apertura e dopo un aggiornamento)...")
     os.environ["RT_NONINTERACTIVE"] = "1"
     ok = data_service.post_update(say=say)
@@ -82,6 +83,7 @@ def prepare(version: str, say: Callable[[str], None]) -> bool:
                 f.write(version + "\n")
         except OSError as exc:
             say(f"⚠️  {exc}")
+    say(f"⏱ Dati preparati in {time.monotonic() - t0:.1f} s.")
     return ok
 
 
@@ -482,35 +484,44 @@ def _spawn_windows_server(port: Optional[int], say: Callable[[str], None]) -> tu
 
 def run_windows(port: Optional[int], open_browser: bool, say: Callable[[str], None], browser: bool = False,
                 *, needs_prepare: bool = False, prepare_cb: Optional[Callable[[Callable[[str], None]], bool]] = None) -> int:
-    """Il server vive in un processo nascosto, separato dalla finestra. Su avvio a caldo
-    lancia --serve subito prima di importare webview."""
+    """Il server vive in un processo nascosto, separato dalla finestra. Lancia --serve
+    subito (in parallelo alla preparazione dati e al caricamento di webview)."""
     from rt import window
 
-    # Percorso con schermata di avvio immediata: lancia --serve subito (se non serve prepare),
+    # Percorso con schermata di avvio immediata: lancia --serve subito (anche alla prima apertura),
     # poi apre la finestra splash prima degli import pesanti e attende l'API in parallelo.
     if open_browser and not browser and window.can_open() and window.open_window is window._ORIGINAL_OPEN_WINDOW:
         log_offset = _log_size()
-        pre_spawned: Optional[tuple[int, bool, float]] = None
-        if not needs_prepare:
-            pre_spawned = _spawn_windows_server(port, say)
+        pre_spawned = _spawn_windows_server(port, say)
 
         def prepare_fn(report, stop_event):
-            nonlocal pre_spawned
+            from rt.core.config import load_env_file
+            try:
+                load_env_file(override=True)
+            except OSError:
+                pass
             if needs_prepare and prepare_cb is not None:
                 report("Preparo i dati…", _timing_lines_since(log_offset))
-                t0 = time.monotonic()
                 if not prepare_cb(say):
                     say("⚠️  Preparazione incompleta: RT parte lo stesso, i dettagli sono qui sopra.")
-                say(f"⏱ Dati preparati in {time.monotonic() - t0:.1f} s.")
             ensure_capture_browser(say)
-            report("Avvio il motore…", _timing_lines_since(log_offset))
-            if pre_spawned is None:
-                pre_spawned = _spawn_windows_server(port, say)
             resolved, spawned, started = pre_spawned
+            phase_holder = {"phase": "Preparo i dati…" if (needs_prepare and prepare_cb is None) else "Avvio il motore…"}
+            if phase_holder["phase"] == "Avvio il motore…":
+                report("Avvio il motore…", _timing_lines_since(log_offset))
+
+            def on_tick() -> None:
+                lines = _timing_lines_since(log_offset)
+                if phase_holder["phase"] != "Avvio il motore…" and any("Dati preparati" in line for line in lines):
+                    phase_holder["phase"] = "Avvio il motore…"
+                    report("Avvio il motore…", lines)
+                else:
+                    report(None, lines)
+
             ready = _wait_for_api(
                 resolved,
                 stop_event=stop_event,
-                on_tick=lambda: report(None, _timing_lines_since(log_offset)),
+                on_tick=on_tick,
             )
             if ready and spawned:
                 say(f"⏱ API pronta in {time.monotonic() - started:.1f} s.")
@@ -600,8 +611,25 @@ def stop_background(base_url: str) -> None:
         auth.drop_session(session)
 
 
+def _current_version() -> str:
+    """Legge VERSION senza importare rt.core.version (e tarfile/urllib) prima della splash."""
+    version_file = os.path.join(paths.project_root(), "VERSION")
+    try:
+        with open(version_file, encoding="utf-8") as f:
+            text = f.read().strip()
+        if text:
+            return text
+    except OSError:
+        pass
+    from rt.core.version import get_current_version
+    return get_current_version(paths.project_root())
+
+
 def check_installing() -> bool:
     """Se l'helper di aggiornamento è vivo mostra l'avviso nativo e restituisce True."""
+    marker = os.path.join(paths.data_dir(), "updates", "installing.json")
+    if not os.path.isfile(marker):
+        return False
     from rt.core import app_update
     if app_update.is_installing():
         _alert("RT si sta aggiornando: si riapre da solo tra poco.")
@@ -611,24 +639,25 @@ def check_installing() -> bool:
 
 def run(port: Optional[int] = None, open_browser: bool = True, browser: bool = False,
         serve: bool = False) -> int:
-    from rt.core.version import get_current_version
-    from rt.services.service_manager import choose_port
     say = _sayer()
     if not serve and check_installing():
         return 0
-    version = get_current_version(paths.project_root())
+    version = _current_version()
     if not serve and not check_folder_access(say):
         return 1
-    first_open = needs_setup(version) or (not serve and _move_pending())
-    from rt.services import service_manager as sm
     if not serve and sys.platform == "win32" and bundle.kind() and os.environ.get("RT_NO_SERVICES") != "1":
+        first_open = needs_setup(version)
         return run_windows(
             port, open_browser, say, browser=browser,
             needs_prepare=first_open,
-            prepare_cb=lambda s: prepare(version, s),
+            prepare_cb=None if (open_browser and not browser) else (lambda s: prepare(version, s)),
         )
+    from rt.core.config import load_env_file
+    load_env_file(override=True)
+    from rt.services import service_manager as sm
+    first_open = needs_setup(version) or _move_pending()
     # la 8765, o un'altra libera (ricordata) se la occupa un altro programma
-    port = port or choose_port(say)
+    port = port or sm.choose_port(say)
     if serve:
         if first_open and not prepare(version, say):
             say("⚠️  Preparazione incompleta: RT parte lo stesso, i dettagli sono qui sopra.")
@@ -724,7 +753,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     args = parser.parse_args(raw_args)
     if _try_fast_activate(args):
         return 0
-    from rt.core.config import load_env_file
-    load_env_file(override=True)
+    if args.serve or args.browser or args.no_browser:
+        from rt.core.config import load_env_file
+        load_env_file(override=True)
     cmd_desktop(args)
     return 0

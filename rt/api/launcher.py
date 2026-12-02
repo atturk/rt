@@ -185,8 +185,9 @@ def run_spa(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, open_browser: bo
                                              timeout_graceful_shutdown=5))
         app.state.uvicorn_server = server
         app.state.bind_host = bind
-        from rt.api.server import watch_lan
+        from rt.api.server import watch_lan, warm_caches_async
         watch_lan(app, server)
+        warm_caches_async()
         server.run()
     finally:
         if child is not None and child.poll() is None:

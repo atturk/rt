@@ -278,9 +278,13 @@ def delete_connection(project_root: Path, name: str) -> list[str]:
 
 CATALOG_CACHE_TTL = 600.0
 CATALOG_TIMEOUT_SECONDS = 6.0
-# Modelli consigliati di default per provider: oggi non esiste una costante globale per provider,
-# quindi resta vuoto finché non verrà definita (mantiene l'etichetta «Consigliato» pronta).
-RECOMMENDED_MODELS: dict[str, str] = {}
+# Modelli consigliati per provider (mostrati in cima e con etichetta «Consigliato» nel catalogo).
+RECOMMENDED_MODELS: dict[str, str] = {
+    "openrouter": "openai/gpt-6-luna",
+    "openai": "gpt-6-luna",
+    "deepseek": "deepseek-v4-flash",
+    "google": "gemini-2.5-flash",
+}
 
 _CATALOG_LOCK = threading.Lock()
 _CATALOG_CACHE: dict[tuple[str, str, str], tuple[float, list[dict[str, Any]]]] = {}
@@ -331,21 +335,32 @@ def _default_catalog_prices(provider: str, model_id: str) -> tuple[float | None,
     return float(entry.input_per_million), float(entry.output_per_million)
 
 
+def _is_recommended_model(provider: str, model_id: str) -> bool:
+    recommended_id = RECOMMENDED_MODELS.get(provider)
+    if not recommended_id:
+        return False
+    clean_model = model_id.strip()
+    if clean_model == recommended_id:
+        return True
+    # Tollera identificativi brevi senza prefisso (es. gpt-6-luna quando il consigliato è openai/gpt-6-luna)
+    return "/" in recommended_id and clean_model == recommended_id.split("/", 1)[1]
+
+
 def _catalog_item(provider: str, model_id: str, name: str | None = None,
                   prompt_price: float | None = None, completion_price: float | None = None) -> dict[str, Any]:
     if prompt_price is None and completion_price is None:
         prompt_price, completion_price = _default_catalog_prices(provider, model_id)
-    recommended_id = RECOMMENDED_MODELS.get(provider)
     return {
         "id": model_id,
         "name": (name or model_id).strip() or model_id,
         "prompt_price": prompt_price,
         "completion_price": completion_price,
-        "recommended": bool(recommended_id and model_id == recommended_id),
+        "recommended": _is_recommended_model(provider, model_id),
     }
 
 
 def _parse_catalog_payload(provider: str, payload: Any) -> list[dict[str, Any]]:
+    from rt.llm.pricing import register_catalog_pricing
     rows = payload.get("data") if isinstance(payload, dict) else payload
     if not isinstance(rows, list):
         raise ValueError("Risposta del catalogo modelli non valida.")
@@ -361,6 +376,8 @@ def _parse_catalog_payload(provider: str, payload: Any) -> list[dict[str, Any]]:
         pricing = row.get("pricing") if isinstance(row.get("pricing"), dict) else {}
         prompt_price = _parse_per_token_price(pricing.get("prompt"))
         completion_price = _parse_per_token_price(pricing.get("completion"))
+        if prompt_price is not None or completion_price is not None:
+            register_catalog_pricing(provider, model_id, prompt_price, completion_price)
         display_name = row.get("name") or row.get("display_name") or model_id
         items.append(_catalog_item(provider, model_id, str(display_name), prompt_price, completion_price))
     items.sort(key=lambda item: (0 if item["recommended"] else 1))
