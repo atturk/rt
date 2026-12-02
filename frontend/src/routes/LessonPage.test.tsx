@@ -25,6 +25,7 @@ vi.mock('@/api/jobs', () => ({
   useReviseOutline: () => ({}),
   useSuspendOutline: () => ({}),
   useRetryJob: () => ({ mutate: mockRetryJob, isPending: false }),
+  useDismissJob: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 vi.mock('@/components/jobs/JobsIndicator', () => ({ LessonWaiting: () => null }))
 vi.mock('@/components/jobs/PhaseProgress', () => ({ PhaseProgress: () => null }))
@@ -89,7 +90,7 @@ it('mostra i metadati sotto il titolo e le azioni del wireframe Main', () => {
 
 it('passa dalla scaletta ai checkpoint nell’editor, poi al testo completo bloccato fino alla fine dei job', async () => {
   workflow.outline = { lesson_title: 'Acidosi', approved: false, timer_suspended: true, macro_sections: [{ id: '1', title: 'Sezione', units: ['1.1', '1.2'].map((id) => ({ id, title: `Unità ${id}`, key_concepts: [], start_segment_id: 's1', end_segment_id: 's2' })) }] }
-  workflow.jobs = [{ id: 'j', type: 'run_pipeline', payload: {}, state: 'waiting_for_decision', decision: { kind: 'outline_approval' }, attempts: 1, cancel_requested: false }]
+  workflow.jobs = [{ id: 'j', type: 'run_pipeline', payload: {}, state: 'waiting_for_decision', decision: { kind: 'outline_approval' }, attempts: 1, cancel_requested: false, dismissed: false }]
   const client = new QueryClient()
   const component = () => <QueryClientProvider client={client}><MemoryRouter initialEntries={['/lezioni/1']}><Routes><Route path="/lezioni/:lessonId" element={<LessonPage />} /></Routes></MemoryRouter></QueryClientProvider>
   const view = render(component())
@@ -131,6 +132,7 @@ it('mostra il riquadro di errore se l’ultimo job è fallito, con Riprova ed El
       error: 'Il file audio non è leggibile o è danneggiato.',
       attempts: 1,
       cancel_requested: false,
+      dismissed: false,
       payload: {},
     } as Schemas['Job'],
   ]
@@ -157,8 +159,8 @@ it('mostra il riquadro di errore se l’ultimo job è fallito, con Riprova ed El
   expect(deleteBtn).toBeInTheDocument()
   fireEvent.click(deleteBtn)
 
-  expect(screen.getByRole('dialog', { name: 'Elimina lezione' })).toBeInTheDocument()
-  const confirmDeleteBtn = within(screen.getByRole('dialog', { name: 'Elimina lezione' })).getByRole('button', { name: 'Elimina' })
+  expect(screen.getByRole('dialog', { name: 'Elimina «Acidosi»' })).toBeInTheDocument()
+  const confirmDeleteBtn = within(screen.getByRole('dialog', { name: 'Elimina «Acidosi»' })).getByRole('button', { name: 'Elimina' })
   fireEvent.click(confirmDeleteBtn)
   expect(mockDeleteLesson).toHaveBeenCalled()
 })
@@ -173,6 +175,7 @@ it('mostra il messaggio leggibile error_message invece del testo tecnico nel riq
       error_message: "Non riesco a leggere l'audio «finto-audio.mp3».",
       attempts: 1,
       cancel_requested: false,
+      dismissed: false,
       payload: {},
     } as Schemas['Job'],
   ]
@@ -189,7 +192,11 @@ it('mostra il messaggio leggibile error_message invece del testo tecnico nel riq
   const banner = screen.getByTestId('failed-lesson-banner')
   expect(banner).toBeInTheDocument()
   expect(banner).toHaveTextContent("Non riesco a leggere l'audio «finto-audio.mp3».")
-  expect(banner).not.toHaveTextContent('SetupError')
+  expect(banner.querySelector('p')).not.toHaveTextContent('SetupError')
+  const details = banner.querySelector('details')
+  expect(details).not.toBeNull()
+  expect(details).not.toHaveAttribute('open')
+  expect(details).toHaveTextContent('SetupError')
 })
 
 it('se la trascrizione è fallita e manca il documento, non mostra la bozza dell editor sotto al banner di errore', () => {
@@ -209,6 +216,7 @@ it('se la trascrizione è fallita e manca il documento, non mostra la bozza dell
       error_message: 'macparakeet-cli non trovato.',
       attempts: 1,
       cancel_requested: false,
+      dismissed: false,
       payload: {},
     } as Schemas['Job'],
   ]
@@ -226,4 +234,67 @@ it('se la trascrizione è fallita e manca il documento, non mostra la bozza dell
   expect(within(banner).getByRole('button', { name: 'Riprova' })).toBeInTheDocument()
   expect(screen.queryByTestId('document-preview-note')).toBeNull()
   expect(screen.queryByLabelText('Editor')).toBeNull()
+})
+
+it('se la lezione ha contenuto e fallisce un job secondario, mostra un piccolo avviso chiudibile senza Elimina', () => {
+  workflow.ready = true
+  workflow.document = { markdown: 'Lezione completa', html: '', sections: [], final: true, pending: false }
+  workflow.jobs = [
+    {
+      id: 'j-recall-err',
+      type: 'recall_generate',
+      payload: {},
+      state: 'failed',
+      error: 'Traceback technical error',
+      error_message: 'Generazione domande interrotta.',
+      attempts: 1,
+      cancel_requested: false,
+      dismissed: false,
+    },
+  ]
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/lezioni/1']}>
+        <Routes>
+          <Route path="/lezioni/:lessonId" element={<LessonPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  expect(screen.queryByTestId('failed-lesson-banner')).toBeNull()
+  const notice = screen.getByTestId('failed-job-notice')
+  expect(notice).toHaveTextContent('Generazione domande interrotta.')
+  expect(within(notice).getByText('Dettagli')).toBeInTheDocument()
+  expect(within(notice).getByRole('button', { name: 'Chiudi' })).toBeInTheDocument()
+  expect(within(notice).queryByRole('button', { name: 'Elimina' })).toBeNull()
+})
+
+it('su errore di modello mancante mostra Configura invece di Riprova e nasconde l avviso se dismissed', () => {
+  workflow.ready = false
+  workflow.jobs = [
+    {
+      id: 'j-missing',
+      type: 'run_pipeline',
+      payload: {},
+      state: 'failed',
+      error: 'RouteNotConfiguredError: outline',
+      error_message: 'Per scrivere la lezione manca il modello per Scaletta: completa la configurazione in Impostazioni › Modelli.',
+      result: { code: 'missing_model', details: { path: '/impostazioni/modelli' } },
+      attempts: 1,
+      cancel_requested: false,
+      dismissed: false,
+    },
+  ]
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/lezioni/1']}>
+        <Routes>
+          <Route path="/lezioni/:lessonId" element={<LessonPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  const banner = screen.getByTestId('failed-lesson-banner')
+  expect(within(banner).queryByRole('button', { name: 'Riprova' })).toBeNull()
+  expect(within(banner).getByRole('link', { name: 'Configura' })).toBeInTheDocument()
 })

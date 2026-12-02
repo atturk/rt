@@ -16,10 +16,25 @@ VOICE_SUFFIXES = {".m4a", ".mp3", ".wav", ".ogg", ".oga", ".opus", ".webm", ".aa
 def _refill_later(lesson_dir: str, question, mock: bool, actor: str) -> None:
     """Come il recall da terminale dopo ogni domanda mostrata: se il pool del tipo è alla
     soglia, un job ne genera altre (la risposta non aspetta l'LLM)."""
+    from rt.services.errors import ServiceError
     from rt.services.recall_service import needs_refill
     from rt.services.custom_question_types import question_key
+    from rt.storage import fs
+    if fs.isfile(f"{lesson_dir}/info.yaml"):
+        import yaml
+        from rt.db.sync import is_sample_info
+        try:
+            with fs.open(f"{lesson_dir}/info.yaml", "r", encoding="utf-8") as f:
+                if is_sample_info(yaml.safe_load(f) or {}):
+                    return
+        except Exception:
+            pass
     if question is not None and needs_refill(lesson_dir, question_key(question), force_mock=mock):
-        enqueue_job("recall_refill", lesson_dir, {"qtype": question_key(question), "mock": mock}, actor)
+        try:
+            enqueue_job("recall_refill", lesson_dir, {"qtype": question_key(question), "mock": mock}, actor)
+        except ServiceError as exc:
+            if exc.code != "model_not_configured":
+                raise
 
 
 def _require_draft(lesson_dir: str) -> None:
@@ -50,9 +65,10 @@ def recall_types(_actor: Actor, lesson_id: Optional[int] = Query(None), materia:
     marked, classifiable = set(), section_labels.mode() != "disabled"
     for path in lesson_dirs:
         current = section_labels.labels(path)
+        path_types = active_types(lesson_dir=path)
         for section in section_labels.sections(path):
             row = current.get(section["id"])
-            for t in active_types(lesson_dir=path):
+            for t in path_types:
                 # Una sezione non ancora classificata per il tipo: Genera la classifica prima di generare.
                 if (row is None or t.id not in row) and classifiable or row and row.get(t.id) == "presente":
                     marked.add(t.id)

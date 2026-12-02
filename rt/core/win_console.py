@@ -22,6 +22,16 @@ def console_flags(flags: int) -> int:
     return flags | CREATE_NO_WINDOW
 
 
+def win_subprocess_kwargs(flags: int = 0, *, include_stdin: bool = True) -> dict:
+    """Argomenti per subprocess.run/Popen: nessuna console su Windows e stdin chiuso."""
+    kwargs: dict = {}
+    if sys.platform == "win32":
+        kwargs["creationflags"] = console_flags(flags)
+    if include_stdin:
+        kwargs["stdin"] = subprocess.DEVNULL
+    return kwargs
+
+
 def _has_console() -> bool:
     try:
         import ctypes

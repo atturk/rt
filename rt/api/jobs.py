@@ -58,6 +58,8 @@ def worker_available(job_type: str, payload: Optional[Dict[str, Any]] = None,
 
 def enqueue_job(job_type: str, lesson_dir: Optional[str], payload: Dict[str, Any],
                 actor: str = "api") -> Dict[str, Any]:
+    from rt.services.model_readiness import check_job_model_configured
+    check_job_model_configured(job_type, payload)
     if lesson_dir:
         from rt.services.lesson_service import lesson_id_for_dir
         from rt.services.document_edit_lease import assert_editable

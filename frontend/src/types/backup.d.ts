@@ -25,6 +25,18 @@ declare global {
         notifica?: (titolo: string, testo: string, percorso?: string | null) => Promise<void> | void
         file_in_attesa?: () => Promise<OpenedFileItem[]> | OpenedFileItem[]
         importa_collezione?: (token: string) => Promise<{ ok?: boolean; errore?: string }> | { ok?: boolean; errore?: string }
+        azioni_avanzate?: () => Promise<string[]> | string[]
+        azione_avanzata?: (nome: string) => Promise<{
+          ok?: boolean
+          errore?: string
+          messaggio?: string
+          percorso?: string
+        }> | {
+          ok?: boolean
+          errore?: string
+          messaggio?: string
+          percorso?: string
+        }
       }
     }
   }

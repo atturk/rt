@@ -107,6 +107,102 @@ def _bundle_vc_runtime(payload: str) -> None:
         shutil.copy2(source, dest)
 
 
+# DLL di sistema sempre presenti su Windows 10/11 pulito (KnownDLLs e libreria Win32/UCRT base).
+# Non include msvcp140*.dll o vcruntime140*.dll: quelle vanno incluse nel pacchetto.
+WINDOWS_ALWAYS_PRESENT_DLLS = frozenset({
+    "advapi32.dll", "avrt.dll", "bcrypt.dll", "bcryptprimitives.dll", "mscoree.dll", "cabinet.dll", "cfgmgr32.dll", "clbcatq.dll",
+    "comctl32.dll", "comdlg32.dll", "credui.dll", "crtdll.dll", "crypt32.dll", "cryptui.dll",
+    "d2d1.dll", "d3d11.dll", "d3d12.dll", "dbghelp.dll", "dnsapi.dll", "dwmapi.dll",
+    "dwrite.dll", "dxgi.dll", "faultrep.dll", "gdi32.dll", "gdiplus.dll", "hid.dll",
+    "iertutil.dll", "imagehlp.dll", "imm32.dll", "iphlpapi.dll", "kernel32.dll",
+    "kernelbase.dll", "lpk.dll", "mf.dll", "mfplat.dll", "mfreadwrite.dll", "mmdevapi.dll",
+    "mpr.dll", "msctf.dll", "msi.dll", "msimg32.dll", "msvcrt.dll", "ncrypt.dll",
+    "netapi32.dll", "normaliz.dll", "ntdll.dll", "ole32.dll", "oleacc.dll", "oleaut32.dll",
+    "oledlg.dll", "pdh.dll", "powrprof.dll", "profapi.dll", "propsys.dll", "psapi.dll",
+    "rpcrt4.dll", "sechost.dll", "secur32.dll", "setupapi.dll", "shcore.dll", "shell32.dll",
+    "shlwapi.dll", "sspicli.dll", "ucrtbase.dll", "uiautomationcore.dll", "urlmon.dll",
+    "user32.dll", "userenv.dll", "usp10.dll", "uxtheme.dll", "version.dll", "wer.dll",
+    "wevtapi.dll", "windowscodecs.dll", "winhttp.dll", "wininet.dll", "winmm.dll",
+    "winspool.drv", "wldap32.dll", "ws2_32.dll", "wsock32.dll", "wtsapi32.dll",
+})
+
+
+def _windows_known_dlls() -> set[str]:
+    known = set(WINDOWS_ALWAYS_PRESENT_DLLS)
+    if sys.platform != "win32":
+        return known
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\KnownDLLs") as key:
+            idx = 0
+            while True:
+                try:
+                    _name, val, _kind = winreg.EnumValue(key, idx)
+                    if isinstance(val, str) and val.lower().endswith((".dll", ".drv")):
+                        known.add(val.lower())
+                    idx += 1
+                except OSError:
+                    break
+    except OSError:
+        pass
+    return known
+
+
+def _is_always_present_windows_dll(name: str, system_dlls: set[str]) -> bool:
+    low = name.lower()
+    return low in system_dlls or low.startswith(("api-ms-win-", "ext-ms-win-"))
+
+
+def _pe_imported_dlls(pe_module, path: str) -> list[str]:
+    pe = pe_module.PE(path, fast_load=True)
+    try:
+        pe.parse_data_directories(directories=[pe_module.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_IMPORT"]])
+        imports = getattr(pe, "DIRECTORY_ENTRY_IMPORT", None) or []
+        out: list[str] = []
+        for entry in imports:
+            raw = getattr(entry, "dll", None)
+            if not raw:
+                continue
+            out.append(raw.decode("ascii", errors="replace") if isinstance(raw, (bytes, bytearray)) else str(raw))
+        return out
+    finally:
+        pe.close()
+
+
+def check_windows_dll_dependencies(payload: str, *, system_dlls: set[str] | None = None, pe_module=None) -> None:
+    """Verifica che tutti i .pyd e .dll nel payload abbiano le DLL importate nel pacchetto o di sistema."""
+    if pe_module is None:
+        try:
+            import pefile as pe_module  # type: ignore[no-redef]
+        except ImportError as exc:
+            raise SystemExit("Modulo 'pefile' mancante: installalo in build per verificare le DLL Windows.") from exc
+
+    allowed = system_dlls if system_dlls is not None else _windows_known_dlls()
+    bundled_dlls: set[str] = set()
+    pe_files: list[str] = []
+    for root, _dirs, files in os.walk(payload):
+        for name in files:
+            low = name.lower()
+            full = os.path.join(root, name)
+            if low.endswith(".dll"):
+                bundled_dlls.add(low)
+                pe_files.append(full)
+            elif low.endswith(".pyd"):
+                pe_files.append(full)
+
+    missing: list[tuple[str, str]] = []
+    for pe_path in sorted(pe_files):
+        rel = os.path.relpath(pe_path, payload)
+        for dll_name in _pe_imported_dlls(pe_module, pe_path):
+            low = dll_name.lower()
+            if low not in bundled_dlls and not _is_always_present_windows_dll(low, allowed):
+                missing.append((rel, dll_name))
+
+    if missing:
+        lines = "\n  ".join(f"{src} -> {dll}" for src, dll in missing)
+        raise SystemExit(f"Dipendenze DLL mancanti nel pacchetto Windows:\n  {lines}")
+
+
 def build_payload(target: str, payload: str, archive: str, spa_dist: str) -> str:
     """La cartella dell'app: python/, codice di RT, web app e marcatore BUNDLE."""
     shutil.rmtree(payload, ignore_errors=True)
@@ -148,6 +244,8 @@ def build_payload(target: str, payload: str, archive: str, spa_dist: str) -> str
         f.write(target + "\n")
     write_build_info(payload, target)
     _trim(payload, target)
+    if target == "windows":
+        check_windows_dll_dependencies(payload)
     # prova: il Python dell'app importa RT e risponde alla versione
     subprocess.run([python, os.path.join(payload, "bin", "rt"), "desktop", "--help"], check=True,
                    stdout=subprocess.DEVNULL, env={**os.environ, "RT_UPDATE_OFFLINE": "1", "PYTHONDONTWRITEBYTECODE": "1"})

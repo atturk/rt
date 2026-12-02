@@ -175,6 +175,58 @@ def head_revision() -> str:
     return ScriptDirectory.from_config(alembic_config("sqlite://")).get_current_head()
 
 
+def _fast_head_revision() -> Optional[str]:
+    """Legge la revisione head dai file di migrazione senza importare alembic."""
+    import ast
+    versions_dir = os.path.join(MIGRATIONS_DIR, "versions")
+    if not os.path.isdir(versions_dir):
+        return None
+    revs: set[str] = set()
+    parents: set[str] = set()
+    for name in os.listdir(versions_dir):
+        if not name.endswith(".py") or name.startswith("_"):
+            continue
+        try:
+            with open(os.path.join(versions_dir, name), encoding="utf-8") as f:
+                tree = ast.parse(f.read(), filename=name)
+        except (OSError, SyntaxError):
+            return None
+        rev = down = None
+        for node in tree.body:
+            target_id = None
+            val_node = None
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                target_id, val_node = node.targets[0].id, node.value
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                target_id, val_node = node.target.id, node.value
+            if target_id == "revision" and isinstance(val_node, ast.Constant) and isinstance(val_node.value, str):
+                rev = val_node.value
+            elif target_id == "down_revision" and isinstance(val_node, ast.Constant) and isinstance(val_node.value, (str, type(None))):
+                down = val_node.value
+            elif target_id == "down_revision" and isinstance(val_node, (ast.Tuple, ast.List)):
+                for elt in val_node.elts:
+                    if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                        parents.add(elt.value)
+        if rev:
+            revs.add(rev)
+        if isinstance(down, str):
+            parents.add(down)
+    heads = revs - parents
+    return next(iter(heads)) if len(heads) == 1 else None
+
+
+def _fast_current_revision(engine: Engine) -> Optional[str]:
+    """Legge alembic_version direttamente senza importare alembic; None se assente o ambiguo."""
+    from sqlalchemy import text
+    from sqlalchemy.exc import SQLAlchemyError
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(text("SELECT version_num FROM alembic_version")).fetchall()
+        return rows[0][0] if len(rows) == 1 else None
+    except SQLAlchemyError:
+        return None
+
+
 class DatabaseUnavailable(RuntimeError):
     """Il database non si apre o non si migra: RT non può proseguire (la coda dei job ci vive
     dentro). Il messaggio spiega come ripristinarlo."""
@@ -217,6 +269,9 @@ def open_database(url: str, create: bool = True) -> Database:
         if path:
             os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         engine = create_db_engine(url)
+        fast_head = _fast_head_revision()
+        if fast_head is not None and _fast_current_revision(engine) == fast_head:
+            return Database(url=url, engine=engine, sessions=sessionmaker(bind=engine, expire_on_commit=False))
         head = head_revision()
         if current_revision(engine) != head:
             lock = migration_lock_path(url)

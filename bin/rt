@@ -49,6 +49,11 @@ if os.path.isfile(venv_python) and not in_target_venv:
 from rt.core.win_console import hide_child_consoles
 hide_child_consoles()
 
+if len(sys.argv) >= 2 and sys.argv[1] == "desktop":
+    from rt.desktop import main as desktop_main
+    if __name__ == "__main__":
+        sys.exit(desktop_main(sys.argv[2:]))
+
 from rt.cli import main
 
 if __name__ == "__main__":

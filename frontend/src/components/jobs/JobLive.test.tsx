@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   status: 'open',
   cancel: vi.fn(),
   close: vi.fn(),
+  settings: undefined as unknown,
 }))
 
 vi.mock('@/api/jobs', () => ({
@@ -19,14 +20,16 @@ vi.mock('@/api/jobs', () => ({
   useCancelJob: () => ({ mutate: state.cancel, isPending: false, isError: false }),
   useCloseJob: () => ({ mutate: state.close, reset: vi.fn(), isPending: false, isError: false }),
   useRetryJob: () => ({ mutate: vi.fn(), isPending: false, error: null }),
+  useDismissJob: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
 }))
 vi.mock('@/components/lessons/NewLessonDialog', () => ({ NewLessonDialog: ({ initialJob }: { initialJob: { payload: unknown } }) => <div data-testid="correct-lesson">{JSON.stringify(initialJob.payload)}</div> }))
+vi.mock('@/api/settings', () => ({ useSettings: () => ({ data: state.settings }) }))
 vi.mock('@/api/hooks', () => ({
   useLessons: () => ({ data: [{ id: 3, titolo: 'Il rene', materia: 'FISIOLOGIA', data: '2026-09-20' }] }),
 }))
 
 function renderJob(job: Record<string, unknown>, compact = false) {
-  state.job = { isPending: false, isError: false, data: { id: 'j1', type: 'run_pipeline', payload: {}, lesson_id: 3, cancel_requested: false, ...job } }
+  state.job = { isPending: false, isError: false, data: { id: 'j1', type: 'run_pipeline', payload: {}, lesson_id: 3, cancel_requested: false, dismissed: false, ...job } }
   render(
     <MemoryRouter>
       <JobLive jobId="j1" compact={compact} />
@@ -39,6 +42,7 @@ beforeEach(() => {
   state.status = 'open'
   state.cancel.mockReset()
   state.close.mockReset()
+  state.settings = undefined
 })
 
 describe('JobLive', () => {
@@ -120,6 +124,16 @@ describe('JobLive', () => {
     })
     expect(screen.getByTestId('job-error')).toHaveTextContent('Per leggere le immagini serve un modello di descrizione immagini.')
     expect(screen.getByTestId('missing-model-link')).toHaveAttribute('href', '/impostazioni/modelli')
+  })
+
+  it('senza chiave né modelli (dopo «Configura dopo») il job fallito riapre la configurazione guidata', () => {
+    state.settings = { connections: [], phases: [] }
+    renderJob({
+      state: 'failed',
+      error: 'Manca il modello per questa fase: completa la configurazione guidata o sceglilo in Impostazioni › Modelli. Poi usa Riprova.',
+    })
+    expect(screen.getByTestId('missing-model-setup-link')).toHaveAttribute('href', '/impostazioni/configurazione')
+    expect(screen.queryByTestId('missing-model-link')).toBeNull()
   })
 
   it('un job completato porta alla lezione, tranne nella vista compatta', () => {

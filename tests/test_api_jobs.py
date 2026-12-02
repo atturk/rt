@@ -471,10 +471,62 @@ def test_images_upload_validation(api_client, lesson):
     assert api_client.post(f"/api/v1/lessons/{lesson_id}/images").status_code == 422
     res = api_client.post(f"/api/v1/lessons/{lesson_id}/images", files={"files": ("x.exe", b"MZ", "application/octet-stream")})
     assert res.status_code == 415
-    res = api_client.post(f"/api/v1/lessons/{lesson_id}/images", files={"files": ("slide.png", b"\x89PNG....", "image/png")})
+    res = api_client.post(f"/api/v1/lessons/{lesson_id}/images",
+                          files={"files": ("slide.png", b"\x89PNG....", "image/png")},
+                          data={"mock": "true"})
     assert res.status_code == 202 and res.json()["type"] == "add_images"
 
 
 def test_workers_listed(api_client, ws, worker):
     worker.register()
     assert [w["id"] for w in api_client.get("/api/v1/workers").json()] == ["test-worker"]
+
+
+def test_dismiss_failed_job_and_rejects_other_states(api_client, lesson, worker, rt_db):
+    lesson_id, _ = lesson
+    # Job riuscito non può essere chiuso come avviso di errore
+    ok_id = api_client.post(f"/api/v1/lessons/{lesson_id}/jobs", json={"type": "run_phase", "phase": "prepare", "mock": True}).json()["job_id"]
+    drain(worker)
+    assert api_client.post(f"/api/v1/jobs/{ok_id}/dismiss").status_code == 409
+
+    # Job in coda non può essere chiuso
+    queued_id = api_client.post(f"/api/v1/lessons/{lesson_id}/jobs", json={"type": "run_phase", "phase": "prepare", "mock": True}).json()["job_id"]
+    assert api_client.post(f"/api/v1/jobs/{queued_id}/dismiss").status_code == 409
+
+    # Job fallito sì: resta nello storico con dismissed=True
+    from rt.services.jobs import DbJobQueue
+    queue = DbJobQueue(rt_db)
+    claimed = queue.claim("test-worker")
+    assert claimed and claimed.id == queued_id
+    queue.finish(queued_id, "test-worker", "failed", error="Errore di prova")
+
+    res = api_client.post(f"/api/v1/jobs/{queued_id}/dismiss")
+    assert res.status_code == 200, res.text
+    assert res.json()["dismissed"] is True
+    assert job(api_client, queued_id)["dismissed"] is True
+    listed = api_client.get(f"/api/v1/jobs", params={"lesson_id": lesson_id}).json()
+    assert next(j for j in listed if j["id"] == queued_id)["dismissed"] is True
+
+
+def test_model_not_configured_returns_409_without_queueing_job(api_client, lesson, monkeypatch):
+    from rt.core.config import RTConfig
+    from tests.api_support import run_mock_pipeline
+    lesson_id, lesson_dir = lesson
+    run_mock_pipeline(lesson_dir)
+    monkeypatch.setattr("rt.core.config.load_config", lambda *a, **k: RTConfig())
+    jobs_before = len(api_client.get("/api/v1/jobs").json())
+
+    for url, kwargs in [
+        (f"/api/v1/lessons/{lesson_id}/jobs", {"json": {"type": "run_phase", "phase": "outline"}}),
+        (f"/api/v1/lessons/{lesson_id}/recall/generate", {"json": {}}),
+        (f"/api/v1/lessons/{lesson_id}/enrichment/analyze", {"json": {}}),
+        (f"/api/v1/lessons/{lesson_id}/images", {"files": {"files": ("slide.png", b"\x89PNG....", "image/png")}}),
+        (f"/api/v1/lessons/{lesson_id}/chat", {"data": {"text": "ciao"}}),
+    ]:
+        res = api_client.post(url, **kwargs)
+        assert res.status_code == 409, (url, res.text)
+        err = res.json()["error"]
+        assert err["code"] == "model_not_configured", (url, err)
+        assert "Impostazioni" in err["message"] or "servizio di IA" in err["message"], (url, err)
+
+    assert len(api_client.get("/api/v1/jobs").json()) == jobs_before

@@ -278,10 +278,12 @@ def _install_runtime_requirements(project_root: str) -> bool:
 
     print("Verifica e installazione delle dipendenze Python...")
     try:
+        from rt.core.win_console import win_subprocess_kwargs
         result = subprocess.run(
             [venv_python, "-m", "pip", "install", "-r", req_file, "--quiet"],
             cwd=project_root,
             check=False,
+            **win_subprocess_kwargs(),
         )
     except (subprocess.SubprocessError, OSError) as exc:
         print(f"❌ Installazione delle dipendenze fallita: {exc}", file=sys.stderr)
@@ -304,7 +306,9 @@ def _git_checkout_is_safe_to_update(project_root: str) -> bool:
     )
     for command, expected, message in checks:
         try:
-            result = subprocess.run(command, cwd=project_root, capture_output=True, text=True, check=False)
+            from rt.core.win_console import win_subprocess_kwargs
+            result = subprocess.run(command, cwd=project_root, capture_output=True, text=True, check=False,
+                                    **win_subprocess_kwargs())
         except (subprocess.SubprocessError, OSError) as exc:
             print(f"❌ Impossibile verificare il checkout Git: {exc}", file=sys.stderr)
             return False
@@ -323,7 +327,8 @@ def _update_git_checkout(project_root: str, latest_ver: str) -> bool:
     )
     for command in commands:
         try:
-            result = subprocess.run(command, cwd=project_root, check=False)
+            from rt.core.win_console import win_subprocess_kwargs
+            result = subprocess.run(command, cwd=project_root, check=False, **win_subprocess_kwargs())
         except (subprocess.SubprocessError, OSError) as exc:
             print(f"❌ Aggiornamento Git fallito: {exc}", file=sys.stderr)
             return False
@@ -369,8 +374,9 @@ def _post_update(project_root: str) -> bool:
     venv_python = os.path.join(project_root, ".venv", "bin", "python3")
     python = venv_python if os.path.isfile(venv_python) else sys.executable
     try:
+        from rt.core.win_console import win_subprocess_kwargs
         result = subprocess.run([python, os.path.join(project_root, "bin", "rt"), "data", "post-update"],
-                                cwd=project_root, check=False)
+                                cwd=project_root, check=False, **win_subprocess_kwargs())
     except (OSError, subprocess.SubprocessError) as exc:
         print(f"❌ Completamento dell'aggiornamento non riuscito: {exc}", file=sys.stderr)
         return False

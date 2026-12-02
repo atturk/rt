@@ -411,6 +411,7 @@ class Job(BaseModel):
     decision: Optional[Dict[str, Any]] = Field(None, description="Decisione attesa (DecisionRequired) se waiting_for_decision")
     attempts: int = 0
     cancel_requested: bool = False
+    dismissed: bool = False
     created_by: Optional[str] = None
     created_at: Optional[str] = None
     started_at: Optional[str] = None

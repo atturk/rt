@@ -20,10 +20,10 @@ import { LessonsHeaderActions, LessonsList, SelectionBar } from '@/components/le
 import { WelcomeBox } from '@/components/lessons/WelcomeBox'
 import { PageHeader } from '@/components/shell/PageHeader'
 import { useOpenNewLesson } from '@/components/shell/newLesson'
-import { useJob, useJobs, useOutline } from '@/api/jobs'
+import { useDismissJob, useJob, useJobs, useOutline } from '@/api/jobs'
 import { useSources } from '@/api/sources'
 import { LessonUpdateBar } from '@/components/lesson/LessonUpdateBar'
-import { isActive } from '@/lib/jobs'
+import { hasMissingModelError, isActive, isMainPipelineJob } from '@/lib/jobs'
 import { useFilteredLessons } from '@/lib/lessonFilters'
 import {
   LEGACY_PINNED_VIEW_PREF,
@@ -172,7 +172,7 @@ export function DashboardPage() {
   for (const j of jobs.data ?? []) {
     if (j.lesson_id == null || seenLessonJobs.has(j.lesson_id)) continue
     seenLessonJobs.add(j.lesson_id)
-    if (j.state === 'failed') failedJobs.set(j.lesson_id, j)
+    if (j.state === 'failed' && !j.dismissed) failedJobs.set(j.lesson_id, j)
   }
   const groups = lessonsGroups(filtered, prefs, undefined, activeCategoryPin)
   const chosen = filtered.filter((l) => selected.has(l.id))
@@ -398,8 +398,11 @@ export function LessonPage() {
     enabled: !!lesson.data?.phases?.outline && lesson.data.phases.outline !== 'MISSING',
   })
   const jobs = useJobs({ lesson_id: id, limit: 20 })
+  const dismissJob = useDismissJob()
   const latestJob = jobs.data?.[0]
-  const failedJob = latestJob?.state === 'failed' ? latestJob : null
+  const failedJob = latestJob?.state === 'failed' && !latestJob.dismissed ? latestJob : null
+  const lessonHasContent = lesson.data?.phases.rewrite === 'VALID' || (Boolean(document.data?.markdown?.trim()) && !document.data?.pending)
+  const isBrokenLessonFailure = Boolean(failedJob && isMainPipelineJob(failedJob) && !lessonHasContent)
   const job = jobs.data?.find((j) => j.type !== 'documents' && isActive(j.state)) ?? jobs.data?.find((j) => j.state === 'waiting_for_decision')
   const back = { to: '/', label: 'Lezioni' }
   if (lesson.isPending || lesson.isError) {
@@ -439,14 +442,37 @@ export function LessonPage() {
           {meta && <p className="text-meta text-muted-foreground" data-testid="lesson-meta">{meta}</p>}
         </>}>
           {failedJob && (
-            <Alert tone="danger" className="mt-5 flex flex-col gap-2" data-testid="failed-lesson-banner">
-              <p className="font-medium">{failedJob.error_message || failedJob.error || 'Elaborazione della lezione fallita.'}</p>
-              <div className="flex items-center gap-2">
-                <RetryButton jobId={failedJob.id} />
+            <Alert
+              tone="danger"
+              className="mt-5 flex flex-col gap-2"
+              data-testid={isBrokenLessonFailure ? 'failed-lesson-banner' : 'failed-job-notice'}
+            >
+              <p className="font-medium">
+                {failedJob.error_message || failedJob.error || (isBrokenLessonFailure ? 'Elaborazione della lezione fallita.' : 'Operazione non riuscita.')}
+              </p>
+              {failedJob.error && failedJob.error_message && failedJob.error !== failedJob.error_message && (
+                <details className="text-xs text-muted-foreground">
+                  <summary className="cursor-pointer select-none">Dettagli</summary>
+                  <pre className="mt-1 whitespace-pre-wrap break-words font-mono">{failedJob.error}</pre>
+                </details>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {!hasMissingModelError(failedJob) && <RetryButton jobId={failedJob.id} />}
                 <MissingModelAction job={failedJob} />
-                <Button variant="outline" size="sm" onClick={() => setConfirmDelete(true)}>
-                  Elimina
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={dismissJob.isPending}
+                  onClick={() => dismissJob.mutate(failedJob.id)}
+                  data-testid="dismiss-failed-job"
+                >
+                  Chiudi
                 </Button>
+                {isBrokenLessonFailure && (
+                  <Button variant="outline" size="sm" onClick={() => setConfirmDelete(true)}>
+                    Elimina
+                  </Button>
+                )}
               </div>
             </Alert>
           )}
@@ -483,7 +509,7 @@ export function LessonPage() {
       )}
       <ConfirmDialog
         open={confirmDelete}
-        title="Elimina lezione"
+        title={`Elimina «${lessonTitle(l)}»`}
         confirmLabel="Elimina"
         confirmDisabled={deleteLesson.isPending}
         onCancel={() => setConfirmDelete(false)}
@@ -496,7 +522,7 @@ export function LessonPage() {
           })
         }}
       >
-        Eliminare questa lezione? L'azione non può essere annullata.
+        Eliminare «{lessonTitle(l)}»? L'azione non può essere annullata.
       </ConfirmDialog>
     </AudioProvider>
   )

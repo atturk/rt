@@ -74,13 +74,16 @@ def _confirm(message: str) -> bool:
 
 def open_rt() -> None:
     """Apre la finestra come il collegamento del menu Start ('pythonw bin/rt desktop'):
-    se è già aperta la riporta davanti."""
+    se è già aperta la riporta davanti senza lanciare un altro processo."""
     import ctypes
+    from rt import window as rt_window
     from rt.core import paths
     try:
         ctypes.windll.user32.AllowSetForegroundWindow(ASFW_ANY)
     except Exception:
         pass
+    if rt_window._activate_existing():
+        return
     pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
     exe = pythonw if os.path.isfile(pythonw) else sys.executable
     subprocess.Popen([exe, os.path.join(paths.project_root(), "bin", "rt"), "desktop"],
@@ -94,9 +97,16 @@ def close_window() -> None:
     from rt import window as rt_window
     pid = rt_window._read_pid()
     if pid > 0 and pid != os.getpid() and rt_window._pid_alive(pid):
+        if rt_window._send_window_signal("quit", pid=pid):
+            deadline = time.monotonic() + 2.0
+            while rt_window._pid_alive(pid) and time.monotonic() < deadline:
+                time.sleep(0.1)
+            if not rt_window._pid_alive(pid):
+                return
         try:
             subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
-                           check=False, capture_output=True, creationflags=CREATE_NO_WINDOW)
+                           check=False, capture_output=True, stdin=subprocess.DEVNULL,
+                           creationflags=CREATE_NO_WINDOW)
         except OSError:
             pass
 
@@ -135,6 +145,7 @@ class Tray:
         self.say = say
         self._is_ready = is_ready
         self._icon: Any = None
+        self._thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
         self._jobs: Optional[List[Dict[str, Any]]] = None
         self._reachable = False
@@ -229,6 +240,8 @@ class Tray:
             import pystray
             from PIL import Image
             from rt.core import paths
+            if self._stop.is_set():
+                return
             image = Image.open(_icon_file(paths.project_root()))
             icon = pystray.Icon("RT", image, tooltip(None, False), menu=pystray.Menu(self._menu))
             self._icon = icon
@@ -240,10 +253,12 @@ class Tray:
             self.say(f"⚠️  Icona nell'area di notifica non disponibile: {exc}")
 
     def start(self) -> "Tray":
-        threading.Thread(target=self._run, name="rt-tray", daemon=True).start()
+        thread = threading.Thread(target=self._run, name="rt-tray", daemon=True)
+        self._thread = thread
+        thread.start()
         return self
 
-    def stop(self) -> None:
+    def stop(self, timeout: float = 3.0) -> None:
         self._stop.set()
         self._wake.set()
         icon = self._icon
@@ -252,6 +267,9 @@ class Tray:
                 icon.stop()
             except Exception:
                 pass
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread() and thread.is_alive():
+            thread.join(timeout=timeout)
 
 
 def start(base_url: str, *, say: Callable[[str], None] = print,

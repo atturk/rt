@@ -11,11 +11,15 @@ from rt.api import schemas
 from rt.api.jobs import enqueue_job, queue
 from rt.core.sources import Source, load_sources, add_source, remove_source
 from rt.core.update_history import has_update_snapshot, undo_update
-from rt.pipeline.source_update import sources_pending, reingest_availability
 
 from rt.services.sources_view import SourceView, LastUpdate, sources_view
 
 router = APIRouter(tags=["lezioni"])
+
+
+def reingest_availability(lesson_dir: str):
+    from rt.pipeline.source_update import reingest_availability as _impl
+    return _impl(lesson_dir)
 
 
 class UnplacedMaterial(BaseModel):

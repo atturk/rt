@@ -75,9 +75,12 @@ export function useStudyRead(lessonId: number) {
       '/api/v1/lessons/{lesson_id}/study/units/{unit_id}/read',
       { params: { path: { lesson_id: lessonId, unit_id: unitId } } },
     )),
-    onSuccess: () => Promise.all([
-      client.invalidateQueries({ queryKey: recallKeys.study(lessonId) }),
-      client.invalidateQueries({ queryKey: ['lessons'] }),
-    ]),
+    onSuccess: (_data, unitId) => {
+      const now = new Date().toISOString()
+      client.setQueryData<StudyLesson>(recallKeys.study(lessonId), (old) =>
+        old ? { ...old, units: old.units.map((u) => (u.id === unitId ? { ...u, last_read_at: now } : u)) } : old,
+      )
+      return client.invalidateQueries({ queryKey: ['lessons'] })
+    },
   })
 }

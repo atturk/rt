@@ -119,12 +119,13 @@ def _valid_remux(target: str, original_size: int) -> bool:
 
 
 def _probe_ok(path: str) -> bool:
+    from rt.core.win_console import win_subprocess_kwargs
     try:
         if not _is_mp4(path):
             return False
         result = subprocess.run([require_ffmpeg(), "-nostdin", "-v", "error", "-i", path,
                                  "-map", "0:a:0", "-t", "1", "-f", "null", "-"],
-                                capture_output=True, check=True, timeout=60)
+                                capture_output=True, check=True, timeout=60, **win_subprocess_kwargs())
         return not result.stderr
     except (OSError, subprocess.SubprocessError):
         return False
@@ -147,8 +148,10 @@ def playable_audio(path: str) -> str:
             fd, temporary = tempfile.mkstemp(prefix=key + ".", suffix=".tmp.m4a", dir=os.path.dirname(target))
             os.close(fd)
             try:
+                from rt.core.win_console import win_subprocess_kwargs
                 subprocess.run([require_ffmpeg(), "-nostdin", "-v", "error", "-y", "-i", path, "-c:a", "copy",
-                                "-movflags", "+faststart", temporary], check=True, capture_output=True, timeout=300)
+                                "-movflags", "+faststart", temporary], check=True, capture_output=True, timeout=300,
+                               **win_subprocess_kwargs())
                 if not _valid_remux(temporary, original_size) or not _probe_ok(temporary):
                     return path
                 os.replace(temporary, target)
@@ -191,9 +194,11 @@ def levels_from_samples(samples: "array.array", bars: int = WAVEFORM_BARS) -> Li
 
 
 def compute_waveform(path: str) -> List[int]:
+    from rt.core.win_console import win_subprocess_kwargs
     try:
         result = subprocess.run([require_ffmpeg(), "-nostdin", "-v", "error", "-i", path, "-ac", "1", "-ar", "200",
-                                 "-f", "s16le", "pipe:1"], capture_output=True, check=True, timeout=300)
+                                 "-f", "s16le", "pipe:1"], capture_output=True, check=True, timeout=300,
+                                **win_subprocess_kwargs())
     except (OSError, subprocess.SubprocessError):
         return []
     samples = array.array("h")

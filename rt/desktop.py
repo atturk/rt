@@ -156,13 +156,39 @@ def _service_port() -> Optional[int]:
         return None
 
 
-def _wait_for_api(port: int, seconds: float = API_WAIT_SECONDS) -> bool:
+def _log_size() -> int:
+    try:
+        return os.path.getsize(_log_path())
+    except OSError:
+        return 0
+
+
+def _timing_lines_since(offset: int) -> list[str]:
+    try:
+        with open(_log_path(), "rb") as f:
+            f.seek(max(0, offset))
+            chunk = f.read().decode("utf-8", errors="replace")
+        return [line for line in chunk.splitlines() if "⏱" in line]
+    except OSError:
+        return []
+
+
+def _wait_for_api(port: int, seconds: float = API_WAIT_SECONDS,
+                  stop_event: Optional[threading.Event] = None,
+                  on_tick: Optional[Callable[[], None]] = None) -> bool:
     from rt.services.service_manager import api_is_up
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
+        if stop_event is not None and stop_event.is_set():
+            return False
         if api_is_up(port):
             return True
-        time.sleep(0.5)
+        if on_tick is not None:
+            on_tick()
+        if stop_event is not None:
+            stop_event.wait(0.5)
+        else:
+            time.sleep(0.5)
     return False
 
 
@@ -296,9 +322,52 @@ def _ensure_services_running(say: Callable[[str], None]) -> None:
         say(f"⚠️  Servizi non riavviati: {exc}")
 
 
-def run_macos(port: int, open_browser: bool, say: Callable[[str], None], browser: bool = False) -> int:
+def run_macos(port: int, open_browser: bool, say: Callable[[str], None], browser: bool = False,
+              *, needs_prepare: bool = False, prepare_cb: Optional[Callable[[Callable[[str], None]], bool]] = None) -> int:
     from rt.api.launcher import run_spa
     from rt.services import service_manager as sm
+    from rt import window
+
+    if open_browser and not browser and window.can_open() and window.open_window is window._ORIGINAL_OPEN_WINDOW:
+        log_offset = _log_size()
+        started = time.monotonic()
+
+        def prepare_fn(report, stop_event):
+            if needs_prepare and prepare_cb is not None:
+                report("Preparo i dati…", _timing_lines_since(log_offset))
+                t0 = time.monotonic()
+                if not prepare_cb(say):
+                    say("⚠️  Preparazione incompleta: RT parte lo stesso, i dettagli sono qui sopra.")
+                say(f"⏱ Dati preparati in {time.monotonic() - t0:.1f} s.")
+            ensure_capture_browser(say)
+            report("Avvio il motore…", _timing_lines_since(log_offset))
+            try:
+                if not sm.installed() or not _services_match_app() or _service_port() != port:
+                    sm.install(port=port, say=say)
+                elif not sm.api_is_up(port):
+                    sm.start()
+            except sm.ServiceError as exc:
+                say(f"❌ {exc}")
+                if sm.background_disabled():
+                    raise RuntimeError("RT ha bisogno di lavorare in background: attivalo in Impostazioni di Sistema → Generali → Elementi login ed estensioni → Consenti in background.") from exc
+                raise RuntimeError(f"Non riesco ad avviare RT in background: {exc}") from exc
+            if not _wait_for_api(port, stop_event=stop_event,
+                                 on_tick=lambda: report(None, _timing_lines_since(log_offset))):
+                log = os.path.join(paths.data_dir(), "logs", "api.log")
+                say(f"❌ RT non risponde: controlla {log}.")
+                if sm.background_disabled():
+                    raise RuntimeError("RT ha bisogno di lavorare in background: attivalo in Impostazioni di Sistema → Generali → Elementi login ed estensioni.")
+                raise TimeoutError(f"RT non risponde entro {API_WAIT_SECONDS} secondi. Controlla {log}.")
+            say(f"⏱ API pronta in {time.monotonic() - started:.1f} s.")
+            _ensure_services_running(say)
+            report("Apro l'interfaccia…", _timing_lines_since(log_offset))
+            return f"http://127.0.0.1:{port}"
+
+        return window.open_splash_window(prepare_fn, first_open=needs_prepare)
+
+    if needs_prepare and prepare_cb is not None and not prepare_cb(say):
+        say("⚠️  Preparazione incompleta: RT parte lo stesso, i dettagli sono qui sopra.")
+    ensure_capture_browser(say)
     try:
         if not sm.installed() or not _services_match_app() or _service_port() != port:
             sm.install(port=port, say=say)
@@ -321,7 +390,6 @@ def run_macos(port: int, open_browser: bool, say: Callable[[str], None], browser
         return 1
     _ensure_services_running(say)
     if open_browser and not browser:
-        from rt import window
         if window.available():
             return window.open_window(f"http://127.0.0.1:{port}")
         if os.environ.get("RT_WINDOW_SMOKE") == "1":
@@ -374,7 +442,8 @@ def _serve(port: int) -> int:
     except Exception as exc:
         _sayer()(f"⚠️  Icona nell'area di notifica non avviata: {exc}")
     try:
-        return run_spa(port=port, open_browser=False, say=say)
+        worker_log = os.path.join(paths.sub_dir("logs", create=True), "worker.log")
+        return run_spa(port=port, open_browser=False, say=say, worker_log=worker_log)
     finally:
         if tray is not None:
             tray.stop()
@@ -385,11 +454,82 @@ def _serve(port: int) -> int:
                 pass
 
 
-def run_windows(port: Optional[int], open_browser: bool, say: Callable[[str], None], browser: bool = False) -> int:
-    """Il server vive in un processo nascosto, separato dalla finestra."""
+def _spawn_windows_server(port: Optional[int], say: Callable[[str], None]) -> tuple[int, bool, float]:
+    """Sceglie la porta e avvia 'desktop --serve' sotto lock rilasciato subito dopo lo spawn."""
+    from rt.core.portable import lock_file
+    from rt.services.service_manager import api_is_up, choose_port
+    with open(os.path.join(paths.sub_dir("run", create=True), "server-start.lock"), "a+b") as lock:
+        lock_file(lock)
+        resolved = port or choose_port(say)
+        started = time.monotonic()
+        spawned = not api_is_up(resolved)
+        if spawned:
+            pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+            if not os.path.isfile(pythonw):
+                raise RuntimeError("Manca pythonw.exe nell'app: reinstalla RT.")
+            with open(os.path.join(paths.sub_dir("logs", create=True), "api.log"),
+                      "a", encoding="utf-8", newline="\n") as log:
+                proc = subprocess.Popen(
+                    [pythonw, os.path.join(paths.project_root(), "bin", "rt"),
+                     "desktop", "--serve", "--port", str(resolved)],
+                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                    env={**os.environ, "PYTHONUNBUFFERED": "1"},
+                    creationflags=0x08000000 | 0x00000008 | 0x00000200, close_fds=True)
+            with open(_server_pid_path(), "w", encoding="utf-8", newline="\n") as f:
+                f.write(f"{proc.pid}\n")
+    return resolved, spawned, started
+
+
+def run_windows(port: Optional[int], open_browser: bool, say: Callable[[str], None], browser: bool = False,
+                *, needs_prepare: bool = False, prepare_cb: Optional[Callable[[Callable[[str], None]], bool]] = None) -> int:
+    """Il server vive in un processo nascosto, separato dalla finestra. Su avvio a caldo
+    lancia --serve subito prima di importare webview."""
+    from rt import window
+
+    # Percorso con schermata di avvio immediata: lancia --serve subito (se non serve prepare),
+    # poi apre la finestra splash prima degli import pesanti e attende l'API in parallelo.
+    if open_browser and not browser and window.can_open() and window.open_window is window._ORIGINAL_OPEN_WINDOW:
+        log_offset = _log_size()
+        pre_spawned: Optional[tuple[int, bool, float]] = None
+        if not needs_prepare:
+            pre_spawned = _spawn_windows_server(port, say)
+
+        def prepare_fn(report, stop_event):
+            nonlocal pre_spawned
+            if needs_prepare and prepare_cb is not None:
+                report("Preparo i dati…", _timing_lines_since(log_offset))
+                t0 = time.monotonic()
+                if not prepare_cb(say):
+                    say("⚠️  Preparazione incompleta: RT parte lo stesso, i dettagli sono qui sopra.")
+                say(f"⏱ Dati preparati in {time.monotonic() - t0:.1f} s.")
+            ensure_capture_browser(say)
+            report("Avvio il motore…", _timing_lines_since(log_offset))
+            if pre_spawned is None:
+                pre_spawned = _spawn_windows_server(port, say)
+            resolved, spawned, started = pre_spawned
+            ready = _wait_for_api(
+                resolved,
+                stop_event=stop_event,
+                on_tick=lambda: report(None, _timing_lines_since(log_offset)),
+            )
+            if ready and spawned:
+                say(f"⏱ API pronta in {time.monotonic() - started:.1f} s.")
+            if not ready:
+                say("❌ RT non risponde: controlla logs/api.log nella cartella dati.")
+                raise TimeoutError(
+                    f"RT non risponde entro {API_WAIT_SECONDS} secondi. Controlla api.log nella cartella dei registri."
+                )
+            report("Apro l'interfaccia…", _timing_lines_since(log_offset))
+            return f"http://127.0.0.1:{resolved}"
+
+        return window.open_splash_window(prepare_fn, first_open=needs_prepare)
+
     from rt.api.launcher import run_spa
     from rt.core.portable import lock_file
     from rt.services.service_manager import api_is_up, choose_port
+    if needs_prepare and prepare_cb is not None and not prepare_cb(say):
+        say("⚠️  Preparazione incompleta: RT parte lo stesso, i dettagli sono qui sopra.")
+    ensure_capture_browser(say)
     # Due aperture insieme devono scegliere la stessa porta e avviare un solo server.
     with open(os.path.join(paths.sub_dir("run", create=True), "server-start.lock"), "a+b") as lock:
         lock_file(lock)
@@ -406,6 +546,7 @@ def run_windows(port: Optional[int], open_browser: bool, say: Callable[[str], No
                     [pythonw, os.path.join(paths.project_root(), "bin", "rt"),
                      "desktop", "--serve", "--port", str(port)],
                     stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                    env={**os.environ, "PYTHONUNBUFFERED": "1"},
                     creationflags=0x08000000 | 0x00000008 | 0x00000200, close_fds=True)
             with open(_server_pid_path(), "w", encoding="utf-8", newline="\n") as f:
                 f.write(f"{proc.pid}\n")
@@ -419,7 +560,6 @@ def run_windows(port: Optional[int], open_browser: bool, say: Callable[[str], No
     if not open_browser:
         return 0
     if not browser:
-        from rt import window
         if window.available():
             return window.open_window(f"http://127.0.0.1:{port}")
         if os.environ.get("RT_WINDOW_SMOKE") == "1":
@@ -454,7 +594,8 @@ def stop_background(base_url: str) -> None:
             time.sleep(0.2)
         if pid and _pid_alive(pid):
             subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
-                           check=True, capture_output=True, creationflags=0x08000000)
+                           check=True, capture_output=True, stdin=subprocess.DEVNULL,
+                           creationflags=0x08000000)
     finally:
         auth.drop_session(session)
 
@@ -478,19 +619,29 @@ def run(port: Optional[int] = None, open_browser: bool = True, browser: bool = F
     version = get_current_version(paths.project_root())
     if not serve and not check_folder_access(say):
         return 1
-    if (needs_setup(version) or (not serve and _move_pending())) and not prepare(version, say):
-        say("⚠️  Preparazione incompleta: RT parte lo stesso, i dettagli sono qui sopra.")
-    if not serve:
-        ensure_capture_browser(say)
+    first_open = needs_setup(version) or (not serve and _move_pending())
     from rt.services import service_manager as sm
     if not serve and sys.platform == "win32" and bundle.kind() and os.environ.get("RT_NO_SERVICES") != "1":
-        return run_windows(port, open_browser, say, browser=browser)
+        return run_windows(
+            port, open_browser, say, browser=browser,
+            needs_prepare=first_open,
+            prepare_cb=lambda s: prepare(version, s),
+        )
     # la 8765, o un'altra libera (ricordata) se la occupa un altro programma
     port = port or choose_port(say)
     if serve:
+        if first_open and not prepare(version, say):
+            say("⚠️  Preparazione incompleta: RT parte lo stesso, i dettagli sono qui sopra.")
         return _serve(port)
     if sm.supported() and os.environ.get("RT_NO_SERVICES") != "1":
-        return run_macos(port, open_browser, say, browser=browser)
+        return run_macos(
+            port, open_browser, say, browser=browser,
+            needs_prepare=first_open,
+            prepare_cb=lambda s: prepare(version, s),
+        )
+    if first_open and not prepare(version, say):
+        say("⚠️  Preparazione incompleta: RT parte lo stesso, i dettagli sono qui sopra.")
+    ensure_capture_browser(say)
     return run_foreground(port, open_browser, say)
 
 
@@ -507,15 +658,29 @@ def configure_parser(p: argparse.ArgumentParser) -> None:
                    help="Apre uno o più file con RT")
 
 
-def cmd_desktop(args: argparse.Namespace) -> None:
+def _try_fast_activate(args: argparse.Namespace) -> bool:
+    """Se c'è già una finestra RT viva, registra eventuali file --open e la rimostra subito
+    prima di caricare config, dotenv, webview o altro."""
     open_files = getattr(args, "open", None)
     if open_files is not None:
-        from rt import window
         from rt.core import opened_files
         for p in open_files:
             opened_files.register_file(p)
-        if window._activate_existing():
-            return
+        from rt import window
+        return window._activate_existing()
+    if (not getattr(args, "serve", False)
+            and not getattr(args, "browser", False)
+            and not getattr(args, "no_browser", False)
+            and not getattr(args, "after_update", False)
+            and not getattr(args, "update_failed", False)):
+        from rt import window
+        return window._activate_existing()
+    return False
+
+
+def cmd_desktop(args: argparse.Namespace) -> None:
+    if _try_fast_activate(args):
+        return
 
     if getattr(args, "after_update", False):
         try:
@@ -544,3 +709,22 @@ def cmd_desktop(args: argparse.Namespace) -> None:
         input("\nPremi Invio per chiudere questa finestra.")
     if code:
         sys.exit(code)
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    """Ingresso diretto per 'rt desktop' senza importare rt.cli (ricerca/riapertura < 1 s)."""
+    raw_args = sys.argv[1:] if argv is None else list(argv)
+    if os.path.lexists(os.path.join(paths.project_root(), "MOVED_TO_APP")):
+        from rt.core.app_switch import forward_to_app
+        forward_to_app(paths.project_root(), ["desktop", *raw_args])
+    bundle.utf8_console()
+    bundle.apply_env()
+    parser = argparse.ArgumentParser(prog="rt desktop")
+    configure_parser(parser)
+    args = parser.parse_args(raw_args)
+    if _try_fast_activate(args):
+        return 0
+    from rt.core.config import load_env_file
+    load_env_file(override=True)
+    cmd_desktop(args)
+    return 0
