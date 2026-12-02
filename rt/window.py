@@ -2085,6 +2085,14 @@ def _run_window(
                 splash_loaded.set()
                 _push_splash()
                 return
+            # Un 'loaded' tardivo della schermata di avvio può arrivare dopo load_url della SPA:
+            # finché la pagina non è quella dell'API (http) non è ancora l'interfaccia.
+            try:
+                current_url = window.get_current_url() or ""
+            except Exception:
+                current_url = ""
+            if current_url and not current_url.startswith("http"):
+                return
             current_base = api._base_url or (base_url or "")
             if not first_load:
                 first_load.append(True)
