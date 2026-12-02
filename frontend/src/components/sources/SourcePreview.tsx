@@ -1,12 +1,14 @@
-import { ChevronDown, ChevronUp } from 'lucide-react'
+import { ChevronDown, ChevronUp, LayoutGrid, RectangleHorizontal } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import type { FileFacts } from '@/api/archive'
+import { Tooltip } from '@/components/ui/tooltip'
 import type { PdfSession } from '@/lib/pdf'
 import { usePreference } from '@/lib/preferences'
 import { hasPages, isImageName } from '@/lib/sourceDefaults'
-import { PdfPages } from './PdfPages'
-import type { PendingMark } from './pageMarks'
+import { cn } from '@/lib/utils'
+import { PdfPages, type PreviewView } from './PdfPages'
+import { pageMarks, type PendingMark } from './pageMarks'
 import { SourceFileIcon } from './SourceControls'
 
 const TEXT_PREVIEW_LIMIT = 20_000
@@ -160,16 +162,7 @@ function DocxPreview({ facts, loading }: { facts?: FileFacts; loading: boolean }
   return <pre className="whitespace-pre-wrap break-words font-sans text-meta text-foreground">{facts.anteprima}</pre>
 }
 
-export function SourcePreview({
-  file,
-  selectedCount,
-  facts,
-  factsLoading,
-  pdfSession,
-  pagine,
-  pending,
-  onChangeRange,
-}: {
+type SourcePreviewProps = {
   file: File
   selectedCount: number
   facts?: FileFacts
@@ -178,35 +171,142 @@ export function SourcePreview({
   pagine: string | number[] | null | undefined
   pending: PendingMark | null
   onChangeRange: (pagine: string | null, pending: PendingMark | null) => void
+}
+
+function SourcePreviewBody({
+  file,
+  selectedCount,
+  facts,
+  factsLoading,
+  pdfSession,
+  pagine,
+  pending,
+  onChangeRange,
+  expanded,
+  onToggleExpanded,
+  view,
+  onChangeView,
+}: SourcePreviewProps & {
+  expanded: boolean
+  onToggleExpanded: () => void
+  view: PreviewView
+  onChangeView: (view: PreviewView) => void
 }) {
-  const [expanded, setExpanded] = usePreference('sources.preview', true)
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
+  const [pageChoice, setPageChoice] = useState<number | null>(null)
+  const [scrollTarget, setScrollTarget] = useState<{ page: number; seq: number } | null>(null)
+  const [pdfCount, setPdfCount] = useState<number | null>(null)
+
   const isImage = isImageName(file.name)
   const isPlainText = /\.(txt|md)$/i.test(file.name)
   const isDocx = /\.docx$/i.test(file.name)
   const isPaged = hasPages(file.name)
+  const isPdf = /\.pdf$/i.test(file.name)
+
+  useEffect(() => {
+    if (!isPdf) return
+    let active = true
+    void pdfSession
+      .getPageCount(file)
+      .then((count) => {
+        if (active) setPdfCount(count)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [file, isPdf, pdfSession])
+
+  const marks = pageMarks(pagine, pending)
+  const knownTotal = isPdf ? (pdfCount ?? facts?.pagine_totali ?? null) : (facts?.pagine_totali ?? null)
+  const rawPage = pageChoice ?? marks.start ?? 1
+  const currentPage = knownTotal ? Math.min(Math.max(1, rawPage), knownTotal) : Math.max(1, rawPage)
+
+  const switchView = (nextView: PreviewView) => {
+    if (nextView === view) return
+    if (nextView === 'griglia') {
+      setScrollTarget((prev) => ({ page: currentPage, seq: (prev?.seq ?? 0) + 1 }))
+    } else {
+      setPageChoice(null)
+    }
+    onChangeView(nextView)
+  }
 
   return (
     <div
       data-testid="source-preview"
       className="border-t bg-muted/20 px-3 py-2"
+      onKeyDown={(event) => {
+        if (!expanded || !isPaged || view !== 'singola' || !knownTotal || knownTotal <= 1) return
+        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault()
+          setPageChoice(Math.max(1, currentPage - 1))
+        } else if (event.key === 'ArrowRight') {
+          event.preventDefault()
+          setPageChoice(Math.min(knownTotal, currentPage + 1))
+        }
+      }}
     >
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate text-[11px] text-muted-foreground">
           {selectedCount > 1 ? `Anteprima: ${file.name}` : 'Anteprima'}
         </span>
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-label={expanded ? 'Comprimi anteprima' : 'Espandi anteprima'}
-          onClick={() => setExpanded(!expanded)}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          {expanded ? <ChevronUp className="size-3.5" aria-hidden /> : <ChevronDown className="size-3.5" aria-hidden />}
-        </button>
+        <div className="flex items-center gap-1">
+          {isPaged && (
+            <div role="group" aria-label="Vista anteprima" className="flex items-center gap-0.5">
+              <Tooltip content="Griglia" describe={false}>
+                {(trigger) => (
+                  <button
+                    type="button"
+                    aria-label="Griglia"
+                    aria-pressed={view === 'griglia'}
+                    {...trigger}
+                    onClick={() => switchView('griglia')}
+                    className={cn(
+                      'inline-flex size-6 cursor-pointer items-center justify-center rounded border-0 transition-colors',
+                      view === 'griglia' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    <LayoutGrid className="size-3.5" aria-hidden />
+                  </button>
+                )}
+              </Tooltip>
+              <Tooltip content="Pagina singola" describe={false}>
+                {(trigger) => (
+                  <button
+                    type="button"
+                    aria-label="Pagina singola"
+                    aria-pressed={view === 'singola'}
+                    {...trigger}
+                    onClick={() => switchView('singola')}
+                    className={cn(
+                      'inline-flex size-6 cursor-pointer items-center justify-center rounded border-0 transition-colors',
+                      view === 'singola' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    <RectangleHorizontal className="size-3.5" aria-hidden />
+                  </button>
+                )}
+              </Tooltip>
+            </div>
+          )}
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-label={expanded ? 'Comprimi anteprima' : 'Espandi anteprima'}
+            onClick={onToggleExpanded}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            {expanded ? <ChevronUp className="size-3.5" aria-hidden /> : <ChevronDown className="size-3.5" aria-hidden />}
+          </button>
+        </div>
       </div>
       {expanded && (
-        <div ref={setScrollEl} className="mt-2 max-h-[320px] overflow-y-auto pr-1">
+        <div
+          ref={setScrollEl}
+          className={isPaged && view === 'singola' ? 'mt-2' : 'mt-2 max-h-[320px] overflow-y-auto pr-1'}
+        >
           {isImage && <ImagePreview file={file} />}
           {isPlainText && <BrowserTextPreview file={file} />}
           {isDocx && <DocxPreview facts={facts} loading={factsLoading} />}
@@ -221,11 +321,32 @@ export function SourcePreview({
               pending={pending}
               canSelectPages={selectedCount === 1}
               scrollRoot={scrollEl}
+              view={view}
+              currentPage={currentPage}
+              onPageChange={(page) => setPageChoice(page)}
+              scrollToPage={scrollTarget?.page ?? null}
+              scrollSeq={scrollTarget?.seq ?? 0}
               onChangeRange={onChangeRange}
             />
           )}
         </div>
       )}
     </div>
+  )
+}
+
+export function SourcePreview(props: SourcePreviewProps) {
+  const [expanded, setExpanded] = usePreference('sources.preview', true)
+  const [view, setView] = usePreference<PreviewView>('sources.preview.view', 'griglia')
+  const fileKey = `${props.file.name}:${props.file.size}:${props.file.lastModified}`
+  return (
+    <SourcePreviewBody
+      key={fileKey}
+      {...props}
+      expanded={expanded}
+      onToggleExpanded={() => setExpanded(!expanded)}
+      view={view}
+      onChangeView={setView}
+    />
   )
 }

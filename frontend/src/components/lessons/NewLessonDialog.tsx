@@ -1,11 +1,11 @@
 import { KnownBadge } from '@/components/sources/ArchiveFileBadge'
 import { type PendingMark } from '@/components/sources/pageMarks'
 import { EMPTY_SELECTION, clickSelection, reconcileSelection, selectAllSelection, type SelectionState } from '@/components/sources/selection'
-import { ExtractOptions, NotaControl, PagesOptions, ReliabilityOptions, SourceBadges, UseOptions } from '@/components/sources/SourceControls'
+import { ExtractOptions, NotaControl, OptionGroup, PagesOptions, ReliabilityOptions, SourceBadges, UseOptions } from '@/components/sources/SourceControls'
 import { MaterialThumbnail, SourcePreview } from '@/components/sources/SourcePreview'
 import { fileFacts, type SourceOptions } from '@/api/archive'
 import { createPdfSession } from '@/lib/pdf'
-import { defaultOptions, hasPages, selectionReasons, useSourceDefaults } from '@/lib/sourceDefaults'
+import { defaultGuide, defaultOptions, hasPages, selectionReasons, useSourceDefaults } from '@/lib/sourceDefaults'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Archive,
@@ -308,11 +308,20 @@ export function NewLessonDialog({
     }
   }
   const withText = (file: File, i: number) => chosenOptions(file, i).estrai !== 'solo_immagini'
-  // Senza registrazione c'è sempre una guida: quella scelta o il primo documento con testo.
+  // Senza registrazione c'è sempre una guida: quella scelta o la gerarchia di default (testi > PDF/PPTX > immagini).
   const primaryMaterialName = hasAudio
     ? null
-    : (materialFiles.find((file, i) => file.name === selectedPrimaryMaterialName && withText(file, i))
-      ?? materialFiles.find(withText))?.name ?? null
+    : (materialFiles.find((file, i) => file.name === selectedPrimaryMaterialName && withText(file, i))?.name
+      ?? defaultGuide(
+        materialFiles.map((file, i) => ({
+          name: file.name,
+          size: file.size,
+          estrai: chosenOptions(file, i).estrai,
+          pagine_totali: facts[i]?.data?.pagine_totali ?? null,
+        })),
+      )
+      ?? materialFiles[0]?.name
+      ?? null)
   const optionsOf = (file: File, i: number): SourceOptions => {
     const chosen = chosenOptions(file, i)
     const uso = chosen.estrai === 'solo_immagini' ? 'contesto'
@@ -990,35 +999,37 @@ export function NewLessonDialog({
                           className="relative flex w-16 flex-col gap-1 text-[11px] text-muted-foreground"
                           data-testid={`material-thumb-${i}`}
                         >
-                          <button
-                            type="button"
-                            aria-label={`Opzioni ${m.name}`}
-                            aria-pressed={isSelected}
-                            aria-expanded={isSelected}
-                            onClick={(event) =>
-                              setSelection((prev) =>
-                                clickSelection(reconcileSelection(prev, materialNames), materialNames, m.name, {
-                                  shift: event.shiftKey,
-                                  meta: event.metaKey || event.ctrlKey,
-                                }),
-                              )
-                            }
-                            onKeyDown={(event) => {
-                              if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
-                                event.preventDefault()
-                                setSelection(selectAllSelection(materialNames, m.name))
+                          <div className="relative h-12 w-16">
+                            <button
+                              type="button"
+                              aria-label={`Opzioni ${m.name}`}
+                              aria-pressed={isSelected}
+                              aria-expanded={isSelected}
+                              onClick={(event) =>
+                                setSelection((prev) =>
+                                  clickSelection(reconcileSelection(prev, materialNames), materialNames, m.name, {
+                                    shift: event.shiftKey,
+                                    meta: event.metaKey || event.ctrlKey,
+                                  }),
+                                )
                               }
-                            }}
-                            className={cn(
-                              'relative flex h-12 w-16 items-center justify-center overflow-hidden rounded-lg bg-card shadow-xs',
-                              isSelected ? 'border-2 border-link' : 'border border-border hover:border-foreground',
-                              isFocused && 'ring-2 ring-link/40',
-                            )}
-                          >
-                            {pdfSession && <MaterialThumbnail file={m} pdfSession={pdfSession} />}
-                            <SourceBadges options={optionsOf(m, i)} />
-                          </button>
-                          {facts[i]?.data?.entry && <KnownBadge />}
+                              onKeyDown={(event) => {
+                                if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
+                                  event.preventDefault()
+                                  setSelection(selectAllSelection(materialNames, m.name))
+                                }
+                              }}
+                              className={cn(
+                                'relative flex h-12 w-16 items-center justify-center overflow-hidden rounded-lg bg-card shadow-xs',
+                                isSelected ? 'border-2 border-link' : 'border border-border hover:border-foreground',
+                                isFocused && 'ring-2 ring-link/40',
+                              )}
+                            >
+                              {pdfSession && <MaterialThumbnail file={m} pdfSession={pdfSession} />}
+                              <SourceBadges options={optionsOf(m, i)} />
+                            </button>
+                            {facts[i]?.data?.entry && <KnownBadge />}
+                          </div>
                           <span className="truncate text-center" title={m.name}>
                             {m.name}
                           </span>
@@ -1051,38 +1062,46 @@ export function NewLessonDialog({
                     <div className="-mx-3 -mb-3 mt-1 overflow-hidden rounded-b-lg border-t">
                       <div
                         data-testid="source-layer"
-                        className="flex flex-wrap items-center gap-3 bg-muted/40 px-3 py-2"
+                        className="flex flex-wrap items-end gap-2.5 bg-muted/40 px-3 py-2 sm:flex-nowrap sm:gap-3"
                       >
-                        <ExtractOptions
-                          value={estraiShared === 'misto' ? null : estraiShared}
-                          unavailable={reasons.extract}
-                          onChange={(estrai) => updateMaterials(selectedItems, { estrai })}
-                        />
-                        <UseOptions
-                          value={usoShared}
-                          unavailable={reasons.use}
-                          off={reasons.off}
-                          onChange={(uso) => updateMaterials(selectedItems, { uso })}
-                        />
-                        <ReliabilityOptions
-                          value={reliabilityShared}
-                          onChange={(affidabilita) => updateMaterials(selectedItems, { affidabilita })}
-                        />
-                        {reasons.showPages && focusTotal !== 1 && (
-                          <PagesOptions
-                            value={focusItem.options.pagine}
-                            total={focusTotal}
-                            onChange={(pagine) => {
-                              setPendingMarks((prev) => ({ ...prev, [focusItem.file.name]: null }))
-                              updateMaterial(focusItem.file, focusItem.index, { pagine })
-                            }}
+                        <OptionGroup caption="Contenuto">
+                          <ExtractOptions
+                            value={estraiShared === 'misto' ? null : estraiShared}
+                            unavailable={reasons.extract}
+                            onChange={(estrai) => updateMaterials(selectedItems, { estrai })}
                           />
+                        </OptionGroup>
+                        <OptionGroup caption="Ruolo">
+                          <UseOptions
+                            value={usoShared}
+                            unavailable={reasons.use}
+                            off={reasons.off}
+                            onChange={(uso) => updateMaterials(selectedItems, { uso })}
+                          />
+                        </OptionGroup>
+                        <OptionGroup caption="Affidabilità">
+                          <ReliabilityOptions
+                            value={reliabilityShared}
+                            onChange={(affidabilita) => updateMaterials(selectedItems, { affidabilita })}
+                          />
+                        </OptionGroup>
+                        {reasons.showPages && focusTotal !== 1 && (
+                          <OptionGroup caption="Pagine">
+                            <PagesOptions
+                              value={focusItem.options.pagine}
+                              total={focusTotal}
+                              onChange={(pagine) => {
+                                setPendingMarks((prev) => ({ ...prev, [focusItem.file.name]: null }))
+                                updateMaterial(focusItem.file, focusItem.index, { pagine })
+                              }}
+                            />
+                          </OptionGroup>
                         )}
                         <IconButton
                           label={selectedItems.length > 1 ? `Elimina ${selectedItems.length} fonti` : 'Elimina fonte'}
                           icon={Trash2}
                           disabled={busy}
-                          className="ml-auto"
+                          className="ml-auto self-end"
                           onClick={() => removeMaterials(selectedItems.map((item) => item.file))}
                         />
                       </div>

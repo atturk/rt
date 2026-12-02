@@ -24,7 +24,7 @@ export function KnownBadge() {
   return (
     <Tooltip content="Già nell'archivio">
       {(trigger) => (
-        <span {...trigger} tabIndex={0} className="absolute bottom-1 left-1">
+        <span {...trigger} tabIndex={0} className="absolute top-1 left-1 rounded bg-card/80 p-0.5 text-muted-foreground">
           <Archive className="size-3" aria-label="Già nell'archivio" />
         </span>
       )}
