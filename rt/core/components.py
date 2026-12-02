@@ -407,8 +407,25 @@ def _libreoffice_partial_bytes() -> int:
     return total + _dir_size(libreoffice_partial_dir())
 
 
+_ready_size_cache: Dict[str, tuple] = {}
+
+
+def _ready_dir_size(path: str) -> int:
+    """Dimensione di un componente pronto, ricalcolata solo se la cartella cambia: LibreOffice
+    estratto ha migliaia di file e percorrerlo a ogni GET /components costava 2-3 s su Windows."""
+    try:
+        key = os.stat(path).st_mtime_ns
+    except OSError:
+        return 0
+    cached = _ready_size_cache.get(path)
+    if cached is None or cached[0] != key:
+        cached = (key, _dir_size(path))
+        _ready_size_cache[path] = cached
+    return cached[1]
+
+
 def _libreoffice_ready_bytes() -> int:
-    return _dir_size(libreoffice_dir())
+    return _ready_dir_size(libreoffice_dir())
 
 
 def _find_libreoffice_app_fonts_conf() -> Optional[str]:
@@ -658,7 +675,7 @@ def _transcription_partial_bytes() -> int:
 
 
 def _transcription_ready_bytes() -> int:
-    return _dir_size(onnx_stt.model_dir())
+    return _ready_dir_size(onnx_stt.model_dir())
 
 
 def _browser_disk_bytes() -> int:
