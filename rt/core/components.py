@@ -1855,6 +1855,25 @@ def _find_windows_soffice_root(root_dir: str) -> Optional[str]:
     return None
 
 
+LIBREOFFICE_VC_RUNTIME_DLLS = ("msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+
+
+def ensure_libreoffice_vc_runtime(program_dir: str) -> None:
+    """L'estrazione amministrativa del .msi salta il Visual C++ che l'installer normale
+    installa a parte: senza, soffice.exe esce con 0xC0000135 su un Windows pulito.
+    Copia accanto a soffice.exe le DLL che RT porta già con il suo Python."""
+    if sys.platform != "win32" or not os.path.isdir(program_dir):
+        return
+    source_dir = os.path.dirname(sys.executable)
+    for name in LIBREOFFICE_VC_RUNTIME_DLLS:
+        source, dest = os.path.join(source_dir, name), os.path.join(program_dir, name)
+        if os.path.isfile(source) and not os.path.isfile(dest):
+            try:
+                shutil.copy2(source, dest)
+            except OSError as exc:
+                logger.warning("Copia di %s per LibreOffice non riuscita: %s", name, exc)
+
+
 def _extract_libreoffice_windows(msi_path: str, partial_dir: str) -> str:
     shutil.rmtree(partial_dir, ignore_errors=True)
     os.makedirs(partial_dir, exist_ok=True)
@@ -1877,6 +1896,7 @@ def _extract_libreoffice_windows(msi_path: str, partial_dir: str) -> str:
             raise ComponentError("Non sono riuscito a preparare il convertitore delle presentazioni.", detail="program\\soffice.exe mancante dopo estrazione MSI.")
         for entry in os.listdir(found_root):
             shutil.move(os.path.join(found_root, entry), os.path.join(partial_dir, entry))
+        ensure_libreoffice_vc_runtime(os.path.join(partial_dir, "program"))
     except ComponentError:
         raise
     except (OSError, subprocess.SubprocessError) as exc:

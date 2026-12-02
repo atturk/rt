@@ -1097,3 +1097,21 @@ def test_libreoffice_verification_error_keeps_extraction_and_reuses_part(api_cli
     components._download_libreoffice_under_lock()
     assert components.libreoffice_ready()
     assert not Path(components.libreoffice_part_path()).exists()
+
+
+def test_libreoffice_vc_runtime_copied_next_to_soffice_on_windows(tmp_path, monkeypatch):
+    from rt.core import components
+    python_dir = tmp_path / "python"
+    python_dir.mkdir()
+    (python_dir / "python.exe").write_bytes(b"")
+    (python_dir / "msvcp140.dll").write_bytes(b"vc")
+    (python_dir / "vcruntime140.dll").write_bytes(b"vc")
+    program = tmp_path / "libreoffice" / "program"
+    program.mkdir(parents=True)
+    (program / "vcruntime140.dll").write_bytes(b"own")
+    monkeypatch.setattr(components.sys, "platform", "win32")
+    monkeypatch.setattr(components.sys, "executable", str(python_dir / "python.exe"))
+    components.ensure_libreoffice_vc_runtime(str(program))
+    assert (program / "msvcp140.dll").read_bytes() == b"vc"
+    assert (program / "vcruntime140.dll").read_bytes() == b"own"  # non sovrascrive
+    assert not (program / "msvcp140_1.dll").exists()  # manca anche in RT: nessun errore
