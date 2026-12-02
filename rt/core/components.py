@@ -871,11 +871,19 @@ def get_component(component_id: str) -> Dict[str, Any]:
         eta_label = None
         error = None
 
+    download_bytes_out: Optional[int] = None
+    disk_bytes_out: Optional[int] = None
+    if component_id == LIBREOFFICE_ID and ready:
+        download_bytes_out = int(saved.get("download_bytes") or meta["approx_bytes"])
+        disk_bytes_out = downloaded
+
     return {
         **meta,
         "state": state,
         "downloaded_bytes": downloaded,
         "total_bytes": total,
+        "download_bytes": download_bytes_out,
+        "disk_bytes": disk_bytes_out,
         "percent": percent,
         "eta_seconds": eta_seconds,
         "eta_label": eta_label,
@@ -1908,6 +1916,7 @@ def _extract_libreoffice_windows(msi_path: str, partial_dir: str) -> str:
 
 
 def _verify_libreoffice_binary(exe_path: str) -> None:
+    from pathlib import Path
     if not os.path.isfile(exe_path):
         logger.warning("Verifica LibreOffice fallita: eseguibile mancante (%s)", exe_path)
         raise ComponentVerificationError(
@@ -1916,7 +1925,7 @@ def _verify_libreoffice_binary(exe_path: str) -> None:
         )
     if sys.platform == "win32":
         # soffice.exe --version apre una console propria con «Press Enter to continue...» e resta
-        # in attesa: su Windows si controllano solo i file del programma, senza avviarlo.
+        # in attesa: su Windows si controllano i file e poi si fa una vera conversione headless.
         program = os.path.dirname(exe_path)
         if not os.path.isfile(os.path.join(program, "soffice.bin")) or not os.path.isfile(
             os.path.join(program, "version.ini")
@@ -1926,22 +1935,84 @@ def _verify_libreoffice_binary(exe_path: str) -> None:
                 "Non sono riuscito a preparare il convertitore delle presentazioni.",
                 detail=f"File del programma mancanti in {program} (soffice.bin o version.ini).",
             )
-        return
-    try:
-        subprocess.run(
-            [exe_path, "--version"],
-            check=True,
-            capture_output=True,
-            text=True,
-            stdin=subprocess.DEVNULL,
-            timeout=60,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        logger.warning("Verifica LibreOffice non riuscita (%s): %s", exe_path, exc)
-        raise ComponentVerificationError(
-            "Non sono riuscito a preparare il convertitore delle presentazioni.",
-            detail=str(exc),
-        ) from exc
+        ensure_libreoffice_vc_runtime(program)
+    else:
+        from rt.core.win_console import win_subprocess_kwargs
+        try:
+            subprocess.run(
+                [exe_path, "--version"],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                **win_subprocess_kwargs(),
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.warning("Verifica LibreOffice non riuscita (%s): %s", exe_path, exc)
+            raise ComponentVerificationError(
+                "Non sono riuscito a preparare il convertitore delle presentazioni.",
+                detail=str(exc),
+            ) from exc
+
+    # Conversione di prova headless: verifica il funzionamento reale e riscalda il profilo.
+    extra_env = prepare_libreoffice_runtime()
+    run_kwargs: Dict[str, Any] = {
+        "capture_output": True,
+        "text": True,
+        "stdin": subprocess.DEVNULL,
+        "timeout": 120,
+    }
+    if sys.platform == "win32":
+        run_kwargs["creationflags"] = 0x08000000
+    if extra_env:
+        run_kwargs["env"] = {**os.environ, **extra_env}
+
+    profile_uri = Path(os.path.abspath(libreoffice_profile_dir())).as_uri()
+    with tempfile.TemporaryDirectory(prefix="rt-lo-verify-") as tmp_dir:
+        from pptx import Presentation
+        prs = Presentation()
+        prs.slides.add_slide(prs.slide_layouts[6] if len(prs.slide_layouts) > 6 else prs.slide_layouts[0])
+        pptx_path = os.path.join(tmp_dir, "verify.pptx")
+        prs.save(pptx_path)
+        cmd = [
+            exe_path,
+            f"-env:UserInstallation={profile_uri}",
+            "--headless",
+            "--norestore",
+            "--nologo",
+            "--convert-to",
+            "pdf",
+            "--outdir",
+            tmp_dir,
+            pptx_path,
+        ]
+        try:
+            proc = subprocess.run(cmd, check=False, **run_kwargs)
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.warning("Verifica conversione LibreOffice non riuscita (%s): %s", exe_path, exc)
+            raise ComponentVerificationError(
+                "Non sono riuscito a preparare il convertitore delle presentazioni.",
+                detail=str(exc),
+            ) from exc
+        if proc.returncode != 0:
+            code = proc.returncode
+            code_str = f"{code} (0x{code & 0xFFFFFFFF:08X})" if code < 0 or code > 255 else str(code)
+            output = "\n".join(p.strip() for p in (proc.stderr, proc.stdout) if p and p.strip())
+            detail = f"Codice di uscita {code_str}" + (f": {output[:500]}" if output else "")
+            logger.warning("Verifica conversione LibreOffice fallita (%s): %s", exe_path, detail)
+            raise ComponentVerificationError(
+                "Non sono riuscito a preparare il convertitore delle presentazioni.",
+                detail=detail,
+            )
+        pdf_path = os.path.join(tmp_dir, "verify.pdf")
+        if not os.path.isfile(pdf_path) or os.path.getsize(pdf_path) == 0:
+            output = "\n".join(p.strip() for p in (proc.stderr, proc.stdout) if p and p.strip())
+            detail = "PDF di verifica non prodotto." + (f" Output: {output[:500]}" if output else "")
+            logger.warning("Verifica conversione LibreOffice fallita (%s): %s", exe_path, detail)
+            raise ComponentVerificationError(
+                "Non sono riuscito a preparare il convertitore delle presentazioni.",
+                detail=detail,
+            )
 
 
 def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
@@ -2034,6 +2105,20 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
             raise ComponentError("Verifica SHA256 di LibreOffice non riuscita.")
         onnx_stt._log_component("LibreOffice: SHA256 verificato.")
 
+    def _set_warming_state() -> None:
+        _write_component_state(LIBREOFFICE_ID, {
+            "state": "downloading",
+            "auto_resume": True,
+            "pid": os.getpid(),
+            "downloaded_bytes": downloaded_size,
+            "total_bytes": downloaded_size,
+            "percent": 99,
+            "eta_seconds": None,
+            "eta_label": "Preparo il convertitore…",
+            "error": None,
+            "error_detail": None,
+        })
+
     exe_candidate = (
         os.path.join(partial_dir, "LibreOffice.app", "Contents", "MacOS", "soffice")
         if ext == ".dmg"
@@ -2042,6 +2127,7 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
     try:
         if os.path.isfile(exe_candidate):
             try:
+                _set_warming_state()
                 _verify_libreoffice_binary(exe_candidate)
                 exe_in_partial = exe_candidate
             except ComponentVerificationError:
@@ -2051,6 +2137,7 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
                     exe_in_partial = _extract_libreoffice_windows(part_path, partial_dir)
                 if cancel_token is not None and getattr(cancel_token, "cancelled", False):
                     raise RuntimeError("Download annullato")
+                _set_warming_state()
                 _verify_libreoffice_binary(exe_in_partial)
         else:
             if ext == ".dmg":
@@ -2059,6 +2146,7 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
                 exe_in_partial = _extract_libreoffice_windows(part_path, partial_dir)
             if cancel_token is not None and getattr(cancel_token, "cancelled", False):
                 raise RuntimeError("Download annullato")
+            _set_warming_state()
             _verify_libreoffice_binary(exe_in_partial)
         shutil.rmtree(final_dir, ignore_errors=True)
         os.makedirs(os.path.dirname(final_dir), exist_ok=True)
@@ -2084,6 +2172,7 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
         "pid": None,
         "downloaded_bytes": ready_size,
         "total_bytes": ready_size,
+        "download_bytes": downloaded_size,
         "percent": 100,
         "eta_seconds": None,
         "eta_label": None,

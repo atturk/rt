@@ -404,4 +404,22 @@ describe('ComponentsSection', () => {
     expect(downloadingRow).toHaveTextContent('99%')
     expect(downloadingRow).toHaveTextContent('Preparo…')
   })
+
+  it('libreoffice pronto mostra dimensioni scaricate e su disco', async () => {
+    renderComponents([
+      { ...baseTranscription, state: 'ready' },
+      {
+        ...baseLibreOffice,
+        state: 'ready',
+        downloaded_bytes: 1_181_116_006,
+        total_bytes: 1_181_116_006,
+        download_bytes: 327 * 1024 * 1024,
+        disk_bytes: 1_181_116_006,
+        percent: 100,
+      },
+    ])
+
+    const row = await screen.findByTestId('component-row-libreoffice')
+    expect(row).toHaveTextContent('Scaricati 327 MB · 1,1 GB su disco')
+  })
 })

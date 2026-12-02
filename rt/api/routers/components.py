@@ -95,6 +95,8 @@ class ComponentStatus(BaseModel):
     state: Literal["not_downloaded", "downloading", "paused", "ready", "error"]
     downloaded_bytes: int = Field(0, ge=0)
     total_bytes: Optional[int] = Field(None, ge=0)
+    download_bytes: Optional[int] = Field(None, ge=0)
+    disk_bytes: Optional[int] = Field(None, ge=0)
     approx_bytes: int = Field(ge=0)
     percent: Optional[int] = Field(None, ge=0, le=100)
     eta_seconds: Optional[float] = None
