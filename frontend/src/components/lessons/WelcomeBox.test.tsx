@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/api/client'
@@ -19,7 +20,9 @@ function renderComponent(props: Partial<React.ComponentProps<typeof WelcomeBox>>
   }
   const result = render(
     <QueryClientProvider client={client}>
-      <WelcomeBox {...defaultProps} />
+      <MemoryRouter>
+        <WelcomeBox {...defaultProps} />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
   return { ...result, props: defaultProps }
@@ -95,5 +98,38 @@ describe('WelcomeBox', () => {
     fireEvent.click(screen.getByTestId('welcome-import-sample'))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Impossibile importare')
+  })
+
+  it('senza chiave né modelli offre «Completa la configurazione» e lascia provare l esempio', async () => {
+    vi.spyOn(api, 'GET').mockImplementation((path) => {
+      if (path === '/api/v1/settings') {
+        return Promise.resolve({
+          data: { connections: [], phases: [{ job: 'outline', connection: null, model: null }] },
+          response: new Response(null, { status: 200 }),
+        } as never)
+      }
+      return Promise.resolve({ data: { cost_eur: null }, response: new Response(null, { status: 200 }) } as never)
+    })
+    renderComponent()
+    expect(await screen.findByTestId('setup-incomplete-link')).toHaveAttribute('href', '/impostazioni/configurazione')
+    expect(screen.getByTestId('welcome-import-sample')).toBeEnabled()
+  })
+
+  it('con chiave e modelli non mostra l avviso', async () => {
+    vi.spyOn(api, 'GET').mockImplementation((path) => {
+      if (path === '/api/v1/settings') {
+        return Promise.resolve({
+          data: {
+            connections: [{ name: 'OpenRouter', credentials: [{ name: 'k', set: true }] }],
+            phases: ['outline', 'rewrite', 'review'].map((job) => ({ job, connection: 'OpenRouter', model: 'm' })),
+          },
+          response: new Response(null, { status: 200 }),
+        } as never)
+      }
+      return Promise.resolve({ data: { cost_eur: null }, response: new Response(null, { status: 200 }) } as never)
+    })
+    renderComponent()
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith('/api/v1/settings'))
+    expect(screen.queryByTestId('setup-incomplete')).toBeNull()
   })
 })

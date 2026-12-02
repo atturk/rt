@@ -170,16 +170,19 @@ def describe_llm_failure(exc: BaseException) -> str:
     risposte fuori schema, l'inizio della risposta."""
     if not isinstance(exc, LLMFailure):
         return GLOBAL_CREDENTIALS.sanitize_secrets(f"{type(exc).__name__}: {exc}")[:400]
-    model = exc.model or "?"
-    if exc.resolved_model and exc.resolved_model != exc.model:
+    model = exc.model
+    if model and exc.resolved_model and exc.resolved_model != exc.model:
         model = f"{model} (servito da {exc.resolved_model})"
+    subject = f"il modello {model}" if model else "il servizio di IA"
     if isinstance(exc, SchemaFailure):
         if exc.response_excerpt:
-            return (f"il modello {model} non ha risposto con il JSON richiesto. "
+            return (f"{subject} non ha risposto con il JSON richiesto. "
                     f"Inizio della risposta: «{exc.response_excerpt}»")
-        return f"il modello {model} ha restituito una risposta vuota o non conforme allo schema"
+        return f"{subject} ha restituito una risposta vuota o non conforme allo schema"
     message = exc.message if len(exc.message) <= 300 else exc.message[:299] + "…"
-    return f"il modello {model} ha dato errore ({exc.failure_class}): {message}"
+    if exc.failure_class and exc.failure_class != "error":
+        return f"{subject} ha dato errore ({exc.failure_class}): {message}"
+    return f"{subject} ha dato errore: {message}"
 
 
 # Alias retrocompatibili con il codice storico

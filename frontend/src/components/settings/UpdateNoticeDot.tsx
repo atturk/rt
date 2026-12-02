@@ -29,3 +29,4 @@ export function ComponentNoticeDot({ className }: { className?: string }) {
     />
   )
 }
+

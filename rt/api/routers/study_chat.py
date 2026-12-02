@@ -11,11 +11,12 @@ from starlette.concurrency import run_in_threadpool
 from rt.api import schemas
 from rt.api.deps import Actor, LessonDir
 from rt.api.errors import ApiError
-from rt.services.study_chat_service import MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES
 from rt.storage import fs
 
 router = APIRouter(tags=["studio"])
 
+MAX_CHAT_IMAGES = 4
+MAX_CHAT_IMAGE_BYTES = 10 * 1024 * 1024
 _CHAT_IMAGE_NAME = re.compile(r"^[A-Za-z0-9_-]+\.(png|jpe?g|webp|gif)$", re.IGNORECASE)
 
 
@@ -45,7 +46,10 @@ async def post_chat_message(
     mock: bool = Form(False),
 ):
     from rt.services.errors import Invalid
+    from rt.services.model_readiness import check_job_model_configured
     from rt.services.study_chat_service import _resolve_image_spec, send_message
+
+    check_job_model_configured("study_chat", {"mock": mock})
 
     if len(images) > MAX_CHAT_IMAGES:
         raise ApiError(422, "too_many_images", f"Puoi allegare al massimo {MAX_CHAT_IMAGES} immagini.")

@@ -1,6 +1,8 @@
 import io
 import zipfile
 
+import os
+
 import pytest
 
 from tests.api_support import isolated_workspace, make_lesson, run_mock_pipeline
@@ -9,8 +11,12 @@ from rt.services.worker import Worker
 
 
 @pytest.fixture
-def ready(tmp_path, monkeypatch, rt_db, api_client):
+def ready(api_client, tmp_path, monkeypatch, rt_db):
     root = isolated_workspace(tmp_path, monkeypatch)
+    rt_dir = os.path.join("config", "rt")
+    os.makedirs(rt_dir, exist_ok=True)
+    with open(os.path.join(rt_dir, "default.yaml"), "w", encoding="utf-8") as f:
+        f.write("primary:\n  provider: deepseek\n  model: deepseek-v4-flash\n")
     path = make_lesson(root)
     result = run_mock_pipeline(path)
     assert not result.error

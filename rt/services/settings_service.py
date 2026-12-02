@@ -320,7 +320,7 @@ def save_transcription(project_root: Path, engine: str, base_url: str,
     return "Motore di trascrizione salvato."
 
 
-WORKER_CONCURRENCY = 8
+WORKER_CONCURRENCY = 4
 
 
 # Avvisi della web che si possono nascondere con "Non mostrare più" (salvati in ui.dismissed_notices).

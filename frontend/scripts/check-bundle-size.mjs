@@ -12,7 +12,10 @@ import { gzipSync } from 'node:zlib'
 
 // 4.3.9b4: gzip da 156 a 158 kB (pin per categoria, file aperti dal Finder, chat dello Studio); raw invariato.
 // 4.3.10b1: raw da 490 a 496 kB, gzip da 158 a 161 kB (configurazione guidata con link al modello mancante, più settimane nel calendario).
-const BUDGET = { raw: 496_000, gzip: 161_000 }
+// 4.3.10b11: raw a 497 kB, gzip a 161,5 kB (avviso «Completa la configurazione» e pallino finché mancano chiave e modelli).
+// 4.3.11b2: gzip a 162 kB (SetupGate attende settings prima del primo disegno, evitando il lampo delle Lezioni vuote).
+// 4.3.11b2: raw a 500 kB, gzip a 162,5 kB (errori dei lavori con Chiudi e Dettagli, IA non configurata).
+const BUDGET = { raw: 500_000, gzip: 162_500 }
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
 let html

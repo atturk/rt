@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { errorMessage, type Schemas } from '@/api/client'
 import { invalidateAfterJob, useApproveOutline, useJob, useReviseOutline, useSuspendOutline } from '@/api/jobs'
+import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
+import { MissingModelAction } from '@/components/jobs/LessonConflictAction'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -86,8 +88,22 @@ export function LessonOutline({ lessonId, outline, busy, mock = false, refresh }
         <Button type="submit" variant="outline" className="self-start max-md:h-12 max-md:w-full" disabled={disabled || !feedback.trim()}>Rigenera con queste modifiche</Button>
       </form>}
       {revising && <p role="status" className="flex items-center gap-2 text-meta"><LoaderCircle size={16} aria-hidden className="animate-spin" />Revisione della scaletta…</p>}
-      {revision.data?.state === 'failed' && <Alert tone="danger">{revision.data.error ?? 'Revisione fallita'}</Alert>}
-      {error && <Alert tone="danger">{errorMessage(error)}</Alert>}
+      {revision.data?.state === 'failed' && (
+        <Alert tone="danger" className="flex flex-col gap-2">
+          <p>{revision.data.error_message || revision.data.error || 'Revisione fallita'}</p>
+          <MissingModelAction job={revision.data} />
+        </Alert>
+      )}
+      {error && (
+        <ActionErrorAlert
+          error={error}
+          onDismiss={() => {
+            approve.reset()
+            revise.reset()
+            suspend.reset()
+          }}
+        />
+      )}
       {expiryError && <Alert tone="danger">{expiryError}<Button variant="outline" size="sm" onClick={() => { setExpiryError(null); void refresh() }}>Riprova</Button></Alert>}
     </Card>
     <section className="mt-6" aria-label="Scaletta della lezione">

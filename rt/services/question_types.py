@@ -220,18 +220,36 @@ def suggestions(lesson_dir):
     if not enabled():
         return {}
     from rt.pipeline.ledger import load_resolved_draft
+    from rt.services.custom_question_types import active_types
+    from rt.services.prompt_settings import prompt_text
+    from rt.services.recall_context import lesson_context
     try:
         units = load_resolved_draft(lesson_dir).units
     except (OSError, ValueError):
         return {}
     owner, labels = _sections(lesson_dir, units)
     records, cfg = _load(lesson_dir), load_config()
+    qt_cfg = classifier_jev(cfg, "question_types")
+    ctx_block = lesson_context(lesson_dir)
+    prompt_val = prompt_text("decision_question_type")
+    active_custom = active_types(lesson_dir=lesson_dir, cfg=cfg)
+    section_cache: dict = {}
     out = {}
     for unit in units:
         row = records.get(unit.unit_id, {})
-        criteria = offered(lesson_dir, owner.get(unit.unit_id), labels, cfg=cfg)
-        if row.get("text_hash") == _text_hash(unit, lesson_dir) and (
-                row.get("override") in criteria or row.get("config_hash") == _config_hash(classifier_jev(cfg, "question_types"), criteria)):
+        sec_id = owner.get(unit.unit_id)
+        cached = section_cache.get(sec_id)
+        if cached is None:
+            sec_labels = labels.get(sec_id, {})
+            criteria = {**CRITERIA, **{t.id: t.cerca for t in active_custom if sec_labels.get(t.id) == "presente"}}
+            cfg_hash = _hash([qt_cfg.relevance_model, qt_cfg.credential, qt_cfg.base_url, qt_cfg.relevance_mode,
+                              QT_VERSION, prompt_val, criteria])
+            cached = (criteria, cfg_hash)
+            section_cache[sec_id] = cached
+        criteria, cfg_hash = cached
+        text_hash = _hash([unit.title, unit.content, ctx_block])
+        if row.get("text_hash") == text_hash and (
+                row.get("override") in criteria or row.get("config_hash") == cfg_hash):
             out[unit.unit_id] = current_choice(row, criteria)
     return out
 

@@ -36,8 +36,10 @@ def find_cli() -> Optional[str]:
 
 
 def _run_json(cli: str, *args: str) -> Optional[dict]:
+    from rt.core.win_console import win_subprocess_kwargs
     try:
-        result = subprocess.run([cli, *args, "--json"], capture_output=True, text=True, timeout=3, check=False)
+        result = subprocess.run([cli, *args, "--json"], capture_output=True, text=True, timeout=3, check=False,
+                                **win_subprocess_kwargs())
     except (OSError, subprocess.SubprocessError):
         return None
     if result.returncode != 0:

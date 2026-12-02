@@ -240,7 +240,8 @@ def migrate(target: Optional[str] = None, dry_run: bool = False, say: Callable[[
         _rollback(done, say)
         raise DataDirError(f"Migrazione non riuscita, nulla è cambiato: {exc}") from exc
     init_data_dir(plan.data_dir, say=lambda _m: None)
-    paths.write_marker(plan.data_dir, created=_now(), from_layout="3.x",
+    from_layout = "3.x" if (done or plan.redirect_from) else "new"
+    paths.write_marker(plan.data_dir, created=_now(), from_layout=from_layout,
                        migrated=[{"what": s.what, "from": s.source} for s in done])
     if plan.redirect_from:
         paths.write_marker(plan.redirect_from, created=_now(), location=plan.data_dir)
