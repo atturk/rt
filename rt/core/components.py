@@ -764,8 +764,7 @@ def _component_meta(component_id: str) -> Dict[str, Any]:
         elif sb_name:
             in_use = "system"
             description = (
-                f"Rilevato {sb_name}: RT usa quello, scaricare questo componente non è necessario. "
-                "Se lo scarichi, RT usa questo"
+                f"Serve per esportare in PDF e per le visualizzazioni. Finché non è pronto RT usa {sb_name}"
             )
         else:
             in_use = None
@@ -776,7 +775,8 @@ def _component_meta(component_id: str) -> Dict[str, Any]:
             "description": description,
             "detail": "Chrome Headless Shell (versione minima)",
             "approx_bytes": BROWSER_APPROX_BYTES,
-            "required": sb_name is None,
+            # Sempre necessario: RT non dipende dal browser di sistema (stabilità prima dello spazio)
+            "required": True,
             "available": avail,
             "unavailable_reason": None if avail else "Pacchetto playwright non installato.",
             "system_browser": sb_name,
@@ -794,7 +794,9 @@ def _component_meta(component_id: str) -> Dict[str, Any]:
             desc_lo = "RT usa questo convertitore per le slide delle presentazioni"
         elif sys_app:
             in_use_lo = "system"
-            desc_lo = f"Rilevato {sys_app}: RT usa quello, scaricare questo componente non è necessario"
+            desc_lo = (
+                f"Serve per trasformare le presentazioni (.pptx) in slide. Finché non è pronto RT usa {sys_app}"
+            )
         elif keynote_blocked:
             in_use_lo = None
             desc_lo = (
@@ -815,7 +817,8 @@ def _component_meta(component_id: str) -> Dict[str, Any]:
             "description": desc_lo,
             "detail": f"LibreOffice {LIBREOFFICE_VERSION} (MPL-2.0)",
             "approx_bytes": approx,
-            "required": sys_app is None,
+            # Sempre necessario: RT non dipende da PowerPoint/Keynote/LibreOffice di sistema
+            "required": True,
             "available": avail,
             "unavailable_reason": None if avail else unavail_reason,
             "system_app": sys_app,
@@ -2307,6 +2310,7 @@ def start_download(component_id: str) -> Dict[str, Any]:
         _write_component_state(component_id, {
             "state": "downloading",
             "auto_resume": True,
+            "user_deleted": False,
             "pid": os.getpid(),
             "error": None,
         })
@@ -2447,6 +2451,8 @@ def delete_component(component_id: str) -> Dict[str, Any]:
                 if name.startswith("chromium"):
                     shutil.rmtree(os.path.join(folder, name), ignore_errors=True)
     _clear_component_state(component_id)
+    # Eliminato a mano: il download automatico all'avvio non lo riscarica (resta il ripiego al primo uso)
+    _write_component_state(component_id, {"user_deleted": True})
     return get_component(component_id)
 
 
@@ -2469,6 +2475,70 @@ def resume_interrupted_downloads() -> List[str]:
         except ComponentError:
             pass
     return resumed
+
+
+def engine_component_id() -> Optional[str]:
+    """Componente del motore di trascrizione in uso (None con un server personalizzato)."""
+    effective = _effective_engine_safe()
+    if effective == "macparakeet":
+        return MACPARAKEET_ID if macparakeet_available() else None
+    if effective == "parakeet":
+        return TRANSCRIPTION_ID
+    return None
+
+
+def auto_download_targets() -> List[str]:
+    """Componenti che RT scarica da solo, in ordine: motore di trascrizione, browser, LibreOffice."""
+    engine = engine_component_id()
+    return ([engine] if engine else []) + [BROWSER_ID, LIBREOFFICE_ID]
+
+
+def auto_downloads_enabled() -> bool:
+    """Spento nei test e negli smoke della CI (niente download veri)."""
+    if os.environ.get("RT_WINDOW_SMOKE"):
+        return False
+    return os.environ.get("RT_COMPONENTS_AUTO", "1") != "0"
+
+
+def ensure_all_components(wait: bool = True, poll_seconds: float = 2.0) -> List[str]:
+    """Scarica subito tutti i componenti, uno alla volta (stabilità prima di qualche centinaio di MB).
+
+    Salta quelli pronti, non disponibili su questo computer, messi in pausa o eliminati a mano
+    dall'utente, e quelli in errore (restano segnalati in Impostazioni). Con wait=True aspetta la
+    fine di ogni download prima del successivo, così il motore di trascrizione arriva per primo.
+    """
+    if not auto_downloads_enabled():
+        return []
+    started: List[str] = []
+    for cid in auto_download_targets():
+        saved = _read_all_states().get(cid) or {}
+        if saved.get("user_deleted") or saved.get("state") == "paused":
+            continue
+        try:
+            status = get_component(cid)
+        except ComponentError:
+            continue
+        if not status.get("available") or status["state"] in ("ready", "error"):
+            continue
+        if status["state"] != "downloading":
+            try:
+                start_download(cid)
+            except ComponentError:
+                continue
+            started.append(cid)
+        if wait:
+            while is_download_active(cid):
+                time.sleep(poll_seconds)
+    return started
+
+
+def start_auto_downloads() -> Optional[threading.Thread]:
+    """All'avvio: scarica in background i componenti mancanti, in un thread a parte."""
+    if not auto_downloads_enabled():
+        return None
+    thread = threading.Thread(target=ensure_all_components, name="rt-components-auto", daemon=True)
+    thread.start()
+    return thread
 
 
 def _ensure_fallback_download(component_id: str) -> Dict[str, Any]:

@@ -72,6 +72,7 @@ def create_app(auth_disabled: bool = False, cors_origins: Optional[Iterable[str]
                 ("Indice ricerca", "rt.services.fts_service:ensure_fts_index"),
                 ("Migrazione prompt", "rt.services.prompt_settings:migrate_prompt_overrides"),
                 ("Ripresa componenti", "rt.core.components:resume_interrupted_downloads"),
+                ("Download componenti", "rt.core.components:start_auto_downloads"),
             ):
                 try:
                     mod_name, attr_name = fn_path.split(":")

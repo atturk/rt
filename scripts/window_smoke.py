@@ -37,7 +37,7 @@ def main():
     settings = {"RT_DATA_DIR": str(data), "RT_WINDOW_SMOKE": "1", "RT_API_PORT": str(port),
                 "RT_UPDATE_OFFLINE": "1"}
     # Il "python -c" di Esci salta bin/rt: senza questa variabile scriverebbe __pycache__ nel bundle.
-    env = {**os.environ, **settings, "PYTHONDONTWRITEBYTECODE": "1"}
+    env = {**os.environ, **settings, "PYTHONDONTWRITEBYTECODE": "1", "RT_COMPONENTS_AUTO": "0"}
     env.pop("RT_NO_SERVICES", None)
     env.pop("RT_NO_WINDOW", None)
     proc = None
