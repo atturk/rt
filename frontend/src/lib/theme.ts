@@ -5,6 +5,11 @@ import { usePreference } from './preferences'
 export type Theme = 'light' | 'dark'
 export type ThemePreference = 'sistema' | 'chiaro' | 'scuro'
 
+/** La pagina di stampa (PDF) è sempre chiara: col tema scuro il canvas del PDF diventerebbe nero. */
+export function isPrintRoute(pathname = globalThis.location?.pathname ?? ''): boolean {
+  return /\/stampa\/?$/.test(pathname)
+}
+
 /** Sistema segue anche i cambi di tema del dispositivo a pagina già aperta. */
 export function useTheme(): [Theme, () => void] {
   const [preference, setPreference] = usePreference<ThemePreference>('theme', 'sistema')
@@ -15,7 +20,7 @@ export function useTheme(): [Theme, () => void] {
     media.addEventListener('change', changed)
     return () => media.removeEventListener('change', changed)
   }, [])
-  const theme = preference === 'scuro' || (preference === 'sistema' && systemDark) ? 'dark' : 'light'
+  const theme = !isPrintRoute() && (preference === 'scuro' || (preference === 'sistema' && systemDark)) ? 'dark' : 'light'
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark')
   }, [theme])
