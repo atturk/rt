@@ -68,7 +68,7 @@ describe('PptxConverterWarning', () => {
     const { container } = wrap(<GuardHarness onProceed={onProceed} />)
 
     await waitFor(() => expect(container.querySelector('[data-converters-ready="yes"]')).not.toBeNull())
-    expect(getSpy.mock.calls.filter(([path]) => path === '/api/v1/system/converters')).toHaveLength(1)
+    expect(getSpy.mock.calls.filter((call) => (call as unknown[])[0] === '/api/v1/system/converters')).toHaveLength(1)
 
     // Un .pdf non apre l'avviso
     fireEvent.click(screen.getByRole('button', { name: 'Aggiungi PDF' }))
@@ -93,7 +93,7 @@ describe('PptxConverterWarning', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Aggiungi PPTX' }))
     fireEvent.click(screen.getByRole('button', { name: 'Continua comunque' }))
     expect(onProceed).toHaveBeenCalledTimes(2)
-    expect(getSpy.mock.calls.filter(([path]) => path === '/api/v1/system/converters')).toHaveLength(1)
+    expect(getSpy.mock.calls.filter((call) => (call as unknown[])[0] === '/api/v1/system/converters')).toHaveLength(1)
   })
 
   it('non mostra l’avviso se available è true e su Windows cita PowerPoint quando manca', async () => {
