@@ -1011,3 +1011,9 @@ class BatchPipelineSkipped(BaseModel):
 class BatchPipelineResult(BaseModel):
     queued: List[BatchPipelineQueued]
     skipped: List[BatchPipelineSkipped]
+
+
+class DebugLogOut(BaseModel):
+    testo: str
+    bytes: int = Field(ge=0)
+    troncato: bool = False

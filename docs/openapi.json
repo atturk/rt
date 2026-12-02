@@ -4446,6 +4446,30 @@
         "title": "CustomStudyStatusIn",
         "type": "object"
       },
+      "DebugLogOut": {
+        "properties": {
+          "bytes": {
+            "minimum": 0.0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "testo": {
+            "title": "Testo",
+            "type": "string"
+          },
+          "troncato": {
+            "default": false,
+            "title": "Troncato",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "testo",
+          "bytes"
+        ],
+        "title": "DebugLogOut",
+        "type": "object"
+      },
       "Decision": {
         "properties": {
           "actor": {
@@ -22347,6 +22371,95 @@
         ]
       }
     },
+    "/api/v1/lessons/{lesson_id}/debug-log": {
+      "get": {
+        "operationId": "get_lesson_debug_log_api_v1_lessons__lesson_id__debug_log_get",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugLogOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Raccoglie log e dettagli tecnici della lezione per il debug (senza segreti)",
+        "tags": [
+          "lezioni"
+        ]
+      }
+    },
     "/api/v1/lessons/{lesson_id}/decisions": {
       "get": {
         "operationId": "get_decisions_api_v1_lessons__lesson_id__decisions_get",
@@ -38105,6 +38218,58 @@
           }
         ],
         "summary": "Accende o spegne l'accesso dalla rete locale (solo da questo computer)",
+        "tags": [
+          "sistema"
+        ]
+      }
+    },
+    "/api/v1/system/logs/debug": {
+      "get": {
+        "operationId": "get_system_debug_logs_api_v1_system_logs_debug_get",
+        "parameters": [
+          {
+            "description": "Numero di ore di registro da includere (1..72)",
+            "in": "query",
+            "name": "hours",
+            "required": false,
+            "schema": {
+              "default": 12,
+              "description": "Numero di ore di registro da includere (1..72)",
+              "maximum": 72,
+              "minimum": 1,
+              "title": "Hours",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugLogOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Raccoglie i registri di RT delle ultime ore per il debug (senza segreti)",
         "tags": [
           "sistema"
         ]
