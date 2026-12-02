@@ -114,6 +114,14 @@ def get_lesson(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
     return lesson_service.lesson_detail(lesson_id, lesson_dir)
 
 
+@router.get("/lessons/{lesson_id}/debug-log", response_model=schemas.DebugLogOut,
+            summary="Raccoglie log e dettagli tecnici della lezione per il debug (senza segreti)")
+def get_lesson_debug_log(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
+    from rt.services.debug_bundle import lesson_debug_text
+    text, meta = lesson_debug_text(lesson_dir, lesson_id)
+    return schemas.DebugLogOut(testo=text, bytes=meta["bytes"], troncato=meta["troncato"])
+
+
 @router.post("/lessons/{lesson_id}/notices/{notice_id}/dismiss", response_model=schemas.Message,
              summary="Chiude un avviso sulla lezione")
 def dismiss_lesson_notice_endpoint(lesson_id: int, notice_id: str, lesson_dir: LessonDir, _actor: Actor):

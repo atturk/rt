@@ -4,7 +4,7 @@ import sys
 import threading
 from typing import Literal, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from rt.api import auth, schemas
@@ -115,6 +115,17 @@ def preview_compact_audio_endpoint(_actor: Actor) -> CompactAudioPreview:
 def start_compact_audio(actor: Actor):
     from rt.api.jobs import enqueue_job
     return enqueue_job("compact_audio", None, {}, actor)
+
+
+@router.get("/system/logs/debug", response_model=schemas.DebugLogOut,
+            summary="Raccoglie i registri di RT delle ultime ore per il debug (senza segreti)")
+def get_system_debug_logs(
+    _actor: Actor,
+    hours: int = Query(12, ge=1, le=72, description="Numero di ore di registro da includere (1..72)"),
+) -> schemas.DebugLogOut:
+    from rt.services.debug_bundle import logs_debug_text
+    text, meta = logs_debug_text(hours=hours)
+    return schemas.DebugLogOut(testo=text, bytes=meta["bytes"], troncato=meta["troncato"])
 
 
 @router.get("/system/info", response_model=SystemInfo, summary="Versione, canale di aggiornamento e cartelle di RT")

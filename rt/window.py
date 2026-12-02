@@ -955,29 +955,15 @@ def _tail_lines(path: str, limit: int = 60) -> list[str]:
 
 def collect_diagnostic_text() -> str:
     """Raccoglie informazioni essenziali e ultime righe di desktop.log, api.log e worker.log."""
-    import platform
-    try:
-        from rt.core.version import get_current_version
-        version = get_current_version(paths.project_root())
-    except Exception:
-        version = "?"
-    data_dir = paths.data_dir()
-    logs_dir = os.path.join(data_dir, "logs")
-    sections = [
-        f"RT {version} · {platform.system()} {platform.release()} ({platform.machine()})",
-        f"Cartella dati: {data_dir}",
-    ]
+    from rt.services.debug_bundle import mask_secrets, rt_header
+
+    logs_dir = os.path.join(paths.data_dir(), "logs")
+    sections = rt_header()
     for fname, limit in (("desktop.log", 60), ("api.log", 60), ("worker.log", 40)):
         tail = _tail_lines(os.path.join(logs_dir, fname), limit=limit)
         sections.append(f"\n--- {fname} ---")
         sections.append("\n".join(tail) if tail else "(vuoto o assente)")
-    text = "\n".join(sections)
-    try:
-        from rt.llm.credentials import GLOBAL_CREDENTIALS
-        text = GLOBAL_CREDENTIALS.sanitize_secrets(text)
-    except Exception:
-        pass
-    return text
+    return mask_secrets("\n".join(sections))
 
 
 def _is_shift_pressed() -> bool:

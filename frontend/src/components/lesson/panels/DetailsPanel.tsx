@@ -1,10 +1,10 @@
-import { Check, ChevronDown, ChevronUp, Copy, Download, MessageSquare, MoreHorizontal, Pencil, Play, RotateCcw, RotateCw, ListRestart, ShieldCheck, ShieldAlert, Trash2, Tags } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Copy, Download, Loader2, MessageSquare, MoreHorizontal, Pencil, Play, RotateCcw, RotateCw, ListRestart, ScrollText, ShieldCheck, ShieldAlert, Trash2, Tags } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useClassifier } from '@/api/classifier'
 import { useStudyNotes } from '@/api/studyNotes'
 import { useNavigate } from 'react-router'
 
-import { errorMessage, type Schemas } from '@/api/client'
+import { api, errorMessage, unwrap, type Schemas } from '@/api/client'
 import { useOutline } from '@/api/jobs'
 import { useSubjects, useTeacherSuggestions } from '@/api/subjects'
 import { useSources, useSourcesJob, useUpdateLesson } from '@/api/sources'
@@ -35,6 +35,8 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { PHASE_LABELS, PHASE_ORDER, STATE_LABELS, formatCost, formatDateTime, phaseTone } from '@/lib/format'
+import { copyFromRequest } from '@/lib/copyText'
+import { formatBytes } from '@/lib/jobs'
 import { formatDuration } from '@/lib/lessonsPage'
 import { lessonTopics, topicsAndKeywordsText } from '@/lib/lessonTopics'
 import { CostPanel } from '../CostPanel'
@@ -179,6 +181,12 @@ export function DetailsPanel({
   const [docente, setDocente] = useState(l.docente || '')
   const [editingComment, setEditingComment] = useState(false)
   const [commentDraft, setCommentDraft] = useState(l.commento_ia || '')
+  const [logCopyState, setLogCopyState] = useState<
+    | { status: 'idle' }
+    | { status: 'loading' }
+    | { status: 'copied'; bytes: number; troncato: boolean }
+    | { status: 'error'; message: string }
+  >({ status: 'idle' })
 
   if (prevId !== l.id) {
     setPrevId(l.id)
@@ -188,6 +196,7 @@ export function DetailsPanel({
     setDocente(l.docente || '')
     setEditingComment(false)
     setCommentDraft(l.commento_ia || '')
+    setLogCopyState({ status: 'idle' })
   }
 
   // Tutte le materie del registro (anche senza lezioni), più quelle delle lezioni
@@ -244,6 +253,52 @@ export function DetailsPanel({
     const timer = window.setTimeout(() => setCopied(false), 1500)
     return () => window.clearTimeout(timer)
   }, [copied])
+
+  const logCopyTimerRef = useRef<number | null>(null)
+  useEffect(() => {
+    return () => {
+      if (logCopyTimerRef.current !== null) {
+        window.clearTimeout(logCopyTimerRef.current)
+        logCopyTimerRef.current = null
+      }
+    }
+  }, [l.id])
+
+  const handleCopyLessonLog = async () => {
+    if (logCopyTimerRef.current !== null) {
+      window.clearTimeout(logCopyTimerRef.current)
+      logCopyTimerRef.current = null
+    }
+    setLogCopyState({ status: 'loading' })
+    try {
+      const meta = { bytes: 0, troncato: false }
+      await copyFromRequest(async () => {
+        const data = await unwrap(
+          api.GET('/api/v1/lessons/{lesson_id}/debug-log', {
+            params: { path: { lesson_id: l.id } },
+          }),
+        )
+        meta.bytes = data.bytes
+        meta.troncato = data.troncato
+        return data.testo
+      })
+      setLogCopyState({
+        status: 'copied',
+        bytes: meta.bytes,
+        troncato: meta.troncato,
+      })
+      logCopyTimerRef.current = window.setTimeout(() => {
+        setLogCopyState({ status: 'idle' })
+        logCopyTimerRef.current = null
+      }, 2000)
+    } catch (err) {
+      setLogCopyState({ status: 'error', message: errorMessage(err) })
+      logCopyTimerRef.current = window.setTimeout(() => {
+        setLogCopyState({ status: 'idle' })
+        logCopyTimerRef.current = null
+      }, 3000)
+    }
+  }
 
   const classifier = useClassifier(l.id)
   const studyNotes = useStudyNotes(l.id)
@@ -583,6 +638,37 @@ export function DetailsPanel({
             {notesCount} {notesCount === 1 ? 'voce' : 'voci'}
             {changedCount > 0 ? ` · ${changedCount} da guardare` : ''}
           </span>
+        </Button>
+        <Button
+          variant="outline"
+          className="h-auto w-full min-w-0 justify-start gap-2.5 overflow-hidden py-2"
+          disabled={logCopyState.status === 'loading'}
+          title={logCopyState.status === 'error' ? logCopyState.message : undefined}
+          onClick={() => void handleCopyLessonLog()}
+          data-testid="copy-lesson-log"
+        >
+          {logCopyState.status === 'loading' ? (
+            <Loader2 size={16} className="shrink-0 animate-spin" aria-hidden />
+          ) : logCopyState.status === 'copied' ? (
+            <Check size={16} className="shrink-0" aria-hidden />
+          ) : (
+            <ScrollText size={16} className="shrink-0" aria-hidden />
+          )}
+          <span className="truncate text-body font-medium">
+            {logCopyState.status === 'loading'
+              ? 'Copio…'
+              : logCopyState.status === 'copied'
+                ? 'Copiato'
+                : logCopyState.status === 'error'
+                  ? 'Copia non riuscita'
+                  : 'Copia log'}
+          </span>
+          {logCopyState.status === 'copied' && (
+            <span className="ml-auto shrink-0 text-meta text-muted-foreground">
+              {formatBytes(logCopyState.bytes)}
+              {logCopyState.troncato ? ' · ridotto' : ''}
+            </span>
+          )}
         </Button>
       </div>
       {showCostDetail && <CostPanel lesson={l} />}

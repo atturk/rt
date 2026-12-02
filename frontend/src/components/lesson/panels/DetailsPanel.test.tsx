@@ -1,9 +1,10 @@
 vi.mock('@/api/classifier', () => ({ useClassifier: () => ({ data: { pending: 2 } }) }))
 vi.mock('./SourcesSection', () => ({ SourcesSection: () => <div data-testid="sources-section" /> }))
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
 
+import { api } from '@/api/client'
 import { DetailsPanel } from './DetailsPanel'
 
 const mutateRun = vi.fn()
@@ -405,4 +406,54 @@ it("mostra il commento per l'IA, consente modifica, annullamento e salvataggio v
     </MemoryRouter>,
   )
   expect(within(screen.getByTestId('lesson-comment-section')).getByText('Commento salvato')).toBeInTheDocument()
+})
+
+it('mostra Copia log dopo Messaggi salvati, chiama debug-log e mostra esito ed errore', async () => {
+  const writeTextMock = vi.fn().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: writeTextMock },
+    configurable: true,
+  })
+  const getSpy = vi.spyOn(api, 'GET').mockImplementation((path: string) => {
+    if (path === '/api/v1/lessons/{lesson_id}/debug-log') {
+      return Promise.resolve({
+        data: { testo: 'log lezione 1', bytes: 340 * 1024, troncato: false },
+        response: new Response(null, { status: 200 }),
+      }) as never
+    }
+    return Promise.resolve({ data: [], response: new Response(null, { status: 200 }) }) as never
+  })
+
+  render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
+
+  const notesBtn = screen.getByTestId('open-study-notes-panel')
+  const copyBtn = screen.getByTestId('copy-lesson-log')
+  expect(copyBtn).toHaveTextContent('Copia log')
+  expect(notesBtn.compareDocumentPosition(copyBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+  fireEvent.click(copyBtn)
+  await waitFor(() =>
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/lessons/{lesson_id}/debug-log', {
+      params: { path: { lesson_id: 1 } },
+    }),
+  )
+  await waitFor(() => expect(writeTextMock).toHaveBeenCalledWith('log lezione 1'))
+  expect(copyBtn).toHaveTextContent('Copiato')
+  expect(copyBtn).toHaveTextContent('340 KB')
+
+  // Caso errore
+  getSpy.mockImplementation((path: string) => {
+    if (path === '/api/v1/lessons/{lesson_id}/debug-log') {
+      return Promise.reject(new Error('Connessione persa')) as never
+    }
+    return Promise.resolve({ data: [], response: new Response(null, { status: 200 }) }) as never
+  })
+  fireEvent.click(screen.getByTestId('copy-lesson-log'))
+  await waitFor(() => expect(screen.getByTestId('copy-lesson-log')).toHaveTextContent('Copia non riuscita'))
+  const errorBtn = screen.getByTestId('copy-lesson-log')
+  fireEvent.mouseEnter(errorBtn)
+  fireEvent.focus(errorBtn)
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('API non raggiungibile: RT è avviato?')
+
+  getSpy.mockRestore()
 })
