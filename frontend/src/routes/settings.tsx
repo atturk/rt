@@ -29,6 +29,7 @@ import { CloseActionSection, StartAtLoginSection, TranscriptionSection } from '@
 import { NotificationsCard, TelegramConnectScreen, TelegramSection } from '@/components/settings/telegram'
 import { InfoSection } from '@/components/settings/info'
 import { ComponentNoticeDot, UpdateNoticeDot } from '@/components/settings/UpdateNoticeDot'
+import { SetupIncompleteNotice } from '@/components/settings/SetupIncompleteNotice'
 import { useComponentNotice } from '@/components/settings/useComponentNotice'
 import { ConnectionsSection, DecisionModelSection, NewConnectionSection, PhasesSection, PromptEditorSection, RoutesSection } from '@/components/settings/models'
 import { AppearanceSection, OutlineSettingsSection, SourceDefaultsSection, SpeedSection } from '@/components/settings/preferences'
@@ -90,6 +91,7 @@ export function SettingsLayout() {
   return <>
     <PageHeader title={phone && !index ? sectionLabel : 'Impostazioni'} back={phone && !index ? { to: '/impostazioni', label: 'Impostazioni' } : { to: returnAddress, label: 'Indietro' }} />
     <PageBody className="md:px-5">
+      <SetupIncompleteNotice className="mb-5" text="Mancano ancora la chiave e i modelli: senza, RT non può elaborare le lezioni nuove." />
       <div className="flex min-w-0 gap-8">
         {(!phone || index) && <nav aria-label="Sezioni delle impostazioni" className={cn('shrink-0', phone ? 'w-full' : 'sticky top-20 h-fit max-h-[calc(100vh-6rem)] w-64 overflow-y-auto flex flex-col gap-0.5')}>
           {SETTINGS_SECTIONS.map((s) => {
