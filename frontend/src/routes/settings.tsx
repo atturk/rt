@@ -35,7 +35,6 @@ import { SetupIncompleteNotice } from '@/components/settings/SetupIncompleteNoti
 import { useComponentNotice } from '@/components/settings/useComponentNotice'
 import { ConnectionsSection, DecisionModelSection, NewConnectionSection, PhasesSection, PromptEditorSection, RoutesSection } from '@/components/settings/models'
 import { AppearanceSection, OutlineSettingsSection, SourceDefaultsSection, SpeedSection } from '@/components/settings/preferences'
-import { WebSearchSection } from '@/components/settings/websearch'
 import { ClassifierSettingsSection } from '@/components/settings/classifier'
 import { EnrichmentSettingsSection } from '@/components/settings/enrichment'
 import { QuestionsSettingsSection } from '@/components/settings/questions'
@@ -295,14 +294,13 @@ export function ProcessingSettingsPage() {
       {(s) => (
         <SettingsPage
           title="Lavorazione delle lezioni"
-          description="Trascrizione, scaletta, fonti predefinite, arricchimento, ricerca web e parallelismo."
+          description="Trascrizione, scaletta, fonti predefinite, arricchimento e parallelismo."
         >
           <TranscriptionSection settings={s} />
           <ComponentsSection />
           <OutlineSettingsSection settings={s} />
           <SourceDefaultsSection />
           <EnrichmentSettingsSection settings={s} />
-          <WebSearchSection settings={s} />
           <SpeedSection settings={s} />
           <ScrollToHash />
           <ScrollToMissingComponent />

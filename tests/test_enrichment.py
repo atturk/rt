@@ -7,7 +7,7 @@ import pytest
 
 from rt.core.config import EnrichmentConfig, RTConfig
 from rt.core.idempotency import compute_source_fingerprint
-from rt.llm.jev_client import JevNoulAnswer, JevChoiceAnswer
+from rt.llm.jev_client import JevNoulAnswer
 from rt.services import enrichment_service as es
 
 
@@ -117,36 +117,6 @@ def test_export_references_both_poster_and_interactive_html(lesson):
     from rt.storage.export import referenced_assets
     refs = referenced_assets(es.document_blocks(path)["1.1"][0], {n: n for n in (current.asset_image, current.asset_html)})
     assert set(refs) == {current.asset_image, current.asset_html}
-
-
-def test_macro_decision_sees_all_complete_units_one_image_at_a_time(lesson, monkeypatch):
-    path, rows, _ = lesson
-    from rt.pipeline import add_images as ai
-    ai.save_image_descriptions(path, {"hash1": {"filename": "a.png", "alt_text": "prima"},
-                                      "hash2": {"filename": "b.png", "alt_text": "seconda"}})
-    outline = SimpleNamespace(macro_sections=[SimpleNamespace(id="1", title="Algebra"), SimpleNamespace(id="2", title="Medicina")])
-    def answer(state, questions, **kwargs):
-        assert rows[0]["content"] in state and rows[1]["content"] in state
-        description = state.split("DESCRIZIONE DI UNA IMMAGINE", 1)[1]
-        assert ("prima" in description) != ("seconda" in description)
-        return SimpleNamespace(answers={"placement": JevChoiceAnswer(choice="macro_1", confidence=.9)})
-    decide = Mock(side_effect=answer)
-    monkeypatch.setattr(es, "decision", decide)
-    assert ai.judge_images_by_macro(path, outline) == {"1": [], "2": ["hash1", "hash2"]}
-    ai.judge_images_by_macro(path, outline)
-    assert decide.call_count == 2
-    rows[1]["content"] += " Correzione approvata."
-    ai.judge_images_by_macro(path, outline)
-    assert decide.call_count == 4
-
-
-def test_macro_judge_rejects_unknown_labels(lesson, monkeypatch):
-    path, _, _ = lesson
-    from rt.pipeline import add_images as ai
-    ai.save_image_descriptions(path, {"hash1": {"alt_text": "matrice"}})
-    monkeypatch.setattr(es, "decision", lambda *a, **k: SimpleNamespace(answers={"placement": JevChoiceAnswer(choice="1.1", confidence=.9)}))
-    with pytest.raises(ValueError, match="sconosciuta"):
-        ai.judge_images_by_macro(path, SimpleNamespace(macro_sections=[SimpleNamespace(id=1, title="Macro")]))
 
 
 def test_visualizer_policy_and_image_api_contract(lesson, monkeypatch):
@@ -333,6 +303,5 @@ def test_analyze_runs_units_in_parallel(lesson, monkeypatch):
     es.analyze(path)
     assert max_active[0] >= 2
     assert len(es.load(path).assessments) == 4
-
 
 

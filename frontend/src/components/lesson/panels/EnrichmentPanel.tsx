@@ -1,4 +1,4 @@
-import { Archive, CircleDot, FileText, Image, Layers, LayoutGrid, Rows3, ScanEye, Search, Sparkles, Upload, X } from 'lucide-react'
+import { Archive, CircleDot, FileText, Image, Layers, LayoutGrid, Rows3, ScanEye, Sparkles, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
@@ -18,7 +18,6 @@ import {
   useRefreshImages,
   type LessonImage,
 } from '@/api/images'
-import { useOutline } from '@/api/jobs'
 import { useSources } from '@/api/sources'
 import { formatBytes } from '@/lib/jobs'
 import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
@@ -32,8 +31,6 @@ import { ConfirmDialog } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { IconButton } from '@/components/ui/icon-button'
-import { Input } from '@/components/ui/input'
-import { Modal } from '@/components/ui/modal'
 import { Tooltip } from '@/components/ui/tooltip'
 import { assetUrl, kindLabel } from '@/lib/enrichment'
 import { EDITOR_SCROLL_EVENT } from '@/lib/lessonPanel'
@@ -45,7 +42,6 @@ import { MediaSelectionBar } from './MediaSelectionBar'
 import { ImageInfoModal, type ImageInfoTarget } from '@/components/images/ImageInfoModal'
 import { DescribeHintDialog } from '@/components/images/DescribeHintDialog'
 import { usePreference } from '@/lib/preferences'
-import { parseCount, PER_UNIT_MAX, PER_UNIT_MIN } from '@/lib/count'
 
 const ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp,.heic,.gif,application/pdf,image/*'
 
@@ -80,23 +76,17 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const classifier = useQuery({ queryKey: ['classifier-settings'], queryFn: () => unwrap(api.GET('/api/v1/settings/classifier')), staleTime: 60_000 })
   const decisionReader = classifier.data?.images_reader === 'decision' && (classifier.data.jobs?.images?.mode ?? 'manual') !== 'off'
   const lessonQuery = useLesson(id)
-  const hasOutline = lessonQuery.data ? (lessonQuery.data.phases ? lessonQuery.data.phases.outline !== 'MISSING' : true) : false
   const hasRewrite = lessonQuery.data ? (lessonQuery.data.phases ? lessonQuery.data.phases.rewrite === 'VALID' : true) : false
   const addImages = useAddImages(id)
-  const outline = useOutline(id, { enabled: hasOutline })
   const docQuery = useLessonDocument(id)
 
   const enrichment = useEnrichment(id, { enabled: hasRewrite })
   const { analyze, generate, action, refresh: refreshEnrichment } = useEnrichmentActions(id)
 
   const [openUpload, setOpenUpload] = useState(false)
-  const [openSearch, setOpenSearch] = useState(false)
   const [uploadFiles, setUploadFiles] = useState<File[]>([])
   const [draggingUpload, setDraggingUpload] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
-  const [searchCount, setSearchCount] = useState('1')
-  const [searchScope, setSearchScope] = useState<'all' | 'some'>('all')
-  const [selectedUnits, setSelectedUnits] = useState<Set<string>>(new Set())
   const [activeJobId, setActiveJobId] = useState<string | null>(null)
   const [showIgnored, setShowIgnored] = useState(false)
   const [mediaDragActive, setMediaDragActive] = useState(false)
@@ -492,31 +482,11 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
     e.preventDefault()
     if (!uploadFiles.length) return
     addImages.mutate(
-      { files: uploadFiles, perUnit: 0, units: null, pages_only: !autoPlaceMode },
+      { files: uploadFiles, pages_only: !autoPlaceMode },
       {
         onSuccess: (res) => {
           setUploadFiles([])
           setOpenUpload(false)
-          if (res?.job_id) setActiveJobId(res.job_id)
-        },
-      },
-    )
-  }
-
-  const handleSearchSubmit = (e: FormEvent) => {
-    e.preventDefault()
-    const parsed = parseCount(searchCount)
-    if (!parsed.ok || parsed.value <= 0) return
-    const order = outline.data?.macro_sections.flatMap((m) => m.units.map((u) => u.id)) ?? []
-    addImages.mutate(
-      {
-        files: [],
-        perUnit: parsed.value,
-        units: searchScope === 'some' ? order.filter((uid) => selectedUnits.has(uid)) : null,
-      },
-      {
-        onSuccess: (res) => {
-          setOpenSearch(false)
           if (res?.job_id) setActiveJobId(res.job_id)
         },
       },
@@ -649,18 +619,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
                   closeUpload()
                 } else {
                   setOpenUpload(true)
-                  setOpenSearch(false)
                 }
-              }}
-            />
-            <IconButton
-              label="Cerca immagini sul web"
-              icon={Search}
-              className="size-7"
-              active={openSearch}
-              onClick={() => {
-                setOpenSearch(!openSearch)
-                closeUpload()
               }}
             />
           </div>
@@ -808,83 +767,6 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
             </form>
           </Card>
         )}
-
-        {/* Scheda Cerca sul web */}
-        {/* Popup centrale: l'elenco delle unità non esce dal pannello. */}
-        <Modal open={openSearch} onClose={() => setOpenSearch(false)} title="Cerca immagini sul web" testId="image-search-dialog" className="w-[min(440px,calc(100vw-32px))]">
-              <form onSubmit={handleSearchSubmit} className="mt-3 flex min-w-0 flex-col gap-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <label htmlFor="search-per-unit" className="text-meta text-muted-foreground">
-                    Immagini per unità ({PER_UNIT_MIN}–{PER_UNIT_MAX}):
-                  </label>
-                  <Input
-                    id="search-per-unit"
-                    type="number"
-                    min={PER_UNIT_MIN}
-                    max={PER_UNIT_MAX}
-                    className="h-8 w-16 text-center text-meta"
-                    value={searchCount}
-                    onChange={(e) => setSearchCount(e.target.value)}
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 text-meta">
-                  <label className="flex items-center gap-1.5">
-                    <input
-                      type="radio"
-                      name="scope"
-                      checked={searchScope === 'all'}
-                      onChange={() => setSearchScope('all')}
-                    />
-                    Tutte le unità
-                  </label>
-                  <label className="flex items-center gap-1.5">
-                    <input
-                      type="radio"
-                      name="scope"
-                      checked={searchScope === 'some'}
-                      onChange={() => setSearchScope('some')}
-                    />
-                    Scegli unità
-                  </label>
-                </div>
-
-                {searchScope === 'some' && outline.data && (
-                  <fieldset className="min-w-0 max-h-60 overflow-y-auto rounded-md border p-2 text-meta">
-                    <legend className="px-1 text-muted-foreground">Unità selezionate</legend>
-                    {outline.data.macro_sections.flatMap((m) =>
-                      m.units.map((u) => (
-                        <label key={u.id} className="flex min-w-0 items-center gap-2 py-0.5" title={`${u.id} ${u.title}`}>
-                          <input
-                            className="shrink-0"
-                            type="checkbox"
-                            checked={selectedUnits.has(u.id)}
-                            onChange={(e) => {
-                              const next = new Set(selectedUnits)
-                              if (e.target.checked) next.add(u.id)
-                              else next.delete(u.id)
-                              setSelectedUnits(next)
-                            }}
-                          />
-                          <span className="min-w-0 flex-1 truncate">
-                            {u.id} {u.title}
-                          </span>
-                        </label>
-                      )),
-                    )}
-                  </fieldset>
-                )}
-
-                <div className="flex flex-wrap justify-end gap-2 pt-1">
-                  <Button size="sm" variant="ghost" type="button" onClick={() => setOpenSearch(false)}>
-                    Annulla
-                  </Button>
-                  <Button size="sm" variant="default" type="submit" disabled={addImages.isPending}>
-                    Cerca
-                  </Button>
-                </div>
-              </form>
-        </Modal>
 
         {addImages.isError && <ActionErrorAlert error={addImages.error} onDismiss={addImages.reset} />}
         {activeJobId && (

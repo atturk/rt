@@ -122,7 +122,7 @@ describe('EnrichmentPanel', () => {
     expect(within(screen.getByRole('list', { name: 'Elenco idee' })).queryByText('Infografica 1.1')).not.toBeInTheDocument()
   })
 
-  it('apre la scheda di caricamento e di ricerca web', async () => {
+  it('apre la scheda di caricamento; la ricerca web non c\'è più', async () => {
     mockApi()
     renderPanel()
 
@@ -132,9 +132,7 @@ describe('EnrichmentPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /Aggiungi immagini/i }))
     expect(screen.getByText('Aggiungi PDF o foto')).toBeInTheDocument()
 
-    // Clicca Cerca
-    fireEvent.click(screen.getByRole('button', { name: /Cerca immagini sul web/i }))
-    expect(screen.getByLabelText(/Immagini per unità/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Cerca immagini sul web/i })).not.toBeInTheDocument()
   })
 
   it('la "i" su un elemento dell\'arricchimento mostra i campi e non chiama /media/info', async () => {
@@ -219,21 +217,6 @@ describe('EnrichmentPanel', () => {
     expect(customEvent.detail.images[0].interactiveUrl).toBe('/api/v1/lessons/5/assets/enrichment/apoptosi.html')
 
     window.removeEventListener('rt-image-viewer-open', viewerListener)
-  })
-
-  it('la ricerca web si apre in un popup: l’elenco delle unità non esce dal pannello', async () => {
-    mockApi()
-    renderPanel()
-    expect(await screen.findByText(/Media della lezione · 3/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Cerca immagini sul web/i }))
-    const dialog = screen.getByRole('dialog', { name: 'Cerca immagini sul web' })
-    expect(within(dialog).getByLabelText(/Immagini per unità/i)).toBeInTheDocument()
-    fireEvent.click(within(dialog).getByLabelText('Scegli unità'))
-    const unit = await within(dialog).findByLabelText('1.3 U1.3')
-    expect(unit.closest('label')).toHaveClass('min-w-0')
-    expect(unit.closest('fieldset')).toHaveClass('min-w-0')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Annulla' }))
-    expect(screen.queryByRole('dialog', { name: 'Cerca immagini sul web' })).not.toBeInTheDocument()
   })
 
   it('mostra le idee e permette di generare o ignorare', async () => {
