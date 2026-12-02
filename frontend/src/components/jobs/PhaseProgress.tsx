@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router'
 
 import { useCancelJob, useJob, useJobEvents } from '@/api/jobs'
 import { LessonConflictAction, MissingModelAction } from './LessonConflictAction'
-import { hasLessonConflict, isTerminal } from '@/lib/jobs'
+import { hasLessonConflict, hasMissingModelError, isTerminal } from '@/lib/jobs'
 import { Button } from '@/components/ui/button'
 import { RetryButton } from '@/components/jobs/JobParts'
 import { IconButton } from '@/components/ui/icon-button'
@@ -107,7 +107,7 @@ export function PhaseProgress({ jobId, events: withEvents = true, cancel: withCa
         <span className="text-meta tabular-nums text-muted-foreground" data-testid="phase-progress-summary">
           {summary}
         </span>
-        {j.state === 'failed' && !j.retried_by && (
+        {j.state === 'failed' && !j.retried_by && !hasMissingModelError(j) && (
           <RetryButton title={hasLessonConflict(j) ? 'Esiste già una lezione con questi dati' : undefined} jobId={j.id} onRetried={onRetried ?? ((id) => navigate(`/job/${id}`))} />
         )}
         <LessonConflictAction job={j} />

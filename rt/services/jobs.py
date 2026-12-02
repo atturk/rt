@@ -121,6 +121,7 @@ class JobInfo:
     max_attempts: int = DEFAULT_MAX_ATTEMPTS
     worker_id: Optional[str] = None
     cancel_requested: bool = False
+    dismissed: bool = False
     created_by: Optional[str] = None
     created_at: Optional[datetime] = None
     started_at: Optional[datetime] = None
@@ -151,7 +152,7 @@ class JobInfo:
             payload=dict(row.payload or {}), result=row.result, error=row.error,
             progress=row.progress, decision=row.decision, attempts=row.attempts,
             max_attempts=row.max_attempts, worker_id=row.worker_id,
-            cancel_requested=bool(row.cancel_requested), created_by=row.created_by,
+            cancel_requested=bool(row.cancel_requested), dismissed=bool(row.dismissed), created_by=row.created_by,
             created_at=row.created_at, started_at=row.started_at, finished_at=row.finished_at,
             retry_of=row.retry_of,
         )
@@ -386,6 +387,19 @@ class DbJobQueue:
             s.add(JobEvent(job_id=job_id, type="job_finished",
                            payload={"state": row.state, "closed": True, "kind": kind, "message": message}))
             return JobInfo.from_row(row)
+
+    def dismiss(self, job_id: str) -> JobInfo:
+        """Archivia l'avviso di un job fallito: sparisce dalle lezioni ma il job resta in cronologia."""
+        with session_scope(self.db) as s:
+            row = s.get(Job, job_id)
+            if row is None:
+                raise JobError(f"Job {job_id} inesistente")
+            if row.state != JobState.FAILED.value:
+                raise JobError("Si può chiudere solo l'avviso di un job fallito.")
+            if not row.dismissed:
+                row.dismissed = True
+                s.add(JobEvent(job_id=job_id, type="job_dismissed", payload={}))
+            return self._with_retries(s, [JobInfo.from_row(row)])[0]
 
     def events(self, job_id: str, after_id: int = 0) -> List[JobEventInfo]:
         with session_scope(self.db) as s:

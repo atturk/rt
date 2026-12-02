@@ -159,6 +159,8 @@ export function SetupWizard({ settings }: { settings: Settings }) {
         {step === 2 && <ModelsStep settings={settings} onBack={() => go(1)} onDone={next} />}
         {step === 3 && <ProntoStep settings={settings} onComplete={markCompleted} />}
       </Card>
+
+      <WizardTranscriptionCard settings={settings} />
     </section>
   )
 }
@@ -814,8 +816,6 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
         </div>
       </section>
 
-      <WizardTranscriptionCard settings={settings} />
-
       {mutationError && <Alert tone="danger">{mutationError}</Alert>}
 
       <div className="flex items-center justify-between gap-3 pt-1">
@@ -835,10 +835,50 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
   )
 }
 
+function WizardOptionalComponentsCard() {
+  const components = useComponents()
+  const items = Array.isArray(components.data) ? components.data : []
+  const optional = items.filter((c) => (c.id === 'libreoffice' || c.id === 'browser') && c.available)
+  if (optional.length === 0) return null
+
+  return (
+    <section
+      className="rounded-lg border border-dashed bg-card"
+      aria-label="Componenti facoltativi"
+      data-testid="wizard-optional-components"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
+        <span className="text-body font-medium text-foreground">Componenti facoltativi</span>
+        <Badge>FACOLTATIVO</Badge>
+      </div>
+      <div className="divide-y divide-border/60">
+        {optional.map((comp) => (
+          <div
+            key={comp.id}
+            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+            data-testid={`wizard-optional-${comp.id}`}
+          >
+            <div className="min-w-0 flex-1 flex flex-col gap-1">
+              <span className="text-body font-medium text-foreground">{comp.name}</span>
+              {comp.state === 'ready' ? (
+                <span className="text-meta text-success">✓ Pronto</span>
+              ) : (
+                <ComponentProgressDetails component={comp} />
+              )}
+            </div>
+            <ComponentActions component={comp} allowDelete={false} />
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 function ProntoStep({ settings, onComplete }: { settings: Settings; onComplete: () => void }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const openNewLesson = useOpenNewLesson()
+  const components = useComponents()
   const [importing, setImporting] = useState(false)
   const [sampleError, setSampleError] = useState<string | null>(null)
 
@@ -846,6 +886,12 @@ function ProntoStep({ settings, onComplete }: { settings: Settings; onComplete: 
   const keyCount = conn?.credentials.length ?? 0
   const mainPhase = settings.phases.find((p) => p.model && !OPTIONAL_JOBS.has(p.job)) ?? settings.phases.find((p) => p.model)
   const imageDescPhase = settings.phases.find((p) => p.job === 'image_description')
+
+  const compItems = Array.isArray(components.data) ? components.data : []
+  const sttImpl = localImpl(settings.transcription)
+  const sttCompId = sttImpl === 'macparakeet' ? 'macparakeet' : 'transcription'
+  const sttComp = settings.transcription.engine === 'custom' ? undefined : compItems.find((c) => c.id === sttCompId)
+  const transcriptionUnavailable = settings.transcription.engine !== 'custom' && Boolean(sttComp && !sttComp.available)
 
   async function handleSample() {
     setImporting(true)
@@ -880,6 +926,14 @@ function ProntoStep({ settings, onComplete }: { settings: Settings; onComplete: 
         <h2 className="text-heading font-semibold tracking-tight">RT è pronto</h2>
         <p className="text-body text-muted-foreground">Ora prova a creare la tua prima lezione.</p>
       </header>
+
+      {transcriptionUnavailable && sttComp && (
+        <Alert tone="warning" data-testid="wizard-transcription-unavailable">
+          Trascrizione audio non disponibile su questo computer
+          {sttComp.unavailable_reason ? `: ${sttComp.unavailable_reason}` : '.'} Puoi usare un server personalizzato
+          qui sotto oppure creare lezioni da appunti e PDF.
+        </Alert>
+      )}
 
       {sampleError && <Alert tone="danger">{sampleError}</Alert>}
 
@@ -932,7 +986,7 @@ function ProntoStep({ settings, onComplete }: { settings: Settings; onComplete: 
         </Link>
       </div>
 
-      <WizardTranscriptionCard settings={settings} />
+      <WizardOptionalComponentsCard />
 
       <ul className="flex flex-col gap-1.5 rounded-lg bg-muted/30 px-4 py-3 text-meta" data-testid="wizard-summary">
         <li className="flex items-center gap-2">
@@ -950,6 +1004,40 @@ function ProntoStep({ settings, onComplete }: { settings: Settings; onComplete: 
           {' '}
           <span>Modello — {mainPhase?.model ?? 'Non impostato'}</span>
         </li>
+        {(settings.transcription.engine === 'custom' || sttComp) && (
+          <li className="flex items-center gap-2">
+            <span
+              className={
+                settings.transcription.engine === 'custom' || sttComp?.state === 'ready'
+                  ? 'text-success font-semibold'
+                  : transcriptionUnavailable || sttComp?.state === 'error'
+                    ? 'text-warning font-semibold'
+                    : 'text-muted-foreground'
+              }
+            >
+              {settings.transcription.engine === 'custom' || sttComp?.state === 'ready'
+                ? '✓'
+                : transcriptionUnavailable || sttComp?.state === 'error'
+                  ? '!'
+                  : '–'}
+            </span>
+            {' '}
+            <span>
+              Trascrizione —{' '}
+              {settings.transcription.engine === 'custom'
+                ? 'Server personalizzato'
+                : transcriptionUnavailable
+                  ? 'Non disponibile'
+                  : sttComp?.state === 'ready'
+                    ? `${sttComp.name} pronto`
+                    : sttComp?.state === 'error'
+                      ? 'Errore nel download'
+                      : sttComp?.state === 'downloading'
+                        ? 'Download in corso…'
+                        : 'Non ancora scaricata'}
+            </span>
+          </li>
+        )}
         <li className="flex items-center gap-2">
           <span className={imageDescPhase?.model ? 'text-success font-semibold' : 'text-muted-foreground'}>
             {imageDescPhase?.model ? '✓' : '–'}
@@ -971,7 +1059,7 @@ function ProntoStep({ settings, onComplete }: { settings: Settings; onComplete: 
       </ul>
 
       <p className="text-center text-meta text-muted-foreground">
-        Hai dubbi? La guida è sempre nel menu Aiuto (⌘?). Puoi rifare questa configurazione da Impostazioni.
+        Hai dubbi? La guida è sempre in Impostazioni › Guida. Puoi rifare questa configurazione da Impostazioni.
       </p>
     </div>
   )

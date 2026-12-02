@@ -26,6 +26,7 @@ import {
   type RecallGenerateType,
 } from '@/api/recall'
 import { QuestionEditModal } from './QuestionEditModal'
+import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -272,7 +273,7 @@ export function QuestionsPanel({
 
   return (
     <div className="flex flex-col gap-3.5" data-testid="questions-panel">
-      {generate.isError && <Alert tone="danger">{errorMessage(generate.error)}</Alert>}
+      {generate.isError && <ActionErrorAlert error={generate.error} onDismiss={generate.reset} />}
       {deleteQuestions.isError && <Alert tone="danger">{errorMessage(deleteQuestions.error)}</Alert>}
 
       {/* Vista normale: scheda ripassa, filtri per tipo, form genera */}

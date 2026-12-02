@@ -46,7 +46,10 @@ async def post_chat_message(
     mock: bool = Form(False),
 ):
     from rt.services.errors import Invalid
+    from rt.services.model_readiness import check_job_model_configured
     from rt.services.study_chat_service import _resolve_image_spec, send_message
+
+    check_job_model_configured("study_chat", {"mock": mock})
 
     if len(images) > MAX_CHAT_IMAGES:
         raise ApiError(422, "too_many_images", f"Puoi allegare al massimo {MAX_CHAT_IMAGES} immagini.")

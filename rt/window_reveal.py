@@ -67,7 +67,8 @@ def reveal(files: list[str]) -> None:
         elif sys.platform == "win32":
             if not _reveal_windows(files):
                 # La stringa va passata così: explorer non accetta /select, quotato da subprocess.
-                subprocess.Popen(f'explorer /select,"{files[0]}"')
+                from rt.core.win_console import win_subprocess_kwargs
+                subprocess.Popen(f'explorer /select,"{files[0]}"', **win_subprocess_kwargs())
         else:
             subprocess.Popen(["xdg-open", os.path.dirname(files[0])])
     except Exception as exc:
