@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { test, apiGet, authHeaders, loginViaLink, scrollDocumentTo, serverState } from './support'
+import { test, apiGet, authHeaders, loginViaLink, scrollDocumentTo } from './support'
 
 const CONNECTION = 'Server locale 422'
 const KEY = 'sk-e2e-chiave-422-0123456789abcdef'
@@ -143,16 +143,13 @@ test('connessione: chiavi, modello e costi nello stesso gruppo', async ({ page }
   await expect(page.locator('[data-name=RT_TELEGRAM_BOT_TOKEN]')).toHaveCount(0)
 })
 
-test('SearXNG resta nella lavorazione, Prova e salvataggio funzionano', async ({ page }) => {
+test('la ricerca web non c\'è più: il vecchio indirizzo apre la lavorazione senza SearXNG', async ({ page }) => {
   await loginViaLink(page)
   await page.goto('/impostazioni/ricerca-web')
-  const search = region(page, 'Ricerca web')
-  await search.getByLabel('URL base di SearXNG', { exact: true }).fill(serverState().searxng_url)
-  await search.getByLabel('URL base di SearXNG', { exact: true }).blur()
-  await search.getByRole('button', { name: 'Prova', exact: true }).click()
-  await expect(search.getByTestId('searxng-test-result')).toContainText('3 immagini')
-  await expect.poll(async () => (await apiGet<{ web_search?: { searxng_base_url?: string } }>(page.request, '/settings')).web_search?.searxng_base_url)
-    .toBe(serverState().searxng_url)
+  await expect(page).toHaveURL(/\/impostazioni\/lavorazione$/)
+  await expect(page.getByRole('heading', { name: 'Lavorazione delle lezioni' })).toBeVisible()
+  await expect(page.getByText('SearXNG')).toHaveCount(0)
+  expect(await apiGet<Record<string, unknown>>(page.request, '/settings')).not.toHaveProperty('web_search')
 })
 
 test('Telegram: interruttore, token e chat trovata dopo /start', async ({ page }) => {

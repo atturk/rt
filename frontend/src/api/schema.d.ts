@@ -1655,7 +1655,7 @@ export interface paths {
         /** Immagini della lezione con descrizione e presenza nel documento */
         get: operations["list_images_api_v1_lessons__lesson_id__images_get"];
         put?: never;
-        /** Integra slide/foto caricate e/o immagini dal web (come 'rt add-images') */
+        /** Integra slide/foto caricate o immagini già nei media (come 'rt add-images') */
         post: operations["add_images_api_v1_lessons__lesson_id__images_post"];
         delete?: never;
         options?: never;
@@ -3634,40 +3634,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/settings/web-search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Ricerca web: URL base di SearXNG e verifica contestuale */
-        put: operations["put_web_search_api_v1_settings_web_search_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/web-search/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Ricerca immagini di prova su SearXNG: quanti risultati tornano */
-        post: operations["post_web_search_test_api_v1_settings_web_search_test_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/study/statuses/{status_id}": {
         parameters: {
             query?: never;
@@ -4484,16 +4450,6 @@ export interface components {
              * @description Nomi o hash delle immagini selezionate da collocare
              */
             selected_images?: string[] | null;
-            /**
-             * Units
-             * @description Unità per cui cercare sul web (id dell'outline); vuoto = tutte
-             */
-            units?: string[] | null;
-            /**
-             * Web Search
-             * @description Immagini da cercare sul web per ogni unità
-             */
-            web_search?: number | null;
         };
         /** Body_answer_voice_api_v1_lessons__lesson_id__recall_answer_voice_post */
         Body_answer_voice_api_v1_lessons__lesson_id__recall_answer_voice_post: {
@@ -9250,7 +9206,6 @@ export interface components {
             stati_studio?: components["schemas"]["CustomStudyStatusIn"][];
             telegram: components["schemas"]["TelegramSettings"];
             transcription: components["schemas"]["Transcription"];
-            web_search: components["schemas"]["WebSearchSettings"];
             worker: components["schemas"]["WorkerSettings"];
         };
         /** Source */
@@ -10262,57 +10217,6 @@ export interface components {
              * @description False mentre il calcolo è in corso: riprova tra poco
              */
             ready: boolean;
-        };
-        /** WebSearchIn */
-        WebSearchIn: {
-            /**
-             * Contextual Verification
-             * @description Cerca sul web durante la verifica contestuale
-             */
-            contextual_verification?: boolean | null;
-            /**
-             * Searxng Base Url
-             * @description Vuoto per rimuoverlo; assente o null lo lascia invariato
-             */
-            searxng_base_url?: string | null;
-        };
-        /** WebSearchSettings */
-        WebSearchSettings: {
-            /**
-             * Contextual Verification
-             * @description Cerca sul web durante la verifica contestuale
-             * @default false
-             */
-            contextual_verification: boolean;
-            /**
-             * Searxng Base Url
-             * @description URL base di SearXNG per la ricerca immagini web
-             */
-            searxng_base_url?: string | null;
-        };
-        /** WebSearchTestIn */
-        WebSearchTestIn: {
-            /**
-             * Mock
-             * @default false
-             */
-            mock: boolean;
-            /** Searxng Base Url */
-            searxng_base_url: string;
-        };
-        /** WebSearchTestOut */
-        WebSearchTestOut: {
-            /** Latency Ms */
-            latency_ms?: number | null;
-            /** Message */
-            message: string;
-            /** Ok */
-            ok: boolean;
-            /**
-             * Results
-             * @description Immagini restituite dalla ricerca di prova
-             */
-            results: number;
         };
         /** WorkerInfo */
         WorkerInfo: {
@@ -26786,144 +26690,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Settings"];
-                };
-            };
-            /** @description Autenticazione mancante o non valida */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description CSRF non valido */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Risorsa non trovata */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflitto (es. job in corso sulla lezione) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Richiesta non valida */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    put_web_search_api_v1_settings_web_search_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WebSearchIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Settings"];
-                };
-            };
-            /** @description Autenticazione mancante o non valida */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description CSRF non valido */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Risorsa non trovata */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflitto (es. job in corso sulla lezione) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Richiesta non valida */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    post_web_search_test_api_v1_settings_web_search_test_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WebSearchTestIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WebSearchTestOut"];
                 };
             };
             /** @description Autenticazione mancante o non valida */

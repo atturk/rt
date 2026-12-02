@@ -196,15 +196,6 @@ export function useSaveRoute() {
   })
 }
 
-export function useSaveWebSearch() {
-  return useSettingsMutation(
-    (vars: { searxng_base_url?: string | null; contextual_verification?: boolean } | string) => {
-      const body = typeof vars === 'string' ? { searxng_base_url: vars } : vars
-      return unwrap(api.PUT('/api/v1/settings/web-search', { body: body as any }))
-    },
-  )
-}
-
 /** "Prova" di connessione e modello indicati nel form, anche prima di salvarli: chiamata minima
  * e sincrona. L'esito è solo una prova, non un'impostazione: non invalida nulla. */
 export type ModelTestResult = Schemas['ModelTestOut']
@@ -213,14 +204,6 @@ export function useTestModel() {
   return useMutation({
     mutationFn: (body: { connection: string; model: string; vision?: boolean }) =>
       unwrap(api.POST('/api/v1/settings/models/test', { body: { ...body, vision: body.vision ?? false, mock: false } })),
-  })
-}
-
-/** Ricerca immagini di prova su SearXNG con l'URL scritto nel form. */
-export function useTestWebSearch() {
-  return useMutation({
-    mutationFn: (searxng_base_url: string) =>
-      unwrap(api.POST('/api/v1/settings/web-search/test', { body: { searxng_base_url, mock: false } })),
   })
 }
 
