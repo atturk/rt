@@ -1,5 +1,21 @@
 # Novità di RT
 
+## 4.3.12b3 — 2026-12-03
+
+### Novità
+
+- **Nuova lezione**: barra delle opzioni con didascalie, vista a pagina singola degli allegati e guida predefinita in base alla gerarchia; l'affidabilità delle fonti ha icone a scudo anche sulle miniature.
+- **Copia log**: in Dettagli della lezione e in **Impostazioni › Avanzate** («Copia registri») un pulsante copia negli appunti i registri utili per segnalare un problema, con chiavi e password nascoste.
+
+### Modifiche
+
+- Tolta la ricerca web di immagini (SearXNG): RT usa solo i materiali che gli dai.
+
+### Correzioni
+
+- Convertitore delle presentazioni: il download non si blocca più con «Verifica SHA256 non riuscita» quando LibreOffice ripubblica il file. RT legge l'hash ufficiale, usa l'archivio se la versione non è più in stable e su Mac controlla la firma di The Document Foundation.
+- Scaletta: i segnaposto «Registrazione N» ci sono anche quando le registrazioni vengono unite in un solo audio.
+
 ## 4.3.12b2 — 2026-12-02
 
 ### Novità
