@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronUp, Copy, Download, MessageSquare, MoreHorizontal, Play, RotateCcw, RotateCw, ListRestart, ShieldCheck, ShieldAlert, Trash2, Tags } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Copy, Download, MessageSquare, MoreHorizontal, Pencil, Play, RotateCcw, RotateCw, ListRestart, ShieldCheck, ShieldAlert, Trash2, Tags } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useClassifier } from '@/api/classifier'
 import { useStudyNotes } from '@/api/studyNotes'
@@ -177,6 +177,8 @@ export function DetailsPanel({
   const [materia, setMateria] = useState(l.materia || '')
   const [dataOra, setDataOra] = useState(formatDataOra(l.data, l.ora))
   const [docente, setDocente] = useState(l.docente || '')
+  const [editingComment, setEditingComment] = useState(false)
+  const [commentDraft, setCommentDraft] = useState(l.commento_ia || '')
 
   if (prevId !== l.id) {
     setPrevId(l.id)
@@ -184,6 +186,8 @@ export function DetailsPanel({
     setMateria(l.materia || '')
     setDataOra(formatDataOra(l.data, l.ora))
     setDocente(l.docente || '')
+    setEditingComment(false)
+    setCommentDraft(l.commento_ia || '')
   }
 
   // Tutte le materie del registro (anche senza lezioni), più quelle delle lezioni
@@ -427,6 +431,79 @@ export function DetailsPanel({
           />
           <datalist id="details-known-teachers">{teachers.map(name => <option key={name} value={name} />)}</datalist>
         </div>
+      </div>
+
+      <div className="flex flex-col gap-1" data-testid="lesson-comment-section">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-meta text-muted-foreground">Commento per l'IA</span>
+          {!editingComment && (
+            <IconButton
+              icon={Pencil}
+              label="Modifica commento per l'IA"
+              disabled={busy}
+              onClick={() => {
+                setCommentDraft(l.commento_ia || '')
+                setEditingComment(true)
+              }}
+            />
+          )}
+        </div>
+        {editingComment ? (
+          <div className="flex flex-col gap-2">
+            <Textarea
+              aria-label="Commento per l'IA"
+              rows={3}
+              maxLength={4000}
+              disabled={busy || updateMetadata.isPending}
+              value={commentDraft}
+              onChange={(e) => setCommentDraft(e.target.value)}
+            />
+            {commentDraft.length > 3500 && (
+              <span className="text-right text-meta text-muted-foreground tabular-nums">
+                {commentDraft.length}/4000
+              </span>
+            )}
+            <p className="text-meta text-muted-foreground">
+              Vale dalla prossima rigenerazione di scaletta, rielaborazione o revisione.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={updateMetadata.isPending}
+                onClick={() => {
+                  setCommentDraft(l.commento_ia || '')
+                  setEditingComment(false)
+                }}
+              >
+                Annulla
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={updateMetadata.isPending}
+                onClick={() => {
+                  const next = commentDraft.trim()
+                  if (next === (l.commento_ia || '').trim()) {
+                    setEditingComment(false)
+                    return
+                  }
+                  updateMetadata.mutate(
+                    { commento_ia: next },
+                    { onSuccess: () => setEditingComment(false) },
+                  )
+                }}
+              >
+                Salva
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <p className={l.commento_ia ? 'whitespace-pre-wrap text-body' : 'text-body text-muted-foreground'}>
+            {l.commento_ia || 'Nessuno'}
+          </p>
+        )}
       </div>
 
       {updateMetadata.isError && <Alert tone="danger">{errorMessage(updateMetadata.error)}</Alert>}

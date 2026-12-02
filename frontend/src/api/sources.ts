@@ -28,6 +28,7 @@ export type SourceItem = {
   estrai?: 'testo' | 'immagini' | null
   uso?: 'contesto' | 'integra' | null
   affidabilita?: 'alta' | 'normale' | 'bassa' | null
+  nota?: string | null
   parole?: number | null
   usata: boolean
   parti?: SourcePartItem[] | null

@@ -3,11 +3,11 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from rt.api.deps import Actor
 from rt.api.routers.images import EditorImage, ImageInfo, image_info
-from rt.core.sources import Source
+from rt.core.sources import Source, normalize_source_nota
 from rt.services import archive_service
 
 router = APIRouter(tags=['archivio'])
@@ -120,6 +120,12 @@ class AddToLessonRequest(BaseModel):
     pagine: list[int] | None = None
     estrai: Literal['testo', 'immagini', 'solo_immagini'] = 'immagini'
     affidabilita: Literal['alta', 'normale', 'bassa'] | None = None
+    nota: str | None = None
+
+    @field_validator('nota')
+    @classmethod
+    def _validate_nota(cls, value: str | None) -> str | None:
+        return normalize_source_nota(value)
 
 
 class AddToMediaRequest(PagesRequest):
@@ -193,7 +199,7 @@ def delete_entry(sha: str, _actor: Actor):
 
 @router.post('/archive/{sha}/add-to-lesson', response_model=Source, status_code=201)
 def add_to_lesson(sha: str, body: AddToLessonRequest, _actor: Actor):
-    return archive_service.add_to_lesson(sha, body.lesson_id, body.uso, body.pagine, body.estrai, body.affidabilita)
+    return archive_service.add_to_lesson(sha, body.lesson_id, body.uso, body.pagine, body.estrai, body.affidabilita, body.nota)
 
 
 @router.post('/archive/{sha}/add-to-media', response_model=list[EditorImage], status_code=201)

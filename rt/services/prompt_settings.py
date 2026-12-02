@@ -317,3 +317,42 @@ def clear_extras(lesson_dir: str) -> None:
 def append_extra(lesson_dir: str, phase: str, prompt: str) -> str:
     instruction = extra_for(lesson_dir, phase)
     return prompt + ("\n\nIstruzioni per questa esecuzione:\n" + instruction if instruction else "")
+
+
+_LESSON_COMMENT_FRAMES = {
+    "outline": (
+        "NOTE DELLO STUDENTE SULLA LEZIONE. Usa solo le note che riguardano la struttura: divisione in parti, "
+        "ripetizioni, sovrapposizioni tra registrazioni, parti da separare o unire. Ignora le note su stile, contenuto o "
+        "singoli allegati. Le regole di copertura dei segmenti restano valide: un pezzo ripetuto va comunque assegnato, "
+        "raggruppalo nella stessa unità."
+    ),
+    "rewrite": (
+        "NOTE DELLO STUDENTE SULLA LEZIONE. Applica le note su contenuto, stile, correzioni e terminologia che "
+        "riguardano questa unità; ignora quelle che riguardano solo la struttura della scaletta o altre parti della "
+        "lezione. Se una nota dice che un pezzo è ripetuto o sovrapposto, scrivilo una volta sola. Non citare mai le note "
+        "né lo studente nel testo."
+    ),
+    "review": (
+        "NOTE DELLO STUDENTE SULLA LEZIONE. Tienine conto per errori, correzioni e terminologia segnalati; "
+        "ignora le note su struttura e stile."
+    ),
+}
+
+
+def lesson_comment_block(lesson_dir: str, phase: str) -> str:
+    if phase not in _LESSON_COMMENT_FRAMES:
+        raise ValueError(f"Fase non valida per il commento: {phase}")
+    from rt.core.lesson_paths import lesson_path
+    from rt.core.state import read_info_yaml
+    from rt.storage import fs
+    info_file = lesson_path(lesson_dir, "info.yaml")
+    if not fs.isfile(info_file):
+        return ""
+    try:
+        info = read_info_yaml(info_file)
+    except Exception:
+        return ""
+    comment = str(info.get("commento_ia") or "").strip()
+    if not comment:
+        return ""
+    return f"{_LESSON_COMMENT_FRAMES[phase]}\n\nIl testo seguente è scritto dallo studente:\n«{comment}»"

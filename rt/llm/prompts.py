@@ -235,13 +235,16 @@ class PromptPrefix(str):
 
 
 def build_rewrite_prefix_parts(outline_summary: str, previous_units: Sequence[str] = (),
-                               materials_text: str = "", glossary_text: str = "") -> PromptPrefix:
-    """Blocco fisso (scaletta, materiali, glossario), poi un blocco per unità precedente."""
+                               materials_text: str = "", glossary_text: str = "",
+                               notes_text: str = "") -> PromptPrefix:
+    """Blocco fisso (scaletta, materiali, glossario, note), poi un blocco per unità precedente."""
     fixed = f"CONTESTO GLOBALE DELLA LEZIONE:\n{outline_summary}\n\n"
     if materials_text:
         fixed += f"MATERIALI DELLA LEZIONE:\n{materials_text}\n\n"
     if glossary_text:
         fixed += f"GLOSSARIO / TERMINI CHIAVE:\n{glossary_text}\n\n"
+    if notes_text:
+        fixed += f"{notes_text}\n\n"
     parts = [fixed]
     if previous_units:
         parts.append("UNITÀ PRECEDENTI GIÀ RIELABORATE (in ordine, solo per mantenere il filo):\n")
@@ -250,10 +253,11 @@ def build_rewrite_prefix_parts(outline_summary: str, previous_units: Sequence[st
 
 
 def build_rewrite_prefix(outline_summary: str, previous_units_text: str = "",
-                         materials_text: str = "", glossary_text: str = "") -> str:
+                         materials_text: str = "", glossary_text: str = "",
+                         notes_text: str = "") -> str:
     """Prefisso nell'ordine di cache; materials_text è il punto di innesto per b2."""
     units = [previous_units_text] if previous_units_text else []
-    return str(build_rewrite_prefix_parts(outline_summary, units, materials_text, glossary_text))
+    return str(build_rewrite_prefix_parts(outline_summary, units, materials_text, glossary_text, notes_text))
 
 
 def build_rewrite_user_prompt(

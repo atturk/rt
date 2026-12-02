@@ -1,7 +1,7 @@
 import { KnownBadge } from '@/components/sources/ArchiveFileBadge'
 import { type PendingMark } from '@/components/sources/pageMarks'
 import { EMPTY_SELECTION, clickSelection, reconcileSelection, selectAllSelection, type SelectionState } from '@/components/sources/selection'
-import { ExtractOptions, PagesOptions, ReliabilityOptions, SourceBadges, UseOptions } from '@/components/sources/SourceControls'
+import { ExtractOptions, NotaControl, PagesOptions, ReliabilityOptions, SourceBadges, UseOptions } from '@/components/sources/SourceControls'
 import { MaterialThumbnail, SourcePreview } from '@/components/sources/SourcePreview'
 import { fileFacts, type SourceOptions } from '@/api/archive'
 import { createPdfSession } from '@/lib/pdf'
@@ -356,6 +356,7 @@ export function NewLessonDialog({
   const [docente, setDocente] = useState(String(options?.docente ?? ''))
   const [date, setDate] = useState(() => initialDate ?? String(options?.date ?? today()))
   const [time, setTime] = useState(String(options?.ora ?? ''))
+  const [commentoIa, setCommentoIa] = useState(String(options?.commento_ia ?? ''))
   const [soloChosen, setSolo] = useState(!!initialJob && (initialJob.type === 'ingest_audio' || original?.run === false))
   // Senza registrazione non c'è niente da trascrivere: l'opzione si spegne da sola.
   const solo = soloChosen && (audioFiles.length > 0 || !!initialJob)
@@ -664,8 +665,10 @@ export function NewLessonDialog({
       files: audioFiles,
       materiali: materialFiles.length > 0 ? materialFiles : undefined,
       opzioni: Object.fromEntries(materialFiles.map((file, i) => {
-        const { pagine, ...chosen } = optionsOf(file, i)
-        return [file.name, hasPages(file.name) && pagine ? { ...chosen, pagine } : chosen]
+        const { pagine, nota, ...chosen } = optionsOf(file, i)
+        const trimmedNota = nota?.trim()
+        const withPages = hasPages(file.name) && pagine ? { ...chosen, pagine } : chosen
+        return [file.name, trimmedNota ? { ...withPages, nota: trimmedNota } : withPages]
       })),
       principale: primaryMaterialName ?? undefined,
       unisci: audioFiles.length > 1 ? unisciAudio : undefined,
@@ -675,6 +678,7 @@ export function NewLessonDialog({
       materia: currentMateria,
       docente: docente.trim(),
       ora: time,
+      commento_ia: commentoIa.trim() || undefined,
       run: !solo,
       mock: false,
       auto_accept: false,
@@ -1082,6 +1086,14 @@ export function NewLessonDialog({
                           onClick={() => removeMaterials(selectedItems.map((item) => item.file))}
                         />
                       </div>
+                      <div className="border-t border-border/50 bg-muted/40 px-3 pb-2.5 pt-2">
+                        <NotaControl
+                          value={selectedItems.length > 1 ? '' : (focusItem.options.nota ?? '')}
+                          multiple={selectedItems.length > 1}
+                          disabled={busy}
+                          onChange={(nota) => updateMaterial(focusItem.file, focusItem.index, { nota })}
+                        />
+                      </div>
                       {pdfSession && (
                         <SourcePreview
                           file={focusItem.file}
@@ -1259,6 +1271,37 @@ export function NewLessonDialog({
                 ))}
               </datalist>
             </div>
+
+            <details className="mb-3 rounded-lg border bg-card px-3 py-2">
+              <summary className="cursor-pointer select-none text-meta font-medium text-muted-foreground hover:text-foreground">
+                Commento per l'IA (facoltativo)
+              </summary>
+              <div className="mt-2 flex flex-col gap-1.5">
+                <textarea
+                  data-testid="lesson-ai-comment"
+                  aria-label="Commento per l'IA"
+                  rows={3}
+                  maxLength={4000}
+                  disabled={busy}
+                  value={commentoIa}
+                  onChange={(e) => {
+                    setCommentoIa(e.target.value)
+                    e.currentTarget.style.height = 'auto'
+                    e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`
+                  }}
+                  placeholder="Es. le registrazioni 2 e 3 si sovrappongono per qualche minuto; usa uno stile più discorsivo; il prof corregge la formula al minuto 40"
+                  className="w-full resize-none rounded-md border border-input bg-background px-2.5 py-1.5 text-body text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+                />
+                {commentoIa.length > 3500 && (
+                  <span className="text-right text-meta text-muted-foreground tabular-nums">
+                    {commentoIa.length}/4000
+                  </span>
+                )}
+                <p className="text-meta text-muted-foreground">
+                  Lo leggono la scaletta, la rielaborazione e la revisione. Per un singolo file usa la sua nota.
+                </p>
+              </div>
+            </details>
 
             <p className="mb-3 text-meta text-muted-foreground" data-testid="pipeline-sentence">
               {sentence}

@@ -127,6 +127,7 @@ class SetupRequest(BaseModel):
     materia: str
     docente: str = ""
     ora: str = ""
+    commento_ia: str = ""
 
 
 def is_audio_file(path: str) -> bool:
@@ -427,6 +428,7 @@ def resolve_setup_request(
     strict: bool = False,
     docente: Optional[str] = None,
     ora: Optional[str] = None,
+    commento_ia: Optional[str] = None,
 ) -> SetupRequest:
     """Raccoglie e valida i metadati di setup senza mai leggere da stdin.
 
@@ -492,6 +494,7 @@ def resolve_setup_request(
         # Il docente non entra nel nome della cartella: resta com'è scritto (una riga).
         docente=" ".join((docente or "").split()),
         ora=(ora or "").strip(),
+        commento_ia=(commento_ia or "").replace("\r\n", "\n").strip(),
     )
 
 
@@ -524,6 +527,7 @@ def run_setup(
     strict: bool = False,
     docente: Optional[str] = None,
     ora: Optional[str] = None,
+    commento_ia: Optional[str] = None,
     on_transcription_progress: Optional[Callable[[int], None]] = None,
     on_lesson_created: Optional[Callable[[str], None]] = None,
     cancel_token: Optional[Any] = None,
@@ -543,6 +547,7 @@ def run_setup(
     request = resolve_setup_request(
         audio, date=date, materia=materia,
         prompter=prompter if interactive else None, strict=strict, docente=docente, ora=ora,
+        commento_ia=commento_ia,
     )
     cleaned_audios = request.audio
     primary_audio = cleaned_audios[0]
@@ -554,6 +559,7 @@ def run_setup(
     argomenti_val = ""
     docente_val = request.docente
     ora_val = request.ora
+    commento_val = request.commento_ia
 
     # 3. Risoluzione cartella di destinazione
     if dest_dir:
@@ -658,6 +664,8 @@ def run_setup(
         "creato_il": now_iso, "fase_corrente": "metadata_only",
         "stato": "in_attesa_di_trascrizione",
     }
+    if commento_val:
+        provisional_info["commento_ia"] = commento_val
     info_yaml_path = os.path.join(target_folder_path, "info.yaml")
     with fs.open(info_yaml_path + ".tmp", "w", encoding="utf-8") as f:
         yaml.safe_dump(provisional_info, f, allow_unicode=True, sort_keys=False)
@@ -975,6 +983,8 @@ stato: {current_status}
         info_content += yaml.safe_dump({"ora": ora_val}, allow_unicode=True, default_flow_style=False)
     if docente_val:
         info_content += yaml.safe_dump({"docente": docente_val}, allow_unicode=True, default_flow_style=False)
+    if commento_val:
+        info_content += yaml.safe_dump({"commento_ia": commento_val}, allow_unicode=True, default_flow_style=False)
     tmp_info = info_yaml_path + ".tmp"
     with fs.open(tmp_info, "w", encoding="utf-8") as f:
         f.write(info_content)

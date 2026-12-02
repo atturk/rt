@@ -34,6 +34,7 @@ class PipelineOptions:
     docente: Optional[str] = None
     ora: Optional[str] = None
     dest_dir: Optional[str] = None
+    commento_ia: Optional[str] = None
     model: Optional[str] = None
     skip_transcribe: bool = False
     force: bool = False
@@ -282,6 +283,7 @@ def _setup(run_setup, raw_inputs, options: PipelineOptions, ctx: RunContext) -> 
         docente=options.docente,
         ora=options.ora,
         dest_dir=options.dest_dir,
+        commento_ia=options.commento_ia,
         model=options.model or DEFAULT_MODEL,
         skip_transcribe=options.skip_transcribe,
         force=options.force,
