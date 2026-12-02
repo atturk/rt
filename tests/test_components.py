@@ -1124,3 +1124,21 @@ def test_libreoffice_vc_runtime_copied_next_to_soffice_on_windows(tmp_path, monk
     assert (program / "msvcp140.dll").read_bytes() == b"vc"
     assert (program / "vcruntime140.dll").read_bytes() == b"own"  # non sovrascrive
     assert not (program / "msvcp140_1.dll").exists()  # manca anche in RT: nessun errore
+
+
+def test_ready_dir_size_is_cached_until_folder_changes(tmp_path, monkeypatch):
+    from rt.core import components
+    folder = tmp_path / "libreoffice"
+    folder.mkdir()
+    (folder / "a.bin").write_bytes(b"x" * 10)
+    calls = []
+    real = components._dir_size
+    monkeypatch.setattr(components, "_dir_size", lambda p: calls.append(p) or real(p))
+    assert components._ready_dir_size(str(folder)) == 10
+    assert components._ready_dir_size(str(folder)) == 10
+    assert len(calls) == 1
+    import os, time
+    (folder / "b.bin").write_bytes(b"y" * 5)
+    os.utime(folder, ns=(time.time_ns(), time.time_ns() + 1_000_000))
+    assert components._ready_dir_size(str(folder)) == 15
+    assert components._ready_dir_size(str(tmp_path / "manca")) == 0
