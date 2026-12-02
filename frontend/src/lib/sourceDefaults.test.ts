@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { SOURCE_DEFAULTS, defaultOptions, selectionReasons } from './sourceDefaults'
+import { SOURCE_DEFAULTS, defaultGuide, defaultOptions, selectionReasons } from './sourceDefaults'
 
 it('Word, TXT e MD restano solo testo e tengono l’uso scelto anche se i Documenti sono su Solo immagini', () => {
   const defaults = { ...SOURCE_DEFAULTS, testo: { estrai: 'solo_immagini' as const, uso: 'integra' as const } }
@@ -85,5 +85,59 @@ describe('selectionReasons', () => {
       { hasAudio: false, primaryMaterialName: 'guida.pdf' },
     )
     expect(mixedOnlyImg.off).toBeNull()
+  })
+})
+
+describe('defaultGuide', () => {
+  it('foto + PDF 10 pag + PDF 30 pag → guida il PDF da 30', () => {
+    expect(defaultGuide([
+      { name: 'lavagna.png', size: 500_000, estrai: 'immagini', pagine_totali: null },
+      { name: 'corto.pdf', size: 1_000_000, estrai: 'immagini', pagine_totali: 10 },
+      { name: 'lungo.pdf', size: 200_000, estrai: 'immagini', pagine_totali: 30 },
+    ])).toBe('lungo.pdf')
+  })
+
+  it('foto + PDF + DOCX corto → vince il DOCX (e lo stesso per TXT e MD)', () => {
+    expect(defaultGuide([
+      { name: 'lavagna.jpg', size: 800_000, estrai: 'immagini', pagine_totali: null },
+      { name: 'slide.pdf', size: 3_000_000, estrai: 'immagini', pagine_totali: 80 },
+      { name: 'appunti.docx', size: 12_000, estrai: 'testo', pagine_totali: 1 },
+    ])).toBe('appunti.docx')
+
+    expect(defaultGuide([
+      { name: 'slide.pptx', size: 3_000_000, estrai: 'immagini', pagine_totali: 40 },
+      { name: 'note.md', size: 1_000, estrai: 'testo', pagine_totali: 2 },
+      { name: 'estratto.txt', size: 5_000, estrai: 'testo', pagine_totali: 5 },
+    ])).toBe('estratto.txt')
+  })
+
+  it('solo foto → la prima nella lista', () => {
+    expect(defaultGuide([
+      { name: 'foto1.png', size: 100_000, estrai: 'immagini' },
+      { name: 'foto2.jpg', size: 900_000, estrai: 'immagini' },
+    ])).toBe('foto1.png')
+  })
+
+  it('senza pagine_totali usa file.size, e a parità vince il primo nella lista', () => {
+    expect(defaultGuide([
+      { name: 'piccolo.pdf', size: 1000, estrai: 'immagini', pagine_totali: null },
+      { name: 'grande.pdf', size: 5000, estrai: 'immagini', pagine_totali: null },
+    ])).toBe('grande.pdf')
+
+    expect(defaultGuide([
+      { name: 'primo.pdf', size: 5000, estrai: 'immagini', pagine_totali: 12 },
+      { name: 'secondo.pdf', size: 9000, estrai: 'immagini', pagine_totali: 12 },
+    ])).toBe('primo.pdf')
+  })
+
+  it('ignora i file solo_immagini', () => {
+    expect(defaultGuide([
+      { name: 'solo.pdf', size: 5000, estrai: 'solo_immagini', pagine_totali: 40 },
+      { name: 'foto.png', size: 1000, estrai: 'immagini', pagine_totali: null },
+    ])).toBe('foto.png')
+
+    expect(defaultGuide([
+      { name: 'solo.pdf', size: 5000, estrai: 'solo_immagini', pagine_totali: 40 },
+    ])).toBeNull()
   })
 })

@@ -353,8 +353,13 @@ describe('Import nuovo: fonti con il layer delle opzioni', () => {
     choose(pdf('slide.pdf'))
     fireEvent.click(screen.getByRole('button', { name: 'Opzioni slide.pdf' }))
     const layer = screen.getByTestId('source-layer')
+    expect(within(layer).getByText('Contenuto')).toBeInTheDocument()
+    expect(within(layer).getByText('Ruolo')).toBeInTheDocument()
+    expect(within(layer).getByText('Affidabilità')).toBeInTheDocument()
+    expect(within(layer).queryByText('Guida')).toBeNull()
+    expect(within(layer).queryByText('Contesto')).toBeNull()
     const affidabilitaGroup = within(layer).getByRole('group', { name: 'Affidabilità' })
-    fireEvent.click(within(affidabilitaGroup).getByRole('button', { name: 'Alta' }))
+    fireEvent.click(within(affidabilitaGroup).getByRole('button', { name: 'Affidabilità alta' }))
     await start()
     expect(sent().opzioni).toEqual({ 'slide.pdf': { estrai: 'immagini', uso: 'guida', affidabilita: 'alta' } })
   })
@@ -437,19 +442,19 @@ describe('Import nuovo: fonti con il layer delle opzioni', () => {
     expect(screen.getByTestId('selection-summary')).toHaveTextContent('3 file selezionati')
     const layer = screen.getByTestId('source-layer')
     const affidabilitaGroup = within(layer).getByRole('group', { name: 'Affidabilità' })
-    fireEvent.click(within(affidabilitaGroup).getByRole('button', { name: 'Bassa' }))
+    fireEvent.click(within(affidabilitaGroup).getByRole('button', { name: 'Affidabilità bassa' }))
 
     expect(screen.getAllByTestId('badge-reliability-bassa')).toHaveLength(3)
 
     // Cambia solo foto1.png a Alta → poi seleziona tutte e 3: nessun pulsante Affidabilità attivo
     fireEvent.click(t0)
-    fireEvent.click(within(within(screen.getByTestId('source-layer')).getByRole('group', { name: 'Affidabilità' })).getByRole('button', { name: 'Alta' }))
+    fireEvent.click(within(within(screen.getByTestId('source-layer')).getByRole('group', { name: 'Affidabilità' })).getByRole('button', { name: 'Affidabilità alta' }))
     fireEvent.keyDown(t0, { key: 'a', ctrlKey: true })
 
     const mixedGroup = within(screen.getByTestId('source-layer')).getByRole('group', { name: 'Affidabilità' })
-    expect(within(mixedGroup).getByRole('button', { name: 'Alta' })).toHaveAttribute('aria-pressed', 'false')
-    expect(within(mixedGroup).getByRole('button', { name: 'Normale' })).toHaveAttribute('aria-pressed', 'false')
-    expect(within(mixedGroup).getByRole('button', { name: 'Bassa' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(mixedGroup).getByRole('button', { name: 'Affidabilità alta' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(mixedGroup).getByRole('button', { name: 'Affidabilità normale' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(mixedGroup).getByRole('button', { name: 'Affidabilità bassa' })).toHaveAttribute('aria-pressed', 'false')
 
     // Esc nel pannello deseleziona senza chiudere il modale
     fireEvent.keyDown(screen.getByTestId('materials-container'), { key: 'Escape' })
@@ -505,6 +510,70 @@ describe('Import nuovo: fonti con il layer delle opzioni', () => {
     expect(within(grid).queryByTestId('page-mark-start')).toBeNull()
     expect(within(grid).getByTestId('page-mark-end')).toHaveTextContent('Fine')
     expect(within(layer).queryByLabelText('Da')).toBeNull()
+  })
+
+  it('gerarchia guida predefinita: PDF più lungo, DOCX sopra PDF, prima foto, scelta manuale rispettata', async () => {
+    const img = (name: string) => new File(['img'], name, { type: 'image/png' })
+    facts.mockImplementation((file: File) => {
+      if (file.name === 'corto.pdf') return { entry: null, pagine_totali: 10, estrai: 'immagini' }
+      if (file.name === 'lungo.pdf') return { entry: null, pagine_totali: 30, estrai: 'immagini' }
+      if (file.name === 'appunti.docx') return { entry: null, pagine_totali: 1, estrai: 'testo', anteprima: 'Appunti' }
+      return { entry: null, pagine_totali: null, estrai: null }
+    })
+
+    renderDialog()
+    choose(img('foto1.png'), pdf('corto.pdf'), pdf('lungo.pdf'))
+    await waitFor(() => expect(facts).toHaveBeenCalledTimes(3))
+    await start()
+    expect(sent().principale).toBe('lungo.pdf')
+
+    // Aggiungendo un DOCX corto diventa lui la guida finché l'utente non ne sceglie una a mano
+    choose(new File(['docx'], 'appunti.docx'))
+    await waitFor(() => expect(facts).toHaveBeenCalledTimes(4))
+    await start()
+    expect(sent().principale).toBe('appunti.docx')
+
+    // Scelta manuale di una foto come guida resta rispettata anche con PDF e DOCX
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni foto1.png' }))
+    fireEvent.click(within(screen.getByTestId('source-layer')).getByRole('button', { name: 'Guida: fonte principale' }))
+    await start()
+    expect(sent().principale).toBe('foto1.png')
+  })
+
+  it('badge archivio nella miniatura in alto a sinistra e guida protetta anche nella modifica in massa', async () => {
+    const img = (name: string) => new File(['img'], name, { type: 'image/png' })
+    facts.mockImplementation((file: File) => ({
+      entry: file.name === 'foto1.png' ? { impronta: 'sha1', pagine_totali: 1, usate: [], da_continuare: null } : null,
+      pagine_totali: 1,
+      estrai: null,
+    }))
+
+    renderDialog()
+    choose(img('foto1.png'), pdf('uno.pdf'), pdf('due.pdf'))
+    const thumb0 = screen.getByTestId('material-thumb-0')
+    const archiveIcon = await within(thumb0).findByLabelText("Già nell'archivio")
+    expect(archiveIcon.parentElement).toHaveClass('top-1', 'left-1')
+    expect(within(thumb0).getByRole('button', { name: 'Opzioni foto1.png' })).not.toContainElement(archiveIcon)
+
+    // Selezione multipla che include la guida (uno.pdf): Solo immagini bloccato e principale inviato
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni uno.pdf' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni due.pdf' }), { shiftKey: true })
+    const layer = screen.getByTestId('source-layer')
+    const soloImgBtn = within(layer).getByRole('button', { name: 'Solo immagini' })
+    expect(soloImgBtn).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(soloImgBtn)
+    await start()
+    expect(sent().principale).toBe('uno.pdf')
+  })
+
+  it('manda sempre principale senza audio anche se il materiale era solo_immagini prima di togliere l’audio', async () => {
+    renderDialog()
+    choose(new File(['audio'], 'parte1.mp3', { type: 'audio/mp3' }), pdf('slide.pdf'))
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni slide.pdf' }))
+    fireEvent.click(within(screen.getByTestId('source-layer')).getByRole('button', { name: 'Solo immagini' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Rimuovi audio' }))
+    await start()
+    expect(sent().principale).toBe('slide.pdf')
   })
 })
 
