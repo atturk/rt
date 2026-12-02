@@ -848,7 +848,7 @@ def get_component(component_id: str) -> Dict[str, Any]:
         state = "error"
         downloaded = max(int(saved.get("downloaded_bytes") or 0), disk_bytes)
         total = saved.get("total_bytes")
-        percent = int(downloaded * 100 / total) if total and downloaded > 0 else saved.get("percent")
+        percent = min(100, int(downloaded * 100 / total)) if total and downloaded > 0 else saved.get("percent")
         eta_seconds = None
         eta_label = None
         error = saved.get("error") or "Download non riuscito."
@@ -858,7 +858,7 @@ def get_component(component_id: str) -> Dict[str, Any]:
         state = "paused" if (saved.get("state") == "paused" or disk_bytes > 0) else "not_downloaded"
         downloaded = disk_bytes
         total = saved.get("total_bytes")
-        percent = int(downloaded * 100 / total) if total and downloaded > 0 else saved.get("percent")
+        percent = min(100, int(downloaded * 100 / total)) if total and downloaded > 0 else saved.get("percent")
         eta_seconds = None
         eta_label = None
         error = None
