@@ -1634,10 +1634,6 @@ class LLMClient:
                 alt_text="[MOCK] Immagine di test con diagramma e testo.",
             )  # type: ignore
 
-        elif model_name == "ImageUnitJudgeResult":
-            from rt.llm.prompts import ImageUnitJudgeResult
-            return ImageUnitJudgeResult(image_hashes=[])  # type: ignore
-
         elif model_name == "LessonTopics":
             from rt.core.models import LessonTopics
             return LessonTopics(

@@ -93,11 +93,6 @@ PROMPTS: Dict[str, PromptSpec] = {
         group="Modello decisionale",
         default=_attr("rt.pipeline.image_decision", "PLACE_INSTRUCTIONS"),
     ),
-    "decision_image_macro": PromptSpec(
-        label="Immagine alla macro unità",
-        group="Modello decisionale",
-        default=_attr("rt.pipeline.add_images", "IMAGE_UNIT_JUDGE_INSTRUCTIONS"),
-    ),
     "decision_material_page": PromptSpec(
         label="Pagine dei materiali",
         group="Modello decisionale",

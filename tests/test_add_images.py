@@ -11,17 +11,13 @@ from rt.pipeline.add_images import (
     load_image_descriptions,
     save_image_descriptions,
     save_raw_image,
-    partition_new_vs_cached_images,
     describe_new_images,
-    judge_images_by_macro,
     run_add_images,
     get_lesson_context,
 )
 from rt.llm.prompts import (
     build_image_description_user_prompt,
-    build_image_descriptions_context_message,
     ImageDescription,
-    ImageUnitJudgeResult,
 )
 from rt.llm.client import LLMClient
 from rt.core.lesson_paths import lesson_path
@@ -83,40 +79,6 @@ def test_save_raw_image(tmp_path):
     assert rel_path_2 == rel_path
 
 
-def test_partition_new_vs_cached_images(tmp_path):
-    lesson_dir = str(tmp_path)
-
-    img1 = ExtractedImage(image_bytes=b"img 1", source_label="pdf:slide#1")
-    img2 = ExtractedImage(image_bytes=b"img 2", source_label="pdf:slide#2")
-    hash1 = compute_image_hash(img1.image_bytes)
-    hash2 = compute_image_hash(img2.image_bytes)
-
-    # Pre-populate descriptions with img1 cached
-    save_image_descriptions(
-        lesson_dir,
-        {
-            hash1: {
-                "filename": "assets/images/hash1.png",
-                "source": "pdf:slide#1",
-                "alt_text": "cached img 1",
-            }
-        },
-    )
-
-    # Input has img1, img2, and duplicate of img1
-    images = [img1, img2, ExtractedImage(image_bytes=b"img 1", source_label="pdf:slide#1_dup")]
-
-    new_imgs, cached_imgs = partition_new_vs_cached_images(lesson_dir, images)
-
-    assert len(cached_imgs) == 1
-    assert cached_imgs[0][0] == hash1
-    assert cached_imgs[0][1]["alt_text"] == "cached img 1"
-
-    assert len(new_imgs) == 1
-    assert new_imgs[0][0].source_label == "pdf:slide#2"
-    assert new_imgs[0][1] == hash2
-
-
 def test_build_image_description_user_prompt():
     prompt_with_ctx = build_image_description_user_prompt(context="BIOCHIMICA - Lipidi")
     assert "Contesto della lezione: BIOCHIMICA - Lipidi" in prompt_with_ctx
@@ -162,17 +124,6 @@ def test_describe_new_images(tmp_path):
     assert os.path.isfile(os.path.join(lesson_dir, desc_map[h_curated]["filename"]))
 
 
-def test_build_image_descriptions_context_message():
-    desc = {
-        "hash_b": {"slide_title": "B", "ocr_text": "text B", "visual_elements": [], "summary_keywords": [], "alt_text": "B"},
-        "hash_a": {"slide_title": "A", "ocr_text": "text A", "visual_elements": [], "summary_keywords": [], "alt_text": "A"},
-    }
-    msg1 = build_image_descriptions_context_message(desc)
-    msg2 = build_image_descriptions_context_message(desc)
-    assert msg1 == msg2
-    assert msg1.index("hash_a") < msg1.index("hash_b")
-
-
 @dataclass
 class MockUnit:
     id: str
@@ -188,33 +139,6 @@ class MockMacro:
 @dataclass
 class MockOutline:
     macro_sections: List[MockMacro]
-
-
-def test_judge_images_by_macro_empty(tmp_path):
-    lesson_dir = str(tmp_path)
-    outline = MockOutline(macro_sections=[MockMacro(id="1", title="M1", units=[])])
-    res = judge_images_by_macro(lesson_dir, outline, force_mock=True)
-    assert res == {}
-
-
-def test_judge_images_by_macro_mock(tmp_path):
-    lesson_dir = str(tmp_path)
-    save_image_descriptions(
-        lesson_dir,
-        {
-            "hash1": {"slide_title": "S1", "ocr_text": "T1", "visual_elements": [], "summary_keywords": [], "alt_text": "A1"}
-        }
-    )
-    outline = MockOutline(
-        macro_sections=[
-            MockMacro(id="1", title="Macro 1", units=[MockUnit(id="1.1", title="U1.1", key_concepts=["c1"])]),
-            MockMacro(id="2", title="Macro 2", units=[MockUnit(id="2.1", title="U2.1", key_concepts=["c2"])]),
-        ]
-    )
-    res = judge_images_by_macro(lesson_dir, outline, force_mock=True)
-    assert "1" in res
-    assert "2" in res
-    assert isinstance(res["1"], list)
 
 
 def _synthetic_lesson(tmp_path, build: bool) -> str:
@@ -479,76 +403,4 @@ def test_describe_new_images_parallel_cancel_and_failures(tmp_path, monkeypatch)
     assert tracker.too_many()
     assert len(tracker.failures) == 3
     assert fail_calls[0] < 12
-
-
-def test_judge_images_by_macro_parallel_cache_order_and_cancel(tmp_path, monkeypatch):
-    import threading
-    import time
-    from types import SimpleNamespace
-    from rt.core.config import RTConfig, PipelineConfig
-    from rt.llm.cancel import RunCancelled, use_cancel_token
-    from rt.services.context import CancelToken
-    from rt.llm.jev_client import JevChoiceAnswer
-    from rt.pipeline.unit_failures import UnitFailureTracker
-    from rt.services import enrichment_service as es
-
-    lesson_dir = str(tmp_path)
-    cfg = RTConfig(pipeline=PipelineConfig(parallel_pages=4))
-    monkeypatch.setattr("rt.core.config.load_config", lambda: cfg)
-    monkeypatch.setattr(es, "units", lambda _: [
-        {"id": "1.1", "macro_id": "1", "title": "U1", "content": "Testo 1"},
-        {"id": "2.1", "macro_id": "2", "title": "U2", "content": "Testo 2"},
-    ])
-    outline = MockOutline(macro_sections=[
-        MockMacro(id="1", title="Macro 1", units=[]),
-        MockMacro(id="2", title="Macro 2", units=[]),
-    ])
-    descs = {f"h{i}": {"filename": f"{i}.png", "alt_text": f"img {i}"} for i in range(4)}
-    save_image_descriptions(lesson_dir, descs)
-
-    lock = threading.Lock()
-    active = [0]
-    max_active = [0]
-    called_units = []
-
-    def fake_decision(state, questions, **kwargs):
-        with lock:
-            called_units.append(kwargs.get("unit_id"))
-            active[0] += 1
-            max_active[0] = max(max_active[0], active[0])
-        time.sleep(0.08)
-        with lock:
-            active[0] -= 1
-        uid = kwargs.get("unit_id")
-        choice = "macro_0" if uid in ("h0", "h2") else "macro_1"
-        return SimpleNamespace(answers={"placement": JevChoiceAnswer(choice=choice, confidence=0.9)})
-
-    monkeypatch.setattr(es, "decision", fake_decision)
-    res = judge_images_by_macro(lesson_dir, outline)
-    assert max_active[0] >= 2
-    assert res == {"1": ["h0", "h2"], "2": ["h1", "h3"]}
-
-    # Seconda chiamata: tutte in cache, nessuna chiamata a decision
-    called_units.clear()
-    res_cached = judge_images_by_macro(lesson_dir, outline)
-    assert called_units == []
-    assert res_cached == {"1": ["h0", "h2"], "2": ["h1", "h3"]}
-
-    # Cancellazione
-    token = CancelToken()
-    token.cancel()
-    with use_cancel_token(token):
-        with pytest.raises(RunCancelled):
-            judge_images_by_macro(lesson_dir, outline)
-
-    # too_many
-    cfg_fail2 = RTConfig(pipeline=PipelineConfig(parallel_pages=2))
-    monkeypatch.setattr("rt.core.config.load_config", lambda: cfg_fail2)
-    descs2 = {f"x{i}": {"filename": f"{i}.png", "alt_text": f"img {i}"} for i in range(12)}
-    save_image_descriptions(lesson_dir, descs2)
-    tracker = UnitFailureTracker()
-    monkeypatch.setattr(es, "decision", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("boom")))
-    judge_images_by_macro(lesson_dir, outline, failures=tracker)
-    assert tracker.too_many()
-    assert len(tracker.failures) == 3
 
