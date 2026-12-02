@@ -459,7 +459,10 @@ def _working_summary(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
     return out
 
 
-def _cached_summaries(ids: Dict[str, int], *, prune: bool = True, populate_cache: bool = True) -> List[Dict[str, Any]]:
+def _cached_summaries(ids: Dict[str, int], *, prune: bool = True, populate_cache: bool = True,
+                      serve_running_from_cache: bool = True) -> List[Dict[str, Any]]:
+    # serve_running_from_cache: solo per l'elenco; il dettaglio di una lezione resta sempre aggiornato
+    # (decisioni e issue della review cambiano mentre il job è attivo).
     import time
     from rt.core.version import get_current_version
     from rt.db.repositories import normalize_lesson_path
@@ -479,7 +482,8 @@ def _cached_summaries(ids: Dict[str, int], *, prune: bool = True, populate_cache
         ).all())
         existing_ids = set(s.scalars(select(Lesson.id).where(Lesson.id.in_(list(path_by_id)))).all())
 
-    running_ids = {lid for path, lid in ids.items() if normalize_lesson_path(path) in active_lessons}
+    running_ids = ({lid for path, lid in ids.items() if normalize_lesson_path(path) in active_lessons}
+                   if serve_running_from_cache else set())
 
     results: Dict[int, Dict[str, Any]] = {}
     missing_ids: List[int] = []
@@ -692,7 +696,8 @@ def lesson_detail(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
     from rt.services.outline_service import is_outline_approved
     db = get_database()
     if db is not None:
-        out = _cached_summaries({lesson_dir: lesson_id}, prune=False, populate_cache=False)[0]
+        out = _cached_summaries({lesson_dir: lesson_id}, prune=False, populate_cache=False,
+                                serve_running_from_cache=False)[0]
     else:
         out = lesson_summary(lesson_id, lesson_dir)
     from rt.services.study_progress_service import summaries
