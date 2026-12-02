@@ -231,11 +231,13 @@ def _clear_keynote_blocked() -> None:
 def available_slide_methods() -> list[str]:
     """Programmi affidabili installati per convertire presentazioni in immagini/PDF (esclude Quick Look)."""
     methods: list[str] = []
+    if _component_soffice():
+        methods.append('LibreOffice')
     if _has_powerpoint():
         methods.append('PowerPoint')
     if _has_keynote() and not _is_keynote_blocked():
         methods.append('Keynote')
-    if _effective_soffice():
+    if not _component_soffice() and _soffice():
         methods.append('LibreOffice')
     return methods
 
@@ -266,12 +268,18 @@ def _libreoffice_component_command(soffice_bin: str, target: str, real: str) -> 
 
 def _slide_render_methods(real, target):
     """Genera i metodi di resa disponibili in ordine di priorità:
-    1. PowerPoint (su Windows se installato)
-    2. Keynote (su macOS se installato e non bloccato)
-    3. LibreOffice (componente scaricato da RT oppure installazione di sistema)
-    4. Quick Look (su macOS se disponibile qlmanage)
+    1. LibreOffice scaricato da RT (stesso risultato su ogni computer, niente permessi di Automazione)
+    2. PowerPoint (su Windows se installato)
+    3. Keynote (su macOS se installato e non bloccato)
+    4. LibreOffice di sistema
+    5. Quick Look (su macOS se disponibile qlmanage)
     """
     methods = []
+    comp_soffice = _component_soffice()
+    if comp_soffice:
+        from rt.core.components import ensure_libreoffice_vc_runtime
+        ensure_libreoffice_vc_runtime(os.path.dirname(comp_soffice))  # componenti estratti prima della b3
+        methods.append(('LibreOffice', _libreoffice_component_command(comp_soffice, target, real)))
     if _has_powerpoint():
         ps = shutil.which('powershell') or shutil.which('pwsh') or 'powershell'
         # Percorsi letti da variabili d'ambiente: nessuna interpolazione di stringhe nello script PowerShell.
@@ -302,12 +310,7 @@ def _slide_render_methods(real, target):
             'end run'
         )
         methods.append(('Keynote', ['osascript', '-e', script, real, pdf_out]))
-    comp_soffice = _component_soffice()
-    if comp_soffice:
-        from rt.core.components import ensure_libreoffice_vc_runtime
-        ensure_libreoffice_vc_runtime(os.path.dirname(comp_soffice))  # componenti estratti prima della b3
-        methods.append(('LibreOffice', _libreoffice_component_command(comp_soffice, target, real)))
-    else:
+    if not comp_soffice:
         sys_soffice = _soffice()
         if sys_soffice:
             methods.append(('LibreOffice', [sys_soffice, '--headless', '--norestore', '--nologo', '--convert-to', 'pdf', '--outdir', target, real]))
