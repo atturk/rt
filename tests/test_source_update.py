@@ -351,7 +351,7 @@ def test_prepare_reads_photos_in_parallel_with_wall_clock_timing(tmp_path, monke
     monkeypatch.setattr('rt.core.config.load_config', lambda: cfg)
 
     def describe(*a):
-        time.sleep(.5)
+        time.sleep(1.0)
         return 'foto'
 
     monkeypatch.setattr(source_update, '_transcribe', lambda *a, **kw: [])
@@ -359,8 +359,9 @@ def test_prepare_reads_photos_in_parallel_with_wall_clock_timing(tmp_path, monke
     monkeypatch.setattr('rt.core.materials._describe', describe)
     started = time.monotonic()
     prepare_source_update(str(tmp_path))
-    assert time.monotonic() - started < 1.2
+    # in serie sarebbero 3 s: il margine regge anche i runner CI lenti
+    assert time.monotonic() - started < 2.5
     with open(lesson_path(str(tmp_path), 'prepare_timing.json')) as stream:
         timing = json.load(stream)
     assert len(timing['materials']) == 3
-    assert .5 <= timing['materials_seconds'] < 1.2
+    assert 1.0 <= timing['materials_seconds'] < 2.5
