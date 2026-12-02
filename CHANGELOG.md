@@ -1,5 +1,28 @@
 # Novità di RT
 
+## 4.3.11 — 2026-12-02
+
+Raccoglie le beta da 4.3.11b1 a 4.3.11b3: RT collaudato da capo su un PC Windows pulito e su un Mac pulito.
+
+### Novità
+
+- **Windows al livello del Mac**: icona nell'area di notifica, riapertura immediata dopo la X, nessuna finestra di console, niente barra dei menu (le sue funzioni sono in **Impostazioni › Avanzate**, disponibile anche sul Mac).
+- **Avvio più rapido** con schermata iniziale che mostra la fase in corso, «Dettagli» con i tempi e «Copia diagnostica» se qualcosa non parte.
+- **Schermate molto più veloci**: Domande della lezione, Ripasso e apertura della lezione (sul PC del collaudo Domande da 8,9 a 2,3 s, Ripasso da 3,4 a 1,2 s); l'elenco resta reattivo durante una trascrizione.
+- **Configurazione guidata**: il motore di trascrizione si scarica dal primo passo, la verifica della chiave non fa saltare i pulsanti, il modello consigliato è segnato e viene configurato anche il classificatore delle foto.
+- **Lavori non riusciti più chiari**: un errore di domande, verifica, immagini o esportazioni non fa più sembrare fallita tutta la lezione; ogni avviso ha «Chiudi» ed «Elimina» compare solo per una lezione senza contenuto.
+- **IA non configurata**: le azioni che usano un modello lo dicono prima di partire, con «Configura».
+- **Convertitore delle presentazioni** in una sola riga, con conversione di prova dopo il download e avviso chiudibile se le slide di una lezione non si convertono.
+- **Lezione di esempio** che funziona senza configurazione e senza rete.
+- **Registri utili**: api.log e worker.log con orari, richieste lente ed errori registrati.
+
+### Correzioni
+
+- Windows: il convertitore delle presentazioni non partiva su un PC senza Visual C++; finestre di sistema che bloccavano RT; icona fantasma nell'area di notifica; lezione che falliva dopo la scaletta con «'NoneType' object has no attribute 'flush'».
+- Mac senza Rosetta: RT non chiede più di installare Rosetta.
+- Foto delle lezioni che fallivano tutte con «Invalid URL 'None'» quando il classificatore non era configurato.
+- Logo nitido nella barra dei menu del Mac.
+
 ## 4.3.11b3 — 2026-12-02
 
 Terza beta della 4.3.11: seconda tornata del collaudo su Windows.
