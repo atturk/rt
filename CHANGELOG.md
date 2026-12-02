@@ -1,5 +1,29 @@
 # Novità di RT
 
+## 4.3.11b2 — 2026-12-02
+
+Seconda beta della 4.3.11: correzioni dal primo collaudo completo su un PC Windows.
+
+### Cambiamenti
+
+- **Schermata di avvio**: appena si apre RT compare l'icona con la fase in corso («Preparo i dati…», «Avvio il motore…», «Apro l'interfaccia…»); «Dettagli» mostra i tempi, e se qualcosa non parte c'è «Copia diagnostica».
+- **Avvio più rapido**: il motore di RT parte subito e carica solo quello che serve; la finestra apre direttamente la pagina giusta, senza passare dalle Lezioni vuote.
+- **Windows: riapertura immediata** dopo la X, dall'icona o dal menu Start.
+- **Windows: niente barra dei menu**; le sue funzioni sono in **Impostazioni › Avanzate** (cartella dati, registri, diagnostica, permessi, token, Esci da RT), disponibile anche sul Mac.
+- **Configurazione guidata**: il motore di trascrizione si scarica dal primo passo con l'avanzamento sempre visibile; convertitore delle presentazioni e browser compaiono come facoltativi.
+- **Convertitore delle presentazioni** in una sola riga, con lo stato reale («In uso: PowerPoint», «In uso: LibreOffice», «Non scaricato»).
+- **Lavori non riusciti**: un errore di domande, verifica, immagini o esportazioni non fa più sembrare fallita tutta la lezione; ogni avviso ha «Chiudi», ed «Elimina» compare solo se la lezione non ha contenuto.
+- **IA non configurata**: le azioni che usano un modello lo dicono prima di partire, con «Configura» e «Annulla»; messaggi d'errore più chiari, dettagli tecnici a parte.
+- **Lezione di esempio**: Studio e Ripasso funzionano senza configurazione e senza rete.
+- **Registri più utili**: api.log e worker.log scritti subito e con orari, richieste lente e download dei componenti registrati.
+- **Meno carico**: per default al massimo 4 lavori in parallelo.
+
+### Correzioni
+
+- **Windows**: nessuna finestra di console da LibreOffice e dagli altri programmi; niente icona fantasma nell'area di notifica dopo l'uscita.
+- **Convertitore delle presentazioni**: dopo un errore non riscarica tutto e mostra un messaggio comprensibile con «Riprova».
+- Su un'installazione nuova i dati non risultano più «migrati dalla 3.x».
+
 ## 4.3.11b1 — 2026-11-30
 
 Prima beta della 4.3.11: correzioni dal collaudo su Windows e su un Mac pulito.

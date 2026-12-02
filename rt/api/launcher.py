@@ -166,27 +166,19 @@ def run_spa(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, open_browser: bo
         concurrency = worker_concurrency() if "--concurrency" not in args else None
         if concurrency:
             args += ["--concurrency", str(concurrency)]
+        from rt.core.win_console import win_subprocess_kwargs
         cmd = worker_command(args)
         if worker_log is not None:
             os.makedirs(os.path.dirname(os.path.abspath(worker_log)), exist_ok=True)
-            popen_kwargs = {
-                "stdin": subprocess.DEVNULL,
-                "stderr": subprocess.STDOUT,
-                "env": {**os.environ, "PYTHONUNBUFFERED": "1"},
-            }
-            if sys.platform == "win32":
-                popen_kwargs["creationflags"] = 0x08000000
             with open(worker_log, "a", encoding="utf-8", newline="\n") as log_stream:
-                child = subprocess.Popen(cmd, stdout=log_stream, **popen_kwargs)
+                child = subprocess.Popen(cmd, stdout=log_stream, stderr=subprocess.STDOUT,
+                                         env={**os.environ, "PYTHONUNBUFFERED": "1"},
+                                         **win_subprocess_kwargs())
         elif sys.platform == "win32":
-            child = subprocess.Popen(
-                cmd,
-                stdin=subprocess.DEVNULL,
-                env={**os.environ, "PYTHONUNBUFFERED": "1"},
-                creationflags=0x08000000,
-            )
+            child = subprocess.Popen(cmd, env={**os.environ, "PYTHONUNBUFFERED": "1"},
+                                     **win_subprocess_kwargs())
         else:
-            child = subprocess.Popen(cmd)
+            child = subprocess.Popen(cmd, **win_subprocess_kwargs(include_stdin=False))
         say(f"👷 Worker avviato (pid {child.pid}" + (f", {concurrency} job in parallelo)." if concurrency else ")."))
     threading.Thread(target=_open_when_ready, args=(base, login_url, say, open_browser), daemon=True).start()
     say(f"🚀 RT su {base}  ·  API {base}/api/v1  ·  Ctrl+C per fermare API e worker")
