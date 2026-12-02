@@ -409,25 +409,16 @@ def start_job(lesson_id: int, body: schemas.JobRequest, lesson_dir: LessonDir, a
 
 
 @router.post("/lessons/{lesson_id}/images", response_model=schemas.JobAccepted, status_code=202,
-             summary="Integra slide/foto caricate e/o immagini dal web (come 'rt add-images')")
+             summary="Integra slide/foto caricate o immagini già nei media (come 'rt add-images')")
 def add_images(
     lesson_id: int, lesson_dir: LessonDir, actor: Actor,
     files: Optional[List[UploadFile]] = File(None, description="PDF o immagini"),
-    web_search: Optional[int] = Form(None, ge=1, le=10, description="Immagini da cercare sul web per ogni unità"),
-    units: Optional[List[str]] = Form(None, description="Unità per cui cercare sul web (id dell'outline); vuoto = tutte"),
     selected_images: Optional[List[str]] = Form(None, description="Nomi o hash delle immagini selezionate da collocare"),
     pages_only: bool = Form(False, description="Estrae solo le pagine nei media senza descriverle né collocarle"),
     mock: bool = Form(False),
 ):
-    from rt.services.images_service import ImagesError, check_web_search
-    if not files and not web_search and not selected_images:
-        raise ApiError(422, "validation_error", "Carica almeno un file, chiedi una ricerca web o seleziona immagini da collocare.")
-    unit_ids = [u.strip() for u in units or [] if u.strip()] or None
-    if web_search:
-        try:
-            check_web_search(lesson_dir, unit_ids, mock=mock)
-        except ImagesError as exc:
-            raise ApiError(exc.status, exc.code, str(exc))
+    if not files and not selected_images:
+        raise ApiError(422, "validation_error", "Carica almeno un file o seleziona immagini da collocare.")
     target = _upload_dir() if files else None
 
     def _go():
@@ -439,8 +430,6 @@ def add_images(
             input_path = saved[0] if single_pdf else target
         payload = {
             "input_path": input_path,
-            "web_search_count": web_search,
-            "unit_ids": unit_ids if web_search else None,
             "selected_images": selected_images,
             "pages_only": pages_only,
             "mock": mock,

@@ -681,8 +681,6 @@ class RTConfig(BaseModel):
     show_monitor: bool = Field(default=True, description="Mostra il live terminal monitor durante le chiamate")
     show_monitor_verbose: bool = Field(default=False, description="Se True, mostra il box dettagliato multi-riga invece della riga compatta di default")
     pricing: Optional[Dict[str, Dict[str, Any]]] = Field(default=None, description="Pricing custom opzionale per provider e modello")
-    searxng_base_url: Optional[str] = Field(default=None, description="URL base dell'istanza SearXNG self-hosted per la ricerca immagini web con --web-search")
-    contextual_web_search: bool = Field(default=False, description="Cerca sul web con SearXNG durante la verifica contestuale")
     database_url: Optional[str] = Field(default=None, description="URL SQLAlchemy del database (default: sqlite in <lessons_root>/.rt/rt.db; 'off' lo disattiva)")
 
     @property
@@ -966,6 +964,7 @@ def _migrate_general_locked(path):
             data = migrate_registry(path, data)
             data = migrate_exercise_prompt(path, data)
             _migrate_image_threshold(path, data)
+            _drop_web_search(path, data)
         except Exception as exc:  # una migrazione non riuscita non deve fermare l'app: si riprova al prossimo avvio
             import logging
             logging.getLogger(__name__).warning("Migrazione dei tipi di domanda non riuscita: %s", exc)
@@ -983,6 +982,20 @@ def _migrate_image_threshold(path, data):
     if isinstance(images, dict) and images.get('threshold') == 0.8:
         images['threshold'] = 0.7
     migrations['images_threshold_07'] = True
+    from rt.services.config_service import write_yaml_atomic
+    write_yaml_atomic(path, data)
+
+
+# La ricerca web (SearXNG) è stata tolta nella 4.3.12: le chiavi rimaste nei general.yaml
+# esistenti si eliminano, così non restano impostazioni che nessuno legge più.
+_WEB_SEARCH_KEYS = ('searxng_base_url', 'contextual_web_search')
+
+
+def _drop_web_search(path, data):
+    if not any(key in data for key in _WEB_SEARCH_KEYS):
+        return
+    for key in _WEB_SEARCH_KEYS:
+        data.pop(key, None)
     from rt.services.config_service import write_yaml_atomic
     write_yaml_atomic(path, data)
 
