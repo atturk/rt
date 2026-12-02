@@ -1,4 +1,4 @@
-import { Brackets, Files, FileText, Image, Shield, ShieldAlert, ShieldCheck, StickyNote, type LucideIcon } from 'lucide-react'
+import { Brackets, Files, FileText, Image, Shield, StickyNote } from 'lucide-react'
 import { useId, type ReactNode, type SVGProps } from 'react'
 
 import { textOnly, type Extraction, type SourceOptions } from '@/api/archive'
@@ -119,10 +119,34 @@ export function SourceFileIcon({ name, className }: { name: string; className?: 
 
 export type Affidabilita = 'alta' | 'normale' | 'bassa'
 
-const RELIABILITIES: [Affidabilita, LucideIcon, string][] = [
-  ['alta', ShieldCheck, 'Affidabilità alta'],
+const SHIELD = 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z'
+type ShieldProps = { className?: string; 'aria-hidden'?: boolean }
+const shieldSvg = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+
+/** Affidabilità bassa: scudo incrinato. */
+export function ShieldCracked(props: ShieldProps) {
+  return (
+    <svg {...shieldSvg} {...props}>
+      <path d={SHIELD} />
+      <path d="m12.2 3.2-1.7 5 3 2.8-2.6 4 1.2 3.3" strokeWidth={1.6} />
+    </svg>
+  )
+}
+
+/** Affidabilità alta: scudo rinforzato, bordo doppio e stemma pieno. */
+export function ShieldFortified(props: ShieldProps) {
+  return (
+    <svg {...shieldSvg} {...props}>
+      <path d={SHIELD} strokeWidth={2.4} />
+      <path d={SHIELD} transform="translate(12 12.4) scale(0.58) translate(-12 -12.4)" fill="currentColor" strokeWidth={0} />
+    </svg>
+  )
+}
+
+const RELIABILITIES: [Affidabilita, typeof Shield | typeof ShieldCracked, string][] = [
+  ['alta', ShieldFortified, 'Affidabilità alta'],
   ['normale', Shield, 'Affidabilità normale'],
-  ['bassa', ShieldAlert, 'Affidabilità bassa'],
+  ['bassa', ShieldCracked, 'Affidabilità bassa'],
 ]
 
 export function ReliabilityOptions({
@@ -163,12 +187,12 @@ export function SourceBadges({ options }: { options: SourceOptions }) {
       {Use && <Use />}
       {affidabilita === 'alta' && (
         <span title="Affidabilità alta" aria-label="Affidabilità alta" data-testid="badge-reliability-alta">
-          <ShieldCheck />
+          <ShieldFortified />
         </span>
       )}
       {affidabilita === 'bassa' && (
         <span title="Affidabilità bassa" aria-label="Affidabilità bassa" data-testid="badge-reliability-bassa">
-          <ShieldAlert />
+          <ShieldCracked />
         </span>
       )}
       {nota && (
