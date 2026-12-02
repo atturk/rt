@@ -5,7 +5,6 @@ import { useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, unwrap, type Schemas } from '@/api/client'
-import { RetryButton } from '@/components/jobs/JobParts'
 import { exportLessonsMultiple } from '@/lib/fileStatus'
 import { useSettings } from '@/api/settings'
 import { Button } from '@/components/ui/button'
@@ -253,8 +252,9 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
 }) {
   const title = lessonTitle(lesson)
   const subtitle = lessonSubtitle(lesson, grouping)
-  const failed = !running && Boolean(failedJob)
-  const failedText = failed ? (failedJob?.error_message || failedJob?.error || 'Elaborazione non riuscita.') : null
+  const failed = !running && Boolean(failedJob) && !failedJob?.dismissed
+  const broken = failed && lesson.phases.rewrite !== 'VALID'
+  const failedTitle = failed ? (failedJob?.error_message || failedJob?.error || 'Elaborazione non riuscita.') : undefined
   const titleId = useId()
   const row = 'relative flex items-start gap-3 rounded-lg px-2.5 py-3 text-foreground no-underline transition-colors hover:bg-muted max-md:px-2 max-md:py-2.5'
   const text = (
@@ -266,9 +266,9 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
           {subtitle}
         </span>
       )}
-      {failedText && (
-        <span className="block text-meta text-danger" data-testid="lesson-row-error">
-          {failedText}
+      {failed && (
+        <span className="inline-flex items-center gap-1 text-meta text-danger" data-testid="lesson-row-error" title={failedTitle}>
+          <span aria-hidden>⚠</span> errore
         </span>
       )}
     </span>
@@ -283,10 +283,9 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
         </label>
       ) : (
         <div className={cn(row, highlighted ? 'bg-accent' : 'transition-colors duration-500 motion-reduce:transition-none')}>
-          <StatusDot status={lessonStatus(lesson, running, failed)} />
+          <StatusDot status={lessonStatus(lesson, running, broken)} />
           {text}
           <div className="relative z-1 flex shrink-0 self-center items-center gap-2" data-testid="lesson-indicators">
-            {failed && failedJob && !failedJob.retried_by && <RetryButton jobId={failedJob.id} />}
             <div className="flex size-[34px] items-center justify-center max-md:size-10"><StudyRing lesson={lesson} /></div>
           </div>
         </div>

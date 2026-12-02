@@ -4,6 +4,9 @@ import { useQuery } from '@tanstack/react-query'
 import { api, errorMessage, unwrap } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Alert } from '@/components/ui/alert'
+import { useSettings } from '@/api/settings'
+import { SetupIncompleteNotice } from '@/components/settings/SetupIncompleteNotice'
+import { isSetupIncomplete } from '@/lib/setup'
 
 export interface WelcomeBoxProps {
   onNewLesson: () => void
@@ -13,6 +16,7 @@ export interface WelcomeBoxProps {
 export function WelcomeBox({ onNewLesson, onSampleImported }: WelcomeBoxProps) {
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const setupIncomplete = isSetupIncomplete(useSettings().data)
 
   const estimate = useQuery({
     queryKey: ['settings-estimate'],
@@ -51,10 +55,11 @@ export function WelcomeBox({ onNewLesson, onSampleImported }: WelcomeBoxProps) {
               <strong className="font-semibold text-foreground">{estimate.data.formatted}</strong>
             </p>
           )}
+          <SetupIncompleteNotice text="Per elaborare le tue lezioni mancano ancora la chiave e i modelli. La lezione di esempio funziona anche senza." />
           {error && <Alert tone="danger">{error}</Alert>}
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <Button
-              variant="default"
+              variant={setupIncomplete ? 'outline' : 'default'}
               onClick={handleImportSample}
               disabled={importing}
               data-testid="welcome-import-sample"

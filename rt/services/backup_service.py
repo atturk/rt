@@ -347,9 +347,11 @@ def master_key_warning() -> Optional[str]:
 
 def _pg_dump(url: str, target: str) -> None:
     from sqlalchemy.engine import make_url
+    from rt.core.win_console import win_subprocess_kwargs
     plain = make_url(url).set(drivername="postgresql").render_as_string(hide_password=False)
     try:
-        subprocess.run(["pg_dump", "-Fc", "-f", target, plain], check=True, capture_output=True, text=True)
+        subprocess.run(["pg_dump", "-Fc", "-f", target, plain], check=True, capture_output=True, text=True,
+                       **win_subprocess_kwargs())
     except FileNotFoundError as exc:
         raise BackupError("pg_dump non trovato: installa il client di PostgreSQL.") from exc
     except subprocess.CalledProcessError as exc:
@@ -572,10 +574,11 @@ def restore_backup(source: str, say: Callable[[str], None] = print, check_servic
 
 def _pg_restore(url: str, dump: str) -> None:
     from sqlalchemy.engine import make_url
+    from rt.core.win_console import win_subprocess_kwargs
     plain = make_url(url).set(drivername="postgresql").render_as_string(hide_password=False)
     try:
         subprocess.run(["pg_restore", "--clean", "--if-exists", "--no-owner", "-d", plain, dump],
-                       check=True, capture_output=True, text=True)
+                       check=True, capture_output=True, text=True, **win_subprocess_kwargs())
     except FileNotFoundError as exc:
         raise BackupError("pg_restore non trovato: installa il client di PostgreSQL.") from exc
     except subprocess.CalledProcessError as exc:

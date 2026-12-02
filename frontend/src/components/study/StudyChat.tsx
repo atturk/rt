@@ -34,6 +34,7 @@ import {
   type StudyChatMessage,
 } from '@/api/studyChat'
 import { MathText } from '@/components/MathText'
+import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
@@ -106,6 +107,7 @@ export function StudyChat({ lessonId, unitId, onClose, onToast }: StudyChatProps
   const [draft, setDraft] = useState(() => readDraft(lessonId))
   const [attachments, setAttachments] = useState<PendingAttachment[]>([])
   const [attachError, setAttachError] = useState<string | null>(null)
+  const [chatError, setChatError] = useState<unknown>(null)
   const [confirmClear, setConfirmClear] = useState(false)
   const [copiedId, setCopiedId] = useState<number | null>(null)
   const [pendingOptimistic, setPendingOptimistic] = useState<{
@@ -251,6 +253,7 @@ export function StudyChat({ lessonId, unitId, onClose, onToast }: StudyChatProps
     const clean = textToSend.trim()
     if ((!clean && filesToSend.length === 0) || sendMutation.isPending) return
     setAttachError(null)
+    setChatError(null)
     setSttError(null)
     nearBottomRef.current = true
     const previewUrls = filesToSend.map((f) => (URL.createObjectURL ? URL.createObjectURL(f) : ''))
@@ -282,7 +285,7 @@ export function StudyChat({ lessonId, unitId, onClose, onToast }: StudyChatProps
       // Ripristina bozza se la richiesta HTTP fallisce prima di salvare
       updateDraft(oldDraft)
       setAttachments(oldAttachments)
-      setAttachError(errorMessage(err))
+      setChatError(err)
     }
   }
 
@@ -298,7 +301,7 @@ export function StudyChat({ lessonId, unitId, onClose, onToast }: StudyChatProps
     try {
       await dispatchMessage(userText, [])
     } catch (err) {
-      setAttachError(errorMessage(err))
+      setChatError(err)
     }
   }
 
@@ -372,7 +375,7 @@ export function StudyChat({ lessonId, unitId, onClose, onToast }: StudyChatProps
       setSttError(
         denied
           ? inApp
-            ? 'Microfono non consentito. Menu RT › Controlla permessi.'
+            ? 'Microfono non consentito. Impostazioni › Avanzate › Controlla permessi.'
             : 'Il browser non ha il permesso di usare il microfono.'
           : 'Microfono non disponibile.',
       )
@@ -561,9 +564,13 @@ export function StudyChat({ lessonId, unitId, onClose, onToast }: StudyChatProps
 
       {/* Input in basso */}
       <div className="shrink-0 border-t border-border/80 p-3">
+        <ActionErrorAlert error={chatError} onDismiss={() => setChatError(null)} className="mb-2 py-1.5 text-meta" />
         {(attachError || sttError) && (
-          <Alert tone="danger" className="mb-2 py-1.5 text-meta">
-            {attachError ?? sttError}
+          <Alert tone="danger" className="mb-2 flex items-center justify-between gap-2 py-1.5 text-meta">
+            <span>{attachError ?? sttError}</span>
+            <Button variant="ghost" size="sm" onClick={() => { setAttachError(null); setSttError(null) }}>
+              Chiudi
+            </Button>
           </Alert>
         )}
 

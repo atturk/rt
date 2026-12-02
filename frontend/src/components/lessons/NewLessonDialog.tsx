@@ -44,6 +44,7 @@ import { ImportConflicts } from '@/components/lessons/ImportConflicts'
 import { MergeAudioToggle } from '@/components/lessons/MergeAudioToggle'
 import { ProgressBar } from '@/components/jobs/JobParts'
 import { Alert } from '@/components/ui/alert'
+import { SetupIncompleteNotice } from '@/components/settings/SetupIncompleteNotice'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
 import { Modal } from '@/components/ui/modal'
@@ -739,6 +740,10 @@ export function NewLessonDialog({
         className="w-[min(760px,calc(100vw-32px))]"
       >
       <form onSubmit={submit} aria-label="Nuova lezione" noValidate>
+        <SetupIncompleteNotice
+          className="mb-4"
+          text="Mancano ancora la chiave e i modelli: RT può caricare e trascrivere la lezione, ma si ferma prima della scaletta."
+        />
         {/* Input file principale (audio, zip, o materiali) */}
         <input
           ref={input}

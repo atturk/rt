@@ -4,6 +4,7 @@ import { errorMessage, type Schemas } from '@/api/client'
 import { useEnrichment, useEnrichmentActions, useBatchEnrichment } from '@/api/enrichment'
 import { EnrichmentCard } from '@/components/lesson/Enrichment'
 import { kindLabel } from '@/lib/enrichment'
+import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { JobProgress } from '@/components/JobProgress'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -18,7 +19,7 @@ export function AnalyzeLesson({ id, ready }: { id: number; ready: boolean }) {
   return <div className="flex flex-col gap-2">
     <Button variant="outline" size="sm" disabled={!ready || analyze.isPending} onClick={() => analyze.mutate()}>Analizza arricchimento</Button>
     {analyze.data && <JobProgress jobId={analyze.data.job_id} label="Analisi delle idee" onFinished={refresh} />}
-    {analyze.isError && <Alert tone="danger">{errorMessage(analyze.error)}</Alert>}
+    {analyze.isError && <ActionErrorAlert error={analyze.error} onDismiss={analyze.reset} />}
   </div>
 }
 
@@ -30,7 +31,7 @@ export function AnalyzeGroup({ lessons }: { lessons: Lesson[] }) {
     {batch.data?.skipped.length !== 0 && batch.data && <ul className="mt-2 text-xs text-muted-foreground">
       {batch.data.skipped.map(id => <li key={id}>Lezione {id}: {batch.data?.skipped_reasons?.[id] ?? 'Non disponibile'}</li>)}</ul>}
     {batch.data && <details className="mt-2"><summary>Stato dei job</summary>{batch.data.jobs.map(j => <JobProgress key={j.job_id} jobId={j.job_id} label={`Lezione ${j.lesson_id}`} />)}</details>}
-    {batch.isError && <Alert tone="danger">{errorMessage(batch.error)}</Alert>}
+    {batch.isError && <ActionErrorAlert error={batch.error} onDismiss={batch.reset} />}
   </div>
 }
 
@@ -105,7 +106,15 @@ export function EnrichmentPanel({ lessonId }: { lessonId: number }) {
         <div className="flex gap-2"><Button disabled={generate.isPending || edit.isPending || !prompt.trim()}>{current ? 'Salva e rigenera' : 'Genera e aggiungi'}</Button>
           {current && <Button type="button" variant="outline" onClick={() => { setParams({}); setPrompt(''); setTitle('Elemento grafico') }}>Nuovo elemento</Button>}</div>
       </form>
-      {(generate.isError || edit.isError) && <Alert tone="danger">{errorMessage(generate.error ?? edit.error)}</Alert>}
+      {(generate.isError || edit.isError) && (
+        <ActionErrorAlert
+          error={generate.error ?? edit.error}
+          onDismiss={() => {
+            generate.reset()
+            edit.reset()
+          }}
+        />
+      )}
       {generate.data && <JobProgress jobId={generate.data.job_id} label="Generazione" onFinished={refresh} />}
     </Card>
     <Card className="flex flex-col gap-2 p-5">

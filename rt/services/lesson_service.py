@@ -28,8 +28,8 @@ class LessonNotFound(LookupError):
 def configured_lessons_root() -> Optional[str]:
     """telegram.lessons_root se impostato (installazioni 3.x e 4.0): serve alla conversione
     delle lezioni a cartelle e a tenere validi i percorsi già nel database."""
-    from rt.core.config import load_config
-    root = (load_config().telegram.lessons_root or "").strip()
+    from rt.core.config import read_config
+    root = (read_config().telegram.lessons_root or "").strip()
     return os.path.abspath(os.path.expanduser(root)) if root else None
 
 
@@ -137,8 +137,8 @@ def indexed_lesson_ids() -> Dict[str, int]:
 
 def resolve_lesson_dir(lesson_id: int) -> str:
     from rt.db.models import Lesson
-    from rt.db.session import session_scope
-    with session_scope(_require_db()) as session:
+    from rt.db.session import read_scope
+    with read_scope(_require_db()) as session:
         lesson = session.get(Lesson, lesson_id)
         path = lesson.path if lesson is not None else None
     if not path or not fs.isdir(path):
@@ -190,31 +190,38 @@ def count_lesson_images(lesson_dir: str) -> int:
         import re
 
         descriptions = load_image_descriptions(lesson_dir)
+        by_source_tag: Dict[str, str] = {}
+        for h, d in descriptions.items():
+            if d.get("crop_of"):
+                continue
+            s_tag = str(d.get("source") or "")
+            if s_tag and s_tag not in by_source_tag:
+                by_source_tag[s_tag] = h
         processed_desc_hashes = set()
         count = 0
 
         sources_path = lesson_path(lesson_dir, "sources.json")
         if fs.isfile(sources_path):
             from rt.core.sources import load_sources
-            from rt.core.materials import cached_pages
+            from rt.core.archive import import_material_cache, page_numbers_for_use
             sources = load_sources(lesson_dir)
             for src in sources:
-                if src.rimossa_il:
+                if src.rimossa_il or not src.impronta:
                     continue
-                pages = cached_pages(lesson_dir, src)
-                if not pages:
+                import_material_cache(lesson_dir, src)
+                page_nums = page_numbers_for_use(src.impronta, getattr(src, "pagine", None))
+                if not page_nums:
+                    continue
+                count += len(page_nums)
+                if not by_source_tag:
                     continue
                 src_name = os.path.basename(src.file)
-                for page in pages:
-                    count += 1
-                    num = int(page.get("numero", 1))
-                    for h, d in descriptions.items():
-                        if d.get("crop_of"):
-                            continue
-                        s_tag = str(d.get("source") or "")
-                        if s_tag in (f"material:{src.id}:{num}", f"material:{src.impronta}:{num}",
-                                     f"pdf:{src_name}#{num}", f"pdf:{src.file}#{num}"):
-                            processed_desc_hashes.add(h)
+                for num in page_nums:
+                    for tag in (f"material:{src.id}:{num}", f"material:{src.impronta}:{num}",
+                                f"pdf:{src_name}#{num}", f"pdf:{src.file}#{num}"):
+                        found = by_source_tag.get(tag)
+                        if found is not None:
+                            processed_desc_hashes.add(found)
                             break
 
         image_name_re = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(png|jpe?g|webp|gif|heic)$", re.IGNORECASE)
@@ -422,11 +429,61 @@ def _deserialize_summary(summary: Dict[str, Any]) -> Dict[str, Any]:
     return copy_sum
 
 
-def _cached_summaries(ids: Dict[str, int]) -> List[Dict[str, Any]]:
+def _working_summary(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
+    """Riepilogo leggero per una lezione in lavorazione senza cache precedente."""
+    from rt.core.state import read_info_yaml
+    from rt.db.sync import is_sample_info
+    out: Dict[str, Any] = {
+        "id": lesson_id, "folder_name": os.path.basename(lesson_dir), "path": lesson_dir,
+        "data": "", "ora": "", "materia": "", "titolo": "", "argomenti": "", "docente": "",
+        "is_sample": False, "state": "in_lavorazione",
+        "phases": {ph: "MISSING" for ph in PHASES}, "pending_issues": 0, "cost_usd": None, "error": None,
+        "error_message": None,
+        "unit_count": None, "duration_seconds": None, "recall_questions": 0, "recall_pending": 0,
+        "pipeline_at": None, "media_count": 0,
+    }
+    try:
+        info = read_info_yaml(lesson_path(lesson_dir, "info.yaml"))
+        sample = is_sample_info(info) or _lesson_is_sample(lesson_id)
+        out.update({
+            "data": str(info.get("data") or ""),
+            "ora": str(info.get("ora") or ""),
+            "materia": "" if sample else str(info.get("materia") or "").strip().upper(),
+            "titolo": str(info.get("titolo") or ""),
+            "argomenti": str(info.get("argomenti") or ""),
+            "docente": "" if sample else str(info.get("docente") or ""),
+            "is_sample": sample,
+        })
+    except Exception:
+        pass
+    return out
+
+
+def _cached_summaries(ids: Dict[str, int], *, prune: bool = True, populate_cache: bool = True,
+                      serve_running_from_cache: bool = True) -> List[Dict[str, Any]]:
+    # serve_running_from_cache: solo per l'elenco; il dettaglio di una lezione resta sempre aggiornato
+    # (decisioni e issue della review cambiano mentre il job è attivo).
     import time
+    from rt.core.version import get_current_version
+    from rt.db.repositories import normalize_lesson_path
+    from rt.services.jobs import JobState
     started = time.perf_counter()
+    if not ids:
+        return []
     fingerprints = _input_fingerprints(ids)
     path_by_id = {lid: path for path, lid in ids.items()}
+
+    from sqlalchemy import select
+    from rt.db.models import Job, Lesson, LessonSummaryCache
+    from rt.db.session import read_scope
+    with read_scope(_require_db()) as s:
+        active_lessons = set(s.scalars(
+            select(Job.active_lesson).where(Job.state == JobState.RUNNING.value, Job.active_lesson.is_not(None))
+        ).all())
+        existing_ids = set(s.scalars(select(Lesson.id).where(Lesson.id.in_(list(path_by_id)))).all())
+
+    running_ids = ({lid for path, lid in ids.items() if normalize_lesson_path(path) in active_lessons}
+                   if serve_running_from_cache else set())
 
     results: Dict[int, Dict[str, Any]] = {}
     missing_ids: List[int] = []
@@ -436,7 +493,14 @@ def _cached_summaries(ids: Dict[str, int]) -> List[Dict[str, Any]]:
         key = fingerprints[lesson_id]
         with _summary_lock:
             hit = _summary_cache.get(lesson_id)
-        if hit is not None and hit[0] == key:
+        if lesson_id in running_ids:
+            if hit is not None:
+                cached = copy.deepcopy(hit[1])
+                cached["state"] = "in_lavorazione"
+                results[lesson_id] = cached
+            else:
+                missing_ids.append(lesson_id)
+        elif hit is not None and hit[0] == key:
             results[lesson_id] = copy.deepcopy(hit[1])
         else:
             missing_ids.append(lesson_id)
@@ -445,33 +509,46 @@ def _cached_summaries(ids: Dict[str, int]) -> List[Dict[str, Any]]:
     recomputed = 0
     to_persist: List[Tuple[int, str, int, Dict[str, Any]]] = []
     has_stale_in_db = False
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    version_prefix = f"{get_current_version(root)}|"
 
     # 2. Vetrina persistente (tabella lesson_summary_cache)
     if missing_ids:
-        from sqlalchemy import select
-        from rt.db.models import LessonSummaryCache
-        from rt.db.session import read_scope
         with read_scope(_require_db()) as s:
             rows = s.execute(
                 select(LessonSummaryCache.lesson_id, LessonSummaryCache.fingerprint,
                        LessonSummaryCache.schema, LessonSummaryCache.summary)
                 .where(LessonSummaryCache.lesson_id.in_(missing_ids))
             ).all()
-            if fingerprints:
+            if prune and fingerprints:
                 has_stale_in_db = s.execute(
                     select(LessonSummaryCache.lesson_id)
                     .where(LessonSummaryCache.lesson_id.not_in(list(fingerprints.keys())))
                     .limit(1)
                 ).first() is not None
         for lid, fp, sch, raw_summ in rows:
+            if lid in running_ids:
+                if sch == SUMMARY_SCHEMA and str(fp).startswith(version_prefix):
+                    from_vetrina += 1
+                    summ = _deserialize_summary(raw_summ)
+                    summ["path"] = path_by_id[lid]
+                    summ["state"] = "in_lavorazione"
+                    results[lid] = summ
+                continue
             if fp == _persisted_fingerprint(fingerprints[lid]) and sch == SUMMARY_SCHEMA:
                 from_vetrina += 1
                 summ = _deserialize_summary(raw_summ)
+                summ["path"] = path_by_id[lid]
                 results[lid] = copy.deepcopy(summ)
-                with _summary_lock:
-                    _summary_cache[lid] = (fingerprints[lid], copy.deepcopy(summ))
+                if populate_cache:
+                    with _summary_lock:
+                        _summary_cache[lid] = (fingerprints[lid], copy.deepcopy(summ))
 
-    # 3. Ricalcolo
+    # 3. Ricalcolo (saltato per le lezioni in lavorazione: non bloccare la GET durante il job)
+    for lid in running_ids:
+        if lid not in results:
+            results[lid] = _working_summary(lid, path_by_id[lid])
+
     remaining = [lid for lid in missing_ids if lid not in results]
     for lid in remaining:
         lock = _get_lesson_lock(lid)
@@ -483,30 +560,33 @@ def _cached_summaries(ids: Dict[str, int]) -> List[Dict[str, Any]]:
                 continue
             summary = lesson_summary(lid, path_by_id[lid])
             recomputed += 1
-            if summary["error"] is None:
+            if summary["error"] is None and lid in existing_ids and populate_cache:
                 to_persist.append((lid, _persisted_fingerprint(fingerprints[lid]), SUMMARY_SCHEMA, _serialize_summary(summary)))
                 with _summary_lock:
                     _summary_cache[lid] = (fingerprints[lid], copy.deepcopy(summary))
             results[lid] = summary
 
     # Pulizia memoria (stale)
-    with _summary_lock:
-        stale_memory = set(_summary_cache) - set(fingerprints)
-        for stale in stale_memory:
-            del _summary_cache[stale]
+    stale_memory = set()
+    if prune:
+        with _summary_lock:
+            stale_memory = set(_summary_cache) - set(fingerprints)
+            for stale in stale_memory:
+                del _summary_cache[stale]
 
     # Scrittura persistente e pulizia tabella in un'unica transazione
-    if to_persist or stale_memory or has_stale_in_db:
+    if to_persist or (prune and (stale_memory or has_stale_in_db)):
         from sqlalchemy import delete
         from rt.db.models import LessonSummaryCache
         from rt.db.session import session_scope
         with session_scope(_require_db()) as session:
             for lid, fp, sch, summ in to_persist:
                 session.merge(LessonSummaryCache(lesson_id=lid, fingerprint=fp, schema=sch, summary=summ))
-            if fingerprints:
-                session.execute(delete(LessonSummaryCache).where(LessonSummaryCache.lesson_id.not_in(list(fingerprints.keys()))))
-            else:
-                session.execute(delete(LessonSummaryCache))
+            if prune:
+                if fingerprints:
+                    session.execute(delete(LessonSummaryCache).where(LessonSummaryCache.lesson_id.not_in(list(fingerprints.keys()))))
+                else:
+                    session.execute(delete(LessonSummaryCache))
 
     items = [results[lid] for lid in ids.values()]
     if recomputed or from_vetrina:
@@ -567,7 +647,7 @@ def list_lessons(materia: Optional[str] = None, state: Optional[str] = None,
 
 
 @fs.read_snapshot()
-def phase_report(lesson_dir: str) -> Dict[str, Any]:
+def phase_report(lesson_dir: str, *, include_validation: bool = True) -> Dict[str, Any]:
     """Freschezza di ogni fase (come 'rt status') e report di validazione di outline e draft
     (come 'rt validate-outline' e 'rt validate-draft')."""
     from rt.core.idempotency import check_phase_status
@@ -594,6 +674,8 @@ def phase_report(lesson_dir: str) -> Dict[str, Any]:
                                      "message": f"Controlli della revisione non riusciti: {exc}."}]
         phases.append(item)
     report: Dict[str, Any] = {"phases": phases, "outline_validation": None, "draft_validation": None}
+    if not include_validation:
+        return report
     seg_path = lesson_path(lesson_dir, "segments.json")
     try:
         if fs.isfile(get_outline_path(lesson_dir)) and fs.isfile(seg_path):
@@ -609,13 +691,19 @@ def phase_report(lesson_dir: str) -> Dict[str, Any]:
 @fs.read_snapshot()
 def lesson_detail(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
     from rt.core.manifest import load_manifest
+    from rt.db.engine import get_database
     from rt.pipeline.cost import compute_lesson_cost
     from rt.services.outline_service import is_outline_approved
-    out = lesson_summary(lesson_id, lesson_dir)
+    db = get_database()
+    if db is not None:
+        out = _cached_summaries({lesson_dir: lesson_id}, prune=False, populate_cache=False,
+                                serve_running_from_cache=False)[0]
+    else:
+        out = lesson_summary(lesson_id, lesson_dir)
     from rt.services.study_progress_service import summaries
     out.update(summaries({lesson_id: lesson_dir})[lesson_id])
     manifest = load_manifest(lesson_dir)
-    out["phase_report"] = phase_report(lesson_dir)["phases"]
+    out["phase_report"] = phase_report(lesson_dir, include_validation=False)["phases"]
     review_record = (manifest.phase_records or {}).get("review") if manifest else None
     out["review_progress"] = None
     if review_record is not None:
@@ -635,6 +723,8 @@ def lesson_detail(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
     out["has_audio"] = lesson_audio_file(lesson_dir) is not None
     out["cost"] = compute_lesson_cost(lesson_dir)
     out["actions"] = lesson_actions(lesson_dir)
+    from rt.services.lesson_notices import active_lesson_notices
+    out["notices"] = active_lesson_notices(lesson_dir)
     if out.get("error") and not out.get("error_message"):
         from rt.services.human_error import human_error
         out["error_message"] = human_error(out["error"])
@@ -754,11 +844,11 @@ def unit_section_images(lesson_dir: str):
 def document_sections(lesson_dir: str) -> List[Dict[str, Any]]:
     """Timecode strutturati: per ogni unità del draft (un blocco del documento) i secondi di
     inizio e fine presi da segments.json, non ricavati dal testo."""
-    from rt.core.segments import load_segments_json
+    from rt.core.idempotency import _get_segments_data
     from rt.pipeline.ledger import load_resolved_draft
     try:
         draft = load_resolved_draft(lesson_dir)
-        segments = load_segments_json(lesson_path(lesson_dir, "segments.json"))
+        segments = _get_segments_data(lesson_path(lesson_dir, "segments.json"))
     except Exception:
         return []
     from rt.pipeline.document_edits import load_document_edits, unit_start_segment, unit_title

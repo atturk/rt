@@ -53,7 +53,8 @@ def merge_audio_for_transcription(audios: List[str], output: str) -> None:
     # AAC in MP4 (.m4a): ~45 MB per ora invece dei ~345 di un WAV a 48 kHz, riproducibile nei
     # browser (faststart per lo streaming) e letto da macparakeet come gli .m4a registrati.
     command.extend(["-filter_complex", filters, "-map", "[out]", *AAC_OUTPUT_OPTIONS, output])
-    result = subprocess.run(command, capture_output=True, text=True, timeout=3600)
+    from rt.core.win_console import win_subprocess_kwargs
+    result = subprocess.run(command, capture_output=True, text=True, timeout=3600, **win_subprocess_kwargs())
     if result.returncode or not os.path.isfile(output) or os.path.getsize(output) == 0:
         # Il motivo di ffmpeg va nel registro: senza, l'errore non si può diagnosticare.
         import logging
@@ -69,11 +70,12 @@ def transcode_audio_for_storage(audio: str, output: str) -> bool:
     if not ffmpeg:
         return False
     try:
+        from rt.core.win_console import win_subprocess_kwargs
         result = subprocess.run(
             [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
              "-i", os.path.abspath(audio), "-af", AUDIO_NORMALIZATION_FILTER,
              *AAC_OUTPUT_OPTIONS, output],
-            capture_output=True, text=True, timeout=3600,
+            capture_output=True, text=True, timeout=3600, **win_subprocess_kwargs(),
         )
         return result.returncode == 0 and os.path.isfile(output) and os.path.getsize(output) > 0
     except (OSError, subprocess.SubprocessError):
@@ -353,12 +355,14 @@ def _run_transcribe_with_spinner(cmd: List[str], label: str,
     """on_percent riceve la percentuale che macparakeet-cli stampa (solo quando cambia):
     l'interfaccia web la mostra nella barra del job."""
     console = Console()
+    from rt.core.win_console import win_subprocess_kwargs
     proc = subprocess.Popen(
         cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
-        bufsize=1
+        bufsize=1,
+        **win_subprocess_kwargs(),
     )
     start = time.monotonic()
     unsubscribe = cancel_token.on_cancel(proc.terminate) if cancel_token else lambda: None
@@ -627,7 +631,7 @@ def run_setup(
             if not onnx_stt.available():
                 raise SetupError(
                     "Il motore di trascrizione di RT non è disponibile su questo sistema: "
-                    "reinstalla RT oppure scegli un server personalizzato in Impostazioni."
+                    f"{onnx_stt.unavailable_reason()} In alternativa scegli un server personalizzato in Impostazioni."
                 )
         elif resolved_precheck == "macparakeet" and not is_apple_silicon() and not find_macparakeet_binary():
             raise SetupError(

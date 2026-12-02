@@ -49,7 +49,9 @@ jobs:
       - name: Build setup
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/build_app.py --out dist
+        run: |
+          python -m pip install pefile
+          python scripts/build_app.py --out dist
       - name: Check installer size
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -183,6 +185,8 @@ jobs:
           ditto "$RUNNER_TEMP/mnt/RT.app" "$RUNNER_TEMP/Applications/RT.app"
           hdiutil detach "$RUNNER_TEMP/mnt"
           test -x "$RUNNER_TEMP/Applications/RT.app/Contents/MacOS/RT"
+          # Eseguibile principale nativo: uno script farebbe chiedere Rosetta sui Mac senza Rosetta
+          test "$(lipo -archs "$RUNNER_TEMP/Applications/RT.app/Contents/MacOS/RT")" = "arm64"
           codesign --verify --strict "$RUNNER_TEMP/Applications/RT.app"
       - name: Start the app
         run: |

@@ -12,6 +12,7 @@ import { useSearchParams } from 'react-router'
 import { ApiError, errorMessage, type Schemas } from '@/api/client'
 import { useDecideIssue, useIssues, useRunJob, useUndoDecision, useReviewUnits } from '@/api/hooks'
 import { useCancelJob, useJobs } from '@/api/jobs'
+import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -45,7 +46,7 @@ export function ReviewPanel({ lesson: l, beforeAction = async () => undefined }:
   const [confirmAll, setConfirmAll] = useState(false)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [failure, setFailure] = useState<string | null>(null)
+  const [failure, setFailure] = useState<unknown>(null)
   const phone = useIsPhone()
   const { seek } = useLessonAudio()
   const items = issues.data?.items ?? []
@@ -89,7 +90,7 @@ export function ReviewPanel({ lesson: l, beforeAction = async () => undefined }:
   const select = (id: string) => { setEditing(false); const next = new URLSearchParams(params); next.set('issue', id); next.delete('review_unit'); setParams(next, { replace: true }) }
   const action = async (fn: () => Promise<unknown>) => {
     setSaving(true); setFailure(null)
-    try { await beforeAction(); await fn() } catch (error) { setFailure(errorMessage(error)) } finally { setSaving(false) }
+    try { await beforeAction(); await fn() } catch (error) { setFailure(error) } finally { setSaving(false) }
   }
   const onDecide = (decision: 'accepted' | 'rejected' | 'edited', text?: string) => {
     if (!selected) return
@@ -200,7 +201,15 @@ export function ReviewPanel({ lesson: l, beforeAction = async () => undefined }:
       <p>Accetti {acceptable.length === 1 ? 'la correzione proposta' : `le ${acceptable.length} correzioni proposte`} ancora da decidere. Avvisi di paragrafo, testi cambiati e soli suggerimenti restano da decidere a mano. Puoi annullare tutto con Annulla l'ultima decisione.</p>
     </ConfirmDialog>
     {message && toast && <DecisionToast key={message.at} label={message.label} busy={undoBusy} onUndo={undoLast} onClose={() => setToast(false)} />}
-    {(failure || cancel.isError) && <Alert tone="danger">{failure ?? errorMessage(cancel.error)}</Alert>}
+    {(failure || cancel.isError) && (
+      <ActionErrorAlert
+        error={failure ?? cancel.error}
+        onDismiss={() => {
+          setFailure(null)
+          cancel.reset()
+        }}
+      />
+    )}
   </div>
 }
 

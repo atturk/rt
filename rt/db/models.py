@@ -192,6 +192,7 @@ class Job(Base):
     worker_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     lease_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    dismissed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     # Job fallito di cui questo è il nuovo tentativo ('Riprova', RT4-FA1)
     retry_of: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)

@@ -33,6 +33,8 @@ class StampedStream:
                 out.append(part)
                 self._line_start = part.endswith(("\n", "\r"))
             self._stream.write("".join(out))
+            if self._line_start:
+                self._stream.flush()
         return len(text)
 
     def __getattr__(self, name):
@@ -50,4 +52,9 @@ def stamp_std_streams() -> None:
                 continue
         except (AttributeError, ValueError):
             continue
+        try:
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(line_buffering=True)
+        except (AttributeError, ValueError, OSError):
+            pass
         setattr(sys, name, StampedStream(stream))

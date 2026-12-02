@@ -141,6 +141,35 @@ describe('SetupWizard: 3 passi e Connessione', () => {
       },
     }))
   })
+
+  it('riserva altezza stato chiave e su Continua attende la verifica in corso senza salvare se invalida', async () => {
+    vi.spyOn(api, 'GET').mockResolvedValue(ok({ available: false }))
+    let resolveVerify!: (value: unknown) => void
+    const post = vi.spyOn(api, 'POST').mockImplementation(((path: string) => {
+      if (path === '/api/v1/settings/connections/verify') {
+        return new Promise((resolve) => { resolveVerify = resolve })
+      }
+      return Promise.resolve(ok(testSettings))
+    }) as never)
+
+    renderWizard('/impostazioni/configurazione?passo=1')
+    const user = userEvent.setup()
+
+    expect(screen.getByTestId('key-verify-placeholder')).toBeInTheDocument()
+
+    const keyInput = screen.getByLabelText('Chiave API')
+    await user.click(keyInput)
+    await user.paste('sk-or-v1-bad-key')
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/settings/connections/verify', expect.anything()))
+
+    await user.click(screen.getByRole('button', { name: 'Continua' }))
+    expect(screen.getByRole('button', { name: 'Verifico la chiave…' })).toBeDisabled()
+    expect(post).toHaveBeenCalledTimes(1)
+
+    resolveVerify(ok({ ok: false, models_count: 0, message: 'Chiave API non valida o non autorizzata.' }))
+    expect(await screen.findByTestId('key-verify-status')).toHaveTextContent('Chiave API non valida o non autorizzata.')
+    expect(post).toHaveBeenCalledTimes(1)
+  })
 })
 
 const unassignedSettings: Settings = {
@@ -162,7 +191,7 @@ const catalogModels = [
 
 describe('SetupWizard: passo Modello e combobox', () => {
   it('combobox ARIA filtra, naviga da tastiera, ha autoComplete=off e non salva prima della scelta', async () => {
-    vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+    const getSpy = vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
       if (path === '/api/v1/settings/connections/{name}/catalog') return Promise.resolve(ok(catalogModels))
       if (path === '/api/v1/settings/estimate') return Promise.resolve(ok({ cost_eur: 0.04, formatted: 'circa 0,04 € a lezione (stima)' }))
       return Promise.resolve(ok({}))
@@ -197,6 +226,16 @@ describe('SetupWizard: passo Modello e combobox', () => {
     expect(combo).toHaveValue('google/gemini-2.5-flash')
     expect(continueBtn).toBeEnabled()
     expect(await screen.findByTestId('wizard-cost-estimate')).toHaveTextContent('circa 0,04 € a lezione (stima)')
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/settings/estimate', {
+      params: {
+        query: {
+          provider: 'openai_compatible',
+          model: 'google/gemini-2.5-flash',
+          prompt_price: 0.075,
+          completion_price: 0.3,
+        },
+      },
+    })
 
     // Nessun salvataggio prima di Continua
     expect(put).not.toHaveBeenCalled()
@@ -430,5 +469,102 @@ describe('SetupWizard: passo Pronto', () => {
     await user.click(within(card).getByRole('radio', { name: 'Server personalizzato' }))
     expect(within(card).getByLabelText('Base URL del server')).toBeVisible()
     expect(within(card).getByRole('button', { name: 'Salva server' })).toBeDisabled()
+  })
+
+  it('avvia il download della trascrizione già al passo 1, mostra componenti facoltativi e segnala trascrizione non disponibile in Pronto', async () => {
+    const transComp = {
+      id: 'transcription',
+      name: 'Motore di trascrizione RT',
+      description: "necessario per trascrivere l'audio",
+      detail: 'Parakeet v3 di NVIDIA, adattato da RT',
+      required: true,
+      state: 'not_downloaded',
+      downloaded_bytes: 0,
+      total_bytes: null,
+      approx_bytes: 900 * 1024 * 1024,
+      percent: null,
+      eta_seconds: null,
+      eta_label: null,
+      error: null,
+      available: true,
+      unavailable_reason: null,
+    }
+    const loComp = {
+      id: 'libreoffice',
+      name: 'Convertitore delle presentazioni',
+      description: 'Serve per trasformare le presentazioni (.pptx) in slide: scaricalo',
+      detail: 'LibreOffice 26.8.3 (MPL-2.0)',
+      required: true,
+      state: 'not_downloaded',
+      downloaded_bytes: 0,
+      total_bytes: null,
+      approx_bytes: 300 * 1024 * 1024,
+      percent: null,
+      eta_seconds: null,
+      eta_label: null,
+      error: null,
+      available: true,
+      unavailable_reason: null,
+    }
+    const browserComp = {
+      id: 'browser',
+      name: 'Browser per PDF e catture',
+      description: 'Serve per esportare in PDF e per le visualizzazioni: scaricalo',
+      detail: 'Chrome Headless Shell',
+      required: true,
+      state: 'not_downloaded',
+      downloaded_bytes: 0,
+      total_bytes: null,
+      approx_bytes: 110 * 1024 * 1024,
+      percent: null,
+      eta_seconds: null,
+      eta_label: null,
+      error: null,
+      available: true,
+      unavailable_reason: null,
+    }
+
+    vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+      if (path === '/api/v1/components') return Promise.resolve(ok([transComp, loComp, browserComp]))
+      if (path === '/api/v1/cloud/status') return Promise.resolve(ok({ available: false }))
+      return Promise.resolve(ok({}))
+    }) as never)
+    const post = vi.spyOn(api, 'POST').mockResolvedValue(ok({ ...transComp, state: 'downloading', percent: 15 }))
+
+    renderWizard('/impostazioni/configurazione?passo=1', emptySettings)
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api/v1/components/{component_id}/download', {
+        params: { path: { component_id: 'transcription' } },
+      }),
+    )
+    // Solo trascrizione si avvia in automatico al passo 1, mai LibreOffice o browser
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(await screen.findByTestId('wizard-transcription-download')).toBeVisible()
+
+    // Passo 3 (Pronto): mostra componenti facoltativi con Scarica e segnala trascrizione non disponibile
+    cleanup()
+    vi.restoreAllMocks()
+    vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+      if (path === '/api/v1/components') {
+        return Promise.resolve(ok([
+          { ...transComp, available: false, unavailable_reason: 'Pacchetto onnxruntime non avviabile.' },
+          loComp,
+          browserComp,
+        ]))
+      }
+      return Promise.resolve(ok({}))
+    }) as never)
+
+    renderWizard('/impostazioni/configurazione?passo=3', readySettings)
+    const warn = await screen.findByTestId('wizard-transcription-unavailable')
+    expect(warn).toHaveTextContent('Trascrizione audio non disponibile')
+    expect(warn).toHaveTextContent('Pacchetto onnxruntime non avviabile.')
+    expect(screen.getByTestId('wizard-summary')).toHaveTextContent('Trascrizione — Non disponibile')
+
+    const opt = screen.getByTestId('wizard-optional-components')
+    expect(opt).toHaveTextContent('FACOLTATIVO')
+    expect(within(opt).getByTestId('wizard-optional-libreoffice')).toHaveTextContent('Convertitore delle presentazioni')
+    expect(within(opt).getByTestId('wizard-optional-browser')).toHaveTextContent('Browser per PDF e catture')
+    expect(within(opt).getAllByRole('button', { name: 'Scarica' })).toHaveLength(2)
   })
 })

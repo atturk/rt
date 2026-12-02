@@ -2,6 +2,7 @@
 domande del pool che riguardano ciascuna. Lo usano la web app (GET /lessons/{id}/study) e il
 recall."""
 from typing import Any, Dict, List
+from rt.storage import fs
 
 
 def unit_pending(pending, unit_id: str) -> Dict[str, int]:
@@ -42,6 +43,7 @@ def study_units(lesson_dir: str) -> List[Dict[str, Any]]:
     return out
 
 
+@fs.read_snapshot()
 def study_lesson(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
     """La lezione per lo Studio della web app: unità con l'HTML del loro testo (sanificato, come
     il documento) e quante domande ciascuna ha da porre. Titolo e materia sono nell'elenco."""

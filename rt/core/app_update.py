@@ -447,8 +447,8 @@ def _remove(path: str) -> None:
 
 def _detached() -> Dict:
     if sys.platform == "win32":
-        # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP: il setup sopravvive alla chiusura di RT
-        return {"creationflags": 0x00000008 | 0x00000200, "close_fds": True}
+        # CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP: il setup sopravvive alla chiusura di RT
+        return {"creationflags": 0x08000000 | 0x00000008 | 0x00000200, "close_fds": True}
     return {"start_new_session": True, "close_fds": True}
 
 
@@ -574,8 +574,9 @@ def install_macos(dmg: str, project_root: Optional[str] = None) -> None:
 
 
 def _run(command) -> None:
+    from rt.core.win_console import win_subprocess_kwargs
     try:
-        res = subprocess.run(command, capture_output=True, text=True, timeout=600)
+        res = subprocess.run(command, capture_output=True, text=True, timeout=600, **win_subprocess_kwargs())
     except (OSError, subprocess.SubprocessError) as exc:
         raise AppUpdateError(f"{command[0]}: {exc}") from None
     if res.returncode != 0:

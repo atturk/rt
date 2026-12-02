@@ -44,7 +44,9 @@ def transcribe_voice_answer(audio_path: str, stt_engine: str = "local") -> str:
                 temp_dir,
                 audio_abs,
             ]
-            result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            from rt.core.win_console import win_subprocess_kwargs
+            result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                    **win_subprocess_kwargs())
 
             raw_data = None
             if os.path.exists(temp_dir):

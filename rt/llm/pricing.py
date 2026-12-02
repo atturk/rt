@@ -6,6 +6,8 @@ Disaccoppiato dalla logica di business e configurabile per provider e modello.
 I valori sottostanti sono stime di riferimento e possono invecchiare: verificale manualmente contro il listino del provider.
 """
 
+import math
+import threading
 from typing import Optional, Dict, Any
 from pydantic import BaseModel, Field
 
@@ -77,9 +79,9 @@ _OPENROUTER_RETRY_AT: float = 0.0
 _OPENROUTER_RETRY_SECONDS = 300.0
 
 
-def openrouter_batch_models() -> list[str]:
-    """Modelli OpenRouter noti che espongono una variante ':batch' (popola la cache alla prima richiesta)."""
-    if not _OPENROUTER_DYNAMIC_FETCHED:
+def openrouter_batch_models(*, fetch: bool = True) -> list[str]:
+    """Modelli OpenRouter noti che espongono una variante ':batch'."""
+    if fetch and not _OPENROUTER_DYNAMIC_FETCHED:
         _get_dynamic_openrouter_pricing("")
     return sorted(_OPENROUTER_BATCH_MODELS)
 
@@ -147,6 +149,47 @@ def get_model_context_length(provider: str, model: str) -> Optional[int]:
     return _OPENROUTER_CONTEXT_LENGTHS.get(clean)
 
 
+# Cache prezzi popolata dai cataloghi delle connessioni (/models)
+_CATALOG_PRICING_LOCK = threading.Lock()
+_CATALOG_DYNAMIC_PRICING: dict[tuple[str, str], ModelPricing] = {}
+
+
+def register_catalog_pricing(
+    provider: str,
+    model_id: str,
+    prompt_per_million: Optional[float],
+    completion_per_million: Optional[float],
+) -> None:
+    """Registra i prezzi per 1M token letti dal catalogo di una connessione."""
+    if prompt_per_million is None and completion_per_million is None:
+        return
+    try:
+        p_in = float(prompt_per_million if prompt_per_million is not None else 0.0)
+        p_out = float(completion_per_million if completion_per_million is not None else 0.0)
+    except (TypeError, ValueError):
+        return
+    if not (math.isfinite(p_in) and math.isfinite(p_out)) or p_in < 0 or p_out < 0:
+        return
+    prov_clean = (provider or "").lower().strip()
+    mod_clean = (model_id or "").lower().strip().lstrip("~")
+    if not prov_clean or not mod_clean:
+        return
+    entry = ModelPricing(input_per_million=round(p_in, 6), output_per_million=round(p_out, 6))
+    with _CATALOG_PRICING_LOCK:
+        _CATALOG_DYNAMIC_PRICING[(prov_clean, mod_clean)] = entry
+        if "/" in mod_clean:
+            short = mod_clean.split("/", 1)[1]
+            _CATALOG_DYNAMIC_PRICING.setdefault((prov_clean, short), entry)
+
+
+def _lookup_catalog_pricing(prov_clean: str, mod_clean: str) -> Optional[ModelPricing]:
+    with _CATALOG_PRICING_LOCK:
+        entry = _CATALOG_DYNAMIC_PRICING.get((prov_clean, mod_clean))
+        if entry is None and "/" in mod_clean:
+            entry = _CATALOG_DYNAMIC_PRICING.get((prov_clean, mod_clean.split("/", 1)[1]))
+        return entry
+
+
 def _lookup_pricing(prov_clean: str, mod_clean: str, custom_pricing: Optional[Dict[str, Any]] = None) -> tuple[Optional[ModelPricing], float]:
     """Cerca il listino del modello; per suffisso ':batch' non presente a listino applica -50% sul modello base."""
     pricing: Optional[ModelPricing] = None
@@ -172,6 +215,9 @@ def _lookup_pricing(prov_clean: str, mod_clean: str, custom_pricing: Optional[Di
                     if k_tokens == query_tokens:
                         pricing = v
                         break
+
+    if pricing is None:
+        pricing = _lookup_catalog_pricing(prov_clean, mod_clean)
 
     if pricing is None and prov_clean == "openrouter":
         pricing = _get_dynamic_openrouter_pricing(mod_clean)

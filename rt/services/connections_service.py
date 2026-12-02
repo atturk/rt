@@ -158,6 +158,36 @@ def add_model(project_root: Path, connection_name: str, model: str) -> str:
 BATCH_INELIGIBLE_PHASES = frozenset({"image_description", "enrichment_image"})
 
 
+def _maybe_assign_classifier(project_root: Path, connection: dict) -> None:
+    """Alla prima assegnazione delle fasi (es. guidata), collega il classificatore alla
+    connessione OpenRouter consigliata se non ha ancora una configurazione valida."""
+    if connection.get("provider") != "openrouter":
+        return
+    credentials = connection.get("credentials") or []
+    if not credentials:
+        return
+    from rt.core.config import RTConfig, load_config
+    from rt.llm.credentials import GLOBAL_CREDENTIALS
+    from rt.llm.jev_client import DEFAULT_JEV_BASE_URL, DEFAULT_JEV_MODEL
+    from rt.services.classifier_settings import write_classifier
+    path = general_config_path(project_root)
+    data = _read_yaml(path)
+    cfg = RTConfig.model_validate(data)
+    current = cfg.classifier
+    load_config(str(path))
+    has_key = bool(current.credential and GLOBAL_CREDENTIALS.get_api_key(current.credential))
+    has_url = bool((current.base_url or "").strip())
+    if "classifier" in data and has_key and has_url:
+        return
+    updated = current.model_copy(update={
+        "model": (current.model or DEFAULT_JEV_MODEL).strip() or DEFAULT_JEV_MODEL,
+        "credential": credentials[0],
+        "base_url": DEFAULT_JEV_BASE_URL,
+    })
+    write_classifier(data, updated)
+    _atomic_yaml(path, data)
+
+
 def assign_phase(project_root: Path, job: str, connection_name: str, model: str, batch: bool = False) -> str:
     if job not in dict(PHASES):
         raise ValueError("Fase non riconosciuta.")
@@ -177,6 +207,8 @@ def assign_phase(project_root: Path, job: str, connection_name: str, model: str,
     clean_model = add_model(project_root, connection_name, clean_model)
     connection = find_connection(project_root, connection_name)
     credentials = connection["credentials"]
+    if job == "outline":
+        _maybe_assign_classifier(project_root, connection)
     return save_route(project_root, job, "primary", connection["provider"],
                       credentials[0], clean_model, connection["base_url"],
                       len(credentials) > 1, credentials, batch=batch)
@@ -278,9 +310,13 @@ def delete_connection(project_root: Path, name: str) -> list[str]:
 
 CATALOG_CACHE_TTL = 600.0
 CATALOG_TIMEOUT_SECONDS = 6.0
-# Modelli consigliati di default per provider: oggi non esiste una costante globale per provider,
-# quindi resta vuoto finché non verrà definita (mantiene l'etichetta «Consigliato» pronta).
-RECOMMENDED_MODELS: dict[str, str] = {}
+# Modelli consigliati per provider (mostrati in cima e con etichetta «Consigliato» nel catalogo).
+RECOMMENDED_MODELS: dict[str, str] = {
+    "openrouter": "openai/gpt-6-luna",
+    "openai": "gpt-6-luna",
+    "deepseek": "deepseek-v4-flash",
+    "google": "gemini-2.5-flash",
+}
 
 _CATALOG_LOCK = threading.Lock()
 _CATALOG_CACHE: dict[tuple[str, str, str], tuple[float, list[dict[str, Any]]]] = {}
@@ -331,21 +367,32 @@ def _default_catalog_prices(provider: str, model_id: str) -> tuple[float | None,
     return float(entry.input_per_million), float(entry.output_per_million)
 
 
+def _is_recommended_model(provider: str, model_id: str) -> bool:
+    recommended_id = RECOMMENDED_MODELS.get(provider)
+    if not recommended_id:
+        return False
+    clean_model = model_id.strip()
+    if clean_model == recommended_id:
+        return True
+    # Tollera identificativi brevi senza prefisso (es. gpt-6-luna quando il consigliato è openai/gpt-6-luna)
+    return "/" in recommended_id and clean_model == recommended_id.split("/", 1)[1]
+
+
 def _catalog_item(provider: str, model_id: str, name: str | None = None,
                   prompt_price: float | None = None, completion_price: float | None = None) -> dict[str, Any]:
     if prompt_price is None and completion_price is None:
         prompt_price, completion_price = _default_catalog_prices(provider, model_id)
-    recommended_id = RECOMMENDED_MODELS.get(provider)
     return {
         "id": model_id,
         "name": (name or model_id).strip() or model_id,
         "prompt_price": prompt_price,
         "completion_price": completion_price,
-        "recommended": bool(recommended_id and model_id == recommended_id),
+        "recommended": _is_recommended_model(provider, model_id),
     }
 
 
 def _parse_catalog_payload(provider: str, payload: Any) -> list[dict[str, Any]]:
+    from rt.llm.pricing import register_catalog_pricing
     rows = payload.get("data") if isinstance(payload, dict) else payload
     if not isinstance(rows, list):
         raise ValueError("Risposta del catalogo modelli non valida.")
@@ -361,6 +408,8 @@ def _parse_catalog_payload(provider: str, payload: Any) -> list[dict[str, Any]]:
         pricing = row.get("pricing") if isinstance(row.get("pricing"), dict) else {}
         prompt_price = _parse_per_token_price(pricing.get("prompt"))
         completion_price = _parse_per_token_price(pricing.get("completion"))
+        if prompt_price is not None or completion_price is not None:
+            register_catalog_pricing(provider, model_id, prompt_price, completion_price)
         display_name = row.get("name") or row.get("display_name") or model_id
         items.append(_catalog_item(provider, model_id, str(display_name), prompt_price, completion_price))
     items.sort(key=lambda item: (0 if item["recommended"] else 1))

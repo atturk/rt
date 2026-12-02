@@ -143,6 +143,13 @@ class ReviewProgress(BaseModel):
     completed_once: bool = False
 
 
+class LessonNotice(BaseModel):
+    id: str
+    message: str
+    link: Optional[str] = None
+    link_label: Optional[str] = None
+
+
 class LessonDetail(LessonSummary):
     review_progress: Optional[ReviewProgress] = None
     phase_report: List[PhaseState]
@@ -152,6 +159,7 @@ class LessonDetail(LessonSummary):
     cost: Optional[Dict[str, Any]] = Field(None, description="Stesso report di 'rt cost --json'")
     actions: Optional[LessonActions] = Field(
         None, description="Recall, immagini e download: disponibili dopo il rewrite, senza build")
+    notices: List[LessonNotice] = Field(default_factory=list, description="Avvisi sulla lezione chiudibili dall'utente")
 
 
 class PhaseReport(BaseModel):
@@ -411,6 +419,7 @@ class Job(BaseModel):
     decision: Optional[Dict[str, Any]] = Field(None, description="Decisione attesa (DecisionRequired) se waiting_for_decision")
     attempts: int = 0
     cancel_requested: bool = False
+    dismissed: bool = False
     created_by: Optional[str] = None
     created_at: Optional[str] = None
     started_at: Optional[str] = None

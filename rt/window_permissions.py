@@ -238,7 +238,8 @@ def open_system_settings(chiave: str) -> dict:
                 os.startfile(target)
             except OSError:
                 if chiave == "firewall":
-                    subprocess.Popen(["control", "firewall.cpl"], creationflags=0x08000000)
+                    from rt.core.win_console import win_subprocess_kwargs
+                    subprocess.Popen(["control", "firewall.cpl"], **win_subprocess_kwargs())
                 else:
                     raise
         else:

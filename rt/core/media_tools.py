@@ -10,6 +10,8 @@ import shutil
 import subprocess
 from typing import Optional
 
+from rt.core.win_console import win_subprocess_kwargs
+
 
 def ffmpeg_path() -> Optional[str]:
     found = shutil.which("ffmpeg")
@@ -38,11 +40,13 @@ def audio_duration(path: str, timeout: int = 60) -> float:
     if ffprobe:
         result = subprocess.run([ffprobe, "-v", "error", "-show_entries", "format=duration",
                                  "-of", "default=noprint_wrappers=1:nokey=1", path],
-                                capture_output=True, text=True, check=True, timeout=timeout)
+                                capture_output=True, text=True, check=True, timeout=timeout,
+                                **win_subprocess_kwargs())
         duration = float(result.stdout.strip())
     else:
         result = subprocess.run([require_ffmpeg(), "-hide_banner", "-nostdin", "-i", path],
-                                capture_output=True, text=True, timeout=timeout)
+                                capture_output=True, text=True, timeout=timeout,
+                                **win_subprocess_kwargs())
         match = _DURATION.search(result.stderr or "")
         if not match:
             raise ValueError("Audio senza durata valida")

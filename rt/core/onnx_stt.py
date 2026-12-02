@@ -18,6 +18,7 @@ funziona anche con questo motore.
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import os
 import re
@@ -72,8 +73,79 @@ CONFIG_SHA256 = "666903c76b9798caf2c210afd4f6cd60b08a8dbf9800ec8d7a3bc0d2148ac46
 _SENTENCE_END_RE = re.compile(r"[.!?…][\"'”»)\]]*$")
 _WORD_STRIP_CHARS = ".,;:!?"
 
+logger = logging.getLogger(__name__)
+
 _lock = threading.Lock()
 _loaded: Dict[str, Any] = {}
+_logged_thread_config = False
+
+
+def _physical_cpu_count() -> int:
+    """Restituisce il numero di core fisici (compreso tra 1 e i core logici)."""
+    logical = os.cpu_count() or 1
+    physical: Optional[int] = None
+    try:
+        if sys.platform == "darwin":
+            import ctypes
+            import ctypes.util
+
+            libc_path = ctypes.util.find_library("c")
+            libc = ctypes.CDLL(libc_path) if libc_path else ctypes.CDLL(None)
+            count = ctypes.c_int(0)
+            size = ctypes.c_size_t(ctypes.sizeof(count))
+            if libc.sysctlbyname(b"hw.physicalcpu", ctypes.byref(count), ctypes.byref(size), None, 0) == 0 and count.value > 0:
+                physical = int(count.value)
+        elif sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+
+            class _SYSTEM_LOGICAL_PROCESSOR_INFORMATION(ctypes.Structure):
+                _fields_ = [
+                    ("ProcessorMask", ctypes.c_size_t),
+                    ("Relationship", ctypes.c_int),
+                    ("Reserved", ctypes.c_uint64 * 2),
+                ]
+
+            kernel32 = ctypes.windll.kernel32
+            buf_len = wintypes.DWORD(0)
+            kernel32.GetLogicalProcessorInformation(None, ctypes.byref(buf_len))
+            elem_size = ctypes.sizeof(_SYSTEM_LOGICAL_PROCESSOR_INFORMATION)
+            if buf_len.value >= elem_size > 0:
+                count = buf_len.value // elem_size
+                arr = (_SYSTEM_LOGICAL_PROCESSOR_INFORMATION * count)()
+                if kernel32.GetLogicalProcessorInformation(arr, ctypes.byref(buf_len)):
+                    cores = sum(1 for item in arr if item.Relationship == 0)
+                    if cores > 0:
+                        physical = cores
+        else:
+            if os.path.isfile("/proc/cpuinfo"):
+                pairs = set()
+                phys_id = "0"
+                core_id = None
+                with open("/proc/cpuinfo", "r", encoding="utf-8", errors="ignore") as f:
+                    for line in f:
+                        stripped = line.strip()
+                        if not stripped:
+                            if core_id is not None:
+                                pairs.add((phys_id, core_id))
+                            phys_id, core_id = "0", None
+                            continue
+                        if ":" in stripped:
+                            k, v = (p.strip() for p in stripped.split(":", 1))
+                            if k == "physical id":
+                                phys_id = v
+                            elif k == "core id":
+                                core_id = v
+                    if core_id is not None:
+                        pairs.add((phys_id, core_id))
+                if pairs:
+                    physical = len(pairs)
+    except Exception:
+        physical = None
+
+    if physical is None or physical <= 0:
+        physical = max(1, logical // 2)
+    return max(1, min(physical, logical))
 
 
 class OnnxSttUnavailable(RuntimeError):
@@ -103,13 +175,40 @@ def _model_files() -> List[Tuple[str, str, int, str]]:
     ]
 
 
+_IMPORT_ERROR: Optional[str] = None
+_IMPORT_CHECKED = False
+
+
+def _import_error() -> Optional[str]:
+    """None se onnx-asr si carica, altrimenti il testo dell'errore (registrato una volta nel log)."""
+    global _IMPORT_ERROR, _IMPORT_CHECKED
+    if not _IMPORT_CHECKED:
+        try:
+            import onnx_asr  # noqa: F401
+            _IMPORT_ERROR = None
+        except ImportError as exc:
+            _IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
+            print(f"[trascrizione] onnx-asr non caricabile: {_IMPORT_ERROR}", file=sys.stderr, flush=True)
+        _IMPORT_CHECKED = True
+    return _IMPORT_ERROR
+
+
 def available() -> bool:
-    """Il pacchetto onnx-asr è installato (il modello si scarica al primo uso)."""
-    try:
-        import onnx_asr  # noqa: F401
-        return True
-    except ImportError:
-        return False
+    """Il pacchetto onnx-asr si carica (il modello si scarica al primo uso)."""
+    return _import_error() is None
+
+
+def unavailable_reason() -> Optional[str]:
+    """Perché il motore non parte, in parole per l'utente (None se parte)."""
+    error = _import_error()
+    if error is None:
+        return None
+    if sys.platform == "win32" and "DLL load failed" in error:
+        return ("Mancano le librerie Microsoft Visual C++ su questo computer: installa "
+                "«Microsoft Visual C++ Redistributable x64» (vc_redist.x64.exe) e riapri RT.")
+    if "No module named" in error:
+        return "Pacchetto onnx-asr non installato: reinstalla RT."
+    return f"Il motore non riesce a partire ({error})."
 
 
 def model_ready() -> bool:
@@ -226,6 +325,60 @@ class _DownloadProgressReporter:
             )
 
 
+def _log_component(message: str) -> None:
+    print(f"[componenti] {message}", flush=True)
+
+
+class DownloadLogTracker:
+    """Registra inizio, avanzamento (25/50/75%) e fine (durata, MB/s, SHA256) nei log."""
+
+    def __init__(self, label: str, total_bytes: int, initial_bytes: int = 0):
+        self._label = label
+        self._total = max(0, int(total_bytes))
+        self._initial = max(0, int(initial_bytes))
+        self._started = time.monotonic()
+        self._milestones: set[int] = set()
+
+    def start(self) -> None:
+        total_mb = self._total / (1024 * 1024)
+        suffix = f" ({total_mb:.1f} MB)" if self._total > 0 else ""
+        if self._initial > 0 and self._total > 0:
+            pct = min(99, int(self._initial * 100 / self._total))
+            suffix = f" ({total_mb:.1f} MB, ripresa da {pct}%)"
+            for m in (25, 50, 75):
+                if pct >= m:
+                    self._milestones.add(m)
+        _log_component(f"Download {self._label} avviato{suffix}.")
+
+    def update(self, downloaded_bytes: int, total_bytes: Optional[int] = None) -> None:
+        if total_bytes and total_bytes > 0:
+            self._total = int(total_bytes)
+        if self._total <= 0:
+            return
+        pct = min(100, max(0, int(downloaded_bytes * 100 / self._total)))
+        elapsed = max(0.001, time.monotonic() - self._started)
+        session_bytes = max(0, downloaded_bytes - self._initial)
+        mb_s = (session_bytes / (1024 * 1024)) / elapsed
+        for m in (25, 50, 75):
+            if pct >= m and m not in self._milestones:
+                self._milestones.add(m)
+                done_mb = downloaded_bytes / (1024 * 1024)
+                total_mb = self._total / (1024 * 1024)
+                _log_component(
+                    f"Download {self._label}: {m}% ({done_mb:.1f}/{total_mb:.1f} MB, {mb_s:.1f} MB/s)"
+                )
+
+    def finish(self, downloaded_bytes: Optional[int] = None, *, sha256_verified: bool = False) -> None:
+        elapsed = max(0.001, time.monotonic() - self._started)
+        final_bytes = downloaded_bytes if downloaded_bytes is not None else self._total
+        session_bytes = max(0, final_bytes - self._initial)
+        mb_s = (session_bytes / (1024 * 1024)) / elapsed if session_bytes > 0 else 0.0
+        sha_note = ", SHA256 verificato" if sha256_verified else ""
+        _log_component(
+            f"Download {self._label} completato in {elapsed:.1f} s ({mb_s:.1f} MB/s){sha_note}."
+        )
+
+
 def _verify_and_promote(
     part_file: str,
     dest_file: str,
@@ -242,6 +395,7 @@ def _verify_and_promote(
         if actual_sha != expected_sha256.lower():
             os.unlink(part_file)
             raise OSError(f"Verifica SHA256 non riuscita per {os.path.basename(dest_file)}.")
+        _log_component(f"{os.path.basename(dest_file)}: SHA256 verificato.")
     os.replace(part_file, dest_file)
 
 
@@ -372,6 +526,9 @@ def _download_resumable(
             pending.append((rel_path, url, expected_size, expected_sha, dest_file))
 
         reporter = _DownloadProgressReporter(on_progress, total_bytes, downloaded_bytes, on_stats=on_stats)
+        tracker = DownloadLogTracker("modello di trascrizione", total_bytes, downloaded_bytes)
+        if pending:
+            tracker.start()
         if pending and downloaded_bytes > 0:
             reporter.update(downloaded_bytes, force=True)
 
@@ -379,6 +536,7 @@ def _download_resumable(
             nonlocal downloaded_bytes
             downloaded_bytes = max(0, downloaded_bytes + delta)
             reporter.update(downloaded_bytes)
+            tracker.update(downloaded_bytes)
 
         for _rel_path, url, expected_size, expected_sha, dest_file in pending:
             _download_file_resumable(
@@ -390,6 +548,8 @@ def _download_resumable(
                 cancel_token=cancel_token,
             )
         reporter.update(downloaded_bytes, force=True)
+        if pending:
+            tracker.finish(downloaded_bytes, sha256_verified=True)
     except RuntimeError as exc:
         if "annullat" in str(exc).lower():
             raise
@@ -412,7 +572,8 @@ def clear_loaded() -> None:
 
 
 def _models(on_progress: Optional[Callable[[str], None]] = None, cancel_token: Optional[Any] = None):
-    """ASR con timestamp, caricato una volta per processo con le opzioni predefinite."""
+    """ASR con timestamp, caricato una volta per processo limitando i thread ai core fisici."""
+    global _logged_thread_config
     with _lock:
         if "asr" in _loaded:
             return _loaded["asr"]
@@ -427,7 +588,26 @@ def _models(on_progress: Optional[Callable[[str], None]] = None, cancel_token: O
             on_progress=on_progress,
             cancel_token=cancel_token,
         )
-        model = onnx_asr.load_model(MODEL_NAME, model_path, quantization=QUANTIZATION)
+        threads = _physical_cpu_count()
+        sess_options = None
+        try:
+            import onnxruntime as ort
+            sess_options = ort.SessionOptions()
+            sess_options.intra_op_num_threads = threads
+            sess_options.inter_op_num_threads = 1
+        except Exception:
+            sess_options = None
+        if not _logged_thread_config:
+            _logged_thread_config = True
+            logger.info(
+                "ONNX STT thread config: intra_op_num_threads=%d, inter_op_num_threads=1 (core logici=%s)",
+                threads,
+                os.cpu_count(),
+            )
+        load_kwargs: Dict[str, Any] = {"quantization": QUANTIZATION}
+        if sess_options is not None:
+            load_kwargs["sess_options"] = sess_options
+        model = onnx_asr.load_model(MODEL_NAME, model_path, **load_kwargs)
         _loaded["asr"] = model.with_timestamps()
         return _loaded["asr"]
 

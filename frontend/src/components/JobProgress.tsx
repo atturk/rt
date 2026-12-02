@@ -64,7 +64,7 @@ export function JobProgress({
           aria-valuenow={percent ?? undefined}
           className="h-1.5 overflow-hidden rounded-full bg-muted"
         >
-          <div className={percent === null ? 'h-full w-1/3 animate-pulse bg-success' : 'h-full bg-success'} style={percent === null ? undefined : { width: `${percent}%` }} />
+          <div className={percent === null ? 'h-full w-1/3 bg-success/75' : 'h-full bg-success transition-[width] duration-300'} style={percent === null ? undefined : { width: `${percent}%` }} />
         </div>
       )}
       {state === 'queued' && workers.data?.length === 0 && (

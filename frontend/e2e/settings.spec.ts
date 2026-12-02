@@ -16,12 +16,12 @@ async function choose(root: Page | Locator, label: string, option: string) {
 const region = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
 test.describe.configure({ mode: 'serial' })
 
-test('dieci sezioni (con Guida): desktop a due colonne, telefono con pagina e ritorno', async ({ page }) => {
+test('undici sezioni (con Guida e Avanzate): desktop a due colonne, telefono con pagina e ritorno', async ({ page }) => {
   await loginViaLink(page)
   await page.goto('/impostazioni')
   const nav = page.getByRole('navigation', { name: 'Sezioni delle impostazioni' })
-  // dieci sezioni (9 + Guida); «Supporta RT» è un link esterno sotto Guida, non una sezione
-  await expect(nav.locator('a:not([data-testid="link-sostieni-rt"])')).toHaveCount(10)
+  // undici sezioni (10 + Guida); «Supporta RT» è un link esterno sotto Guida, non una sezione
+  await expect(nav.locator('a:not([data-testid="link-sostieni-rt"])')).toHaveCount(11)
   await expect(nav.getByTestId('link-sostieni-rt')).toHaveCount(1)
   await expect(page.getByRole('radiogroup', { name: 'Tema' })).toBeVisible()
   const navBox = (await nav.boundingBox())!

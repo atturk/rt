@@ -380,8 +380,16 @@ def judge_images_by_macro(lesson_dir: str, outline: Any, force_mock: bool = Fals
         criteria=criteria,
     )
     from rt.core.config import classifier_job
+    from rt.llm.jev_client import classifier_job_available
     app_cfg = load_config()
     cfg = classifier_job(app_cfg, "images")
+    ready, reason = classifier_job_available(cfg)
+    if not ready:
+        if cfg.mode != "off":
+            import logging
+            logging.getLogger(__name__).warning("Classificatore immagini saltato: %s", reason)
+            print(f"ℹ️ Classificatore immagini saltato ({reason}).", flush=True)
+        return results
     cache_path = os.path.join(get_images_dir(lesson_dir), "decisions.json")
     if fs.isfile(cache_path):
         with fs.open(cache_path, encoding="utf-8") as f:

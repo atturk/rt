@@ -14,7 +14,7 @@ from rt.db.engine import DatabaseUnavailable
 
 def configure_worker_parser(p: argparse.ArgumentParser) -> None:
     p.add_argument("--once", action="store_true", help="Esegue al massimo un job e termina")
-    p.add_argument("--concurrency", type=int, default=None, help="Job eseguiti in parallelo (thread, default: 8)")
+    p.add_argument("--concurrency", type=int, default=None, help="Job eseguiti in parallelo (thread, default: min(4, core fisici))")
     p.add_argument("--types", default=None, help="Tipi di job da eseguire, separati da virgola (default: tutti)")
     p.add_argument("--lease", type=int, default=None, help="Durata del lease in secondi (default 60)")
     p.add_argument("--poll", type=float, default=1.0, help="Attesa tra due controlli della coda vuota (secondi)")
