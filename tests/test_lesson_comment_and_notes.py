@@ -561,3 +561,23 @@ def test_info_yaml_multiline_comment_keeps_line_parser_values(tmp_path):
     update_info_yaml(str(path), {"commento_ia": None})
     assert "commento_ia" not in read_info_yaml(str(path))
     assert read_info_yaml(str(path))["file_audio"] == "[2026-11-25] Lezione #3.m4a"
+
+
+def test_outline_segments_summary_merged_audio_parts(tmp_path):
+    """Audio unito (unisci=true, il predefinito): segnaposto a ogni giunzione tra le registrazioni."""
+    (tmp_path / "info.yaml").write_text("materia: BIO\n", encoding="utf-8")
+    lesson = str(tmp_path)
+    merged = add_source(lesson, "audio", "audio completo.m4a", _wav_bytes(), parti=[
+        {"nome": "reg1.m4a", "durata_s": 10.0}, {"nome": "reg2.m4a", "durata_s": 10.0}])
+
+    def seg(i, start, text):
+        return Segment(id=f"seg_{i:06d}", index=i, start_seconds=start, end_seconds=start + 4,
+                       start_formatted=f"00:{start:02d}", end_formatted=f"00:{start + 4:02d}",
+                       text_raw=text, source_file=merged.id)
+
+    lines = segments_summary(lesson, SegmentsData(segments=[
+        seg(1, 0, "Uno"), seg(2, 5, "Due"), seg(3, 10, "Tre"), seg(4, 15, "Quattro")])).splitlines()
+    assert lines[0] == "--- Registrazione 1: reg1.m4a ---"
+    assert lines[3] == "--- Registrazione 2: reg2.m4a ---"
+    assert lines[4].startswith("[seg_000003]")
+    assert len(lines) == 6
