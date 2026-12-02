@@ -15,7 +15,12 @@ from tests.golden_support import AUDIO_FIXTURE
 
 @pytest.fixture
 def ws(tmp_path, monkeypatch, rt_db):
-    return isolated_workspace(tmp_path, monkeypatch)
+    root = isolated_workspace(tmp_path, monkeypatch)
+    rt_dir = os.path.join("config", "rt")
+    os.makedirs(rt_dir, exist_ok=True)
+    with open(os.path.join(rt_dir, "default.yaml"), "w", encoding="utf-8") as f:
+        f.write("primary:\n  provider: deepseek\n  model: deepseek-v4-flash\n")
+    return root
 
 
 def drain(worker, limit=10):

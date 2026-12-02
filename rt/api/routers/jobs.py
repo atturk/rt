@@ -507,6 +507,17 @@ def close_job(job_id: str, _actor: Actor):
         raise ApiError(409, "job_not_closable", str(exc))
 
 
+@router.post("/jobs/{job_id}/dismiss", response_model=schemas.Job,
+             summary="Chiude l'avviso di un job fallito (il job resta nella cronologia)")
+def dismiss_job(job_id: str, _actor: Actor):
+    from rt.services.jobs import JobError
+    _get(job_id)
+    try:
+        return job_view(queue().dismiss(job_id))
+    except JobError as exc:
+        raise ApiError(409, "job_not_dismissible", str(exc))
+
+
 @router.post("/jobs/{job_id}/retry", response_model=schemas.JobAccepted, status_code=202,
              summary="Riprova un job fallito: job nuovo con lo stesso tipo e payload (retry_of), che riparte dalla fase fallita")
 def retry_job(job_id: str, actor: Actor):

@@ -25,6 +25,7 @@ class ComponentStatus(BaseModel):
     eta_seconds: Optional[float] = None
     eta_label: Optional[str] = None
     error: Optional[str] = None
+    error_detail: Optional[str] = None
     available: bool = True
     unavailable_reason: Optional[str] = None
     system_browser: Optional[str] = None

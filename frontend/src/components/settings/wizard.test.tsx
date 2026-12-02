@@ -431,4 +431,101 @@ describe('SetupWizard: passo Pronto', () => {
     expect(within(card).getByLabelText('Base URL del server')).toBeVisible()
     expect(within(card).getByRole('button', { name: 'Salva server' })).toBeDisabled()
   })
+
+  it('avvia il download della trascrizione già al passo 1, mostra componenti facoltativi e segnala trascrizione non disponibile in Pronto', async () => {
+    const transComp = {
+      id: 'transcription',
+      name: 'Motore di trascrizione RT',
+      description: "necessario per trascrivere l'audio",
+      detail: 'Parakeet v3 di NVIDIA, adattato da RT',
+      required: true,
+      state: 'not_downloaded',
+      downloaded_bytes: 0,
+      total_bytes: null,
+      approx_bytes: 900 * 1024 * 1024,
+      percent: null,
+      eta_seconds: null,
+      eta_label: null,
+      error: null,
+      available: true,
+      unavailable_reason: null,
+    }
+    const loComp = {
+      id: 'libreoffice',
+      name: 'Convertitore delle presentazioni',
+      description: 'Serve per trasformare le presentazioni (.pptx) in slide: scaricalo',
+      detail: 'LibreOffice 26.8.3 (MPL-2.0)',
+      required: true,
+      state: 'not_downloaded',
+      downloaded_bytes: 0,
+      total_bytes: null,
+      approx_bytes: 300 * 1024 * 1024,
+      percent: null,
+      eta_seconds: null,
+      eta_label: null,
+      error: null,
+      available: true,
+      unavailable_reason: null,
+    }
+    const browserComp = {
+      id: 'browser',
+      name: 'Browser per PDF e catture',
+      description: 'Serve per esportare in PDF e per le visualizzazioni: scaricalo',
+      detail: 'Chrome Headless Shell',
+      required: true,
+      state: 'not_downloaded',
+      downloaded_bytes: 0,
+      total_bytes: null,
+      approx_bytes: 110 * 1024 * 1024,
+      percent: null,
+      eta_seconds: null,
+      eta_label: null,
+      error: null,
+      available: true,
+      unavailable_reason: null,
+    }
+
+    vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+      if (path === '/api/v1/components') return Promise.resolve(ok([transComp, loComp, browserComp]))
+      if (path === '/api/v1/cloud/status') return Promise.resolve(ok({ available: false }))
+      return Promise.resolve(ok({}))
+    }) as never)
+    const post = vi.spyOn(api, 'POST').mockResolvedValue(ok({ ...transComp, state: 'downloading', percent: 15 }))
+
+    renderWizard('/impostazioni/configurazione?passo=1', emptySettings)
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api/v1/components/{component_id}/download', {
+        params: { path: { component_id: 'transcription' } },
+      }),
+    )
+    // Solo trascrizione si avvia in automatico al passo 1, mai LibreOffice o browser
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(await screen.findByTestId('wizard-transcription-download')).toBeVisible()
+
+    // Passo 3 (Pronto): mostra componenti facoltativi con Scarica e segnala trascrizione non disponibile
+    cleanup()
+    vi.restoreAllMocks()
+    vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+      if (path === '/api/v1/components') {
+        return Promise.resolve(ok([
+          { ...transComp, available: false, unavailable_reason: 'Pacchetto onnxruntime non avviabile.' },
+          loComp,
+          browserComp,
+        ]))
+      }
+      return Promise.resolve(ok({}))
+    }) as never)
+
+    renderWizard('/impostazioni/configurazione?passo=3', readySettings)
+    const warn = await screen.findByTestId('wizard-transcription-unavailable')
+    expect(warn).toHaveTextContent('Trascrizione audio non disponibile')
+    expect(warn).toHaveTextContent('Pacchetto onnxruntime non avviabile.')
+    expect(screen.getByTestId('wizard-summary')).toHaveTextContent('Trascrizione — Non disponibile')
+
+    const opt = screen.getByTestId('wizard-optional-components')
+    expect(opt).toHaveTextContent('FACOLTATIVO')
+    expect(within(opt).getByTestId('wizard-optional-libreoffice')).toHaveTextContent('Convertitore delle presentazioni')
+    expect(within(opt).getByTestId('wizard-optional-browser')).toHaveTextContent('Browser per PDF e catture')
+    expect(within(opt).getAllByRole('button', { name: 'Scarica' })).toHaveLength(2)
+  })
 })

@@ -111,7 +111,7 @@ class TestTranscribeVoiceAnswer:
         with open(audio_path, "wb") as f:
             f.write(b"FAKE_AUDIO")
 
-        def fake_run(cmd, stdout=None, stderr=None, text=None):
+        def fake_run(cmd, stdout=None, stderr=None, text=None, **_kwargs):
             assert "--output-dir" in cmd
             assert "--no-diarize" in cmd
             out_dir = cmd[cmd.index("--output-dir") + 1]

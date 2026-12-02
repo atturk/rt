@@ -254,6 +254,7 @@ def _libreoffice_component_command(soffice_bin: str, target: str, real: str) -> 
         f'-env:UserInstallation={profile_uri}',
         '--headless',
         '--norestore',
+        '--nologo',
         '--convert-to',
         'pdf',
         '--outdir',
@@ -306,7 +307,7 @@ def _slide_render_methods(real, target):
     else:
         sys_soffice = _soffice()
         if sys_soffice:
-            methods.append(('LibreOffice', [sys_soffice, '--headless', '--convert-to', 'pdf', '--outdir', target, real]))
+            methods.append(('LibreOffice', [sys_soffice, '--headless', '--norestore', '--nologo', '--convert-to', 'pdf', '--outdir', target, real]))
     if sys.platform == 'darwin' and shutil.which('qlmanage'):
         methods.append(('Quick Look', [shutil.which('qlmanage'), '-p', '-o', target, real]))
     return methods
@@ -357,6 +358,7 @@ def _quicklook_slides(real, count):
                         run_kwargs['env'] = {**os.environ, **extra_env}
                 if sys.platform == 'win32':
                     run_kwargs['creationflags'] = 0x08000000
+                run_kwargs['stdin'] = subprocess.DEVNULL
                 subprocess.run(command, **run_kwargs)
                 for path in Path(target).rglob('*.pdf'):
                     candidate = fitz.open(path)

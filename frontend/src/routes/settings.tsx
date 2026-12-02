@@ -15,6 +15,7 @@ import {
   Smartphone,
   Sparkles,
   Wand2,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -28,6 +29,7 @@ import { ComponentsSection } from '@/components/settings/components'
 import { CloseActionSection, StartAtLoginSection, TranscriptionSection } from '@/components/settings/general'
 import { NotificationsCard, TelegramConnectScreen, TelegramSection } from '@/components/settings/telegram'
 import { InfoSection } from '@/components/settings/info'
+import { AvanzateSection } from '@/components/settings/advanced'
 import { ComponentNoticeDot, UpdateNoticeDot } from '@/components/settings/UpdateNoticeDot'
 import { SetupIncompleteNotice } from '@/components/settings/SetupIncompleteNotice'
 import { useComponentNotice } from '@/components/settings/useComponentNotice'
@@ -64,6 +66,7 @@ const SECTION_ICONS: Record<(typeof SETTINGS_SECTIONS)[number]['path'], LucideIc
   telegram: Send,
   accesso: Smartphone,
   'info-aggiornamenti': Info,
+  avanzate: Wrench,
 }
 
 export function SettingsRedirect({ section }: { section: string }) {
@@ -375,6 +378,14 @@ export function InfoSettingsPage() {
     <SettingsPage title="Info e aggiornamenti" description="Versione di RT, aggiornamenti, novità, spazio su disco e sessione.">
       <InfoSection />
       <InfoActions />
+      <ScrollToHash />
+    </SettingsPage>
+  )
+}
+export function AvanzateSettingsPage() {
+  return (
+    <SettingsPage title="Avanzate" description="Cartelle dati, backup, diagnostica, token locali e chiusura di RT.">
+      <AvanzateSection />
       <ScrollToHash />
     </SettingsPage>
   )

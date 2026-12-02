@@ -14,7 +14,7 @@ vi.mock('@/api/hooks', () => ({
 }))
 vi.mock('@/lib/preferences', () => ({ usePreference: (_name: string, fallback: unknown) => useState(fallback) }))
 vi.mock('@/api/relevance', () => ({ useRelevance: () => ({ data: { mode: 'active', summary: { missing: 0, stale: 0, errors: 0 }, units: [{ unit_id: '1.1', title: 'Acidosi', review_included: true, prediction: 'didactic', stale: false }] } }) }))
-vi.mock('@/api/jobs', () => ({ useJobs: () => ({ data: state.jobs }), useCancelJob: () => ({ mutate: state.cancel }) }))
+vi.mock('@/api/jobs', () => ({ useJobs: () => ({ data: state.jobs }), useCancelJob: () => ({ mutate: state.cancel, reset: vi.fn() }) }))
 vi.mock('@/lib/phone', () => ({ useIsPhone: () => state.phone }))
 const issue: Schemas['IssueItem'] = { quote_status: 'found', needs_reconfirmation: false, issue: { id: 'a', type: 'ERR_CONCETTUALE', severity: 'high', unit_id: '1.1', claim: 'Il pH è 6.', suggested_fix: 'Il pH è 7.', reason: 'Valore errato' }, context: { timecode: '00:00', start_s: 0, unit_content: 'Il pH è 6.' } }
 function mount(phases: Record<string, string> = { rewrite: 'VALID', review: 'VALID' }, beforeAction?: () => Promise<void>, _markdown?: string, detail: Partial<Schemas['LessonDetail']> = {}, initialEntry = '/') {
@@ -44,7 +44,7 @@ it('mostra mai verificata, in corso e tutte decise', () => {
   const view = mount({ rewrite: 'VALID', review: 'MISSING' })
   expect(screen.getByRole('status')).toHaveTextContent('Mai verificata')
   view.unmount()
-  state.jobs = [{ id: 'j', state: 'running', type: 'run_phase', payload: { phase: 'review' }, attempts: 0, cancel_requested: false } as Schemas['Job']]
+  state.jobs = [{ id: 'j', state: 'running', type: 'run_phase', payload: { phase: 'review' }, attempts: 0, cancel_requested: false, dismissed: false } as Schemas['Job']]
   const running = mount()
   expect(screen.getByRole('status')).toHaveTextContent('In corso')
   fireEvent.click(screen.getByRole('button', { name: 'Interrompi' }))
@@ -310,7 +310,7 @@ it('la verifica dell’unità sostituisce la selezione a caselle', async () => {
 })
 it.each(['review_unit', 'run_phase'])('il job singolo %s mostra Verifico solo nella sua riga; la riga porta al testo', type => {
   state.units = [unit('1.1', 'never'), unit('1.2', 'ok')]
-  state.jobs = [{ id: 'j', type, state: 'running', payload: { phase: 'review', unit: '1.1' }, attempts: 0, cancel_requested: false } as Schemas['Job']]
+  state.jobs = [{ id: 'j', type, state: 'running', payload: { phase: 'review', unit: '1.1' }, attempts: 0, cancel_requested: false, dismissed: false } as Schemas['Job']]
   const scroll = vi.fn()
   window.addEventListener('rt-editor-scroll', scroll)
   mount()
@@ -452,7 +452,7 @@ it('un avviso di paragrafo si conferma senza modifica e una vecchia decisione re
 
 it('durante la verifica decide e annulla su una unità finita, mentre le altre sono in corso o in coda', async () => {
   state.units = [unit('1.1', 'issues', 1), unit('1.2', 'never'), unit('1.3', 'never')]
-  state.jobs = [{ id: 'j', type: 'run_phase', state: 'running', payload: { phase: 'review' }, attempts: 0, cancel_requested: false, progress: { phase: 'review', pending_units: ['1.2', '1.3'], running_units: ['1.2'] } } as Schemas['Job']]
+  state.jobs = [{ id: 'j', type: 'run_phase', state: 'running', payload: { phase: 'review' }, attempts: 0, cancel_requested: false, dismissed: false, progress: { phase: 'review', pending_units: ['1.2', '1.3'], running_units: ['1.2'] } } as Schemas['Job']]
   mount()
   const rows = screen.getByRole('list', { name: 'Unità della verifica' })
   expect(rows.querySelector('[data-unit="1.1"]')).toHaveTextContent('Con issue')
@@ -467,7 +467,7 @@ it('durante la verifica decide e annulla su una unità finita, mentre le altre s
   await waitFor(() => expect(state.undo).toHaveBeenCalledWith('a'))
 })
 it('una issue della unità ancora pendente non si decide', () => {
-  state.jobs = [{ id: 'j', type: 'review_unit', state: 'running', payload: { unit: '1.1' }, attempts: 0, cancel_requested: false, progress: { pending_units: ['1.1'], running_units: ['1.1'] } } as Schemas['Job']]
+  state.jobs = [{ id: 'j', type: 'review_unit', state: 'running', payload: { unit: '1.1' }, attempts: 0, cancel_requested: false, dismissed: false, progress: { pending_units: ['1.1'], running_units: ['1.1'] } } as Schemas['Job']]
   mount()
   expect(screen.getByRole('button', { name: 'Accetta la correzione' })).toHaveAttribute('aria-disabled', 'true')
   expect(screen.getByRole('button', { name: 'Mantieni il testo attuale' })).toHaveAttribute('aria-disabled', 'true')

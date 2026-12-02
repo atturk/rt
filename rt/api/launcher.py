@@ -100,7 +100,8 @@ def run_spa(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, open_browser: bo
         concurrency = worker_concurrency() if "--concurrency" not in args else None
         if concurrency:
             args += ["--concurrency", str(concurrency)]
-        child = subprocess.Popen(worker_command(args))
+        from rt.core.win_console import win_subprocess_kwargs
+        child = subprocess.Popen(worker_command(args), **win_subprocess_kwargs(include_stdin=False))
         say(f"👷 Worker avviato (pid {child.pid}" + (f", {concurrency} job in parallelo)." if concurrency else ")."))
     threading.Thread(target=_open_when_ready, args=(base, login_url, say, open_browser), daemon=True).start()
     say(f"🚀 RT su {base}  ·  API {base}/api/v1  ·  Ctrl+C per fermare API e worker")

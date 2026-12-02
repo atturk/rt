@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
-import { errorMessage } from '@/api/client'
 import { useEnrichment, useEnrichmentActions, type Element } from '@/api/enrichment'
 import { kindLabel, assetUrl } from '@/lib/enrichment'
+import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { JobProgress } from '@/components/JobProgress'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -60,7 +60,15 @@ export function EnrichmentCard({ element: e, lessonId, manage = false }: { eleme
       {manage && e.status === 'dismissed' && <Button size="sm" variant="outline" onClick={() => action.mutate({ element: e.id, action: 'restore' })}>Ripristina idea</Button>}
       {manage && e.asset_image && <Button size="sm" variant="outline" disabled={action.isPending} onClick={() => action.mutate({ element: e.id, action: 'delete' })}>Elimina</Button>}
     </div>}
-    {(generate.isError || action.isError) && <Alert tone="danger">{errorMessage(generate.error ?? action.error)}</Alert>}
+    {(generate.isError || action.isError) && (
+      <ActionErrorAlert
+        error={generate.error ?? action.error}
+        onDismiss={() => {
+          generate.reset()
+          action.reset()
+        }}
+      />
+    )}
   </section>
 }
 

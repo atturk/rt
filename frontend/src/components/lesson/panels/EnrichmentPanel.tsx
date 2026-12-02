@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
 import { useArchiveSummary } from '@/api/archive'
-import { api, errorMessage, unwrap, type Schemas } from '@/api/client'
+import { api, unwrap, type Schemas } from '@/api/client'
 import { useQuery } from '@tanstack/react-query'
 import { useEnrichment, useEnrichmentActions } from '@/api/enrichment'
 import { useLesson, useLessonDocument } from '@/api/hooks'
@@ -21,6 +21,7 @@ import {
 import { useOutline } from '@/api/jobs'
 import { useSources } from '@/api/sources'
 import { formatBytes } from '@/lib/jobs'
+import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { JobProgress } from '@/components/JobProgress'
 import {
   ENRICHMENT_MEDIA_DRAG_EVENT,
@@ -885,7 +886,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
               </form>
         </Modal>
 
-        {addImages.isError && <Alert tone="danger">{errorMessage(addImages.error)}</Alert>}
+        {addImages.isError && <ActionErrorAlert error={addImages.error} onDismiss={addImages.reset} />}
         {activeJobId && (
           <JobProgress
             jobId={activeJobId}
@@ -988,7 +989,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
           />
         </div>
 
-        {analyze.isError && <Alert tone="danger">{errorMessage(analyze.error)}</Alert>}
+        {analyze.isError && <ActionErrorAlert error={analyze.error} onDismiss={analyze.reset} />}
         {analyze.data && (
           <JobProgress jobId={analyze.data.job_id} label="Analisi delle idee" onFinished={refreshEnrichment} />
         )}

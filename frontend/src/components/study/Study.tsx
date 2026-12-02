@@ -18,6 +18,8 @@ import { detectSwipe, isElementScrollableX } from './swipe'
 
 import { errorMessage } from '@/api/client'
 import { jobFinished, useJobStatus } from '@/api/jobStatus'
+import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
+import { MissingModelAction } from '@/components/jobs/LessonConflictAction'
 import {
   recallKeys, useGenerateForUnits, useStudyLesson,
   type StudyUnit,
@@ -1496,8 +1498,13 @@ function NoQuestionsYet({ lessonId, units, onReady }: { lessonId: number; units:
           Genera le domande
         </Button>
       )}
-      {job.data?.state === 'failed' && <Alert tone="danger">{job.data.error ?? 'Generazione non riuscita.'}</Alert>}
-      {generate.isError && <Alert tone="danger">{errorMessage(generate.error)}</Alert>}
+      {job.data?.state === 'failed' && (
+        <Alert tone="danger" className="flex flex-col gap-2">
+          <p>{job.data.error_message || job.data.error || 'Generazione non riuscita.'}</p>
+          <MissingModelAction job={job.data} />
+        </Alert>
+      )}
+      {generate.isError && <ActionErrorAlert error={generate.error} onDismiss={generate.reset} />}
     </div>
   )
 }
