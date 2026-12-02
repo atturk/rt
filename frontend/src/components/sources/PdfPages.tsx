@@ -85,7 +85,7 @@ function PageTileContent({
   return (
     <div
       ref={hostRef}
-      className="flex aspect-[3/4] w-full items-center justify-center overflow-hidden rounded bg-muted/40"
+      className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded bg-muted/40"
     >
       {pdfUrl ? (
         <img src={pdfUrl} alt={`Pagina ${pageNumber}`} className="h-full w-full object-contain" />
@@ -157,7 +157,7 @@ export function PdfPages({
       return (
         <div className="grid grid-cols-4 gap-2 sm:grid-cols-5 md:grid-cols-6" data-testid="preview-skeleton">
           {Array.from({ length: 4 }, (_, idx) => (
-            <div key={idx} className="aspect-[3/4] animate-pulse rounded border bg-muted/50" />
+            <div key={idx} className="aspect-[4/3] animate-pulse rounded border bg-muted/50" />
           ))}
         </div>
       )
@@ -214,7 +214,6 @@ export function PdfPages({
             marks.end !== null &&
             pageNumber >= marks.start &&
             pageNumber <= marks.end
-          const highlighted = isStart || isEnd || inRange
 
           return (
             <div
@@ -223,12 +222,12 @@ export function PdfPages({
               data-testid={`preview-page-${pageNumber}`}
               className={cn(
                 'relative flex flex-col rounded-md border p-1 transition-colors',
-                highlighted ? 'border-link bg-link/10' : 'border-border bg-card',
+                isStart || isEnd ? 'border-2 border-link bg-link/25' : inRange ? 'border-link bg-link/15' : 'border-border bg-card',
               )}
             >
               {(isStart || isEnd) && (
                 <span
-                  className="absolute top-1.5 left-1.5 z-10 inline-flex items-center gap-1 rounded bg-link px-1.5 py-0.5 text-[10px] font-medium text-white shadow-xs"
+                  className="absolute top-1.5 left-1.5 z-10 inline-flex items-center gap-1 rounded bg-link px-1.5 py-0.5 text-[10px] font-medium text-background shadow-xs"
                   data-testid={isBoth ? 'page-mark-both' : isStart ? 'page-mark-start' : 'page-mark-end'}
                 >
                   <Flag className="size-2.5" aria-hidden />
@@ -240,7 +239,7 @@ export function PdfPages({
                       event.stopPropagation()
                       handleRemoveMark(isBoth ? 'both' : isStart ? 'start' : 'end')
                     }}
-                    className="rounded-xs p-0.5 hover:bg-white/20"
+                    className="rounded-xs p-0.5 hover:bg-background/20"
                   >
                     <X className="size-2.5" aria-hidden />
                   </button>
