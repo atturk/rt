@@ -462,7 +462,7 @@ export function MediaGallery({
                 <span className="shrink-0 text-meta font-normal text-muted-foreground tabular-nums">
                   {group.usedCount > 0
                     ? `${group.usedCount} usate su ${group.totalCount}`
-                    : `${group.totalCount} pagine`}
+                    : group.totalCount === 1 ? '1 pagina' : `${group.totalCount} pagine`}
                 </span>
               </button>
 

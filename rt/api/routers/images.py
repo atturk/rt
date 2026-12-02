@@ -81,6 +81,23 @@ def copy_material_page(lesson_id: int, lesson_dir: LessonDir, _actor: Actor, req
     )
 
 
+def _archive_group_name(sha: str, desc: dict) -> str:
+    """Nome del file d'archivio da cui viene la pagina: le pagine dello stesso PDF stanno in un gruppo."""
+    import re
+    from rt.core import archive
+    try:
+        meta = archive.find(sha) if sha else None
+    except Exception:
+        meta = None
+    if meta and meta.get("nome"):
+        return os.path.basename(str(meta["nome"]))
+    # Lezione importata da un altro Mac: il file non è nel mio Archivio, ma l'alt lo nomina.
+    ref = str(desc.get("alt_text") or "").rsplit(" — ", 1)[-1].strip()
+    match = re.match(r"^(.*?),\s*pagina\s*\d+$", ref)
+    name = (match[1] if match else ref).strip()
+    return name or "Archivio"
+
+
 def _asset_url(lesson_id: int, name: str) -> str:
     return f"/api/v1/lessons/{lesson_id}/assets/images/{name}"
 
@@ -235,6 +252,10 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
             parts = s_tag.split(":")
             source_files = {src.id: os.path.basename(src.file) for src in sources}
             group_name = source_files.get(parts[1], "Materiali") if len(parts) > 1 else "Materiali"
+            page_num = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else None
+        elif s_tag.startswith("archive:"):
+            parts = s_tag.split(":")
+            group_name = _archive_group_name(parts[1] if len(parts) > 1 else "", desc)
             page_num = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else None
         else:
             group_name = s_tag or "Altre immagini"
