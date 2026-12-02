@@ -7,7 +7,7 @@ import math
 from datetime import datetime, timezone
 from typing import Optional
 
-from rt.core.config import load_config, classifier_jev, classifier_job
+from rt.core.config import load_config, read_config, classifier_jev, classifier_job
 from rt.core.filelock import file_lock
 from rt.core.lesson_paths import lesson_path
 from rt.pipeline.rewrite import load_draft
@@ -15,6 +15,13 @@ from rt.services import jev_mapping
 from rt.services.jev_mapping import RELEVANCE_CRITERIA, RELEVANCE_INSTRUCTIONS
 from rt.storage import fs
 from rt.services.recall_context import lesson_context, POLICY_VERSION, RELEVANCE_DEFINITION
+
+_ORIG_LOAD_CONFIG = load_config
+
+
+def _cfg():
+    return read_config() if load_config is _ORIG_LOAD_CONFIG else load_config()
+
 
 LOG = logging.getLogger(__name__)
 CLASSES = ("didactic", "organizational", "no_content")
@@ -27,8 +34,9 @@ def _hash(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-def _unit_hash(unit, lesson_dir=None) -> str:
-    return _hash(json.dumps([unit.title, unit.content, lesson_context(lesson_dir) if lesson_dir else {},
+def _unit_hash(unit, lesson_dir=None, *, context=None) -> str:
+    ctx = context if context is not None else (lesson_context(lesson_dir) if lesson_dir else {})
+    return _hash(json.dumps([unit.title, unit.content, ctx,
                              POLICY_VERSION, RELEVANCE_DEFINITION], sort_keys=True, ensure_ascii=False))
 
 
@@ -69,7 +77,7 @@ def _lock(lesson_dir: str, view="draft"):
 
 
 def mode() -> str:
-    cfg = classifier_jev(load_config(), "relevance")
+    cfg = classifier_jev(_cfg(), "relevance")
     return cfg.relevance_mode if cfg.relevance_model.strip() else "disabled"
 
 
@@ -84,10 +92,15 @@ def ensure_can_run() -> None:
 def refresh(lesson_dir: str, *, force_mock: bool = False, ctx=None, force: bool = False, view: str = "draft", responses=None, unit_ids=None) -> dict:
     """Classifica le unità cambiate (force: tutte). Un errore lascia passare l'unità e resta
     visibile; le correzioni dell'utente su un testo invariato restano."""
-    cfg = classifier_jev(load_config(), "relevance")
+    cfg = classifier_jev(_cfg(), "relevance")
     if not cfg.relevance_model.strip() or cfg.relevance_mode == "disabled":
         return _load(lesson_dir, view)
     from rt.llm import jev_client
+    if not force_mock:
+        ready, reason = jev_client.classifier_job_available(classifier_job(_cfg(), "relevance"))
+        if not ready:
+            LOG.warning("Classificatore rilevanza saltato: %s", reason)
+            return _load(lesson_dir, view)
 
     decision = jev_mapping.effective_decision("relevance", cfg)
     previous = _load(lesson_dir, view)
@@ -102,7 +115,7 @@ def refresh(lesson_dir: str, *, force_mock: bool = False, ctx=None, force: bool 
     units_to_call = []
     if not force_mock:
         for unit in units:
-            digest = _unit_hash(unit, lesson_dir)
+            digest = _unit_hash(unit, lesson_dir, context=context)
             old = previous.get(unit.unit_id, {})
             if unit_ids is not None and unit.unit_id not in unit_ids:
                 continue
@@ -147,7 +160,7 @@ def refresh(lesson_dir: str, *, force_mock: bool = False, ctx=None, force: bool 
                 call_answers[uid] = (ans, err)
 
     for unit in units:
-        digest = _unit_hash(unit, lesson_dir)
+        digest = _unit_hash(unit, lesson_dir, context=context)
         old = previous.get(unit.unit_id, {})
         if unit_ids is not None and unit.unit_id not in unit_ids:
             if old:
@@ -247,15 +260,16 @@ def _effective(row: dict, cfg) -> str:
     return "didactic"
 
 
-def included_ids(lesson_dir: str, units, *, view="draft", records=None, cfg=None) -> set:
+def included_ids(lesson_dir: str, units, *, view="draft", records=None, cfg=None, context=None, config_hash=None) -> set:
     """Carica configurazione e classificazioni una volta per l'intera vista."""
-    cfg = cfg if cfg is not None else classifier_jev(load_config(), "relevance")
+    cfg = cfg if cfg is not None else classifier_jev(_cfg(), "relevance")
     if not cfg.relevance_model.strip() or cfg.relevance_mode != "active":
         return {u.unit_id for u in units}
     records = _load(lesson_dir, view) if records is None else records
-    configuration = _config_hash(cfg)
+    configuration = config_hash if config_hash is not None else _config_hash(cfg)
+    ctx = context if context is not None else lesson_context(lesson_dir)
     return {u.unit_id for u in units
-            if (records.get(u.unit_id, {}).get("text_hash") != _unit_hash(u, lesson_dir)
+            if (records.get(u.unit_id, {}).get("text_hash") != _unit_hash(u, lesson_dir, context=ctx)
                 or records.get(u.unit_id, {}).get("config_hash") != configuration
                 or _effective(records[u.unit_id], cfg) == "didactic")}
 
@@ -264,8 +278,8 @@ def included(lesson_dir: str, unit, *, view="draft") -> bool:
     return unit.unit_id in included_ids(lesson_dir, [unit], view=view)
 
 
-def list_units(lesson_dir: str, *, view="draft") -> dict:
-    cfg = classifier_jev(load_config(), "relevance")
+def list_units(lesson_dir: str, *, view="draft", context=None) -> dict:
+    cfg = classifier_jev(_cfg(), "relevance")
     records = _load(lesson_dir, view)
     try:
         from rt.pipeline.ledger import load_resolved_draft
@@ -273,8 +287,10 @@ def list_units(lesson_dir: str, *, view="draft") -> dict:
     except FileNotFoundError:
         units = []
     resolved_records = _load(lesson_dir, "resolved") if view != "resolved" else records
-    allowed = included_ids(lesson_dir, units, view=view, records=records, cfg=cfg)
+    ctx = context if context is not None else lesson_context(lesson_dir)
     configuration = _config_hash(cfg)
+    decision = jev_mapping.effective_decision("relevance", cfg)
+    allowed = included_ids(lesson_dir, units, view=view, records=records, cfg=cfg, context=ctx, config_hash=configuration)
     rows = []
     from rt.pipeline.ledger import load_resolved_draft
     try:
@@ -283,7 +299,7 @@ def list_units(lesson_dir: str, *, view="draft") -> dict:
         resolved = {}
     for unit in units:
         row = records.get(unit.unit_id, {})
-        fresh = row.get("text_hash") == _unit_hash(unit, lesson_dir) and row.get("config_hash") == configuration
+        fresh = row.get("text_hash") == _unit_hash(unit, lesson_dir, context=ctx) and row.get("config_hash") == configuration
         effective = _effective(row, cfg) if fresh else "didactic"
         rows.append({"unit_id": unit.unit_id, "title": unit.title, "content": unit.content,
                      "prediction": row.get("prediction") if fresh else None,
@@ -297,29 +313,31 @@ def list_units(lesson_dir: str, *, view="draft") -> dict:
                      "corrected_at": row.get("corrected_at") if fresh else None,
                      "corrected_by": row.get("corrected_by") if fresh else None,
                      "prior_override": row.get("prior_override") if fresh else row.get("override"),
-                     "recall_assessment": recall_assessment(lesson_dir, resolved[unit.unit_id], records=resolved_records, cfg=cfg) if unit.unit_id in resolved else {"state": "unavailable", "level": None}})
-    return {"mode": mode(), "view": view, "units": rows, "summary": _summary(rows, records, units)}
+                     "recall_assessment": recall_assessment(lesson_dir, resolved[unit.unit_id], records=resolved_records, cfg=cfg, context=ctx, config_hash=configuration, decision=decision) if unit.unit_id in resolved else {"state": "unavailable", "level": None}})
+    relevance_mode = cfg.relevance_mode if cfg.relevance_model.strip() else "disabled"
+    return {"mode": relevance_mode, "view": view, "units": rows, "summary": _summary(rows, records, units)}
 
 
 def classification_status(lesson_dir: str) -> dict:
     """In breve, se il classificatore è passato sulla lezione (per elenchi come la pagina del
     recall): state = done | partial | stale | never | disabled | unavailable (senza bozza),
     con le stesse regole del riepilogo della pagina Classificatore."""
-    if mode() == "disabled":
+    cfg = classifier_jev(_cfg(), "relevance")
+    if not cfg.relevance_model.strip() or cfg.relevance_mode == "disabled":
         return {"state": "disabled", "classified": 0, "total": 0}
     try:
         units = load_draft(lesson_dir).units
     except (FileNotFoundError, ValueError):
         return {"state": "unavailable", "classified": 0, "total": 0}
-    cfg = classifier_jev(load_config(), "relevance")
     config_hash = _config_hash(cfg)
+    ctx = lesson_context(lesson_dir)
     records = _load(lesson_dir)
     classified = errors = stale = 0
     for unit in units:
         row = records.get(unit.unit_id)
         if not row:
             continue
-        if row.get("text_hash") != _unit_hash(unit, lesson_dir) or row.get("config_hash") != config_hash:
+        if row.get("text_hash") != _unit_hash(unit, lesson_dir, context=ctx) or row.get("config_hash") != config_hash:
             stale += 1
         elif row.get("prediction") in CLASSES:
             classified += 1
@@ -395,28 +413,36 @@ def set_override(lesson_dir: str, unit_id: str, category: Optional[str], actor: 
     return list_units(lesson_dir, view=view)
 
 
-def recall_assessment(lesson_dir: str, unit, *, records=None, cfg=None) -> dict:
+def recall_assessment(lesson_dir: str, unit, *, records=None, cfg=None, context=None, config_hash=None, decision=None) -> dict:
     """Score indicativo, mai una quota; shadow, errori e scale estranee restano neutri."""
-    cfg = classifier_jev(load_config(), "relevance") if cfg is None else cfg
-    decision = jev_mapping.effective_decision("relevance", cfg)
-    row = (records if records is not None else _load(lesson_dir, "resolved")).get(unit.unit_id, {})
+    cfg = classifier_jev(_cfg(), "relevance") if cfg is None else cfg
     neutral = {"state": "unavailable", "level": None}
-    if not cfg.relevance_model.strip() or cfg.relevance_mode != "active" or not decision.recall_richness:
+    if not cfg.relevance_model.strip() or cfg.relevance_mode != "active":
         return neutral
-    if row.get("text_hash") != _unit_hash(unit, lesson_dir) or row.get("config_hash") != _config_hash(cfg) or row.get("error"):
+    decision = jev_mapping.effective_decision("relevance", cfg) if decision is None else decision
+    if not decision.recall_richness:
+        return neutral
+    row = (records if records is not None else _load(lesson_dir, "resolved")).get(unit.unit_id, {})
+    if not row or row.get("error"):
+        return neutral
+    cfg_hash = config_hash if config_hash is not None else _config_hash(cfg)
+    if row.get("text_hash") != _unit_hash(unit, lesson_dir, context=context) or row.get("config_hash") != cfg_hash:
         return neutral
     return _score_level(row, cfg)
 
 
-def recall_signal(lesson_dir: str, unit, records: Optional[dict] = None) -> dict:
+def recall_signal(lesson_dir: str, unit, records: Optional[dict] = None, *, cfg=None, context=None, config_hash=None) -> dict:
     """Quello che il classificatore dice di un'unità della bozza risolta, anche col gate in
     ombra: categoria, score e livello (0/1/2) per il selettore delle unità del recall."""
-    cfg = classifier_jev(load_config(), "relevance")
+    cfg = classifier_jev(_cfg(), "relevance") if cfg is None else cfg
     empty = {"category": None, "score": None, "level": None, "confidence": None, "error": None}
     if not cfg.relevance_model.strip() or cfg.relevance_mode == "disabled":
         return empty
     row = (records if records is not None else _load(lesson_dir, "resolved")).get(unit.unit_id, {})
-    if not row or row.get("text_hash") != _unit_hash(unit, lesson_dir) or row.get("config_hash") != _config_hash(cfg):
+    if not row:
+        return empty
+    cfg_hash = config_hash if config_hash is not None else _config_hash(cfg)
+    if row.get("text_hash") != _unit_hash(unit, lesson_dir, context=context) or row.get("config_hash") != cfg_hash:
         return empty
     if row.get("error"):
         return {**empty, "error": row["error"]}

@@ -1,6 +1,7 @@
 import { subjectsKeys } from './subjects'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { isPageHidden } from '@/lib/visibility'
 import { api, unwrap, type Schemas } from './client'
 
 export const queryKeys = {
@@ -41,6 +42,19 @@ export function useLesson(id: number) {
     queryKey: queryKeys.lesson(id),
     queryFn: () => unwrap(api.GET('/api/v1/lessons/{lesson_id}', { params: { path: { lesson_id: id } } })),
     enabled: Number.isFinite(id),
+  })
+}
+
+export function useDismissLessonNotice(id: number) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (noticeId: string) =>
+      unwrap(api.POST('/api/v1/lessons/{lesson_id}/notices/{notice_id}/dismiss', {
+        params: { path: { lesson_id: id, notice_id: noticeId } },
+      })),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: queryKeys.lesson(id), exact: true })
+    },
   })
 }
 
@@ -125,7 +139,7 @@ export function useWaveform(id: number, enabled: boolean) {
     enabled,
     staleTime: Infinity,
     // Polling voluto finché non è pronta: la calcola un thread dell'API, non un job (niente eventi live).
-    refetchInterval: (query) => (query.state.data && !query.state.data.ready ? 1500 : false),
+    refetchInterval: (query) => (!isPageHidden() && query.state.data && !query.state.data.ready ? 2000 : false),
   })
 }
 

@@ -55,10 +55,25 @@ def run(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, reset_token: bool = 
     app.state.uvicorn_server = server
     app.state.bind_host = host
     watch_lan(app, server)
+    warm_caches_async()
     server.run()
     if getattr(app.state, "restart_requested", False):
         restart_process()
     return 0
+
+
+def warm_caches_async() -> None:
+    """Precarica in background stato componenti e controlli STT così la prima apertura è istantanea."""
+    import threading
+
+    def _warm() -> None:
+        try:
+            from rt.api.routers.components import warm_components_cache
+            warm_components_cache()
+        except Exception:
+            pass
+
+    threading.Thread(target=_warm, name="rt-warm-caches", daemon=True).start()
 
 
 def watch_lan(app, server) -> None:

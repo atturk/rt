@@ -48,7 +48,7 @@ export function EnrichmentCard({ element: e, lessonId, manage = false }: { eleme
     {!e.asset_image && <p className="text-sm text-muted-foreground">{e.description}</p>}
     {e.stale && <Alert tone="warning">Il testo dell’unità è cambiato da quando è stata preparata questa idea.</Alert>}
     {e.asset_image && <GeneratedElement element={e} lessonId={lessonId} />}
-    {busy && <div role="status" aria-live="polite" className="flex min-h-52 animate-pulse items-center justify-center rounded-lg border bg-gradient-to-br from-muted via-background to-muted">
+    {busy && <div role="status" aria-live="polite" className="flex min-h-52 items-center justify-center rounded-lg border bg-muted/40">
       {e.asset_image ? 'Rigenerazione in corso…' : 'Creo il tuo elemento grafico…'}
     </div>}
     {busy && e.job_id && <JobProgress jobId={e.job_id} label="Generazione" onFinished={refresh} />}

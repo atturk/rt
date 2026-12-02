@@ -66,6 +66,15 @@ describe('mergeEvents', () => {
     const same = [event(1)]
     expect(mergeEvents(same, [event(1)])).toBe(same)
   })
+
+  it('salta phase_progress consecutivi quando il testo non cambia', () => {
+    const p1 = event(10, 'phase_progress', { phase: 'setup', current: 12, total: 100, message: 'Trascrizione audio: 12%' })
+    const p2Same = event(11, 'phase_progress', { phase: 'setup', current: 12, total: 100, message: 'Trascrizione audio: 12%' })
+    const p3Changed = event(12, 'phase_progress', { phase: 'setup', current: 13, total: 100, message: 'Trascrizione audio: 13%' })
+    const base = [p1]
+    expect(mergeEvents(base, [p2Same])).toBe(base)
+    expect(mergeEvents(base, [p3Changed]).map((e) => e.id)).toEqual([10, 12])
+  })
 })
 
 describe('etichette dei job', () => {

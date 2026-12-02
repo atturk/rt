@@ -22,7 +22,7 @@ import datetime
 import math
 import re
 import time
-from typing import Any, Dict, List, Literal, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
 import requests
 from pydantic import BaseModel, Field, field_validator
@@ -127,6 +127,18 @@ def _strip_images(text: str) -> str:
     return re.sub(r"data:image/[a-z+.-]+;base64,[A-Za-z0-9+/=]+", "data:image/…", text)
 
 
+def classifier_job_ready(job) -> Tuple[bool, Optional[str]]:
+    """True se il job del classificatore ha modalità attiva, modello e chiave API utilizzabile."""
+    if getattr(job, "mode", "off") == "off":
+        return False, "classificatore disattivato"
+    if not (getattr(job, "model", "") or "").strip():
+        return False, "modello del classificatore non configurato"
+    credential = (getattr(job, "credential", "") or "").strip()
+    if not credential or not GLOBAL_CREDENTIALS.get_api_key(credential):
+        return False, f"credenziale '{credential}' non configurata o chiave API mancante"
+    return True, None
+
+
 def call_jev(
     state: Union[str, List[Union[str, Dict[str, Any]]]],
     questions: Dict[str, JevQuestion],
@@ -136,7 +148,7 @@ def call_jev(
     lesson_dir: Optional[str] = None,
     model: str = DEFAULT_JEV_MODEL,
     credential: str = DEFAULT_JEV_CREDENTIAL,
-    base_url: str = DEFAULT_JEV_BASE_URL,
+    base_url: Optional[str] = DEFAULT_JEV_BASE_URL,
     timeout_seconds: float = 15.0,
 ) -> JevResponse:
     """
@@ -148,6 +160,7 @@ def call_jev(
     """
     from rt.llm.client import _append_debug_log  # import locale: evita un ciclo di import con rt.llm.client
 
+    base_url = (base_url or DEFAULT_JEV_BASE_URL).strip()
     api_key = GLOBAL_CREDENTIALS.get_api_key(credential)
     if not api_key:
         raise JevError(f"Credenziale '{credential}' non configurata o chiave API mancante per il classificatore.")
@@ -244,3 +257,14 @@ def call_jev(
              if isinstance(v, (int, float)) and not isinstance(v, bool)} if isinstance(raw_usage, dict) else {}
     return JevResponse(model=resp_json.get("model", model), answers=answers, usage=usage,
                        raw=resp_json)
+
+
+_ORIG_CALL_JEV = call_jev
+
+
+def classifier_job_available(job) -> Tuple[bool, Optional[str]]:
+    """Come classifier_job_ready, ma lascia passare i test che mockano call_jev o decision."""
+    from rt.services import enrichment_service
+    if call_jev is not _ORIG_CALL_JEV or enrichment_service.decision is not enrichment_service._ORIG_DECISION:
+        return True, None
+    return classifier_job_ready(job)

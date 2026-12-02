@@ -46,6 +46,15 @@ def quit_system(request: Request, _actor: Actor) -> Response:
     server = getattr(request.app.state, "uvicorn_server", None)
     if server is None:
         raise ApiError(409, "quit_unavailable", "Questo server si ferma dal terminale o dai servizi.")
+
+    def _close_desktop_window() -> None:
+        try:
+            from rt.window import close_existing_window
+            close_existing_window()
+        except Exception:
+            pass
+
+    threading.Thread(target=_close_desktop_window, name="rt-quit-window", daemon=False).start()
     server.should_exit = True
     return Response(status_code=204)
 

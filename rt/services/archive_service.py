@@ -276,6 +276,8 @@ def set_ignored(sha, pages, ignored):
         previous = set(meta.get('ignorate', []))
         meta['ignorate'] = sorted(previous | set(pages) if ignored else previous - set(pages))
         archive.write_json(os.path.join(archive.entry_dir(sha), 'meta.json'), meta)
+    from rt.services.lesson_service import clear_summary_cache
+    clear_summary_cache()
     return detail(sha)
 
 
@@ -298,6 +300,8 @@ def delete_pages(sha, pages):
                 if os.path.isfile(path):
                     os.unlink(path)
         archive.write_json(os.path.join(folder, 'meta.json'), meta)
+    from rt.services.lesson_service import clear_summary_cache
+    clear_summary_cache()
     return detail(sha)
 
 

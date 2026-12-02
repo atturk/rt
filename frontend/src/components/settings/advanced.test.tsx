@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -95,6 +95,64 @@ describe('AvanzateSection', () => {
     const dialog = screen.getByRole('dialog', { name: 'Chiudere RT?' })
     await user.click(dialog.querySelector('button.bg-destructive, button:last-child') as HTMLElement)
     await waitFor(() => expect(azioneMock).toHaveBeenCalledWith('esci'))
+  })
+
+  it('mostra Copiato ✓, diagnostica strutturata, conferma in-app e motivo di apri_nel_browser disabilitato', async () => {
+    const user = userEvent.setup()
+    const confermaMock = vi.fn().mockResolvedValue({ ok: true, messaggio: 'Esportazione avviata.' })
+    const azioneMock = vi.fn(async (nome: string) => {
+      if (nome === 'copia_token') return { ok: true, copiato: true }
+      if (nome === 'diagnostica') {
+        return {
+          ok: true,
+          diagnostica: {
+            status: 'warn' as const,
+            riassunto: '1 problema: Microfono: controlla i permessi',
+            percorso: '/tmp/diagnostica.txt',
+            controlli: [{ name: 'Microfono', status: 'warn' as const, message: 'controlla i permessi', fix: 'Apri Impostazioni' }],
+          },
+        }
+      }
+      if (nome === 'esporta_tutto') {
+        return {
+          ok: true,
+          conferma: {
+            azione: 'esporta_tutto' as const,
+            percorso: '/tmp/export.zip',
+            titolo: 'Confermare l’esportazione?',
+            messaggio: 'Sto per scrivere /tmp/export.zip',
+          },
+        }
+      }
+      return { ok: true }
+    })
+    window.pywebview = {
+      api: {
+        salva_copia_backup: vi.fn(),
+        azioni_avanzate: vi.fn().mockResolvedValue(['copia_token', 'diagnostica', 'esporta_tutto']),
+        azione_avanzata: azioneMock,
+        conferma_azione: confermaMock,
+      },
+    }
+
+    renderAvanzate()
+
+    const browserBtn = await screen.findByTestId('advanced-action-apri_nel_browser')
+    expect(browserBtn).toBeDisabled()
+    expect(screen.getByTestId('browser-disabled-reason')).toHaveTextContent('Accesso da altri dispositivi')
+
+    await user.click(screen.getByTestId('advanced-action-copia_token'))
+    expect(await screen.findByTestId('advanced-action-copia_token')).toHaveTextContent('Copiato ✓')
+
+    await user.click(screen.getByTestId('advanced-action-diagnostica'))
+    const summary = await screen.findByTestId('diagnostics-summary')
+    expect(summary).toHaveTextContent('1 problema: Microfono: controlla i permessi')
+
+    await user.click(screen.getByTestId('advanced-action-esporta_tutto'))
+    const confirmDialog = await screen.findByRole('dialog', { name: 'Confermare l’esportazione?' })
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Continua' }))
+    await waitFor(() => expect(confermaMock).toHaveBeenCalledWith('esporta_tutto', '/tmp/export.zip'))
+    expect(await screen.findByText('Esportazione avviata.')).toBeInTheDocument()
   })
 
   it('in browser nasconde le azioni solo desktop e usa gli endpoint API per esporta/importa/esci', async () => {

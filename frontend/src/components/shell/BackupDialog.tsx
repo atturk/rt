@@ -37,6 +37,7 @@ type DialogState =
       percorso: string
     }
   | { kind: 'finito_trasferimento'; tipo: 'esporta' | 'importa'; percorso: string; riepilogo: string[] }
+  | { kind: 'avviso'; messaggio: string }
   | {
       kind: 'errore'
       messaggio: string
@@ -85,9 +86,18 @@ export function BackupDialog() {
     }
 
     window.__rtBackup = handler
+    const noticeHandler = (messaggio: string) => {
+      if (!messaggio) return
+      setOpen(true)
+      setState({ kind: 'avviso', messaggio })
+    }
+    window.__rtNotice = noticeHandler
     return () => {
       if (window.__rtBackup === handler) {
         delete window.__rtBackup
+      }
+      if (window.__rtNotice === noticeHandler) {
+        delete window.__rtNotice
       }
     }
   }, [])
@@ -264,6 +274,18 @@ export function BackupDialog() {
             </> : <IconButton icon={RotateCcw} label="Riavvia RT" onClick={() => void window.pywebview?.api.riavvia_dopo_importazione?.()} />}
           </div>
         </>}
+
+        {state.kind === 'avviso' && (
+          <>
+            <h2 id={titleId} className="text-[15px] font-semibold">
+              Avviso
+            </h2>
+            <p className="whitespace-pre-line text-sm">{state.messaggio}</p>
+            <div className="flex justify-end pt-2">
+              <Button onClick={() => setOpen(false)}>Chiudi</Button>
+            </div>
+          </>
+        )}
 
         {state.kind === 'errore' && (
           <>

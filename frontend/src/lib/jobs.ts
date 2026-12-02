@@ -275,12 +275,29 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
 }
 
-/** Aggiunge eventi nuovi evitando duplicati (lo stream può ripetere dopo una ripresa). */
+/** Aggiunge eventi nuovi evitando duplicati e progressivi con lo stesso testo mostrato all'utente. */
 export function mergeEvents(current: JobEvent[], incoming: JobEvent[]): JobEvent[] {
   const seen = new Set(current.map((e) => e.id))
   const fresh = incoming.filter((e) => !seen.has(e.id))
   if (fresh.length === 0) return current
-  return [...current, ...fresh].sort((a, b) => a.id - b.id)
+  const next = [...current]
+  let changed = false
+  for (const event of [...fresh].sort((a, b) => a.id - b.id)) {
+    const last = next[next.length - 1]
+    if (
+      last &&
+      event.type === 'phase_progress' &&
+      last.type === 'phase_progress' &&
+      (event.payload as Record<string, unknown> | null)?.phase ===
+        (last.payload as Record<string, unknown> | null)?.phase &&
+      describeEvent(last).text === describeEvent(event).text
+    ) {
+      continue
+    }
+    next.push(event)
+    changed = true
+  }
+  return changed ? next : current
 }
 
 
