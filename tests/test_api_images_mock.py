@@ -753,3 +753,32 @@ def test_material_page_already_read_is_not_undescribed_and_describe_does_not_pay
     assert called == []
     assert out.result == {"described": []}
     assert load_image_descriptions(lesson)["h_foto"]["ocr_text"] == "PTEN e PI3K-AKT"
+
+
+def test_archive_pages_share_one_group_named_after_the_file(api_client, ws, rt_db, monkeypatch):
+    """Le pagine aggiunte dall'Archivio stanno in un solo gruppo con il nome del PDF, non una per gruppo."""
+    from rt.core import archive
+    from rt.pipeline.add_images import save_image_descriptions
+    lesson = make_lesson(ws)
+    run_mock_pipeline(lesson)
+    lid = _lesson_id(api_client)
+    img_dir = os.path.join(lesson, "assets", "images")
+    os.makedirs(img_dir, exist_ok=True)
+    entries = {}
+    for n in (101, 102):
+        _png(os.path.join(img_dir, f"p{n}.png"))
+        entries[f"h{n}"] = {"filename": f"assets/images/p{n}.png", "source": f"archive:abc123:{n}",
+                            "alt_text": f"Titolo {n} — globuli rossi 2024.pptx.pdf, pagina {n}"}
+    _png(os.path.join(img_dir, "other.png"))
+    entries["hx"] = {"filename": "assets/images/other.png", "source": "archive:missing:7",
+                     "alt_text": "Altro — slide altrove.pdf, pagina 7"}
+    save_image_descriptions(lesson, entries)
+    monkeypatch.setattr(archive, "find", lambda sha: {"nome": "globuli rossi 2024.pptx.pdf"} if sha == "abc123" else None)
+
+    res = api_client.get(f"/api/v1/lessons/{lid}/images").json()["images"]
+    by_name = {img["name"]: img for img in res}
+
+    assert by_name["p101.png"]["source_name"] == by_name["p102.png"]["source_name"] == "globuli rossi 2024.pptx.pdf"
+    assert (by_name["p101.png"]["page"], by_name["p102.png"]["page"]) == (101, 102)
+    # File non presente nel mio Archivio (lezione fatta su un altro Mac): il nome viene dall'alt.
+    assert by_name["other.png"]["source_name"] == "slide altrove.pdf"
