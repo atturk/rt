@@ -110,7 +110,7 @@ export function ArchiveList({
             return (
               <div
                 key={file.impronta}
-                className="flex items-center gap-3 rounded-lg border border-warning/40 bg-warning-soft p-3"
+                className="flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/5 p-3"
               >
                 <CoverThumb sha={file.impronta} version={file.versione} tipo={file.tipo} />
                 <div className="min-w-0 flex-1">
@@ -195,8 +195,7 @@ export function ArchiveList({
                       <div className="min-w-0 flex-1">
                         <span className="block truncate text-body font-medium">{countLabel}</span>
                         <span className="block truncate text-meta text-muted-foreground">
-                          {countLabel}
-                          {shortDate ? ` · aggiunte il ${shortDate}` : ''}
+                          {shortDate ? `aggiunte il ${shortDate}` : 'foto'}
                         </span>
                       </div>
                       {group.kind === 'unassigned' && item.isNew && (

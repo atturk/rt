@@ -757,7 +757,7 @@ export function PhotoClusterView({
                 }}
               />
               <div className="mt-1 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-                <span className="min-w-0 flex-1 truncate">{shownName}</span>
+                <span className="min-w-0 flex-1 truncate">{shownName.replace(/^Foto WhatsApp · /, '')}</span>
                 <span
                   className="size-2 shrink-0 rounded-full"
                   style={{ background: color(photo.lezioni[0]?.id ?? null) }}
