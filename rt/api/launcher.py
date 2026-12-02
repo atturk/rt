@@ -37,27 +37,23 @@ def _physical_cores() -> int:
     elif sys.platform == "win32":
         try:
             import ctypes
+            import struct
             from ctypes import wintypes
 
-            class _RelationUnion(ctypes.Union):
-                _fields_ = [("Flags", wintypes.BYTE), ("Group", wintypes.WORD * 6), ("Cache", wintypes.DWORD * 3)]
-
-            class _SLPI(ctypes.Structure):
-                _fields_ = [
-                    ("ProcessorMask", ctypes.c_size_t),
-                    ("Relationship", ctypes.c_int),
-                    ("Detail", _RelationUnion),
-                ]
-
+            # SYSTEM_LOGICAL_PROCESSOR_INFORMATION: ULONG_PTR mask, int Relationship, union da
+            # 16 byte. Buffer grezzo della dimensione chiesta da Windows (niente overflow) e
+            # passo calcolato qui: 32 byte a 64 bit, 24 a 32 bit.
             k32 = ctypes.windll.kernel32
             size = wintypes.DWORD(0)
             k32.GetLogicalProcessorInformation(None, ctypes.byref(size))
             if size.value:
-                entry_size = ctypes.sizeof(_SLPI)
-                count = size.value // entry_size
-                buf = (_SLPI * count)()
+                buf = ctypes.create_string_buffer(size.value)
                 if k32.GetLogicalProcessorInformation(buf, ctypes.byref(size)):
-                    cores = sum(1 for item in buf if item.Relationship == 0)
+                    ptr = ctypes.sizeof(ctypes.c_void_p)
+                    stride = ptr + 8 + 16 if ptr == 8 else ptr + 4 + 16
+                    raw = buf.raw[:size.value]
+                    cores = sum(1 for off in range(0, len(raw) - stride + 1, stride)
+                                if struct.unpack_from("<i", raw, off + ptr)[0] == 0)
                     if cores > 0:
                         return cores
         except Exception:
