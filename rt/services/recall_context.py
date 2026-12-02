@@ -1,5 +1,4 @@
 """Contesto disciplinare deterministico condiviso da classificatore e recall."""
-import copy
 import hashlib
 import json
 import re
@@ -51,8 +50,15 @@ def lesson_context(lesson_dir, *, include_structure=False):
             stamps.append(None)
     context = _lesson_context(str(lesson_dir), *stamps)
     # La vista disciplinare conserva le impronte storiche del classificatore.
-    keys = context.keys() if include_structure else ("materia", "titolo_lezione", "argomenti_lezione")
-    return {key: copy.deepcopy(context[key]) for key in keys}
+    result = {
+        "materia": context["materia"],
+        "titolo_lezione": context["titolo_lezione"],
+        "argomenti_lezione": list(context["argomenti_lezione"]),
+    }
+    if include_structure:
+        result["docente"] = context["docente"]
+        result["scaletta"] = [dict(u) for u in context["scaletta"]]
+    return result
 
 
 @lru_cache(maxsize=256)

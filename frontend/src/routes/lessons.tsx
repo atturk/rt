@@ -1,9 +1,9 @@
 import { BookOpen, Brain, Download, Image, Info, SearchX, ShieldCheck } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ApiError, errorMessage, type Schemas } from '@/api/client'
-import { useDeleteLesson, useLesson, useLessonDocument, useLessons } from '@/api/hooks'
+import { useDeleteLesson, useDismissLessonNotice, useLesson, useLessonDocument, useLessons } from '@/api/hooks'
 import { LessonPageNavigation } from '@/components/shared/LessonPageNavigation'
 import { AudioPlayer } from '@/components/lesson/AudioPlayer'
 import { AudioProvider } from '@/components/lesson/audio'
@@ -399,6 +399,7 @@ export function LessonPage() {
   })
   const jobs = useJobs({ lesson_id: id, limit: 20 })
   const dismissJob = useDismissJob()
+  const dismissNotice = useDismissLessonNotice(id)
   const latestJob = jobs.data?.[0]
   const failedJob = latestJob?.state === 'failed' && !latestJob.dismissed ? latestJob : null
   const lessonHasContent = lesson.data?.phases.rewrite === 'VALID' || (Boolean(document.data?.markdown?.trim()) && !document.data?.pending)
@@ -476,6 +477,53 @@ export function LessonPage() {
               </div>
             </Alert>
           )}
+          {l.notices?.map((notice) => {
+            const label = notice.link_label || 'Componenti di RT'
+            const linkIndex = notice.link ? notice.message.indexOf(label) : -1
+            return (
+              <Alert
+                key={notice.id}
+                tone="warning"
+                className="mt-5 flex flex-col gap-2"
+                data-testid={`lesson-notice-${notice.id}`}
+              >
+                <p className="font-medium">
+                  {notice.link && linkIndex >= 0 ? (
+                    <>
+                      {notice.message.slice(0, linkIndex)}
+                      <Link to={notice.link} className="font-medium text-link underline">
+                        {label}
+                      </Link>
+                      {notice.message.slice(linkIndex + label.length)}
+                    </>
+                  ) : (
+                    <>
+                      {notice.message}
+                      {notice.link && (
+                        <>
+                          {' '}
+                          <Link to={notice.link} className="font-medium text-link underline">
+                            {label}
+                          </Link>
+                        </>
+                      )}
+                    </>
+                  )}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={dismissNotice.isPending}
+                    onClick={() => dismissNotice.mutate(notice.id)}
+                    data-testid={`dismiss-lesson-notice-${notice.id}`}
+                  >
+                    Chiudi
+                  </Button>
+                </div>
+              </Alert>
+            )
+          })}
           <LessonProgress lessonId={l.id} job={job} pendingOutline={pendingOutline} />
           {outline.isError && !(outline.error instanceof ApiError && outline.error.code === 'outline_not_found') && <Alert tone="danger" className="mt-5">{errorMessage(outline.error)}<Button size="sm" variant="outline" onClick={() => void outline.refetch()}>Riprova</Button></Alert>}
           {outline.data && pendingOutline

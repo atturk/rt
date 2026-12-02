@@ -114,6 +114,14 @@ def get_lesson(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
     return lesson_service.lesson_detail(lesson_id, lesson_dir)
 
 
+@router.post("/lessons/{lesson_id}/notices/{notice_id}/dismiss", response_model=schemas.Message,
+             summary="Chiude un avviso sulla lezione")
+def dismiss_lesson_notice_endpoint(lesson_id: int, notice_id: str, lesson_dir: LessonDir, _actor: Actor):
+    from rt.services.lesson_notices import dismiss_lesson_notice
+    dismiss_lesson_notice(lesson_dir, notice_id)
+    return {"message": "Avviso chiuso."}
+
+
 @router.patch("/lessons/{lesson_id}/metadata", response_model=schemas.LessonDetail,
               summary="Modifica i metadati e rinomina la cartella; 409 con un job attivo")
 def patch_metadata(lesson_id: int, body: schemas.LessonMetadataUpdate, lesson_dir: LessonDir, _actor: Actor):

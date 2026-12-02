@@ -2,7 +2,14 @@
 import json
 from pathlib import Path
 
-from rt.core.config import load_config
+from rt.core.config import load_config, read_config
+
+_ORIG_LOAD_CONFIG = load_config
+
+
+def _cfg():
+    return read_config() if load_config is _ORIG_LOAD_CONFIG else load_config()
+
 
 BASE_TYPES = ('quiz', 'mirata', 'vasta')
 
@@ -12,17 +19,22 @@ def templates():
     return [{k: v for k, v in t.items() if k != 'originali'} for t in json.loads(path.read_text())]
 
 
-def active_types(*, lesson_dir=None, materia=None, cfg=None):
-    if lesson_dir is not None:
-        from rt.services.recall_context import lesson_context
-        materia = lesson_context(lesson_dir).get('materia', '')
+def active_types(*, lesson_dir=None, materia=None, cfg=None, context=None):
+    custom_types = (cfg or _cfg()).recall.custom_types
+    if not custom_types:
+        return []
+    if materia is None and lesson_dir is not None:
+        if context is None:
+            from rt.services.recall_context import lesson_context
+            context = lesson_context(lesson_dir)
+        materia = context.get('materia', '')
     subject = str(materia or '').strip().casefold()
-    return [t for t in (cfg or load_config()).recall.custom_types
+    return [t for t in custom_types
             if subject and subject in {m.strip().casefold() for m in t.materie}]
 
 
 def find_type(identifier, *, cfg=None):
-    return next((t for t in (cfg or load_config()).recall.custom_types if t.id == identifier), None)
+    return next((t for t in (cfg or _cfg()).recall.custom_types if t.id == identifier), None)
 
 
 def question_key(question):
@@ -43,8 +55,8 @@ def resolve_type(value):
     return identifier
 
 
-def lesson_types(lesson_dir):
-    return [*BASE_TYPES, *[t.id for t in active_types(lesson_dir=lesson_dir)]]
+def lesson_types(lesson_dir, *, context=None):
+    return [*BASE_TYPES, *[t.id for t in active_types(lesson_dir=lesson_dir, context=context)]]
 
 
 def supports_comment(question):

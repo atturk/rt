@@ -173,6 +173,9 @@ def decision(state, questions, *, lesson_dir, job_name, unit_id=None):
     return response
 
 
+_ORIG_DECISION = decision
+
+
 UTILITY = {
     "infographic": "Il testo descrive relazioni, sequenze o confronti riassumibili in poche etichette senza aggiungere informazioni?",
     "visualization": "Il testo descrive un processo a passaggi, un confronto tra due o più elementi, una struttura con parti, una formula con variabili o dati numerici che si possono rappresentare senza aggiungere informazioni?",

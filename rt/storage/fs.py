@@ -242,17 +242,17 @@ def _read_row(t: DbTarget):
 
 
 def file_cache_key(path) -> Optional[Tuple[str, Any]]:
-    """Chiave di cache (percorso, sha o mtime) basata sul backend storage."""
-    p = os.fspath(path)
+    """Chiave di cache (percorso, sha o mtime+size) basata sul backend storage."""
+    p = os.path.abspath(os.fspath(path))
     t = resolve(p)
     if t is not None:
         row = _read_row(t)
         if row is None:
             return None
-        return (p, row.sha256 if row.sha256 is not None else row.mtime)
+        return (p, row.sha256 if row.sha256 is not None else (row.mtime, row.size))
     try:
         st = os.stat(p)
-        return (p, st.st_mtime_ns)
+        return (p, (st.st_mtime_ns, st.st_size))
     except OSError:
         return None
 
@@ -787,8 +787,7 @@ def db_lessons_under(root) -> List[str]:
     from rt.db.session import read_scope
     r = _norm(root)
     with read_scope(db) as s:
-        paths = list(s.scalars(select(Lesson.path).where(Lesson.storage == STORAGE_DB,
-                                                         Lesson.path.startswith(r + os.sep, autoescape=True))))
+        paths = list(s.scalars(select(Lesson.path).where(Lesson.storage == STORAGE_DB)))
     return sorted(p for p in paths if os.path.dirname(p) == r)
 
 
