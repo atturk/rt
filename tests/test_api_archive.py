@@ -203,3 +203,82 @@ def test_history_snapshots_are_not_counted_as_lessons(api_client, archive_lesson
     assert response.status_code == 200
     assert response.json()['usi'] == 1
     assert response.json()['lezioni'][0]['id'] == lid
+
+
+def test_list_entries_includes_new_row_fields_with_two_lessons(api_client, archive_lesson):
+    lid1, directory, source, root = archive_lesson
+    second = make_lesson(root, name='Seconda lezione')
+    (Path(second) / 'info.yaml').write_text(
+        'titolo: Seconda lezione\ndata: 2026-11-20\nmateria: Patologia\n',
+        encoding='utf-8',
+    )
+    lid2 = next(l['id'] for l in api_client.get('/api/v1/lessons').json() if l['path'] == second)
+    add_source(second, 'materiale', 'Libro.pdf', (Path(directory) / source.file).read_bytes(), pagine=[3])
+
+    listing = api_client.get('/api/v1/archive').json()
+    assert len(listing) == 1
+    entry = listing[0]
+    assert isinstance(entry['aggiunto_il'], str) and len(entry['aggiunto_il']) > 0
+    assert isinstance(entry['versione'], int) and entry['versione'] > 0
+    assert len(entry['lezioni']) == 2
+    assert {l['id'] for l in entry['lezioni']} == {lid1, lid2}
+    for lesson_item in entry['lezioni']:
+        assert set(lesson_item.keys()) == {'id', 'titolo', 'data', 'materia', 'pagine'}
+    assert api_client.get('/api/v1/archive', params={'q': 'Seconda lezione'}).json() == listing
+
+
+def test_thumbnails_created_resized_regenerated_and_404_when_deleted(api_client, archive_lesson):
+    _, directory, _, _ = archive_lesson
+    wide_pdf = fitz.open()
+    for _ in range(2):
+        wide_pdf.new_page(width=800, height=400)
+    src = add_source(directory, 'materiale', 'Slides.pdf', wide_pdf.tobytes(), pagine=[1], estrai='immagini')
+    wide_pdf.close()
+
+    # Salva immagine pagina 1 a piena risoluzione (> 320 px) e pagina 2.
+    folder = Path(archive.entry_dir(src.impronta))
+    folder.mkdir(parents=True, exist_ok=True)
+    for page_num, color in ((1, 'red'), (2, 'blue')):
+        buf = io.BytesIO()
+        Image.new('RGB', (800, 400), color).save(buf, format='PNG')
+        (folder / f'page-{page_num}-1.png').write_bytes(buf.getvalue())
+    archive.write_json(str(folder / 'pages.json'), {
+        'impronta': src.impronta,
+        'pages': [
+            {'numero': 1, 'testo': 'S1', 'immagini': ['page-1-1.png'], 'has_figures': True},
+            {'numero': 2, 'testo': 'S2', 'immagini': ['page-2-1.png'], 'has_figures': True},
+        ],
+    })
+
+    # 1. Miniatura creata e ridotta a 320 px in proporzione
+    res = api_client.get(f'/api/v1/archive/{src.impronta}/pages/1/thumb.webp?v=1')
+    assert res.status_code == 200
+    assert res.headers['content-type'] == 'image/webp'
+    assert 'immutable' in res.headers['cache-control']
+    thumb_path = folder / 'miniature' / 'page-1.webp'
+    assert thumb_path.is_file()
+    with Image.open(io.BytesIO(res.content)) as thumb:
+        assert thumb.format == 'WEBP'
+        assert thumb.size == (320, 160)
+
+    # 2. Dopo crop con sostituzione la cache viene eliminata e la miniatura rigenerata
+    crop_res = api_client.post(
+        f'/api/v1/archive/{src.impronta}/pages/1/crop',
+        json={'rect': [0, 0, 0.5, 1.0], 'sostituisci': True},
+    )
+    assert crop_res.status_code == 200
+    assert not thumb_path.exists()
+    res_after_crop = api_client.get(f'/api/v1/archive/{src.impronta}/pages/1/thumb.webp?v=2')
+    assert res_after_crop.status_code == 200
+    assert thumb_path.is_file()
+    with Image.open(io.BytesIO(res_after_crop.content)) as thumb:
+        assert thumb.size == (320, 320)
+
+    # 3. 404 dopo eliminazione della pagina
+    res2 = api_client.get(f'/api/v1/archive/{src.impronta}/pages/2/thumb.webp')
+    assert res2.status_code == 200
+    assert (folder / 'miniature' / 'page-2.webp').is_file()
+    del_res = api_client.post(f'/api/v1/archive/{src.impronta}/pages/delete', json={'pagine': [2]})
+    assert del_res.status_code == 200
+    assert not (folder / 'miniature' / 'page-2.webp').exists()
+    assert api_client.get(f'/api/v1/archive/{src.impronta}/pages/2/thumb.webp').status_code == 404
