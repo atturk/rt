@@ -7419,10 +7419,27 @@ export interface components {
              */
             source_name: string;
             /**
+             * Suggested Macro
+             * @description Macro unità più probabile per i materiali non collocati
+             */
+            suggested_macro?: string | null;
+            /**
+             * Text Excerpt
+             * @description Estratto di testo per pagine dei materiali senza immagine
+             * @default
+             */
+            text_excerpt: string;
+            /**
              * Units
              * @description Unità in cui compare nel documento
              */
             units?: string[];
+            /**
+             * Unplaced
+             * @description True se la pagina dei materiali non è stata collocata automaticamente
+             * @default false
+             */
+            unplaced: boolean;
             /**
              * Url
              * @description Percorso dell'API che serve il file

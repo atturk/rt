@@ -4,6 +4,7 @@ export type MediaGroup = {
   name: string
   images: LessonImage[]
   usedCount: number
+  unplacedCount: number
   totalCount: number
   flatStartIndex: number
 }
@@ -30,10 +31,12 @@ export function groupMediaImages(images: LessonImage[]): MediaGroup[] {
   let runningIndex = 0
   for (const [name, imgs] of map.entries()) {
     const usedCount = imgs.filter((i) => i.in_document).length
+    const unplacedCount = imgs.filter((i) => i.unplaced && !i.in_document).length
     groups.push({
       name,
       images: imgs,
       usedCount,
+      unplacedCount,
       totalCount: imgs.length,
       flatStartIndex: runningIndex,
     })

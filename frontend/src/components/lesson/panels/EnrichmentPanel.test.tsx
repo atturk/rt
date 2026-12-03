@@ -579,4 +579,95 @@ it('trascinamento di una miniatura di unità sul pannello mostra il velo di rimo
   window.removeEventListener('rt-editor-remove-image-occurrence', occurrenceListener)
 })
 
+it('filtro placed/unplaced, combinazione AND con Da descrivere, badge unplaced-count e riga di aiuto', async () => {
+  const mixedImages = [
+    { name: 'placed-desc.png', url: '/u/1.png', source_name: 'Slide.pdf', source: 'material:s1:1', page: 1, in_document: true, units: ['1.1'], descritta: true, in_assets: true, unplaced: false, text_excerpt: '' },
+    { name: 'unplaced-desc.png', url: '/u/2.png', source_name: 'Slide.pdf', source: 'material:s1:2', page: 2, in_document: false, units: [], descritta: true, in_assets: true, unplaced: true, suggested_macro: '2', text_excerpt: '' },
+    { name: 'unplaced-undesc.png', url: '/u/3.png', source_name: 'Slide.pdf', source: 'material:s1:3', page: 3, in_document: false, units: [], descritta: false, in_assets: false, unplaced: false, text_excerpt: '' },
+    { name: 'editor-undesc.png', url: '/u/4.png', source_name: "Dall'editor", source: 'editor:x.png', page: null, in_document: false, units: [], descritta: false, in_assets: true, unplaced: false, text_excerpt: '' },
+  ]
+
+  vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+    if (path === '/api/v1/lessons/{lesson_id}') return Promise.resolve(ok({ id: 5, materia: 'FISIOLOGIA' }))
+    if (path === '/api/v1/archive/summary') return Promise.resolve(ok({ file: 10, da_continuare: 0 }))
+    if (path === '/api/v1/lessons/{lesson_id}/sources') return Promise.resolve(ok({ sources: [] }))
+    if (path === '/api/v1/lessons/{lesson_id}/images') return Promise.resolve(ok({ images: mixedImages }))
+    if (path === '/api/v1/lessons/{lesson_id}/enrichment') return Promise.resolve(ok({ elements: [], units: [] }))
+    if (path === '/api/v1/lessons/{lesson_id}/document') return Promise.resolve(ok({ markdown: '# Doc\n### 1.1 U\n![x](assets/images/placed-desc.png)\n', sections: [] }))
+    return Promise.resolve(ok({}))
+  }) as never)
+
+  renderPanel()
+
+  expect(await screen.findByText(/Media della lezione · 4/)).toBeInTheDocument()
+
+  // Badge unplaced-count = 2 (unplaced-desc + unplaced-undesc, esclusa editor-undesc)
+  const badge = screen.getByTestId('unplaced-count')
+  expect(badge).toHaveTextContent('2')
+
+  // Helper non visibile quando filtro è Tutti
+  expect(screen.queryByTestId('unplaced-helper')).not.toBeInTheDocument()
+
+  // Apri menu collocazione e scegli «Da collocare»
+  fireEvent.click(screen.getByTestId('filter-placement'))
+  fireEvent.click(screen.getByTestId('filter-placement-unplaced'))
+
+  expect(screen.queryByTestId('media-cell-placed-desc.png')).not.toBeInTheDocument()
+  expect(screen.getByTestId('media-cell-unplaced-desc.png')).toBeInTheDocument()
+  expect(screen.getByTestId('media-cell-unplaced-undesc.png')).toBeInTheDocument()
+  expect(screen.queryByTestId('media-cell-editor-undesc.png')).not.toBeInTheDocument()
+  expect(screen.getByTestId('unplaced-helper')).toHaveTextContent(
+    'RT non era abbastanza sicuro di dove metterle: trascinale nel punto giusto del testo.',
+  )
+  expect(screen.getByText('Da collocare · forse sez. 2')).toBeInTheDocument()
+
+  // Combina con Da descrivere (AND) -> resta solo unplaced-undesc.png
+  fireEvent.click(screen.getByTestId('filter-undescribed'))
+  expect(screen.queryByTestId('media-cell-unplaced-desc.png')).not.toBeInTheDocument()
+  expect(screen.getByTestId('media-cell-unplaced-undesc.png')).toBeInTheDocument()
+  expect(screen.queryByTestId('media-cell-editor-undesc.png')).not.toBeInTheDocument()
+
+  // Scegli «Nel testo» (combinato con Da descrivere attivo -> 0 risultati)
+  fireEvent.click(screen.getByTestId('filter-placement'))
+  fireEvent.click(screen.getByTestId('filter-placement-placed'))
+  expect(screen.queryByTestId('media-cell-placed-desc.png')).not.toBeInTheDocument()
+
+  // Tutti (LayoutGrid) azzera entrambi i filtri
+  fireEvent.click(screen.getByTestId('filter-all'))
+  expect(screen.getByTestId('media-cell-placed-desc.png')).toBeInTheDocument()
+  expect(screen.getByTestId('media-cell-unplaced-desc.png')).toBeInTheDocument()
+  expect(screen.getByTestId('media-cell-unplaced-undesc.png')).toBeInTheDocument()
+  expect(screen.getByTestId('media-cell-editor-undesc.png')).toBeInTheDocument()
+
+  // Ora solo «Nel testo»
+  fireEvent.click(screen.getByTestId('filter-placement'))
+  fireEvent.click(screen.getByTestId('filter-placement-placed'))
+  expect(screen.getByTestId('media-cell-placed-desc.png')).toBeInTheDocument()
+  expect(screen.queryByTestId('media-cell-unplaced-desc.png')).not.toBeInTheDocument()
+  expect(screen.queryByTestId('unplaced-helper')).not.toBeInTheDocument()
+})
+
+it('nasconde il badge unplaced-count quando tutte le voci sono collocate', async () => {
+  vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+    if (path === '/api/v1/lessons/{lesson_id}') return Promise.resolve(ok({ id: 5, materia: 'FISIOLOGIA' }))
+    if (path === '/api/v1/archive/summary') return Promise.resolve(ok({ file: 10, da_continuare: 0 }))
+    if (path === '/api/v1/lessons/{lesson_id}/sources') return Promise.resolve(ok({ sources: [] }))
+    if (path === '/api/v1/lessons/{lesson_id}/images')
+      return Promise.resolve(
+        ok({
+          images: [
+            { name: 'img1.png', url: '/u/1.png', in_document: true, units: ['1.1'], descritta: true, in_assets: true, unplaced: false, text_excerpt: '' },
+          ],
+        }),
+      )
+    if (path === '/api/v1/lessons/{lesson_id}/enrichment') return Promise.resolve(ok({ elements: [], units: [] }))
+    if (path === '/api/v1/lessons/{lesson_id}/document') return Promise.resolve(ok({ markdown: '# Doc\n### 1.1 U\n![x](assets/images/img1.png)\n', sections: [] }))
+    return Promise.resolve(ok({}))
+  }) as never)
+
+  renderPanel()
+  expect(await screen.findByText(/Media della lezione · 1/)).toBeInTheDocument()
+  expect(screen.queryByTestId('unplaced-count')).not.toBeInTheDocument()
+})
+
 
