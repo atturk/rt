@@ -480,8 +480,6 @@ def run_menubar(base_url: Optional[str] = None) -> int:
     """Avvia l'icona di stato nella barra dei menu di macOS. No-op fuori da macOS."""
     if sys.platform != "darwin":
         return 0
-    from rt.core.log_stamp import stamp_std_streams
-    stamp_std_streams()
 
     import AppKit
     import objc
@@ -608,7 +606,7 @@ def run_menubar(base_url: Optional[str] = None) -> int:
 def cmd_menubar(_args: Optional[argparse.Namespace] = None) -> None:
     from rt.core.log_stamp import stamp_std_streams
     from rt.services.service_manager import menubar_supported
-    stamp_std_streams()
+    stamp_std_streams()  # qui e non in run_menubar: i test chiamano run_menubar e lo stream resterebbe avvolto
     if not menubar_supported():
         # uscita pulita: launchd non la riavvia (KeepAlive solo sulle uscite con errore)
         print("Barra dei menu non disponibile: manca PyObjC (AppKit) in questa installazione.")
