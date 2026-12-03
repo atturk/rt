@@ -1,5 +1,5 @@
 import { Check, type LucideIcon } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 import { createPortal } from 'react-dom'
 import { useMenuPosition } from '@/lib/useMenuPosition'
@@ -8,13 +8,22 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { IconButton } from '@/components/ui/icon-button'
 import { cn } from '@/lib/utils'
 
-export type MenuSection = { label: string; items: { label: string; checked: boolean; onSelect: () => void }[] }
+export type MenuSection = { label: string; items: { label: string; checked: boolean; onSelect: () => void; testId?: string }[] }
 
 /**
  * Pulsante a icona con un menu di scelte (Ordina; Raggruppa sul telefono). Frecce su e giù
  * fra le voci, Esc e clic fuori chiudono e il focus torna al pulsante.
  */
-export function MenuButton({ label, icon, sections, className, buttonClassName }: { label: string; icon: LucideIcon; sections: MenuSection[]; className?: string; buttonClassName?: string }) {
+export function MenuButton({ label, icon, sections, className, buttonClassName, testId, badge, active }: {
+  label: string
+  icon: LucideIcon
+  sections: MenuSection[]
+  className?: string
+  buttonClassName?: string
+  testId?: string
+  badge?: ReactNode
+  active?: boolean
+}) {
   const [open, setOpen] = useState(false)
   const menuId = useId()
   const root = useRef<HTMLDivElement>(null)
@@ -57,7 +66,7 @@ export function MenuButton({ label, icon, sections, className, buttonClassName }
 
   return (
     <div ref={root} className={cn('relative', className)}>
-      <IconButton label={label} icon={icon} className={buttonClassName} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} active={open} onClick={() => setOpen(!open)} />
+      <IconButton label={label} icon={icon} className={buttonClassName} data-testid={testId} badge={badge} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} active={active || open} onClick={() => setOpen(!open)} />
       {open && createPortal(
         <div
           ref={menu}
@@ -78,6 +87,7 @@ export function MenuButton({ label, icon, sections, className, buttonClassName }
                   role="menuitemradio"
                   aria-checked={item.checked}
                   tabIndex={-1}
+                  data-testid={item.testId}
                   onClick={() => {
                     item.onSelect()
                     close(true)

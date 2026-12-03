@@ -737,3 +737,89 @@ def test_archive_pages_share_one_group_named_after_the_file(api_client, ws, rt_d
     assert (by_name["p101.png"]["page"], by_name["p102.png"]["page"]) == (101, 102)
     # File non presente nel mio Archivio (lezione fatta su un altro Mac): il nome viene dall'alt.
     assert by_name["other.png"]["source_name"] == "slide altrove.pdf"
+
+
+def test_images_list_unplaced_flags_suggested_macro_and_text_only_excerpt(api_client, ws):
+    """GET /images segna unplaced e suggested_macro da material_attachments, azzera unplaced se in_document=True,
+    e per pagine senza immagini serve text_excerpt con url vuoto."""
+    import json
+    from rt.core.sources import Source, _save
+    from rt.pipeline.add_images import compute_image_hash, save_image_descriptions, save_raw_image
+    from rt.storage import fs
+
+    lesson = make_lesson(ws)
+    run_mock_pipeline(lesson)
+    lid = _lesson_id(api_client)
+
+    impronta = "c" * 64
+    source = Source(id="src_m1", tipo="materiale", file="dispensa.pdf", impronta=impronta, aggiunta_il="2026-11-30", ordine=1)
+    _save(lesson, [source])
+
+    mat_dir = os.path.join(lesson, "materials", impronta)
+    fs.makedirs(mat_dir, exist_ok=True)
+    _png(os.path.join(mat_dir, "page-1-1.png"))
+    _png(os.path.join(mat_dir, "page-2-1.png"))
+    _png(os.path.join(mat_dir, "page-3-1.png"))
+
+    # Pagina 1 collocata, Pagina 2 non collocata (macro "2"), Pagina 3 non collocata ma già trascinata nel testo,
+    # Pagina 4 solo testo (senza immagini) non collocata (macro "1")
+    long_text = "Testo della quarta pagina senza immagine. " * 15
+    pages = [
+        {"numero": 1, "testo": "Pagina uno collocata", "immagini": [f"materials/{impronta}/page-1-1.png"]},
+        {"numero": 2, "testo": "Pagina due non collocata", "immagini": [f"materials/{impronta}/page-2-1.png"]},
+        {"numero": 3, "testo": "Pagina tre trascinata", "immagini": [f"materials/{impronta}/page-3-1.png"]},
+        {"numero": 4, "testo": long_text, "immagini": []},
+    ]
+    with fs.open(os.path.join(mat_dir, "pages.json"), "w", encoding="utf-8") as f:
+        json.dump({"impronta": impronta, "pages": pages}, f)
+
+    # Salviamo pagina 1 e pagina 3 in assets/images (e pagina 3 inserita nel markdown)
+    with open(os.path.join(mat_dir, "page-1-1.png"), "rb") as f:
+        b1 = f.read()
+    b3 = b1 + b"extra"
+    h1 = compute_image_hash(b1)
+    h3 = compute_image_hash(b3)
+    rel1 = save_raw_image(lesson, b1, h1)
+    rel3 = save_raw_image(lesson, b3, h3)
+    save_image_descriptions(lesson, {
+        h1: {"filename": rel1, "source": "material:src_m1:1", "alt_text": "Pag 1", "ocr_text": "Pag 1"},
+        h3: {"filename": rel3, "source": "material:src_m1:3", "alt_text": "Materiale non collocato", "unplaced": True, "ocr_text": "Pag 3"},
+    })
+
+    doc = api_client.get(f"/api/v1/lessons/{lid}/document").json()["markdown"]
+    api_client.put(f"/api/v1/lessons/{lid}/document/draft", json={"markdown": doc + f"\n![p3]({rel3})\n"})
+
+    with open(os.path.join(lesson, "material_attachments.json"), "w", encoding="utf-8") as f:
+        json.dump({
+            "pages_by_unit": {"1.1": [{"source_id": "src_m1", "page": 1, "text": "Pagina uno collocata"}]},
+            "pages_by_macro": {},
+            "unplaced": [
+                {"source_id": "src_m1", "page": 2, "macro_id": "2", "text": "Pagina due non collocata"},
+                {"source_id": "src_m1", "page": 3, "macro_id": "2", "text": "Pagina tre trascinata"},
+                {"source_id": "src_m1", "page": 4, "macro_id": "1", "text": long_text},
+            ],
+            "off_topic": [],
+        }, f)
+
+    listed = api_client.get(f"/api/v1/lessons/{lid}/images").json()["images"]
+    by_page = {img["page"]: img for img in listed}
+
+    # 1: collocata -> unplaced=False, suggested_macro=None
+    assert by_page[1]["unplaced"] is False
+    assert by_page[1]["suggested_macro"] is None
+
+    # 2: non collocata -> unplaced=True, suggested_macro="2"
+    assert by_page[2]["unplaced"] is True
+    assert by_page[2]["suggested_macro"] == "2"
+
+    # 3: presente in unplaced e descriptions.unplaced=True, ma già nel testo (in_document=True) -> unplaced=False
+    assert by_page[3]["in_document"] is True
+    assert by_page[3]["unplaced"] is False
+    assert by_page[3]["suggested_macro"] is None
+
+    # 4: solo testo -> url vuoto, text_excerpt troncato a ~300 caratteri, unplaced=True, suggested_macro="1"
+    assert by_page[4]["url"] == ""
+    assert by_page[4]["unplaced"] is True
+    assert by_page[4]["suggested_macro"] == "1"
+    assert 0 < len(by_page[4]["text_excerpt"]) <= 300
+    assert by_page[4]["text_excerpt"].startswith("Testo della quarta pagina senza immagine.")
