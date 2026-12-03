@@ -820,9 +820,12 @@ def _strip_timestamp(line: str) -> Tuple[Optional[str], str]:
     return match.group(2), rest
 
 
+_RE_HEX_ADDR = re.compile(r"0x[0-9a-fA-F]{6,}")
+
+
 def _normalize_for_dedup(line: str) -> str:
     _, body = _strip_timestamp(line)
-    return _RE_CLIENT_PORT.sub(r"\1", body.lstrip())
+    return _RE_HEX_ADDR.sub("0x…", _RE_CLIENT_PORT.sub(r"\1", body.lstrip()))
 
 
 def _collapse_api_polling(lines: List[str]) -> List[str]:
@@ -899,7 +902,9 @@ def _collapse_consecutive_duplicates(lines: List[str]) -> List[str]:
             last_line = lines[j]
             j += 1
         extra = j - idx - 1
-        if extra > 0:
+        if extra == 1:  # una sola ripetizione: la riga costa meno del riassunto
+            out.append(last_line)
+        elif extra > 1:
             hms, _ = _strip_timestamp(last_line)
             if hms:
                 out.append(f"    … (ripetuta altre {extra} volte, fino alle {hms})")
@@ -922,7 +927,9 @@ def _record_summary_item(
     hms: Optional[str],
     body: str,
 ) -> None:
-    norm_body = _RE_CLIENT_PORT.sub(r"\1", body).strip()
+    # Gli indirizzi di memoria (0x10ee00d60) cambiano a ogni crash: senza toglierli lo stesso errore
+    # ripetuto non si raggruppa.
+    norm_body = _RE_HEX_ADDR.sub("0x…", _RE_CLIENT_PORT.sub(r"\1", body)).strip()
     if len(norm_body) > SUMMARY_LINE_CHARS:
         norm_body = norm_body[:SUMMARY_LINE_CHARS] + "…"
     key = (file_name, norm_body)
