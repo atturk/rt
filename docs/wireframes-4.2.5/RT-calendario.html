@@ -182,14 +182,14 @@ svg{width:18px;height:18px;flex:none}
   <div class="phones" id="phones"></div>
 </div>
 <script>
-const M={DM:['Data mining','--m1'],EM:['Elettromagnetismo','--m2'],GOQS:['GOQS','--m3'],PGSS:['PGSS','--m4'],GEN:['Generale','--m5'],DIR:['Diritto','--m6'],CLI:['Clinica','--m7']};
-const DOC={DM:'Prof. Ferraris',EM:'Prof.ssa Bassi',GOQS:'Prof. Lanza',PGSS:'Prof.ssa Greco',GEN:'Prof. Rinaldi',DIR:'Prof. Conte',CLI:'Prof.ssa Villa'};
+const M={DM:['Data mining','--m1'],EM:['Elettromagnetismo','--m2'],ECA:['Economia aziendale','--m3'],RO:['Ricerca operativa','--m4'],GEN:['Generale','--m5'],DIR:['Diritto','--m6'],CLI:['Clinica','--m7']};
+const DOC={DM:'Prof. Ferraris',EM:'Prof.ssa Bassi',ECA:'Prof. Marino',RO:'Prof.ssa Costa',GEN:'Prof. Rinaldi',DIR:'Prof. Conte',CLI:'Prof.ssa Villa'};
 const DAYS=['Lun','Mar','Mer','Gio','Ven'],DAYL=['lunedì','martedì','mercoledì','giovedì','venerdì'],T0=8.5;
-const TPL=[[0,'DM',9.5,11.5],[0,'EM',11.5,13.5],[0,'GEN',16.5,18.5],[1,'DM',8.5,10.5],[1,'GOQS',10.5,13.5],[1,'PGSS',14.5,16.5],
- [2,'DM',8.5,11.5],[2,'EM',11.5,13.5],[2,'PGSS',14.5,16.5],[2,'GEN',16.5,18.5],[3,'PGSS',9.5,11.5],[3,'GEN',11.5,13.5],[4,'CLI',8.5,11.5],[4,'GEN',11.5,13.5]];
+const TPL=[[0,'DM',9.5,11.5],[0,'EM',11.5,13.5],[0,'GEN',16.5,18.5],[1,'DM',8.5,10.5],[1,'ECA',10.5,13.5],[1,'RO',14.5,16.5],
+ [2,'DM',8.5,11.5],[2,'EM',11.5,13.5],[2,'RO',14.5,16.5],[2,'GEN',16.5,18.5],[3,'RO',9.5,11.5],[3,'GEN',11.5,13.5],[4,'CLI',8.5,11.5],[4,'GEN',11.5,13.5]];
 const WEEKS=[{n:'02',from:5,to:9,extra:[[0,'DIR',14.5,16.5],[3,'DIR',14.5,17.5]]},{n:'03',from:12,to:16,extra:[[0,'DIR',14.5,16.5],[3,'DIR',14.5,16.5]]},{n:'04',from:19,to:23,extra:[]},{n:'05',from:26,to:30,extra:[]}];
 const ST={'02|0|DM|9.5':{s:'seguita',rec:{t:'Clustering gerarchico',p:5,of:8}},'02|0|EM|11.5':{s:'seguita',rec:{t:'Legge di Gauss',p:8,of:8}},'02|0|DIR|14.5':{s:'seguita',rec:{t:'Fonti del diritto',p:2,of:6}},
- '02|1|DM|8.5':{s:'seguita',rec:{t:'Regole associative',p:3,of:9}},'02|1|GOQS|10.5':{s:'nonseguita'},'02|2|DM|8.5':{s:'seguita',rec:{t:'Alberi di decisione',p:0,of:11}},'02|2|GEN|16.5':{s:'saltare'},
+ '02|1|DM|8.5':{s:'seguita',rec:{t:'Regole associative',p:3,of:9}},'02|1|ECA|10.5':{s:'nonseguita'},'02|2|DM|8.5':{s:'seguita',rec:{t:'Alberi di decisione',p:0,of:11}},'02|2|GEN|16.5':{s:'saltare'},
  '02|3|DIR|14.5':{s:'annullata'},'02|4|CLI|8.5':{s:'nonseguita'},'02|4|GEN|11.5':{s:'seguita',rec:{t:'Ciclo cellulare',p:1,of:7}},'03|0|DM|9.5':{s:'seguita',rec:{t:'k-means',p:0,of:0}},'03|3|DIR|14.5':{s:'saltare'}};
 const SL={seguire:'Da seguire',seguita:'Seguita',nonseguita:'Non seguita',saltare:'Da saltare',annullata:'Annullata'};
 const P={seguita:'<path d="M20 6 9 17l-5-5"/>',nonseguita:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',saltare:'<path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/>',

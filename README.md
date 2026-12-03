@@ -29,7 +29,7 @@ RT offre diversi vantaggi rispetto a una rielaborazione "one shot" da parte di u
 2. la Verifica confronta quanto detto a voce con le slide e le dispense del docente e segnala contraddizioni, termini sbagliati e passaggi saltati, citando la fonte: un LLM che riceve solo il trascritto non ha modo di accorgersene
 
 ## Licenza
-Copyright (C) 2026 Attilio Turco
+Copyright (C) 2026 atturk
 
 RT è software libero: puoi ridistribuirlo e/o modificarlo secondo i termini della [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). Se modifichi RT e lo offri ad altri come servizio in rete, devi rendere disponibile il codice sorgente delle tue modifiche alle stesse condizioni.
 

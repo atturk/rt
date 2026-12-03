@@ -882,7 +882,7 @@ describe('Conferma materia nuova (Voce 10)', () => {
   const subjectsData = [
     { nome: 'Biologia', lezioni: 2, docenti: [] },
     { nome: 'Data mining', lezioni: 1, docenti: [] },
-    { nome: 'PGSS', lezioni: 3, docenti: [] },
+    { nome: 'RO', lezioni: 3, docenti: [] },
   ]
 
   beforeEach(() => {

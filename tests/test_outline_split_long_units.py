@@ -35,7 +35,7 @@ def _fixed_threshold(monkeypatch, request):
 
 
 def test_real_threshold_catches_merged_exercise_unit():
-    # PGSS (28/11): l'unità che fondeva gli esempi svolti aveva 1371 parole; quella buona 924.
+    # L'unità che fondeva gli esempi svolti aveva 1371 parole; quella separata 924.
     from rt.pipeline import outline
     assert 924 < outline.MAX_UNIT_WORDS < 1371
 

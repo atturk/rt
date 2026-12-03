@@ -543,7 +543,7 @@ RECALL_RELEVANCE_RULES = ("\n\nRILEVANZA:\n" + RELEVANCE_DEFINITION +
     "Esempi di distinzione: 'Il corso svilupperà la capacità di formulare problemi decisionali' "
     "è un obiettivo didattico: nessuna domanda. 'Il sistema sanitario persegue tutela e promozione "
     "della salute' descrive la funzione del sistema sanitario: è interrogabile. 'Il corso appartiene "
-    "all'insegnamento integrato di management sanitario' è organizzazione: nessuna domanda. "
+    "al corso integrato di biologia cellulare' è organizzazione: nessuna domanda. "
     "Non basta che un obiettivo prometta problem solving o approcci sistemici: deve essere "
     "spiegato un concetto, una relazione o un procedimento concreto della disciplina.")
 RECALL_QUIZ_SYSTEM_PROMPT += RECALL_RELEVANCE_RULES

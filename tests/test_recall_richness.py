@@ -43,10 +43,10 @@ def test_context_unchanged_when_build_copies_generated_topics(tmp_path):
     with open(lesson_path(path, 'outline.json'), 'w') as stream:
         json.dump({'lesson_title': 'Ottimizzazione', 'generated_topics': topics}, stream)
     with open(lesson_path(path, 'info.yaml'), 'w') as stream:
-        stream.write('materia: PGSS\n')
+        stream.write('materia: RO\n')
     before = lesson_context(path)
     update_info_yaml(lesson_path(path, 'info.yaml'), {'argomenti': ', '.join(topics), 'titolo': 'Ottimizzazione'})
-    assert lesson_context(path) == before == {'materia': 'PGSS', 'titolo_lezione': 'Ottimizzazione', 'argomenti_lezione': topics}
+    assert lesson_context(path) == before == {'materia': 'RO', 'titolo_lezione': 'Ottimizzazione', 'argomenti_lezione': topics}
 
 
 @pytest.mark.parametrize('level', [0, 1, 2])

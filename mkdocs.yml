@@ -39,7 +39,7 @@ theme:
   - content.code.copy
 extra:
   generator: false
-copyright: © 2026 Attilio Turco · RT è software libero (AGPL-3.0)
+copyright: © 2026 atturk · RT è software libero (AGPL-3.0)
 extra_css:
 - stile/rt.css
 markdown_extensions:

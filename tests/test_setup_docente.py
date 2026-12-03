@@ -14,20 +14,20 @@ from rt.pipeline.setup import _run_transcribe_with_spinner, run_setup
 def test_docente_is_saved_in_info_yaml_and_not_in_folder_name(tmp_path):
     audio = tmp_path / "lezione.m4a"
     audio.write_bytes(b"audio")
-    res = run_setup(str(audio), date="2026-09-30", materia="PGSS", docente="  Prof.ssa  Maria Rossi ", ora="09:30",
+    res = run_setup(str(audio), date="2026-09-30", materia="RO", docente="  Prof.ssa  Maria Rossi ", ora="09:30",
                     dest_dir=str(tmp_path), mock_asr=True, interactive=False)
     assert res["docente"] == "Prof.ssa Maria Rossi" and res["ora"] == "09:30"
     assert "Rossi" not in res["folder_name"]
     with open(lesson_path(res["lesson_dir"], "info.yaml"), encoding="utf-8") as f:
         info = yaml.safe_load(f)
     assert info["ora"] == "09:30"
-    assert info["docente"] == "Prof.ssa Maria Rossi" and info["materia"] == "PGSS"
+    assert info["docente"] == "Prof.ssa Maria Rossi" and info["materia"] == "RO"
 
 
 def test_without_docente_info_yaml_has_no_key(tmp_path):
     audio = tmp_path / "lezione.m4a"
     audio.write_bytes(b"audio")
-    res = run_setup(str(audio), date="2026-09-30", materia="PGSS", dest_dir=str(tmp_path), mock_asr=True, interactive=False)
+    res = run_setup(str(audio), date="2026-09-30", materia="RO", dest_dir=str(tmp_path), mock_asr=True, interactive=False)
     with open(lesson_path(res["lesson_dir"], "info.yaml"), encoding="utf-8") as f:
         assert "docente" not in yaml.safe_load(f)
 
@@ -70,7 +70,7 @@ def test_ora_non_valida_non_crea_la_lezione(tmp_path):
     audio = tmp_path / "lezione.m4a"
     audio.write_bytes(b"audio")
     with pytest.raises(ValueError, match="Ora non valida"):
-        run_setup(str(audio), date="2026-09-30", materia="PGSS", ora="25:00", dest_dir=str(tmp_path), mock_asr=True, interactive=False)
+        run_setup(str(audio), date="2026-09-30", materia="RO", ora="25:00", dest_dir=str(tmp_path), mock_asr=True, interactive=False)
     assert list(tmp_path.iterdir()) == [audio]
 
 

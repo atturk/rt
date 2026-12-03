@@ -247,7 +247,7 @@ export function longDate(date: string, now = new Date()): string {
   return d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
 }
 
-/** "FISIOLOGIA" → "Fisiologia", "PGSS" → "PGSS", "QA PROVA NOTTE" → "QA prova notte". */
+/** "FISIOLOGIA" → "Fisiologia", "RO" → "RO", "QA PROVA NOTTE" → "QA prova notte". */
 export function subjectName(materia: string): string {
   if (!materia || materia !== materia.toLocaleUpperCase('it')) return materia
   const words = materia.split(/(\s+)/)

@@ -117,7 +117,7 @@ describe('formati', () => {
   it('materia leggibile, durata in minuti', () => {
     expect(subjectName('FISIOLOGIA')).toBe('Fisiologia')
     expect(subjectName('Fisiologia generale')).toBe('Fisiologia generale')
-    expect(subjectName('PGSS')).toBe('PGSS')
+    expect(subjectName('RO')).toBe('RO')
     expect(subjectName('QA PROVA NOTTE')).toBe('QA prova notte')
     expect(formatDuration(3120)).toBe('52 min')
     expect(formatDuration(3900)).toBe('1 h 05 min')

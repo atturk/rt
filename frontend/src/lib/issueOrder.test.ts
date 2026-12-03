@@ -25,7 +25,7 @@ it('per gravità: prima le alte, poi per timecode', () => {
 it('gravità sconosciute dopo quelle note, senza precedenza per tipo', () => {
   const odd: Item[] = [
     { id: 'x', type: 'ALTRO', severity: 'high', startSeconds: 1 },
-    { id: 'y', type: 'ERR_ASR_ST', severity: 'boh', startSeconds: 2 },
+    { id: 'y', type: 'ERR_ASR_ST', severity: 'invalido', startSeconds: 2 },
     { id: 'z', type: 'ERR_ASR_ST', severity: 'low', startSeconds: 3 },
   ]
   expect(ids(sortIssues(odd, 'gravita', key))).toEqual(['x', 'z', 'y'])
@@ -47,5 +47,5 @@ it("legge l'ordine dall'URL con il cronologico come predefinito", () => {
   expect(parseIssueOrder('gravita')).toBe('gravita')
   expect(parseIssueOrder('cronologico')).toBe('cronologico')
   expect(parseIssueOrder(null)).toBe('cronologico')
-  expect(parseIssueOrder('boh')).toBe('cronologico')
+  expect(parseIssueOrder('invalido')).toBe('cronologico')
 })

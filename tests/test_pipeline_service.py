@@ -62,7 +62,7 @@ def test_waits_for_science_review_without_auto_accept(temp_lesson_dir, monkeypat
     assert res.decision.kind == "outline_approval"
 
     # l'outline si approva nella web; la pipeline poi si ferma sulle issue da decidere
-    outline_service.approve_outline(temp_lesson_dir, actor="attilio", channel="web")
+    outline_service.approve_outline(temp_lesson_dir, actor="utente", channel="web")
     res = run_pipeline(temp_lesson_dir, opts, RunContext())
     assert res.status == PipelineStatus.WAITING_FOR_DECISION
     assert res.decision.kind == "science_issue"

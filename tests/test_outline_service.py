@@ -28,10 +28,10 @@ def test_review_tree_is_serializable(temp_lesson_dir):
 
 def test_approve_is_persisted_with_actor_and_channel(temp_lesson_dir):
     _outline_ready(temp_lesson_dir)
-    outline_service.approve_outline(temp_lesson_dir, actor="attilio", channel="web")
+    outline_service.approve_outline(temp_lesson_dir, actor="utente", channel="web")
     assert outline_service.is_outline_approved(temp_lesson_dir)
     approval = outline_service.get_outline_review(temp_lesson_dir)["approval"]
-    assert approval["actor"] == "attilio" and approval["channel"] == "web"
+    assert approval["actor"] == "utente" and approval["channel"] == "web"
 
 
 def test_revision_invalidates_approval(temp_lesson_dir, monkeypatch):
@@ -77,7 +77,7 @@ def test_pipeline_resumes_after_approval(temp_lesson_dir, monkeypatch):
     assert res.status == PipelineStatus.WAITING_FOR_DECISION
     assert res.decision.payload["outline"]["lesson_title"]
 
-    outline_service.approve_outline(temp_lesson_dir, actor="attilio", channel="api")
+    outline_service.approve_outline(temp_lesson_dir, actor="utente", channel="api")
     res = run_pipeline(temp_lesson_dir, opts, RunContext())
     assert res.status == PipelineStatus.COMPLETED, res.error
 

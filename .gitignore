@@ -93,3 +93,4 @@ secrets.enc
 # Piani di lavoro interni degli assistenti (restano fuori dalla repo pubblica)
 piani-agy-*/
 codex-piani-*/
+docs/monetizzazione/

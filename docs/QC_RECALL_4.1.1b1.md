@@ -11,15 +11,15 @@ Il passaggio iniziale ha completato 90 gruppi: 89 risposte valide, inclusi 16 es
 | Lezione | Unità classificate | Quiz | Mirate | Vaste |
 |---|---:|---:|---:|---:|
 | Controllo sintetico | 4 | 2 | 2 | 1 |
-| Diritto pubblico 28/09 | 19 | 16 | 17 | 2 |
-| Elettromagnetismo 28/09 | 26 | 8 | 10 | 1 |
-| Patologia generale 2 28/09 | 14 | 16 | 15 | 2 |
-| Data mining 29/09 | 21 | 23 | 27 | 3 |
-| PGSS 29/09 | 20 | 15 | 20 | 4 |
-| Data mining 30/09 | 16 | 28 | 28 | 3 |
-| Elettromagnetismo 30/09 | 14 | 17 | 18 | 2 |
-| Patologia generale 2 30/09 | 18 | 15 | 22 | 3 |
-| PGSS 30/09 | 21 | 22 | 26 | 5 |
+| Diritto pubblico (lezione 1) | 19 | 16 | 17 | 2 |
+| Elettromagnetismo (lezione 2) | 26 | 8 | 10 | 1 |
+| Patologia generale 2 (lezione 3) | 14 | 16 | 15 | 2 |
+| Data mining (lezione 4) | 21 | 23 | 27 | 3 |
+| RO (lezione 5) | 20 | 15 | 20 | 4 |
+| Data mining (lezione 6) | 16 | 28 | 28 | 3 |
+| Elettromagnetismo (lezione 7) | 14 | 17 | 18 | 2 |
+| Patologia generale 2 (lezione 8) | 18 | 15 | 22 | 3 |
+| RO (lezione 9) | 21 | 22 | 26 | 5 |
 
 
 Il primo passaggio usa l’implementazione pubblicata nel commit `9a269d8`. Dopo il QC, il prompt è stato affinato su esempi negativi, ridondanza, italiano e posizione della risposta corretta. Le regressioni finali coprono quattro casi quiz/mirata e tre gruppi vasta; gli output iniziali sono conservati. Le nove lezioni non sono state rigenerate integralmente dopo ogni affinamento. Gli input completi, gli output e il rapporto dettagliato restano fuori dal repository; questo documento contiene il riepilogo riproducibile. Nessuna credenziale è inclusa.
@@ -43,8 +43,8 @@ Difetti da mantenere visibili:
 - **Mirata:** restano parafrasi della stessa conoscenza, ad esempio la relazione frequenza/lunghezza d’onda, e domande sul metodo del corso invece che sul metodo disciplinare.
 - **Vasta:** alcune domande interrogano quasi soltanto una delle unità del gruppo; altre si sovrappongono. La valutazione di ciascuna unità è ora trasmessa esplicitamente, senza inventare un punteggio aggregato.
 - **Lingua:** refusi e parole inglesi compaiono anche con Space Bunny, nelle domande e nelle scalette. Gli inviti a rileggere il testo non eliminano ogni difetto.
-- **Fallback:** nel quiz di Patologia 30/09, unità 2.1, la spiegazione dell’iperventilazione parla di riduzione della “CO₂ atmosferica”: errore introdotto dal modello, non presente nel testo fornito.
-- **Materiale di partenza:** la lezione di Elettromagnetismo 28/09 colloca Hertz prima di Maxwell e il recaller ripete l’inversione. La Royal Society colloca il lavoro di Maxwell nel 1865 e gli esperimenti di Hertz nel 1887–89. In Patologia viene ripresa la semplificazione acidosi = pH basso: il processo di acidosi va distinto dall’acidemia. Sono problemi della revisione scientifica del testo, che questa modifica non sostituisce.
+- **Fallback:** nel quiz di Patologia (lezione 8), unità 2.1, la spiegazione dell’iperventilazione parla di riduzione della “CO₂ atmosferica”: errore introdotto dal modello, non presente nel testo fornito.
+- **Materiale di partenza:** la lezione 2 (Elettromagnetismo) colloca Hertz prima di Maxwell e il recaller ripete l’inversione. La Royal Society colloca il lavoro di Maxwell nel 1865 e gli esperimenti di Hertz nel 1887–89. In Patologia viene ripresa la semplificazione acidosi = pH basso: il processo di acidosi va distinto dall’acidemia. Sono problemi della revisione scientifica del testo, che questa modifica non sostituisce.
 
 Fonti verificate per queste due osservazioni sul materiale: [Royal Society, intervista a Malcolm Longair](https://royalsociety.org/blog/2015/03/350-anniversary-issue-author-q-a-malcolm-longair/) e [linee guida del panel francese sull’acidosi metabolica](https://pmc.ncbi.nlm.nih.gov/articles/PMC6695455/). La verifica non è una revisione scientifica completa delle lezioni.
 
