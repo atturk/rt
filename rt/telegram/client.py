@@ -30,7 +30,7 @@ _TOKEN_IN_URL = re.compile(r"/bot[^/\s]+/")
 
 def _redact(text: object) -> str:
     """Toglie il token del bot da qualunque testo di errore (gli URL della Bot API lo contengono)."""
-    return _TOKEN_IN_URL.sub("/bot***/", str(text))
+    return _TOKEN_IN_URL.sub("/bot[token]/", str(text))
 
 
 def _execute_request(method: str, url: str, request_kwargs: Dict[str, Any], max_retries: int = 1) -> Dict[str, Any]:
