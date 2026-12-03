@@ -9,11 +9,64 @@ export type MediaGroup = {
   flatStartIndex: number
 }
 
-export function groupMediaImages(images: LessonImage[]): MediaGroup[] {
+export type MediaGrouping = 'file' | 'section'
+
+export const PHOTOS_GROUP = 'Foto'
+export const TO_PLACE_GROUP = 'Da collocare'
+export const NOT_IN_TEXT_GROUP = 'Non nel testo'
+
+const PHOTO_FILE = /\.(jpe?g|png|heic|heif|webp|gif|bmp|tiff?)$/i
+
+/** Una foto aggiunta come materiale è una fonte di una sola pagina: da sola farebbe un gruppo per foto. */
+export function isSinglePhoto(img: LessonImage): boolean {
+  return (img.source ?? '').startsWith('material:') && PHOTO_FILE.test(img.source_name ?? '')
+}
+
+/** Didascalia corta di una foto: «WhatsApp Image … at 12.42.31 (1).jpeg» → «Foto 12.42.31 (1)», altrimenti il nome senza estensione. */
+export function photoCaption(fileName: string): string {
+  const wa = /at (\d{2}\.\d{2}\.\d{2})( \(\d+\))?\.[^.]+$/i.exec(fileName)
+  if (wa) return `Foto ${wa[1]}${wa[2] ?? ''}`
+  return fileName.replace(PHOTO_FILE, '')
+}
+
+/** Titoli delle macro sezioni dal Markdown della lezione: «## 2. Titolo» → { '2': 'Titolo' }. */
+export function sectionTitlesFromMarkdown(markdown?: string): Record<string, string> {
+  const titles: Record<string, string> = {}
+  for (const line of (markdown ?? '').split('\n')) {
+    const m = /^##\s+(\d+)\.?\s+(.+?)\s*$/.exec(line)
+    if (m && !(m[1] in titles)) titles[m[1]] = m[2]
+  }
+  return titles
+}
+
+function sectionKey(img: LessonImage, titles: Record<string, string>): { key: string; order: number } {
+  if (img.in_document && img.units && img.units.length > 0) {
+    const macro = img.units[0].split('.')[0]
+    const n = Number.parseInt(macro, 10)
+    return { key: titles[macro] ? `${macro}. ${titles[macro]}` : `Sezione ${macro}`, order: Number.isNaN(n) ? 9998 : n }
+  }
+  if (img.unplaced && !img.in_document) return { key: TO_PLACE_GROUP, order: -1 }
+  return { key: NOT_IN_TEXT_GROUP, order: 9999 }
+}
+
+export function groupMediaImages(
+  images: LessonImage[],
+  grouping: MediaGrouping = 'file',
+  sectionTitles: Record<string, string> = {},
+): MediaGroup[] {
   const map = new Map<string, LessonImage[]>()
+  const order = new Map<string, number>()
   for (const img of images) {
-    const key =
-      img.source_name ||
+    if (grouping === 'section') {
+      const { key, order: o } = sectionKey(img, sectionTitles)
+      if (!map.has(key)) {
+        map.set(key, [])
+        order.set(key, o)
+      }
+      map.get(key)!.push(img)
+      continue
+    }
+    const key = isSinglePhoto(img) ? PHOTOS_GROUP : img.source_name ||
       (img.source === 'web'
         ? 'Dal web'
         : img.source === 'editor' || img.source === 'upload'
@@ -27,9 +80,11 @@ export function groupMediaImages(images: LessonImage[]): MediaGroup[] {
     map.get(key)!.push(img)
   }
 
+  const entries = [...map.entries()]
+  if (grouping === 'section') entries.sort((a, b) => (order.get(a[0]) ?? 0) - (order.get(b[0]) ?? 0))
   const groups: MediaGroup[] = []
   let runningIndex = 0
-  for (const [name, imgs] of map.entries()) {
+  for (const [name, imgs] of entries) {
     const usedCount = imgs.filter((i) => i.in_document).length
     const unplacedCount = imgs.filter((i) => i.unplaced && !i.in_document).length
     groups.push({

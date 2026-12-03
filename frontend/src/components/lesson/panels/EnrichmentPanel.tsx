@@ -1,4 +1,4 @@
-import { Archive, CircleDot, FileText, Image, Layers, LayoutGrid, MapPin, Rows3, ScanEye, Sparkles, Upload, X } from 'lucide-react'
+import { Archive, CircleDot, FileText, FolderOpen, Image, Layers, LayoutGrid, ListTree, MapPin, Rows3, ScanEye, Sparkles, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
@@ -39,6 +39,7 @@ import { cn } from '@/lib/utils'
 import { RT_SECTION_IMAGE_DRAG_TYPE } from '../imageSections'
 import { EDITOR_REMOVE_IMAGE_OCCURRENCE_EVENT } from '../lessonImages'
 import { MediaGallery } from './MediaGallery'
+import { groupMediaImages, sectionTitlesFromMarkdown, type MediaGrouping } from './mediaGalleryUtils'
 import { MediaSelectionBar } from './MediaSelectionBar'
 import { ImageInfoModal, type ImageInfoTarget } from '@/components/images/ImageInfoModal'
 import { DescribeHintDialog } from '@/components/images/DescribeHintDialog'
@@ -59,14 +60,10 @@ function findUnitForImage(imageName: string, markdown?: string): string | null {
   return null
 }
 
-function isMaterialSource(source?: string | null): boolean {
-  if (!source) return false
-  return source.startsWith('material:') || source === 'material' || source.startsWith('pdf:') || source === 'pdf'
-}
-
+/** Solo le pagine che RT ha giudicato da studiare ma non ha saputo collocare: niente pagine
+ * introduttive o fuori tema, che restano «non usate» (in un PDF di 200 pagine sarebbero centinaia). */
 function isToPlace(img: LessonImage): boolean {
-  if (img.in_document) return false
-  return Boolean(img.unplaced) || isMaterialSource(img.source)
+  return !img.in_document && Boolean(img.unplaced)
 }
 
 /** Porta l'editor sull'immagine (riferimento nel Markdown) o, se manca, sull'unità. */
@@ -108,7 +105,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const sourcesQuery = useSources(id)
   const archiveSummary = useArchiveSummary(lessonQuery.data?.materia)
   const [onlyUndescribed, setOnlyUndescribed] = useState(false)
-  const [placementFilter, setPlacementFilter] = useState<'all' | 'placed' | 'unplaced'>('all')
+  const [placementFilter, setPlacementFilter] = useState<'all' | 'placed' | 'unplaced' | 'unused'>('all')
 
   const [mediaView, setMediaView] = useState<'rows' | 'grid'>(() => {
     try {
@@ -118,6 +115,26 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
       return 'rows'
     }
   })
+
+  const [mediaGrouping, setMediaGrouping] = useState<MediaGrouping>(() => {
+    try {
+      return localStorage.getItem('rt.media.grouping') === 'file' ? 'file' : 'section'
+    } catch {
+      return 'section'
+    }
+  })
+
+  const toggleMediaGrouping = () => {
+    setMediaGrouping((prev) => {
+      const next = prev === 'section' ? 'file' : 'section'
+      try {
+        localStorage.setItem('rt.media.grouping', next)
+      } catch {
+        // Ignora errori di localStorage
+      }
+      return next
+    })
+  }
 
   const toggleMediaView = () => {
     setMediaView((prev) => {
@@ -272,14 +289,24 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const totalMedia = imageList.length
   const undescribedCount = imageList.filter((img) => !img.descritta).length
   const toPlaceCount = imageList.filter(isToPlace).length
-  const displayedImages = imageList.filter((img) => {
+  const filteredImages = imageList.filter((img) => {
     if (onlyUndescribed && img.descritta) return false
     if (placementFilter === 'placed' && !img.in_document) return false
     if (placementFilter === 'unplaced' && !isToPlace(img)) return false
+    if (placementFilter === 'unused' && img.in_document) return false
     return true
   })
+  const sectionTitles = sectionTitlesFromMarkdown(docQuery.data?.markdown)
+  // Stesso ordine della galleria: l'indice che la galleria passa al visore punta all'immagine giusta.
+  const displayedImages = groupMediaImages(filteredImages, mediaGrouping, sectionTitles).flatMap((g) => g.images)
   const placementLabel =
-    placementFilter === 'placed' ? 'Nel testo' : placementFilter === 'unplaced' ? 'Da collocare' : 'Tutti'
+    placementFilter === 'placed'
+      ? 'Nel testo'
+      : placementFilter === 'unplaced'
+        ? 'Da collocare'
+        : placementFilter === 'unused'
+          ? 'Non nel testo'
+          : 'Tutti'
   const undescribedSelected = imageList.filter((img) => selectedNames.has(img.name) && !img.descritta)
   const canDescribe = undescribedSelected.length > 0
   const hasUsedSelected = imageList.some((img) => selectedNames.has(img.name) && img.in_document)
@@ -665,6 +692,12 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
                         testId: 'filter-placement-unplaced',
                         onSelect: () => setPlacementFilter('unplaced'),
                       },
+                      {
+                        label: 'Non nel testo',
+                        checked: placementFilter === 'unused',
+                        testId: 'filter-placement-unused',
+                        onSelect: () => setPlacementFilter('unused'),
+                      },
                     ],
                   },
                 ]}
@@ -672,6 +705,13 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
             </div>
           </div>
           <div className="flex items-center gap-1">
+            <IconButton
+              label={mediaGrouping === 'section' ? 'Raggruppa per file' : 'Raggruppa per sezione della lezione'}
+              icon={mediaGrouping === 'section' ? FolderOpen : ListTree}
+              className="size-7"
+              data-testid="toggle-media-grouping"
+              onClick={toggleMediaGrouping}
+            />
             <IconButton
               label={mediaView === 'rows' ? 'Vista a griglia' : 'Una pagina per riga'}
               icon={mediaView === 'rows' ? LayoutGrid : Rows3}
@@ -862,6 +902,8 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
             images={displayedImages}
             selectedNames={selectedNames}
             view={mediaView}
+            grouping={mediaGrouping}
+            sectionTitles={sectionTitles}
             onToggleSelect={(name) =>
               setSelectedNames((prev) => {
                 const next = new Set(prev)
@@ -903,6 +945,8 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
                   ? 'Nessun materiale da collocare.'
                   : placementFilter === 'placed' && !onlyUndescribed
                     ? 'Nessun media nel testo.'
+                    : placementFilter === 'unused' && !onlyUndescribed
+                      ? 'Tutti i media sono nel testo.'
                     : 'Nessun media corrisponde ai filtri.'}
           </p>
         )}
