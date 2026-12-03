@@ -582,7 +582,8 @@ def test_duplicate_pages_share_highest_probability_placement(tmp_path, monkeypat
         aggiunta_il="2026-11-16", ordine=1, estrai="immagini", uso="contesto",
     )
     # p.1 (0.63) e p.2 (0.70): stesso titolo e Jaccard >= 0.8 (la migliore viene dopo, per verificare indipendenza dall'ordine)
-    # p.3: stesso titolo ma testo diverso (Jaccard < 0.8) -> resta non collocata
+    # p.3: stesso titolo ma testo diverso (Jaccard < 0.8) -> non è una doppia; con 0.45 (< 0.5) la collocazione
+    # per sequenza non interviene e resta non collocata
     pages = [
         {
             "numero": 1,
@@ -680,7 +681,7 @@ def test_duplicate_pages_different_titles_do_not_merge_and_didactic_beats_intro(
     monkeypatch.setattr("rt.core.materials.material_pages", lambda *a, **k: pages)
     _image_reader(monkeypatch, reader="description")
     # p.1 introduttiva con unit_3_1=0.95 (rumorosa), p.2 didattica con unit_3_1=0.75 -> p.2 vince per p.1+p.2;
-    # p.3 ha titolo diverso -> non viene fusa con p.2 e resta non collocata.
+    # p.3 ha titolo diverso -> non viene fusa con p.2; con 0.45 (< 0.5) neanche la sequenza la colloca.
     _setup_cached_classification(monkeypatch, source, {
         1: {"didactic_content": 0.60, "unit_3_1": 0.95},
         2: {"didactic_content": 0.92, "unit_3_1": 0.75},

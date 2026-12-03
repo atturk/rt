@@ -6,13 +6,16 @@ import type { LessonImage } from '@/api/images'
 import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { startDragPreview, stopDragPreview } from '../dragPreview'
-import { flashAndScroll, groupMediaImages } from './mediaGalleryUtils'
+import { flashAndScroll, groupMediaImages, isSinglePhoto, photoCaption, type MediaGrouping } from './mediaGalleryUtils'
 
 interface MediaGalleryProps {
   lessonId?: number
   images: LessonImage[]
   selectedNames: Set<string>
   view?: 'rows' | 'grid'
+  /** Raggruppamento: per file (foto singole insieme) o per sezione della lezione. */
+  grouping?: MediaGrouping
+  sectionTitles?: Record<string, string>
   onToggleSelect: (name: string) => void
   onSelectRange: (names: string[]) => void
   onSelectGroup: (groupImages: LessonImage[]) => void
@@ -68,7 +71,10 @@ function MediaCell({
     : 'Da collocare'
 
   let captionLabel: string
-  if (img.crop_index) {
+  if (isSinglePhoto(img) && !img.crop_index) {
+    // Le foto stanno nel gruppo «Foto» o in una sezione: «Pag. 1» non direbbe quale foto è.
+    captionLabel = img.source_name ? photoCaption(img.source_name) : img.alt_text || 'Foto'
+  } else if (img.crop_index) {
     captionLabel = `Pag. ${img.page} · ritaglio ${img.crop_index}`
   } else if (img.page != null) {
     captionLabel = `Pag. ${img.page}`
@@ -189,8 +195,8 @@ function MediaCell({
 
       {view === 'rows' ? (
         <div className="flex items-center justify-between gap-2 text-meta text-muted-foreground tabular-nums">
-          <span className="shrink-0">{captionLabel}</span>
-          <span className="truncate text-right">
+          <span className="min-w-0 truncate" title={captionLabel}>{captionLabel}</span>
+          <span className="shrink-0 text-right">
             {img.in_document && unitText ? (
               <b className="font-semibold text-foreground">{unitText}</b>
             ) : isUnplaced ? (
@@ -221,6 +227,8 @@ export function MediaGallery({
   images,
   selectedNames,
   view = 'rows',
+  grouping = 'file',
+  sectionTitles,
   onToggleSelect,
   onSelectRange,
   onSelectGroup,
@@ -301,7 +309,7 @@ export function MediaGallery({
     }
   }, [cancelPeekTimer])
 
-  const groups = groupMediaImages(images)
+  const groups = groupMediaImages(images, grouping, sectionTitles)
   const flatImages = groups.flatMap((g) => g.images)
   const pendingFlashRef = useRef<string | null>(null)
 

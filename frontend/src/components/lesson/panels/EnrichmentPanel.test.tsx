@@ -411,6 +411,7 @@ it('la galleria seleziona e scrolla all’evento rt-media-select con animazione 
 })
 
 it('rt-media-select su immagine in un gruppo chiuso apre il gruppo, scorre al centro e aggiunge rt-media-flash', async () => {
+  localStorage.setItem('rt.media.grouping', 'file')
   mockApi()
   renderPanel()
   expect(await screen.findByText(/Media della lezione · 3/)).toBeInTheDocument()
@@ -583,8 +584,10 @@ it('filtro placed/unplaced, combinazione AND con Da descrivere, badge unplaced-c
   const mixedImages = [
     { name: 'placed-desc.png', url: '/u/1.png', source_name: 'Slide.pdf', source: 'material:s1:1', page: 1, in_document: true, units: ['1.1'], descritta: true, in_assets: true, unplaced: false, text_excerpt: '' },
     { name: 'unplaced-desc.png', url: '/u/2.png', source_name: 'Slide.pdf', source: 'material:s1:2', page: 2, in_document: false, units: [], descritta: true, in_assets: true, unplaced: true, suggested_macro: '2', text_excerpt: '' },
-    { name: 'unplaced-undesc.png', url: '/u/3.png', source_name: 'Slide.pdf', source: 'material:s1:3', page: 3, in_document: false, units: [], descritta: false, in_assets: false, unplaced: false, text_excerpt: '' },
+    { name: 'unplaced-undesc.png', url: '/u/3.png', source_name: 'Slide.pdf', source: 'material:s1:3', page: 3, in_document: false, units: [], descritta: false, in_assets: false, unplaced: true, text_excerpt: '' },
     { name: 'editor-undesc.png', url: '/u/4.png', source_name: "Dall'editor", source: 'editor:x.png', page: null, in_document: false, units: [], descritta: false, in_assets: true, unplaced: false, text_excerpt: '' },
+    // Pagina introduttiva o fuori tema: non è «da collocare», ma compare in «Non nel testo»
+    { name: 'intro.png', url: '/u/5.png', source_name: 'Slide.pdf', source: 'material:s1:4', page: 4, in_document: false, units: [], descritta: true, in_assets: true, unplaced: false, text_excerpt: '' },
   ]
 
   vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
@@ -599,7 +602,7 @@ it('filtro placed/unplaced, combinazione AND con Da descrivere, badge unplaced-c
 
   renderPanel()
 
-  expect(await screen.findByText(/Media della lezione · 4/)).toBeInTheDocument()
+  expect(await screen.findByText(/Media della lezione · 5/)).toBeInTheDocument()
 
   // Badge unplaced-count = 2 (unplaced-desc + unplaced-undesc, esclusa editor-undesc)
   const badge = screen.getByTestId('unplaced-count')
@@ -645,6 +648,49 @@ it('filtro placed/unplaced, combinazione AND con Da descrivere, badge unplaced-c
   expect(screen.getByTestId('media-cell-placed-desc.png')).toBeInTheDocument()
   expect(screen.queryByTestId('media-cell-unplaced-desc.png')).not.toBeInTheDocument()
   expect(screen.queryByTestId('unplaced-helper')).not.toBeInTheDocument()
+
+  // «Non nel testo»: tutto ciò che non è nel documento, comprese le pagine introduttive
+  fireEvent.click(screen.getByTestId('filter-placement'))
+  fireEvent.click(screen.getByTestId('filter-placement-unused'))
+  expect(screen.queryByTestId('media-cell-placed-desc.png')).not.toBeInTheDocument()
+  expect(screen.getByTestId('media-cell-intro.png')).toBeInTheDocument()
+  expect(screen.getByTestId('media-cell-unplaced-desc.png')).toBeInTheDocument()
+})
+
+it('raggruppa per sezione (Da collocare in cima) o per file (foto singole in «Foto») e salva la scelta', async () => {
+  localStorage.removeItem('rt.media.grouping')
+  const images = [
+    { name: 'a.png', url: '/u/a.png', source_name: 'WhatsApp Image 2026-11-30 at 20.46.08 (3).jpeg', source: 'material:s1:1', page: 1, in_document: true, units: ['2.1'], descritta: true, in_assets: true, unplaced: false, text_excerpt: '' },
+    { name: 'b.png', url: '/u/b.png', source_name: 'WhatsApp Image 2026-11-30 at 20.46.09.jpeg', source: 'material:s2:1', page: 1, in_document: false, units: [], descritta: true, in_assets: true, unplaced: true, suggested_macro: '1', text_excerpt: '' },
+    { name: 'c.png', url: '/u/c.png', source_name: 'Slide.pdf', source: 'material:s3:4', page: 4, in_document: true, units: ['1.2'], descritta: true, in_assets: true, unplaced: false, text_excerpt: '' },
+  ]
+  vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+    if (path === '/api/v1/lessons/{lesson_id}') return Promise.resolve(ok({ id: 5, materia: 'FISIOLOGIA' }))
+    if (path === '/api/v1/archive/summary') return Promise.resolve(ok({ file: 10, da_continuare: 0 }))
+    if (path === '/api/v1/lessons/{lesson_id}/sources') return Promise.resolve(ok({ sources: [] }))
+    if (path === '/api/v1/lessons/{lesson_id}/images') return Promise.resolve(ok({ images }))
+    if (path === '/api/v1/lessons/{lesson_id}/enrichment') return Promise.resolve(ok({ elements: [], units: [] }))
+    if (path === '/api/v1/lessons/{lesson_id}/document') return Promise.resolve(ok({ markdown: '# Doc\n## 1. Vasi\n### 1.2 U\n![x](assets/images/c.png)\n## 2. Aorta\n### 2.1 V\n![x](assets/images/a.png)\n', sections: [] }))
+    return Promise.resolve(ok({}))
+  }) as never)
+
+  renderPanel()
+  expect(await screen.findByText(/Media della lezione · 3/)).toBeInTheDocument()
+
+  // Di base per sezione: Da collocare, poi le sezioni in ordine
+  const sectionNames = ['Da collocare', '1. Vasi', '2. Aorta']
+  const positions = sectionNames.map((n) => document.body.innerHTML.indexOf(`>${n}<`))
+  expect(positions.every((p) => p >= 0)).toBe(true)
+  expect([...positions].sort((x, y) => x - y)).toEqual(positions)
+  expect(screen.getAllByText('Foto 20.46.08 (3)').length).toBeGreaterThan(0)
+
+  // Per file: le due foto nello stesso gruppo «Foto», il PDF nel suo
+  fireEvent.click(screen.getByTestId('toggle-media-grouping'))
+  expect(localStorage.getItem('rt.media.grouping')).toBe('file')
+  expect(screen.getByText('Foto')).toBeInTheDocument()
+  expect(screen.getByText('Slide.pdf')).toBeInTheDocument()
+  expect(screen.queryByText('1. Vasi')).not.toBeInTheDocument()
+  localStorage.removeItem('rt.media.grouping')
 })
 
 it('nasconde il badge unplaced-count quando tutte le voci sono collocate', async () => {
