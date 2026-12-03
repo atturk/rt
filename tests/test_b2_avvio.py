@@ -452,6 +452,20 @@ def test_a7_download_log_tracker_logs_start_milestones_speed_and_sha(capsys):
     assert "SHA256 verificato" in out
 
 
+def test_a7_download_log_tracker_fail_and_reason(capsys):
+    from rt.core import onnx_stt
+    tracker = onnx_stt.DownloadLogTracker("LibreOffice", total_bytes=10 * 1024 * 1024)
+    tracker.start()
+    tracker.update(4 * 1024 * 1024)
+    tracker.fail("annullato")
+
+    out = capsys.readouterr().out
+    assert "[componenti] Download LibreOffice interrotto al 40% (4.0/10.0 MB): annullato" in out
+    assert onnx_stt.download_fail_reason(KeyboardInterrupt()) == "RT chiuso"
+    assert onnx_stt.download_fail_reason(RuntimeError("Download annullato")) == "annullato"
+    assert len(onnx_stt.download_fail_reason(ValueError("E" * 300))) == 200
+
+
 # ------------------------------------------------------------------ A8: Tray icon join on stop
 def test_a8_tray_stop_joins_icon_thread():
     tray = tray_windows.Tray("http://127.0.0.1:8765")

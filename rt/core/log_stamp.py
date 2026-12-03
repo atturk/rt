@@ -3,9 +3,13 @@ rt.core.log_stamp
 Data e ora all'inizio di ogni riga dei registri di API e worker (api.log, worker.log),
 come in desktop.log: senza non si misura quanto durano le operazioni.
 """
+import os
 import sys
 import threading
 import time
+from typing import List
+
+DEFAULT_MAX_LOG_BYTES = 10 * 1024 * 1024  # 10 MiB
 
 
 def stamp() -> str:
@@ -58,3 +62,34 @@ def stamp_std_streams() -> None:
         except (AttributeError, ValueError, OSError):
             pass
         setattr(sys, name, StampedStream(stream))
+
+
+def rotate_logs(logs_dir: str, max_bytes: int = DEFAULT_MAX_LOG_BYTES, keep: int = 1) -> List[str]:
+    """Rinomina ogni *.log più grande di `max_bytes` in `<nome>.1`, sovrascrivendo l'eventuale .1."""
+    if keep < 1 or not logs_dir or not os.path.isdir(logs_dir):
+        return []
+    rotated: List[str] = []
+    try:
+        names = sorted(os.listdir(logs_dir))
+    except OSError:
+        return []
+    for name in names:
+        if not name.endswith(".log"):
+            continue
+        src = os.path.join(logs_dir, name)
+        if not os.path.isfile(src):
+            continue
+        try:
+            if os.path.getsize(src) <= max_bytes:
+                continue
+            if keep > 1:
+                for idx in range(keep, 1, -1):
+                    older = f"{src}.{idx - 1}"
+                    newer = f"{src}.{idx}"
+                    if os.path.isfile(older):
+                        os.replace(older, newer)
+            os.replace(src, f"{src}.1")
+            rotated.append(name)
+        except (PermissionError, OSError):
+            continue
+    return rotated
