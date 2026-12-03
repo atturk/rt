@@ -55,7 +55,7 @@ def test_edit_refuses_what_the_model_would_refuse(lesson):
                                    options=['A', 'B', 'C', 'D'], correct_index=1, explanation='no')
     assert edited.options is None and edited.correct_index is None and edited.pregenerated_material is None
     with pytest.raises(NotFound):
-        editing.edit_question(lesson, 'recall_999999', question_text='Boh')
+        editing.edit_question(lesson, 'recall_999999', question_text='Invalido')
 
 
 def test_status_marks_asked_or_pending(lesson):
