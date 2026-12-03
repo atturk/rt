@@ -1,4 +1,4 @@
-import { Archive, CircleDot, FileText, Image, Layers, LayoutGrid, Rows3, ScanEye, Sparkles, Upload, X } from 'lucide-react'
+import { Archive, CircleDot, FileText, Image, Layers, LayoutGrid, MapPin, Rows3, ScanEye, Sparkles, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
@@ -31,6 +31,7 @@ import { ConfirmDialog } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { IconButton } from '@/components/ui/icon-button'
+import { MenuButton } from '@/components/ui/menu'
 import { Tooltip } from '@/components/ui/tooltip'
 import { assetUrl, kindLabel } from '@/lib/enrichment'
 import { EDITOR_SCROLL_EVENT } from '@/lib/lessonPanel'
@@ -56,6 +57,16 @@ function findUnitForImage(imageName: string, markdown?: string): string | null {
     return matches[matches.length - 1][1]
   }
   return null
+}
+
+function isMaterialSource(source?: string | null): boolean {
+  if (!source) return false
+  return source.startsWith('material:') || source === 'material' || source.startsWith('pdf:') || source === 'pdf'
+}
+
+function isToPlace(img: LessonImage): boolean {
+  if (img.in_document) return false
+  return Boolean(img.unplaced) || isMaterialSource(img.source)
 }
 
 /** Porta l'editor sull'immagine (riferimento nel Markdown) o, se manca, sull'unità. */
@@ -96,7 +107,8 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const navigate = useNavigate()
   const sourcesQuery = useSources(id)
   const archiveSummary = useArchiveSummary(lessonQuery.data?.materia)
-  const [mediaFilter, setMediaFilter] = useState<'all' | 'undescribed'>('all')
+  const [onlyUndescribed, setOnlyUndescribed] = useState(false)
+  const [placementFilter, setPlacementFilter] = useState<'all' | 'placed' | 'unplaced'>('all')
 
   const [mediaView, setMediaView] = useState<'rows' | 'grid'>(() => {
     try {
@@ -229,6 +241,8 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
         in_assets: true,
         page: null,
         descritta: true,
+        unplaced: false,
+        text_excerpt: '',
         interactive: isInteractive,
         interactiveUrl,
       }
@@ -250,12 +264,22 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
       ...img,
       units,
       in_document: inDoc,
+      unplaced: inDoc ? false : Boolean(img.unplaced),
+      suggested_macro: inDoc ? null : (img.suggested_macro ?? null),
     }
   })
 
   const totalMedia = imageList.length
   const undescribedCount = imageList.filter((img) => !img.descritta).length
-  const displayedImages = mediaFilter === 'undescribed' ? imageList.filter((img) => !img.descritta) : imageList
+  const toPlaceCount = imageList.filter(isToPlace).length
+  const displayedImages = imageList.filter((img) => {
+    if (onlyUndescribed && img.descritta) return false
+    if (placementFilter === 'placed' && !img.in_document) return false
+    if (placementFilter === 'unplaced' && !isToPlace(img)) return false
+    return true
+  })
+  const placementLabel =
+    placementFilter === 'placed' ? 'Nel testo' : placementFilter === 'unplaced' ? 'Da collocare' : 'Tutti'
   const undescribedSelected = imageList.filter((img) => selectedNames.has(img.name) && !img.descritta)
   const canDescribe = undescribedSelected.length > 0
   const hasUsedSelected = imageList.some((img) => selectedNames.has(img.name) && img.in_document)
@@ -327,7 +351,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   }
 
   const handleOpenViewer = (flatIndex: number) => {
-    const viewerImages = imageList.map((img) => {
+    const viewerImages = displayedImages.map((img) => {
       const enrichmentEl = enrichmentByName.get(img.name)
       const isInteractive = img.interactive || Boolean(
         enrichmentEl &&
@@ -577,15 +601,18 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
               <IconButton
                 label="Tutti"
                 icon={LayoutGrid}
-                active={mediaFilter === 'all'}
+                active={!onlyUndescribed && placementFilter === 'all'}
                 className="size-7"
                 data-testid="filter-all"
-                onClick={() => setMediaFilter('all')}
+                onClick={() => {
+                  setOnlyUndescribed(false)
+                  setPlacementFilter('all')
+                }}
               />
               <IconButton
                 label={undescribedCount > 0 ? `Da descrivere (${undescribedCount})` : 'Da descrivere'}
                 icon={CircleDot}
-                active={mediaFilter === 'undescribed'}
+                active={onlyUndescribed}
                 className="size-7 relative"
                 data-testid="filter-undescribed"
                 badge={
@@ -598,7 +625,49 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
                     </span>
                   ) : null
                 }
-                onClick={() => setMediaFilter('undescribed')}
+                onClick={() => setOnlyUndescribed((prev) => !prev)}
+              />
+              <MenuButton
+                label={`Mostra: ${placementLabel}`}
+                icon={MapPin}
+                active={placementFilter !== 'all'}
+                buttonClassName="size-7 relative"
+                testId="filter-placement"
+                badge={
+                  toPlaceCount > 0 ? (
+                    <span
+                      className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-[9px] font-bold text-foreground"
+                      data-testid="unplaced-count"
+                    >
+                      {toPlaceCount}
+                    </span>
+                  ) : null
+                }
+                sections={[
+                  {
+                    label: 'Collocazione',
+                    items: [
+                      {
+                        label: 'Tutti',
+                        checked: placementFilter === 'all',
+                        testId: 'filter-placement-all',
+                        onSelect: () => setPlacementFilter('all'),
+                      },
+                      {
+                        label: 'Nel testo',
+                        checked: placementFilter === 'placed',
+                        testId: 'filter-placement-placed',
+                        onSelect: () => setPlacementFilter('placed'),
+                      },
+                      {
+                        label: 'Da collocare',
+                        checked: placementFilter === 'unplaced',
+                        testId: 'filter-placement-unplaced',
+                        onSelect: () => setPlacementFilter('unplaced'),
+                      },
+                    ],
+                  },
+                ]}
               />
             </div>
           </div>
@@ -624,6 +693,12 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
             />
           </div>
         </div>
+
+        {placementFilter === 'unplaced' && displayedImages.length > 0 && (
+          <p className="text-meta text-muted-foreground" data-testid="unplaced-helper">
+            RT non era abbastanza sicuro di dove metterle: trascinale nel punto giusto del testo.
+          </p>
+        )}
 
         {/* Scheda Aggiungi immagini */}
         {openUpload && (
@@ -820,7 +895,15 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
 
         {displayedImages.length === 0 && (
           <p className="py-2 text-center text-meta text-muted-foreground">
-            {totalMedia === 0 ? 'Nessun media presente nella lezione.' : 'Tutte le immagini sono descritte.'}
+            {totalMedia === 0
+              ? 'Nessun media presente nella lezione.'
+              : onlyUndescribed && placementFilter === 'all'
+                ? 'Tutte le immagini sono descritte.'
+                : placementFilter === 'unplaced' && !onlyUndescribed
+                  ? 'Nessun materiale da collocare.'
+                  : placementFilter === 'placed' && !onlyUndescribed
+                    ? 'Nessun media nel testo.'
+                    : 'Nessun media corrisponde ai filtri.'}
           </p>
         )}
 

@@ -565,6 +565,7 @@ def classify_material_page(
     best_prob = probabilities.get(f"unit_{best_candidate.unit_id.replace('.', '_')}", 0.0)
     page["_didactic_ok"] = True
     page["_best_prob"] = best_prob
+    page["_best_unit"] = best_candidate.unit_id
 
     if best_prob < OFF_TOPIC_THRESHOLD:
         page["unplaced"] = False
@@ -625,7 +626,7 @@ def place_page_in_outline(page, corpus, idf, source, lesson_dir, cached, *, mock
         entry = corpus[0]
         candidates = [CandidateSubunit(entry.unit_id, entry.macro_id, entry.title, entry.transcript, 1.0)]
     res = classify_material_page(page_dict, candidates, source, lesson_dir, cached, mock=mock, ctx=ctx, idf=idf, cache_lock=cache_lock, classifier_available=classifier_available)
-    for flag in ("unplaced", "off_topic", "_didactic_ok", "_best_prob"):
+    for flag in ("unplaced", "off_topic", "_didactic_ok", "_best_prob", "_best_unit"):
         if flag in page_dict:
             page[flag] = page_dict[flag]
     return res
@@ -749,15 +750,27 @@ def resolve_duplicate_pages(records: List[Dict[str, Any]]) -> None:
 _NAME_DT_DASHED = re.compile(
     r"(?:^|[^0-9])(\d{4})-(\d{2})-(\d{2})[_ T](\d{2})[-:](\d{2})[-:](\d{2})(?:$|[^0-9])"
 )
+_NAME_DT_WHATSAPP = re.compile(
+    r"(?:^|[^0-9])(\d{4})-(\d{2})-(\d{2})\s+at\s+(\d{2})\.(\d{2})\.(\d{2})(?:$|[^0-9])",
+    re.IGNORECASE,
+)
 _NAME_DT_COMPACT = re.compile(
     r"(?:^|[^0-9])(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})(?:\d{3})?(?:$|[^0-9])"
 )
+_WHATSAPP_COPY_RE = re.compile(r"\((\d+)\)$")
+
+
+def _whatsapp_copy_index(filename: str) -> int:
+    """Indice «(n)» nei nomi WhatsApp (0 se assente)."""
+    stem = os.path.splitext(os.path.basename(filename or ""))[0].strip()
+    m = _WHATSAPP_COPY_RE.search(stem)
+    return int(m.group(1)) if m else 0
 
 
 def _parse_datetime_from_name(filename: str) -> Optional[datetime]:
-    """Estrae data e ora da nomi tipo photo_YYYY-MM-DD_HH-MM-SS, IMG_YYYYMMDD_HHMMSS, PXL_YYYYMMDD_HHMMSSmmm."""
+    """Estrae data e ora da nomi tipo photo_YYYY-MM-DD_HH-MM-SS, WhatsApp YYYY-MM-DD at HH.MM.SS, IMG_YYYYMMDD_HHMMSS."""
     base = os.path.basename(filename or "")
-    for pat in (_NAME_DT_DASHED, _NAME_DT_COMPACT):
+    for pat in (_NAME_DT_DASHED, _NAME_DT_WHATSAPP, _NAME_DT_COMPACT):
         m = pat.search(base)
         if not m:
             continue
@@ -767,6 +780,108 @@ def _parse_datetime_from_name(filename: str) -> Optional[datetime]:
         except ValueError:
             return None
     return None
+
+
+def resolve_uncertain_pages_by_sequence(
+    records: List[Dict[str, Any]],
+    outline: Outline,
+    lesson_dir: str,
+) -> None:
+    """Secondo passaggio sulle pagine `unplaced` con _best_prob >= 0.5 usando i vicini nella sequenza."""
+    if not records:
+        return
+    unit_order: Dict[str, int] = {}
+    idx = 0
+    for macro in outline.macro_sections:
+        for unit in macro.units:
+            unit_order[unit.id] = idx
+            idx += 1
+    if not unit_order:
+        return
+
+    photo_records: List[Dict[str, Any]] = []
+    by_source: Dict[str, List[Dict[str, Any]]] = {}
+    for rec in records:
+        src = rec["source"]
+        if file_type(getattr(src, "file", "") or "") == "immagine":
+            photo_records.append(rec)
+        else:
+            sid = str(getattr(src, "id", "") or id(src))
+            by_source.setdefault(sid, []).append(rec)
+
+    dt_cache: Dict[str, Optional[datetime]] = {}
+
+    def _photo_sort_key(rec: Dict[str, Any]) -> Tuple[int, datetime, int, str, int]:
+        src = rec["source"]
+        sid = str(getattr(src, "id", "") or id(src))
+        if sid not in dt_cache:
+            dt_cache[sid] = _photo_shot_datetime(lesson_dir, src)
+        dt = dt_cache[sid]
+        fname = os.path.basename(getattr(src, "file", "") or "")
+        return (
+            0 if dt is not None else 1,
+            dt if dt is not None else datetime.min,
+            _whatsapp_copy_index(fname),
+            fname,
+            int(rec["page"].get("numero") or 0),
+        )
+
+    sequences: List[List[Dict[str, Any]]] = []
+    if photo_records:
+        sequences.append(sorted(photo_records, key=_photo_sort_key))
+    for recs in by_source.values():
+        sequences.append(sorted(recs, key=lambda r: int(r["page"].get("numero") or 0)))
+
+    def _placed_unit(rec: Dict[str, Any]) -> Optional[str]:
+        page = rec["page"]
+        if page.get("unplaced") or page.get("off_topic"):
+            return None
+        units = rec.get("assigned_units") or []
+        return units[0] if units else None
+
+    for seq in sequences:
+        initial_units = [_placed_unit(r) for r in seq]
+        for i, rec in enumerate(seq):
+            page = rec["page"]
+            if not page.get("unplaced"):
+                continue
+            best_prob = float(page.get("_best_prob") or 0.0)
+            best_unit = page.get("_best_unit")
+            if best_prob < 0.5 or not best_unit or best_unit not in unit_order:
+                continue
+
+            prev_unit: Optional[str] = None
+            for j in range(i - 1, -1, -1):
+                if initial_units[j] is not None:
+                    prev_unit = initial_units[j]
+                    break
+
+            next_unit: Optional[str] = None
+            for j in range(i + 1, len(seq)):
+                if initial_units[j] is not None:
+                    next_unit = initial_units[j]
+                    break
+
+            matches_neighbor = (prev_unit is not None and best_unit == prev_unit) or (
+                next_unit is not None and best_unit == next_unit
+            )
+            in_between = False
+            if prev_unit in unit_order and next_unit in unit_order:
+                in_between = unit_order[prev_unit] <= unit_order[best_unit] <= unit_order[next_unit]
+            if not (matches_neighbor or in_between):
+                continue
+
+            page["unplaced"] = False
+            page["off_topic"] = False
+            rec["assigned_units"] = [best_unit]
+            rec["assigned_macros"] = []
+            src_label = _source_label(rec["source"])
+            page_num = page.get("numero", "?")
+            print(
+                f"📎 Materiale {src_label} p.{page_num}: "
+                f"in dubbio ({round(best_prob, 3)}) → sottounità {best_unit} (per sequenza)",
+                flush=True,
+            )
 
 
 def _read_exif_datetime_original(path: str) -> Optional[datetime]:
@@ -1235,6 +1350,7 @@ def assign_material_pages(
                 })
 
     resolve_duplicate_pages(classified_records)
+    resolve_uncertain_pages_by_sequence(classified_records, outline, lesson_dir)
 
     for rec in classified_records:
         source = rec["source"]
@@ -1243,6 +1359,7 @@ def assign_material_pages(
         assigned_macros = rec["assigned_macros"]
         page.pop("_didactic_ok", None)
         page.pop("_best_prob", None)
+        page.pop("_best_unit", None)
 
         page_text = page.get("testo") or page.get("mapping_text") or ""
         page_info = {

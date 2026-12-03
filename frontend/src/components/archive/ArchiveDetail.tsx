@@ -337,6 +337,8 @@ export function ArchiveDetailPanel({
                   in_document: false,
                   macro_ids: [],
                   descritta: true,
+                  unplaced: false,
+                  text_excerpt: '',
                 }}
                 onClose={() => setCropping(false)}
                 isPending={pending}
@@ -448,6 +450,8 @@ export function ArchiveDetailPanel({
                     in_document: false,
                     macro_ids: [],
                     descritta: true,
+                    unplaced: false,
+                    text_excerpt: '',
                   }}
                   onClose={() => setCropping(false)}
                   isPending={pending}
