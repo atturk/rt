@@ -42,7 +42,7 @@ describe("Accesso da un altro dispositivo", () => {
   it("propone da solo il nome del Mac nella tailnet e lo usa per il QR", async () => {
     vi.spyOn(api, 'GET').mockResolvedValue(ok({ origin: 'https://air.tail1234.ts.net', serve: true, funnel: false, local_port: 8765 }))
     const post = vi.spyOn(api, 'POST').mockResolvedValue(ok({ url: 'http://127.0.0.1:8765/login?code=xyz', expires_in: 300 }))
-    localStorage.setItem(DEVICE_ORIGIN_KEY, 'https://100.72.84.124')
+    localStorage.setItem(DEVICE_ORIGIN_KEY, 'https://100.64.0.10')
     renderSection()
     const user = userEvent.setup()
     const input = screen.getByLabelText("Indirizzo di RT per l'altro dispositivo")
@@ -62,7 +62,7 @@ describe("Accesso da un altro dispositivo", () => {
     expect(serveAlert).toBeInTheDocument()
     expect(serveAlert).toHaveTextContent('tailscale serve --bg --https=9000 http://127.0.0.1:9000')
     await user.clear(input)
-    await user.type(input, '100.72.84.124')
+    await user.type(input, '100.64.0.10')
     expect(screen.getByText(/il certificato di Tailscale vale solo per il nome del computer/)).toBeInTheDocument()
   })
 

@@ -24,14 +24,14 @@ describe('deviceLogin', () => {
   })
 
   it("riconosce l'IP in https, che col certificato di Tailscale non funziona", () => {
-    expect(isHttpsIp('https://100.72.84.124')).toBe(true)
-    expect(isHttpsIp('http://100.72.84.124:8765')).toBe(false)
+    expect(isHttpsIp('https://100.64.0.10')).toBe(true)
+    expect(isHttpsIp('http://100.64.0.10:8765')).toBe(false)
     expect(isHttpsIp('https://mac.tail1234.ts.net')).toBe(false)
   })
 
   it("propone l'indirizzo della tailnet al posto di IP e indirizzi locali", () => {
     const tailnet = 'https://mac.tail1234.ts.net'
-    expect(preferredOrigin('https://100.72.84.124', 'http://127.0.0.1:8765', tailnet)).toBe(tailnet)
+    expect(preferredOrigin('https://100.64.0.10', 'http://127.0.0.1:8765', tailnet)).toBe(tailnet)
     expect(preferredOrigin('', 'http://127.0.0.1:8765', tailnet)).toBe(tailnet)
     expect(preferredOrigin('http://mac.local:8765', 'http://127.0.0.1:8765', tailnet)).toBe('http://mac.local:8765')
     expect(preferredOrigin('', 'https://altro.tail1234.ts.net', tailnet)).toBe('https://altro.tail1234.ts.net')

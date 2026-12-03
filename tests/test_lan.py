@@ -60,7 +60,7 @@ def test_lan_ip_filter():
     from rt.core.lan import _is_lan_ip
     assert _is_lan_ip("192.168.1.20") and _is_lan_ip("172.20.10.2") and _is_lan_ip("10.0.0.5")
     # loopback, link-local, Tailscale (100.64/10), pubblici e IPv6 no
-    for ip in ("127.0.0.1", "169.254.3.4", "100.72.84.124", "8.8.8.8", "fe80::1", "nonsense"):
+    for ip in ("127.0.0.1", "169.254.3.4", "100.64.0.10", "8.8.8.8", "fe80::1", "nonsense"):
         assert not _is_lan_ip(ip)
 
 

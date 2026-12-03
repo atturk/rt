@@ -182,7 +182,7 @@ def test_client_request_construction_openrouter_flash_0731(monkeypatch):
 
     assert captured_url == "https://openrouter.ai/api/v1/chat/completions"
     assert captured_headers["Authorization"] == f"Bearer {test_key}"
-    assert captured_headers["HTTP-Referer"] == "https://github.com/attilioturco/trt"
+    assert captured_headers["HTTP-Referer"] == "https://github.com/atturk/rt"
     assert captured_headers["X-Title"] == "RT Academic Workflow"
 
     # Il modello deve essere normalizzato con prefisso vendor
