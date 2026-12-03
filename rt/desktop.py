@@ -468,7 +468,7 @@ def _spawn_windows_server(port: Optional[int], say: Callable[[str], None]) -> tu
         if spawned:
             from rt.core.log_stamp import rotate_logs
             logs_dir = paths.sub_dir("logs", create=True)
-            rotate_logs(logs_dir)
+            rotate_logs(logs_dir, names=["api.log"])
             pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
             if not os.path.isfile(pythonw):
                 raise RuntimeError("Manca pythonw.exe nell'app: reinstalla RT.")
@@ -553,7 +553,7 @@ def run_windows(port: Optional[int], open_browser: bool, say: Callable[[str], No
         if spawned:
             from rt.core.log_stamp import rotate_logs
             logs_dir = paths.sub_dir("logs", create=True)
-            rotate_logs(logs_dir)
+            rotate_logs(logs_dir, names=["api.log"])
             pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
             if not os.path.isfile(pythonw):
                 raise RuntimeError("Manca pythonw.exe nell'app: reinstalla RT.")
@@ -645,9 +645,6 @@ def check_installing() -> bool:
 
 def run(port: Optional[int] = None, open_browser: bool = True, browser: bool = False,
         serve: bool = False) -> int:
-    if not serve:
-        from rt.core.log_stamp import rotate_logs
-        rotate_logs(os.path.join(paths.default_data_dir(), "logs"))
     say = _sayer()
     if not serve and check_installing():
         return 0
@@ -722,7 +719,8 @@ def cmd_desktop(args: argparse.Namespace) -> None:
 
     if not getattr(args, "serve", False):
         from rt.core.log_stamp import rotate_logs
-        rotate_logs(os.path.join(paths.default_data_dir(), "logs"))
+        # Solo desktop.log: api/worker/menubar girano come servizi e li ruota service_manager a processi fermi.
+        rotate_logs(os.path.join(paths.default_data_dir(), "logs"), names=["desktop.log"])
 
     if getattr(args, "after_update", False):
         try:

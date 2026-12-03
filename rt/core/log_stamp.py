@@ -7,7 +7,7 @@ import os
 import sys
 import threading
 import time
-from typing import List
+from typing import Iterable, List, Optional
 
 DEFAULT_MAX_LOG_BYTES = 10 * 1024 * 1024  # 10 MiB
 
@@ -64,8 +64,13 @@ def stamp_std_streams() -> None:
         setattr(sys, name, StampedStream(stream))
 
 
-def rotate_logs(logs_dir: str, max_bytes: int = DEFAULT_MAX_LOG_BYTES, keep: int = 1) -> List[str]:
-    """Rinomina ogni *.log più grande di `max_bytes` in `<nome>.1`, sovrascrivendo l'eventuale .1."""
+def rotate_logs(logs_dir: str, max_bytes: int = DEFAULT_MAX_LOG_BYTES, keep: int = 1,
+                names: Optional[Iterable[str]] = None) -> List[str]:
+    """Rinomina ogni *.log più grande di `max_bytes` in `<nome>.1`, sovrascrivendo l'eventuale .1.
+    `names` limita la rotazione a quei file: un processo che ha ancora il file aperto (su macOS
+    il rename riesce) continuerebbe a scrivere nel .1, quindi si ruotano solo i registri dei
+    processi fermi o che stanno per ripartire."""
+    only = set(names) if names is not None else None
     if keep < 1 or not logs_dir or not os.path.isdir(logs_dir):
         return []
     rotated: List[str] = []
@@ -74,7 +79,7 @@ def rotate_logs(logs_dir: str, max_bytes: int = DEFAULT_MAX_LOG_BYTES, keep: int
     except OSError:
         return []
     for name in names:
-        if not name.endswith(".log"):
+        if not name.endswith(".log") or (only is not None and name not in only):
             continue
         src = os.path.join(logs_dir, name)
         if not os.path.isfile(src):
