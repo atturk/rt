@@ -4,6 +4,7 @@ Client HTTP minimale della Bot API (usa `requests`, già dipendenza del progetto
 messaggi di notifica e legge gli ultimi messaggi ricevuti per trovare la chat personale.
 """
 import os
+import re
 import time
 from typing import Dict, Any
 import requests
@@ -24,6 +25,14 @@ class TelegramAPIError(Exception):
     pass
 
 
+_TOKEN_IN_URL = re.compile(r"/bot[^/\s]+/")
+
+
+def _redact(text: object) -> str:
+    """Toglie il token del bot da qualunque testo di errore (gli URL della Bot API lo contengono)."""
+    return _TOKEN_IN_URL.sub("/bot[token]/", str(text))
+
+
 def _execute_request(method: str, url: str, request_kwargs: Dict[str, Any], max_retries: int = 1) -> Dict[str, Any]:
     """Esegue la richiesta HTTP con gestione centralizzata del rate limit (429) e retry."""
     attempts = 0
@@ -31,11 +40,11 @@ def _execute_request(method: str, url: str, request_kwargs: Dict[str, Any], max_
         try:
             resp = requests.post(url, **request_kwargs)
         except requests.RequestException as e:
-            raise TelegramAPIError(f"Errore di rete verso Telegram ({method}): {e}") from e
+            raise TelegramAPIError(f"Errore di rete verso Telegram ({method}): {_redact(e)}") from None
         try:
             data = resp.json()
         except ValueError as e:
-            raise TelegramAPIError(f"Risposta non JSON da Telegram ({method}): {resp.text[:200]}") from e
+            raise TelegramAPIError(f"Risposta non JSON da Telegram ({method}): {_redact(resp.text[:200])}") from e
         if not data.get("ok"):
             error_code = data.get("error_code") or resp.status_code
             if error_code == 429 and attempts < max_retries:
@@ -48,7 +57,7 @@ def _execute_request(method: str, url: str, request_kwargs: Dict[str, Any], max_
                 retry_sec = max(0.0, min(retry_sec, 30.0))
                 time.sleep(retry_sec)
                 continue
-            raise TelegramAPIError(f"Telegram API error ({method}): {data.get('description', data)}")
+            raise TelegramAPIError(f"Telegram API error ({method}): {_redact(data.get('description', data))}")
         return data["result"]
 
 

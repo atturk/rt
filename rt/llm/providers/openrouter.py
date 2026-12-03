@@ -38,7 +38,7 @@ class OpenRouterProvider(BaseLLMProvider):
         return {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {api_key.strip()}",
-            "HTTP-Referer": "https://github.com/attilioturco/trt",
+            "HTTP-Referer": "https://github.com/atturk/rt",
             "X-Title": "RT Academic Workflow"
         }
 

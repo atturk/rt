@@ -14,7 +14,7 @@ export function isLoopback(origin: string): boolean {
   }
 }
 
-/** https://100.72.84.124: il certificato di Tailscale vale solo per il nome del Mac, non per l'IP. */
+/** https://100.64.0.10: il certificato di Tailscale vale solo per il nome del Mac, non per l'IP. */
 export function isHttpsIp(origin: string): boolean {
   try {
     const url = new URL(origin)
