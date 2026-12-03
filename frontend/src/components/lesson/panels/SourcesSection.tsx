@@ -2,7 +2,6 @@ import { AddSourceDialog } from '@/components/sources/AddSourceDialog'
 import { NotaControl } from '@/components/sources/SourceControls'
 import { compressPages, type SourceOptions } from '@/api/archive'
 import { ImageInfoModal, type ImageInfoTarget } from '@/components/images/ImageInfoModal'
-import { RT_MEDIA_DRAG_TYPE } from '../lessonImages'
 import { useState, useRef, type DragEvent, type KeyboardEvent } from 'react'
 import {
   ChevronDown,
@@ -790,56 +789,6 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
             })}
           </div>
         </>
-      )}
-
-      {/* Materiali non collocati */}
-      {sourcesView?.unplaced && sourcesView.unplaced.length > 0 && (
-        <div className="flex flex-col gap-2 rounded-lg border bg-card p-3" data-testid="unplaced-materials">
-          <span className="text-meta font-semibold uppercase tracking-wider text-muted-foreground">
-            Materiali non collocati
-          </span>
-          <div className="flex flex-col gap-1.5">
-            {sourcesView.unplaced.map((item, idx) => (
-              <div
-                key={`${item.source_id}-${item.page}-${idx}`}
-                className="flex items-center justify-between gap-2 rounded-md border bg-background px-3 py-2 text-body"
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData('text/plain', item.text || `Fonte: ${item.source_file}, pag. ${item.page}`)
-                  if (item.immagini && item.immagini.length > 0) {
-                    e.dataTransfer.setData(
-                      RT_MEDIA_DRAG_TYPE,
-                      JSON.stringify([
-                        {
-                          path: item.immagini[0],
-                          alt_text: `${item.source_file}, pag. ${item.page}`,
-                          source_name: item.source_file,
-                          source: `material:${item.source_id}:${item.page}`,
-                          page: item.page,
-                          in_assets: false,
-                          lessonId,
-                        },
-                      ]),
-                    )
-                  }
-                }}
-                data-testid={`unplaced-material-item-${item.page}`}
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <Paperclip className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="truncate">
-                    {item.source_file}, pag. {item.page}
-                  </span>
-                </div>
-                {item.macro_id && (
-                  <span className="shrink-0 text-meta text-muted-foreground">
-                    Sezione {item.macro_id}
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
       )}
 
       {/* Sezione Versioni chiusa di default */}
