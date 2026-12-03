@@ -1421,52 +1421,56 @@ def _download_macparakeet_under_lock(
     tracker = onnx_stt.DownloadLogTracker("macparakeet", total_approx, _macparakeet_partial_bytes())
     tracker.start()
 
-    if not (os.path.isfile(bin_path) and os.access(bin_path, os.X_OK)):
-        started = time.monotonic()
-        last_emit = started - 1.5
-        last_pct = -1
+    try:
+        if not (os.path.isfile(bin_path) and os.access(bin_path, os.X_OK)):
+            started = time.monotonic()
+            last_emit = started - 1.5
+            last_pct = -1
 
-        def on_tar_bytes(done: int, total_hint: Optional[int]) -> None:
-            nonlocal last_emit, last_pct
-            tar_total = total_hint or MACPARAKEET_TARBALL_BYTES
-            overall_total = tar_total + MACPARAKEET_MODEL_APPROX_BYTES
-            tracker.update(done, total_bytes=overall_total)
-            pct = min(99, max(0, int(done * 100 / overall_total))) if overall_total else 0
-            now = time.monotonic()
-            if pct != last_pct and (now - last_emit >= 0.5 or pct == 0):
-                last_emit = now
-                last_pct = pct
-                _write_component_state(MACPARAKEET_ID, {
-                    "state": "downloading",
-                    "auto_resume": True,
-                    "pid": os.getpid(),
-                    "downloaded_bytes": done,
-                    "total_bytes": overall_total,
-                    "percent": pct,
-                    "eta_seconds": None,
-                    "eta_label": None,
-                    "error": None,
-                })
-                if on_progress:
-                    done_mb = round(done / (1024 * 1024))
-                    total_mb = max(1, round(overall_total / (1024 * 1024)))
-                    on_progress(f"Scarico il motore di trascrizione: {pct}% ({done_mb} di {total_mb} MB)")
+            def on_tar_bytes(done: int, total_hint: Optional[int]) -> None:
+                nonlocal last_emit, last_pct
+                tar_total = total_hint or MACPARAKEET_TARBALL_BYTES
+                overall_total = tar_total + MACPARAKEET_MODEL_APPROX_BYTES
+                tracker.update(done, total_bytes=overall_total)
+                pct = min(99, max(0, int(done * 100 / overall_total))) if overall_total else 0
+                now = time.monotonic()
+                if pct != last_pct and (now - last_emit >= 0.5 or pct == 0):
+                    last_emit = now
+                    last_pct = pct
+                    _write_component_state(MACPARAKEET_ID, {
+                        "state": "downloading",
+                        "auto_resume": True,
+                        "pid": os.getpid(),
+                        "downloaded_bytes": done,
+                        "total_bytes": overall_total,
+                        "percent": pct,
+                        "eta_seconds": None,
+                        "eta_label": None,
+                        "error": None,
+                    })
+                    if on_progress:
+                        done_mb = round(done / (1024 * 1024))
+                        total_mb = max(1, round(overall_total / (1024 * 1024)))
+                        on_progress(f"Scarico il motore di trascrizione: {pct}% ({done_mb} di {total_mb} MB)")
 
-        _download_macparakeet_tarball(part_path, on_bytes=on_tar_bytes, cancel_token=cancel_token)
-        _extract_and_verify_macparakeet(part_path, bin_path)
+            _download_macparakeet_tarball(part_path, on_bytes=on_tar_bytes, cancel_token=cancel_token)
+            _extract_and_verify_macparakeet(part_path, bin_path)
 
-    tarball_bytes = os.path.getsize(bin_path) if os.path.isfile(bin_path) else MACPARAKEET_TARBALL_BYTES
-    _download_macparakeet_model(
-        bin_path,
-        tarball_bytes=tarball_bytes,
-        on_progress=on_progress,
-        cancel_token=cancel_token,
-        active_entry=active_entry,
-        tracker=tracker,
-    )
+        tarball_bytes = os.path.getsize(bin_path) if os.path.isfile(bin_path) else MACPARAKEET_TARBALL_BYTES
+        _download_macparakeet_model(
+            bin_path,
+            tarball_bytes=tarball_bytes,
+            on_progress=on_progress,
+            cancel_token=cancel_token,
+            active_entry=active_entry,
+            tracker=tracker,
+        )
 
-    ready_size = _macparakeet_ready_bytes() or total_approx
-    tracker.finish(ready_size, sha256_verified=True)
+        ready_size = _macparakeet_ready_bytes() or total_approx
+        tracker.finish(ready_size, sha256_verified=True)
+    except BaseException as exc:
+        tracker.fail(onnx_stt.download_fail_reason(exc))
+        raise
     _write_component_state(MACPARAKEET_ID, {
         "state": "ready",
         "model_ready": True,
@@ -1717,6 +1721,7 @@ def run_browser_download_sync(
                             })
             rc = proc.wait()
         if cancelled or (cancel_event is not None and cancel_event.is_set()):
+            tracker.fail("annullato")
             _write_component_state(BROWSER_ID, {
                 "state": "paused",
                 "auto_resume": False,
@@ -1728,6 +1733,8 @@ def run_browser_download_sync(
             })
             return False
         if rc != 0:
+            err_msg = last_line or f"Installazione browser non riuscita (codice {rc})."
+            tracker.fail(err_msg[:200])
             _write_component_state(BROWSER_ID, {
                 "state": "error",
                 "auto_resume": False,
@@ -1735,7 +1742,7 @@ def run_browser_download_sync(
                 "helper_pid": None,
                 "eta_seconds": None,
                 "eta_label": None,
-                "error": last_line or f"Installazione browser non riuscita (codice {rc}).",
+                "error": err_msg,
             })
             return False
         ready_size = _browser_disk_bytes() or known_total
@@ -1754,6 +1761,7 @@ def run_browser_download_sync(
         })
         return True
     except BaseException as exc:
+        tracker.fail(onnx_stt.download_fail_reason(exc))
         if proc is not None and proc.poll() is None:
             try:
                 proc.terminate()
@@ -2233,96 +2241,83 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
     last_emit = started - 1.5
     last_pct = -1
 
-    def on_bytes(done: int, total_hint: Optional[int]) -> None:
-        nonlocal last_emit, last_pct
-        total = total_hint or approx_bytes
-        tracker.update(done, total_bytes=total)
-        pct = min(99, max(0, int(done * 99 / total))) if total else 0
-        now = time.monotonic()
-        if pct != last_pct and (now - last_emit >= 0.5 or pct in (0, 99)):
-            last_emit = now
-            last_pct = pct
-            elapsed = now - started
-            session_bytes = max(0, done - initial_bytes)
-            remaining = max(0, total - done)
-            eta_seconds: Optional[float] = None
-            eta_label: Optional[str] = None
-            if elapsed >= 2.0 and session_bytes > 0 and remaining > 0:
-                speed = session_bytes / elapsed
-                if speed > 0:
-                    eta_seconds = remaining / speed
-                    eta_label = onnx_stt._format_eta_short(eta_seconds)
-            _write_component_state(LIBREOFFICE_ID, {
-                "state": "downloading",
-                "auto_resume": True,
-                "pid": os.getpid(),
-                "downloaded_bytes": done,
-                "total_bytes": total,
-                "percent": pct,
-                "eta_seconds": eta_seconds,
-                "eta_label": eta_label,
-                "error": None,
-                "error_detail": None,
-            })
+    try:
+        def on_bytes(done: int, total_hint: Optional[int]) -> None:
+            nonlocal last_emit, last_pct
+            total = total_hint or approx_bytes
+            tracker.update(done, total_bytes=total)
+            pct = min(99, max(0, int(done * 99 / total))) if total else 0
+            now = time.monotonic()
+            if pct != last_pct and (now - last_emit >= 0.5 or pct in (0, 99)):
+                last_emit = now
+                last_pct = pct
+                elapsed = now - started
+                session_bytes = max(0, done - initial_bytes)
+                remaining = max(0, total - done)
+                eta_seconds: Optional[float] = None
+                eta_label: Optional[str] = None
+                if elapsed >= 2.0 and session_bytes > 0 and remaining > 0:
+                    speed = session_bytes / elapsed
+                    if speed > 0:
+                        eta_seconds = remaining / speed
+                        eta_label = onnx_stt._format_eta_short(eta_seconds)
+                _write_component_state(LIBREOFFICE_ID, {
+                    "state": "downloading",
+                    "auto_resume": True,
+                    "pid": os.getpid(),
+                    "downloaded_bytes": done,
+                    "total_bytes": total,
+                    "percent": pct,
+                    "eta_seconds": eta_seconds,
+                    "eta_label": eta_label,
+                    "error": None,
+                    "error_detail": None,
+                })
 
-    if already_verified_part:
-        logger.info("LibreOffice: riuso il file già scaricato e verificato (%s)", part_path)
-    else:
-        for attempt in (1, 2):
-            _download_resumable_file(
-                url,
-                part_path,
-                expected_sha256=expected_sha256,
-                offline_env="RT_LIBREOFFICE_OFFLINE",
-                label="LibreOffice",
-                cancel_message="Download annullato",
-                on_bytes=on_bytes,
-                cancel_token=cancel_token,
-            )
-            if cancel_token is not None and getattr(cancel_token, "cancelled", False):
-                raise RuntimeError("Download annullato")
-            actual_sha = _sha256_file(part_path)
-            if actual_sha == expected_sha256.lower():
-                break
-            size = _entry_size(part_path)
-            _remove_part(part_path)
-            detail = (
-                f"SHA256 atteso {expected_sha256.lower()} (da {sha_url}), "
-                f"trovato {actual_sha} su {size} byte scaricati da {url}"
-            )
-            logger.warning("LibreOffice: verifica SHA256 non riuscita (tentativo %d): %s", attempt, detail)
-            # Se TDF ha ripubblicato il file durante il download, l'hash ufficiale è cambiato:
-            # si rilegge e si riprova una volta. Altrimenti il file arrivato è rovinato.
-            if attempt == 1:
-                url, new_sha, sha_url = _resolve_libreoffice_source(stable_url, archive_url)
-                if new_sha != expected_sha256.lower():
-                    logger.info("LibreOffice: l'hash ufficiale è cambiato durante il download, riprovo.")
-                    expected_sha256 = new_sha
-                    continue
-            raise ComponentError(
-                "Il file di LibreOffice scaricato non corrisponde a quello ufficiale. Riprova tra poco.",
-                detail=detail,
-            )
-        onnx_stt._log_component(f"LibreOffice: SHA256 verificato ({expected_sha256.lower()}, da {sha_url}).")
+        if already_verified_part:
+            logger.info("LibreOffice: riuso il file già scaricato e verificato (%s)", part_path)
+        else:
+            for attempt in (1, 2):
+                _download_resumable_file(
+                    url,
+                    part_path,
+                    expected_sha256=expected_sha256,
+                    offline_env="RT_LIBREOFFICE_OFFLINE",
+                    label="LibreOffice",
+                    cancel_message="Download annullato",
+                    on_bytes=on_bytes,
+                    cancel_token=cancel_token,
+                )
+                if cancel_token is not None and getattr(cancel_token, "cancelled", False):
+                    raise RuntimeError("Download annullato")
+                actual_sha = _sha256_file(part_path)
+                if actual_sha == expected_sha256.lower():
+                    break
+                size = _entry_size(part_path)
+                _remove_part(part_path)
+                detail = (
+                    f"SHA256 atteso {expected_sha256.lower()} (da {sha_url}), "
+                    f"trovato {actual_sha} su {size} byte scaricati da {url}"
+                )
+                logger.warning("LibreOffice: verifica SHA256 non riuscita (tentativo %d): %s", attempt, detail)
+                # Se TDF ha ripubblicato il file durante il download, l'hash ufficiale è cambiato:
+                # si rilegge e si riprova una volta. Altrimenti il file arrivato è rovinato.
+                if attempt == 1:
+                    url, new_sha, sha_url = _resolve_libreoffice_source(stable_url, archive_url)
+                    if new_sha != expected_sha256.lower():
+                        logger.info("LibreOffice: l'hash ufficiale è cambiato durante il download, riprovo.")
+                        expected_sha256 = new_sha
+                        continue
+                raise ComponentError(
+                    "Il file di LibreOffice scaricato non corrisponde a quello ufficiale. Riprova tra poco.",
+                    detail=detail,
+                )
+            onnx_stt._log_component(f"LibreOffice: SHA256 verificato ({expected_sha256.lower()}, da {sha_url}).")
 
-    if cancel_token is not None and getattr(cancel_token, "cancelled", False):
-        raise RuntimeError("Download annullato")
+        if cancel_token is not None and getattr(cancel_token, "cancelled", False):
+            raise RuntimeError("Download annullato")
 
-    downloaded_size = _entry_size(part_path) or approx_bytes
-    _write_component_state(LIBREOFFICE_ID, {
-        "state": "downloading",
-        "auto_resume": True,
-        "pid": os.getpid(),
-        "downloaded_bytes": downloaded_size,
-        "total_bytes": downloaded_size,
-        "percent": 99,
-        "eta_seconds": None,
-        "eta_label": "Preparo…",
-        "error": None,
-        "error_detail": None,
-    })
-
-    def _set_warming_state() -> None:
+        downloaded_size = _entry_size(part_path) or approx_bytes
         _write_component_state(LIBREOFFICE_ID, {
             "state": "downloading",
             "auto_resume": True,
@@ -2331,25 +2326,50 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
             "total_bytes": downloaded_size,
             "percent": 99,
             "eta_seconds": None,
-            "eta_label": "Preparo il convertitore…",
+            "eta_label": "Preparo…",
             "error": None,
             "error_detail": None,
         })
 
-    exe_candidate = (
-        os.path.join(partial_dir, "LibreOffice.app", "Contents", "MacOS", "soffice")
-        if ext == ".dmg"
-        else os.path.join(partial_dir, "program", "soffice.exe")
-    )
-    try:
-        if os.path.isfile(exe_candidate):
-            try:
-                _set_warming_state()
-                if ext == ".dmg":
-                    _verify_libreoffice_signature_macos(os.path.join(partial_dir, "LibreOffice.app"))
-                _verify_libreoffice_binary(exe_candidate)
-                exe_in_partial = exe_candidate
-            except ComponentVerificationError:
+        def _set_warming_state() -> None:
+            _write_component_state(LIBREOFFICE_ID, {
+                "state": "downloading",
+                "auto_resume": True,
+                "pid": os.getpid(),
+                "downloaded_bytes": downloaded_size,
+                "total_bytes": downloaded_size,
+                "percent": 99,
+                "eta_seconds": None,
+                "eta_label": "Preparo il convertitore…",
+                "error": None,
+                "error_detail": None,
+            })
+
+        exe_candidate = (
+            os.path.join(partial_dir, "LibreOffice.app", "Contents", "MacOS", "soffice")
+            if ext == ".dmg"
+            else os.path.join(partial_dir, "program", "soffice.exe")
+        )
+        try:
+            if os.path.isfile(exe_candidate):
+                try:
+                    _set_warming_state()
+                    if ext == ".dmg":
+                        _verify_libreoffice_signature_macos(os.path.join(partial_dir, "LibreOffice.app"))
+                    _verify_libreoffice_binary(exe_candidate)
+                    exe_in_partial = exe_candidate
+                except ComponentVerificationError:
+                    if ext == ".dmg":
+                        exe_in_partial = _extract_libreoffice_macos(part_path, partial_dir)
+                    else:
+                        exe_in_partial = _extract_libreoffice_windows(part_path, partial_dir)
+                    if cancel_token is not None and getattr(cancel_token, "cancelled", False):
+                        raise RuntimeError("Download annullato")
+                    _set_warming_state()
+                    if ext == ".dmg":
+                        _verify_libreoffice_signature_macos(os.path.join(partial_dir, "LibreOffice.app"))
+                    _verify_libreoffice_binary(exe_in_partial)
+            else:
                 if ext == ".dmg":
                     exe_in_partial = _extract_libreoffice_macos(part_path, partial_dir)
                 else:
@@ -2360,35 +2380,27 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
                 if ext == ".dmg":
                     _verify_libreoffice_signature_macos(os.path.join(partial_dir, "LibreOffice.app"))
                 _verify_libreoffice_binary(exe_in_partial)
-        else:
-            if ext == ".dmg":
-                exe_in_partial = _extract_libreoffice_macos(part_path, partial_dir)
-            else:
-                exe_in_partial = _extract_libreoffice_windows(part_path, partial_dir)
-            if cancel_token is not None and getattr(cancel_token, "cancelled", False):
-                raise RuntimeError("Download annullato")
-            _set_warming_state()
-            if ext == ".dmg":
-                _verify_libreoffice_signature_macos(os.path.join(partial_dir, "LibreOffice.app"))
-            _verify_libreoffice_binary(exe_in_partial)
-        shutil.rmtree(final_dir, ignore_errors=True)
-        os.makedirs(os.path.dirname(final_dir), exist_ok=True)
-        os.replace(partial_dir, final_dir)
-    except ComponentVerificationError:
-        # Se la verifica fallisce, non cancelliamo subito l'estrazione né il .part: su Riprova si riusano.
-        raise
-    except BaseException:
-        shutil.rmtree(partial_dir, ignore_errors=True)
-        raise
+            shutil.rmtree(final_dir, ignore_errors=True)
+            os.makedirs(os.path.dirname(final_dir), exist_ok=True)
+            os.replace(partial_dir, final_dir)
+        except ComponentVerificationError:
+            # Se la verifica fallisce, non cancelliamo subito l'estrazione né il .part: su Riprova si riusano.
+            raise
+        except BaseException:
+            shutil.rmtree(partial_dir, ignore_errors=True)
+            raise
 
-    try:
-        _remove_part(part_path)
-    except OSError:
-        pass
+        try:
+            _remove_part(part_path)
+        except OSError:
+            pass
 
-    prepare_libreoffice_runtime()
-    ready_size = _libreoffice_ready_bytes() or downloaded_size
-    tracker.finish(downloaded_size, sha256_verified=True)
+        prepare_libreoffice_runtime()
+        ready_size = _libreoffice_ready_bytes() or downloaded_size
+        tracker.finish(downloaded_size, sha256_verified=True)
+    except BaseException as exc:
+        tracker.fail(onnx_stt.download_fail_reason(exc))
+        raise
     _write_component_state(LIBREOFFICE_ID, {
         "state": "ready",
         "auto_resume": False,

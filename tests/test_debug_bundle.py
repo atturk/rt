@@ -94,7 +94,7 @@ def test_logs_debug_text_filters_and_fallback(fake_rt_env):
     assert "vecchia riga" not in text
     assert "continuazione vecchia" not in text
     assert "riga prima della prima data" not in text
-    assert "=== browser-install.log (200 di 250, ultime 200 righe) ===" in text
+    assert "=== browser-install.log (200 di 250, senza orari: ultime 200 righe, file modificato alle " in text
     assert "riga senza data 049" not in text
     assert "riga senza data 050" in text
     assert "riga senza data 249" in text
@@ -247,3 +247,248 @@ def test_debug_endpoints(fake_rt_env, api_client, tmp_path, monkeypatch):
     api_client.headers.pop("Authorization", None)
     assert api_client.get(f"/api/v1/lessons/{lesson_id}/debug-log").status_code == 401
     assert api_client.get("/api/v1/system/logs/debug").status_code == 401
+
+
+def test_logs_debug_text_old_unstamped_noise_polling_and_summary(fake_rt_env):
+    logs_dir = fake_rt_env / "logs"
+    logs_dir.mkdir()
+    now = datetime.now()
+    old_mtime = (now - timedelta(hours=36)).timestamp()
+
+    # File senza orari vecchio -> solo intestazione "non modificato dal", nessuna riga
+    bot_log = logs_dir / "bot.log"
+    bot_log.write_text("vecchio crash Traceback\nValueError: crash vecchio\n", encoding="utf-8")
+    os.utime(bot_log, (old_mtime, old_mtime))
+
+    # File ruotato .1 ignorato
+    (logs_dir / "api.log.1").write_text("2026-12-02 10:00:00 RIGA_DA_IGNORARE\n", encoding="utf-8")
+
+    # browser-install.log recente con barre di avanzamento Playwright
+    (logs_dir / "browser-install.log").write_text(
+        "\n".join([
+            "Downloading Chromium 130.0",
+            "|■■■■      |  40% of 140.0 MiB",
+            "|■■■■■■■■■■| 100% of 140.0 MiB",
+            "Chromium downloaded to /tmp/fake",
+        ]),
+        encoding="utf-8",
+    )
+
+    t0 = (now - timedelta(minutes=20)).strftime("%Y-%m-%d %H:%M:%S")
+    t1 = (now - timedelta(minutes=19)).strftime("%Y-%m-%d %H:%M:%S")
+    t2 = (now - timedelta(minutes=18)).strftime("%Y-%m-%d %H:%M:%S")
+    t3 = (now - timedelta(minutes=17)).strftime("%Y-%m-%d %H:%M:%S")
+    t4 = (now - timedelta(minutes=16)).strftime("%Y-%m-%d %H:%M:%S")
+    t5 = (now - timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+
+    api_lines = [
+        f'{t0} INFO:     127.0.0.1:51114 - "GET /api/v1/components HTTP/1.1" 200 OK',
+        f'{t0} INFO:     127.0.0.1:51115 - "GET /api/v1/preferences HTTP/1.1" 200 OK',
+        f'{t1} INFO:     127.0.0.1:51116 - "GET /api/v1/components HTTP/1.1" 304 Not Modified',
+        f'{t1} INFO:     127.0.0.1:51117 - "POST /api/v1/jobs HTTP/1.1" 201 Created',
+        f'{t2} INFO:     127.0.0.1:51118 - "GET /api/v1/components HTTP/1.1" 200 OK',
+        # Righe consecutive uguali anche con porte diverse
+        f'{t2} WARNING:  Connessione persa da 127.0.0.1:51114',
+        f'{t3} WARNING:  Connessione persa da 127.0.0.1:52222',
+        f'{t4} WARNING:  Connessione persa da 127.0.0.1:53333',
+        # Richieste lente aggregate (con id numerico -> {id})
+        f'{t2} WARNING:  Richiesta lenta GET /api/v1/lessons/42?full=1: 300 ms (stato 200)',
+        f'{t3} WARNING:  Richiesta lenta GET /api/v1/lessons/99: 11794 ms (stato 200)',
+        f'{t3} WARNING:  Richiesta lenta GET /api/v1/jobs: 632 ms (stato 200)',
+        # Traceback -> solo ultima riga in "In breve"
+        f'{t4} Traceback (most recent call last):',
+        f'{t4}   File "/app/rt/api.py", line 10, in handle',
+        f'{t4}     boom()',
+        f'{t4} RuntimeError: errore finale traceback',
+        # Download avviato senza esito
+        f'{t5} [componenti] Download LibreOffice avviato (250.0 MB).',
+    ]
+    (logs_dir / "api.log").write_text("\n".join(api_lines), encoding="utf-8")
+
+    text, _meta = logs_debug_text(hours=12)
+
+    assert "Fuso orario:" in text
+    assert "RIGA_DA_IGNORARE" not in text
+
+    # bot.log vecchio -> solo intestazione non modificato dal
+    expected_old = datetime.fromtimestamp(old_mtime).strftime("%d/%m %H:%M")
+    assert f"=== bot.log (non modificato dal {expected_old}, nessuna riga) ===" in text
+    assert "crash vecchio" not in text
+
+    # Barre Playwright rimosse
+    assert "% of 140.0 MiB" not in text
+    assert "Downloading Chromium 130.0" in text
+    assert "Chromium downloaded to /tmp/fake" in text
+
+    # Righe consecutive uguali raggruppate (anche con porte diverse)
+    t4_hms = t4.split(" ")[1]
+    assert f"… (ripetuta altre 2 volte, fino alle {t4_hms})" in text
+
+    # Polling raggruppato e POST preservato in mezzo
+    assert 'POST /api/v1/jobs HTTP/1.1" 201 Created' in text
+    assert "… polling: GET /api/v1/components ×2, GET /api/v1/preferences ×1" in text
+
+    # Sezione "In breve" prima dei file
+    in_breve_pos = text.index("=== In breve ===")
+    api_pos = text.index("=== api.log")
+    assert in_breve_pos < api_pos
+    summary = text[in_breve_pos:api_pos]
+    assert "Richieste lente: GET /api/v1/lessons/{id} ×2 (max 11794 ms" in summary
+    assert "GET /api/v1/jobs ×1 (max 632 ms" in summary
+    assert "RuntimeError: errore finale traceback" in summary
+    assert 'File "/app/rt/api.py"' not in summary
+    t5_hms = t5.split(" ")[1]
+    assert f"Download LibreOffice avviato alle {t5_hms} senza esito registrato" in summary
+
+
+def test_logs_debug_text_no_errors_message(fake_rt_env):
+    logs_dir = fake_rt_env / "logs"
+    logs_dir.mkdir()
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    (logs_dir / "worker.log").write_text(f"{ts} INFO: tutto regolare\n", encoding="utf-8")
+    text, _ = logs_debug_text(hours=12)
+    assert "=== In breve ===\nNessun errore o avviso nelle ultime 12 ore." in text
+
+
+def test_lesson_debug_text_second_round_features(fake_rt_env, tmp_path, monkeypatch, rt_db):
+    root = isolated_workspace(tmp_path, monkeypatch)
+    lesson_dir = make_lesson(root, name="[2026-12-02] BIOCHIMICA - Enzimi")
+
+    from rt.services.lesson_service import ensure_indexed
+    ids = ensure_indexed([lesson_dir])
+    lesson_id = ids[os.path.realpath(lesson_dir)]
+
+    # pipeline_version.json grande (> 50 KB) + fonti attuali + prepare_timing.json
+    big_draft = json.dumps({"text": "D" * 52000})
+    with fs.open(lesson_path(lesson_dir, "pipeline_version.json"), "w", encoding="utf-8") as f:
+        f.write(json.dumps({"files": {"draft.json": big_draft, "outline.json": "O" * 12000}, "source": "fp123"}))
+    with fs.open(lesson_path(lesson_dir, "prepare_timing.json"), "w", encoding="utf-8") as f:
+        f.write('{"seconds": 4.2}')
+
+    from rt.core.sources import add_source
+    add_source(lesson_dir, "appunti", "appunti.md", b"Testo degli appunti")
+
+    # Job diretto con molti phase_progress + job con lesson_path NULL agganciato tramite payload
+    from rt.db.models import Job, JobEvent, Lesson
+    from rt.db.repositories import normalize_lesson_path
+    from rt.db.session import session_scope
+
+    direct_job_id = "cccc3333-0000-0000-0000-000000000003"
+    null_job_id = "dddd4444-0000-0000-0000-000000000004"
+    old_null_job_id = "eeee5555-0000-0000-0000-000000000005"
+    with session_scope(rt_db) as s:
+        lesson_row = s.get(Lesson, lesson_id)
+        created_base = lesson_row.created_at
+        s.add(Job(
+            id=direct_job_id, type="run_pipeline", state="succeeded",
+            lesson_path=normalize_lesson_path(lesson_dir),
+            attempts=1, max_attempts=3,
+            created_at=created_base,
+        ))
+        s.add(JobEvent(job_id=direct_job_id, type="job_started", payload={"message": "Avvio"}))
+        for idx in range(1, 5):
+            s.add(JobEvent(job_id=direct_job_id, type="phase_progress", payload={"message": f"Colloco {idx}/4"}))
+        s.add(JobEvent(job_id=direct_job_id, type="job_finished", payload={"message": "Completato"}))
+
+        # Job con lesson_path NULL entro 48h dalla lezione, con lesson_id nel payload
+        s.add(Job(
+            id=null_job_id, type="ingest_audio", state="failed",
+            lesson_path=None,
+            payload={"lesson_id": lesson_id, "audio": ["lezione.m4a"]},
+            error="Trascrizione fallita",
+            attempts=1, max_attempts=3,
+            created_at=created_base - timedelta(hours=2),
+        ))
+        # Job con lesson_path NULL troppo vecchio (> 48h prima) -> escluso
+        s.add(Job(
+            id=old_null_job_id, type="ingest_audio", state="succeeded",
+            lesson_path=None,
+            payload={"lesson_id": lesson_id},
+            attempts=1, max_attempts=3,
+            created_at=created_base - timedelta(hours=72),
+        ))
+
+    # llm_debug.log: image_unit_judge prima nel file, più rewrite ok ed error
+    llm_lines = [
+        json.dumps({"job": "image_unit_judge", "status": "success", "unit_id": "u1", "model": "m-judge"}),
+        json.dumps({"job": "rewrite", "status": "success", "unit_id": "u1", "model": "m-main"}),
+        json.dumps({
+            "job": "outline", "status": "error", "unit_id": None,
+            "model": "m-outline", "error_message": "Schema non valido " + ("X" * 400),
+        }),
+    ]
+    with fs.open(lesson_path(lesson_dir, "llm_debug.log"), "w", encoding="utf-8") as f:
+        f.write("\n".join(llm_lines) + "\n")
+
+    text, meta = lesson_debug_text(lesson_dir, lesson_id)
+    assert meta["troncato"] is False
+    assert "Fuso orario:" in text
+
+    # Sezione Lezione: pipeline_version.json riassunto, nessuna riga > 1000 car
+    lezione_start = text.index("=== Lezione ===")
+    in_breve_start = text.index("=== In breve ===")
+    lezione_sec = text[lezione_start:in_breve_start]
+    assert "pipeline_version.json: 2 file salvati (" in lezione_sec
+    assert "draft.json " in lezione_sec and "outline.json " in lezione_sec
+    assert "source: fp123" in lezione_sec
+    assert all(len(line) <= 1000 for line in lezione_sec.splitlines())
+
+    # Sezione In breve della lezione: conteggi per job, chiamata error troncata, job failed
+    lav_start = text.index("=== Lavorazioni ===")
+    in_breve_sec = text[in_breve_start:lav_start]
+    assert "image_unit_judge: 1 ok" in in_breve_sec
+    assert "rewrite: 1 ok" in in_breve_sec
+    assert "outline: 1 error" in in_breve_sec
+    assert "m-outline" in in_breve_sec
+    assert "Schema non valido " in in_breve_sec
+    assert "X" * 350 not in in_breve_sec
+    assert "dddd4444" in in_breve_sec and "Trascrizione fallita" in in_breve_sec
+
+    # Orari locali senza 'Z', solo l'ultimo phase_progress, job NULL incluso/vecchio escluso
+    worker_start = text.index("=== worker.log ===")
+    lav_sec = text[lav_start:worker_start]
+    assert "creato=" in lav_sec
+    assert "Z |" not in lav_sec and "Z]" not in lav_sec
+    assert "Colloco 4/4" in lav_sec
+    assert "Colloco 1/4" not in lav_sec
+    assert "dddd4444" in lav_sec
+    assert "eeee5555" not in lav_sec
+
+    # Fonti attuali prima di prepare_timing.json e nota dopo
+    avvisi_start = text.index("=== Avvisi e tempi ===")
+    llm_start = text.index("=== llm_debug.log ===")
+    avvisi_sec = text[avvisi_start:llm_start]
+    assert "--- fonti attuali ---" in avvisi_sec
+    assert avvisi_sec.index("--- fonti attuali ---") < avvisi_sec.index("--- prepare_timing.json ---")
+    assert "prepare_timing.json è scritto alla prima elaborazione" in avvisi_sec
+
+    # image_unit_judge spostato in fondo sotto il suo sottotitolo
+    llm_sec = text[llm_start:]
+    assert "--- classificatore immagini (image_unit_judge) ---" in llm_sec
+    assert llm_sec.index('"job": "rewrite"') < llm_sec.index("--- classificatore immagini (image_unit_judge) ---")
+    assert llm_sec.index("--- classificatore immagini (image_unit_judge) ---") < llm_sec.index('"job": "image_unit_judge"')
+
+
+def test_lesson_debug_text_reduction_drops_judge_before_main(fake_rt_env, tmp_path, monkeypatch, rt_db):
+    root = isolated_workspace(tmp_path, monkeypatch)
+    lesson_dir = make_lesson(root, name="[2026-12-02] FISIOLOGIA - Cuore")
+
+    from rt.services.lesson_service import ensure_indexed
+    ids = ensure_indexed([lesson_dir])
+    lesson_id = ids[os.path.realpath(lesson_dir)]
+
+    big = "M" * 9000
+    llm_lines = [
+        json.dumps({"id": i, "job": "image_unit_judge", "status": "success", "content_text": big, "extra": big})
+        for i in range(260)
+    ] + [
+        json.dumps({"id": 1000, "job": "rewrite", "status": "success", "content_text": "REWRITE_PRESERVATO"}),
+    ]
+    with fs.open(lesson_path(lesson_dir, "llm_debug.log"), "w", encoding="utf-8") as f:
+        f.write("\n".join(llm_lines) + "\n")
+
+    text, meta = lesson_debug_text(lesson_dir, lesson_id)
+    assert meta["troncato"] is True
+    assert meta["bytes"] <= LESSON_LIMIT
+    assert "REWRITE_PRESERVATO" in text
+    assert '"id": 0,' not in text  # le righe judge più vecchie vengono tolte per prime
