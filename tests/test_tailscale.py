@@ -2,7 +2,7 @@
 vale. RT rileva il nome MagicDNS del Mac e la porta di Tailscale Serve, su qualunque Mac."""
 from rt.core.tailscale import TailnetAddress, tailnet_address
 
-HOST = "Mac-di-esempio.tail0000.ts.net"
+HOST = "mac-di-esempio.tail0000.ts.net"
 STATUS = {"BackendState": "Running", "Self": {"DNSName": HOST + "."}}
 
 

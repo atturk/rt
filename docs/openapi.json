@@ -34104,6 +34104,11 @@
             "description": "Richiesta non valida"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Stima dei costi per una lezione di 90 minuti",
         "tags": [
           "impostazioni"
