@@ -13,5 +13,5 @@ def test_network_error_hides_token(monkeypatch):
     with pytest.raises(client.TelegramAPIError) as exc:
         client._execute_request("sendMessage", url, {})
     assert "SEGRETO" not in str(exc.value)
-    assert "/bot***/" in str(exc.value)
+    assert "/bot[token]/" in str(exc.value)
     assert exc.value.__cause__ is None
