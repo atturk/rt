@@ -990,6 +990,10 @@ a { color: inherit; }
 .dl-os.tuo { border-color: var(--acc-strong); box-shadow: 0 0 0 1px var(--acc-strong), var(--shadow); }
 .dl-os.tuo .tuo { display: block; }
 .dl-os:not(.tuo) .btn { background: var(--soft); color: var(--fg); box-shadow: inset 0 0 0 1px var(--border); }
+.dl-passi { margin: 6px 0 0; padding: 12px 14px 12px 32px; border-radius: 12px; background: var(--soft); color: var(--mute); font-size: 14px; line-height: 1.5; display: grid; gap: 4px; }
+.dl-passi b { color: var(--fg); font-weight: 600; }
+.dl-come { justify-self: start; color: var(--acc); font-size: 14px; font-weight: 500; text-decoration: none; }
+.dl-come:hover { text-decoration: underline; }
 .dl-nota { margin: 18px 0 0; color: var(--faint); font-size: 13.5px; line-height: 1.6; }
 .dl-nota a, .pie a { color: var(--mute); }
 .dona { display: flex; align-items: center; gap: 18px; margin-top: 40px; padding: 20px 24px; border-radius: 16px; background: var(--soft); border: 1px solid var(--border); }
@@ -1603,6 +1607,12 @@ a { color: inherit; }
           <p>Mac con chip Apple (M1 o successivi).</p>
           <a class="btn" data-file="mac" href="https://github.com/atturk/rt/releases/latest">Scarica per Mac <i>↓</i></a>
           <span class="file" data-nome="mac">file .dmg</span>
+          <ol class="dl-passi">
+            <li>Apri il file e trascina RT in <b>Applicazioni</b>.</li>
+            <li>Apri RT: al messaggio di Apple premi <b>Fine</b>.</li>
+            <li><b>Impostazioni di Sistema → Privacy e sicurezza</b>: premi <b>Apri comunque</b>.</li>
+          </ol>
+          <a class="dl-come" href="download.html#mac">Guida passo passo con le immagini →</a>
         </div>
         <div class="dl-os" data-os="win">
           <span class="tuo">Il tuo sistema</span>
@@ -1610,9 +1620,15 @@ a { color: inherit; }
           <p>PC con Windows a 64 bit.</p>
           <a class="btn" data-file="win" href="https://github.com/atturk/rt/releases/latest">Scarica per Windows <i>↓</i></a>
           <span class="file" data-nome="win">file .exe</span>
+          <ol class="dl-passi">
+            <li>Se il browser avvisa, scegli <b>Mantieni</b> e poi <b>Conserva comunque</b>.</li>
+            <li>Apri il file. Sulla schermata blu premi <b>Ulteriori informazioni</b> e poi <b>Esegui comunque</b>.</li>
+            <li>Premi <b>Avanti</b>, <b>Installa</b> e <b>Fine</b>.</li>
+          </ol>
+          <a class="dl-come" href="download.html#windows">Guida passo passo con le immagini →</a>
         </div>
       </div>
-      <p class="dl-nota">Versione <span data-versione>più recente</span> · RT si aggiorna da solo. RT non passa dagli store, quindi la prima volta macOS o Windows chiedono una conferma: <a href="download.html">ecco come fare</a>. Tutte le versioni sono nella <a href="https://github.com/atturk/rt/releases">pagina delle release su GitHub</a>.</p>
+      <p class="dl-nota">Versione <span data-versione>più recente</span> · RT si aggiorna da solo. RT è nuovo e non ha una firma a pagamento, quindi la prima volta Windows e macOS mostrano qualche avviso: è normale e succede una volta sola. <a href="download.html#installa">Come si installa</a>. Tutte le versioni sono nella <a href="https://github.com/atturk/rt/releases">pagina delle release su GitHub</a>.</p>
 
       <div class="dona" id="dona">
         <span class="cu" aria-hidden="true">♥</span>
