@@ -19,6 +19,7 @@ from rt.security.secrets import (
     SecretStoreError,
     default_store_path,
     generate_master_key,
+    invalidate_master_key_cache,
     keyring_get_master_key,
     keyring_set_master_key,
     resolve_master_key,
@@ -76,6 +77,7 @@ def init_store(path: Optional[PathLike] = None, use_keyring: bool = True, show_k
     if existing:
         s = EncryptedFileSecretStore(s.path, master_key=existing)
         s.initialize()
+        invalidate_master_key_cache()
         return InitResult(path=s.path, key_in_keyring=False)
     key = generate_master_key()
     in_keyring = False
@@ -85,6 +87,7 @@ def init_store(path: Optional[PathLike] = None, use_keyring: bool = True, show_k
             in_keyring = keyring_get_master_key() == key
         except SecretStoreError:
             in_keyring = False
+    invalidate_master_key_cache()
     s = EncryptedFileSecretStore(s.path, master_key=key)
     s.initialize()
     return InitResult(path=s.path, key_in_keyring=in_keyring,
@@ -116,7 +119,9 @@ def rotate_key(path: Optional[PathLike] = None, use_keyring: Optional[bool] = No
         raise SecretStoreError("Verifica dopo la rotazione fallita: la chiave vecchia resta valida.")
     if use_keyring:
         keyring_set_master_key(new)
+        invalidate_master_key_cache()
         return InitResult(path=s.path, key_in_keyring=True)
+    invalidate_master_key_cache()
     return InitResult(path=s.path, key_in_keyring=False, master_key_to_show=new)
 
 

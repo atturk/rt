@@ -125,6 +125,8 @@ def test_all_rt_win32_subprocesses_use_no_console_helper_or_flag():
         "copy_app_from_dmg",
         "install_macos",
         "_reveal_mac",
+        "_mac_get",
+        "_mac_set",
     }
 
     missing = []
