@@ -178,8 +178,12 @@ def _mac_set(value: str) -> None:
         text=True,
         timeout=10,
     )
-    if res.returncode != 0:
+    # `security -i` può uscire con 0 anche se il comando su stdin fallisce: conta anche
+    # stderr e soprattutto la rilettura, così non si cifra mai con una chiave non salvata.
+    if res.returncode != 0 or (res.stderr or "").strip():
         raise RuntimeError(f"security exited with code {res.returncode}")
+    if _mac_get() != clean:
+        raise RuntimeError("chiave master non ritrovata nel portachiavi dopo il salvataggio")
 
 
 def keyring_get_master_key() -> Optional[str]:
@@ -196,13 +200,11 @@ def keyring_get_master_key() -> Optional[str]:
             return None
         if not legacy:
             return None
+        # La vecchia voce non si cancella: la cancellazione farebbe comparire un'altra
+        # richiesta del portachiavi, e la voce resta leggibile solo dalla vecchia build.
         try:
             _mac_set(legacy)
             logger.info("chiave master spostata nella nuova voce del portachiavi")
-            try:
-                keyring.delete_password(KEYRING_SERVICE, KEYRING_USERNAME)
-            except Exception:
-                pass
         except Exception as exc:
             logger.debug("Copia nella nuova voce del portachiavi non riuscita: %s", type(exc).__name__)
         return legacy

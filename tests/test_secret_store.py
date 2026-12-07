@@ -302,8 +302,9 @@ def test_darwin_security_get_set_never_pass_key_in_args(monkeypatch, caplog):
 
         sec.keyring_set_master_key(key)
         assert vault[("rt", "master_key_v2")] == key
-        assert len(calls) == 1
+        assert len(calls) == 2  # scrittura con -i + rilettura di verifica
         cmd, stdin_data, _kw = calls[0]
+        assert calls[1][0][1] == "find-generic-password"
         assert cmd == ["/usr/bin/security", "-i"]
         assert key not in " ".join(cmd)
         assert stdin_data == f'add-generic-password -U -s rt -a master_key_v2 -l "RT" -w {key}\n'
@@ -341,7 +342,7 @@ def test_darwin_security_errors(monkeypatch):
         sec._reset_for_tests()
 
 
-def test_darwin_migrates_legacy_keyring_once_and_ignores_delete_error(monkeypatch, caplog):
+def test_darwin_migrates_legacy_keyring_once_without_deleting_it(monkeypatch, caplog):
     monkeypatch.setattr(sys, "platform", "darwin")
     monkeypatch.delenv("RT_MASTER_KEY", raising=False)
     sec._reset_for_tests()
@@ -351,7 +352,6 @@ def test_darwin_migrates_legacy_keyring_once_and_ignores_delete_error(monkeypatc
         kr_vault, kr_calls = _fake_keyring_module(
             monkeypatch,
             initial={("rt", "master_key"): legacy_key},
-            fail_delete=True,
         )
 
         with caplog.at_level(logging.INFO, logger="rt.security.secrets"):
@@ -359,10 +359,11 @@ def test_darwin_migrates_legacy_keyring_once_and_ignores_delete_error(monkeypatc
         assert first == legacy_key
         assert mac_vault[("rt", "master_key_v2")] == legacy_key
         assert ("get", "rt", "master_key") in kr_calls
-        assert ("delete", "rt", "master_key") in kr_calls
+        # Niente cancellazione della vecchia voce: chiederebbe di nuovo la password.
+        assert not any(c[0] == "delete" for c in kr_calls)
         assert "chiave master spostata nella nuova voce del portachiavi" in caplog.text
         assert legacy_key not in caplog.text
-        # La voce vecchia può restare se delete fallisce, ma la seconda lettura usa solo master_key_v2.
+        # La voce vecchia resta, ma la seconda lettura usa solo master_key_v2.
         assert ("rt", "master_key") in kr_vault
 
         kr_calls.clear()
@@ -371,6 +372,36 @@ def test_darwin_migrates_legacy_keyring_once_and_ignores_delete_error(monkeypatc
         assert second == legacy_key
         assert kr_calls == []
         assert len(mac_calls) == 1
+    finally:
+        sec._reset_for_tests()
+
+
+def test_darwin_set_detects_silent_failure_of_security_i(monkeypatch):
+    """`security -i` può uscire con 0 senza aver salvato: la rilettura lo scopre e la
+    migrazione non perde la chiave vecchia."""
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.delenv("RT_MASTER_KEY", raising=False)
+    sec._reset_for_tests()
+    try:
+        def fake_run(cmd, input=None, **kw):
+            if cmd[1] == "-i":
+                return subprocess.CompletedProcess(cmd, 0, "", "")  # finge successo, non salva
+            return subprocess.CompletedProcess(cmd, 44, "", "not found")
+
+        monkeypatch.setattr(sec.subprocess, "run", fake_run)
+        legacy_key = generate_master_key()
+        kr_vault, _ = _fake_keyring_module(monkeypatch, initial={("rt", "master_key"): legacy_key})
+        with pytest.raises(SecretStoreError):
+            sec.keyring_set_master_key(generate_master_key())
+        assert sec.keyring_get_master_key() == legacy_key
+        assert kr_vault[("rt", "master_key")] == legacy_key
+
+        def stderr_run(cmd, input=None, **kw):
+            return subprocess.CompletedProcess(cmd, 0, "", "SecKeychainItemCreateFromContent: errore")
+
+        monkeypatch.setattr(sec.subprocess, "run", stderr_run)
+        with pytest.raises(SecretStoreError):
+            sec.keyring_set_master_key(generate_master_key())
     finally:
         sec._reset_for_tests()
 
@@ -499,7 +530,7 @@ def test_desktop_prepare_migrates_existing_secrets_once(tmp_path, monkeypatch):
 
         assert desktop.prepare("4.3.12", lambda _m: None) is True
         assert mac_vault[("rt", "master_key_v2")] == legacy_key
-        assert ("rt", "master_key") not in kr_vault
+        assert ("rt", "master_key") in kr_vault  # la vecchia voce resta: cancellarla farebbe chiedere di nuovo
     finally:
         sec._reset_for_tests()
 
