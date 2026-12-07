@@ -76,6 +76,9 @@ def prepare(version: str, say: Callable[[str], None]) -> bool:
     say("⚙️  Preparo RT (solo alla prima apertura e dopo un aggiornamento)...")
     os.environ["RT_NONINTERACTIVE"] = "1"
     ok = data_service.post_update(say=say)
+    from rt.security.secrets import default_store_path, resolve_master_key
+    if default_store_path().is_file():
+        resolve_master_key()
     ensure_secrets(say)
     if ok:
         try:
