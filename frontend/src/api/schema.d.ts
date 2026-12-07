@@ -3835,7 +3835,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Avvia il job per convertire in m4a i wav/flac e cancellare gli audio uniti orfani */
+        /** Avvia il job per alleggerire audio e immagini (m4a, WebP, rimozione file superflui) */
         post: operations["start_compact_audio_api_v1_system_compact_audio_post"];
         delete?: never;
         options?: never;
@@ -3850,7 +3850,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Stima dello spazio liberato convertendo wav/flac e cancellando audio orfani */
+        /** Stima dello spazio liberato alleggerendo audio e immagini */
         get: operations["preview_compact_audio_endpoint_api_v1_system_compact_audio_preview_get"];
         put?: never;
         post?: never;
@@ -5528,12 +5528,32 @@ export interface components {
         CompactAudioPreview: {
             /** Bytes Convertibili */
             bytes_convertibili: number;
+            /**
+             * Bytes Grezzi
+             * @default 0
+             */
+            bytes_grezzi: number;
+            /**
+             * Bytes Immagini Png
+             * @default 0
+             */
+            bytes_immagini_png: number;
             /** Bytes Orfani */
             bytes_orfani: number;
             /** File Convertibili */
             file_convertibili: number;
+            /**
+             * File Grezzi
+             * @default 0
+             */
+            file_grezzi: number;
             /** File Orfani */
             file_orfani: number;
+            /**
+             * Immagini Png
+             * @default 0
+             */
+            immagini_png: number;
             /** Spazio Stimato Liberato */
             spazio_stimato_liberato: number;
         };

@@ -198,3 +198,257 @@ def test_preview_skips_registered_lesson_without_info(tmp_path, monkeypatch):
     monkeypatch.setattr("rt.services.audio_compaction.known_lesson_dirs", lambda: [lesson_dir, str(ghost)])
     monkeypatch.setattr("rt.services.audio_compaction.lessons_root", lambda: str(tmp_path / "vuota"))
     assert preview_compact_audio()["file_convertibili"] == 2
+
+
+def test_compact_audio_removes_unreferenced_raw_wav_flac_keeps_recall_clips_and_history(tmp_path, monkeypatch):
+    from rt.db.engine import get_database, reset_database_cache
+    from rt.services import data_service
+
+    data_dir = tmp_path / "data"
+    monkeypatch.setenv("RT_DATA_DIR", str(data_dir))
+    monkeypatch.delenv("RT_DATABASE_URL", raising=False)
+    reset_database_cache()
+    data_service.init_data_dir(say=lambda _m: None)
+    get_database(create=True)
+
+    try:
+        lesson_dir = fs.create_db_lesson(str(tmp_path / "lessons" / "lezione_db"))
+        with fs.open(os.path.join(lesson_dir, "audio completo.m4a"), "wb") as f:
+            f.write(b"M4A_MAIN" * 20)
+        with fs.open(os.path.join(lesson_dir, "info.yaml"), "w", encoding="utf-8") as f:
+            f.write("titolo: Lezione DB\nfile_audio: audio completo.m4a\n")
+        _save(lesson_dir, [
+            Source(
+                id="src_000001",
+                file="audio completo.m4a",
+                tipo="audio",
+                ordine=1,
+                aggiunta_il="2026-01-01T10:00:00Z",
+                impronta=compute_file_sha256(os.path.join(lesson_dir, "audio completo.m4a")),
+            )
+        ])
+
+        # Registrazioni grezze non referenziate (da mostrare in anteprima ed eliminare con fs.remove)
+        raw_wav = os.path.join(lesson_dir, "01_registratore.wav")
+        raw_flac = os.path.join(lesson_dir, "grezzi", "02_registratore.flac")
+        with fs.open(raw_wav, "wb") as f:
+            f.write(b"WAV_RAW" * 100)
+        with fs.open(raw_flac, "wb") as f:
+            f.write(b"FLAC_RAW" * 100)
+
+        # Esclusi: recall_audio_clips/ e history/
+        clip_wav = os.path.join(lesson_dir, "recall_audio_clips", "q1.wav")
+        hist_wav = os.path.join(lesson_dir, "history", "v1", "backup.wav")
+        with fs.open(clip_wav, "wb") as f:
+            f.write(b"CLIP" * 50)
+        with fs.open(hist_wav, "wb") as f:
+            f.write(b"HIST" * 50)
+
+        # Anche una sottocartella history/v1/sources.json che cita un file fuori history
+        hist_ref_wav = os.path.join(lesson_dir, "sources", "storico.wav")
+        with fs.open(hist_ref_wav, "wb") as f:
+            f.write(b"HIST_REF" * 50)
+        with fs.open(os.path.join(lesson_dir, "history", "v1", "sources.json"), "w", encoding="utf-8") as f:
+            json.dump([{"id": "src_old", "file": "sources/storico.wav", "tipo": "appunti"}], f)
+
+        expected_raw_bytes = fs.getsize(raw_wav) + fs.getsize(raw_flac)
+        preview = preview_compact_audio([lesson_dir])
+        assert preview["file_grezzi"] == 2
+        assert preview["bytes_grezzi"] == expected_raw_bytes
+        assert preview["spazio_stimato_liberato"] >= expected_raw_bytes
+
+        res = compact_audio_lessons([lesson_dir])
+        assert res["file_grezzi_cancellati"] == 2
+        assert res["bytes_liberati"] >= expected_raw_bytes
+
+        assert not fs.isfile(raw_wav)
+        assert not fs.isfile(raw_flac)
+        assert fs.isfile(os.path.join(lesson_dir, "audio completo.m4a"))
+        assert fs.isfile(clip_wav)
+        assert fs.isfile(hist_wav)
+        assert fs.isfile(hist_ref_wav)
+    finally:
+        reset_database_cache()
+
+
+def test_compact_images_assets_and_archive_updates_all_references(tmp_path, monkeypatch):
+    import io
+    import random
+    from PIL import Image, ImageDraw
+    from rt.core import archive
+    from rt.core.idempotency import PhaseStatus, check_phase_status, record_phase_fingerprint
+    from rt.core.manifest import init_or_update_manifest
+    from rt.core.models import Draft, DraftUnit, Outline, OutlineMacro, OutlineUnit, Segment
+    from rt.core.segments import save_segments_json
+    from rt.db.engine import get_database, reset_database_cache
+    from rt.pipeline.add_images import load_image_descriptions
+    from rt.pipeline.image_placement import save_image_placement
+    from rt.pipeline.outline import save_outline
+    from rt.pipeline.rewrite import save_draft
+    from rt.services import data_service
+
+    data_dir = tmp_path / "data"
+    monkeypatch.setenv("RT_DATA_DIR", str(data_dir))
+    monkeypatch.delenv("RT_DATABASE_URL", raising=False)
+    reset_database_cache()
+    data_service.init_data_dir(say=lambda _m: None)
+    get_database(create=True)
+
+    def make_png(width: int, height: int) -> bytes:
+        im = Image.new("RGB", (width, height))
+        px = im.load()
+        for y in range(height):
+            for x in range(width):
+                px[x, y] = (
+                    (x * 255 // max(1, width) + (y % 7)) % 256,
+                    (y * 255 // max(1, height) + (x % 5)) % 256,
+                    ((x + y) * 128 // max(1, width + height)) % 256,
+                )
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+        return buf.getvalue()
+
+    try:
+        lesson_dir = fs.create_db_lesson(str(tmp_path / "lessons" / "lezione_img"))
+        with fs.open(os.path.join(lesson_dir, "info.yaml"), "w", encoding="utf-8") as f:
+            f.write("titolo: Lezione Immagini\nmateria: FISICA\ndata: 2026-10-20\n")
+
+        big_png = make_png(300, 200)
+        tiny_png = make_png(32, 32)
+        with fs.open(os.path.join(lesson_dir, "assets", "images", "abcd1234.png"), "wb") as f:
+            f.write(big_png)
+        with fs.open(os.path.join(lesson_dir, "assets", "images", "tiny.png"), "wb") as f:
+            f.write(tiny_png)
+
+        img_hash = "a" * 64
+        tiny_hash = "b" * 64
+        desc_payload = {
+            img_hash: {"filename": "assets/images/abcd1234.png", "source": "editor:slide.png", "alt_text": "Figura 1"},
+            tiny_hash: {"filename": "assets/images/tiny.png", "source": "editor:icon.png", "alt_text": "Icona"},
+        }
+        with fs.open(os.path.join(lesson_dir, "assets", "images", "descriptions.json"), "w", encoding="utf-8") as f:
+            json.dump(desc_payload, f)
+        save_image_placement(lesson_dir, {"1": [img_hash]}, False, units={"1.1": [img_hash]})
+
+        seg = Segment(id="seg_000001", index=1, start_seconds=0.0, end_seconds=10.0,
+                      start_formatted="00:00", end_formatted="00:10", text_raw="Testo", flags=[])
+        save_segments_json([seg], os.path.join(lesson_dir, "segments.json"), lesson_id="lezione_img", audio_duration_seconds=10.0)
+        with fs.open(os.path.join(lesson_dir, "transcript_normalized.md"), "w", encoding="utf-8") as f:
+            f.write("[00:00] Testo\n")
+        outline = Outline(lesson_title="Lezione Immagini", macro_sections=[
+            OutlineMacro(id="1", title="Intro", units=[OutlineUnit(id="1.1", title="Base", start_segment_id="seg_000001", end_segment_id="seg_000001")])
+        ])
+        save_outline(outline, lesson_dir)
+        draft = Draft(units=[DraftUnit(
+            unit_id="1.1", title="Base",
+            start_segment_id="seg_000001", end_segment_id="seg_000001",
+            content="Testo con ![Fig](assets/images/abcd1234.png#w=240) e ![Icona](assets/images/tiny.png).",
+            source_segment_ids=["seg_000001"],
+        )])
+        save_draft(draft, lesson_dir)
+        with fs.open(os.path.join(lesson_dir, "rielaborato.md"), "w", encoding="utf-8") as f:
+            f.write("## 1. Intro\n![Fig](assets/images/abcd1234.png)\n")
+        with fs.open(os.path.join(lesson_dir, "pre-elaborato.md"), "w", encoding="utf-8") as f:
+            f.write("## 1. Intro\n")
+        with fs.open(os.path.join(lesson_dir, "Errori concettuali.md"), "w", encoding="utf-8") as f:
+            f.write("## Errori concettuali\n")
+        with fs.open(os.path.join(lesson_dir, "Lezione Immagini.md"), "w", encoding="utf-8") as f:
+            f.write("## 1. Intro\n![Fig](assets/images/abcd1234.png)\n")
+
+        # Anche in history/
+        hist_dir = os.path.join(lesson_dir, "history", "v1")
+        with fs.open(os.path.join(hist_dir, "assets", "images", "descriptions.json"), "w", encoding="utf-8") as f:
+            json.dump(desc_payload, f)
+        with fs.open(os.path.join(hist_dir, "draft.json"), "w", encoding="utf-8") as f:
+            json.dump({"units": [{"unit_id": "1.1", "content": "Vecchia ![Fig](assets/images/abcd1234.png)"}]}, f)
+        with fs.open(os.path.join(hist_dir, "rielaborato.md"), "w", encoding="utf-8") as f:
+            f.write("![Fig](assets/images/abcd1234.png)\n")
+
+        init_or_update_manifest(lesson_dir, "lezione_img", "2026-10-20", "FISICA", "completed")
+        from rt.core.idempotency import compute_source_fingerprint
+        record_phase_fingerprint(
+            lesson_dir, "prepare",
+            compute_source_fingerprint(lesson_dir, "prepare"),
+            artifact_fingerprints={"segments.json": compute_file_sha256(os.path.join(lesson_dir, "segments.json"))},
+        )
+        record_phase_fingerprint(
+            lesson_dir, "outline",
+            compute_source_fingerprint(lesson_dir, "outline"),
+            artifact_fingerprints={"outline.json": compute_file_sha256(os.path.join(lesson_dir, "outline.json"))},
+        )
+        record_phase_fingerprint(
+            lesson_dir, "rewrite",
+            compute_source_fingerprint(lesson_dir, "rewrite"),
+            artifact_fingerprints={"draft.json": compute_file_sha256(os.path.join(lesson_dir, "draft.json"))},
+        )
+        record_phase_fingerprint(
+            lesson_dir, "build",
+            compute_source_fingerprint(lesson_dir, "build"),
+            artifact_fingerprints={"rielaborato.md": compute_file_sha256(os.path.join(lesson_dir, "rielaborato.md"))},
+        )
+        assert check_phase_status(lesson_dir, "rewrite")[0] == PhaseStatus.VALID
+        assert check_phase_status(lesson_dir, "build")[0] == PhaseStatus.VALID
+
+        # Voce in archivio/ con page-1-1.png + originale.png
+        orig_file = tmp_path / "slide.png"
+        orig_file.write_bytes(big_png)
+        meta = archive.register_file(str(orig_file), nome="slide.png", tipo="immagine")
+        sha = meta["impronta"]
+        entry = archive.entry_dir(sha)
+        (os.path.join(entry, "page-1-1.png"))
+        with open(os.path.join(entry, "page-1-1.png"), "wb") as f:
+            f.write(big_png)
+        archive.write_json(os.path.join(entry, "pages.json"), {
+            "impronta": sha,
+            "pages": [{"numero": 1, "testo": "Pagina", "immagini": ["page-1-1.png"]}],
+        })
+        archive.write_json(os.path.join(entry, "page-1.json"), {
+            "numero": 1, "testo": "Pagina", "immagini": ["page-1-1.png"],
+        })
+
+        monkeypatch.setattr("rt.services.audio_compaction.all_lessons_list", lambda explicit=None: [lesson_dir])
+
+        preview = preview_compact_audio()
+        assert preview["immagini_png"] == 3  # abcd1234.png, tiny.png, archivio page-1-1.png
+        assert preview["bytes_immagini_png"] > 0
+
+        res = compact_audio_lessons()
+        assert res["immagini_convertite"] == 2  # tiny.png resta PNG
+        assert res["bytes_liberati"] > 0
+
+        # File in assets/images
+        assert not fs.isfile(os.path.join(lesson_dir, "assets", "images", "abcd1234.png"))
+        assert fs.isfile(os.path.join(lesson_dir, "assets", "images", "abcd1234.webp"))
+        assert fs.isfile(os.path.join(lesson_dir, "assets", "images", "tiny.png"))
+
+        # Riferimenti aggiornati nella lezione e in history
+        descs = load_image_descriptions(lesson_dir)
+        assert descs[img_hash]["filename"] == "assets/images/abcd1234.webp"
+        assert descs[tiny_hash]["filename"] == "assets/images/tiny.png"
+        with fs.open(os.path.join(lesson_dir, "draft.json"), "r", encoding="utf-8") as f:
+            draft_text = f.read()
+        assert "assets/images/abcd1234.webp#w=240" in draft_text
+        assert "assets/images/tiny.png" in draft_text
+        with fs.open(os.path.join(lesson_dir, "rielaborato.md"), "r", encoding="utf-8") as f:
+            assert "assets/images/abcd1234.webp" in f.read()
+        with fs.open(os.path.join(lesson_dir, "Lezione Immagini.md"), "r", encoding="utf-8") as f:
+            assert "assets/images/abcd1234.webp" in f.read()
+        with fs.open(os.path.join(hist_dir, "assets", "images", "descriptions.json"), "r", encoding="utf-8") as f:
+            assert json.load(f)[img_hash]["filename"] == "assets/images/abcd1234.webp"
+        with fs.open(os.path.join(hist_dir, "draft.json"), "r", encoding="utf-8") as f:
+            assert "assets/images/abcd1234.webp" in f.read()
+        with fs.open(os.path.join(hist_dir, "rielaborato.md"), "r", encoding="utf-8") as f:
+            assert "assets/images/abcd1234.webp" in f.read()
+
+        # Stato delle fasi resta VALID
+        assert check_phase_status(lesson_dir, "rewrite")[0] == PhaseStatus.VALID
+        assert check_phase_status(lesson_dir, "build")[0] == PhaseStatus.VALID
+
+        # File e riferimenti in archivio/
+        assert os.path.isfile(os.path.join(entry, "originale.png"))  # originale intatto
+        assert not os.path.exists(os.path.join(entry, "page-1-1.png"))
+        assert os.path.isfile(os.path.join(entry, "page-1-1.webp"))
+        assert archive.read_json(os.path.join(entry, "pages.json"))["pages"][0]["immagini"] == ["page-1-1.webp"]
+        assert archive.read_json(os.path.join(entry, "page-1.json"))["immagini"] == ["page-1-1.webp"]
+    finally:
+        reset_database_cache()

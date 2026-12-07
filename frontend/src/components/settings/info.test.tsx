@@ -15,10 +15,12 @@ const empty: Schemas['CacheInfo'] = {
   audio: { entries: 0, bytes: 0 }, waveform: { entries: 0, bytes: 0 }, total: { entries: 0, bytes: 0 },
 }
 const emptyCompact: Schemas['CompactAudioPreview'] = {
-  file_convertibili: 0, bytes_convertibili: 0, file_orfani: 0, bytes_orfani: 0, spazio_stimato_liberato: 0,
+  file_convertibili: 0, bytes_convertibili: 0, file_orfani: 0, bytes_orfani: 0,
+  file_grezzi: 0, bytes_grezzi: 0, immagini_png: 0, bytes_immagini_png: 0, spazio_stimato_liberato: 0,
 }
 const filledCompact: Schemas['CompactAudioPreview'] = {
   file_convertibili: 3, bytes_convertibili: 40 * 1024 * 1024, file_orfani: 1, bytes_orfani: 10 * 1024 * 1024,
+  file_grezzi: 0, bytes_grezzi: 0, immagini_png: 0, bytes_immagini_png: 0,
   spazio_stimato_liberato: 35 * 1024 * 1024,
 }
 
@@ -118,6 +120,20 @@ describe('Spazio e cache', () => {
     expect(await screen.findByText('Tutti gli audio sono già compressi')).toBeVisible()
     const button = screen.getByRole('button', { name: 'Alleggerisci l’audio delle lezioni' })
     expect(button).toBeDisabled()
+  })
+
+  it('mostra registrazioni grezze già unite e immagini PNG nell’anteprima', async () => {
+    renderCache(filled, false, {
+      ...emptyCompact,
+      file_grezzi: 2,
+      bytes_grezzi: 2 * 1024 * 1024 * 1024,
+      immagini_png: 5,
+      bytes_immagini_png: 20 * 1024 * 1024,
+      spazio_stimato_liberato: 2 * 1024 * 1024 * 1024 + 14 * 1024 * 1024,
+    })
+    expect(await screen.findByText(/2 registrazioni grezze già unite, 2\.00 GB/)).toBeVisible()
+    expect(screen.getByText(/5 immagini PNG, 20\.0 MB/)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Alleggerisci l’audio delle lezioni' })).toBeEnabled()
   })
 })
 
