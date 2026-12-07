@@ -13,28 +13,9 @@ import { collapseTranscription, decisionLabel, describeEvent, type Job } from '@
 import { phaseProgress, progressSummary } from '@/lib/progress'
 import { cn } from '@/lib/utils'
 
-const EVENTS_KEY = 'rt-progress-events'
-
-function storedShowEvents(): boolean {
-  try {
-    return localStorage.getItem(EVENTS_KEY) !== 'hidden'
-  } catch {
-    return true
-  }
-}
-
-/** Eventi dal vivo aperti o chiusi: preferenza del browser, uguale per lezione e Job. */
+/** Eventi dal vivo: sempre chiusi all'apertura, si aprono solo con la freccia (richiesta di Attilio). */
 function useShowEvents(): [boolean, (show: boolean) => void] {
-  const [show, setShow] = useState(storedShowEvents)
-  const update = (next: boolean) => {
-    setShow(next)
-    try {
-      localStorage.setItem(EVENTS_KEY, next ? 'shown' : 'hidden')
-    } catch {
-      /* archiviazione non disponibile: vale solo per questa pagina */
-    }
-  }
-  return [show, update]
+  return useState(false)
 }
 
 function formatTime(iso?: string | null): string {

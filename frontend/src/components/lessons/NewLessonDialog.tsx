@@ -803,6 +803,7 @@ export function NewLessonDialog({
         onClose={onClose}
         title="Nuova lezione"
         testId="new-lesson"
+        dismissable={false}
         className="w-[min(760px,calc(100vw-32px))]"
       >
       <form onSubmit={submit} aria-label="Nuova lezione" noValidate>
