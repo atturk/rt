@@ -4,7 +4,7 @@ import re
 from typing import Any, Dict, Optional
 
 ALT_SEPARATOR = " — "
-MAX_CAPTION_LENGTH = 90
+MAX_CAPTION_LENGTH = 300
 _LEGACY_PAGE_SUFFIX = re.compile(r",\s*(?:pagina|pag\.|p\.)\s*\d+\s*$", re.IGNORECASE)
 
 
@@ -20,7 +20,10 @@ def clean_caption(text: Optional[str]) -> Optional[str]:
     if not cleaned or cleaned.casefold() == "n/a":
         return None
     if len(cleaned) > MAX_CAPTION_LENGTH:
-        cleaned = cleaned[: MAX_CAPTION_LENGTH - 1].rstrip() + "…"
+        cut = cleaned[: MAX_CAPTION_LENGTH - 1]
+        if " " in cut[MAX_CAPTION_LENGTH // 2:]:
+            cut = cut.rsplit(" ", 1)[0]
+        cleaned = cut.rstrip(" ,;:-") + "…"
     return cleaned
 
 
