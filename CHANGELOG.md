@@ -1,5 +1,22 @@
 # Novità di RT
 
+## 4.3.12b4 — 2026-12-07
+
+### Novità
+
+- **Avanzamento per processo**: trascrizione, scaletta, rielaborazione e revisione hanno ciascuna la sua barra, e le spunte delle unità compaiono solo quando l'unità è davvero finita.
+- **Materiali non collocati in Arricchimento**: filtro per pagine nel testo o da collocare, raggruppamento per sezione o per file, e le foto in sequenza (per esempio da WhatsApp) vengono collocate accanto alle vicine.
+- **Più utenti dello stesso Mac**: se la porta 8765 è dell'RT di un altro utente, RT ne sceglie un'altra.
+- **Meno spazio occupato**: «Esporta tutto» non lascia più una copia dei media nei backup, i backup locali vecchi vengono sfoltiti e «Alleggerisci» toglie le registrazioni grezze già unite e converte le immagini PNG in WebP.
+- **Copia log** più leggibile: riepilogo in cima, ora locale e registri ruotati oltre 10 MB.
+
+### Correzioni
+
+- Mac: la password del portachiavi non viene più chiesta a ogni aggiornamento (al massimo una volta, al primo avvio di questa versione).
+- Didascalie delle immagini non più tagliate a 90 caratteri.
+- PDF senza cornice nera con il tema scuro.
+- Nuova lezione: la finestra si chiude solo con la X.
+
 ## 4.3.12b3 — 2026-12-03
 
 ### Novità
