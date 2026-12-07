@@ -258,7 +258,7 @@ def notify_review_completed(lesson_dir: str, pending_count: int, ctx: RunContext
             ctx.emit(Notice(message=f"Notifica di fine verifica inviata ({getattr(notifier, 'channel', 'notifica')})."))
 
 
-def emit_stt_progress(ctx: RunContext, phase: str, msg: str) -> None:
+def emit_stt_progress(ctx: RunContext, phase: str, msg: str, track: Optional[str] = None) -> None:
     if msg.startswith("✔"):
         ctx.emit(Notice(message=msg))
         return
@@ -267,11 +267,12 @@ def emit_stt_progress(ctx: RunContext, phase: str, msg: str) -> None:
     match = re.search(r"\b(\d{1,3})%", msg)
     if match and ("Scarico" in msg or "modello di trascrizione" in msg or "motore di trascrizione" in msg):
         pct = min(100, int(match.group(1)))
-    ctx.progress(phase, pct, 100 if pct is not None else None, msg)
+    extra = {"track": track} if track else {}
+    ctx.progress(phase, pct, 100 if pct is not None else None, msg, **extra)
 
 
 def _setup_progress(ctx: RunContext, msg: str) -> None:
-    emit_stt_progress(ctx, "setup", msg)
+    emit_stt_progress(ctx, "setup", msg, track="transcription")
 
 
 def _setup(run_setup, raw_inputs, options: PipelineOptions, ctx: RunContext) -> Dict[str, Any]:
@@ -292,7 +293,7 @@ def _setup(run_setup, raw_inputs, options: PipelineOptions, ctx: RunContext) -> 
         on_progress=lambda msg: _setup_progress(ctx, msg),
         on_lesson_created=lambda d: _lesson_created(ctx, d),
         # Percentuale di macparakeet: la barra del job avanza durante la trascrizione.
-        on_transcription_progress=lambda pct: ctx.progress("setup", pct, 100, f"Trascrizione audio: {pct}%"),
+        on_transcription_progress=lambda pct: ctx.progress("setup", pct, 100, f"Trascrizione audio: {pct}%", track="transcription"),
         # I metadati mancanti non si inventano: la run aspetta che arrivino.
         strict=True,
         cancel_token=ctx.cancel_token,
