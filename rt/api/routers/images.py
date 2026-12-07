@@ -37,6 +37,9 @@ class LessonImage(BaseModel):
     crop_of: Optional[str] = Field(None, description="Hash o identificativo dell'immagine originale se ritaglio")
     crop_index: Optional[int] = Field(None, description="Indice progressivo del ritaglio per la pagina")
     descritta: bool = Field(True, description="True se l'immagine ha una descrizione vision (summary_keywords, ocr_text o visual_elements)")
+    unplaced: bool = Field(False, description="True se la pagina dei materiali non è stata collocata automaticamente")
+    suggested_macro: Optional[str] = Field(None, description="Macro unità più probabile per i materiali non collocati")
+    text_excerpt: str = Field("", description="Estratto di testo per pagine dei materiali senza immagine")
 
 
 class LessonImages(BaseModel):
@@ -114,13 +117,29 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
     from rt.pipeline.add_images import fill_material_texts, load_image_descriptions
     from rt.services.lesson_service import load_markdown_preview
     from rt.pipeline.image_placement import load_image_placement
+    from rt.core.lesson_paths import lesson_path
     from rt.core.sources import load_sources
     from rt.core.materials import cached_pages
+    import json
 
     placement = load_image_placement(lesson_dir) or {}
     document = load_markdown_preview(lesson_dir) or ""
     descriptions = load_image_descriptions(lesson_dir)
     fill_material_texts(lesson_dir, descriptions)  # solo in memoria: la GET non scrive
+
+    unplaced_by_key: dict[tuple[str, int], dict] = {}
+    mat_path = lesson_path(lesson_dir, "material_attachments.json")
+    if fs.isfile(mat_path):
+        try:
+            with fs.open(mat_path, "r", encoding="utf-8") as f:
+                mat_state = json.load(f)
+            for item in mat_state.get("unplaced") or []:
+                sid = item.get("source_id")
+                pnum = item.get("page")
+                if sid is not None and pnum is not None:
+                    unplaced_by_key[(str(sid), int(pnum))] = item
+        except Exception:
+            pass
 
     def find_units_for_image(img_name: str) -> list[str]:
         if not document or not img_name:
@@ -183,11 +202,19 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
                     found_desc = d
                     break
 
+            unplaced_entry = unplaced_by_key.get((src.id, num))
             if found_desc and found_hash:
                 processed_desc_hashes.add(found_hash)
                 rel = str(found_desc.get("filename") or "")
                 name = os.path.basename(rel)
                 units = find_units_for_image(name)
+                in_doc = _is_in_document(name, rel, units)
+                is_unplaced = (not in_doc) and bool(unplaced_entry is not None or found_desc.get("unplaced"))
+                suggested_macro = (
+                    str(unplaced_entry["macro_id"])
+                    if (is_unplaced and unplaced_entry and unplaced_entry.get("macro_id") is not None)
+                    else None
+                )
                 images.append(LessonImage(
                     name=name,
                     url=_asset_url(lesson_id, name),
@@ -196,22 +223,44 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
                     page=num,
                     in_assets=True,
                     units=units,
-                    in_document=_is_in_document(name, rel, units),
+                    in_document=in_doc,
                     slide_title=str(found_desc.get("slide_title") or page_title or ""),
                     alt_text=str(found_desc.get("alt_text") or default_alt),
                     crop_of=found_desc.get("crop_of"),
                     crop_index=found_desc.get("crop_index"),
                     descritta=_is_described(found_desc),
                     macro_ids=[mid for mid, hashes in placement.get("macros", {}).items() if found_hash in hashes],
+                    unplaced=is_unplaced,
+                    suggested_macro=suggested_macro,
                 ))
             else:
-                # Non ancora in assets: servita dal suo file in materials/<impronta>/
+                # Non ancora in assets: servita dal suo file in materials/<impronta>/, oppure scheda testo
                 imgs = page.get("immagini", [])
-                page_img_rel = imgs[0] if imgs else f"materials/{src.impronta}/page-{num}-1.png"
-                img_filename = os.path.basename(page_img_rel)
+                is_unplaced = unplaced_entry is not None
+                suggested_macro = (
+                    str(unplaced_entry["macro_id"])
+                    if (is_unplaced and unplaced_entry and unplaced_entry.get("macro_id") is not None)
+                    else None
+                )
+                if imgs:
+                    page_img_rel = imgs[0]
+                    img_filename = os.path.basename(page_img_rel)
+                    url = f"/api/v1/lessons/{lesson_id}/materials/{src.impronta}/{img_filename}"
+                    text_excerpt = ""
+                    descritta = False
+                else:
+                    url = ""
+                    raw_text = str(
+                        page.get("testo")
+                        or page.get("mapping_text")
+                        or (unplaced_entry.get("text") if unplaced_entry else "")
+                        or ""
+                    ).strip()
+                    text_excerpt = raw_text[:300]
+                    descritta = True
                 images.append(LessonImage(
                     name=f"material:{src.id}:{num}",
-                    url=f"/api/v1/lessons/{lesson_id}/materials/{src.impronta}/{img_filename}",
+                    url=url,
                     source=f"material:{src.id}:{num}",
                     source_name=src_name,
                     page=num,
@@ -220,8 +269,11 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
                     in_document=False,
                     slide_title=str(page_title or ""),
                     alt_text=default_alt,
-                    descritta=False,
+                    descritta=descritta,
                     macro_ids=[],
+                    unplaced=is_unplaced,
+                    suggested_macro=suggested_macro,
+                    text_excerpt=text_excerpt,
                 ))
 
     # 2. Immagini rimaste in descriptions.json (Arricchimento, web, editor, altre)
@@ -261,6 +313,18 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
             group_name = s_tag or "Altre immagini"
 
         units = find_units_for_image(name)
+        in_doc = _is_in_document(name, rel, units)
+        unplaced_entry = None
+        if s_tag.startswith("material:") and page_num is not None:
+            parts = s_tag.split(":")
+            if len(parts) > 1:
+                unplaced_entry = unplaced_by_key.get((parts[1], page_num))
+        is_unplaced = (not in_doc) and bool(unplaced_entry is not None or desc.get("unplaced"))
+        suggested_macro = (
+            str(unplaced_entry["macro_id"])
+            if (is_unplaced and unplaced_entry and unplaced_entry.get("macro_id") is not None)
+            else None
+        )
         images.append(LessonImage(
             name=name,
             url=_asset_url(lesson_id, name),
@@ -269,13 +333,15 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
             page=page_num,
             in_assets=True,
             units=units,
-            in_document=_is_in_document(name, rel, units),
+            in_document=in_doc,
             slide_title=str(desc.get("slide_title") or ""),
             alt_text=str(desc.get("alt_text") or ""),
             crop_of=desc.get("crop_of"),
             crop_index=desc.get("crop_index"),
             descritta=_is_described(desc),
             macro_ids=[mid for mid, hashes in placement.get("macros", {}).items() if h in hashes],
+            unplaced=is_unplaced,
+            suggested_macro=suggested_macro,
         ))
 
     def sort_key(img: LessonImage):
