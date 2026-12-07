@@ -407,7 +407,9 @@ def _render_pdf_pages(lesson_id: int, port: int) -> bytes:
                 raise ApiError(500, "pdf_browser_failed", f"Il browser per il PDF non si avvia: {exc}") from exc
 
             try:
-                context = browser.new_context(viewport={"width": 1200, "height": 900}, device_scale_factor=1)
+                context = browser.new_context(
+                    viewport={"width": 1200, "height": 900}, device_scale_factor=1, color_scheme="light",
+                )
                 context.add_cookies([{
                     "name": auth.SESSION_COOKIE,
                     "value": session_id,
