@@ -180,7 +180,9 @@ export function describeEvent(event: Pick<JobEvent, 'type' | 'payload'>): { text
       // La trascrizione avanza in percentuale e il messaggio la dice già ("Trascrizione audio: 12%").
       if (p.phase === 'setup' && p.message) return { text: String(p.message), tone: 'neutral' }
       const count = p.current != null && p.total ? ` ${p.current}/${p.total}` : ''
-      return { text: `${phaseName(p)}:${count} ${String(p.message ?? '')}`.trim(), tone: 'neutral' }
+      // Fine di un'unità (rielaborazione in parallelo): riga distinta da quella di avvio.
+      const end = p.unit_state === 'done' ? ' · fatta' : p.unit_state === 'failed' ? ' · non riuscita' : ''
+      return { text: `${phaseName(p)}:${count} ${String(p.message ?? '')}`.trim() + end, tone: p.unit_state === 'failed' ? 'warning' : 'neutral' }
     }
     case 'phase_completed': {
       if (p.partial) {

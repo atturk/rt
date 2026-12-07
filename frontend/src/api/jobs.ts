@@ -304,7 +304,7 @@ export function useJobEvents(
       const event = JSON.parse(message.data) as JobEvent
       lastId.current = Math.max(lastId.current, event.id)
       if (event.type === 'phase_progress') {
-        const text = `${(event.payload as { phase?: string } | null)?.phase ?? ''}:${(event.payload as { current?: unknown } | null)?.current ?? ''}:${(event.payload as { message?: string } | null)?.message ?? ''}`
+        const text = `${(event.payload as { phase?: string } | null)?.phase ?? ''}:${(event.payload as { current?: unknown } | null)?.current ?? ''}:${(event.payload as { message?: string } | null)?.message ?? ''}:${(event.payload as { unit_state?: string } | null)?.unit_state ?? ''}`
         if (text === lastProgressText) {
           onEventRef.current?.(event)
           return
