@@ -34,10 +34,9 @@ BACKUP_PREFIX = "rt-backup-"
 MANIFEST = "manifest.json"
 STORE = "media-store"
 FORMAT = 1
-MAX_SNAPSHOT_BACKUPS = 3
+MAX_SNAPSHOT_BACKUPS = 5
 MAX_DB_BACKUPS = 3
 BACKUP_RETENTION_DAYS = 30
-EXPORT_BACKUP_CLEANUP_KEY = "cleanup.export_backups_v1"
 
 
 class BackupError(RuntimeError):
@@ -71,9 +70,19 @@ def _store_path(dest: str, sha: str) -> str:
     return os.path.join(dest, STORE, sha[:2], sha)
 
 
-def _copy_atomic(src: str, dst: str) -> None:
+def _copy_atomic(src: str, dst: str, link: bool = False) -> None:
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     tmp = dst + ".part"
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    if link:
+        # Snapshot di passaggio (Esporta tutto): un hardlink non occupa altro spazio.
+        try:
+            os.link(src, tmp)
+            os.replace(tmp, dst)
+            return
+        except OSError:
+            pass
     shutil.copyfile(src, tmp)
     os.replace(tmp, dst)
 
@@ -117,7 +126,7 @@ def _folder_lessons(db) -> List[str]:
 # ---------------------------------------------------------------- backup
 
 def create_backup(dest: Optional[str] = None, say: Callable[[str], None] = print,
-                  allow_missing: bool = False,
+                  allow_missing: bool = False, link: bool = False,
                   progress: Optional[Callable[[str, int, int], None]] = None) -> BackupResult:
     from rt.db.engine import require_database, sqlite_file
     from rt.storage import fs
@@ -173,7 +182,7 @@ def create_backup(dest: Optional[str] = None, say: Callable[[str], None] = print
             size = os.path.getsize(src)
             target = _store_path(dest, sha)
             if not os.path.isfile(target) or os.path.getsize(target) != size:
-                _copy_atomic(src, target)
+                _copy_atomic(src, target, link=link)
                 result.media_copied += 1
                 result.bytes_copied += size
             entries.append({"path": rel, "sha256": sha, "size": size, "referenced": rel in inventory})
@@ -190,7 +199,7 @@ def create_backup(dest: Optional[str] = None, say: Callable[[str], None] = print
             sha = sha256_file(src)
             target = _store_path(dest, sha)
             if not os.path.isfile(target):
-                _copy_atomic(src, target)
+                _copy_atomic(src, target, link=link)
             archive_entries.append({'path': rel, 'sha256': sha, 'size': os.path.getsize(src)})
 
         # 3. configurazione, segreti cifrati, .env, stato del bot
@@ -232,7 +241,8 @@ def create_backup(dest: Optional[str] = None, say: Callable[[str], None] = print
         pass
     result.folder_lessons = _folder_lessons(db)
     result.master_key_warning = master_key_warning()
-    prune_backup_store(dest, keep=MAX_SNAPSHOT_BACKUPS)
+    if not link:
+        prune_backup_store(dest, keep=MAX_SNAPSHOT_BACKUPS)
     return result
 
 
@@ -288,47 +298,6 @@ def prune_backup_store(dest: Optional[str] = None, keep: int = MAX_SNAPSHOT_BACK
     return {"snapshots_removed": snapshots_removed, "media_removed": media_removed}
 
 
-def cleanup_export_backups_once(data_dir: Optional[str] = None) -> bool:
-    """All'avvio, una volta sola, rimuove backups/media-store e backups/rt-backup-*
-    lasciati dai vecchi «Esporta tutto» (usando una chiave nel DB per non toccare
-    futuri backup creati con 'rt backup')."""
-    from rt.db.engine import get_database
-    from rt.db.repositories import SettingRepository
-    from rt.db.session import read_scope, session_scope
-
-    db = get_database()
-    if db is not None:
-        with read_scope(db) as s:
-            if SettingRepository(s).get(EXPORT_BACKUP_CLEANUP_KEY):
-                return False
-
-    base = os.path.join(data_dir or paths.data_dir(), "backups")
-    marker = os.path.join(base, ".export-backups-cleaned")
-    if db is None and os.path.exists(marker):
-        return False
-
-    if os.path.isdir(base) and not os.path.islink(base):
-        store_dir = os.path.join(base, STORE)
-        if os.path.isdir(store_dir) and not os.path.islink(store_dir):
-            shutil.rmtree(store_dir, ignore_errors=True)
-        for name in os.listdir(base):
-            if name.startswith(BACKUP_PREFIX):
-                full = os.path.join(base, name)
-                if os.path.isdir(full) and not os.path.islink(full):
-                    shutil.rmtree(full, ignore_errors=True)
-
-    if db is not None:
-        with session_scope(db) as s:
-            SettingRepository(s).set(EXPORT_BACKUP_CLEANUP_KEY, True)
-    elif os.path.isdir(base):
-        try:
-            with open(marker, "w", encoding="utf-8") as f:
-                f.write("1\n")
-        except OSError:
-            pass
-    return True
-
-
 def cleanup_local_backups(
     data_dir: Optional[str] = None,
     *,
@@ -339,7 +308,8 @@ def cleanup_local_backups(
     """Pulisce i backup locali in <dati>/backups:
     - backups/prima-aggiornamento/*.zip resta intatto (ha già la sua rotazione)
     - backups/migrazione-* e prima-dello-spostamento-*.db oltre 30 giorni vengono rimossi
-    - copie del DB (*.db) e prima-del-ripristino-* tengono solo le ultime 3."""
+    - prima-del-ripristino-* oltre 30 giorni vengono rimossi, ma il più recente resta sempre
+    - le altre copie del DB (*.db) tengono solo le ultime 3."""
     base = os.path.join(data_dir or paths.data_dir(), "backups")
     stats = {"expired_removed": 0, "db_rotated": 0, "restore_rotated": 0}
     if not os.path.isdir(base) or os.path.islink(base):
@@ -376,6 +346,8 @@ def cleanup_local_backups(
             mtime = os.path.getmtime(full)
         except OSError:
             continue
+        if name.startswith("prima-dello-spostamento-"):
+            continue  # ha già la sua scadenza a 30 giorni
         if name.endswith(".db") and os.path.isfile(full):
             db_files.append((mtime, name, full))
         elif name.startswith("prima-del-ripristino-") and os.path.isdir(full):
@@ -389,17 +361,22 @@ def cleanup_local_backups(
         except OSError:
             pass
 
+    # Le cartelle prima-del-ripristino-* contengono i dati sostituiti da un ripristino: si tolgono
+    # solo dopo 30 giorni, e la più recente resta comunque.
     restore_dirs.sort(key=lambda item: (item[0], item[1]), reverse=True)
-    for _mtime, _name, full in restore_dirs[max(0, max_db_backups):]:
-        shutil.rmtree(full, ignore_errors=True)
-        stats["restore_rotated"] += 1
+    for mtime, _name, full in restore_dirs[1:]:
+        if mtime < cutoff:
+            shutil.rmtree(full, ignore_errors=True)
+            stats["restore_rotated"] += 1
 
     return stats
 
 
 def cleanup_backups_on_startup() -> None:
-    """Pulizia automatica all'avvio: una volta gli avanzi degli export, poi rotazione locale."""
-    cleanup_export_backups_once()
+    """Pulizia automatica all'avvio dei backup nella cartella dati: ultimi snapshot e media-store
+    sfoltito (anche gli avanzi dei vecchi «Esporta tutto»), poi rotazione delle copie locali.
+    Una cartella di backup scelta con RT_BACKUP_DIR (es. disco esterno) non si tocca all'avvio."""
+    prune_backup_store(os.path.join(paths.data_dir(), "backups"), keep=MAX_SNAPSHOT_BACKUPS)
     cleanup_local_backups()
 
 
@@ -833,8 +810,11 @@ def export_collection(target, *, confirm=None, say=print, progress=None):
         report = migrate_storage(configured_lessons_root(), backup_root=default_dest(), on_progress=say)
         if report.errors:
             raise BackupError('Migrazione delle lezioni non completata: ' + '; '.join(report.errors))
-    with tempfile.TemporaryDirectory(prefix="rt-export-") as tmp_dir:
-        backup = create_backup(dest=tmp_dir, say=say, progress=progress)
+    # Snapshot di passaggio nella cartella dati (stesso disco dei media, così gli hardlink
+    # funzionano e non serve spazio per una seconda copia), cancellato dopo lo .rtdb.
+    os.makedirs(paths.data_dir(), exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".rt-export-", dir=paths.data_dir()) as tmp_dir:
+        backup = create_backup(dest=tmp_dir, say=say, progress=progress, link=True)
         return export_backup(backup.path, target, progress=progress, segreti=False)
 
 

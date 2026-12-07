@@ -417,35 +417,36 @@ def test_export_collection_uses_temp_dir_and_leaves_no_backups_artifacts(data, t
     assert os.path.isfile(exported)
     assert not (data_dir / "backups" / "media-store").exists()
     assert not list((data_dir / "backups").glob("rt-backup-*"))
+    assert not list(data_dir.glob(".rt-export-*"))
 
 
-def test_startup_cleanup_removes_export_leftovers_once(data):
+def test_startup_cleanup_keeps_last_snapshots_and_prunes_media_store(data):
     data_dir, db = data
-    _add_media(db, data_dir, 1, "audio.m4a", b"audio-leftover")
     backups_dir = data_dir / "backups"
+    used_sha = "c" * 64
     (backups_dir / "media-store" / "aa").mkdir(parents=True)
     (backups_dir / "media-store" / "aa" / ("a" * 64)).write_bytes(b"old")
-    (backups_dir / "rt-backup-20261019-120000").mkdir(parents=True)
-    (backups_dir / "rt-backup-20261019-120000" / "manifest.json").write_text("{}", encoding="utf-8")
+    (backups_dir / "media-store" / "cc").mkdir(parents=True)
+    (backups_dir / "media-store" / "cc" / used_sha).write_bytes(b"used")
+    names = [f"rt-backup-2026100{i}-120000" for i in range(1, 8)]
+    for name in names:
+        (backups_dir / name).mkdir(parents=True)
+        media = [{"path": "L1_x.m4a", "sha256": used_sha, "size": 4}] if name == names[-1] else []
+        (backups_dir / name / "manifest.json").write_text(json.dumps({"media": media}), encoding="utf-8")
     (backups_dir / "prima-aggiornamento").mkdir(parents=True)
     (backups_dir / "prima-aggiornamento" / "rt-4.3.0-20261019-120000.zip").write_bytes(b"zip")
 
-    assert bs.cleanup_export_backups_once() is True
-    assert not (backups_dir / "media-store").exists()
-    assert not list(backups_dir.glob("rt-backup-*"))
+    bs.cleanup_backups_on_startup()
+    kept = sorted(p.name for p in backups_dir.glob("rt-backup-*"))
+    assert kept == names[-bs.MAX_SNAPSHOT_BACKUPS:]
+    assert not (backups_dir / "media-store" / "aa" / ("a" * 64)).exists()
+    assert (backups_dir / "media-store" / "cc" / used_sha).is_file()
     assert (backups_dir / "prima-aggiornamento" / "rt-4.3.0-20261019-120000.zip").is_file()
 
-    # Dopo la prima pulizia, i backup creati con 'rt backup' non vengono più toccati all'avvio.
-    snap = bs.create_backup(say=lambda _m: None).path
-    assert os.path.isdir(snap)
-    assert (backups_dir / "media-store").is_dir()
-    assert bs.cleanup_export_backups_once() is False
-    assert os.path.isdir(snap)
-    assert (backups_dir / "media-store").is_dir()
 
-
-def test_create_backup_rotates_to_last_3_and_prunes_media_store(data, tmp_path):
+def test_create_backup_rotates_to_last_3_and_prunes_media_store(data, tmp_path, monkeypatch):
     data_dir, db = data
+    monkeypatch.setattr(bs, "MAX_SNAPSHOT_BACKUPS", 3)
     dest = tmp_path / "esterno"
 
     old_rel = _add_media(db, data_dir, 1, "solo_primo.m4a", b"solo-nel-primo")
@@ -512,40 +513,53 @@ def test_cleanup_local_backups_rotates_db_and_expires_old_migrations(data):
     (mig_new / "rt.db").write_bytes(b"db")
     os.utime(mig_new, (recent_mtime, recent_mtime))
 
-    # prima-dello-spostamento-*.db: vecchia >30gg eliminata, delle recenti restano solo le ultime 3
+    # prima-dello-spostamento-*.db: solo la scadenza a 30 giorni, nessuna rotazione
     move_old = backups_dir / "prima-dello-spostamento-old.db"
     move_old.write_bytes(b"db")
     os.utime(move_old, (old_mtime, old_mtime))
-    recent_dbs = []
+    recent_moves = []
     for i in range(4):
         p = backups_dir / f"prima-dello-spostamento-2026120{i}.db"
         p.write_bytes(b"db")
         t = recent_mtime + i * 60
         os.utime(p, (t, t))
-        recent_dbs.append(p)
+        recent_moves.append(p)
 
-    # prima-del-ripristino-*: restano solo le ultime 3
-    restores = []
+    # altre copie del DB: restano le ultime 3
+    other_dbs = []
     for i in range(4):
-        d = backups_dir / f"prima-del-ripristino-2026120{i}"
+        p = backups_dir / f"copia-2026120{i}.db"
+        p.write_bytes(b"db")
+        t = recent_mtime + i * 60
+        os.utime(p, (t, t))
+        other_dbs.append(p)
+
+    # prima-del-ripristino-*: via solo oltre 30 giorni, e la più recente resta sempre
+    restores = []
+    for i, mtime in enumerate((old_mtime - 120, old_mtime - 60, recent_mtime)):
+        d = backups_dir / f"prima-del-ripristino-2026110{i}"
         d.mkdir()
         (d / "rt.db").write_bytes(b"db")
-        t = recent_mtime + i * 60
-        os.utime(d, (t, t))
+        os.utime(d, (mtime, mtime))
         restores.append(d)
+    lonely = data_dir / "solo"
+    (lonely / "backups" / "prima-del-ripristino-20260101").mkdir(parents=True)
+    os.utime(lonely / "backups" / "prima-del-ripristino-20260101", (old_mtime, old_mtime))
 
     stats = bs.cleanup_local_backups(str(data_dir), now=now)
     assert stats["expired_removed"] == 2
     assert stats["db_rotated"] == 1
-    assert stats["restore_rotated"] == 1
+    assert stats["restore_rotated"] == 2
 
     assert not mig_old.exists()
     assert mig_new.is_dir()
     assert not move_old.exists()
-    assert not recent_dbs[0].exists()
-    assert all(p.is_file() for p in recent_dbs[1:])
-    assert not restores[0].exists()
-    assert all(d.is_dir() for d in restores[1:])
+    assert all(p.is_file() for p in recent_moves)
+    assert not other_dbs[0].exists()
+    assert all(p.is_file() for p in other_dbs[1:])
+    assert [d.exists() for d in restores] == [False, False, True]
+    bs.cleanup_local_backups(str(lonely), now=now)
+    assert (lonely / "backups" / "prima-del-ripristino-20260101").is_dir()
     assert len(list(pre.glob("*.zip"))) == 6
 
 
@@ -558,7 +572,6 @@ def test_api_startup_runs_backup_cleanup(data):
     backups_dir = data_dir / "backups"
     (backups_dir / "media-store" / "bb").mkdir(parents=True)
     (backups_dir / "media-store" / "bb" / ("b" * 64)).write_bytes(b"x")
-    (backups_dir / "rt-backup-20261019-120000").mkdir(parents=True)
     mig_old = backups_dir / "migrazione-20260101-000000"
     mig_old.mkdir()
     old_mtime = time.time() - 35 * 86400
@@ -567,12 +580,10 @@ def test_api_startup_runs_backup_cleanup(data):
     with TestClient(create_app()):
         deadline = time.monotonic() + 3.0
         while time.monotonic() < deadline and (
-            (backups_dir / "media-store").exists()
-            or list(backups_dir.glob("rt-backup-*"))
+            (backups_dir / "media-store" / "bb" / ("b" * 64)).exists()
             or mig_old.exists()
         ):
             time.sleep(0.05)
 
-    assert not (backups_dir / "media-store").exists()
-    assert not list(backups_dir.glob("rt-backup-*"))
+    assert not (backups_dir / "media-store" / "bb" / ("b" * 64)).exists()
     assert not mig_old.exists()
