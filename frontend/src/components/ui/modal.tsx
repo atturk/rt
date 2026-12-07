@@ -6,10 +6,10 @@ import { cn } from '@/lib/utils'
 
 /**
  * Popup centrale del design 4.2 (Info, Nuova lezione, conferme): sfondo schiarito, X in alto a
- * destra, chiusura con Esc e con un clic fuori. Elemento <dialog> nativo: il focus resta dentro
+ * destra, chiusura con Esc e con un clic fuori (con `dismissable={false}` solo con la X). Elemento <dialog> nativo: il focus resta dentro
  * finché è aperto e torna dov'era alla chiusura.
  */
-export function Modal({ open, onClose, title, children, className, testId, actions, compact = false }: {
+export function Modal({ open, onClose, title, children, className, testId, actions, compact = false, dismissable = true }: {
   open: boolean
   onClose: () => void
   title: ReactNode
@@ -19,6 +19,8 @@ export function Modal({ open, onClose, title, children, className, testId, actio
   testId?: string
   /** Margini stretti (popup Info, 16×18 px nel design). */
   compact?: boolean
+  /** Falso: Esc e clic fuori non chiudono, resta solo la X (Nuova lezione: file scelti da non perdere). */
+  dismissable?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -41,11 +43,11 @@ export function Modal({ open, onClose, title, children, className, testId, actio
       data-testid={testId}
       onCancel={(event) => {
         event.preventDefault()
-        onClose()
+        if (dismissable) onClose()
       }}
       // Il clic sullo sfondo arriva al <dialog> stesso: il contenuto sta tutto nel div interno.
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (dismissable && event.target === event.currentTarget) onClose()
       }}
       className={cn(
         'm-auto max-h-[calc(100dvh-48px)] w-[min(380px,calc(100vw-32px))] overflow-auto rounded-lg border bg-card p-0 text-foreground shadow-panel',
