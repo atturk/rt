@@ -6580,6 +6580,11 @@ export interface components {
             /** Database */
             database: boolean;
             /**
+             * Instance
+             * @description Impronta anonima dell'utente del computer che esegue questo RT: due utenti dello stesso Mac hanno RT diversi
+             */
+            instance?: string | null;
+            /**
              * Status
              * @default ok
              */

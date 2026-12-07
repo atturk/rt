@@ -34,15 +34,20 @@ def prepare(reset_token: bool = False, no_auth: bool = False, host: str = DEFAUL
 def run(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, reset_token: bool = False,
         no_auth: bool = False, dev_cors: bool = False, say: Callable[[str], None] = print,
         service: bool = False) -> int:
+    import os
     import uvicorn
     from rt.api.app import create_app
-    if host not in LOOPBACK:
-        say(f"⚠️  L'API sarà raggiungibile da altri dispositivi su {host}:{port}. Proteggi il token.")
+    from rt.services import service_manager as sm
     # Come servizio (launchd, docker) il token non va nel log: si entra con il link monouso
     # di 'rt web' oppure si genera un token da mostrare con 'rt api --reset-token'.
     prepare_say = say if not service else _without_token(say)
     if not prepare(reset_token=reset_token, no_auth=no_auth, host=host, say=prepare_say):
         return 1
+    if service and not os.environ.get(sm.PORT_ENV, "").strip():
+        if sm.port_busy(port) and not sm.api_is_up(port):
+            port = sm.choose_port(say)
+    if host not in LOOPBACK:
+        say(f"⚠️  L'API sarà raggiungibile da altri dispositivi su {host}:{port}. Proteggi il token.")
     origins: Optional[List[str]] = DEV_SPA_ORIGINS if dev_cors else None
     app = create_app(auth_disabled=no_auth, cors_origins=origins)
     shown = f"[{host}]" if ":" in host else host

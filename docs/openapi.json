@@ -6064,6 +6064,18 @@
             "title": "Database",
             "type": "boolean"
           },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Impronta anonima dell'utente del computer che esegue questo RT: due utenti dello stesso Mac hanno RT diversi",
+            "title": "Instance"
+          },
           "status": {
             "default": "ok",
             "title": "Status",
