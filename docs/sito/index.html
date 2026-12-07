@@ -803,9 +803,10 @@ a { color: inherit; }
 .ck-passi li.ok .n { background: var(--acc-strong); border-color: var(--acc-strong); color: #fff; font-size: 0; }
 .ck-passi li.ok .n::before { content: "✓"; font-size: 14px; }
 .ck-passi li.ok b { color: var(--fg); }
-.ck-sc { position: relative; height: 340px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); box-shadow: var(--shadow); overflow: hidden; transition: opacity .45s; }
+/* i pannelli stanno tutti nella stessa cella: la card prende l'altezza del pannello più alto, niente testo tagliato */
+.ck-sc { position: relative; display: grid; min-height: 340px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); box-shadow: var(--shadow); overflow: hidden; transition: opacity .45s; }
 .ck.reset .ck-sc, .ck.reset .ck-passi { opacity: 0; } .ck-passi { transition: opacity .45s; }
-.ck-p { position: absolute; inset: 0; padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; opacity: 0; transform: translateX(30px); transition: opacity .4s, transform .55s var(--ease-io); pointer-events: none; }
+.ck-p { position: relative; grid-area: 1 / 1; min-width: 0; padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; opacity: 0; transform: translateX(30px); transition: opacity .4s, transform .55s var(--ease-io); pointer-events: none; }
 .ck-p.on { opacity: 1; transform: none; }
 .ck-p.via { transform: translateX(-30px); }
 .ck-p h5 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--mute); }
@@ -864,7 +865,7 @@ a { color: inherit; }
   .ck-passi li .n { grid-row: auto; }
   .ck-passi li b { font-size: 12px; line-height: 1.25; }
   .ck-passi li span, .ck-passi li .pr { display: none; }
-  .ck-sc { height: 380px; }
+  .ck-sc { min-height: 380px; }
   .ck-p { padding: 18px 16px; }
   .ck-lg span { height: 84px; font-size: 12px; }
   .ck-k { grid-template-columns: minmax(0, 1fr); } .ck-fr { width: 2px; height: 26px; justify-self: center; background: repeating-linear-gradient(180deg, var(--x2) 0 5px, transparent 5px 10px); }
@@ -1029,7 +1030,7 @@ a { color: inherit; }
   .rp-win { height: 505px; } .rp-q { font-size: 18px; margin-bottom: 10px; } .rp-val { font-size: 13px; margin-top: 10px; } .rp-ans { min-height: 56px; padding: 10px 12px; }
   .cl-win { height: 410px; }
   .ip-tel { width: 230px; height: 460px; } .ip-qr { width: 160px; } .ip-pc .corpo { padding: 22px; }
-  .cf-a, .cf-b { padding: 14px 16px; gap: 10px; } .ck-sc { height: 320px; } .ck-lg span { height: 88px; } .cf-st { gap: 8px; }
+  .cf-a, .cf-b { padding: 14px 16px; gap: 10px; } .ck-sc { min-height: 320px; } .ck-lg span { height: 88px; } .cf-st { gap: 8px; }
 }
 
 /* Atto 01: riascolto dal punto dell'unità */
@@ -1612,7 +1613,7 @@ a { color: inherit; }
           <span class="file" data-nome="win">file .exe</span>
         </div>
       </div>
-      <p class="dl-nota">Versione <span data-versione>più recente</span> · RT si aggiorna da solo. RT non passa dagli store, quindi la prima volta macOS o Windows chiedono una conferma: <a href="download.html">ecco come fare</a>. Tutte le versioni sono nella <a href="https://github.com/atturk/rt/releases">pagina delle release su GitHub</a>.</p>
+      <p class="dl-nota">Versione <span data-versione>più recente</span>. RT non passa dagli store, quindi la prima volta macOS o Windows chiedono una conferma: <a href="download.html">ecco come fare</a>. Tutte le versioni sono nella <a href="https://github.com/atturk/rt/releases">pagina delle release su GitHub</a>.</p>
 
       <div class="dona" id="dona">
         <span class="cu" aria-hidden="true">♥</span>
