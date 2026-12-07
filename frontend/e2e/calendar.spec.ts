@@ -223,7 +223,7 @@ test('calendario: icona + nel popup ora apre popup di import con data e ora pres
 
     // La materia dello slot è preselezionata
     await expect(newLessonDialog.getByLabel('Materia')).toHaveValue('Chirurgia Generale')
-    await page.keyboard.press('Escape')
+    await newLessonDialog.getByRole('button', { name: 'Chiudi' }).first().click()
     await expect(newLessonDialog).toHaveCount(0)
   } finally {
     await page.request.delete(`/api/v1/calendar/template/${createdTpl.id}`, { headers: authHeaders() })
