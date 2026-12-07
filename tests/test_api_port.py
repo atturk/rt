@@ -148,7 +148,9 @@ def test_instance_id_stable_hex_and_depends_on_user_and_home(tmp_path, monkeypat
     home2 = tmp_path / "home2"
     home1.mkdir()
     home2.mkdir()
+    # su Windows expanduser("~") legge USERPROFILE, non HOME
     monkeypatch.setenv("HOME", str(home1))
+    monkeypatch.setenv("USERPROFILE", str(home1))
     monkeypatch.setattr(getpass, "getuser", lambda: "utente1")
 
     first = paths.instance_id()
@@ -157,9 +159,11 @@ def test_instance_id_stable_hex_and_depends_on_user_and_home(tmp_path, monkeypat
     assert len(first) == 16 and all(c in "0123456789abcdef" for c in first)
 
     monkeypatch.setenv("HOME", str(home2))
+    monkeypatch.setenv("USERPROFILE", str(home2))
     assert paths.instance_id() != first
 
     monkeypatch.setenv("HOME", str(home1))
+    monkeypatch.setenv("USERPROFILE", str(home1))
     monkeypatch.setattr(getpass, "getuser", lambda: "utente2")
     assert paths.instance_id() != first
 
