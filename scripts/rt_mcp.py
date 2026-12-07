@@ -9,7 +9,7 @@ docs/mcp.md).
 Solo libreria standard: gira con qualsiasi python3, senza toccare l'ambiente dell'app.
 
 Accesso all'API, nell'ordine:
-1. RT_API_TOKEN, oppure il file indicato da RT_API_TOKEN_FILE (predefinito ~/.rt/config/mcp-token);
+1. RT_API_TOKEN, oppure il file indicato da RT_API_TOKEN_FILE (predefinito <dati>/config/mcp-token);
 2. altrimenti, sul Mac, un link monouso chiesto all'app installata ('rt web --no-browser', il
    comando dei servizi launchd): apre una sessione con cookie e CSRF come la web app. Così non
    serve copiare il token e quello dell'utente non cambia.
@@ -17,7 +17,7 @@ Accesso all'API, nell'ordine:
 Variabili:
 - RT_MCP_BASE_URL   indirizzo dell'API (predefinito http://127.0.0.1:<porta dell'app>)
 - RT_MCP_MODE       "full" (predefinito) o "readonly" (solo GET)
-- RT_DATA_DIR       cartella dati (predefinito ~/.rt): log, porta, export
+- RT_DATA_DIR       cartella dati (predefinito quella dell'app: Application Support/RT o ~/.rt): log, porta, export
 - RT_MCP_RT_COMMAND comando per 'rt' se non è quello dei servizi launchd (es. "python3 /x/bin/rt")
 
 Protezioni: alcune operazioni sono sempre bloccate (uscita dall'app, aggiornamenti, rivelare
@@ -81,7 +81,20 @@ LESSON_DELETE = re.compile(r"^/lessons/(\d+)$")
 
 
 def _data_dir() -> str:
-    return os.path.abspath(os.path.expanduser(os.environ.get("RT_DATA_DIR") or "~/.rt"))
+    """Come rt/core/paths: RT_DATA_DIR, poi la cartella di sistema (dalla 4.3.10), poi ~/.rt;
+    rt-data.json può rimandare altrove con "location"."""
+    if os.environ.get("RT_DATA_DIR"):
+        return os.path.abspath(os.path.expanduser(os.environ["RT_DATA_DIR"]))
+    system = (os.path.join(os.environ.get("LOCALAPPDATA") or "~", "RT") if sys.platform == "win32"
+              else "~/Library/Application Support/RT" if sys.platform == "darwin" else "~/.rt")
+    for folder in (os.path.expanduser(system), os.path.expanduser("~/.rt")):
+        try:
+            location = json.loads(_read(os.path.join(folder, "rt-data.json")) or "null")
+        except ValueError:
+            location = {}
+        if location is not None:
+            return os.path.abspath(os.path.expanduser((location or {}).get("location") or folder))
+    return os.path.abspath(os.path.expanduser("~/.rt"))
 
 
 def _app_port() -> int:
@@ -188,7 +201,7 @@ class RTClient:
         command = _rt_command()
         if not command:
             raise RuntimeError(
-                "Nessun accesso all'API: imposta RT_API_TOKEN (o il file ~/.rt/config/mcp-token) "
+                "Nessun accesso all'API: imposta RT_API_TOKEN (o il file <dati>/config/mcp-token) "
                 "oppure RT_MCP_RT_COMMAND con il comando 'rt' dell'app.")
         env = dict(os.environ, RT_DATA_DIR=_data_dir(), PYTHONDONTWRITEBYTECODE="1")
         out = subprocess.run(command + ["web", "--no-browser", "--port", str(urllib.parse.urlparse(self.base).port or DEFAULT_PORT)],

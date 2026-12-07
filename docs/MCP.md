@@ -28,7 +28,7 @@ comando dei servizi launchd, `rt web --no-browser`) e apre una sessione come la 
 token dell'utente non cambia.
 
 In alternativa, o se RT non è installato come app: `RT_API_TOKEN=<token>` oppure il token in
-`~/.rt/config/mcp-token`. Altre variabili: `RT_MCP_BASE_URL`, `RT_DATA_DIR`,
+`<dati>/config/mcp-token` (dati = `~/Library/Application Support/RT`, o `~/.rt` per le installazioni vecchie). Altre variabili: `RT_MCP_BASE_URL`, `RT_DATA_DIR`,
 `RT_MCP_RT_COMMAND` (comando `rt` da usare), `RT_MCP_MODE=readonly` (solo letture).
 
 ## Strumenti
