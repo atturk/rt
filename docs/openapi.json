@@ -3743,6 +3743,16 @@
             "title": "Bytes Convertibili",
             "type": "integer"
           },
+          "bytes_grezzi": {
+            "default": 0,
+            "title": "Bytes Grezzi",
+            "type": "integer"
+          },
+          "bytes_immagini_png": {
+            "default": 0,
+            "title": "Bytes Immagini Png",
+            "type": "integer"
+          },
           "bytes_orfani": {
             "title": "Bytes Orfani",
             "type": "integer"
@@ -3751,8 +3761,18 @@
             "title": "File Convertibili",
             "type": "integer"
           },
+          "file_grezzi": {
+            "default": 0,
+            "title": "File Grezzi",
+            "type": "integer"
+          },
           "file_orfani": {
             "title": "File Orfani",
+            "type": "integer"
+          },
+          "immagini_png": {
+            "default": 0,
+            "title": "Immagini Png",
             "type": "integer"
           },
           "spazio_stimato_liberato": {
@@ -37984,7 +38004,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Avvia il job per convertire in m4a i wav/flac e cancellare gli audio uniti orfani",
+        "summary": "Avvia il job per alleggerire audio e immagini (m4a, WebP, rimozione file superflui)",
         "tags": [
           "sistema"
         ]
@@ -38010,7 +38030,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Stima dello spazio liberato convertendo wav/flac e cancellando audio orfani",
+        "summary": "Stima dello spazio liberato alleggerendo audio e immagini",
         "tags": [
           "sistema"
         ]

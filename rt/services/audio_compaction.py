@@ -31,10 +31,10 @@ def _history_dirs(ldir):
             if fs.isdir(os.path.join(history_dir, v))]
 
 
-def referenced_audio_files(ldir):
+def referenced_audio_files(ldir, *, readonly: bool = False):
     """File indicati dalla lezione o da una sua fotografia (Annulla, Versioni): mai orfani."""
     from rt.core.state import read_info_yaml
-    referenced = {os.path.normpath(s.file) for s in load_sources(ldir, include_removed=True)}
+    referenced = {os.path.normpath(s.file) for s in load_sources(ldir, include_removed=True, readonly=readonly)}
     for folder in [ldir, *_history_dirs(ldir)]:
         info_path = os.path.join(folder, "info.yaml")
         if fs.isfile(info_path):
@@ -56,15 +56,39 @@ def referenced_audio_files(ldir):
     return referenced
 
 
+def _raw_audio_candidates(ldir, referenced):
+    """File .wav/.flac nella lezione che non sono fonte, non sono file_audio e non sono in history
+    (esclusi recall_audio_clips/)."""
+    candidates = []
+    if not fs.isdir(ldir):
+        return candidates
+    for base, dirs, files in fs.walk(ldir):
+        dirs[:] = [d for d in dirs if d not in ("history", "recall_audio_clips")]
+        for name in sorted(files):
+            if os.path.splitext(name)[1].lower() not in (".wav", ".flac"):
+                continue
+            full = os.path.join(base, name)
+            rel = os.path.relpath(full, ldir).replace(os.sep, "/")
+            parts = rel.split("/")
+            if "history" in parts or "recall_audio_clips" in parts:
+                continue
+            if os.path.normpath(rel) not in referenced:
+                candidates.append(rel)
+    return candidates
+
+
 def preview_compact_audio(lesson_dirs=None):
+    from rt.services.image_compaction import preview_compact_images
     dirs = all_lessons_list(lesson_dirs)
     file_convertibili = 0
     bytes_convertibili = 0
     file_orfani = 0
     bytes_orfani = 0
+    file_grezzi = 0
+    bytes_grezzi = 0
 
     for ldir in dirs:
-        sources = load_sources(ldir, include_removed=True)
+        sources = load_sources(ldir, include_removed=True, readonly=True)
         referenced_files = set()
         counted_convertible = set()
         for s in sources:
@@ -101,20 +125,35 @@ def preview_compact_audio(lesson_dirs=None):
                     except Exception:
                         pass
 
-        referenced = referenced_audio_files(ldir)
+        referenced = referenced_audio_files(ldir, readonly=True)
         for cand in _orphan_candidates(ldir):
             if os.path.normpath(cand) not in referenced:
                 p = os.path.join(ldir, cand)
                 if fs.isfile(p):
                     file_orfani += 1
                     bytes_orfani += fs.getsize(p)
+        for cand in _raw_audio_candidates(ldir, referenced):
+            p = os.path.join(ldir, cand)
+            if fs.isfile(p):
+                file_grezzi += 1
+                bytes_grezzi += fs.getsize(p)
 
-    spazio_stimato = bytes_orfani + int(bytes_convertibili * 0.85)
+    img_preview = preview_compact_images(dirs, include_archive=(lesson_dirs is None))
+    spazio_stimato = (
+        bytes_orfani
+        + bytes_grezzi
+        + int(bytes_convertibili * 0.85)
+        + int(img_preview["bytes_immagini_png"] * 0.70)
+    )
     return {
         "file_convertibili": file_convertibili,
         "bytes_convertibili": bytes_convertibili,
         "file_orfani": file_orfani,
         "bytes_orfani": bytes_orfani,
+        "file_grezzi": file_grezzi,
+        "bytes_grezzi": bytes_grezzi,
+        "immagini_png": img_preview["immagini_png"],
+        "bytes_immagini_png": img_preview["bytes_immagini_png"],
         "spazio_stimato_liberato": spazio_stimato,
     }
 
@@ -201,25 +240,40 @@ def _compact_lesson(ldir):
                 freed += fs.getsize(p)
                 fs.remove(p)
                 removed += 1
-    return len(converted), removed, freed
+    raw_removed = 0
+    for cand in _raw_audio_candidates(ldir, referenced):
+        p = os.path.join(ldir, cand)
+        if fs.isfile(p):
+            freed += fs.getsize(p)
+            fs.remove(p)
+            raw_removed += 1
+    return len(converted), removed, raw_removed, freed
 
 
 def compact_audio_lessons(lesson_dirs=None, ctx=None):
     from rt.core.lesson_lock import lesson_lock
+    from rt.services.image_compaction import compact_images
+    dirs = all_lessons_list(lesson_dirs)
     file_convertiti = 0
     file_orfani_cancellati = 0
+    file_grezzi_cancellati = 0
     bytes_liberati = 0
-    for ldir in all_lessons_list(lesson_dirs):
+    for ldir in dirs:
         if ctx:
             ctx.check_cancelled()
         # Sotto il lock della lezione: una preparazione in corso non perde il suo audio.
         with lesson_lock(ldir):
-            converted, removed, freed = _compact_lesson(ldir)
+            converted, removed, raw_removed, freed = _compact_lesson(ldir)
         file_convertiti += converted
         file_orfani_cancellati += removed
+        file_grezzi_cancellati += raw_removed
         bytes_liberati += freed
+    img_res = compact_images(dirs, include_archive=(lesson_dirs is None), ctx=ctx)
+    bytes_liberati += img_res["bytes_liberati"]
     return {
         "file_convertiti": file_convertiti,
         "file_orfani_cancellati": file_orfani_cancellati,
+        "file_grezzi_cancellati": file_grezzi_cancellati,
+        "immagini_convertite": img_res["immagini_convertite"],
         "bytes_liberati": bytes_liberati,
     }
