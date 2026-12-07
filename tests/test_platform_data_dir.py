@@ -687,7 +687,7 @@ def test_empty_platform_dir_does_not_block_migration(sandbox, monkeypatch):
 
 
 def _air_like_marker(old_dir):
-    """rt-data.json come sul Mac di prova (migrazione 3.x del 27/9, niente location)."""
+    """rt-data.json da migrazione 3.x del 27/9 (niente location)."""
     (old_dir / paths.DATA_MARKER).write_text(
         json.dumps({"layout": 1, "created": "2026-09-27T11:51:07", "from_layout": "3.x", "migrated": []},
                    indent=2) + "\n", encoding="utf-8")
@@ -695,7 +695,7 @@ def _air_like_marker(old_dir):
 
 def test_inherited_rt_data_dir_from_services_does_not_block_move(sandbox, monkeypatch):
     """Fino alla b5 i LaunchAgents passavano RT_DATA_DIR=~/.rt a tutti i processi, compresa l'app
-    riaperta dopo l'aggiornamento: lo spostamento veniva saltato senza dire niente (Mac di prova)."""
+    riaperta dopo l'aggiornamento: lo spostamento veniva saltato senza dire niente."""
     _root, home, _local, _agents = sandbox
     monkeypatch.setattr(paths.sys, "platform", "darwin")
     monkeypatch.setattr(bundle, "kind", lambda _r=None: bundle.MACOS)

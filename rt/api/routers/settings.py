@@ -41,6 +41,7 @@ class LessonCostEstimate(BaseModel):
 
 @router.get("/settings/estimate", response_model=LessonCostEstimate, summary="Stima dei costi per una lezione di 90 minuti")
 def get_cost_estimate(
+    _actor: Actor,
     provider: Optional[str] = None,
     model: Optional[str] = None,
     prompt_price: Optional[float] = None,

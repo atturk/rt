@@ -608,7 +608,7 @@ def test_parse_version_orders_pep440_prereleases():
     assert parse_version("4.1.0b") == parse_version("4.1.0b0")
     assert parse_version("sconosciuta") is None and parse_version("") is None
     assert is_prerelease("4.1.0b1") and is_prerelease("4.1.0rc2")
-    assert not is_prerelease("4.0.1") and not is_prerelease("boh")
+    assert not is_prerelease("4.0.1") and not is_prerelease("invalido")
 
 
 def test_parse_version_orders_hotfix_fourth_digit():
