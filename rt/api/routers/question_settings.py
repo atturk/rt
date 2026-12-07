@@ -92,6 +92,7 @@ def export(identifier: str, _actor: Actor):
 class RecallVoteSettings(BaseModel):
     votes_enabled: bool = True
     presave_check: bool = True
+    auto_refill: Optional[bool] = None
 
 
 class RecallRuleGroup(BaseModel):
@@ -103,6 +104,7 @@ class RecallRuleGroup(BaseModel):
 
 
 class RecallRulesView(RecallVoteSettings):
+    auto_refill: bool = False
     groups: list[RecallRuleGroup]
 
 
@@ -127,7 +129,7 @@ def recall_rules(_actor: Actor):
 @router.put('/settings/recall-votes', response_model=RecallRulesView)
 def recall_votes(body: RecallVoteSettings, _actor: Actor):
     from rt.services.recall_rules import settings
-    return settings(body.votes_enabled, body.presave_check)
+    return settings(body.votes_enabled, body.presave_check, body.auto_refill)
 
 
 @router.put('/settings/recall-rules', response_model=RecallRulesView)

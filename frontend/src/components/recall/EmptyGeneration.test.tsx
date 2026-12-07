@@ -20,20 +20,19 @@ function mount(unit = false) {
   render(<QueryClientProvider client={new QueryClient()}><EmptyGeneration lessonId={1} unit={unit ? { id: '1.2', suggestedQtype: 'mirata' } : undefined} onGenerated={vi.fn()} /></QueryClientProvider>)
 }
 beforeEach(() => { state.suggestions = true; state.failed = false; vi.clearAllMocks() })
-it('in modo unità mostra il consiglio, tre domande e nessuna vasta; invia consigliato con count', () => {
+it('in modo unità mostra il consiglio, nessuna vasta e nessun selettore di numero', () => {
   mount(true)
-  expect(screen.getByLabelText('Fino a')).toHaveValue(3)
+  expect(screen.queryByLabelText('Fino a')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Vasta' })).not.toBeInTheDocument()
-  fireEvent.change(screen.getByLabelText('Fino a'), { target: { value: '2' } })
   fireEvent.click(screen.getByRole('button', { name: 'Genera' }))
-  expect(state.mutate).toHaveBeenCalledWith({ qtype: 'mirata', count: 2, unit_ids: ['1.2'] }, expect.anything())
+  expect(state.mutate).toHaveBeenCalledWith({ qtype: 'mirata', unit_ids: ['1.2'] }, expect.anything())
 })
-it('in modo lezione parte da dieci, include vasta e permette la scelta personalizzata', () => {
+it('in modo lezione include vasta, permette la scelta personalizzata e non manda count', () => {
   mount()
-  expect(screen.getByLabelText('Fino a')).toHaveValue(10)
+  expect(screen.queryByLabelText('Fino a')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Vasta' }))
   fireEvent.click(screen.getByRole('button', { name: 'Genera' }))
-  expect(state.mutate).toHaveBeenCalledWith({ qtype: 'vasta', count: 10 }, expect.anything())
+  expect(state.mutate).toHaveBeenCalledWith({ qtype: 'vasta' }, expect.anything())
 })
 it('senza Jev parte da Quiz senza stellina', () => {
   state.suggestions = false

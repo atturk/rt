@@ -1,5 +1,19 @@
 # Novità di RT
 
+## 4.3.12b5 — 2026-12-07
+
+### Novità
+
+- **Domande più mirate alla lezione**: i prompt di generazione dei quiz, delle domande mirate e delle vaste verificano ciò che il docente ha spiegato nell'unità, alternando ricordo diretto e comprensione; le opzioni dei quiz possono arrivare fino a 200 caratteri (domande fino a 600) e vengono sempre mescolate da RT prima di salvarle.
+- **Ordine mescolato nel ripasso**: le domande vengono proposte in ordine casuale evitando, se possibile, la stessa unità appena vista (gli ordini «alternato», «sequenziale» e «casuale» restano comunque disponibili).
+- **Scelta delle unità per generare domande**: nel pannello Domande, sotto «Genera altre domande», puoi generare su tutta la lezione oppure scegliere un insieme di unità; per i tipi personalizzati le unità scelte arrivano insieme al modello.
+- **Cache dei prompt delle domande**: le regole e il contesto della lezione vengono messi in cache tra le unità dello stesso tipo durante la generazione.
+
+### Modifiche
+
+- **Nessun numero di domande da scegliere**: tolto il campo «Fino a» dai moduli di generazione (RT genera su tutte le unità richieste; per i tipi personalizzati con varianti crea un lotto di 3 varianti per tipo già salvato).
+- **Rifornimento automatico opzionale**: ora è spento di predefinito e può essere attivato in **Impostazioni › Domande** («Rifornisci il pool automaticamente»). Quando è attivo, non avvia rifornimenti duplicati né durante il ripasso di una singola unità.
+
 ## 4.3.12b4 — 2026-12-07
 
 ### Novità

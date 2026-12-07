@@ -17,6 +17,8 @@ from rt.services.custom_question_types import find_type, active_types, type_key,
 
 _LOG = logging.getLogger(__name__)
 MAX_VARIANTS_PER_CALL = 5
+DEFAULT_VARIANT_BATCH = 3
+MAX_SPECIAL_UNITS_PER_CALL = 8
 
 
 def _first_variants(items):
@@ -195,6 +197,33 @@ def _persist(lesson_dir: str, pairs: list, key: Optional[str], attempt: Optional
     return persisted
 
 
+def _chunk_sections_by_units(sections: list, max_units: int = MAX_SPECIAL_UNITS_PER_CALL) -> List[list]:
+    """Unisce tutte le sezioni filtrate, dividendole in gruppi consecutivi se superano max_units sottounità."""
+    total = sum(len(s["units"]) for s in sections)
+    if total == 0:
+        return []
+    if total <= max_units:
+        return [sections]
+    chunks: List[list] = []
+    current: list = []
+    count = 0
+    for section in sections:
+        units = list(section["units"])
+        idx = 0
+        while idx < len(units):
+            part = units[idx:idx + (max_units - count)]
+            current.append({**section, "units": part})
+            count += len(part)
+            idx += len(part)
+            if count >= max_units:
+                chunks.append(current)
+                current = []
+                count = 0
+    if current:
+        chunks.append(current)
+    return chunks
+
+
 def _originals(lesson_dir, qtype, count, mock, regenerate, shuffle, report,
                unit_ids: Optional[List[str]] = None, instructions: Optional[str] = None,
                selection: Optional[str] = None, summary=None) -> List[RecallQuestion]:
@@ -212,16 +241,11 @@ def _originals(lesson_dir, qtype, count, mock, regenerate, shuffle, report,
         all_secs = section_labels.sections(lesson_dir, list(load_resolved_draft(lesson_dir).units))
         filtered = [{**s, "units": [u for u in s["units"] if u.unit_id in wanted_uids]}
                     for s in all_secs if any(u.unit_id in wanted_uids for u in s["units"])]
-        if filtered:
-            todo = [[s] for s in filtered]
-        else:
-            from rt.pipeline.ledger import load_resolved_draft
+        if not filtered:
             draft = load_resolved_draft(lesson_dir)
             matched_units = [u for u in draft.units if u.unit_id in wanted_uids]
-            if matched_units:
-                todo = [[{"id": u.unit_id, "title": u.title, "units": [u]} for u in matched_units]]
-            else:
-                todo = []
+            filtered = [{"id": u.unit_id, "title": u.title, "units": [u]} for u in matched_units]
+        todo = _chunk_sections_by_units(filtered, MAX_SPECIAL_UNITS_PER_CALL)
     else:
         todo = groups(lesson_dir, qtype)
     if shuffle:
@@ -232,6 +256,7 @@ def _originals(lesson_dir, qtype, count, mock, regenerate, shuffle, report,
     if rules:
         policy['rules'] = rules
     context = lesson_context(lesson_dir)
+    prompt_prefix = recall_rules.block(rules) + prompts.context_block(context)
     client = LLMClient(force_mock=mock)
     failures = UnitFailureTracker()
     deferred_calls = []
@@ -266,16 +291,18 @@ def _originals(lesson_dir, qtype, count, mock, regenerate, shuffle, report,
                     prompt = prompts.build_recall_special_user_prompt(
                         label, group, [t.tipo.model_dump() for t in existing], context,
                         instructions=instructions, selection=selection, text_correction=definition.correzione == "testo",
-                        labels={s["id"]: "selezionata" if unit_ids is not None else "presente" for s in group})
+                        labels={s["id"]: "selezionata" if unit_ids is not None else "presente" for s in group},
+                        include_context=False)
                     from rt.pipeline.recall import load_fewshot_examples, previous_questions_on_units
                     prompt += prompts.recall_previous_block(previous_questions_on_units(bank, all_units))
                     from rt.core.config import load_config
                     examples = load_fewshot_examples(qtype, load_config().telegram.state_dir,
                         subject=context.get('materia', ''), unit_text=' '.join(u.content for sec in group for u in sec['units'])) if load_config().recall.votes_enabled else []
-                    prompt = recall_rules.block(rules) + prompts.recall_fewshot_block(examples) + prompt
-                    generated = client.call_structured(prompt=prompt, system_prompt=_system(qtype),
-                                                       response_model=response_model, job_name="recall",
-                                                       unit_id=", ".join(all_units), lesson_dir=lesson_dir).items
+                    prompt = prompts.recall_fewshot_block(examples) + prompt
+                    generated = client.call_structured(prompt=prompt, prompt_prefix=prompt_prefix,
+                                                       system_prompt=_system(qtype), response_model=response_model,
+                                                       job_name="recall", unit_id=", ".join(all_units),
+                                                       lesson_dir=lesson_dir).items
             except Exception as exc:
                 from rt.llm.errors import DeferredCall, DeferredPhase
                 if isinstance(exc, (DeferredCall, DeferredPhase)):
@@ -455,7 +482,14 @@ def generate_special_batch(
                  and (unit_ids is None or set(t.unit_ids) <= set(unit_ids))]
     round_index = 0
     found = 0
-    if wanted > 0 and templates and definition.varianti:
+    if count is None and templates and definition.varianti:
+        for template in templates:
+            raise_if_cancelled()
+            report(None, None, f"{label}: nuove varianti da {template.id}")
+            saved = generate_variants(lesson_dir, template.id, DEFAULT_VARIANT_BATCH, force_mock=mock, summary=summary)
+            results.extend(saved)
+            found += len(saved)
+    elif wanted > 0 and templates and definition.varianti:
         # Ogni passaggio distribuisce a turno i lotti fra i tipi della selezione.
         for round_index in range(3):
             found = 0

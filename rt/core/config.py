@@ -638,10 +638,12 @@ class CustomQuestionType(BaseModel):
 class RecallConfig(BaseModel):
     votes_enabled: bool = True
     presave_check: bool = True
+    auto_refill: bool = False
     parallel_units: int = Field(default=4, ge=1, le=16)
     custom_types: List[CustomQuestionType] = Field(default_factory=list)
     custom_type_threshold: float = Field(default=.25, ge=0, le=1)
     refill_thresholds: Dict[str, int] = Field(default_factory=dict)
+    refill_batch_size: int = Field(default=4, ge=1, description="Domande cercate a ogni rifornimento")
 
     @model_validator(mode="after")
     def unique_types(self):
@@ -771,6 +773,12 @@ class RTConfig(BaseModel):
                     del data["llm"]
 
         return data
+
+    @model_validator(mode="after")
+    def _fallback_recall_batch_size(self) -> "RTConfig":
+        if "refill_batch_size" not in self.recall.model_fields_set and "refill_batch_size" in self.telegram.recall.model_fields_set:
+            self.recall.refill_batch_size = self.telegram.recall.refill_batch_size
+        return self
 
 
 

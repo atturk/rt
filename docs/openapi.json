@@ -10810,6 +10810,11 @@
       },
       "RecallRulesView": {
         "properties": {
+          "auto_refill": {
+            "default": false,
+            "title": "Auto Refill",
+            "type": "boolean"
+          },
           "groups": {
             "items": {
               "$ref": "#/components/schemas/RecallRuleGroup"
@@ -11405,6 +11410,17 @@
       },
       "RecallVoteSettings": {
         "properties": {
+          "auto_refill": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Refill"
+          },
           "presave_check": {
             "default": true,
             "title": "Presave Check",
@@ -27075,8 +27091,9 @@
             "name": "order",
             "required": false,
             "schema": {
-              "default": "alternato",
+              "default": "mescolato",
               "enum": [
+                "mescolato",
                 "alternato",
                 "sequenziale",
                 "casuale"
@@ -32278,8 +32295,9 @@
             "name": "order",
             "required": false,
             "schema": {
-              "default": "alternato",
+              "default": "mescolato",
               "enum": [
+                "mescolato",
                 "alternato",
                 "sequenziale",
                 "casuale"

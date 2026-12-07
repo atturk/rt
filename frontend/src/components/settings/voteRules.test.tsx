@@ -4,7 +4,7 @@ import { vi } from 'vitest'
 import { api } from '@/api/client'
 import { VoteRulesSettings } from './questions'
 
-const data = { votes_enabled: true, presave_check: true, groups: [{ type: 'mirata', subject: 'Medicina', votes: 7, rules: ['Evita date storiche'], updated_at: '2026-10-14T20:00:00Z' }] }
+const data = { votes_enabled: true, presave_check: true, auto_refill: false, groups: [{ type: 'mirata', subject: 'Medicina', votes: 7, rules: ['Evita date storiche'], updated_at: '2026-10-14T20:00:00Z' }] }
 const result = (value: unknown) => ({ data: value, response: new Response('{}', { status: 200 }) })
 afterEach(() => vi.restoreAllMocks())
 function setup() {
@@ -31,11 +31,15 @@ it('gli interruttori sono accesi e Rigenera accoda un job', async () => {
   const post = vi.spyOn(api, 'POST').mockResolvedValue(result({ job_id: 'rules-job' }) as never)
   setup()
   const votesSwitch = await screen.findByRole('switch', { name: 'Usa i voti per migliorare le domande' })
+  const refillSwitch = screen.getByRole('switch', { name: 'Rifornisci il pool automaticamente' })
   const presaveSwitch = screen.getByRole('switch', { name: 'Controlla le domande prima di salvarle' })
   expect(votesSwitch).toHaveAttribute('aria-checked', 'true')
+  expect(refillSwitch).toHaveAttribute('aria-checked', 'false')
   expect(presaveSwitch).toHaveAttribute('aria-checked', 'true')
   fireEvent.click(votesSwitch)
-  await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/settings/recall-votes', { body: { votes_enabled: false, presave_check: true } }))
+  await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/settings/recall-votes', { body: { votes_enabled: false, presave_check: true, auto_refill: false } }))
+  fireEvent.click(refillSwitch)
+  await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/settings/recall-votes', { body: { votes_enabled: true, presave_check: true, auto_refill: true } }))
   fireEvent.click(screen.getByRole('button', { name: /Mirata · Medicina/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Rigenera' }))
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/settings/recall-rules/update', { body: { type: 'mirata', subject: 'Medicina', mock: false } }))

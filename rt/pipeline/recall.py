@@ -156,7 +156,7 @@ def _compute_units_fingerprint(lesson_dir: str, unit_ids: list) -> Optional[str]
 def get_next_pending_question(
     lesson_dir: str,
     qtype: RecallQuestionType,
-    order: str = "alternato",
+    order: str = "mescolato",
     unit_cursor: Optional[str] = None,
     exclude_id: Optional[str] = None,
     unit_id: Optional[str] = None,
@@ -169,6 +169,7 @@ def get_next_pending_question(
     """Seleziona la prossima domanda pendente del tipo richiesto secondo l'ordine specificato.
 
     order:
+        'mescolato'   - scelta casuale tra le pendenti, evitando se possibile l'unità di unit_cursor.
         'sequenziale' - ordina per unit_ids[0] poi created_at; restituisce la prima.
         'alternato'   - round-robin tra le unità distinte; unit_cursor e' l'ultima unità servita.
         'casuale'     - scelta random tra le pending.
@@ -239,6 +240,10 @@ def get_next_pending_question(
             if not selected:
                 selected = pending[0]
 
+        elif order == "mescolato":
+            different = [q for q in pending if unit_cursor is None or unit_cursor not in q.unit_ids]
+            selected = _random.choice(different or pending)
+
         elif order == "casuale":
             selected = _random.choice(pending)
 
@@ -278,6 +283,22 @@ def _repair_question_texts(question: RecallQuestion) -> RecallQuestion:
         question.pregenerated_material = repair_llm_text(question.pregenerated_material)
     if question.options:
         question.options = [repair_llm_text(opt) for opt in question.options]
+    return question
+
+
+def shuffle_quiz_options(question):
+    """Mescola le opzioni di un quiz con random.shuffle e aggiorna correct_index."""
+    if (
+        getattr(question, "type", None) != RecallQuestionType.QUIZ
+        or not getattr(question, "options", None)
+        or getattr(question, "correct_index", None) is None
+        or not (0 <= question.correct_index < len(question.options))
+    ):
+        return question
+    tagged = list(enumerate(question.options))
+    _random.shuffle(tagged)
+    question.options = [opt for _, opt in tagged]
+    question.correct_index = next(i for i, (orig_idx, _) in enumerate(tagged) if orig_idx == question.correct_index)
     return question
 
 
@@ -661,7 +682,7 @@ def finish_generation_summary(summary, count, results, rounds=0, active=False):
                                   else 'max_rounds' if rounds == 2 and active else 'empty')
 
 
-def _parallel_units(work, run, parallel, stop, started=None):
+def _parallel_units(work, run, parallel, stop, started=None, max_pending=None):
     """Al massimo parallel chiamate avviate; le risposte passano al thread chiamante.
 
     La coda conserva l'ordine di completamento. Quando stop diventa vero non
@@ -674,9 +695,10 @@ def _parallel_units(work, run, parallel, stop, started=None):
     remaining = iter(work)
     pending = set()
     exhausted = False
+    limit = max_pending or (lambda: parallel)
     with ThreadPoolExecutor(max_workers=parallel) as pool:
         while pending or not exhausted:
-            while not exhausted and len(pending) < parallel and not stop() and finished.empty():
+            while not exhausted and len(pending) < limit() and not stop() and finished.empty():
                 item = next(remaining, None)
                 if item is None:
                     exhausted = True
@@ -764,6 +786,9 @@ def generate_recall_batch(
     policy = _generation_policy(qtype, few_shot_examples or [], mock)
     if rules:
         policy['rules'] = rules
+    # Prefisso stabile per l'intera generazione (regole dai voti + contesto lezione); gli esempi
+    # few-shot dipendono dal testo dell'unità e restano nella parte variabile del prompt.
+    prompt_prefix = recall_rules.block(rules) + prompts.context_block(context)
     results = []
     failures = UnitFailureTracker()
     deferred_calls = []
@@ -836,11 +861,12 @@ def generate_recall_batch(
                     builder = getattr(prompts, "build_recall_" + qtype.value + "_user_prompt")
                     prompt = builder(u.unit_id, u.title, u.content, examples,
                                      instructions=instructions, selection=selection)
-                prompt = recall_rules.block(rules) + prompts.contextualize_recall_prompt(prompt, context, assessment, previous)
+                prompt = prompts.contextualize_recall_prompt(prompt, context, assessment, previous, include_context=False)
                 worker_client = LLMClient(force_mock=force_mock)
                 try:
-                    generated = worker_client.call_structured(prompt=prompt, system_prompt=system_prompt,
-                        response_model=response_model, job_name="recall", unit_id=", ".join(grp_ids), lesson_dir=lesson_dir).questions
+                    generated = worker_client.call_structured(prompt=prompt, prompt_prefix=prompt_prefix,
+                        system_prompt=system_prompt, response_model=response_model, job_name="recall",
+                        unit_id=", ".join(grp_ids), lesson_dir=lesson_dir).questions
                     return pos, grp, k, fp, grp_ids, wh, hd, generated, assessment, started_t, None
                 except Exception as exc:
                     return pos, grp, k, fp, grp_ids, wh, hd, None, assessment, started_t, exc
@@ -856,8 +882,14 @@ def generate_recall_batch(
                 return True
             return (count is not None and len(results) >= count) or failures.too_many()
 
+        def max_pending():
+            if count is None:
+                return parallel
+            return max(0, min(parallel, count - len(results)))
+
         for pos, grp, k, fp, grp_ids, wh, hd, generated, assessment, started_t, exc in _parallel_units(
-            work_items, run_group, min(parallel, len(work_items)) if work_items else 1, should_stop, started=on_started
+            work_items, run_group, min(parallel, len(work_items)) if work_items else 1, should_stop,
+            started=on_started, max_pending=max_pending,
         ):
             if exc is not None:
                 from rt.llm.errors import DeferredCall, DeferredPhase
@@ -893,11 +925,11 @@ def generate_recall_batch(
                 if text_key in known:
                     continue
                 known.add(text_key)
-                question = RecallQuestion(id="temporary", unit_ids=grp_ids,
+                question = shuffle_quiz_options(RecallQuestion(id="temporary", unit_ids=grp_ids,
                     **question.model_dump(), content_fingerprint=_compute_units_fingerprint(lesson_dir, grp_ids),
                     generation_version=POLICY_VERSION, generation_fingerprint=fp,
                     classifier_level=assessment.get("level"),
-                    da_verificare=bool(set(grp_ids) & pending_conceptual_units))
+                    da_verificare=bool(set(grp_ids) & pending_conceptual_units)))
                 group_results.append(question)
             try:
                 group_results = recall_rules.filter_group(group_results, rules, mock=mock, summary=summary, lesson_dir=lesson_dir)
@@ -918,8 +950,6 @@ def generate_recall_batch(
                 next_groups.append(grp)
             report(pos + 1, len(groups), f"{hd}: " + (f"{found} {'domanda nuova' if found == 1 else 'domande nuove'}" if found
                    else "nessuna domanda nuova") + f" ({time.monotonic() - started_t:.0f}s)", **wh)
-            if count is not None and len(results) >= count:
-                break
         if deferred_calls:
             from rt.llm.deferred import raise_deferred_phase
             raise_deferred_phase(deferred_calls, phase="recall")

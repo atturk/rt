@@ -335,7 +335,15 @@ export function VoteRulesSettings() {
         info="Quando voti una domanda nel ripasso, RT aggiorna le regole della materia per evitare domande fuori tema o poco utili."
         checked={data?.votes_enabled ?? true}
         disabled={settings.isPending}
-        onChange={votes_enabled => settings.mutate({ votes_enabled, presave_check: data?.presave_check ?? true })}
+        onChange={votes_enabled => settings.mutate({ votes_enabled, presave_check: data?.presave_check ?? true, auto_refill: data?.auto_refill ?? false })}
+      />
+      <SettingsSwitch
+        id="recall-auto-refill"
+        label="Rifornisci il pool automaticamente"
+        info="Quando restano poche domande da porre, RT ne genera altre in background. Utile soprattutto per i quiz."
+        checked={data?.auto_refill ?? false}
+        disabled={settings.isPending}
+        onChange={auto_refill => settings.mutate({ votes_enabled: data?.votes_enabled ?? true, presave_check: data?.presave_check ?? true, auto_refill })}
       />
       <SettingsSwitch
         id="recall-presave"
@@ -343,7 +351,7 @@ export function VoteRulesSettings() {
         info="Prima di salvare le domande generate, un controllo verifica che rispettino le regole imparate dai voti."
         checked={data?.presave_check ?? true}
         disabled={settings.isPending}
-        onChange={presave_check => settings.mutate({ votes_enabled: data?.votes_enabled ?? true, presave_check })}
+        onChange={presave_check => settings.mutate({ votes_enabled: data?.votes_enabled ?? true, presave_check, auto_refill: data?.auto_refill ?? false })}
       />
       {(data?.groups ?? []).map((group, index) => {
         const label = `${typeName(group.type)}${group.subject ? ` · ${group.subject}` : ''}`

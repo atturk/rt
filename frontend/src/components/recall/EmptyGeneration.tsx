@@ -5,7 +5,6 @@ import { BASE_RECALL_TYPES, useRecallTypes, recallKeys, useGenerateRecall, useSt
 import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { JobProgress } from '@/components/JobProgress'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { QuestionTypeChips } from './QuestionTypeChips'
 import { mostSuggested } from '@/lib/questionTypes'
 
@@ -21,7 +20,6 @@ export function EmptyGeneration({ lessonId, unit, available = true, onGenerated 
   const types = useRecallTypes(lessonId).data ?? BASE_RECALL_TYPES
   const generate = useGenerateRecall(lessonId)
   const client = useQueryClient()
-  const [count, setCount] = useState(unit ? '3' : '10')
   const suggested = suggestions ? unit?.suggestedQtype ?? mostSuggested(study.data?.units ?? [], types).type : null
   const [chosenType, setCustomType] = useState<RecallType | null>(null)
   const customType = chosenType ?? suggested ?? 'quiz'
@@ -29,7 +27,7 @@ export function EmptyGeneration({ lessonId, unit, available = true, onGenerated 
   const job = useJobStatus(jobId)
   const running = !!jobId && !jobFinished(job.data)
   const start = (qtype: RecallType) => generate.mutate({
-    qtype, count: Math.min(20, Math.max(1, parseInt(count, 10) || (unit ? 3 : 10))),
+    qtype,
     ...(unit ? { unit_ids: [unit.id] } : {}),
   }, { onSuccess: accepted => setJobId(accepted.job_id) })
   if (!available && !jobId) return null
@@ -42,8 +40,6 @@ export function EmptyGeneration({ lessonId, unit, available = true, onGenerated 
       })
     }} />}
     {!running && <div className="rt-empty-generation flex flex-wrap items-center justify-center gap-2">
-      <label htmlFor="empty-gen-count" className="text-meta text-muted-foreground">Fino a</label>
-      <Input id="empty-gen-count" type="number" min="1" max="20" value={count} onChange={e => setCount(e.target.value)} className="h-9 w-16 text-center" />
       <QuestionTypeChips lessonId={lessonId} types={types} value={customType} onChange={setCustomType} suggested={suggested} unit={!!unit} disabled={generate.isPending} groupLabel="Tipo di domanda da generare" />
       <Button disabled={generate.isPending || (!unit && types.some(t => t.id === customType && t.custom && !t.available))} onClick={() => start(customType)}>Genera</Button>
     </div>}

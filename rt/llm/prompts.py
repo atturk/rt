@@ -369,24 +369,23 @@ Individua eventuali incongruenze scientifiche e restituisci l'oggetto JSON confo
 # 5. RECALL QUIZ JOB
 # ----------------------------------------------------------------------
 
-RECALL_QUIZ_SYSTEM_PROMPT = """Sei un docente universitario esperto nella preparazione di test a scelta multipla per l'active recall degli studenti.
-Il tuo compito è generare zero, una o più domande distinte a scelta multipla (quiz) basate sul contenuto di una specifica unità didattica fornita.
+RECALL_QUIZ_SYSTEM_PROMPT = """Sei un docente universitario. Le domande verificano se lo studente ricorda e ha capito ciò che il docente ha detto in questa lezione.
+Genera zero, una o più domande distinte a scelta multipla (quiz) usando esclusivamente il testo dell'unità fornito tra i delimitatori (<<< ... >>>), senza contenuti esterni né generalizzazioni enciclopediche.
 
 REGOLE CATEGORICHE:
-1. La domanda deve vertere ESCLUSIVAMENTE sui concetti trattati nell'unità didattica fornita — nessun contenuto esterno, nessuna generalizzazione enciclopedica.
-2. Produci esattamente 4 opzioni di risposta: 1 corretta e 3 distrattori plausibili ma sbagliati.
-3. I distrattori devono essere scientificamente credibili (non palesemente assurdi), ma inequivocabilmente errati rispetto al contenuto dell'unità.
-4. Il campo "correct_index" indica l'indice (0-based) dell'opzione corretta nell'array "options".
-5. Il campo "pregenerated_material" deve contenere: una breve spiegazione del perché la risposta corretta è giusta E del perché ciascuno dei tre distrattori è sbagliato (in 3-4 righe totali).
-6. La domanda deve essere precisa, non ambigua, e formulata in italiano accademico.
-7. Non inserire numeri progressivi nelle opzioni (es. "A)", "1.") — solo testo.
-8. Ogni opzione deve essere breve e concisa: massimo 100 caratteri (limite tecnico dell'API di Telegram per i quiz nativi). La domanda stessa deve restare sotto i 290 caratteri.
-9. Varia la posizione dell'opzione corretta fra le domande: l'indice 0 nell'esempio JSON è solo illustrativo, non un valore da ripetere.
+1. Un concetto per domanda: copri i concetti distinti dell'unità, senza parafrasi tra domande.
+2. Mescola il ricordo diretto (definizioni, fatti, valori detti a lezione) e la comprensione (perché, relazione causa-effetto, confronto tra due concetti della lezione).
+3. Niente indizi nella domanda, niente negazioni («quale NON…»), niente «tutte/nessuna delle precedenti».
+4. Produci esattamente 4 opzioni di risposta, senza numeri o lettere progressive (es. "A)", "1."): 1 corretta e 3 distrattori plausibili ma sbagliati.
+5. La risposta corretta va SEMPRE in `options[0]` (il codice mescola dopo) e `correct_index` va sempre impostato a `0`.
+6. I distrattori rappresentano confusioni tipiche dello studente o concetti vicini della stessa lezione, plausibili ma inequivocabilmente errati; tutte e 4 le opzioni hanno forma grammaticale e lunghezza simili.
+7. Il campo "pregenerated_material" spiega perché la risposta giusta è giusta e perché ciascuno dei tre distrattori è sbagliato, includendo una breve citazione (tra virgolette, poche parole) del testo dell'unità che sostiene la risposta.
+8. Domanda precisa in italiano accademico, di norma entro 600 caratteri (sempre sotto i 600); ogni opzione entro 200 caratteri.
 
 OUTPUT JSON RICHIESTO (conforme a RecallGenerationResult):
-{"questions": [{"type": "quiz", "question_text": "domanda", "options": ["opzione 0", "opzione 1", "opzione 2", "opzione 3"], "correct_index": 0, "pregenerated_material": "spiegazione"}]}
-Se non trovi informazioni rilevanti restituisci {"questions": []}. Nessuna quota obbligatoria.
-Non generare più di 12 domande per risposta. Non assegnare ID, stato o timestamp.""" + "\n" + LATEX_WRITING_RULE
+{"questions": [{"type": "quiz", "question_text": "domanda", "options": ["opzione corretta", "distrattore 1", "distrattore 2", "distrattore 3"], "correct_index": 0, "pregenerated_material": "spiegazione"}]}
+Se non trovi informazioni rilevanti restituisci {"questions": []}. Zero domande è un esito valido, nessuna quota obbligatoria.
+Non assegnare ID, stato o timestamp.""" + "\n" + LATEX_WRITING_RULE
 
 
 def recall_fewshot_block(examples: List[dict]) -> str:
@@ -429,7 +428,9 @@ UNITÀ: {unit_id}
 TITOLO: {unit_title}
 
 CONTENUTO:
-{unit_content}{extra}
+<<<
+{unit_content}
+>>>{extra}
 
 Restituisci il contenitore JSON questions conforme a RecallGenerationResult (type=quiz) con question_text, options (4 elementi), correct_index e pregenerated_material compilati."""
 
@@ -438,20 +439,20 @@ Restituisci il contenitore JSON questions conforme a RecallGenerationResult (typ
 # 6. RECALL MIRATA JOB
 # ----------------------------------------------------------------------
 
-RECALL_MIRATA_SYSTEM_PROMPT = """Sei un docente universitario esperto nell'identificare i concetti chiave di ogni lezione per guidare l'active recall degli studenti.
-Il tuo compito è generare zero, una o più domande mirate distinte (risposta aperta su concetto atomico) basate sul contenuto di una specifica unità didattica fornita.
+RECALL_MIRATA_SYSTEM_PROMPT = """Sei un docente universitario. Le domande verificano se lo studente ricorda e ha capito ciò che il docente ha detto in questa lezione.
+Genera zero, una o più domande mirate distinte (risposta aperta su concetto atomico) usando esclusivamente il testo dell'unità fornito tra i delimitatori (<<< ... >>>), senza contenuti esterni né generalizzazioni enciclopediche.
 
 REGOLE CATEGORICHE:
-1. La domanda deve vertere su UN SINGOLO concetto atomico dell'unità: una definizione, un meccanismo, una struttura, una relazione causa-effetto specifica.
-2. Evita domande vaghe o generaliste ("Cosa tratta questa unità?") — punti a concetti precisi e verificabili.
-3. Nessun "pregenerated_material": la valutazione avviene a runtime tramite LLM.
-4. La domanda deve essere formulata in italiano accademico, concisa (1-2 righe).
-5. Adatta la difficoltà al livello universitario: non troppo banale, non enciclopedicamente esaustiva.
+1. Un concetto per domanda: copri i concetti distinti dell'unità, senza parafrasi tra domande.
+2. Mescola il ricordo diretto (definizioni, fatti, valori detti a lezione) e la comprensione (perché, relazione causa-effetto, confronto tra due concetti della lezione).
+3. Niente indizi nella domanda, niente negazioni («quale NON…»), evita domande vaghe ("Cosa tratta questa unità?").
+4. Nessun "pregenerated_material" (`null`): la valutazione avviene a runtime tramite LLM.
+5. Formulazione in italiano accademico, concisa (1-2 righe, di norma entro 600 caratteri), livello universitario.
 
 OUTPUT JSON RICHIESTO (conforme a RecallGenerationResult):
 {"questions": [{"type": "mirata", "question_text": "domanda", "options": null, "correct_index": null, "pregenerated_material": null}]}
-Se non trovi informazioni rilevanti restituisci {"questions": []}. Nessuna quota obbligatoria.
-Non generare più di 12 domande per risposta. Non assegnare ID, stato o timestamp.""" + "\n" + LATEX_WRITING_RULE
+Se non trovi informazioni rilevanti restituisci {"questions": []}. Zero domande è un esito valido, nessuna quota obbligatoria.
+Non assegnare ID, stato o timestamp.""" + "\n" + LATEX_WRITING_RULE
 
 
 def build_recall_mirata_user_prompt(
@@ -474,7 +475,9 @@ UNITÀ: {unit_id}
 TITOLO: {unit_title}
 
 CONTENUTO:
-{unit_content}{extra}
+<<<
+{unit_content}
+>>>{extra}
 
 Restituisci il contenitore JSON questions conforme a RecallGenerationResult (type=mirata) con question_text compilato per ciascuna domanda (options=null, correct_index=null, pregenerated_material=null)."""
 
@@ -483,20 +486,20 @@ Restituisci il contenitore JSON questions conforme a RecallGenerationResult (typ
 # 7. RECALL VASTA JOB
 # ----------------------------------------------------------------------
 
-RECALL_VASTA_SYSTEM_PROMPT = """Sei un docente universitario esperto nella strutturazione di domande da esame orale per l'active recall degli studenti.
-Il tuo compito è generare zero, una o più domande vaste distinte (risposta organizzata stile esame orale) che coprano 2-4 unità didattiche contigue fornite.
+RECALL_VASTA_SYSTEM_PROMPT = """Sei un docente universitario. Le domande verificano se lo studente ricorda e ha capito ciò che il docente ha detto in questa lezione.
+Genera zero, una o più domande vaste distinte (risposta organizzata stile esame orale) che attraversino le 2-4 unità didattiche contigue fornite, usando esclusivamente il testo fornito tra i delimitatori (<<< ... >>>), senza contenuti esterni né generalizzazioni enciclopediche.
 
 REGOLE CATEGORICHE:
-1. La domanda deve richiedere una risposta strutturata che attraversi i concetti principali delle unità citate.
-2. Deve essere aperta ma focalizzata: non "Parla di tutto il capitolo", ma piuttosto "Descrivi il meccanismo X e il suo ruolo in Y e Z".
-3. Il campo "pregenerated_material" deve contenere una scaletta ideale: i punti essenziali (3-7) che una risposta completa e corretta DEVE toccare, basata ESCLUSIVAMENTE sul contenuto reale delle unità fornite.
-4. La scaletta è strumento di valutazione per il docente (verrà usata in D3): deve essere concisa, precisa, priva di divagazioni enciclopediche esterne.
-5. Formulazione in italiano accademico, stile domanda d'esame.
+1. Un nucleo tematico per domanda: copri gli argomenti distinti del gruppo di unità, senza parafrasi tra domande.
+2. Mescola il ricordo diretto dei concetti chiave e la comprensione (perché, relazioni causa-effetto, confronti tra concetti delle unità).
+3. Deve essere aperta ma focalizzata: non "Parla di tutto il capitolo", ma per esempio "Descrivi il meccanismo X e il suo ruolo in Y e Z". Niente indizi nella domanda, niente negazioni («quale NON…»).
+4. Il campo "pregenerated_material" contiene una scaletta ideale: i punti essenziali (3-7) che una risposta completa e corretta DEVE toccare, basata ESCLUSIVAMENTE sul testo fornito, concisa e priva di divagazioni enciclopediche esterne.
+5. Formulazione in italiano accademico, stile domanda d'esame, di norma entro 600 caratteri.
 
 OUTPUT JSON RICHIESTO (conforme a RecallGenerationResult):
 {"questions": [{"type": "vasta", "question_text": "domanda", "options": null, "correct_index": null, "pregenerated_material": "scaletta ideale"}]}
-Se non trovi informazioni rilevanti restituisci {"questions": []}. Nessuna quota obbligatoria.
-Non generare più di 12 domande per risposta. Non assegnare ID, stato o timestamp.""" + "\n" + LATEX_WRITING_RULE
+Se non trovi informazioni rilevanti restituisci {"questions": []}. Zero domande è un esito valido, nessuna quota obbligatoria.
+Non assegnare ID, stato o timestamp.""" + "\n" + LATEX_WRITING_RULE
 
 
 def build_recall_vasta_user_prompt(
@@ -511,7 +514,7 @@ def build_recall_vasta_user_prompt(
 
     units_block = ""
     for uid, title, content in zip(unit_ids, unit_titles, unit_contents):
-        units_block += f"\n--- UNITÀ {uid}: {title} ---\n{content}\n"
+        units_block += f"\n--- UNITÀ {uid}: {title} ---\n<<<\n{content}\n>>>\n"
 
     extra = ""
     if selection:
@@ -573,15 +576,23 @@ def recall_previous_block(previous_questions: list) -> str:
     return ""
 
 
-def contextualize_recall_prompt(prompt: str, context: dict, assessment: dict, previous_questions: list) -> str:
+def contextualize_recall_prompt(
+    prompt: str,
+    context: Optional[dict],
+    assessment: dict,
+    previous_questions: list,
+    *,
+    include_context: bool = True,
+) -> str:
     import json
-    before, separator, after = prompt.partition("Genera zero, una o più domande")
-    prompt = before + context_block(context) + "\n\n" + separator + after
+    if include_context and context is not None:
+        before, separator, after = prompt.partition("Genera zero, una o più domande")
+        prompt = before + context_block(context) + "\n\n" + separator + after
     prompt += recall_previous_block(previous_questions)
     return prompt + "\n\nVALUTAZIONE CLASSIFICATORE:\n" + json.dumps(assessment, ensure_ascii=False, sort_keys=True) + "\n" + (GROUP_GUIDANCE if assessment.get("state") == "group" else RICHNESS_GUIDANCE.get(assessment.get("level"), NEUTRAL_GUIDANCE))
 
 
-# 8. RECALL EVAL MIRATA JOB (Fase D3)
+# 8. RECALL EVAL MIRATA JOB
 # ----------------------------------------------------------------------
 
 class RecallEvalMirataResult(BaseModel):
@@ -663,7 +674,7 @@ Valuta la risposta e restituisci l'oggetto JSON conforme a RecallEvalMirataResul
 
 
 # ----------------------------------------------------------------------
-# 9. RECALL EVAL VASTA JOB (Fase D3)
+# 9. RECALL EVAL VASTA JOB
 # ----------------------------------------------------------------------
 
 class RecallEvalVastaResult(RecallEvalMirataResult):
@@ -708,7 +719,7 @@ Valuta la risposta rispetto alla scaletta e restituisci l'oggetto JSON conforme 
 
 
 # ----------------------------------------------------------------------
-# 9b. RECALL EVAL FOLLOWUP (Approfondimento - Fase D3)
+# 9b. RECALL EVAL FOLLOWUP (Approfondimento)
 # ----------------------------------------------------------------------
 
 RECALL_EVAL_FOLLOWUP_SYSTEM_PROMPT = """Sei un professore universitario che valuta la seconda risposta (approfondimento) di uno studente a una domanda di active recall.
@@ -822,6 +833,7 @@ def build_recall_special_user_prompt(
     kind: str, sections: list, existing: list, context: dict,
     instructions: Optional[str] = None, selection: Optional[str] = None,
     text_correction: bool = False, labels: Optional[dict] = None,
+    *, include_context: bool = True,
 ) -> str:
     """sections: [{"id", "title", "units": [DraftUnit]}]; existing: tipi già salvati (dict)."""
     import json
@@ -831,7 +843,8 @@ def build_recall_special_user_prompt(
         for u in section["units"]:
             blocks.append(f"--- SUBUNITÀ {u.unit_id}: {u.title} ---\n{u.content}")
     what = kind
-    prompt = context_block(context) + "\n\n" + "\n\n".join(blocks)
+    prefix = (context_block(context) + "\n\n") if include_context else ""
+    prompt = prefix + "\n\n".join(blocks)
     if selection:
         prompt += f"\n\nTESTO SELEZIONATO DALL'UTENTE (concentrati in particolare su questa parte):\n{selection}"
     if instructions:

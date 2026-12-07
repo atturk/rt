@@ -859,3 +859,108 @@ def test_save_recall_session_state_concurrent_writers(tmp_path):
     assert errors == []
     assert os.path.exists(get_recall_session_state_path(lesson_dir))
     assert not [name for name in os.listdir(lesson_dir) if name.endswith(".tmp")]
+
+
+def test_shuffle_quiz_options_preserves_correct_answer_and_regenerated_quiz(lesson_dir, monkeypatch):
+    from rt.pipeline import recall as recall_mod
+    from rt.services.recall_regeneration import regenerate
+
+    def rotate_shuffle(items):
+        items[:] = items[1:] + items[:1]
+
+    monkeypatch.setattr(recall_mod._random, "shuffle", rotate_shuffle)
+    qs = generate_recall_batch(lesson_dir, RecallQuestionType.QUIZ, count=1, few_shot_examples=[], force_mock=True)
+    assert qs
+    q = qs[0]
+    assert q.correct_index == 3
+    assert q.options[q.correct_index] == "Opzione A (corretta)"
+
+    replacement = regenerate(lesson_dir, q.id, "Riformula", job_id="job-shuffle", force_mock=True)
+    assert replacement.correct_index == 3
+    assert replacement.options[replacement.correct_index] == "A"
+
+
+def test_mescolato_order_avoids_unit_cursor_and_updates_cursor(lesson_dir):
+    from rt.services import recall_service
+    bank = RecallBank()
+    for uid in ("1.1", "2.1"):
+        for idx in range(3):
+            qid = f"recall_{len(bank.questions) + 1:06d}"
+            bank.questions.append(_make_question(qid, RecallQuestionType.MIRATA, uid))
+    save_recall_bank(bank, lesson_dir)
+
+    # Con unit_cursor='1.1', mescolato evita '1.1' finché ci sono domande in '2.1'.
+    for _ in range(3):
+        picked = get_next_pending_question(lesson_dir, RecallQuestionType.MIRATA, order="mescolato", unit_cursor="1.1")
+        assert picked is not None and picked.unit_ids == ["2.1"]
+    # Esaurita '2.1', ripiega su '1.1'.
+    fallback = get_next_pending_question(lesson_dir, RecallQuestionType.MIRATA, order="mescolato", unit_cursor="1.1")
+    assert fallback is not None and fallback.unit_ids == ["1.1"]
+
+    # pick_pending_question aggiorna unit_cursor anche con order='mescolato'.
+    picked = recall_service.pick_pending_question(lesson_dir, RecallQuestionType.MIRATA, order="mescolato")
+    assert picked is not None
+    assert recall_service.load_recall_session_state(lesson_dir)["unit_cursor"] == picked.unit_ids[0]
+
+
+def test_parallel_batch_persists_all_started_calls_without_wasting(lesson_dir, monkeypatch):
+    import threading
+    from rt.core.config import RTConfig, RecallConfig
+    from rt.pipeline import recall as recall_mod
+
+    cfg = RTConfig(recall=RecallConfig(parallel_units=2))
+    monkeypatch.setattr(recall_mod, "load_config", lambda: cfg)
+    started = []
+    both_entered = threading.Barrier(2, timeout=2)
+
+    def generate(_client, **kwargs):
+        uid = kwargs["unit_id"]
+        started.append(uid)
+        if len(started) <= 2:
+            both_entered.wait()
+        return kwargs["response_model"].model_validate({
+            "questions": [
+                {"type": "mirata", "question_text": f"Qual è il contenuto accademico A su {uid}?"},
+                {"type": "mirata", "question_text": f"Qual è il contenuto accademico B su {uid}?"},
+            ]
+        })
+
+    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", generate)
+    saved = generate_recall_batch(lesson_dir, RecallQuestionType.MIRATA, count=2, few_shot_examples=[], force_mock=False)
+    # Partono al massimo parallel=2 chiamate (le restanti unità non vengono avviate),
+    # e tutte e 4 le domande delle chiamate già avviate vengono salvate.
+    assert len(started) == 2
+    assert len(saved) == 4
+    assert len(load_recall_bank(lesson_dir).questions) == 4
+
+
+def test_recall_generation_uses_stable_prompt_prefix_and_variable_fewshot(lesson_dir, tmp_path, monkeypatch):
+    from rt.core.config import RTConfig, RecallConfig
+    from rt.pipeline import recall as recall_mod
+    from rt.services import recall_rules
+
+    cfg = RTConfig(recall=RecallConfig(votes_enabled=True))
+    cfg.telegram.state_dir = str(tmp_path)
+    monkeypatch.setattr(recall_mod, "load_config", lambda: cfg)
+    monkeypatch.setattr(recall_rules, "load_config", lambda: cfg)
+    monkeypatch.setattr(recall_rules, "prepare", lambda *a, **kw: ["Evita domande banali."])
+    recall_mod.record_fewshot_vote(RecallQuestionType.MIRATA, "Esempio specifico per unità?", "up", state_dir=str(tmp_path))
+
+    calls = []
+
+    def generate(_client, **kwargs):
+        calls.append(kwargs)
+        return kwargs["response_model"].model_validate({"questions": []})
+
+    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", generate)
+    generate_recall_batch(lesson_dir, RecallQuestionType.MIRATA, count=None, few_shot_examples=[], force_mock=False)
+    assert len(calls) >= 2
+    prefixes = {c["prompt_prefix"] for c in calls}
+    assert len(prefixes) == 1
+    prefix = next(iter(prefixes))
+    assert "REGOLE DAI VOTI" in prefix and "Evita domande banali." in prefix
+    assert "CONTESTO DISCIPLINARE" in prefix
+    for c in calls:
+        assert "CONTESTO DISCIPLINARE" not in c["prompt"]
+        assert "REGOLE DAI VOTI" not in c["prompt"]
+        assert "Esempio specifico per unità?" in c["prompt"]

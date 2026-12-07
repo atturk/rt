@@ -345,7 +345,8 @@ def recall_batch_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
     from rt.services.custom_question_types import resolve_type, type_key
     qtype = resolve_type(p["qtype"])
     cfg = load_config()
-    count = int(p.get("count") or cfg.telegram.recall.refill_batch_size)
+    raw_count = p.get("count")
+    count = int(raw_count) if raw_count is not None else None
     examples = load_fewshot_examples(qtype, state_dir=cfg.telegram.state_dir)
     with ctx.activate():
         summary = {}
@@ -359,11 +360,18 @@ def recall_batch_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
 
 
 def recall_generation_notice(summary, requested, generated):
-    message = f"Generate {generated} su {requested}"
-    if generated < requested:
-        reason = ("raggiunto il limite di tre passaggi" if summary.get('stop_reason') == 'max_rounds'
-                  else "il modello non ha trovato altri contenuti utili")
-        message += f": {reason}"
+    if requested is None:
+        message = f"Generate {generated} {'domanda' if generated == 1 else 'domande'}"
+        if generated == 0:
+            reason = ("raggiunto il limite di tre passaggi" if summary.get('stop_reason') == 'max_rounds'
+                      else "il modello non ha trovato altri contenuti utili")
+            message += f": {reason}"
+    else:
+        message = f"Generate {generated} su {requested}"
+        if generated < requested:
+            reason = ("raggiunto il limite di tre passaggi" if summary.get('stop_reason') == 'max_rounds'
+                      else "il modello non ha trovato altri contenuti utili")
+            message += f": {reason}"
     message += "."
     tail = []
     discarded = summary.get('local_discarded', 0) + summary.get('presave_discarded', 0)

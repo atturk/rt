@@ -499,16 +499,16 @@ it('il cambio tipo usa remaining della nuova domanda', async () => {
   expect(await screen.findByRole('button', { name: 'Prossima' })).toBeVisible()
 })
 
-it('finite le domande dell’unità: Genera consigliato con Fino a 2 riprende da solo', async () => {
+it('finite le domande dell’unità: Genera consigliato riprende da solo', async () => {
   mockSuggestions = true
   mockNextMutateAsync.mockRejectedValueOnce(new ApiError(404, 'no_questions', 'Finite'))
   mockNextMutateAsync.mockResolvedValue(sampleQuestion)
   mockGenerateMutate.mockImplementation((_payload, options) => options.onSuccess({ job_id: 'new-job' }))
   const { updatePending } = renderUnitSession(undefined, undefined, {})
   expect(await screen.findByTestId('recall-empty-generation')).toBeVisible()
-  fireEvent.change(screen.getByLabelText('Fino a'), { target: { value: '2' } })
+  expect(screen.queryByLabelText('Fino a')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Genera' }))
-  expect(mockGenerateMutate).toHaveBeenCalledWith({ qtype: 'quiz', count: 2, unit_ids: ['1.2'] }, expect.anything())
+  expect(mockGenerateMutate).toHaveBeenCalledWith({ qtype: 'quiz', unit_ids: ['1.2'] }, expect.anything())
   // Gli eventi live aggiornano le domande prima dell’effetto di completamento del job.
   updatePending({ quiz: 2 })
   fireEvent.click(screen.getByRole('button', { name: 'Genero le domande…' }))

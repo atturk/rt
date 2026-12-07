@@ -32,7 +32,6 @@ import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Chip } from '@/components/ui/chip'
 import { IconButton } from '@/components/ui/icon-button'
-import { Input } from '@/components/ui/input'
 import { LinkMenuButton } from '@/components/ui/menu'
 import { MathText } from '@/components/MathText'
 import { Modal } from '@/components/ui/modal'
@@ -164,12 +163,12 @@ export function QuestionsPanel({
   // Form generazione globale
   const [chosenGlobalType, setGlobalType] = useState<RecallGenerateType | null>(null)
   const globalType: RecallGenerateType = chosenGlobalType ?? (suggestions ? advice.type : 'quiz')
-  const [globalCount, setGlobalCount] = useState<string>('10')
+  const [globalScope, setGlobalScope] = useState<'all' | 'pick'>('all')
+  const [pickedUnits, setPickedUnits] = useState<string[]>([])
   const [globalInstructions, setGlobalInstructions] = useState<string>('')
 
   // Form generazione su parte
   const [partType, setPartType] = useState<RecallType>('mirata')
-  const [partCount, setPartCount] = useState<string>('3')
   const [partInstructions, setPartInstructions] = useState<string>('')
 
   const isSelectionMode = Boolean(selectedUnits && selectedUnits.length > 0)
@@ -221,13 +220,18 @@ export function QuestionsPanel({
     return dateText ? `Ultimo ripasso: ${dateText} · ${label}` : `Ultimo ripasso · ${label}`
   }, [history.data, questionsList, registry])
 
+  const orderedPickedUnits = useMemo(() => {
+    const picked = new Set(pickedUnits)
+    return (recallUnits.data?.units ?? []).filter((u) => picked.has(u.unit_id)).map((u) => u.unit_id)
+  }, [pickedUnits, recallUnits.data?.units])
+
   const handleGlobalGenerate = (e: React.FormEvent) => {
     e.preventDefault()
-    const count = parseInt(globalCount, 10) || 10
+    if (globalScope === 'pick' && orderedPickedUnits.length === 0) return
     generate.mutate(
       {
         qtype: globalType,
-        count,
+        ...(globalScope === 'pick' ? { unit_ids: orderedPickedUnits } : {}),
         instructions: globalInstructions.trim() || null,
       },
       {
@@ -241,13 +245,11 @@ export function QuestionsPanel({
   const handlePartGenerate = (e: React.FormEvent) => {
     e.preventDefault()
     if (!selectedUnits?.length) return
-    const count = parseInt(partCount, 10) || 3
     generate.mutate(
       {
         unit_ids: selectedUnits,
         selection: selectedText || null,
         qtype: partType,
-        count,
         instructions: partInstructions.trim() || null,
       },
       {
@@ -325,24 +327,83 @@ export function QuestionsPanel({
               <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
             </summary>
             <form onSubmit={handleGlobalGenerate} className="mt-3 flex flex-col gap-2.5">
-              <div className="flex gap-2">
-                <div className="min-w-0 flex-1">
-                  <span className="mb-1 block text-meta text-muted-foreground">Tipo</span>
-                  <QuestionTypeChips lessonId={id} types={registry} value={globalType} onChange={setGlobalType} suggested={suggestions && advice.count ? advice.type : null} hint={`Consigliato per ${advice.count} unità su ${advice.total}`} disabled={isGenerating} withConsigliato />
+              <div>
+                <span className="mb-1 block text-meta text-muted-foreground">Tipo</span>
+                <QuestionTypeChips lessonId={id} types={registry} value={globalType} onChange={setGlobalType} suggested={suggestions && advice.count ? advice.type : null} hint={`Consigliato per ${advice.count} unità su ${advice.total}`} disabled={isGenerating} withConsigliato />
+              </div>
+              <div>
+                <span className="mb-1 block text-meta text-muted-foreground">Su</span>
+                <div role="group" aria-label="Su" className="flex flex-wrap gap-1.5">
+                  <Chip
+                    size="sm"
+                    active={globalScope === 'all'}
+                    aria-pressed={globalScope === 'all'}
+                    onClick={() => setGlobalScope('all')}
+                  >
+                    Tutta la lezione
+                  </Chip>
+                  <Chip
+                    size="sm"
+                    active={globalScope === 'pick'}
+                    aria-pressed={globalScope === 'pick'}
+                    onClick={() => setGlobalScope('pick')}
+                  >
+                    Scegli unità…
+                  </Chip>
                 </div>
-                <div className="w-20 shrink-0">
-                  <label htmlFor="q-count" className="mb-1 block text-meta text-muted-foreground">
-                    Fino a
-                  </label>
-                  <Input
-                    id="q-count"
-                    type="number"
-                    min="1"
-                    max="50"
-                    value={globalCount}
-                    onChange={(e) => setGlobalCount(e.target.value)}
-                  />
-                </div>
+                {globalScope === 'pick' && (
+                  <div className="mt-2 flex flex-col gap-1.5 rounded-md border bg-muted/20 p-2" data-testid="global-unit-picker">
+                    <div className="flex items-center justify-between gap-2 text-meta">
+                      <span className="text-muted-foreground">
+                        {orderedPickedUnits.length} di {totalUnits} unità
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPickedUnits((unitsData?.units ?? []).map((u) => u.unit_id))}
+                          className="font-medium text-link hover:underline"
+                        >
+                          Seleziona tutte
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPickedUnits([])}
+                          className="font-medium text-link hover:underline"
+                        >
+                          Nessuna
+                        </button>
+                      </div>
+                    </div>
+                    <ul className="flex max-h-44 flex-col gap-1 overflow-y-auto" aria-label="Unità della lezione">
+                      {(unitsData?.units ?? []).map((u) => {
+                        const checked = pickedUnits.includes(u.unit_id)
+                        return (
+                          <li key={u.unit_id}>
+                            <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-meta hover:bg-muted">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  setPickedUnits((prev) =>
+                                    prev.includes(u.unit_id)
+                                      ? prev.filter((item) => item !== u.unit_id)
+                                      : [...prev, u.unit_id],
+                                  )
+                                }
+                                className="size-3.5 shrink-0 rounded border-input text-primary focus-visible:outline-2 focus-visible:outline-ring"
+                              />
+                              <span className="shrink-0 font-mono text-muted-foreground">{u.unit_id}</span>
+                              <span className="min-w-0 flex-1 truncate">{u.title || `Unità ${u.unit_id}`}</span>
+                            </label>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                    <p className="text-meta text-muted-foreground">
+                      Per i tipi personalizzati le unità scelte arrivano insieme al modello, per esempio per un problema che attraversa più unità.
+                    </p>
+                  </div>
+                )}
               </div>
               <div>
                 <label htmlFor="q-instructions" className="mb-1 block text-meta text-muted-foreground">
@@ -357,7 +418,17 @@ export function QuestionsPanel({
                   className="block w-full resize-none rounded-md border bg-card px-2.5 py-1.5 text-meta placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
                 />
               </div>
-              <Button type="submit" variant="default" size="sm" disabled={isGenerating || (globalType !== 'consigliato' && registry.some(t => t.id === globalType && t.custom && !t.available))} className="self-start">
+              <Button
+                type="submit"
+                variant="default"
+                size="sm"
+                disabled={
+                  isGenerating ||
+                  (globalScope === 'pick' && orderedPickedUnits.length === 0) ||
+                  (globalScope === 'all' && globalType !== 'consigliato' && registry.some(t => t.id === globalType && t.custom && !t.available))
+                }
+                className="self-start"
+              >
                 <Sparkles className="mr-1.5 size-3.5" aria-hidden />
                 {isGenerating ? 'Generazione in corso…' : 'Genera'}
               </Button>
@@ -391,20 +462,6 @@ export function QuestionsPanel({
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-meta text-muted-foreground">Tipo</span>
               <QuestionTypeChips lessonId={id} types={selectionTypes} value={partType} onChange={setPartType} unit />
-              <div className="ml-auto flex items-center gap-1.5">
-                <label htmlFor="p-count" className="text-meta text-muted-foreground">
-                  Fino a
-                </label>
-                <Input
-                  id="p-count"
-                  type="number"
-                  min="1"
-                  max="20"
-                  value={partCount}
-                  onChange={(e) => setPartCount(e.target.value)}
-                  className="h-7 w-14 px-2 py-0 text-center"
-                />
-              </div>
             </div>
 
             <details className="text-meta text-muted-foreground">
@@ -438,7 +495,7 @@ export function QuestionsPanel({
             <div className="flex items-center gap-2.5 rounded-lg border bg-muted/30 p-2.5 text-meta" data-testid="part-generating-banner">
               <div className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-primary border-r-transparent" />
               <span className="flex-1">
-                Genero {partCount} domande su {formatUnits(selectedUnits)}…
+                Genero domande su {formatUnits(selectedUnits)}…
               </span>
             </div>
           )}

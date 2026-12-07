@@ -8730,6 +8730,11 @@ export interface components {
         };
         /** RecallRulesView */
         RecallRulesView: {
+            /**
+             * Auto Refill
+             * @default false
+             */
+            auto_refill: boolean;
             /** Groups */
             groups: components["schemas"]["RecallRuleGroup"][];
             /**
@@ -8948,6 +8953,8 @@ export interface components {
         };
         /** RecallVoteSettings */
         RecallVoteSettings: {
+            /** Auto Refill */
+            auto_refill?: boolean | null;
             /**
              * Presave Check
              * @default true
@@ -19423,7 +19430,7 @@ export interface operations {
             query?: {
                 /** @description Tipo, oppure mista (tutti a turno) */
                 qtype?: string;
-                order?: "alternato" | "sequenziale" | "casuale";
+                order?: "mescolato" | "alternato" | "sequenziale" | "casuale";
                 /** @description Domanda appena saltata */
                 exclude_id?: string | null;
                 /** @description Rifornimento del pool in mock */
@@ -23076,7 +23083,7 @@ export interface operations {
                 materia: string;
                 /** @description Tipo, oppure mista (tutti a turno) */
                 qtype?: string;
-                order?: "alternato" | "sequenziale" | "casuale";
+                order?: "mescolato" | "alternato" | "sequenziale" | "casuale";
                 /** @description Domanda appena saltata, come <id lezione>:<id domanda> */
                 exclude?: string | null;
                 /** @description Rifornimento del pool in mock */

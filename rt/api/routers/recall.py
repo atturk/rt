@@ -29,10 +29,16 @@ def _refill_later(lesson_dir: str, question, mock: bool, actor: str, *, allowed=
                     return
         except Exception:
             pass
-    if question is not None and needs_refill(lesson_dir, question_key(question), force_mock=mock,
+    qkey = question_key(question) if question is not None else None
+    if question is not None and needs_refill(lesson_dir, qkey, force_mock=mock,
                                              allowed=allowed if _has_allowed else _UNSET):
+        from rt.api.jobs import queue
+        from rt.services.jobs import ACTIVE_STATES
+        existing = queue().list(state=list(ACTIVE_STATES), lesson_id=lesson_dir, job_type="recall_refill")
+        if any(j.payload.get("qtype") == qkey for j in existing):
+            return
         try:
-            enqueue_job("recall_refill", lesson_dir, {"qtype": question_key(question), "mock": mock}, actor)
+            enqueue_job("recall_refill", lesson_dir, {"qtype": qkey, "mock": mock}, actor)
         except ServiceError as exc:
             if exc.code != "model_not_configured":
                 raise
@@ -235,7 +241,7 @@ def select_recall_units(lesson_id: int, body: schemas.RecallUnitSelection, lesso
              summary="Prossima domanda del tipo scelto; alla soglia accoda un job recall_refill (404 se il pool è vuoto: usa /recall/generate)")
 def next_question(lesson_id: int, lesson_dir: LessonDir, actor: Actor,
                   qtype: schemas.NextQuestionType = Query("quiz", description="Tipo, oppure mista (tutti a turno)"),
-                  order: Literal["alternato", "sequenziale", "casuale"] = Query("alternato"),
+                  order: Literal["mescolato", "alternato", "sequenziale", "casuale"] = Query("mescolato"),
                   exclude_id: Optional[str] = Query(None, description="Domanda appena saltata"),
                   mock: bool = Query(False, description="Rifornimento del pool in mock"),
                   unit_id: Optional[str] = Query(None, description="Solo le domande di questa unità (Leggi e ripeti)")):
@@ -262,10 +268,11 @@ def next_question(lesson_id: int, lesson_dir: LessonDir, actor: Actor,
         if question is None:
             raise ApiError(404, "no_questions", "Nessuna domanda pendente di questo tipo: generane altre.")
         remaining = max(0, pending_count(lesson_dir, qtype, unit_id=unit_id, allowed=allowed, context=ctx) - 1)
-        if _refill_later is _ORIG_REFILL_LATER:
-            _refill_later(lesson_dir, question, mock, actor, allowed=allowed, _has_allowed=unit_id is None)
-        else:
-            _refill_later(lesson_dir, question, mock, actor)
+        if unit_id is None:
+            if _refill_later is _ORIG_REFILL_LATER:
+                _refill_later(lesson_dir, question, mock, actor, allowed=allowed, _has_allowed=True)
+            else:
+                _refill_later(lesson_dir, question, mock, actor)
         return {**question_resume_view(lesson_dir, question, actor), "remaining": remaining}
 
 
@@ -417,7 +424,7 @@ def subject_state(_actor: Actor, materia: str = Query(..., description="Materia,
                      "un job recall_refill per la lezione (404 se nessuna lezione ha domande: usa /recall/subject/generate)")
 def subject_next(actor: Actor, materia: str = Query(...),
                  qtype: schemas.NextQuestionType = Query("quiz", description="Tipo, oppure mista (tutti a turno)"),
-                 order: Literal["alternato", "sequenziale", "casuale"] = Query("alternato"),
+                 order: Literal["mescolato", "alternato", "sequenziale", "casuale"] = Query("mescolato"),
                  exclude: Optional[str] = Query(None, description="Domanda appena saltata, come <id lezione>:<id domanda>"),
                  mock: bool = Query(False, description="Rifornimento del pool in mock")):
     from rt.services.recall_service import question_resume_view

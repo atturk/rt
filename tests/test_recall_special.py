@@ -130,13 +130,19 @@ def test_exercise_groups_merge_a_continuing_section_and_cases_stay_per_section(t
 def test_generation_saves_questions_and_templates_once_per_unchanged_section(tmp_path):
     path = lesson(tmp_path)
     first = recall.generate_recall_batch(path, CASO, None, [], force_mock=True)
-    assert len(first) == 1 and first[0].unit_ids == ['1.1', '1.2'] and first[0].variant == 0
+    assert len(first) == 1 + recall_special.DEFAULT_VARIANT_BATCH
+    assert first[0].unit_ids == ['1.1', '1.2'] and first[0].variant == 0
+    assert [q.variant for q in first[1:]] == [1, 2, 3]
     bank = recall.load_recall_bank(path)
     template = bank.templates[0]
     assert template.kind == RecallQuestionType.PERSONALIZZATA and template.custom_type == CASO and template.section_ids == ['1'] and first[0].template_id == template.id
-    assert recall.generate_recall_batch(path, CASO, None, [], force_mock=True) == []  # già valutata
+    # Gli originali sono già valutati: una seconda chiamata con varianti aggiunge solo un lotto di 3 varianti.
+    second_call = recall.generate_recall_batch(path, CASO, None, [], force_mock=True)
+    assert len(second_call) == recall_special.DEFAULT_VARIANT_BATCH
+    assert all(q.variant and q.variant > 3 for q in second_call)
     exercise = recall.generate_recall_batch(path, ESERCIZIO, None, [], force_mock=True)
-    assert [q.unit_ids for q in exercise] == [['2.1', '2.2']]
+    assert len(exercise) == 1 + recall_special.DEFAULT_VARIANT_BATCH
+    assert all(q.unit_ids == ['2.1', '2.2'] for q in exercise)
     assert len(recall.load_recall_bank(path).templates) == 2
 
 
@@ -154,18 +160,21 @@ def test_real_generation_passes_existing_templates_and_filters_unit_ids(tmp_path
             patch.object(recall_special, '_mock', return_value=False), \
             patch('rt.llm.client.LLMClient.call_structured',
                   return_value=RecallTextGenerationResult.model_validate({'items': [item, second]})) as call:
-        questions = recall.generate_recall_batch(path, CASO, None, [])
-        assert call.call_args.kwargs['response_model'] is RecallTextGenerationResult
-        assert all(q.pregenerated_material is None for q in questions)
-        assert [q.unit_ids for q in questions] == [['1.2'], ['1.2']]  # 9.9 non è nell'unità
-        assert 'SUBUNITÀ 1.1' in call.call_args.kwargs['prompt']
-        recall.generate_recall_batch(path, CASO, None, [], regenerate=True)
-        assert 'GIÀ PRESENTI' in call.call_args.kwargs['prompt'] and 'Paziente in PS' in call.call_args.kwargs['prompt']
+        with patch.object(recall_special, 'generate_variants', return_value=[]):
+            questions = recall.generate_recall_batch(path, CASO, None, [])
+            assert call.call_args.kwargs['response_model'] is RecallTextGenerationResult
+            assert all(q.pregenerated_material is None for q in questions)
+            assert [q.unit_ids for q in questions] == [['1.2'], ['1.2']]  # 9.9 non è nell'unità
+            assert 'SUBUNITÀ 1.1' in call.call_args.kwargs['prompt']
+            assert 'CONTESTO DISCIPLINARE' not in call.call_args.kwargs['prompt']
+            assert 'CONTESTO DISCIPLINARE' in call.call_args.kwargs['prompt_prefix']
+            recall.generate_recall_batch(path, CASO, None, [], regenerate=True)
+            assert 'GIÀ PRESENTI' in call.call_args.kwargs['prompt'] and 'Paziente in PS' in call.call_args.kwargs['prompt']
 
 
 def test_variants_are_verified_and_discarded_when_the_solution_does_not_match(tmp_path):
     path = lesson(tmp_path)
-    recall.generate_recall_batch(path, CASO, None, [], force_mock=True)
+    recall.generate_recall_batch(path, CASO, 1, [], force_mock=True)
     template = recall.load_recall_bank(path).templates[0]
     variant = GeneratedTextVariant(question_text='Paziente con pH 7,30 e pCO2 55')
     second = variant.model_copy(update={'question_text': 'Paziente con pH 7,32 e pCO2 52'})
@@ -190,7 +199,7 @@ def test_variants_are_verified_and_discarded_when_the_solution_does_not_match(tm
 
 def test_refill_of_an_exhausted_pool_creates_variants(tmp_path):
     path = lesson(tmp_path)
-    recall.generate_recall_batch(path, CASO, None, [], force_mock=True)
+    recall.generate_recall_batch(path, CASO, 1, [], force_mock=True)
     asked = recall.get_next_pending_question(path, CASO)
     recall.record_recall_answer(path, asked.id, 'risposta')
     assert recall_service.is_low(path, CASO) and recall.generation_available(path, CASO, force_mock=True)
@@ -241,9 +250,9 @@ def test_unit_review_filters_questions(tmp_path):
 
 def test_reset_of_a_special_type_drops_its_templates(tmp_path):
     path = lesson(tmp_path)
-    recall.generate_recall_batch(path, CASO, None, [], force_mock=True)
+    created_caso = recall.generate_recall_batch(path, CASO, None, [], force_mock=True)
     recall.generate_recall_batch(path, ESERCIZIO, None, [], force_mock=True)
-    assert recall.purge_recall_by_type(path, CASO) == 1
+    assert recall.purge_recall_by_type(path, CASO) == len(created_caso)
     bank = recall.load_recall_bank(path)
     assert [t.custom_type for t in bank.templates] == [ESERCIZIO]
     assert all(q.status == RecallQuestionStatus.PENDING for q in bank.questions)
@@ -332,7 +341,7 @@ def test_special_followup_and_legacy_score_extraction(tmp_path):
 
     # 3. Formato legacy in lettura (question_resume_view e recall_history)
     q2 = recall.generate_recall_batch(path, CASO, None, [], force_mock=True)[0]
-    q2_asked = recall.get_next_pending_question(path, CASO)
+    q2_asked = recall.get_next_pending_question(path, CASO, order='sequenziale')
     assert q2_asked is not None and q2_asked.id == q2.id
     recall.record_recall_answer(
         path,
@@ -355,3 +364,31 @@ def test_special_followup_and_legacy_score_extraction(tmp_path):
     assert legacy_row['completezza'] == 60
     assert legacy_row['attinenza'] is None
     assert legacy_row['evaluation'] == 'Conclusione corretta, manca un passaggio.'
+
+
+def test_multi_unit_custom_generation_batches_across_sections_up_to_8(tmp_path):
+    path = lesson(tmp_path)
+    calls = []
+
+    def fake_call(**kwargs):
+        calls.append(kwargs)
+        return RecallTextGenerationResult.model_validate({'items': []})
+
+    with patch.object(recall_special, '_mock', return_value=False), \
+            patch('rt.llm.client.LLMClient.call_structured', side_effect=fake_call):
+        # 3 unità distribuite su 2 sezioni: una sola chiamata con tutte e 3.
+        recall.generate_recall_batch(path, CASO, None, [], unit_ids=['1.1', '1.2', '2.1'])
+
+    assert len(calls) == 1
+    prompt = calls[0]['prompt']
+    assert 'SUBUNITÀ 1.1' in prompt and 'SUBUNITÀ 1.2' in prompt and 'SUBUNITÀ 2.1' in prompt
+    assert 'CONTESTO DISCIPLINARE' in calls[0]['prompt_prefix']
+    assert 'CONTESTO DISCIPLINARE' not in prompt
+
+    # Oltre 8 sottounità: spezza in gruppi consecutivi da 8.
+    from rt.pipeline.rewrite import load_draft
+    draft = load_draft(path)
+    extra_units = [draft.units[0].model_copy(update={'unit_id': f'4.{i}', 'title': f'Extra {i}'}) for i in range(1, 11)]
+    sections = [{'id': '4', 'title': 'Lunga', 'units': extra_units}]
+    chunks = recall_special._chunk_sections_by_units(sections, max_units=8)
+    assert [sum(len(s['units']) for s in chunk) for chunk in chunks] == [8, 2]

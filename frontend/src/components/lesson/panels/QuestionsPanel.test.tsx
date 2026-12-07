@@ -183,11 +183,10 @@ describe('QuestionsPanel', () => {
     expect(screen.getByText('Come si calcola il gap anionico?')).toBeInTheDocument()
   })
 
-  it('invia la generazione globale con tipo, conteggio e istruzioni', () => {
+  it('invia la generazione globale con tipo e istruzioni, senza count', () => {
     renderPanel()
 
-    const countInput = screen.getByLabelText('Fino a')
-    fireEvent.change(countInput, { target: { value: '5' } })
+    expect(screen.queryByLabelText('Fino a')).not.toBeInTheDocument()
 
     const instructionsInput = screen.getByLabelText('Direttive (facoltative)')
     fireEvent.change(instructionsInput, { target: { value: 'Focalizzati sui valori' } })
@@ -196,11 +195,43 @@ describe('QuestionsPanel', () => {
     fireEvent.click(generaBtn)
 
     expect(mockGenerateMutate).toHaveBeenCalledWith(
-      expect.objectContaining({
+      {
         qtype: 'quiz',
-        count: 5,
         instructions: 'Focalizzati sui valori',
-      }),
+      },
+      expect.any(Object),
+    )
+  })
+
+  it('permette di scegliere le unità nel modulo globale e invia unit_ids', () => {
+    renderPanel()
+
+    const scopeGroup = screen.getByRole('group', { name: 'Su' })
+    expect(within(scopeGroup).getByRole('button', { name: 'Tutta la lezione' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(scopeGroup).getByRole('button', { name: 'Scegli unità…' }))
+
+    const picker = screen.getByTestId('global-unit-picker')
+    expect(picker).toHaveTextContent('Per i tipi personalizzati le unità scelte arrivano insieme al modello')
+    const generaBtn = screen.getByRole('button', { name: 'Genera' })
+    expect(generaBtn).toBeDisabled()
+
+    fireEvent.click(within(picker).getByRole('button', { name: 'Seleziona tutte' }))
+    expect(generaBtn).toBeEnabled()
+    fireEvent.click(within(picker).getByRole('button', { name: 'Nessuna' }))
+    expect(generaBtn).toBeDisabled()
+
+    const checkboxes = within(picker).getAllByRole('checkbox')
+    fireEvent.click(checkboxes[0])
+    fireEvent.click(checkboxes[2])
+    expect(generaBtn).toBeEnabled()
+
+    fireEvent.click(generaBtn)
+    expect(mockGenerateMutate).toHaveBeenCalledWith(
+      {
+        qtype: 'quiz',
+        unit_ids: ['1.1', '1.3'],
+        instructions: null,
+      },
       expect.any(Object),
     )
   })
@@ -273,18 +304,19 @@ describe('QuestionsPanel', () => {
 
     // Form dedicato
     expect(screen.getByText('Nuove domande su 1.2 e 1.3')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Fino a')).not.toBeInTheDocument()
 
     // Genera per parte
     const generaBtn = screen.getByRole('button', { name: 'Genera' })
     fireEvent.click(generaBtn)
 
     expect(mockGenerateMutate).toHaveBeenCalledWith(
-      expect.objectContaining({
+      {
         unit_ids: ['1.2', '1.3'],
         selection: 'Testo di esempio',
         qtype: 'mirata',
-        count: 3,
-      }),
+        instructions: null,
+      },
       expect.any(Object),
     )
 
@@ -325,9 +357,8 @@ it.each([true, false])('Genera altre domande: voce consigliata solo con Jev (%s)
   expect(type).toHaveAttribute('aria-pressed', 'true')
   if (suggestions) expect(screen.getByTestId('question-type-advice')).toHaveAttribute('aria-label', 'Consigliato per 2 unità su 2')
   expect(screen.queryByRole('button', { name: /Consigliato per ogni unità/ })).not.toBeInTheDocument()
-  fireEvent.change(screen.getByLabelText('Fino a'), { target: { value: '2' } })
   fireEvent.click(screen.getByRole('button', { name: 'Genera' }))
-  expect(mockGenerateMutate).toHaveBeenCalledWith(expect.objectContaining({ qtype: suggestions ? 'mirata' : 'quiz', count: 2 }), expect.anything())
+  expect(mockGenerateMutate).toHaveBeenCalledWith({ qtype: suggestions ? 'mirata' : 'quiz', instructions: null }, expect.anything())
 })
 
 it('chip Consigliato seleziona qtype consigliato senza frase di dettaglio sotto i chip', () => {
