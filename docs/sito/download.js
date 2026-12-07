@@ -11,6 +11,40 @@
     }
   }
 
+  // Guida «Come si installa»: una scheda per sistema. Senza JavaScript restano visibili entrambe.
+  var schede = document.querySelector('.schede-os');
+  if (schede) {
+    document.documentElement.classList.add('js');
+    schede.hidden = false;
+    var bottoni = schede.querySelectorAll('[role="tab"]');
+    var mostra = function (id, focus) {
+      Array.prototype.forEach.call(bottoni, function (b) {
+        var sua = b.getAttribute('aria-controls') === id;
+        b.setAttribute('aria-selected', sua ? 'true' : 'false');
+        b.tabIndex = sua ? 0 : -1;
+        document.getElementById(b.getAttribute('aria-controls')).hidden = !sua;
+        if (sua && focus) b.focus();
+      });
+    };
+    var daHash = function (scorri) {
+      var id = (location.hash || '').slice(1);
+      if (id !== 'windows' && id !== 'mac') return false;
+      mostra(id);
+      if (scorri) schede.scrollIntoView();
+      return true;
+    };
+    if (!daHash(true)) mostra(os === 'mac' ? 'mac' : 'windows');
+    window.addEventListener('hashchange', function () { daHash(true); });
+    Array.prototype.forEach.call(bottoni, function (b, i) {
+      b.addEventListener('click', function () { mostra(b.getAttribute('aria-controls')); });
+      b.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        var altro = bottoni[(i + (e.key === 'ArrowRight' ? 1 : bottoni.length - 1)) % bottoni.length];
+        mostra(altro.getAttribute('aria-controls'), true);
+      });
+    });
+  }
+
   if (!window.fetch) return;
   fetch('https://api.github.com/repos/atturk/rt/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
     .then(function (r) { return r.ok ? r.json() : null; })
