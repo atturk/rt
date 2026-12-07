@@ -226,7 +226,7 @@ def _chunk_sections_by_units(sections: list, max_units: int = MAX_SPECIAL_UNITS_
 
 def _originals(lesson_dir, qtype, count, mock, regenerate, shuffle, report,
                unit_ids: Optional[List[str]] = None, instructions: Optional[str] = None,
-               selection: Optional[str] = None, summary=None) -> List[RecallQuestion]:
+               selection: Optional[str] = None, summary=None, separate_sections: bool = False) -> List[RecallQuestion]:
     from rt.llm import prompts
     from rt.llm.cancel import raise_if_cancelled
     from rt.pipeline.recall import _compute_units_fingerprint, load_recall_bank
@@ -245,7 +245,8 @@ def _originals(lesson_dir, qtype, count, mock, regenerate, shuffle, report,
             draft = load_resolved_draft(lesson_dir)
             matched_units = [u for u in draft.units if u.unit_id in wanted_uids]
             filtered = [{"id": u.unit_id, "title": u.title, "units": [u]} for u in matched_units]
-        todo = _chunk_sections_by_units(filtered, MAX_SPECIAL_UNITS_PER_CALL)
+        # Unità scelte dall'utente: insieme al modello. Consigliato: una sezione per chiamata.
+        todo = [[s] for s in filtered] if separate_sections else _chunk_sections_by_units(filtered, MAX_SPECIAL_UNITS_PER_CALL)
     else:
         todo = groups(lesson_dir, qtype)
     if shuffle:
@@ -452,7 +453,7 @@ def generate_special_batch(
     lesson_dir: str, qtype: RecallQuestionType, count: Optional[int], *, force_mock: bool = False,
     regenerate: bool = False, shuffle: bool = False, progress: Optional[Callable[..., None]] = None,
     unit_ids: Optional[List[str]] = None, instructions: Optional[str] = None,
-    selection: Optional[str] = None, summary=None,
+    selection: Optional[str] = None, summary=None, separate_sections: bool = False,
 ) -> List[RecallQuestion]:
     """Classifica le sezioni, genera dai gruppi nuovi e crea eventuali varianti verificate."""
     from rt.llm.cancel import raise_if_cancelled
@@ -475,7 +476,8 @@ def generate_special_batch(
         report(None, None, f"{label}: il classificatore valuta le unità")
         section_labels.refresh(lesson_dir, force_mock=mock)
     results = _originals(lesson_dir, qtype, count, mock, regenerate, shuffle, report,
-                         unit_ids=unit_ids, instructions=instructions, selection=selection, summary=summary) \
+                         unit_ids=unit_ids, instructions=instructions, selection=selection, summary=summary,
+                         separate_sections=separate_sections) \
         if (unit_ids is not None or section_labels.mode(force_mock) != "disabled") else []
     wanted = (count - len(results)) if count is not None else 0
     templates = [t for t in load_recall_bank(lesson_dir).templates if t.custom_type == definition.id

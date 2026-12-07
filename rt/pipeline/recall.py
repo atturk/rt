@@ -720,7 +720,7 @@ def generate_recall_batch(
     force_mock: bool = False, *, regenerate: bool = False, shuffle: bool = False,
     progress: Optional[Callable[..., None]] = None, unit_ids: Optional[List[str]] = None,
     instructions: Optional[str] = None, selection: Optional[str] = None,
-    summary: Optional[dict] = None,
+    summary: Optional[dict] = None, separate_sections: bool = False,
 ) -> List[RecallQuestion]:
     """Zero o più domande per chiamata dalle unità selezionate; count è un obiettivo, mai una
     quota del modello, e None vuol dire tutte le unità (il pool dell'intera lezione).
@@ -746,7 +746,8 @@ def generate_recall_batch(
         from rt.pipeline.recall_special import generate_special_batch
         return generate_special_batch(lesson_dir, qtype, count, force_mock=force_mock, regenerate=regenerate,
                                       shuffle=shuffle, progress=progress, unit_ids=unit_ids,
-                                      instructions=instructions, selection=selection, summary=summary)
+                                      instructions=instructions, selection=selection, summary=summary,
+                                      separate_sections=separate_sections)
     generation_summary(summary, count)
     if count is not None and count <= 0:
         return []

@@ -392,3 +392,20 @@ def test_multi_unit_custom_generation_batches_across_sections_up_to_8(tmp_path):
     sections = [{'id': '4', 'title': 'Lunga', 'units': extra_units}]
     chunks = recall_special._chunk_sections_by_units(sections, max_units=8)
     assert [sum(len(s['units']) for s in chunk) for chunk in chunks] == [8, 2]
+
+
+def test_separate_sections_keeps_one_section_per_call(tmp_path):
+    """Consigliato assegna le unità a un tipo: sezioni lontane non vanno unite in una chiamata."""
+    path = lesson(tmp_path)
+    calls = []
+
+    def fake_call(**kwargs):
+        calls.append(kwargs)
+        return RecallTextGenerationResult.model_validate({'items': []})
+
+    with patch.object(recall_special, '_mock', return_value=False), \
+            patch('rt.llm.client.LLMClient.call_structured', side_effect=fake_call):
+        recall.generate_recall_batch(path, CASO, None, [], unit_ids=['1.1', '1.2', '2.1'], separate_sections=True)
+
+    assert len(calls) == 2
+    assert 'SUBUNITÀ 2.1' not in calls[0]['prompt'] and 'SUBUNITÀ 2.1' in calls[1]['prompt']
