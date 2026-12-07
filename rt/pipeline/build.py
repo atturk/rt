@@ -269,9 +269,14 @@ def _upgrade_legacy_material_alts(
     from rt.core.sources import load_sources
 
     tag_re = re.compile(r"^material:([^:]+):(\d+)$")
+
+    def outdated(alt: str) -> bool:
+        # senza titolo, o titolo tagliato a 90 caratteri dalle versioni fino alla 4.3.12b3
+        return ALT_SEPARATOR not in alt or alt.rsplit(ALT_SEPARATOR, 1)[0].endswith("…")
+
     needs_upgrade = any(
         not img.get("unplaced")
-        and ALT_SEPARATOR not in str(img.get("alt_text") or "")
+        and outdated(str(img.get("alt_text") or ""))
         and tag_re.match(str(img.get("source") or ""))
         for group in (images_by_macro, images_by_unit)
         for items in group.values()
@@ -293,7 +298,7 @@ def _upgrade_legacy_material_alts(
         for img in items:
             alt = str(img.get("alt_text") or "")
             match = tag_re.match(str(img.get("source") or ""))
-            if img.get("unplaced") or ALT_SEPARATOR in alt or not match:
+            if img.get("unplaced") or not outdated(alt) or not match:
                 out.append(img)
                 continue
             src = by_key.get(match.group(1))
@@ -305,7 +310,10 @@ def _upgrade_legacy_material_alts(
                 pages = cached_pages(lesson_dir, src) or []
                 pages_cache[src.id] = {int(p.get("numero", 0)): p for p in pages}
             page = pages_cache[src.id].get(page_num) or {}
-            titolo = page.get("titolo") or caption_from_description(img)
+            titolo = page.get("titolo")
+            described = caption_from_description(img)
+            if not titolo or (titolo.endswith("…") and described and not described.endswith("…")):
+                titolo = described or titolo
             if not titolo:
                 out.append(img)
                 continue
