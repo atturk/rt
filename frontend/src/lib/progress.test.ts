@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { jobPhases, phaseProgress, progressSummary } from './progress'
+import { jobPhases, phaseProgress, progressSummary, trackProgress } from './progress'
 
 const pipeline = (progress: Record<string, unknown> | null, state = 'running', withReview = true) => ({
   type: 'run_pipeline',
@@ -76,4 +76,30 @@ it('la preparazione mostra il nome del materiale insieme al conteggio', () => {
   } } as Parameters<typeof phaseProgress>[0])
   expect(progress.detail).toBe('Lettura di slide.pdf: pagina 3 di 6')
   expect(progress.phaseFraction).toBe(.5)
+})
+
+describe('trackProgress', () => {
+  it('restituisce le tracce nell’ordine canonico con frazione e dettagli', () => {
+    const tracks = trackProgress({
+      state: 'running',
+      progress: {
+        phase: 'rewrite',
+        tracks: {
+          rewrite: { label: 'Rielaborazione', current: 2, total: 5, state: 'running', running_units: ['1.3', '2.1'], done_units: ['1.1', '1.2'] },
+          materials: { label: 'Foto e materiali', current: 7, total: 7, state: 'done', message: 'finita' },
+          outline: { label: 'Scaletta', current: null, total: null, state: 'running' },
+          transcription: { label: 'Trascrizione', current: 100, total: 100, state: 'done' },
+        },
+      },
+    })
+    expect(tracks.map((t) => t.id)).toEqual(['transcription', 'materials', 'outline', 'rewrite'])
+    expect(tracks[0]).toMatchObject({ id: 'transcription', state: 'done', fraction: 1 })
+    expect(tracks[1]).toMatchObject({ id: 'materials', state: 'done', detail: '7 di 7', fraction: 1 })
+    expect(tracks[2]).toMatchObject({ id: 'outline', state: 'running', fraction: null })
+    expect(tracks[3]).toMatchObject({ id: 'rewrite', state: 'running', detail: 'unità 2 di 5', fraction: 0.4, runningUnits: ['1.3', '2.1'], doneUnits: ['1.1', '1.2'] })
+  })
+
+  it('senza tracks restituisce elenco vuoto', () => {
+    expect(trackProgress({ state: 'running', progress: { phase: 'rewrite', current: 1, total: 3 } })).toEqual([])
+  })
 })

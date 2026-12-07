@@ -1,4 +1,4 @@
-import { ChevronDown, Clock } from 'lucide-react'
+import { AlertCircle, Check, ChevronDown, Clock, LoaderCircle } from 'lucide-react'
 import { useId, useState } from 'react'
 import { useNavigate } from 'react-router'
 
@@ -10,12 +10,30 @@ import { RetryButton } from '@/components/jobs/JobParts'
 import { IconButton } from '@/components/ui/icon-button'
 import { useFollowTail } from '@/lib/followTail'
 import { collapseTranscription, decisionLabel, describeEvent, type Job } from '@/lib/jobs'
-import { phaseProgress, progressSummary } from '@/lib/progress'
+import { phaseProgress, progressSummary, trackProgress, type ProgressTrack } from '@/lib/progress'
 import { cn } from '@/lib/utils'
 
-/** Eventi dal vivo: sempre chiusi all'apertura, si aprono solo con la freccia (richiesta di atturk). */
+const EVENTS_OPEN_KEY = 'rt-device:phase-progress-events-open'
+
+/** Eventi dal vivo: chiusi di default, stato ricordato in localStorage. */
 function useShowEvents(): [boolean, (show: boolean) => void] {
-  return useState(false)
+  const [show, setShow] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(EVENTS_OPEN_KEY) === 'true'
+    } catch {
+      return false
+    }
+  })
+  const update = (next: boolean) => {
+    setShow(next)
+    try {
+      if (next) localStorage.setItem(EVENTS_OPEN_KEY, 'true')
+      else localStorage.removeItem(EVENTS_OPEN_KEY)
+    } catch {
+      /* localStorage facoltativo */
+    }
+  }
+  return [show, update]
 }
 
 function formatTime(iso?: string | null): string {
@@ -44,10 +62,76 @@ function headline(job: Job, phase: string | null, detail: string | null): string
   }
 }
 
+function TrackRow({ track }: { track: ProgressTrack }) {
+  const percent = track.fraction !== null ? Math.round(track.fraction * 100) : null
+  const indeterminate = track.state === 'running' && track.fraction === null
+  const Icon = track.state === 'done' ? Check : track.state === 'failed' ? AlertCircle : LoaderCircle
+  const statusLabel = track.state === 'done' ? 'completato' : track.state === 'failed' ? 'errore' : 'in corso'
+  const barWidth = percent ?? (track.state === 'done' ? 100 : 0)
+  return (
+    <li
+      data-testid={`phase-track-${track.id}`}
+      data-track-state={track.state}
+      className="flex flex-col gap-1"
+    >
+      <div className="flex items-center gap-2 text-meta">
+        <Icon
+          size={14}
+          aria-hidden
+          className={cn(
+            'shrink-0',
+            track.state === 'done'
+              ? 'text-success'
+              : track.state === 'failed'
+                ? 'text-danger'
+                : 'animate-spin text-muted-foreground',
+          )}
+        />
+        <span className="sr-only">{statusLabel}</span>
+        <span className="font-medium text-foreground">{track.label}</span>
+        {track.detail && (
+          <span className="min-w-0 truncate text-muted-foreground" data-testid={`phase-track-detail-${track.id}`}>
+            {track.detail}
+          </span>
+        )}
+        {percent !== null && (
+          <span className="ml-auto shrink-0 tabular-nums text-muted-foreground" data-testid={`phase-track-percent-${track.id}`}>
+            {percent}%
+          </span>
+        )}
+      </div>
+      <div
+        role="progressbar"
+        aria-label={track.label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent ?? undefined}
+        aria-valuetext={track.detail ?? statusLabel}
+        className="relative h-1 overflow-hidden rounded-full bg-muted"
+      >
+        {indeterminate ? (
+          <i
+            className="rt-track-indeterminate absolute inset-y-0 left-0 w-2/5 rounded-full bg-foreground/60"
+            data-testid={`phase-track-indeterminate-${track.id}`}
+          />
+        ) : (
+          <i
+            className={cn(
+              'absolute inset-y-0 left-0 rounded-full transition-[width]',
+              track.state === 'done' ? 'bg-success' : track.state === 'failed' ? 'bg-danger' : 'bg-foreground/75',
+            )}
+            style={{ width: `${barWidth}%` }}
+            data-testid={`phase-track-bar-${track.id}`}
+          />
+        )}
+      </div>
+    </li>
+  )
+}
+
 /**
- * Avanzamento del design 4.2 (schermata 03): due barre nello stesso spazio, davanti opaca il
- * totale (ogni fase pesa uguale), dietro semitrasparente la fase in corso; sopra fase e
- * dettaglio a sinistra, "fase N di M · P%" a destra e la freccia degli eventi dal vivo.
+ * Avanzamento del design 4.2 (schermata 03): sopra la barra totale, sotto una riga per
+ * processo (quando `progress.tracks` è presente) oppure le due barre sovrapposte storiche.
  * Con `events={false}` niente eventi (la pagina del job li mostra già).
  */
 export function PhaseProgress({ jobId, events: withEvents = true, cancel: withCancel = true, className, onRetried }: {
@@ -70,6 +154,7 @@ export function PhaseProgress({ jobId, events: withEvents = true, cancel: withCa
   if (!job.data) return <div className={cn('h-[74px] rounded-lg bg-muted', className)} aria-hidden />
   const j = job.data
   const p = phaseProgress(j)
+  const tracks = trackProgress(j)
   const summary = progressSummary(p)
   const overall = Math.round(p.overall * 100)
   const phasePercent = Math.round(p.phaseFraction * 100)
@@ -119,9 +204,18 @@ export function PhaseProgress({ jobId, events: withEvents = true, cancel: withCa
         title={`Totale ${overall}% · fase ${phasePercent}%`}
         className="relative mt-1 h-1.5 overflow-hidden rounded-[9px] bg-muted"
       >
-        <i className="absolute inset-y-0 left-0 bg-foreground opacity-25 transition-[width]" style={{ width: `${phasePercent}%` }} data-testid="phase-bar" />
+        {tracks.length === 0 && (
+          <i className="absolute inset-y-0 left-0 bg-foreground opacity-25 transition-[width]" style={{ width: `${phasePercent}%` }} data-testid="phase-bar" />
+        )}
         <i className="absolute inset-y-0 left-0 bg-foreground transition-[width]" style={{ width: `${overall}%` }} data-testid="overall-bar" />
       </div>
+      {tracks.length > 0 && (
+        <ul className="mt-3 flex flex-col gap-2" data-testid="phase-tracks" aria-label="Avanzamento processi">
+          {tracks.map((track) => (
+            <TrackRow key={track.id} track={track} />
+          ))}
+        </ul>
+      )}
       {j.state === 'waiting_for_provider' && (
         <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="phase-waiting-provider">
           <Clock className="size-3.5 shrink-0" aria-hidden />

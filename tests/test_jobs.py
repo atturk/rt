@@ -138,9 +138,9 @@ def test_cancel_during_rewrite(queue, tmp_path, monkeypatch, mock_calls):
     monkeypatch.setattr(worker_mod.JobEventReporter, "emit", emit)
     job = _worker(queue).run_once()
     assert job.state == "cancelled"
-    # richiesta durante l'unità 1: il worker la vede all'evento dell'unità 2 e si ferma prima
-    # della 3 (l'unità in corso non si interrompe a metà: resta nel checkpoint)
-    assert mock_calls.count("rewrite") == 2 and "review" not in mock_calls
+    # richiesta durante l'unità 1: il worker la vede all'evento di fine unità 1 e si ferma prima
+    # della 2 (l'unità in corso non si interrompe a metà: resta nel checkpoint)
+    assert mock_calls.count("rewrite") == 1 and "review" not in mock_calls
     assert "build" not in {e.payload.get("phase") for e in queue.events(job_id)}
     with session_scope(queue.db) as s:
         assert s.get(Job, job_id).active_lesson is None

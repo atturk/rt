@@ -36,7 +36,7 @@ def test_phases_emit_events_and_use_run_telemetry(temp_lesson_dir):
     started = [e.phase for e in rep.of_type(PhaseStarted)]
     completed = [e.phase for e in rep.of_type(PhaseCompleted)]
     assert started == completed == ["prepare", "outline", "rewrite", "review", "build"]
-    assert [e.phase for e in rep.of_type(PhaseProgress)] == ["rewrite", "review"]
+    assert [e.phase for e in rep.of_type(PhaseProgress)] == ["rewrite", "rewrite", "review"]
     assert rep.of_type(PhaseCompleted)[0].result["segment_count"] == 6
 
     costs = rep.of_type(CostUpdated)

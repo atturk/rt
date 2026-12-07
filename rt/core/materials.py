@@ -677,13 +677,40 @@ def _elapsed(seconds):
                                        f'{seconds}s' if seconds or not (hours or minutes) else '') if value)
 
 
+class MaterialsProgress:
+    """Contatore aggregato e thread-safe delle pagine lette su più fonti in parallelo."""
+
+    def __init__(self, totals=None, expected_keys=None):
+        self._lock = threading.Lock()
+        self._done = {}
+        self._totals = {k: max(0, int(v)) for k, v in (totals or {}).items()}
+        self._expected_keys = set(expected_keys) if expected_keys is not None else None
+        self._finished_keys = set()
+
+    def update(self, key, done, total):
+        with self._lock:
+            self._done[key] = max(0, int(done))
+            self._totals[key] = max(0, int(total))
+            agg_done = sum(self._done.values())
+            agg_total = sum(self._totals.values())
+            return agg_done, max(agg_done, agg_total)
+
+    def finish_source(self, key):
+        with self._lock:
+            self._finished_keys.add(key)
+            agg_done = sum(self._done.values())
+            agg_total = sum(self._totals.values())
+            all_done = bool(self._expected_keys) and self._expected_keys.issubset(self._finished_keys)
+            return agg_done, max(agg_done, agg_total), all_done
+
+
 def material_pages(lesson_dir, source, **kwargs):
     from rt.core.archive import archive_lock
     with archive_lock(source.impronta + '-extract'):
         return _material_pages(lesson_dir, source, **kwargs)
 
 
-def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, checked=False, timing=None):
+def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, checked=False, timing=None, progress_tracker=None):
     """Estrae su disco, poi descrive poche pagine alla volta; ogni risultato è riprendibile."""
     from rt.core.config import load_config
     from rt.core.material_page_filter import cleaned_page_texts, few_words
@@ -699,22 +726,30 @@ def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, 
         raise ValueError('Una fonte originale è cambiata: aggiungila come nuova fonte')
     stats = timing if timing is not None else {}
     stats.update(vision_calls=0, vision_seconds=0.0, pages=0, cached_pages=0)
+    tracker = progress_tracker if progress_tracker is not None else MaterialsProgress()
+    source_key = getattr(source, 'id', None) or str(id(source))
 
     def progress(current, total):
+        agg_done, agg_total = tracker.update(source_key, current, total)
         if ctx:
-            ctx.progress('prepare', current=current, total=total,
-                         message=f'Lettura di {name}: pagina {current} di {total}')
+            ctx.progress('prepare', current=agg_done, total=agg_total,
+                         message=f'Lettura di {name}: pagina {current} di {total}',
+                         track='materials', track_label='Foto e materiali')
 
     def finish(pages):
         stats['pages'] = len(pages)
         stats['seconds'] = time.monotonic() - started
         calls = stats['vision_calls']
         mean = stats['vision_seconds'] / calls if calls else 0
+        agg_done, agg_total, all_done = tracker.finish_source(source_key)
         if ctx:
             detail = (f"già letta in precedenza, {stats['cached_pages']} pagin{'a' if stats['cached_pages'] == 1 else 'e'} "
                       f"riusat{'a' if stats['cached_pages'] == 1 else 'e'} senza Vision"
                       if not calls and stats['cached_pages'] else f"Vision {calls} chiamate, media {mean:.1f} s")
-            ctx.progress('prepare', message=f"Lettura di {name}: finita in {_elapsed(stats['seconds'])} ({detail})")
+            ctx.progress('prepare', current=agg_done, total=agg_total,
+                         message=f"Lettura di {name}: finita in {_elapsed(stats['seconds'])} ({detail})",
+                         track='materials', track_label='Foto e materiali',
+                         **({'track_done': True} if all_done else {}))
         return for_mode(pages, mode)
 
     from rt.core.source_options import default_extraction
@@ -748,7 +783,7 @@ def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, 
             # Primo avvio: il convertitore si sta ancora scaricando, si aspetta invece di perdere le slide
             def say(message):
                 if ctx:
-                    ctx.progress('prepare', message=message)
+                    ctx.progress('prepare', message=message, track='materials', track_label='Foto e materiali')
             if wait_for_libreoffice(on_progress=say, check_cancelled=ctx.check_cancelled if ctx else None):
                 return
         status = ensure_libreoffice_fallback_download()
@@ -759,6 +794,8 @@ def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, 
                     'Slide importate senza resa grafica: sto scaricando il convertitore '
                     'delle presentazioni. Le prossime presentazioni avranno le slide complete.'
                 ),
+                track='materials',
+                track_label='Foto e materiali',
             )
 
     maybe_start_libreoffice_fallback()
@@ -892,7 +929,8 @@ def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, 
     model = cfg.jobs['image_description'].primary.model if 'image_description' in cfg.jobs else 'predefinito'
     if ctx:
         ctx.progress('prepare', message=f'Lettura di {name}: {len(pages)} pagine, {len(pending)} da descrivere '
-                     f'col modello visivo (modello: {model})')
+                     f'col modello visivo (modello: {model})',
+                     track='materials', track_label='Foto e materiali')
     stopped = threading.Event()
     failures = []
 

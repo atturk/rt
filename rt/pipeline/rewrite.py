@@ -320,6 +320,21 @@ def _run_rewrite(
     failures = UnitFailureTracker()
     stopped_early = False
     context_floor = 0
+
+    def _emit_unit_progress(u_obj, *, current: int, total: int, unit_state: str) -> None:
+        if ctx is None:
+            return
+        ctx.progress(
+            "rewrite",
+            current=current,
+            total=total,
+            message=f"{u_obj.id} {u_obj.title}".strip(),
+            unit_id=u_obj.id,
+            unit_title=(u_obj.title or "").strip() or None,
+            failed=len(failures.failures),
+            track="rewrite",
+            unit_state=unit_state,
+        )
     from rt.core.materials import material_context_parts
     material_parts = material_context_parts(lesson_dir, mock=force_mock, ctx=ctx, include_materials=False)
     if material_parts:
@@ -377,10 +392,7 @@ def _run_rewrite(
                 position = outline_position.get(u.id, 1)
                 if ctx is not None:
                     with write_lock:
-                        ctx.progress("rewrite", current=position, total=len(all_outline_units),
-                                     message=f"{u.id} {u.title}".strip(),
-                                     unit_id=u.id, unit_title=(u.title or "").strip() or None,
-                                     failed=len(failures.failures))
+                        _emit_unit_progress(u, current=position, total=total_units_count, unit_state="running")
 
                 start_seg = seg_by_id[u.start_segment_id]
                 end_seg = seg_by_id[u.end_segment_id]
@@ -462,6 +474,7 @@ def _run_rewrite(
                         LOG.error("Rewrite unità %s non riuscita: %s", u.id, failure.message)
                         if ctx is not None:
                             ctx.emit(Notice(level="warning", message=f"Rielaborazione dell'unità {failure.label} non riuscita: {failure.message}"))
+                            _emit_unit_progress(u, current=processed_count, total=total_units_count, unit_state="failed")
                         if failures.too_many():
                             stopped_early = True
                             stop_event.set()
@@ -508,6 +521,7 @@ def _run_rewrite(
                         artifact_fingerprints={"draft.json": draft_hash},
                         completed_items=[ou.unit_id for ou in draft.units],
                     )
+                    _emit_unit_progress(u, current=processed_count, total=total_units_count, unit_state="done")
 
         if macro_groups:
             from rt.llm.errors import DeferredCall, DeferredPhase
@@ -531,13 +545,12 @@ def _run_rewrite(
         for idx, u in enumerate(units_to_process, start=1):
             # Posizione nella lezione (es. 8/31), anche quando si riprende da un checkpoint
             position, of_total = ((idx, total_units_count) if target_unit_id
-                                  else (outline_position.get(u.id, idx), len(all_outline_units)))
+                                  else (outline_position.get(u.id, idx), total_units_count))
             if ctx is not None:
                 # Annullamento solo tra un'unità e l'altra: le unità già elaborate sono nel
                 # checkpoint e una nuova run riprende da lì.
                 ctx.check_cancelled()
-                ctx.progress("rewrite", current=position, total=of_total, message=f"{u.id} {u.title}".strip(),
-                             unit_id=u.id, unit_title=(u.title or "").strip() or None, failed=len(failures.failures))
+                _emit_unit_progress(u, current=position, total=of_total, unit_state="running")
             start_seg = seg_by_id[u.start_segment_id]
             end_seg = seg_by_id[u.end_segment_id]
             
@@ -614,6 +627,7 @@ def _run_rewrite(
                 LOG.error("Rewrite unità %s non riuscita: %s", u.id, failure.message)
                 if ctx is not None:
                     ctx.emit(Notice(level="warning", message=f"Rielaborazione dell'unità {failure.label} non riuscita: {failure.message}"))
+                    _emit_unit_progress(u, current=processed_count, total=of_total, unit_state="failed")
                 if failures.too_many():
                     stopped_early = True
                     break
@@ -663,6 +677,7 @@ def _run_rewrite(
                 artifact_fingerprints={"draft.json": draft_hash},
                 completed_items=[ou.unit_id for ou in draft.units]
             )
+            _emit_unit_progress(u, current=processed_count, total=of_total, unit_state="done")
         
     # Verifica stato finale
     ordered_units = [draft_units_map[ou.id] for ou in all_outline_units if ou.id in draft_units_map]

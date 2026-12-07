@@ -232,9 +232,24 @@ input[type="number"].no-spinner {
 .rt-support-enter {
   animation: rt-support-enter 500ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
+@keyframes rt-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+.rt-track-indeterminate {
+  animation: rt-indeterminate 1.4s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
   .rt-support-enter {
     animation: none;
+  }
+  .rt-track-indeterminate {
+    width: 100%;
+    opacity: 0.45;
   }
   *,
   *::before,

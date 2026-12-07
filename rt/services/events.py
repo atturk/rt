@@ -34,6 +34,10 @@ class PhaseProgress(_Event):
     unit_id: Optional[str] = None
     unit_title: Optional[str] = None
     failed: Optional[int] = None
+    track: Optional[str] = None
+    track_label: Optional[str] = None
+    unit_state: Optional[Literal["running", "done", "failed"]] = None
+    track_done: Optional[bool] = None
 
 
 class ReviewUnitsQueued(_Event):

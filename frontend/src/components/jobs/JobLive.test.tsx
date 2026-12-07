@@ -38,6 +38,7 @@ function renderJob(job: Record<string, unknown>, compact = false) {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   state.events = []
   state.status = 'open'
   state.cancel.mockReset()
@@ -184,4 +185,53 @@ it('la scheda della nuova lezione offre la stessa correzione del dettaglio job',
   fireEvent.click(screen.getByRole('button', { name: 'Cambia i dati' }))
   expect(await screen.findByTestId('correct-lesson')).toHaveTextContent('/uploads/audio.wav')
   expect(screen.getByTestId('correct-lesson')).toHaveTextContent('PATOLOGIA')
+})
+
+it('con 3 tracce mostra una riga per processo, barra indeterminata senza total e registro chiuso di default ricordato in localStorage', () => {
+  state.events = [
+    { id: 1, type: 'phase_started', payload: { phase: 'outline', step: 2, total_steps: 5 }, created_at: '2026-09-20T10:00:00Z' },
+  ]
+  state.job = {
+    isPending: false,
+    isError: false,
+    data: {
+      id: 'j-tracks',
+      type: 'run_pipeline',
+      state: 'running',
+      payload: { inputs: ['lezione.m4a'], options: {} },
+      cancel_requested: false,
+      dismissed: false,
+      progress: {
+        phase: 'outline',
+        tracks: {
+          transcription: { label: 'Trascrizione', current: 100, total: 100, state: 'done' },
+          materials: { label: 'Foto e materiali', current: 3, total: 7, state: 'running', message: 'Lettura di foto.jpg: pagina 1 di 1' },
+          outline: { label: 'Scaletta', current: null, total: null, state: 'running' },
+        },
+      },
+    },
+  }
+  const view = render(<MemoryRouter><PhaseProgress jobId="j-tracks" /></MemoryRouter>)
+  expect(screen.getByRole('progressbar', { name: 'Avanzamento totale' })).toBeInTheDocument()
+  const list = screen.getByTestId('phase-tracks')
+  expect(list.children).toHaveLength(3)
+  expect(screen.getByTestId('phase-track-transcription')).toHaveAttribute('data-track-state', 'done')
+  expect(screen.getByTestId('phase-track-materials')).toHaveAttribute('data-track-state', 'running')
+  expect(screen.getByTestId('phase-track-detail-materials')).toHaveTextContent('3 di 7')
+  expect(screen.getByTestId('phase-track-percent-materials')).toHaveTextContent('43%')
+  expect(screen.getByTestId('phase-track-outline')).toHaveAttribute('data-track-state', 'running')
+  expect(screen.getByTestId('phase-track-indeterminate-outline')).toBeInTheDocument()
+
+  expect(screen.queryByRole('log', { name: 'Eventi dal vivo' })).toBeNull()
+  expect(document.querySelector('[role="log"]')).toHaveAttribute('hidden')
+  const toggle = screen.getByRole('button', { name: 'Mostra eventi' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+  fireEvent.click(toggle)
+  expect(screen.getByRole('log', { name: 'Eventi dal vivo' })).not.toHaveAttribute('hidden')
+  expect(localStorage.getItem('rt-device:phase-progress-events-open')).toBe('true')
+
+  view.unmount()
+  render(<MemoryRouter><PhaseProgress jobId="j-tracks" /></MemoryRouter>)
+  expect(screen.getByRole('log', { name: 'Eventi dal vivo' })).not.toHaveAttribute('hidden')
 })
