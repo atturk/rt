@@ -18,13 +18,18 @@ class Health(BaseModel):
     status: str = "ok"
     version: str
     database: bool
+    instance: Optional[str] = Field(
+        None,
+        description="Impronta anonima dell'utente del computer che esegue questo RT: due utenti dello stesso Mac hanno RT diversi",
+    )
 
 
 @router.get("/health", response_model=Health, summary="Stato del servizio (senza autenticazione)")
 def health(request: Request) -> Health:
     # Versione letta all'avvio: durante un aggiornamento il file VERSION cambia prima che questo processo si fermi.
+    from rt.core import paths
     from rt.db.engine import get_database
-    return Health(version=request.app.version, database=get_database() is not None)
+    return Health(version=request.app.version, database=get_database() is not None, instance=paths.instance_id())
 
 
 @router.post("/system/quit", status_code=204, summary="Ferma RT e il worker (solo da questo computer)",
