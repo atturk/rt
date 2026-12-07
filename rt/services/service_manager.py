@@ -270,15 +270,20 @@ def install(names: Optional[Sequence[str]] = None, start: bool = True, data_dir:
         uninstall(["menubar"], say=say)
     names = list(names or default_services())
     data = data_dir or paths.default_data_dir()
-    os.makedirs(os.path.join(data, "logs"), exist_ok=True)
+    logs_dir = os.path.join(data, "logs")
+    os.makedirs(logs_dir, exist_ok=True)
     os.makedirs(agents_dir(), exist_ok=True)
+    if start:
+        from rt.core.log_stamp import rotate_logs
+        for name in names:
+            _launchctl("bootout", _target(name))  # se era già caricato con il plist vecchio
+        rotate_logs(logs_dir, names=[f"{n}.log" for n in names])
     for name in names:
         content = render_plist(name, data, port)
         path = plist_path(name)
         with open(path, "wb") as f:
             f.write(content)
         if start:
-            _launchctl("bootout", _target(name))  # se era già caricato con il plist vecchio
             _bootstrap(path)
         say(f"✅ Servizio {name} ({DESCRIPTIONS[name]}) installato" + (" e avviato." if start else "."))
     remove_legacy_agents(say)
@@ -300,6 +305,10 @@ def uninstall(names: Optional[Sequence[str]] = None, say: Callable[[str], None] 
 
 def start(names: Optional[Sequence[str]] = None) -> List[str]:
     _require_supported()
+    from rt.core.log_stamp import rotate_logs
+    # kickstart senza -k non riavvia un servizio già attivo: si ruotano solo i registri di quelli fermi.
+    stopped = [n for n in installed(names) if not status(n).loaded]
+    rotate_logs(os.path.join(paths.default_data_dir(), "logs"), names=[f"{n}.log" for n in stopped])
     out = []
     for name in installed(names):
         if not status(name).loaded:
@@ -361,6 +370,9 @@ def stop(names: Optional[Sequence[str]] = None) -> List[str]:
 
 def restart(names: Optional[Sequence[str]] = None) -> List[str]:
     _require_supported()
+    from rt.core.log_stamp import rotate_logs
+    # kickstart -k riavvia subito: il processo nuovo riapre <nome>.log.
+    rotate_logs(os.path.join(paths.default_data_dir(), "logs"), names=[f"{n}.log" for n in installed(names)])
     out = []
     for name in installed(names):
         if status(name).loaded:

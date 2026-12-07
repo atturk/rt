@@ -466,10 +466,13 @@ def _spawn_windows_server(port: Optional[int], say: Callable[[str], None]) -> tu
         started = time.monotonic()
         spawned = not api_is_up(resolved)
         if spawned:
+            from rt.core.log_stamp import rotate_logs
+            logs_dir = paths.sub_dir("logs", create=True)
+            rotate_logs(logs_dir, names=["api.log"])
             pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
             if not os.path.isfile(pythonw):
                 raise RuntimeError("Manca pythonw.exe nell'app: reinstalla RT.")
-            with open(os.path.join(paths.sub_dir("logs", create=True), "api.log"),
+            with open(os.path.join(logs_dir, "api.log"),
                       "a", encoding="utf-8", newline="\n") as log:
                 proc = subprocess.Popen(
                     [pythonw, os.path.join(paths.project_root(), "bin", "rt"),
@@ -548,10 +551,13 @@ def run_windows(port: Optional[int], open_browser: bool, say: Callable[[str], No
         started = time.monotonic()
         spawned = not api_is_up(port)
         if spawned:
+            from rt.core.log_stamp import rotate_logs
+            logs_dir = paths.sub_dir("logs", create=True)
+            rotate_logs(logs_dir, names=["api.log"])
             pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
             if not os.path.isfile(pythonw):
                 raise RuntimeError("Manca pythonw.exe nell'app: reinstalla RT.")
-            with open(os.path.join(paths.sub_dir("logs", create=True), "api.log"),
+            with open(os.path.join(logs_dir, "api.log"),
                       "a", encoding="utf-8", newline="\n") as log:
                 proc = subprocess.Popen(
                     [pythonw, os.path.join(paths.project_root(), "bin", "rt"),
@@ -710,6 +716,11 @@ def _try_fast_activate(args: argparse.Namespace) -> bool:
 def cmd_desktop(args: argparse.Namespace) -> None:
     if _try_fast_activate(args):
         return
+
+    if not getattr(args, "serve", False):
+        from rt.core.log_stamp import rotate_logs
+        # Solo desktop.log: api/worker/menubar girano come servizi e li ruota service_manager a processi fermi.
+        rotate_logs(os.path.join(paths.default_data_dir(), "logs"), names=["desktop.log"])
 
     if getattr(args, "after_update", False):
         try:

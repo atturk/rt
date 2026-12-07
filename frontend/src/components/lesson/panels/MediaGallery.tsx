@@ -1,4 +1,4 @@
-import { CheckSquare, ChevronDown, Scissors } from 'lucide-react'
+import { CheckSquare, ChevronDown, FileText, Scissors } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -6,13 +6,16 @@ import type { LessonImage } from '@/api/images'
 import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { startDragPreview, stopDragPreview } from '../dragPreview'
-import { flashAndScroll, groupMediaImages } from './mediaGalleryUtils'
+import { flashAndScroll, groupMediaImages, isSinglePhoto, photoCaption, type MediaGrouping } from './mediaGalleryUtils'
 
 interface MediaGalleryProps {
   lessonId?: number
   images: LessonImage[]
   selectedNames: Set<string>
   view?: 'rows' | 'grid'
+  /** Raggruppamento: per file (foto singole insieme) o per sezione della lezione. */
+  grouping?: MediaGrouping
+  sectionTitles?: Record<string, string>
   onToggleSelect: (name: string) => void
   onSelectRange: (names: string[]) => void
   onSelectGroup: (groupImages: LessonImage[]) => void
@@ -62,9 +65,16 @@ function MediaCell({
   cancelPeekTimer,
 }: MediaCellProps) {
   const unitText = img.units && img.units.length > 0 ? img.units.join(', ') : null
+  const isUnplaced = Boolean(img.unplaced && !img.in_document)
+  const unplacedLabel = img.suggested_macro
+    ? `Da collocare · forse sez. ${img.suggested_macro}`
+    : 'Da collocare'
 
   let captionLabel: string
-  if (img.crop_index) {
+  if (isSinglePhoto(img) && !img.crop_index) {
+    // Le foto stanno nel gruppo «Foto» o in una sezione: «Pag. 1» non direbbe quale foto è.
+    captionLabel = img.source_name ? photoCaption(img.source_name) : img.alt_text || 'Foto'
+  } else if (img.crop_index) {
     captionLabel = `Pag. ${img.page} · ritaglio ${img.crop_index}`
   } else if (img.page != null) {
     captionLabel = `Pag. ${img.page}`
@@ -73,8 +83,19 @@ function MediaCell({
   }
 
   let ariaLabel: string
+  const unplacedSuffix = img.suggested_macro
+    ? `, da collocare, forse sezione ${img.suggested_macro}: trascinala nel testo`
+    : ', da collocare: trascinala nel testo'
   if (img.page != null) {
-    ariaLabel = `Pagina ${img.page}${img.in_document && unitText ? ', usata in ' + unitText : ', non usata'}`
+    if (img.in_document && unitText) {
+      ariaLabel = `Pagina ${img.page}, usata in ${unitText}`
+    } else if (isUnplaced) {
+      ariaLabel = `Pagina ${img.page}${unplacedSuffix}`
+    } else {
+      ariaLabel = `Pagina ${img.page}, non usata`
+    }
+  } else if (isUnplaced) {
+    ariaLabel = `${captionLabel}${unplacedSuffix}`
   } else {
     const unitLabel = unitText ?? (img.source === 'pdf' ? 'da PDF' : 'non assegnata')
     ariaLabel = captionLabel.includes(unitLabel)
@@ -101,7 +122,7 @@ function MediaCell({
         className={cn(
           'relative w-full rounded-lg border bg-muted overflow-hidden cursor-pointer transition-all',
           view === 'rows' ? 'aspect-video' : 'aspect-[4/3]',
-          !img.in_document && !isSelected && 'opacity-70 hover:opacity-100',
+          !img.in_document && !isUnplaced && !isSelected && 'opacity-70 hover:opacity-100',
           isSelected
             ? 'outline-2 outline-primary outline-offset-1 border-primary ring-2 ring-primary/20'
             : 'hover:border-foreground/40',
@@ -111,17 +132,29 @@ function MediaCell({
         onPointerUp={cancelPeekTimer}
         onPointerLeave={cancelPeekTimer}
         onClick={(e) => onImageClick(img, flatIndex, e)}
-        onDoubleClick={() => onOpenViewer(flatIndex)}
-        onTouchStart={() => startLongPress(flatIndex)}
+        onDoubleClick={() => { if (img.url) onOpenViewer(flatIndex) }}
+        onTouchStart={() => { if (img.url) startLongPress(flatIndex) }}
         onTouchEnd={cancelLongPress}
         onTouchMove={cancelLongPress}
       >
-        <img
-          src={img.url}
-          alt={img.alt_text || img.name}
-          className="size-full object-contain pointer-events-none select-none"
-          loading="lazy"
-        />
+        {img.url ? (
+          <img
+            src={img.url}
+            alt={img.alt_text || img.name}
+            className="size-full object-contain pointer-events-none select-none"
+            loading="lazy"
+          />
+        ) : (
+          <div
+            className="flex size-full flex-col items-start gap-1.5 bg-muted p-2.5 text-left text-foreground pointer-events-none select-none"
+            data-testid="text-excerpt-card"
+          >
+            <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <p className="text-[11px] leading-snug text-muted-foreground line-clamp-6">
+              {img.text_excerpt || img.alt_text || img.name}
+            </p>
+          </div>
+        )}
         <span
           className={cn(
             'absolute left-1.5 top-1.5 flex size-4.5 items-center justify-center rounded-full text-[11px] font-bold transition-opacity',
@@ -162,10 +195,12 @@ function MediaCell({
 
       {view === 'rows' ? (
         <div className="flex items-center justify-between gap-2 text-meta text-muted-foreground tabular-nums">
-          <span className="shrink-0">{captionLabel}</span>
-          <span className="truncate text-right">
+          <span className="min-w-0 truncate" title={captionLabel}>{captionLabel}</span>
+          <span className="shrink-0 text-right">
             {img.in_document && unitText ? (
               <b className="font-semibold text-foreground">{unitText}</b>
+            ) : isUnplaced ? (
+              <span className="font-medium text-warning">{unplacedLabel}</span>
             ) : (
               'non usata'
             )}
@@ -176,6 +211,8 @@ function MediaCell({
           {captionLabel} ·{' '}
           {img.in_document && unitText ? (
             <b className="font-semibold text-foreground">{unitText}</b>
+          ) : isUnplaced ? (
+            <span className="font-medium text-warning">{unplacedLabel}</span>
           ) : (
             'non usata'
           )}
@@ -190,6 +227,8 @@ export function MediaGallery({
   images,
   selectedNames,
   view = 'rows',
+  grouping = 'file',
+  sectionTitles,
   onToggleSelect,
   onSelectRange,
   onSelectGroup,
@@ -248,7 +287,7 @@ export function MediaGallery({
     captionLabel: string,
     unitText: string | null,
   ) => {
-    if (view !== 'grid') return
+    if (view !== 'grid' || !img.url) return
     if (e.pointerType !== 'mouse' || e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey) return
 
     cancelPeekTimer()
@@ -270,7 +309,7 @@ export function MediaGallery({
     }
   }, [cancelPeekTimer])
 
-  const groups = groupMediaImages(images)
+  const groups = groupMediaImages(images, grouping, sectionTitles)
   const flatImages = groups.flatMap((g) => g.images)
   const pendingFlashRef = useRef<string | null>(null)
 
@@ -335,12 +374,20 @@ export function MediaGallery({
         e.preventDefault()
         return
       }
+      if (!img.url) {
+        const text =
+          img.text_excerpt ||
+          (img.page != null ? `Fonte: ${img.source_name}, pag. ${img.page}` : img.alt_text || img.name)
+        e.dataTransfer.setData('text/plain', text)
+        e.dataTransfer.effectAllowed = 'copy'
+        return
+      }
       const isSelected = selectedNames.has(img.name)
       // I media dell'arricchimento stanno in assets/enrichment e arrivano nel testo col loro
       // blocco: trascinati come immagini normali diventerebbero un link rotto in assets/images.
       const dragged = (isSelected
         ? flatImages.filter((i) => selectedNames.has(i.name))
-        : [img]).filter((i) => i.source !== 'enrichment')
+        : [img]).filter((i) => i.source !== 'enrichment' && Boolean(i.url))
       if (dragged.length === 0) {
         e.preventDefault()
         return
@@ -463,6 +510,7 @@ export function MediaGallery({
                   {group.usedCount > 0
                     ? `${group.usedCount} usate su ${group.totalCount}`
                     : group.totalCount === 1 ? '1 pagina' : `${group.totalCount} pagine`}
+                  {group.unplacedCount > 0 ? ` · ${group.unplacedCount} da collocare` : ''}
                 </span>
               </button>
 

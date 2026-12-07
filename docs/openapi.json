@@ -7758,6 +7758,24 @@
             "title": "Source Name",
             "type": "string"
           },
+          "suggested_macro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Macro unità più probabile per i materiali non collocati",
+            "title": "Suggested Macro"
+          },
+          "text_excerpt": {
+            "default": "",
+            "description": "Estratto di testo per pagine dei materiali senza immagine",
+            "title": "Text Excerpt",
+            "type": "string"
+          },
           "units": {
             "description": "Unità in cui compare nel documento",
             "items": {
@@ -7765,6 +7783,12 @@
             },
             "title": "Units",
             "type": "array"
+          },
+          "unplaced": {
+            "default": false,
+            "description": "True se la pagina dei materiali non è stata collocata automaticamente",
+            "title": "Unplaced",
+            "type": "boolean"
           },
           "url": {
             "description": "Percorso dell'API che serve il file",
