@@ -16,7 +16,7 @@ import { IconButton } from '@/components/ui/icon-button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { useHoverExpand } from '@/lib/useHoverExpand'
+import { useClickExpand } from '@/lib/useClickExpand'
 
 export interface LessonUpdateBarProps {
   lessonId: number
@@ -58,8 +58,8 @@ export function LessonUpdateBar({ lessonId, className }: LessonUpdateBarProps) {
   // La × vale per un solo aggiornamento: uno nuovo (altro `il`) fa tornare la riga. Resta chiusa
   // anche uscendo e rientrando nella lezione (prima tornava a ogni apertura della pagina).
   const [dismissedAt, setDismissedAt] = useState<string | null>(() => readDismissed(lessonId))
-  // Aperto al passaggio del mouse o col clic (anche al tocco o da tastiera): mostra Estendi e Ricostruisci.
-  const { open: splitOpen, setOpen: setSplitOpen, ref: expandRef } = useHoverExpand<HTMLDivElement>()
+  // Aperto col clic (o da tastiera): mostra Estendi, Ricostruisci e Fatto.
+  const { open: splitOpen, setOpen: setSplitOpen, ref: expandRef } = useClickExpand<HTMLDivElement>()
   const splitRef = useRef<HTMLDivElement>(null)
   const [confirmRebuildOpen, setConfirmRebuildOpen] = useState(false)
   const [confirmPrimary, setConfirmPrimary] = useState<{ open: boolean; audioId: string | null }>({
@@ -261,8 +261,7 @@ export function LessonUpdateBar({ lessonId, className }: LessonUpdateBarProps) {
             )}
           </div>
 
-          {/* Al passaggio del mouse Aggiorna si divide; al tocco o con la tastiera lo divide il clic,
-              che quindi non avvia mai Estendi da solo. */}
+          {/* Col clic su Aggiorna il gruppo si apre (nessun hover): mostra Estendi, Ricostruisci e Fatto. */}
           <div ref={expandRef} className="relative flex items-center gap-0.5">
             <div className={cn('flex', splitOpen && 'hidden')}>
               <Button
@@ -301,6 +300,13 @@ export function LessonUpdateBar({ lessonId, className }: LessonUpdateBarProps) {
                 disabled={isRunning}
                 onClick={() => setConfirmRebuildOpen(true)}
                 data-testid="bar-rebuild-btn"
+              />
+              <IconButton
+                icon={Check}
+                label="Fatto"
+                className="size-7"
+                onClick={() => setSplitOpen(false)}
+                data-testid="bar-split-done-btn"
               />
             </div>
           </div>

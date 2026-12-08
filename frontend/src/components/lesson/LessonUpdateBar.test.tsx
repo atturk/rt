@@ -138,6 +138,49 @@ describe('LessonUpdateBar', () => {
     expect(mockUpdateMutate).toHaveBeenCalledWith('rebuild', expect.anything())
   })
 
+  it('il gruppo di Aggiorna non si apre al passaggio del mouse, resta aperto dopo Ricostruisci e si chiude solo con Fatto', () => {
+    vi.useFakeTimers()
+    mockSourcesData = {
+      sources: [
+        { id: 's1', tipo: 'audio', file: 'p1.mp3', impronta: 'fp1', aggiunta_il: '2026-10-10', ordine: 1, nome: 'Parte 1', usata: false },
+      ],
+      has_unused_sources: true,
+      can_undo: false,
+      ultimo_aggiornamento: null,
+      principale: 's1',
+      ordine_usato: [],
+      principale_usato: 's1',
+      solo_ricostruzione: false,
+    }
+    renderBar()
+
+    const mainBtn = screen.getByTestId('bar-update-main-btn')
+    const split = screen.getByTestId('bar-split')
+    fireEvent.pointerEnter(split.parentElement!)
+    expect(split).toHaveClass('hidden')
+
+    fireEvent.click(mainBtn)
+    expect(split).toHaveClass('flex')
+    const buttons = Array.from(split.querySelectorAll('button'))
+    const doneBtn = screen.getByRole('button', { name: 'Fatto' })
+    expect(buttons[buttons.length - 1]).toBe(doneBtn)
+
+    fireEvent.click(screen.getByTestId('bar-rebuild-btn'))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(split).toHaveClass('flex')
+    fireEvent.click(screen.getByRole('button', { name: 'Annulla' }))
+    expect(split).toHaveClass('flex')
+
+    fireEvent.pointerLeave(split.parentElement!)
+    vi.advanceTimersByTime(5000)
+    fireEvent.pointerDown(document.body)
+    expect(split).toHaveClass('flex')
+
+    fireEvent.click(doneBtn)
+    expect(split).toHaveClass('hidden')
+    vi.useRealTimers()
+  })
+
   it('mostra opzione Rendi principale l audio se la lezione ha come principale un documento', () => {
     mockSourcesData = {
       sources: [

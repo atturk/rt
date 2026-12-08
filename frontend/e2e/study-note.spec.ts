@@ -87,7 +87,7 @@ test('formule nello Studio: selezione in LaTeX, copia ed evidenziatore', async (
     const openTools = async () => {
       const toggle = page.getByTestId('study-tools-toggle')
       if (await toggle.isVisible().catch(() => false)) {
-        await toggle.hover()
+        await toggle.click()
         await expect(page.getByTestId('highlight-tools')).toBeVisible()
       }
     }

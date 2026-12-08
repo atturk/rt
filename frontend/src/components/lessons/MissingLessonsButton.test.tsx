@@ -52,7 +52,7 @@ it('mostra date e link al blocco della settimana cliccando sul triangolo', () =>
   )
 })
 
-it('al passaggio del mouse non apre il popup; aperto col clic, si chiude 3 s dopo l’uscita', () => {
+it('al passaggio del mouse non apre il popup; aperto col clic, resta aperto finché non si clicca fuori o si preme Esc', () => {
   vi.useFakeTimers()
   state.subjects = [
     {
@@ -82,11 +82,11 @@ it('al passaggio del mouse non apre il popup; aperto col clic, si chiude 3 s dop
   expect(screen.getByTestId('missing-lessons-popup')).toBeInTheDocument()
   act(() => {
     fireEvent.pointerLeave(container)
-    vi.advanceTimersByTime(2900)
+    vi.advanceTimersByTime(5000)
   })
   expect(screen.getByTestId('missing-lessons-popup')).toBeInTheDocument()
   act(() => {
-    vi.advanceTimersByTime(100)
+    fireEvent.pointerDown(document.body)
   })
   expect(screen.queryByTestId('missing-lessons-popup')).toBeNull()
   vi.useRealTimers()
