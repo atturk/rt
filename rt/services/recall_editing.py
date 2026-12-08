@@ -77,9 +77,13 @@ def edit_question(lesson_dir: str, question_id: str, *, question_text: str,
 
 
 def _apply_question_status(question: RecallQuestion, wanted: RecallQuestionStatus, now: Optional[str]) -> bool:
+    # «Segna come posta» a mano: la domanda è chiusa come una risposta, altrimenti il ripasso
+    # (che ripropone le 'asked' mostrate ma senza risposta) la rifarebbe subito.
+    if wanted == RecallQuestionStatus.ASKED:
+        wanted = RecallQuestionStatus.ANSWERED
     if question.status == wanted:
         return False
-    if wanted == RecallQuestionStatus.ASKED and now is not None:
+    if wanted == RecallQuestionStatus.ANSWERED and now is not None and not question.asked_at:
         question.asked_at = now
     question.status = wanted
     question.discarded_from = None

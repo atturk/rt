@@ -193,12 +193,13 @@ export function QuestionsPanel({
       for (const uid of q.unit_ids) {
         unitCounts[uid] = (unitCounts[uid] ?? 0) + 1
       }
-      const inPendingUnit = q.unit_ids.some((u) => pendingUnitIds.has(u))
-      if ((q.status === 'pending' || q.status === 'asked') && !inPendingUnit) daPorreCount++
-      if (q.status === 'pending') {
+      // «Da porre» = mai posta o mostrata senza risposta (il ripasso la ripropone); «Poste» = risposte.
+      if (q.status === 'pending' || q.status === 'asked') {
+        // Il riepilogo conta quelle che il ripasso porrà: fuori le unità con punti da verificare.
+        if (!q.unit_ids.some((u) => pendingUnitIds.has(u))) daPorreCount++
         pendingStatusCount++
         pending.push(q.id)
-      } else if (q.status === 'asked' || q.status === 'answered') {
+      } else if (q.status === 'answered') {
         askedStatusCount++
       }
       if (resolveQuestionEsito(q) === 'sbagliata') {
@@ -230,8 +231,8 @@ export function QuestionsPanel({
         if (isSelectionMode) {
           return q.unit_ids.some((u) => selectedUnits!.includes(u))
         }
-        if (statusFilter === 'pending' && q.status !== 'pending') return false
-        if (statusFilter === 'asked' && q.status !== 'asked' && q.status !== 'answered') return false
+        if (statusFilter === 'pending' && q.status !== 'pending' && q.status !== 'asked') return false
+        if (statusFilter === 'asked' && q.status !== 'answered') return false
         if (outcomeFilter && resolveQuestionEsito(q) !== outcomeFilter) return false
         if (unitFilterSet.size > 0 && !q.unit_ids.some((u) => unitFilterSet.has(u))) return false
         if (isWide && typeFilterSet.size > 0 && !typeFilterSet.has(resolveQuestionTypeKey(q, registry))) return false

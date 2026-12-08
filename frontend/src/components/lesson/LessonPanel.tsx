@@ -226,6 +226,7 @@ export function LessonPanel({
         id={PANEL_ID}
         aria-label={panelTitle}
         data-testid="lesson-panel"
+        data-menu-bounds
         data-view={view}
         className="fixed z-10 flex flex-col overflow-y-auto bg-background px-4 pb-6 pt-3 rt-panel-container max-md:max-h-[80dvh] max-md:z-40 max-md:pb-[calc(80px+env(safe-area-inset-bottom))]"
       >
