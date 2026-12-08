@@ -1,9 +1,9 @@
 // Pagina dopo il download: avvia il download (se arriva da un pulsante Scarica con ?avvia=1),
 // mostra le istruzioni del sistema di chi visita e prepara i link di aiuto.
 (function () {
-  // Da compilare quando ci sono: link del gruppo Telegram, del modulo di feedback (Tally)
+  // Da compilare quando ci sono: link del gruppo Telegram, del server Discord, del modulo di feedback (Tally)
   // e della guida «La tua chiave in 3 minuti». Finché sono vuoti i link restano segnaposto.
-  var LINK = { telegram: '', feedback: 'https://tally.so/r/PR64W1', chiave: 'chiave.html' };
+  var LINK = { telegram: 'https://t.me/+6isfKTAFLc9jMGI0', discord: '', feedback: 'https://tally.so/r/PR64W1', chiave: 'chiave.html' };
 
   var q = new URLSearchParams(location.search);
   var ua = navigator.userAgent || '';
@@ -56,6 +56,7 @@
     el.removeAttribute('data-segnaposto');
   }
   collega('a[href="#segnaposto-telegram"]', LINK.telegram);
+  collega('a[href="#segnaposto-discord"]', LINK.discord);
   collega('a[href="#segnaposto-guida-chiave"]', LINK.chiave);
   collega('#feedback', LINK.feedback, function () {
     return 'versione=' + encodeURIComponent(versione) + '&sistema=' + encodeURIComponent(os === 'mac' ? 'macOS' : 'Windows');
