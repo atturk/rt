@@ -1,5 +1,6 @@
 vi.mock('@/api/classifier', () => ({ useClassifier: () => ({ data: { pending: 2 } }) }))
 vi.mock('./SourcesSection', () => ({ SourcesSection: () => <div data-testid="sources-section" /> }))
+vi.mock('../LessonUpdateBar', () => ({ LessonUpdateBar: ({ lessonId, inPanel }: { lessonId: number; inPanel?: boolean }) => <div data-testid="details-update-bar" data-lesson-id={lessonId} data-in-panel={String(Boolean(inPanel))} /> }))
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
@@ -456,4 +457,13 @@ it('mostra Copia log dopo Messaggi salvati, chiama debug-log e mostra esito ed e
   expect(await screen.findByRole('tooltip')).toHaveTextContent('API non raggiungibile: RT è avviato?')
 
   getSpy.mockRestore()
+})
+
+it('mostra LessonUpdateBar con inPanel in cima al pannello Dettagli prima di SourcesSection', () => {
+  render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
+  const bar = screen.getByTestId('details-update-bar')
+  const sources = screen.getByTestId('sources-section')
+  expect(bar).toHaveAttribute('data-lesson-id', '1')
+  expect(bar).toHaveAttribute('data-in-panel', 'true')
+  expect(bar.compareDocumentPosition(sources) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })

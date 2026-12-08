@@ -41,6 +41,7 @@ import { formatDuration } from '@/lib/lessonsPage'
 import { lessonTopics, topicsAndKeywordsText } from '@/lib/lessonTopics'
 import { CostPanel } from '../CostPanel'
 import { JobsPanel } from '../JobsPanel'
+import { LessonUpdateBar } from '../LessonUpdateBar'
 import { SourcesSection } from './SourcesSection'
 
 type Section = Schemas['DocumentSection']
@@ -412,6 +413,7 @@ export function DetailsPanel({
 
   return (
     <div className="flex flex-col gap-4 text-body" data-testid="details-panel">
+      <LessonUpdateBar lessonId={l.id} inPanel />
       {/* Sezione Fonti e Versioni */}
       <SourcesSection lessonId={l.id} />
       <hr className="border-border" />

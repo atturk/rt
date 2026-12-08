@@ -11,6 +11,11 @@ Puoi aggiungere diverse tipologie di documenti dal pannello **Dettagli → Fonti
 
 Durante l'importazione di PDF, RT estrae il testo e, se richiesto, le immagini e gli schemi per inserirli direttamente nelle unità di studio pertinenti.
 
+## Fonte principale e aggiornamento
+
+- **Fonte principale (stellina)**: la fonte contrassegnata dalla stellina è quella che guida la scaletta della lezione (quando c'è una registrazione audio, guida la registrazione). Puoi impostare un'altra fonte come principale cliccando sulla stellina al passaggio del mouse o dal suo menu.
+- **Fonti nuove e aggiornamento**: le fonti aggiunte dopo la prima elaborazione mostrano il pallino «Non ancora usata» e la barra di aggiornamento in cima alla lezione. Se chiudi quell'avviso con la **×** (spegnendo anche il pallino arancione su **Dettagli**), l'avviso resta comunque disponibile in cima al pannello **Dettagli** finché non aggiorni la lezione o non aggiungi un'altra fonte.
+
 ## Presentazioni (.pptx)
 
 Per mostrare le slide delle presentazioni `.pptx` come immagini, RT usa i convertitori nell'ordine seguente:

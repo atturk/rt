@@ -23,6 +23,7 @@ import { useOpenNewLesson } from '@/components/shell/newLesson'
 import { useDismissJob, useJob, useJobs, useOutline } from '@/api/jobs'
 import { useSources } from '@/api/sources'
 import { LessonUpdateBar } from '@/components/lesson/LessonUpdateBar'
+import { useUnusedSourcesDismissed } from '@/lib/unusedSourcesDismiss'
 import { hasMissingModelError, isActive, isMainPipelineJob } from '@/lib/jobs'
 import { useFilteredLessons } from '@/lib/lessonFilters'
 import {
@@ -584,7 +585,10 @@ export function LessonPage() {
 function LessonHeaderActions({ lesson: l, panel, onToggle }: { lesson: Schemas['LessonDetail']; panel: PanelView | null; onToggle: (view: PanelView) => void }) {
   const [exportStudy, setExportStudy] = usePreference('export.study', true)
   const sourcesQuery = useSources(l.id)
-  const hasDot = Boolean(sourcesQuery.data?.has_unused_sources || sourcesQuery.data?.solo_ricostruzione)
+  const { dismissed: unusedDismissed } = useUnusedSourcesDismissed(l.id, sourcesQuery.data)
+  const hasDot = Boolean(
+    sourcesQuery.data?.solo_ricostruzione || (sourcesQuery.data?.has_unused_sources && !unusedDismissed),
+  )
   const a = l.actions ?? { recall: NOT_LOADED, images: NOT_LOADED, export_markdown: NOT_LOADED, export_zip: NOT_LOADED }
   const reason = (action: ActionState) => (action.available ? null : (action.reason ?? 'non disponibile'))
   const exportSingle = (url: string, busyMessage: string, doneLabel: string, fileType = 'application/octet-stream') => {
