@@ -60,7 +60,9 @@ def test_edit_refuses_what_the_model_would_refuse(lesson):
 
 def test_status_marks_asked_or_pending(lesson):
     quiz = _first(lesson, RecallQuestionType.QUIZ)
-    assert editing.set_question_status(lesson, quiz.id, 'asked').status == RecallQuestionStatus.ASKED
+    # A mano «posta» chiude la domanda (risposta): il ripasso non la ripropone.
+    assert editing.set_question_status(lesson, quiz.id, 'asked').status == RecallQuestionStatus.ANSWERED
+    assert quiz.id not in {q.id for q in [service.next_question_for(lesson, 'quiz')] if q}
     assert service.pending_count(lesson, RecallQuestionType.QUIZ, include_asked=False) < len(
         [q for q in recall.load_recall_bank(lesson).questions if q.type == RecallQuestionType.QUIZ])
     assert editing.set_question_status(lesson, quiz.id, 'pending').status == RecallQuestionStatus.PENDING
@@ -118,8 +120,8 @@ def test_endpoints(api_client, lesson):
     bad = api_client.post(f'{base}/questions/{quiz.id}/edit', json={'question_text': 'Senza opzioni'})
     assert bad.status_code == 422 and bad.json()['error']['code'] == 'validation_error'
 
-    assert api_client.post(f'{base}/questions/{quiz.id}/status', json={'status': 'asked'}).json()['status'] == 'asked'
-    assert api_client.get(f'{base}/questions/restorable').json() == {'asked': 0, 'wrong': 0}
+    assert api_client.post(f'{base}/questions/{quiz.id}/status', json={'status': 'asked'}).json()['status'] == 'answered'
+    assert api_client.get(f'{base}/questions/restorable').json() == {'asked': 1, 'wrong': 0}
     answered = api_client.post(f'{base}/answer', json={'question_id': quiz.id, 'choice': 2})
     assert answered.status_code == 200
     assert api_client.get(f'{base}/questions/restorable').json() == {'asked': 1, 'wrong': 0}
@@ -148,7 +150,10 @@ def test_comment_job(api_client, lesson, rt_db):
 
 def test_web_resumes_unanswered_before_unasked_even_with_mixed_types(lesson):
     mirata = _first(lesson, RecallQuestionType.MIRATA)
-    editing.set_question_status(lesson, mirata.id, 'asked')
+    with recall.recall_bank_lock(lesson):
+        bank = recall.load_recall_bank(lesson)
+        next(q for q in bank.questions if q.id == mirata.id).status = RecallQuestionStatus.ASKED
+        recall.save_recall_bank(bank, lesson)
     assert service.pending_count(lesson, 'mirata') > 0
     assert service.next_question_for(lesson, 'mista').id == mirata.id
     assert service.next_question_for(lesson, 'mista').id == mirata.id

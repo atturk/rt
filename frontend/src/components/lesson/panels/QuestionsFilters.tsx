@@ -195,7 +195,7 @@ export function QuestionsFiltersSidebarB({
       <div className="flex flex-col gap-1.5" role="group" aria-label="Filtra per tipo">
         <span className="text-meta font-semibold text-muted-foreground">Tipo</span>
         <ul className="flex flex-col gap-1">
-          {types.map((t) => {
+          {types.filter((t) => (typeCounts[t.id] ?? 0) > 0 || typeFilter.includes(t.id)).map((t) => {
             const count = typeCounts[t.id] ?? 0
             const checked = typeFilter.includes(t.id)
             return (

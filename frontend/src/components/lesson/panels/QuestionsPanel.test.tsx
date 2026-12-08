@@ -80,7 +80,7 @@ vi.mock('@/api/recall', async (importOriginal) => {
           {
             id: 'q2',
             type: 'mirata',
-            status: 'asked',
+            status: 'answered',
             outcome: 'corretta',
             esito: 'corretta',
             punteggi: { correttezza: 90, completezza: 95, attinenza: 92 },
@@ -246,7 +246,7 @@ describe('QuestionsPanel', () => {
   it('mostra il riepilogo con barra sottile e legenda solo per i tipi con domande e link al ripasso', () => {
     renderPanel()
 
-    expect(screen.getByText(/3 domande da porre/i)).toBeInTheDocument()
+    expect(screen.getByText(/2 domande da porre/i)).toBeInTheDocument()
     expect(screen.getByText(/Ultimo ripasso/i)).toHaveTextContent(/Ultimo ripasso: .+ · Mirata/)
     expect(screen.getByRole('link', { name: /Ripassa/i })).toHaveAttribute('href', '/lezioni/1/sessione')
 
@@ -636,8 +636,8 @@ describe('QuestionsPanel', () => {
   it('contrassegna le domande di unità con segnalazioni aperte e le esclude dal conteggio da porre', () => {
     mockIssuesItems = [{ issue: { unit_id: '1.2' }, decision: null }]
     renderPanel()
-    // q1 (pending, 1.2) esclusa, q2 (asked, 1.3) + q3 (pending, 2.1) -> 2 domande da porre
-    expect(screen.getByText(/2 domande da porre/i)).toBeInTheDocument()
+    // q1 (pending, 1.2) esclusa, q2 (answered, 1.3) posta, q3 (pending, 2.1) -> 1 domanda da porre
+    expect(screen.getByText(/1 domanda da porre/i)).toBeInTheDocument()
     const markers = screen.getAllByTestId('unit-pending-marker')
     expect(markers).toHaveLength(2)
     expect(markers[0]).toHaveAttribute('title', 'Punto da verificare')

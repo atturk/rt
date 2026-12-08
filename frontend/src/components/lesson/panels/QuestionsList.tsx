@@ -194,9 +194,8 @@ function EsitoBadge({ esito }: { esito: 'corretta' | 'sbagliata' | null }) {
 }
 
 function statusShortLabel(status: string): string {
-  if (status === 'pending') return 'da porre'
-  if (status === 'asked') return 'posta'
-  if (status === 'answered') return 'risposta'
+  if (status === 'pending' || status === 'asked') return 'da porre'
+  if (status === 'answered') return 'posta'
   if (status === 'discarded') return 'scartata'
   return status
 }
@@ -429,7 +428,7 @@ export function QuestionsList({
           )}
         </div>
         <QuestionRowMenu
-          asked={q.status === 'asked' || q.status === 'answered'}
+          asked={q.status === 'answered'}
           onDelete={() => onDelete(q.id)}
           onEdit={() => onEdit(q)}
           onStatus={(status) => onStatus(q.id, status)}
@@ -444,7 +443,15 @@ export function QuestionsList({
 
     return (
       <div className="overflow-x-auto rounded-lg border bg-card">
-        <table className="w-full border-collapse text-left text-meta" data-testid="questions-list">
+        <table className="w-full table-fixed border-collapse text-left text-meta" data-testid="questions-list">
+          <colgroup>
+            <col className="w-8" />
+            <col />
+            <col className="w-20" />
+            <col className="w-24" />
+            <col className="w-12" />
+            <col className="w-10" />
+          </colgroup>
           <thead>
             <tr className="border-b bg-muted/40 text-muted-foreground">
               <th className="w-8 px-2.5 py-2">
@@ -458,9 +465,8 @@ export function QuestionsList({
               </th>
               <th className="px-2.5 py-2 font-medium">Domanda</th>
               <th className="px-2.5 py-2 font-medium">Tipo</th>
-              <th className="px-2.5 py-2 font-medium">Unità</th>
               <th className="px-2.5 py-2 font-medium">Esito</th>
-              <th className="px-2.5 py-2 font-medium">Punteggi</th>
+              <th className="px-2.5 py-2 font-medium">Unità</th>
               <th className="w-10 px-2 py-2 text-right font-medium">
                 <span className="sr-only">Azioni</span>
               </th>
@@ -488,7 +494,7 @@ export function QuestionsList({
                       className="mt-0.5 size-3.5"
                     />
                   </td>
-                  <td className="max-w-[18rem] px-2.5 py-2 align-top">
+                  <td className="px-2.5 py-2 align-top">
                     <div className="flex items-start gap-1.5">
                       {q.unit_ids.some((u) => pendingUnitIds.has(u)) && (
                         <span
@@ -522,23 +528,23 @@ export function QuestionsList({
                       )}
                     </div>
                   </td>
-                  <td className="whitespace-nowrap px-2.5 py-2 align-top">
-                    <span className="font-medium text-foreground">{typeText}</span>
-                    <span className="ml-1.5 text-muted-foreground">· {statusShortLabel(q.status)}</span>
-                  </td>
-                  <td className="whitespace-nowrap px-2.5 py-2 align-top font-mono text-muted-foreground">
-                    {q.unit_ids.join(', ')}
+                  <td className="px-2.5 py-2 align-top">
+                    <span className="block truncate font-medium text-foreground">{typeText}</span>
+                    <span className="block truncate text-muted-foreground">{statusShortLabel(q.status)}</span>
                   </td>
                   <td className="px-2.5 py-2 align-top">
                     <EsitoBadge esito={esito} />
                     {esito === null && <span className="text-muted-foreground">—</span>}
+                    {scores?.split(' · ').map((part) => (
+                      <span key={part} className="block truncate text-muted-foreground">{part}</span>
+                    ))}
                   </td>
-                  <td className="whitespace-nowrap px-2.5 py-2 align-top text-muted-foreground">
-                    {scores ?? '—'}
+                  <td className="px-1.5 py-2 align-top font-mono text-muted-foreground">
+                    <span className="block break-words">{q.unit_ids.join(', ')}</span>
                   </td>
                   <td className="px-2 py-1.5 text-right align-top">
                     <QuestionRowMenu
-                      asked={q.status === 'asked' || q.status === 'answered'}
+                      asked={q.status === 'answered'}
                       onDelete={() => onDelete(q.id)}
                       onEdit={() => onEdit(q)}
                       onStatus={(status) => onStatus(q.id, status)}
