@@ -547,11 +547,11 @@ def generate_special_batch(
     found = 0
     if definition.varianti == "subito" and templates:
         if count is None:
-            for template in templates:
+            # «Subito»: varianti dei modelli nati in questo giro; i vecchi solo se non ne è nato nessuno.
+            for template in [t for t in templates if t.id in created_template_ids] or templates:
                 raise_if_cancelled()
                 report(None, None, f"{label}: nuove varianti da {template.id}")
-                size = definition.varianti_numero if template.id in created_template_ids else DEFAULT_VARIANT_BATCH
-                saved = generate_variants(lesson_dir, template.id, size, force_mock=mock, summary=summary)
+                saved = generate_variants(lesson_dir, template.id, definition.varianti_numero, force_mock=mock, summary=summary)
                 results.extend(saved)
                 found += len(saved)
         elif wanted > 0:
