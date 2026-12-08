@@ -1602,18 +1602,18 @@ a { color: inherit; }
           <span class="tuo">Il tuo sistema</span>
           <h3>macOS</h3>
           <p>Mac con chip Apple (M1 o successivi).</p>
-          <a class="btn" data-file="mac" href="https://github.com/atturk/rt/releases/latest">Scarica per Mac <i>↓</i></a>
+          <a class="btn" data-file="mac" href="installa.html?os=mac&amp;avvia=1">Scarica per Mac <i>↓</i></a>
           <span class="file" data-nome="mac">file .dmg</span>
         </div>
         <div class="dl-os" data-os="win">
           <span class="tuo">Il tuo sistema</span>
           <h3>Windows</h3>
           <p>PC con Windows a 64 bit.</p>
-          <a class="btn" data-file="win" href="https://github.com/atturk/rt/releases/latest">Scarica per Windows <i>↓</i></a>
+          <a class="btn" data-file="win" href="installa.html?os=win&amp;avvia=1">Scarica per Windows <i>↓</i></a>
           <span class="file" data-nome="win">file .exe</span>
         </div>
       </div>
-      <p class="dl-nota">Versione <span data-versione>più recente</span>. RT non passa dagli store, quindi la prima volta macOS o Windows chiedono una conferma: <a href="download.html">ecco come fare</a>. Tutte le versioni sono nella <a href="https://github.com/atturk/rt/releases">pagina delle release su GitHub</a>.</p>
+      <p class="dl-nota">Versione <span data-versione>più recente</span>. RT non passa dagli store, quindi la prima volta macOS o Windows chiedono una conferma: <a href="installa.html">ecco come fare</a>. Tutte le versioni sono nella <a href="https://github.com/atturk/rt/releases">pagina delle release su GitHub</a>.</p>
 
       <div class="dona" id="dona">
         <span class="cu" aria-hidden="true">♥</span>
@@ -2378,7 +2378,7 @@ a { color: inherit; }
         Object.keys(trova).forEach(function (k) {
           var a = rel.assets.filter(function (x) { return trova[k].test(x.name); })[0]; if (!a) return;
           var l = document.querySelector('[data-file="' + k + '"]'), n = document.querySelector('[data-nome="' + k + '"]');
-          if (l) l.href = a.browser_download_url; if (n) n.textContent = a.name + ' · ' + Math.round(a.size / 1048576) + ' MB';
+          if (n) n.textContent = a.name + ' · ' + Math.round(a.size / 1048576) + ' MB';
         });
         var v = document.querySelector('[data-versione]'); if (v && rel.tag_name) v.textContent = rel.tag_name.replace(/^v/, '');
       }).catch(function () {});
