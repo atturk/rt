@@ -50,7 +50,7 @@ export function LessonUpdateBar({ lessonId, className, inPanel = false }: Lesson
   const undoMutation = useUndoUpdate(lessonId)
   const resetMutation = useResetSelection(lessonId)
   const primaryMutation = useSetPrimarySource(lessonId)
-  const job = useSourcesJob(lessonId)
+  const job = useSourcesJob(lessonId, 'update')
   const { dismissed: unusedDismissed, dismiss: dismissUnused } = useUnusedSourcesDismissed(
     lessonId,
     sourcesQuery.data,
