@@ -2120,7 +2120,10 @@ def _run_window(
                 first_load.append(True)
                 _log(f"⏱ Finestra: prima pagina caricata in {time.monotonic() - opened_at:.1f} s.")
                 if bring_to_front and sys.platform == "win32":
-                    _bring_to_front_windows(window)
+                    # In un thread a parte: show/on_top passano dal thread dell'interfaccia e,
+                    # chiamati dentro l'evento loaded, possono bloccarlo.
+                    threading.Thread(target=_bring_to_front_windows, args=(window,),
+                                     name="rt-front", daemon=True).start()
             if sys.platform == "win32" and not permissions_ready and current_base:
                 permissions_ready = True
                 try:
@@ -2152,8 +2155,6 @@ def _run_window(
         window.events.loaded += loaded
         window.events.initialized += initialized
         window.events.closing += closing
-        if bring_to_front and sys.platform == "win32":
-            window.events.shown += lambda: _bring_to_front_windows(window)
         if sys.platform == "darwin":
             _install_macos_dialog_icon()
             window.events.shown += _macos_menu
