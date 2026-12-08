@@ -601,13 +601,16 @@ class CustomQuestionType(BaseModel):
     continua: bool = False
     chiedi: str = Field(min_length=1, max_length=24000)
     correzione: Literal["soluzione", "testo"] = "testo"
-    varianti: bool = False
+    varianti: Literal["no", "dopo", "subito"] = "no"
+    varianti_numero: int = Field(default=1, ge=1, le=3)
 
     @model_validator(mode="before")
     @classmethod
     def identifier(cls, data):
         if isinstance(data, dict):
             data = dict(data)
+            if isinstance(data.get("varianti"), bool):
+                data["varianti"] = "dopo" if data["varianti"] else "no"
             for key in ("nome", "icona", "cerca", "chiedi"):
                 if isinstance(data.get(key), str):
                     data[key] = data[key].strip()

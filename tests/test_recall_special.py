@@ -20,8 +20,8 @@ from tests.test_custom_question_types import definition
 CASO, ESERCIZIO = 'ragionamento-clinico', 'problema-calcolo'
 ACTIVE = RTConfig(jev=JevConfig(relevance_mode='shadow', relevance_model='typesafe/jev-1.13'),
     recall=RecallConfig(custom_types=[
-        CustomQuestionType(**definition(id=CASO, nome='Paziente', materie=['Medicina'], correzione='testo', varianti=True)),
-        CustomQuestionType(**definition(id=ESERCIZIO, nome='Esercizio', materie=['Medicina'], correzione='soluzione', continua=True, varianti=True))]))
+        CustomQuestionType(**definition(id=CASO, nome='Paziente', materie=['Medicina'], correzione='testo', varianti='subito', varianti_numero=3)),
+        CustomQuestionType(**definition(id=ESERCIZIO, nome='Esercizio', materie=['Medicina'], correzione='soluzione', continua=True, varianti='subito', varianti_numero=3))]))
 
 
 @pytest.fixture(autouse=True)
@@ -409,3 +409,167 @@ def test_separate_sections_keeps_one_section_per_call(tmp_path):
 
     assert len(calls) == 2
     assert 'SUBUNITÀ 2.1' not in calls[0]['prompt'] and 'SUBUNITÀ 2.1' in calls[1]['prompt']
+
+
+def test_subito_no_and_dopo_variant_modes(tmp_path, monkeypatch):
+    path = lesson(tmp_path)
+    esercizio_dopo_id, tipo_no_id = 'esercizio-dopo', 'tipo-no'
+    cfg_modes = RTConfig(jev=ACTIVE.jev, recall=RecallConfig(custom_types=[
+        CustomQuestionType(**definition(id=esercizio_dopo_id, nome='Calcolo dopo', materie=['Medicina'],
+                                        correzione='soluzione', continua=True, varianti='dopo', varianti_numero=2)),
+        CustomQuestionType(**definition(id=tipo_no_id, nome='Senza varianti', materie=['Medicina'],
+                                        correzione='testo', continua=False, varianti='no')),
+        CustomQuestionType(**definition(id='subito-due', nome='Subito Due', materie=['Medicina'],
+                                        correzione='soluzione', varianti='subito', varianti_numero=2)),
+    ]))
+    monkeypatch.setattr(registry, 'load_config', lambda: cfg_modes)
+    monkeypatch.setattr(section_labels, 'load_config', lambda: cfg_modes)
+    section_labels.refresh(path, force_mock=True)
+    section_labels.set_override(path, '1', esercizio_dopo_id, 'presente')
+    section_labels.set_override(path, '1', tipo_no_id, 'presente')
+    section_labels.set_override(path, '1', 'subito-due', 'presente')
+
+    # "no": solo originali, generate_variants non crea nulla, available resta False se le sezioni sono esaurite.
+    no_qs = recall.generate_recall_batch(path, tipo_no_id, None, [], force_mock=True)
+    assert len(no_qs) == 1 and no_qs[0].variant == 0
+    assert recall_special.generate_variants(path, no_qs[0].template_id, 2, force_mock=True) == []
+    with patch.object(recall_special, '_mock', return_value=False), \
+            patch('rt.llm.client.LLMClient.call_structured',
+                  return_value=RecallTextGenerationResult.model_validate({'items': []})):
+        recall.generate_recall_batch(path, tipo_no_id, None, [], regenerate=False)
+    assert not recall_special.available(path, tipo_no_id)
+
+    # "subito" con varianti_numero=2: subito originale + 2 varianti al primo giro.
+    sub_qs = recall.generate_recall_batch(path, 'subito-due', None, [], force_mock=True)
+    assert [q.variant for q in sub_qs] == [0, 1, 2]
+
+    # "dopo" con varianti_numero=2: a Genera solo l'originale; niente varianti finché resta PENDING.
+    first_dopo = recall.generate_recall_batch(path, esercizio_dopo_id, None, [], force_mock=True)
+    assert len(first_dopo) == 1 and first_dopo[0].variant == 0
+    assert recall.generate_recall_batch(path, esercizio_dopo_id, None, [], force_mock=True) == []
+
+    # Segna ASKED: ancora nessuna variante.
+    asked = recall.get_next_pending_question(path, esercizio_dopo_id)
+    assert asked is not None and asked.status == RecallQuestionStatus.ASKED
+    assert recall.generate_recall_batch(path, esercizio_dopo_id, None, [], force_mock=True) == []
+
+    # Dopo risposta (ANSWERED) senza domande aperte: Genera aggiunge il lotto varianti_numero=2.
+    recall.record_recall_answer(path, asked.id, 'gap = 16', evaluation='OK')
+    assert recall_special.available(path, esercizio_dopo_id, force_mock=True)
+    variants = recall.generate_recall_batch(path, esercizio_dopo_id, None, [], force_mock=True)
+    assert [q.variant for q in variants] == [1, 2]
+
+    # Finché le varianti sono PENDING, un nuovo Genera non ne aggiunge altre.
+    assert recall.generate_recall_batch(path, esercizio_dopo_id, None, [], force_mock=True) == []
+
+
+def test_dopo_answer_enqueues_background_variants_job(rt_db, tmp_path, monkeypatch):
+    from pathlib import Path
+    from rt.services import recall_editing
+    from rt.services.jobs import DbJobQueue
+    from rt.services.worker import Worker
+    from tests.api_support import isolated_workspace, make_lesson, run_mock_pipeline
+
+    esercizio_dopo_id = 'esercizio-dopo'
+    root = isolated_workspace(tmp_path, monkeypatch)
+    config = Path('config/general.yaml')
+    import yaml
+    data = yaml.safe_load(config.read_text())
+    data.update(mock_llm=True, jev={'relevance_model': 'typesafe/jev-1.13', 'relevance_mode': 'shadow'},
+                recall={'auto_refill': False, 'custom_types': [
+                    CustomQuestionType(**definition(id=esercizio_dopo_id, nome='Esercizio dopo',
+                                                    materie=['BIOCHIMICA'], correzione='soluzione',
+                                                    varianti='dopo', varianti_numero=2)).model_dump()]})
+    config.write_text(yaml.safe_dump(data))
+
+    # Sovrascrive custom_registry autouse con la config del workspace prima di usare sl/registry.
+    from rt.core.config import load_config
+    monkeypatch.setattr(registry, 'load_config', load_config)
+    monkeypatch.setattr(section_labels, 'load_config', load_config)
+
+    path = make_lesson(root)
+    run_mock_pipeline(path, with_review=False)
+    section_labels.refresh(path, force_mock=True)
+    from rt.services import section_labels as sl
+    secs = sl.sections(path)
+    sl.set_override(path, secs[0]['id'], esercizio_dopo_id, 'presente')
+
+    created = recall.generate_recall_batch(path, esercizio_dopo_id, None, [], force_mock=True)
+    assert len(created) == 1 and created[0].variant == 0
+    template_id = created[0].template_id
+
+    # Risposta con mark_answer_seen -> passa ad ANSWERED senza generazione sincrona, accoda recall_refill.
+    q = recall.get_next_pending_question(path, esercizio_dopo_id)
+    with patch.object(recall_special, 'generate_variants', side_effect=AssertionError('no sync')) as no_sync:
+        recall_service.handle_recall_answer(path, q.id, 'risposta', force_mock=True, mark_answered=False)
+        assert no_sync.call_count == 0
+        assert DbJobQueue(rt_db).list(lesson_id=path, job_type='recall_refill') == []
+        recall_editing.mark_answer_seen(path, q.id, force_mock=True)
+        assert no_sync.call_count == 0
+
+    queued = DbJobQueue(rt_db).list(state=['queued'], lesson_id=path, job_type='recall_refill')
+    assert len(queued) == 1
+    assert queued[0].payload['template_id'] == template_id
+
+    # Il worker esegue recall_refill e genera varianti_numero=2 varianti.
+    worker = Worker(DbJobQueue(rt_db), worker_id='dopo-worker', mock=True)
+    worker.run_once()
+    variants = [item for item in recall.load_recall_bank(path).questions if item.variant > 0]
+    assert [v.variant for v in variants] == [1, 2]
+
+    # generate_variants usa CUSTOM_TYPE_RULES senza duplicare lo schema degli originali.
+    with patch.object(recall_special, '_mock', return_value=False), \
+            patch('rt.llm.client.LLMClient.call_structured',
+                  return_value=recall_special.VariantBatch(items=[])) as call:
+        recall_special.generate_variants(path, template_id, 1)
+    assert 'REGOLE FISSE DI RT' in call.call_args.kwargs['system_prompt']
+    assert 'RecallSpecialGenerationResult' not in call.call_args.kwargs['system_prompt']
+
+
+def test_continua_adds_neighbor_context_on_unit_selection(tmp_path):
+    path = lesson(tmp_path)
+    calls = []
+
+    def fake_call(**kwargs):
+        calls.append(kwargs)
+        return RecallTextGenerationResult.model_validate({'items': []})
+
+    # Con continua=True (ESERCIZIO) e unità centrale 2.1: include 1 (prec) e 3 (succ) come "contesto".
+    # Pre-esistente domanda sulla vicina 1.1 finisce nei PRECEDENTI e il fingerprint cambia al cambio della vicina.
+    with patch.object(recall_special, '_mock', return_value=False), \
+            patch('rt.llm.client.LLMClient.call_structured', side_effect=fake_call):
+        recall.save_recall_bank(
+            recall.RecallBank(questions=[recall.RecallQuestion(
+                id='recall_000099', type=RecallQuestionType.MIRATA, unit_ids=['1.1'],
+                question_text='Domanda precedente sulla vicina 1.1'
+            )]),
+            path,
+        )
+        recall.generate_recall_batch(path, ESERCIZIO, None, [], unit_ids=['2.1'])
+
+    assert len(calls) == 1
+    prompt = calls[0]['prompt']
+    assert 'SUBUNITÀ 1.1' in prompt and 'SUBUNITÀ 2.1' in prompt and 'SUBUNITÀ 3.1' in prompt
+    assert '"1": "contesto"' in prompt and '"2": "selezionata"' in prompt and '"3": "contesto"' in prompt
+    assert 'Le unità marcate "contesto" sono le vicine di quella scelta' in prompt
+    assert 'Domanda precedente sulla vicina 1.1' in prompt
+
+    # Modificare la vicina invalida il fingerprint (non risulta "già valutata").
+    from rt.pipeline.rewrite import load_draft, save_draft
+    draft = load_draft(path)
+    draft.units[0].content += ' Nuovo dato nella vicina.'
+    save_draft(draft, path)
+    with patch.object(recall_special, '_mock', return_value=False), \
+            patch('rt.llm.client.LLMClient.call_structured', side_effect=fake_call):
+        recall.generate_recall_batch(path, ESERCIZIO, None, [], unit_ids=['2.1'], regenerate=False)
+    assert len(calls) == 2
+
+    # Senza continua (CASO): solo l'unità scelta, nessuna vicina né label "contesto".
+    with patch.object(recall_special, '_mock', return_value=False), \
+            patch('rt.llm.client.LLMClient.call_structured', side_effect=fake_call):
+        recall.generate_recall_batch(path, CASO, None, [], unit_ids=['2.1'])
+    assert len(calls) == 3
+    plain_prompt = calls[2]['prompt']
+    assert 'SUBUNITÀ 2.1' in plain_prompt
+    assert 'SUBUNITÀ 1.1' not in plain_prompt
+    assert '"contesto"' not in plain_prompt

@@ -26,3 +26,15 @@ Dalla scheda della lezione puoi gestire l'intero pool di domande nel pannello **
 
 > [!TIP]
 > Premi l'icona di selezione nell'intestazione dell'elenco per scegliere al volo tutte le domande, quelle filtrate, le sbagliate o quelle da porre; puoi anche usare la casella di una singola unità, `Maiusc` + clic per un intervallo e `Esc` per uscire dalla selezione. Dalla barra azioni puoi segnare le domande da porre o come poste, ripassare solo quelle selezionate («Ripassa solo queste») oppure eliminarle insieme dopo conferma.
+
+## Tipi personalizzati
+
+In **Impostazioni › Domande** puoi creare nuovi tipi per materia o partire dai modelli pronti in galleria. Nel campo **Chiedi** basta descrivere che cosa proporre allo studente: alla chiamata al modello RT aggiunge in automatico la parte tecnica fissa (non modificabile):
+- Le **regole fisse** di RT: usare solo ciò che la lezione insegna, formulare una traccia autonoma senza suggerire metodo, legge, formula o causa da dedurre, creare un elemento per ogni esempio o quadro distinto e marcare `esplicito` rispetto ai dati del docente.
+- Se **Anche contenuti adatti** è spento, la regola stretta che richiede un esempio svolto con dati sufficienti (altrimenti nessun elemento).
+- La regola per la **Correzione**: soluzione attesa passo per passo se è impostata su *Soluzione attesa*, oppure nessuna soluzione se si corregge con il *Testo della lezione*.
+- Il formato JSON atteso, il vincolo che la risposta dello studente è sempre testuale e la regola di scrittura LaTeX.
+
+Altre opzioni per ciascun tipo:
+- **Unità consecutive**: quando generi su unità scelte manualmente, include le unità vicine precedente e successiva come contesto (usato solo se l'unità scelta non basta da sola).
+- **Varianti**: scegli **No** (nessuna variante), **Dopo la risposta** (dopo la tua risposta in sessione, appena quel modello non ha altre domande aperte, RT prepara in background il numero scelto di varianti verificate da 1 a 3) oppure **Subito** (genera subito il numero scelto di varianti insieme all'originale).

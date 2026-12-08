@@ -5830,9 +5830,15 @@ export interface components {
             nome: string;
             /**
              * Varianti
-             * @default false
+             * @default no
+             * @enum {string}
              */
-            varianti: boolean;
+            varianti: "no" | "dopo" | "subito";
+            /**
+             * Varianti Numero
+             * @default 1
+             */
+            varianti_numero: number;
         };
         /** CustomStudyStatusIn */
         CustomStudyStatusIn: {
@@ -8260,8 +8266,16 @@ export interface components {
             materie: string[];
             /** Nome */
             nome: string;
-            /** Varianti */
-            varianti: boolean;
+            /**
+             * Varianti
+             * @enum {string}
+             */
+            varianti: "no" | "dopo" | "subito";
+            /**
+             * Varianti Numero
+             * @default 1
+             */
+            varianti_numero: number;
         };
         /** QuestionTrialIn */
         QuestionTrialIn: {

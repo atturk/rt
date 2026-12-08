@@ -24,7 +24,8 @@ class QuestionTemplate(BaseModel):
     continua: bool
     chiedi: str
     correzione: Literal["soluzione", "testo"]
-    varianti: bool
+    varianti: Literal["no", "dopo", "subito"]
+    varianti_numero: int = Field(default=1, ge=1, le=3)
 
 
 class QuestionSettings(BaseModel):

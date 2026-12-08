@@ -808,6 +808,18 @@ def build_image_description_user_prompt(context: Optional[str] = None) -> str:
 # 11. DOMANDE PERSONALIZZATE (rt.pipeline.recall_special)
 # ----------------------------------------------------------------------
 
+CUSTOM_TYPE_RULES = """REGOLE FISSE DI RT (valgono per ogni tipo di domanda personalizzato):
+- Usa solo ciò che la lezione insegna: i dati devono potersi interpretare con il testo fornito, senza nozioni esterne.
+- La traccia è autonoma: riporta la situazione, tutti i dati necessari e che cosa si chiede. Non contiene la soluzione e non suggerisce come arrivarci: non nomina il metodo, la legge, la formula, lo strumento o la correzione da applicare, né la causa quando è proprio ciò che va dedotto. Se il risultato dipende da una scelta del procedimento, chiedi la condizione da rispettare (es. «in modo che nessuna probabilità risulti nulla»), non il nome del metodo.
+- Un elemento per ogni esempio o quadro distinto che il testo presenta o spiega; non ripetere lo stesso con altri numeri.
+- esplicito=true se usi i dati del docente, anche solo una parte e senza aggiungerne altri; esplicito=false se cambi o inventi dei dati."""
+
+CUSTOM_TYPE_RULES_STRICT = '- Questo tipo nasce solo da un esempio svolto nel testo, con i dati che servono a risolverlo; un cenno senza dati (es. «per esempio 1,5 T») non basta. Se non c\'è, restituisci {"items": []}: non inventare l\'esempio.'
+
+CUSTOM_TYPE_RULES_SOLUTION = "- pregenerated_material è la soluzione attesa passo per passo con il risultato, ricavata dal testo: servirà a correggere la risposta. Ricontrolla i calcoli."
+
+CUSTOM_TYPE_RULES_TEXT = "- Non scrivere la soluzione: la risposta si correggerà con il testo della lezione."
+
 _SPECIAL_OUTPUT = """OUTPUT JSON RICHIESTO (conforme a RecallSpecialGenerationResult):
 {"items": [{"question_text": "...", "pregenerated_material": "...", "unit_ids": ["5.1", "5.2"],
   "tipo": {"scenario": "...", "variabili": [{"nome": "...", "valore": "...", "intervallo": "..."}],
@@ -852,6 +864,12 @@ def build_recall_special_user_prompt(
         prompt += f"\n\n{what.upper()} GIÀ PRESENTI PER QUESTE UNITÀ (proponine di diversi):\n" + json.dumps(existing, ensure_ascii=False)
     if labels is not None:
         prompt += "\n\nETICHETTE GIÀ ASSEGNATE (non riclassificare):\n" + json.dumps(labels, ensure_ascii=False)
+        if "contesto" in labels.values():
+            prompt += (
+                '\nLe unità marcate "contesto" sono le vicine di quella scelta: usale solo se l\'unità '
+                'scelta da sola non basta per una domanda completa (dati, passaggi). La domanda deve '
+                'partire dall\'unità scelta; unit_ids può includere le vicine usate.'
+            )
     model = "RecallTextGenerationResult" if text_correction else "RecallSpecialGenerationResult"
     return prompt + f"\n\nRestituisci zero, uno o più {what} nel contenitore JSON items conforme a {model}."
 

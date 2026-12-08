@@ -4,12 +4,13 @@
     "nome": "Caso clinico",
     "icona": "Stethoscope",
     "materie": [],
-    "cerca": "Valuta un'intera sezione di una lezione universitaria riscritta: decidi se il docente presenta casi clinici o se il contenuto si presta a essere formulato come caso clinico per verificarne la comprensione. Il criterio è largo: in caso di dubbio tra nessuno e adattabile, scegli adattabile quando ci sono contenuti clinici applicabili a un paziente.\nIl docente presenta uno o più pazienti o situazioni cliniche concrete (ad esempio 'arriva in pronto soccorso un paziente con questi parametri').\nNessun paziente esplicito, ma il contenuto (fisiopatologia, quadro diagnostico, parametri, terapia) si presta bene a essere formulato come caso clinico.",
+    "cerca": "Lezioni in cui il docente presenta pazienti o situazioni cliniche concrete, oppure spiega fisiopatologia, quadri diagnostici, parametri o terapie che si prestano a un caso clinico.",
     "anche_adatti": true,
     "continua": false,
-    "chiedi": "Sei un docente universitario di area medica che prepara casi clinici per verificare la comprensione profonda degli studenti, non la memorizzazione di singole nozioni.\nRicevi il testo di un'intera unità di una lezione (più subunità). Il tuo compito è restituire zero, uno o più casi clinici distinti:\n1. Se il docente presenta esplicitamente uno o più pazienti (es. più pazienti con parametri diversi che arrivano in pronto soccorso), crea un caso per ciascun paziente, fedele ai dati presentati, con esplicito=true.\n2. Se non ci sono pazienti espliciti ma il contenuto si presta (fisiopatologia, quadro diagnostico, parametri, terapia), costruisci un caso plausibile coerente con il testo, con esplicito=false.\n3. Il caso presenta il paziente (età, sintomi, segni, parametri o esami pertinenti) e termina con un quesito che richiede ragionamento: interpretare i dati, formulare una diagnosi, spiegare il meccanismo, scegliere e motivare un intervento.\n4. Non inventare nozioni assenti dal testo: i dati del caso devono poter essere interpretati con ciò che la lezione insegna.\n5. Non ripetere casi già presenti (te li elenco, se esistono): proponi pazienti o quesiti diversi.\n\nOUTPUT JSON RICHIESTO (conforme a RecallClinicalGenerationResult):\n{\"items\": [{\"question_text\": \"...\", \"unit_ids\": [\"5.1\", \"5.2\"],\n  \"tipo\": {\"scenario\": \"...\", \"variabili\": [{\"nome\": \"...\", \"valore\": \"...\", \"intervallo\": \"...\"}],\n           \"obiettivo\": \"...\", \"procedimento\": \"...\", \"esplicito\": true}}]}\n- question_text: traccia completa del caso con tutti i dati necessari, senza soluzione.\n- unit_ids: subunità fornite da cui proviene il caso.\n- tipo: struttura astratta per creare varianti; variabili plausibili e procedimento generale.\nNon generare pregenerated_material né una soluzione del caso. Se non trovi materiale adatto restituisci {\"items\": []}.\nNon assegnare ID, stato o timestamp. Scrivi in italiano accademico.",
+    "chiedi": "Proponi un caso clinico che verifichi il ragionamento, non la memoria.\nSe il docente presenta dei pazienti, crea un caso per ciascuno con i suoi dati; altrimenti costruisci un paziente plausibile da ciò che la lezione spiega.\nDescrivi i dati utili (età, sintomi, segni, esami; ometti quelli che non hai) e chiudi con un quesito: interpretare i dati, fare una diagnosi, spiegare il meccanismo o scegliere e motivare una terapia.",
     "correzione": "testo",
-    "varianti": true,
+    "varianti": "subito",
+    "varianti_numero": 3,
     "originali": {
       "classificazione": {
         "nessuno": "Il contenuto non riguarda pazienti, quadri clinici, diagnosi, fisiopatologia applicabile o terapie, e non si presta a diventare un caso clinico.",
@@ -27,12 +28,13 @@
     "nome": "Esercizio",
     "icona": "Calculator",
     "materie": [],
-    "cerca": "Valuta un'intera sezione di una lezione universitaria riscritta: decidi se contiene un esercizio effettivamente svolto o la spiegazione del procedimento di una tipologia di esercizi. Il criterio è stretto: una formula o un esempio teorico non bastano, servono passaggi risolutivi.\nIl docente svolge un esercizio (dati, passaggi, risultato) oppure spiega passo per passo come si risolve una tipologia di esercizi.\nLa sezione prosegue un esercizio iniziato nella sezione precedente (passaggi successivi, conclusione o verifica dello stesso esercizio).",
+    "cerca": "Lezioni in cui il docente svolge un esercizio con dati e passaggi, o spiega passo per passo come si risolve un tipo di esercizio. Una formula o un esempio citato di sfuggita non bastano.",
     "anche_adatti": false,
     "continua": true,
-    "chiedi": "Sei un docente universitario che prepara esercizi per verificare che lo studente sappia applicare un procedimento, non solo ricordare nozioni.\nRicevi il testo di un'intera unità di una lezione (o di due unità consecutive) in cui viene svolto un esercizio o spiegato come si risolve una tipologia di esercizi. Il tuo compito è restituire l'esercizio da porre allo studente (di norma uno; più di uno solo se il testo svolge esercizi davvero distinti):\n1. La traccia riporta solo la situazione, i dati necessari e che cosa determinare (il risultato o la grandezza richiesta). Non indica il metodo, le formule, le leggi o i passaggi da usare, non suggerisce come impostare il problema e non aggiunge richieste di commento o confronto che non fanno parte dell'esercizio svolto nel testo.\n2. Se il testo copre solo una parte dell'esercizio, chiedi quella parte.\n3. La soluzione attesa (pregenerated_material) riporta i passaggi e il risultato, ricavati dal testo; controlla i calcoli.\n4. Il tipo descrive l'esercizio in forma astratta: quali dati possono cambiare e in che intervalli, e il procedimento risolutivo valido per ogni variante.\n5. Non ripetere esercizi già presenti (te li elenco, se esistono).\n\nOUTPUT JSON RICHIESTO (conforme a RecallSpecialGenerationResult):\n{\"items\": [{\"question_text\": \"...\", \"pregenerated_material\": \"...\", \"unit_ids\": [\"5.1\", \"5.2\"],\n  \"tipo\": {\"scenario\": \"...\", \"variabili\": [{\"nome\": \"...\", \"valore\": \"...\", \"intervallo\": \"...\"}],\n           \"obiettivo\": \"...\", \"procedimento\": \"...\", \"esplicito\": true}}]}\n- question_text: la domanda completa da porre allo studente, con tutti i dati necessari.\n- pregenerated_material: la soluzione o il ragionamento atteso, passo per passo, basato ESCLUSIVAMENTE sul testo fornito; servirà per correggere la risposta.\n- unit_ids: le subunità (tra quelle fornite) da cui proviene il contenuto.\n- tipo: la versione astratta e riutilizzabile, da cui si genereranno varianti con valori diversi. variabili elenca i dati che possono cambiare, con il valore usato qui e un intervallo plausibile; procedimento descrive il ragionamento o i passaggi validi per ogni variante.\nSe non trovi materiale adatto restituisci {\"items\": []}. Non assegnare ID, stato o timestamp. Scrivi in italiano accademico.",
+    "chiedi": "Proponi un esercizio come quelli svolti a lezione, per verificare che lo studente sappia applicare il procedimento e non solo ricordarlo.\nDai la situazione e tutti i dati, e chiedi un risultato preciso. Se il testo svolge solo una parte dell'esercizio, chiedi quella parte.\nNella soluzione riporta i passaggi e il risultato, come li fa il docente.",
     "correzione": "soluzione",
-    "varianti": true,
+    "varianti": "dopo",
+    "varianti_numero": 1,
     "originali": {
       "classificazione": {
         "nessuno": "Nessun esercizio svolto e nessuna spiegazione di come si risolve un tipo di esercizio: solo teoria, esempi citati di sfuggita o esercizi soltanto annunciati o assegnati.",
@@ -53,9 +55,10 @@
     "cerca": "Query SQL, interrogazioni di basi di dati e relazioni fra tabelle.",
     "anche_adatti": false,
     "continua": false,
-    "chiedi": "Proponi una query SQL da scrivere, con schema e dati sufficienti.",
+    "chiedi": "Proponi una query SQL da scrivere su un problema come quelli visti a lezione. Dai lo schema delle tabelle (con qualche riga di esempio se serve) e chiedi un risultato preciso. Nella soluzione scrivi la query corretta e spiega in breve perché funziona.",
     "correzione": "soluzione",
-    "varianti": false
+    "varianti": "no",
+    "varianti_numero": 1
   },
   {
     "id": "codice",
@@ -65,9 +68,10 @@
     "cerca": "Codice sorgente, algoritmi e programmazione.",
     "anche_adatti": false,
     "continua": false,
-    "chiedi": "Proponi un problema di programmazione basato sul testo.",
+    "chiedi": "Proponi un breve programma o una funzione da scrivere, o un frammento da completare o correggere, sugli argomenti della lezione. Specifica ingressi, uscite attese e linguaggio. Nella soluzione scrivi il codice corretto e spiega i passaggi chiave.",
     "correzione": "soluzione",
-    "varianti": false
+    "varianti": "no",
+    "varianti_numero": 1
   },
   {
     "id": "timeline-di-eventi",
@@ -77,9 +81,10 @@
     "cerca": "Sequenze cronologiche ed eventi con rapporti temporali.",
     "anche_adatti": false,
     "continua": false,
-    "chiedi": "Chiedi di ricostruire gli eventi in ordine e motivare i collegamenti.",
+    "chiedi": "Chiedi di ricostruire in ordine cronologico gli eventi della lezione: dai gli eventi in ordine sparso (con o senza date) e chiedi di ordinarli spiegando i collegamenti fra un evento e il successivo.",
     "correzione": "testo",
-    "varianti": false
+    "varianti": "no",
+    "varianti_numero": 1
   },
   {
     "id": "classificazione",
@@ -89,9 +94,10 @@
     "cerca": "Elementi ordinabili in categorie definite nel testo.",
     "anche_adatti": false,
     "continua": false,
-    "chiedi": "Chiedi di classificare gli elementi e motivare le categorie.",
+    "chiedi": "Dai un elenco di elementi visti a lezione e chiedi di classificarli secondo un criterio spiegato dal docente, motivando la scelta per ciascuno. Non indicare le categorie se fanno parte di ciò che va ricordato.",
     "correzione": "testo",
-    "varianti": false
+    "varianti": "no",
+    "varianti_numero": 1
   },
   {
     "id": "dimostrazione",
@@ -101,8 +107,9 @@
     "cerca": "Teoremi, proposizioni e passaggi dimostrativi.",
     "anche_adatti": false,
     "continua": false,
-    "chiedi": "Chiedi di ricostruire una dimostrazione dal testo, con tutti i passaggi.",
+    "chiedi": "Chiedi di dimostrare un enunciato visto a lezione: scrivi l'enunciato con le ipotesi e la tesi, senza suggerire la strategia. Nella soluzione riporta la dimostrazione del docente passo per passo.",
     "correzione": "soluzione",
-    "varianti": false
+    "varianti": "no",
+    "varianti_numero": 1
   }
 ]

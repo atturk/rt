@@ -313,7 +313,7 @@ def answer(lesson_id: int, body: schemas.RecallAnswer, lesson_dir: LessonDir, ac
             raise ApiError(422, "validation_error", str(exc))
     if body.skip_followup:
         from rt.services.recall_service import skip_recall_followup
-        parte_mancante = skip_recall_followup(lesson_dir, body.question_id)
+        parte_mancante = skip_recall_followup(lesson_dir, body.question_id, force_mock=body.mock, actor=actor)
         return JSONResponse(status_code=200, content={"message": "Approfondimento saltato.", "parte_mancante": parte_mancante})
     answer_text = "[Non lo so]" if body.dont_know else (body.answer or "").strip()
     if not answer_text:
@@ -369,9 +369,9 @@ def regenerate_question(lesson_id: int, body: schemas.RecallRegenerate, lesson_d
 
 @router.post("/lessons/{lesson_id}/recall/seen", response_model=schemas.Message,
              summary="Segna come vista la valutazione di una risposta aperta")
-def seen(lesson_id: int, body: schemas.RecallSkip, lesson_dir: LessonDir, _actor: Actor):
+def seen(lesson_id: int, body: schemas.RecallSkip, lesson_dir: LessonDir, actor: Actor):
     from rt.services.recall_editing import mark_answer_seen
-    mark_answer_seen(lesson_dir, body.question_id)
+    mark_answer_seen(lesson_dir, body.question_id, actor=actor)
     return {"message": "Valutazione vista."}
 
 
