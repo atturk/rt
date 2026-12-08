@@ -3,7 +3,7 @@
 (function () {
   // Da compilare quando ci sono: link del gruppo Telegram, del modulo di feedback (Tally)
   // e della guida «La tua chiave in 3 minuti». Finché sono vuoti i link restano segnaposto.
-  var LINK = { telegram: '', feedback: '', chiave: '' };
+  var LINK = { telegram: '', feedback: '', chiave: 'chiave.html' };
 
   var q = new URLSearchParams(location.search);
   var ua = navigator.userAgent || '';

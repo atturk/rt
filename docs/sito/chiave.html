@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RT · La tua chiave in 3 minuti</title>
+  <meta name="description" content="Come creare una chiave OpenRouter e collegarla a RT, passo per passo.">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121413" media="(prefers-color-scheme: dark)">
+  <link rel="icon" type="image/svg+xml" href="img/icona.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+  <link rel="stylesheet" href="stile.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="logo" href="./" aria-label="RT, pagina principale">rt</a>
+      <nav aria-label="Principale">
+        <a class="opz" href="./#chiavi">Chiavi e costi</a>
+        <a class="opz" href="./#come-funziona">Come funziona</a>
+        <a class="opz" href="guida/">Guida</a>
+        <a class="gh" href="https://github.com/atturk/rt" aria-label="RT su GitHub" title="GitHub"><svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+        <a class="sc" href="download.html">Scarica</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="ok">
+      <div class="wrap">
+        <h1>La tua chiave in 3 minuti.</h1>
+        <p class="intro">RT usa i modelli AI tramite il tuo account presso un fornitore: paghi solo quello che usi, direttamente a lui. Se non ne hai uno, il più semplice è <strong>OpenRouter</strong>: un solo account per usare i modelli di OpenAI, Google, Anthropic e altri.</p>
+        <p class="stato">Hai già una chiave di OpenAI, Google o un altro fornitore? Vai direttamente al <a href="#passo-rt">passo 7</a> e scegli il tuo provider.</p>
+      </div>
+    </section>
+
+    <section class="passi" aria-labelledby="passi-titolo">
+      <div class="wrap">
+        <div class="testa"><h2 id="passi-titolo">Con OpenRouter</h2></div>
+        <ol class="lista">
+          <li>
+            <div class="tx"><span class="n">1</span><div><h3>Crea un account OpenRouter</h3><p>Vai su <a href="https://openrouter.ai" target="_blank" rel="noopener">openrouter.ai</a> e premi <strong>Sign up</strong>. Il modo più veloce è entrare con Google o GitHub.</p></div></div>
+            <figure class="shot img"><img src="img/chiave/1-registrati.webp" alt="La finestra Sign Up di OpenRouter, con i pulsanti per entrare con GitHub o Google evidenziati" loading="lazy" decoding="async"></figure>
+          </li>
+          <li>
+            <div class="tx"><span class="n">2</span><div><h3>Aggiungi un po' di credito</h3><p>Apri la pagina <a href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener">Credits</a> e premi <strong>Add credits</strong>.</p></div></div>
+            <figure class="shot img"><img src="img/chiave/2-credito.webp" alt="Il riquadro Buy Credits con il pulsante Add credits evidenziato" loading="lazy" decoding="async"></figure>
+          </li>
+          <li>
+            <div class="tx"><span class="n">3</span><div><h3>Scegli l'importo e paga</h3><p>Per iniziare bastano 10 $: con RT una lezione costa pochi centesimi. Premi <strong>Continue to Stripe</strong> e paga con carta o Apple Pay. Al totale OpenRouter aggiunge una piccola commissione e l'IVA.</p></div></div>
+            <figure class="shot img"><img src="img/chiave/3-importo.webp" alt="La finestra Add Credits con l'importo 10 e il pulsante Continue to Stripe evidenziati" loading="lazy" decoding="async"></figure>
+          </li>
+          <li>
+            <div class="tx"><span class="n">4</span><div><h3>Crea una nuova chiave</h3><p>Apri la pagina <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">Keys</a> e premi <strong>New key</strong>.</p></div></div>
+            <figure class="shot img"><img src="img/chiave/4-nuova-chiave.webp" alt="La pagina Keys di OpenRouter con il pulsante New key evidenziato" loading="lazy" decoding="async"></figure>
+          </li>
+          <li>
+            <div class="tx"><span class="n">5</span><div><h3>Dagli un nome e un limite</h3><p>Come nome scrivi <strong>RT</strong>. In <em>Credit limit</em> scegli <strong>Custom amount</strong>, per esempio 2 $ ogni settimana (<strong>Weekly</strong>): così, anche se la chiave finisse in mani sbagliate, non può spendere più di così. Poi premi <strong>Create</strong>.</p></div></div>
+            <figure class="shot img"><img src="img/chiave/5-nome-limite.webp" alt="La finestra Create API key: nome RT e limite di 2 dollari a settimana evidenziati" loading="lazy" decoding="async"></figure>
+          </li>
+          <li>
+            <div class="tx"><span class="n">6</span><div><h3>Copia la chiave</h3><p>Premi il pulsante per copiarla. OpenRouter te la mostra <strong>una volta sola</strong>: se la perdi, ne crei un'altra.</p></div></div>
+            <figure class="shot img"><img src="img/chiave/6-copia.webp" alt="La finestra Your new key con il pulsante per copiare evidenziato" loading="lazy" decoding="async"></figure>
+          </li>
+          <li class="chiave" id="passo-rt">
+            <div class="tx"><span class="n">7</span><div><span class="bd">Il passo in RT</span><h3>Incollala in RT</h3><p>In RT apri <strong>Impostazioni → Modelli e connessioni</strong> e scorri fino a <strong>Nuova connessione</strong>. Scegli <strong>OpenRouter</strong> come provider, incolla la chiave in <strong>Chiave API 1</strong> e premi <strong>Crea connessione</strong>.</p></div></div>
+            <figure class="shot img"><img src="img/chiave/7-rt.webp" alt="Le impostazioni di RT, sezione Modelli e connessioni: il modulo Nuova connessione con provider OpenRouter e la chiave incollata" loading="lazy" decoding="async"></figure>
+          </li>
+          <li>
+            <div class="tx"><span class="n">8</span><div><h3>Fatto</h3><p>Accanto alla chiave compare <strong>Impostata</strong>. RT la conserva nel suo archivio cifrato e da qui in poi non la mostra più. Puoi lavorare la tua prima lezione.</p></div></div>
+            <figure class="shot img"><img src="img/chiave/8-impostata.webp" alt="La connessione OpenRouter in RT, con la chiave segnata come Impostata" loading="lazy" decoding="async"></figure>
+          </li>
+        </ol>
+        <p class="torna"><a href="installa.html">← Torna all'installazione</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <div class="wrap">
+      <nav><a href="./">Home</a><a href="guida/">Guida</a><a href="guida/privacy/">Privacy</a><a href="https://github.com/atturk/rt">Codice sorgente</a></nav>
+      <span>© 2026 Attilio Turco · RT è software libero (AGPL-3.0).</span>
+    </div>
+  </footer>
+</body>
+</html>
