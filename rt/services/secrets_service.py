@@ -131,11 +131,16 @@ def list_secrets(path: Optional[PathLike] = None) -> Dict[str, Dict[str, str]]:
 
 
 def set_secret(name: str, value: str, path: Optional[PathLike] = None) -> None:
+    from rt.security.secrets import apply_to_environ, record_injected
     s = store(path)
     if not s.exists():
         raise SecretStoreError("Archivio non inizializzato: esegui prima 'rt secrets init'.")
-    s.set(name, value)
-    os.environ[name] = value.strip()
+    clean = value.strip()
+    s.set(name, clean)
+    os.environ[name] = clean
+    record_injected(name, clean)
+    if path is None or Path(path).resolve() == default_store_path().resolve():
+        apply_to_environ()
 
 
 def unset_secret(name: str, path: Optional[PathLike] = None) -> bool:

@@ -524,6 +524,12 @@ class Worker:
         except Exception as exc:
             logger.warning("Lettura dei lotti batch aperti non riuscita: %s", exc)
             return 0
+        if batches:
+            try:
+                from rt.core.config import load_env_file
+                load_env_file()
+            except Exception:
+                logger.debug("Ricaricamento segreti prima del polling batch non riuscito", exc_info=True)
 
         for batch in batches:
             batch_id = batch["batch_id"]
@@ -696,6 +702,11 @@ class Worker:
         self.on_message(f"▶ job {job.id[:8]} {job.type}" + (f" · {os.path.basename(job.lesson_path)}" if job.lesson_path else ""))
         outcome: Optional[JobOutcome] = None
         try:
+            try:
+                from rt.core.config import load_env_file
+                load_env_file()
+            except Exception:
+                logger.debug("Ricaricamento segreti prima del job %s non riuscito", job.id, exc_info=True)
             try:
                 from rt.llm.deferred import use_batch_fallback, use_job_id
                 from rt.llm.errors import DeferredCall, DeferredPhase

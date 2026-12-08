@@ -22,6 +22,7 @@ os.environ come prima. Senza secrets.enc non succede nulla: tutto funziona come 
 Nessun valore di un segreto compare in messaggi d'errore, log o repr.
 """
 import base64
+import hashlib
 import json
 import logging
 import os
@@ -40,6 +41,7 @@ PathLike = Union[str, Path]
 
 MASTER_KEY_ENV = "RT_MASTER_KEY"
 SECRETS_FILE_ENV = "RT_SECRETS_FILE"
+STORE_INJECTED_ENV = "RT_STORE_INJECTED"
 KEYRING_SERVICE = "rt"
 KEYRING_USERNAME = "master_key"
 KEYRING_USERNAME_V2 = "master_key_v2"
@@ -417,9 +419,31 @@ def is_initialized(project_root: Optional[PathLike] = None) -> bool:
     return default_store_path(project_root).is_file()
 
 
-_cache: Dict[str, object] = {}          # path -> (mtime_ns, size, {name: value})
+_cache: Dict[str, object] = {}          # path -> ((mtime_ns, size, sha256), {name: value})
 _injected: Dict[str, str] = {}          # nomi messi in os.environ dallo store
+_seeded_from_env: bool = False
 _warned: set = set()
+
+
+def _sync_injected_env() -> None:
+    """Propaga ai processi figli l'elenco dei segreti gestiti dallo store."""
+    if _injected:
+        os.environ[STORE_INJECTED_ENV] = ",".join(sorted(_injected))
+    else:
+        os.environ.pop(STORE_INJECTED_ENV, None)
+
+
+def _seed_injected_from_env() -> None:
+    """All'avvio di un figlio, riconosce i nomi ereditati dal padre che arrivano dallo store."""
+    global _seeded_from_env
+    if _seeded_from_env:
+        return
+    _seeded_from_env = True
+    raw = os.environ.get(STORE_INJECTED_ENV, "")
+    for part in raw.split(","):
+        name = part.strip()
+        if name and name in os.environ and name not in _injected:
+            _injected[name] = os.environ[name]
 
 
 def _invalidate_cache() -> None:
@@ -428,8 +452,9 @@ def _invalidate_cache() -> None:
 
 
 def _read_cached(store: EncryptedFileSecretStore) -> Dict[str, str]:
+    raw = store.path.read_bytes()
     st = store.path.stat()
-    stamp = (st.st_mtime_ns, st.st_size)
+    stamp = (st.st_mtime_ns, st.st_size, hashlib.sha256(raw).digest())
     key = str(store.path.resolve())
     with _lock:
         hit = _cache.get(key)
@@ -468,11 +493,21 @@ def apply_to_environ(dotenv_values: Optional[Dict[str, Optional[str]]] = None,
         return
     dotenv_values = dotenv_values or {}
     with _lock:
+        _seed_injected_from_env()
         for name, value in values.items():
             current = os.environ.get(name)
             if current is None or current == dotenv_values.get(name) or current == _injected.get(name):
                 os.environ[name] = value
                 _injected[name] = value
+        for name in list(_injected):
+            if name not in values and os.environ.get(name) == _injected[name]:
+                fallback = dotenv_values.get(name)
+                if fallback is not None:
+                    os.environ[name] = fallback
+                else:
+                    os.environ.pop(name, None)
+                _injected.pop(name, None)
+        _sync_injected_env()
         for name, value in dotenv_values.items():
             if value and name not in values and _is_known_secret_name(name) and os.environ.get(name) == value:
                 _warn_once(
@@ -492,15 +527,25 @@ def _is_known_secret_name(name: str) -> bool:
         return False
 
 
+def record_injected(name: str, value: str) -> None:
+    """Registra un segreto scritto nello store in questo processo e lo propaga ai figli."""
+    with _lock:
+        _seed_injected_from_env()
+        _injected[name] = value
+        _sync_injected_env()
+
+
 def injected_secret_values() -> List[str]:
     """Valori caricati dallo store cifrato, per la redazione in sanitize_secrets."""
     with _lock:
+        _seed_injected_from_env()
         return list(_injected.values())
 
 
 def source_of(name: str) -> str:
     """'store' se il valore corrente di os.environ[name] viene dallo store, altrimenti 'env'."""
     with _lock:
+        _seed_injected_from_env()
         injected = _injected.get(name)
     if injected is not None and os.environ.get(name) == injected:
         return "store"
@@ -510,14 +555,18 @@ def source_of(name: str) -> str:
 def forget_injected(name: str) -> None:
     """Dopo l'eliminazione di un segreto: il valore non va più redatto né riapplicato."""
     with _lock:
+        _seed_injected_from_env()
         _injected.pop(name, None)
         _cache.clear()
+        _sync_injected_env()
 
 
 def _reset_for_tests() -> None:
-    global _cached_master_key
+    global _cached_master_key, _seeded_from_env
     with _lock:
         _cache.clear()
         _injected.clear()
+        _seeded_from_env = False
         _warned.clear()
         _cached_master_key = None
+        os.environ.pop(STORE_INJECTED_ENV, None)

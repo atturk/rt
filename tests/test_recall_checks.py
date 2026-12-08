@@ -114,3 +114,17 @@ def test_evaluation_only_flags_clear_contradictions():
     assert evaluation_issue({'correttezza': 90, 'completezza': 80, 'commento': 'ok', 'outcome': 'corretta'}) is None
     assert evaluation_issue({'correttezza': 30, 'completezza': 80, 'commento': 'ok', 'outcome': 'corretta'}) == 'esito incoerente'
     assert evaluation_issue({'correttezza': 90, 'completezza': 90, 'commento': 'ok', 'outcome': 'sbagliata'}) == 'esito incoerente'
+
+
+def test_quiz_correct_option_over_40_percent_longer_logs_warning_without_discarding(caplog):
+    import logging
+    q = {
+        'type': 'quiz',
+        'question_text': "Qual è il ruolo dell'ADH nell'osmolarità?",
+        # corretta=28 caratteri vs media errate=(15+15+15)/3=15 -> +86% (>40%), ma <=40 quindi non scartata
+        'options': ['Aumenta il riassorbimento idrico', 'Riduce il sodio', 'Blocca il calcio', 'Alza il potassio'],
+        'correct_index': 0,
+    }
+    with caplog.at_level(logging.WARNING, logger='rt.pipeline.recall_checks'):
+        assert question_issue(q, MEDICINE) is None
+    assert any('40%' in r.message for r in caplog.records)

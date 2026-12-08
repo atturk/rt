@@ -168,7 +168,7 @@ test('Telegram: interruttore, token e chat trovata dopo /start', async ({ page }
   await expect(tg.getByLabel('Token del bot', { exact: true })).toHaveValue('')
   await expect(tg.getByTestId('telegram-chat')).toContainText('Chat collegata')
   await expect(region(page, 'Ultime notifiche inviate')).toBeVisible()
-  await expect(page.locator('input[type=password]')).toHaveCount(0)
+  await expect(tg.getByLabel('Token del bot', { exact: true })).toHaveAttribute('type', 'password')
 })
 
 test('Info contiene la cartella dati, il wizard e l’uscita; Accesso contiene il QR', async ({ page }) => {

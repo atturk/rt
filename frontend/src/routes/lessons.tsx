@@ -401,7 +401,11 @@ export function LessonPage() {
   const dismissJob = useDismissJob()
   const dismissNotice = useDismissLessonNotice(id)
   const latestJob = jobs.data?.[0]
-  const failedJob = latestJob?.state === 'failed' && !latestJob.dismissed ? latestJob : null
+  const isRecallGenerationJob = latestJob?.type === 'recall_generate' || latestJob?.type === 'recall_batch'
+  const failedJob =
+    latestJob?.state === 'failed' && !latestJob.dismissed && !(panel === 'domande' && isRecallGenerationJob)
+      ? latestJob
+      : null
   const lessonHasContent = lesson.data?.phases.rewrite === 'VALID' || (Boolean(document.data?.markdown?.trim()) && !document.data?.pending)
   const isBrokenLessonFailure = Boolean(failedJob && isMainPipelineJob(failedJob) && !lessonHasContent)
   const job = jobs.data?.find((j) => j.type !== 'documents' && isActive(j.state)) ?? jobs.data?.find((j) => j.state === 'waiting_for_decision')

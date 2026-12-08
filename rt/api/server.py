@@ -132,12 +132,31 @@ class PollingAccessFilter:
         return not (path in POLLING_PATHS or (path.startswith("/api/v1/lessons/") and path.endswith(POLLING_SUFFIXES)))
 
 
+class DisconnectNoiseFilter:
+    """Toglie o declassa i traceback ConnectionResetError/WinError 10054 da chiusura socket client."""
+
+    def filter(self, record) -> bool:
+        exc = record.exc_info[1] if record.exc_info else None
+        if exc is not None:
+            from rt.api.routers.lessons import _is_client_disconnect
+            if _is_client_disconnect(exc):
+                return False
+        msg = record.getMessage()
+        if "WinError 10054" in msg or "ConnectionResetError" in msg:
+            return False
+        return True
+
+
 def log_config() -> dict:
     import copy
+    import logging
     from uvicorn.config import LOGGING_CONFIG
     config = copy.deepcopy(LOGGING_CONFIG)
     config.setdefault("filters", {})["polling"] = {"()": "rt.api.server.PollingAccessFilter"}
+    config["filters"]["disconnect_noise"] = {"()": "rt.api.server.DisconnectNoiseFilter"}
     config["handlers"]["access"].setdefault("filters", []).append("polling")
+    config["handlers"]["default"].setdefault("filters", []).append("disconnect_noise")
+    logging.getLogger("asyncio").addFilter(DisconnectNoiseFilter())
     return config
 
 

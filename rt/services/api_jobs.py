@@ -356,7 +356,7 @@ def recall_batch_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
                                           instructions=p.get("instructions"),
                                           selection=p.get("selection"), summary=summary)
         ctx.emit(Notice(message=recall_generation_notice(summary, count, len(generated))))
-    return _done(recall_overview(job.lesson_path), lesson_path=job.lesson_path)
+    return _done({**recall_overview(job.lesson_path), "generated": len(generated)}, lesson_path=job.lesson_path)
 
 
 def recall_generation_notice(summary, requested, generated):

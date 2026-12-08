@@ -936,8 +936,8 @@ export function NewConnectionForm({
                     <Input
                       id={`conn-key-${i}`}
                       name={`conn-key-${i}`}
-                      type="text"
-                      autoComplete="off"
+                      type={isShown ? 'text' : 'password'}
+                      autoComplete="new-password"
                       autoCorrect="off"
                       autoCapitalize="off"
                       spellCheck={false}
@@ -946,7 +946,7 @@ export function NewConnectionForm({
                       data-lpignore="true"
                       data-bwignore=""
                       data-form-type="other"
-                      className={cn('h-11 pr-10', !isShown && 'secret-mask')}
+                      className="h-11 pr-10"
                       value={key}
                       required={i === 0}
                       placeholder={provider === 'openrouter' ? 'sk-or-v1-…' : 'Incolla la tua chiave API'}

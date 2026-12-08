@@ -1,4 +1,5 @@
 """Lezioni: elenco, dettaglio, stato delle fasi, documento, audio, export, outline, issue, costi."""
+import errno
 import logging
 import os
 from typing import List, Literal, Optional
@@ -262,11 +263,38 @@ def restore_pipeline(lesson_id: int, lesson_dir: LessonDir, _actor: Actor,
     return restore_pipeline_version(lesson_id, lesson_dir, body.lease_token)
 
 
+logger = logging.getLogger(__name__)
+
+
+def _is_client_disconnect(exc: BaseException) -> bool:
+    if isinstance(exc, (ConnectionResetError, BrokenPipeError, ConnectionAbortedError)):
+        return True
+    if isinstance(exc, OSError):
+        return exc.errno in (errno.ECONNRESET, errno.EPIPE, errno.ECONNABORTED) or getattr(exc, "winerror", None) in (
+            10054,
+            10053,
+            995,
+        )
+    return False
+
+
+class _AudioFileResponse(FileResponse):
+    """FileResponse che ignora senza traceback l'interruzione della connessione da parte del client."""
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        except OSError as exc:
+            if not _is_client_disconnect(exc):
+                raise
+            logger.debug("Streaming audio interrotto dal client (%s): %s", scope.get("path", ""), exc)
+
+
 @router.get("/lessons/{lesson_id}/audio", summary="Audio della lezione (supporta Range)",
             response_class=FileResponse, responses={200: {"content": {"audio/*": {}}}, 206: {"description": "Contenuto parziale"}})
 def get_audio(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
     from rt.services.audio_service import playable_audio
-    return FileResponse(playable_audio(_audio_path(lesson_dir)))
+    return _AudioFileResponse(playable_audio(_audio_path(lesson_dir)))
 
 
 def _audio_path(lesson_dir: str) -> str:
@@ -643,7 +671,6 @@ def delete_lesson_export(job_id: str, _actor: Actor):
 def get_outline(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
     from rt.pipeline.outline import get_outline_path
     from rt.services.outline_service import get_outline_review
-    import os
     if not fs.isfile(get_outline_path(lesson_dir)):
         raise ApiError(404, "outline_not_found", "Outline non ancora generata.")
     return get_outline_review(lesson_dir)

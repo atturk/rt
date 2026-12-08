@@ -91,3 +91,27 @@ it('Vai alla settimana dalla vista annuale apre la settimana scelta', () => {
   expect(screen.queryByTestId('calendar-year-view')).not.toBeInTheDocument()
   expect(mocks.currentDate).toBe('2026-11-02')
 })
+
+it('rientrando nel Calendario il menu Modifica orario resta chiuso anche con orario vuoto e dopo chiusura con spunta', () => {
+  const emptyWeek = { ...week, days: [{ ...week.days[0], events: [] }] }
+  const origDays = week.days
+  week.days = emptyWeek.days
+  try {
+    const first = open()
+    const pencil = screen.getByRole('button', { name: 'Modifica orario' })
+    expect(pencil).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: 'Fatto' })).toBeNull()
+
+    fireEvent.click(pencil)
+    expect(screen.getByRole('button', { name: 'Fatto' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Fatto' }))
+    expect(screen.getByRole('button', { name: 'Modifica orario' })).toHaveAttribute('aria-expanded', 'false')
+
+    first.unmount()
+    open()
+    expect(screen.getByRole('button', { name: 'Modifica orario' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: 'Fatto' })).toBeNull()
+  } finally {
+    week.days = origDays
+  }
+})

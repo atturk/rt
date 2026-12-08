@@ -34,11 +34,16 @@ def regenerate(lesson_dir, question_id, comment, *, job_id, force_mock=False):
         'unita': [{'id': u.unit_id, 'titolo': u.title, 'testo': u.content} for u in units],
     }, ensure_ascii=False)
     system = ('Rigenera una sola domanda dello stesso tipo dell’originale usando esclusivamente le unità '
-              'fornite e seguendo il commento dell’utente. Non ripetere l’originale. Restituisci il JSON '
-              'GeneratedRecallQuestion. Quiz: domanda sotto 600 caratteri, quattro opzioni distinte '
-              'entro 200 caratteri, risposta corretta sempre in options[0] con correct_index=0, e spiegazione '
-              'in pregenerated_material (perché la giusta è giusta e perché ogni distrattore è sbagliato, con '
-              'una breve citazione tra virgolette del testo). '
+              'fornite e seguendo il commento dell’utente. Non ripetere l’originale. Formula la domanda in '
+              'italiano accademico corretto in modo diretto, senza riempitivi («secondo l’unità», «nella lezione», '
+              '«come descritto»), evitando frasi introduttive generiche e privilegiando comprensione '
+              '(perché/come/relazione/confronto). Restituisci il JSON GeneratedRecallQuestion. '
+              'Quiz: domanda sotto 600 caratteri, quattro opzioni distinte entro 200 caratteri con iniziale '
+              'maiuscola coerente, italiano corretto e stessa lunghezza e livello di dettaglio (la corretta non '
+              'deve essere più lunga o più precisa delle errate), risposta corretta sempre in options[0] con '
+              'correct_index=0, e spiegazione in pregenerated_material citando le opzioni per contenuto (mai '
+              '«distrattore 1/2/3», lettere o posizioni, perché vengono mescolate) con una breve citazione tra '
+              'virgolette del testo. '
               'Mirata: nessun materiale pregenerato. Vasta: scaletta ideale. '
               'Niente opzioni o indice per le domande aperte.')
     if definition is not None:

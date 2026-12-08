@@ -445,16 +445,16 @@ export function QuestionsList({
       <div className="overflow-x-auto rounded-lg border bg-card">
         <table className="w-full table-fixed border-collapse text-left text-meta" data-testid="questions-list">
           <colgroup>
-            <col className="w-8" />
+            <col className="w-7" />
             <col />
-            <col className="w-20" />
-            <col className="w-24" />
-            <col className="w-12" />
-            <col className="w-10" />
+            <col className="w-16" />
+            <col className="w-[4.5rem]" />
+            <col className="w-11" />
+            <col className="w-9" />
           </colgroup>
           <thead>
             <tr className="border-b bg-muted/40 text-muted-foreground">
-              <th className="w-8 px-2.5 py-2">
+              <th className="w-7 px-2 py-2">
                 <Checkbox
                   label="Seleziona tutte le domande visibili"
                   checked={allSelected}
@@ -463,11 +463,11 @@ export function QuestionsList({
                   className="size-3.5"
                 />
               </th>
-              <th className="px-2.5 py-2 font-medium">Domanda</th>
-              <th className="px-2.5 py-2 font-medium">Tipo</th>
-              <th className="px-2.5 py-2 font-medium">Esito</th>
-              <th className="px-2.5 py-2 font-medium">Unità</th>
-              <th className="w-10 px-2 py-2 text-right font-medium">
+              <th className="px-2 py-2 font-medium">Domanda</th>
+              <th className="px-2 py-2 font-medium">Tipo</th>
+              <th className="px-2 py-2 font-medium">Esito</th>
+              <th className="px-1.5 py-2 font-medium">Unità</th>
+              <th className="w-9 px-1.5 py-2 text-right font-medium">
                 <span className="sr-only">Azioni</span>
               </th>
             </tr>
@@ -482,7 +482,7 @@ export function QuestionsList({
               return (
                 <tr key={q.id} className="hover:bg-muted/30">
                   <td
-                    className="px-2.5 py-2 align-top"
+                    className="px-2 py-2 align-top"
                     onClick={(e) => {
                       shiftPressedRef.current = e.shiftKey
                     }}
@@ -494,7 +494,7 @@ export function QuestionsList({
                       className="mt-0.5 size-3.5"
                     />
                   </td>
-                  <td className="px-2.5 py-2 align-top">
+                  <td className="px-2 py-2 align-top">
                     <div className="flex items-start gap-1.5">
                       {q.unit_ids.some((u) => pendingUnitIds.has(u)) && (
                         <span
@@ -509,7 +509,7 @@ export function QuestionsList({
                         aria-expanded={expanded}
                         className="min-w-0 flex-1 text-left text-body focus-visible:outline-2 focus-visible:outline-ring rounded-sm"
                       >
-                        <span className={cn('block', !expanded && 'truncate')}>
+                        <span className={cn('block break-words', !expanded && 'line-clamp-3')}>
                           <MathText text={q.question_text} />
                         </span>
                       </button>
@@ -528,11 +528,11 @@ export function QuestionsList({
                       )}
                     </div>
                   </td>
-                  <td className="px-2.5 py-2 align-top">
+                  <td className="px-2 py-2 align-top">
                     <span className="block truncate font-medium text-foreground">{typeText}</span>
                     <span className="block truncate text-muted-foreground">{statusShortLabel(q.status)}</span>
                   </td>
-                  <td className="px-2.5 py-2 align-top">
+                  <td className="px-2 py-2 align-top">
                     <EsitoBadge esito={esito} />
                     {esito === null && <span className="text-muted-foreground">—</span>}
                     {scores?.split(' · ').map((part) => (
@@ -542,7 +542,7 @@ export function QuestionsList({
                   <td className="px-1.5 py-2 align-top font-mono text-muted-foreground">
                     <span className="block break-words">{q.unit_ids.join(', ')}</span>
                   </td>
-                  <td className="px-2 py-1.5 text-right align-top">
+                  <td className="px-1.5 py-1.5 text-right align-top">
                     <QuestionRowMenu
                       asked={q.status === 'answered'}
                       onDelete={() => onDelete(q.id)}

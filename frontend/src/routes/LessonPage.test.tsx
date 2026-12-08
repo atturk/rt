@@ -319,3 +319,31 @@ it('mostra l avviso persistente sulle slide fallite con link a Componenti di RT 
   fireEvent.click(within(banner).getByRole('button', { name: 'Chiudi' }))
   expect(mockDismissNotice).toHaveBeenCalledWith('slide_render_failed')
 })
+
+it('con il pannello Domande aperto non duplica nella colonna lezione l errore di recall_generate', () => {
+  workflow.ready = true
+  workflow.document = { markdown: 'Lezione completa', html: '', sections: [], final: true, pending: false }
+  workflow.jobs = [
+    {
+      id: 'j-recall-err',
+      type: 'recall_generate',
+      payload: {},
+      state: 'failed',
+      error: '{"error":{"message":"API key expired","code":401}}',
+      error_message: 'La chiave API del servizio di IA manca o non è valida: controllala in Impostazioni › Modelli.',
+      attempts: 1,
+      cancel_requested: false,
+      dismissed: false,
+    },
+  ]
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/lezioni/1?panel=domande']}>
+        <Routes>
+          <Route path="/lezioni/:lessonId" element={<LessonPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  expect(screen.queryByTestId('failed-job-notice')).toBeNull()
+})

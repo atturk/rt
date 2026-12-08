@@ -759,7 +759,14 @@ def generate_recall_batch(
     mock = client.force_mock
     raise_if_cancelled()
     report(None, None, f"{label}: aggiorno le etichette del classificatore sulle unità")
-    refresh(lesson_dir, force_mock=mock, view="resolved")
+    refresh_ids = unit_ids
+    if refresh_ids is None:
+        from rt.services.recall_units import _units
+        stored_sel = load_recall_bank(lesson_dir).unit_selection or {}
+        all_uids = [u.unit_id for u in _units(lesson_dir)]
+        if stored_sel and all_uids and set(all_uids).issubset(set(stored_sel.get("known") or [])):
+            refresh_ids = [uid for uid in all_uids if uid in set(stored_sel.get("selected") or [])]
+    refresh(lesson_dir, force_mock=mock, view="resolved", unit_ids=refresh_ids)
     raise_if_cancelled()
     if unit_ids is not None:
         # Domande su una parte della lezione: le unità chieste, anche se escluse dal recall.

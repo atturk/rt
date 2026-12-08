@@ -112,12 +112,27 @@ export function RiconoscimentiSection() {
   )
 }
 
+const CHANGELOG_OPEN_KEY = 'rt.changelog.section.open'
+
 /** Note distribuite con RT: nessun HTML o renderer Markdown. */
 export function ChangelogSection({ version }: { version?: string }) {
+  const [open, setOpen] = useState(() => {
+    try { return localStorage.getItem(CHANGELOG_OPEN_KEY) === '1' } catch { return false }
+  })
   const changelog = useQuery({ queryKey: ['system', 'changelog'], queryFn: () => unwrap(api.GET('/api/v1/system/changelog')) })
   const sections = Array.isArray(changelog.data) ? changelog.data : []
+  const toggleOpen = () => {
+    setOpen((prev) => {
+      const next = !prev
+      try {
+        if (next) localStorage.setItem(CHANGELOG_OPEN_KEY, '1')
+        else localStorage.removeItem(CHANGELOG_OPEN_KEY)
+      } catch { /* Resta utilizzabile senza memoria del browser. */ }
+      return next
+    })
+  }
   return (
-    <SettingsGroup id="novita" title="Novità">
+    <SettingsGroup id="novita" title="Novità" collapsible open={open} onToggle={toggleOpen}>
       {changelog.isPending && <p className="px-4 py-3 text-body text-muted-foreground">Carico le novità…</p>}
       {changelog.isError && (
         <div className="px-4 py-3">

@@ -964,3 +964,43 @@ def test_recall_generation_uses_stable_prompt_prefix_and_variable_fewshot(lesson
         assert "CONTESTO DISCIPLINARE" not in c["prompt"]
         assert "REGOLE DAI VOTI" not in c["prompt"]
         assert "Esempio specifico per unità?" in c["prompt"]
+
+
+def test_recall_prompts_and_regeneration_follow_quality_rules(lesson_dir, monkeypatch):
+    from rt.llm import prompts
+    from rt.services.recall_regeneration import regenerate
+
+    # a) Niente etichette "distrattore 1/2/3" nell'esempio JSON; mai citare lettere/posizioni nelle spiegazioni
+    assert '"distrattore 1"' not in prompts.RECALL_QUIZ_SYSTEM_PROMPT
+    assert "distrattore 1/2/3" in prompts.RECALL_QUIZ_SYSTEM_PROMPT
+    assert "contenuto" in prompts.RECALL_QUIZ_SYSTEM_PROMPT
+    # b, c, d, e) Opzioni, lunghezza uguale, niente riempitivi, comprensione, zero domande resta valido
+    for p in (prompts.RECALL_QUIZ_SYSTEM_PROMPT, prompts.RECALL_MIRATA_SYSTEM_PROMPT):
+        assert "secondo l'unità" in p
+        assert "almeno metà delle domande" in p
+        assert "Zero domande è un esito valido" in p
+    assert "iniziale maiuscola coerente" in prompts.RECALL_QUIZ_SYSTEM_PROMPT
+    assert "lunghezza e livello di dettaglio equivalenti" in prompts.RECALL_QUIZ_SYSTEM_PROMPT
+    assert "secondo l'unità" in prompts.RECALL_VASTA_SYSTEM_PROMPT
+
+    # Anche il prompt di rigenerazione include le regole aggiornate
+    qs = generate_recall_batch(lesson_dir, RecallQuestionType.QUIZ, count=1, few_shot_examples=[], force_mock=True)
+    captured = {}
+
+    def fake_call_structured(_self, **kwargs):
+        captured["system_prompt"] = kwargs["system_prompt"]
+        from rt.core.models import GeneratedRecallQuestion
+        return GeneratedRecallQuestion(
+            type=RecallQuestionType.QUIZ,
+            question_text="Perché varia la risposta?",
+            options=["Risposta corretta", "Opzione due", "Opzione tre", "Opzione quattro"],
+            correct_index=0,
+            pregenerated_material="Spiegazione per contenuto.",
+        )
+
+    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", fake_call_structured)
+    regenerate(lesson_dir, qs[0].id, "Migliora", job_id="job-prompt-check", force_mock=False)
+    sys_p = captured["system_prompt"]
+    assert "distrattore 1/2/3" in sys_p
+    assert "iniziale maiuscola coerente" in sys_p
+    assert "secondo l’unità" in sys_p

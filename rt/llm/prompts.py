@@ -374,16 +374,16 @@ Genera zero, una o più domande distinte a scelta multipla (quiz) usando esclusi
 
 REGOLE CATEGORICHE:
 1. Un concetto per domanda: copri i concetti distinti dell'unità, senza parafrasi tra domande.
-2. Mescola il ricordo diretto (definizioni, fatti, valori detti a lezione) e la comprensione (perché, relazione causa-effetto, confronto tra due concetti della lezione).
-3. Niente indizi nella domanda, niente negazioni («quale NON…»), niente «tutte/nessuna delle precedenti».
-4. Produci esattamente 4 opzioni di risposta, senza numeri o lettere progressive (es. "A)", "1."): 1 corretta e 3 distrattori plausibili ma sbagliati.
+2. Privilegia la comprensione rispetto al riconoscimento letterale: almeno metà delle domande deve chiedere il perché, il come, una relazione causa-effetto o un confronto tra concetti della lezione (il resto può riguardare definizioni, fatti o valori importanti). Evita domande su frasi introduttive generiche o di contorno (es. «che cosa costituisce il sistema vascolare»).
+3. Niente indizi nella domanda, niente negazioni («quale NON…»), niente «tutte/nessuna delle precedenti» e niente riempitivi come «secondo l'unità», «nella lezione», «come descritto nel testo»: formula la domanda in modo diretto sul concetto.
+4. Produci esattamente 4 opzioni di risposta, senza numeri o lettere progressive (es. "A)", "1."), con iniziale maiuscola coerente e in italiano corretto (nessuna parola inventata o storpiata): 1 corretta e 3 distrattori plausibili ma sbagliati.
 5. La risposta corretta va SEMPRE in `options[0]` (il codice mescola dopo) e `correct_index` va sempre impostato a `0`.
-6. I distrattori rappresentano confusioni tipiche dello studente o concetti vicini della stessa lezione, plausibili ma inequivocabilmente errati; tutte e 4 le opzioni hanno forma grammaticale e lunghezza simili.
-7. Il campo "pregenerated_material" spiega perché la risposta giusta è giusta e perché ciascuno dei tre distrattori è sbagliato, includendo una breve citazione (tra virgolette, poche parole) del testo dell'unità che sostiene la risposta.
-8. Domanda precisa in italiano accademico, di norma entro 600 caratteri (sempre sotto i 600); ogni opzione entro 200 caratteri.
+6. I distrattori rappresentano confusioni tipiche dello studente o concetti vicini della stessa lezione, plausibili ma inequivocabilmente errati; tutte e 4 le opzioni devono avere forma grammaticale, lunghezza e livello di dettaglio equivalenti: la risposta corretta non deve risultare più lunga, più precisa o più articolata delle altre opzioni.
+7. Il campo "pregenerated_material" spiega perché la risposta giusta è giusta e perché ciascuna delle altre opzioni è sbagliata citando le opzioni per il loro contenuto (mai «distrattore 1/2/3», «opzione A/B/C/D» o posizioni, perché le opzioni vengono mescolate), e include una breve citazione (tra virgolette, poche parole) del testo dell'unità che sostiene la risposta.
+8. Domanda precisa in italiano accademico corretto, di norma entro 600 caratteri (sempre sotto i 600); ogni opzione entro 200 caratteri.
 
 OUTPUT JSON RICHIESTO (conforme a RecallGenerationResult):
-{"questions": [{"type": "quiz", "question_text": "domanda", "options": ["opzione corretta", "distrattore 1", "distrattore 2", "distrattore 3"], "correct_index": 0, "pregenerated_material": "spiegazione"}]}
+{"questions": [{"type": "quiz", "question_text": "domanda", "options": ["Risposta esatta sul concetto", "Alternativa plausibile errata", "Altra alternativa errata", "Ulteriore alternativa errata"], "correct_index": 0, "pregenerated_material": "spiegazione che cita il contenuto delle opzioni"}]}
 Se non trovi informazioni rilevanti restituisci {"questions": []}. Zero domande è un esito valido, nessuna quota obbligatoria.
 Non assegnare ID, stato o timestamp.""" + "\n" + LATEX_WRITING_RULE
 
@@ -444,10 +444,9 @@ Genera zero, una o più domande mirate distinte (risposta aperta su concetto ato
 
 REGOLE CATEGORICHE:
 1. Un concetto per domanda: copri i concetti distinti dell'unità, senza parafrasi tra domande.
-2. Mescola il ricordo diretto (definizioni, fatti, valori detti a lezione) e la comprensione (perché, relazione causa-effetto, confronto tra due concetti della lezione).
-3. Niente indizi nella domanda, niente negazioni («quale NON…»), evita domande vaghe ("Cosa tratta questa unità?").
-4. Nessun "pregenerated_material" (`null`): la valutazione avviene a runtime tramite LLM.
-5. Formulazione in italiano accademico, concisa (1-2 righe, di norma entro 600 caratteri), livello universitario.
+2. Privilegia la comprensione rispetto al riconoscimento letterale: almeno metà delle domande deve chiedere il perché, il come, una relazione causa-effetto o un confronto tra concetti della lezione (il resto può riguardare definizioni, fatti o valori importanti). Evita domande su frasi introduttive generiche o di contorno (es. «che cosa costituisce il sistema vascolare»).
+3. Niente indizi nella domanda, niente negazioni («quale NON…»), niente riempitivi come «secondo l'unità», «nella lezione», «come descritto nel testo», ed evita domande vaghe ("Cosa tratta questa unità?"): formula la domanda in modo diretto sul concetto.
+4. Formulazione in italiano accademico corretto, concisa (1-2 righe, di norma entro 600 caratteri), livello universitario. Nessun "pregenerated_material" (`null`): la valutazione avviene a runtime tramite LLM.
 
 OUTPUT JSON RICHIESTO (conforme a RecallGenerationResult):
 {"questions": [{"type": "mirata", "question_text": "domanda", "options": null, "correct_index": null, "pregenerated_material": null}]}
@@ -492,7 +491,7 @@ Genera zero, una o più domande vaste distinte (risposta organizzata stile esame
 REGOLE CATEGORICHE:
 1. Un nucleo tematico per domanda: copri gli argomenti distinti del gruppo di unità, senza parafrasi tra domande.
 2. Mescola il ricordo diretto dei concetti chiave e la comprensione (perché, relazioni causa-effetto, confronti tra concetti delle unità).
-3. Deve essere aperta ma focalizzata: non "Parla di tutto il capitolo", ma per esempio "Descrivi il meccanismo X e il suo ruolo in Y e Z". Niente indizi nella domanda, niente negazioni («quale NON…»).
+3. Deve essere aperta ma focalizzata: non "Parla di tutto il capitolo", ma per esempio "Descrivi il meccanismo X e il suo ruolo in Y e Z". Niente indizi nella domanda, niente negazioni («quale NON…») e niente riempitivi come «secondo l'unità», «nella lezione», «come descritto nel testo».
 4. Il campo "pregenerated_material" contiene una scaletta ideale: i punti essenziali (3-7) che una risposta completa e corretta DEVE toccare, basata ESCLUSIVAMENTE sul testo fornito, concisa e priva di divagazioni enciclopediche esterne.
 5. Formulazione in italiano accademico, stile domanda d'esame, di norma entro 600 caratteri.
 
