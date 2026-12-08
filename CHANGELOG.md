@@ -1,6 +1,6 @@
 # Novità di RT
 
-## 4.3.12b5 — 2026-12-07
+## 4.3.12b5 — 2026-12-08
 
 ### Novità
 
@@ -10,6 +10,7 @@
 - **Pannello Domande rinnovato**: il pannello si può allargare trascinando il bordo (con vista a tabella e filtri laterali oltre i 700 px), mostra barra di riepilogo per tipo, punteggi ed esito su ogni domanda, filtri per stato, esito e unità, selezione multipla (con scorciatoie da menu, casella per unità e `Maiusc` + clic) e azioni in blocco tra cui «Segna da porre», «Segna come poste», «Elimina» e «Ripassa solo queste».
 - **Soglia risposta corretta**: in **Impostazioni › Domande** puoi regolare la soglia percentuale (predefinita 85%) usata per classificare le domande aperte come corrette o sbagliate nell'elenco e nel ripasso delle sbagliate.
 - **Cache dei prompt delle domande**: le regole e il contesto della lezione vengono messi in cache tra le unità dello stesso tipo durante la generazione.
+- **Menu a scomparsa con un clic**: in Calendario, Studio e «Aggiorna» il menu si apre col clic e si chiude solo con la spunta, così un doppio clic non avvia mai un'azione per sbaglio; i suggerimenti di evidenziatore, gomma e stato mostrano di nuovo le scorciatoie.
 
 ### Modifiche
 
