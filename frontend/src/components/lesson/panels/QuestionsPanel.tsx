@@ -32,7 +32,7 @@ import { cn } from '@/lib/utils'
 import { QuestionEditModal } from './QuestionEditModal'
 import { QuestionsBatchBar } from './QuestionsBatchBar'
 import { ActiveFilterChips, QuestionsFiltersBarA, QuestionsFiltersSidebarB } from './QuestionsFilters'
-import { QuestionsGenerate } from './QuestionsGenerate'
+import { QuestionsGenerate, type RecallGenerationFeedback } from './QuestionsGenerate'
 import { QuestionsList, QuestionsListHeader, type QuickSelectAction } from './QuestionsList'
 import { QuestionsOverview } from './QuestionsOverview'
 import { UnitStrip } from './UnitStrip'
@@ -160,6 +160,42 @@ export function QuestionsPanel({
       (j) => isActive(j.state) && (j.type === 'recall_generate' || j.type === 'recall_batch') && j.lesson_id === id,
     )
 
+  const latestRecallJob = (jobs.data ?? []).find(
+    (j) => (j.type === 'recall_generate' || j.type === 'recall_batch') && j.lesson_id === id,
+  )
+
+  const generationFeedback = useMemo<RecallGenerationFeedback | null>(() => {
+    if (isGenerating || !latestRecallJob) return null
+    if (latestRecallJob.state === 'failed' && !latestRecallJob.dismissed) {
+      const raw = `${latestRecallJob.error_message ?? ''} ${latestRecallJob.error ?? ''}`.toLowerCase()
+      if (
+        raw.includes('401') ||
+        raw.includes('authentication') ||
+        raw.includes('api key') ||
+        raw.includes('chiave api') ||
+        raw.includes('scaduta') ||
+        raw.includes('expired') ||
+        raw.includes('non è valida') ||
+        raw.includes('unauthorized')
+      ) {
+        return { kind: 'auth_error', details: latestRecallJob.error || latestRecallJob.error_message }
+      }
+      const message = (latestRecallJob.error_message || latestRecallJob.error || 'Generazione non riuscita.').trim()
+      return {
+        kind: 'error',
+        message,
+        details: latestRecallJob.error || latestRecallJob.error_message,
+      }
+    }
+    if (
+      latestRecallJob.state === 'succeeded' &&
+      (latestRecallJob.result as { generated?: number } | null)?.generated === 0
+    ) {
+      return { kind: 'empty' }
+    }
+    return null
+  }, [isGenerating, latestRecallJob])
+
   const nonDiscardedQuestions = useMemo(
     () => (questionsList ?? []).filter((q) => q.status !== 'discarded'),
     [questionsList],
@@ -177,30 +213,21 @@ export function QuestionsPanel({
     [recallUnits.data?.units, study?.units, questionsData?.unit_titles, outlineQuery.data?.macro_sections, nonDiscardedQuestions],
   )
 
-  // Conteggi complessivi (per riepilogo e filtri)
-  const { byType, daPorre, byUnit, statusCounts, wrongIds, pendingIds } = useMemo(() => {
+  // Conteggi complessivi per il riepilogo
+  const { byType, daPorre, wrongIds, pendingIds } = useMemo(() => {
     const typeCounts: Record<string, number> = {}
-    const unitCounts: Record<string, number> = {}
     const wrong: string[] = []
     const pending: string[] = []
     let daPorreCount = 0
-    let pendingStatusCount = 0
-    let askedStatusCount = 0
 
     for (const q of nonDiscardedQuestions) {
       const key = resolveQuestionTypeKey(q, registry)
       typeCounts[key] = (typeCounts[key] ?? 0) + 1
-      for (const uid of q.unit_ids) {
-        unitCounts[uid] = (unitCounts[uid] ?? 0) + 1
-      }
       // «Da porre» = mai posta o mostrata senza risposta (il ripasso la ripropone); «Poste» = risposte.
       if (q.status === 'pending' || q.status === 'asked') {
         // Il riepilogo conta quelle che il ripasso porrà: fuori le unità con punti da verificare.
         if (!q.unit_ids.some((u) => pendingUnitIds.has(u))) daPorreCount++
-        pendingStatusCount++
         pending.push(q.id)
-      } else if (q.status === 'answered') {
-        askedStatusCount++
       }
       if (resolveQuestionEsito(q) === 'sbagliata') {
         wrong.push(q.id)
@@ -210,12 +237,6 @@ export function QuestionsPanel({
     return {
       byType: typeCounts,
       daPorre: daPorreCount,
-      byUnit: unitCounts,
-      statusCounts: {
-        tutte: nonDiscardedQuestions.length,
-        pending: pendingStatusCount,
-        asked: askedStatusCount,
-      },
       wrongIds: wrong,
       pendingIds: pending,
     }
@@ -223,6 +244,47 @@ export function QuestionsPanel({
 
   const unitFilterSet = useMemo(() => new Set(unitFilter), [unitFilter])
   const typeFilterSet = useMemo(() => new Set(typeFilter), [typeFilter])
+
+  // Conteggi a faccette: ogni gruppo applica tutti gli altri filtri attivi tranne il proprio.
+  const { facetStatusCounts, facetTypeCounts, facetUnitCounts } = useMemo(() => {
+    const matchesStatus = (q: RecallQuestionDetail) => {
+      if (statusFilter === 'pending') return q.status === 'pending' || q.status === 'asked'
+      if (statusFilter === 'asked') return q.status === 'answered'
+      return true
+    }
+    const matchesOutcome = (q: RecallQuestionDetail) => !outcomeFilter || resolveQuestionEsito(q) === outcomeFilter
+    const matchesUnit = (q: RecallQuestionDetail) => unitFilterSet.size === 0 || q.unit_ids.some((u) => unitFilterSet.has(u))
+    const matchesType = (q: RecallQuestionDetail) =>
+      !isWide || typeFilterSet.size === 0 || typeFilterSet.has(resolveQuestionTypeKey(q, registry))
+
+    const statusCounts = { tutte: 0, pending: 0, asked: 0 }
+    const typeCounts: Record<string, number> = {}
+    const unitCounts: Record<string, number> = {}
+
+    for (const q of nonDiscardedQuestions) {
+      const okStatus = matchesStatus(q)
+      const okOutcome = matchesOutcome(q)
+      const okUnit = matchesUnit(q)
+      const okType = matchesType(q)
+
+      if (okOutcome && okUnit && okType) {
+        statusCounts.tutte++
+        if (q.status === 'pending' || q.status === 'asked') statusCounts.pending++
+        else if (q.status === 'answered') statusCounts.asked++
+      }
+      if (okStatus && okOutcome && okUnit) {
+        const key = resolveQuestionTypeKey(q, registry)
+        typeCounts[key] = (typeCounts[key] ?? 0) + 1
+      }
+      if (okStatus && okOutcome && okType) {
+        for (const uid of q.unit_ids) {
+          unitCounts[uid] = (unitCounts[uid] ?? 0) + 1
+        }
+      }
+    }
+
+    return { facetStatusCounts: statusCounts, facetTypeCounts: typeCounts, facetUnitCounts: unitCounts }
+  }, [nonDiscardedQuestions, statusFilter, outcomeFilter, unitFilterSet, typeFilterSet, isWide, registry])
 
   // Domande filtrate
   const filteredQuestions = useMemo(() => {
@@ -386,10 +448,12 @@ export function QuestionsPanel({
 
   const filterTypes = useMemo(
     () => [
-      ...types.map((t) => ({ id: t.id, label: t.label })),
+      ...types
+        .filter((t) => (byType[t.id] ?? 0) > 0 || typeFilter.includes(t.id))
+        .map((t) => ({ id: t.id, label: t.label })),
       ...(byType._deleted ? [{ id: '_deleted', label: 'Tipo eliminato' }] : []),
     ],
-    [types, byType._deleted],
+    [types, byType, typeFilter],
   )
 
   const answersCount = history.data?.answers?.length ?? 0
@@ -493,6 +557,7 @@ export function QuestionsPanel({
         partInstructions={partInstructions}
         onPartInstructionsChange={setPartInstructions}
         onPartSubmit={handlePartGenerate}
+        feedback={generationFeedback}
       />
 
       <QuestionsListHeader
@@ -513,22 +578,22 @@ export function QuestionsPanel({
 
       <div id="questions-list-body" data-testid="questions-list-body" hidden={!listOpen} className="flex flex-col gap-3">
         {isWide ? (
-          <div className="flex items-start gap-4">
+          <div className="flex items-start gap-3">
             {!isSelectionMode && (
               <QuestionsFiltersSidebarB
                 statusFilter={statusFilter}
                 onStatusChange={setStatusFilter}
-                statusCounts={statusCounts}
+                statusCounts={facetStatusCounts}
                 outcomeFilter={outcomeFilter}
                 onOutcomeChange={setOutcomeFilter}
                 types={filterTypes}
                 typeFilter={typeFilter}
                 onTypeFilterChange={setTypeFilter}
-                typeCounts={byType}
+                typeCounts={facetTypeCounts}
                 sections={unitSections}
                 unitFilter={unitFilter}
                 onUnitFilterChange={setUnitFilter}
-                countsByUnit={byUnit}
+                countsByUnit={facetUnitCounts}
               />
             )}
             <div className="flex min-w-0 flex-1 flex-col gap-2.5">
@@ -572,7 +637,7 @@ export function QuestionsPanel({
                 sections={unitSections}
                 unitFilter={unitFilter}
                 onUnitFilterChange={setUnitFilter}
-                countsByUnit={byUnit}
+                countsByUnit={facetUnitCounts}
               />
             )}
             {listContent}

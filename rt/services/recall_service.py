@@ -150,6 +150,68 @@ def ensure_initial_batch(lesson_dir: str, force_mock: bool = False, *, regenerat
     generate_pool(lesson_dir, force_mock=force_mock)
 
 
+def maybe_enqueue_dopo_variants(
+    lesson_dir: str,
+    question_id: str,
+    *,
+    force_mock: bool = False,
+    actor: str = "system",
+) -> Optional[str]:
+    """Dopo la risposta ad una domanda in modalità 'dopo', accoda varianti in background se non restano aperte."""
+    import os
+    from rt.db.engine import DatabaseUnavailable
+    from rt.pipeline.recall import load_recall_bank
+    from rt.services.custom_question_types import find_type
+    from rt.services.errors import ServiceError
+    from rt.services.jobs import ACTIVE_STATES, get_job_queue
+    from rt.services.model_readiness import check_job_model_configured
+
+    bank = load_recall_bank(lesson_dir)
+    question = next((q for q in bank.questions if q.id == question_id), None)
+    if (
+        question is None
+        or question.type != RecallQuestionType.PERSONALIZZATA
+        or not question.template_id
+        or question.status != RecallQuestionStatus.ANSWERED
+    ):
+        return None
+    definition = find_type(question.custom_type)
+    if definition is None or definition.varianti != "dopo":
+        return None
+    siblings = [q for q in bank.questions if q.template_id == question.template_id]
+    if any(q.status in (RecallQuestionStatus.PENDING, RecallQuestionStatus.ASKED) for q in siblings):
+        return None
+    if fs.isfile(f"{lesson_dir}/info.yaml"):
+        import yaml
+        from rt.db.sync import is_sample_info
+        try:
+            with fs.open(f"{lesson_dir}/info.yaml", "r", encoding="utf-8") as stream:
+                if is_sample_info(yaml.safe_load(stream) or {}):
+                    return None
+        except Exception:
+            pass
+    try:
+        queue = get_job_queue()
+    except (DatabaseUnavailable, RuntimeError):
+        return None
+    existing = queue.list(state=list(ACTIVE_STATES), lesson_id=lesson_dir, job_type="recall_refill")
+    if any(j.payload.get("template_id") == question.template_id for j in existing):
+        return None
+    mock = bool(
+        force_mock
+        or load_recall_session_state(lesson_dir).get("force_mock", False)
+        or os.environ.get("RT_API_MOCK") == "1"
+    )
+    payload = {"qtype": question.custom_type, "template_id": question.template_id, "mock": mock}
+    try:
+        check_job_model_configured("recall_refill", payload)
+    except ServiceError as exc:
+        if exc.code == "model_not_configured":
+            return None
+        raise
+    return queue.enqueue("recall_refill", lesson_dir, payload, created_by=actor)
+
+
 def handle_recall_answer(
     lesson_dir: str,
     question_id: str,
@@ -159,6 +221,7 @@ def handle_recall_answer(
     *,
     mark_answered: bool = True,
     is_followup: bool = False,
+    actor: str = "system",
 ) -> Optional[str]:
     """Salva la risposta a una domanda mirata/vasta e la valuta con l'LLM.
     Ritorna il testo di valutazione, o None se la domanda non esiste o è un quiz
@@ -190,12 +253,16 @@ def handle_recall_answer(
         parte_mancante=None if is_followup else getattr(evaluation, "parte_mancante", None),
         is_followup=is_followup,
     )
+    if mark:
+        maybe_enqueue_dopo_variants(lesson_dir, question_id, force_mock=bool(force_mock), actor=actor)
     return evaluation
 
 
-def skip_recall_followup(lesson_dir: str, question_id: str) -> Optional[str]:
+def skip_recall_followup(lesson_dir: str, question_id: str, *, force_mock: bool = False, actor: str = "system") -> Optional[str]:
     from rt.pipeline.recall import skip_recall_followup as skip_followup
-    return skip_followup(lesson_dir, question_id)
+    parte_mancante = skip_followup(lesson_dir, question_id)
+    maybe_enqueue_dopo_variants(lesson_dir, question_id, force_mock=force_mock, actor=actor)
+    return parte_mancante
 
 
 def next_question(

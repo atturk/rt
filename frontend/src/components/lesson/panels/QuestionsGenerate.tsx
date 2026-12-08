@@ -1,5 +1,6 @@
-import { BookOpen, ChevronDown, ListChecks, Sparkles } from 'lucide-react'
+import { BookOpen, ChevronDown, Info, ListChecks, Sparkles } from 'lucide-react'
 import type { FormEvent } from 'react'
+import { Link } from 'react-router'
 
 import type { RecallGenerateType, RecallType, RecallTypeInfo } from '@/api/recall'
 import { QuestionTypeChips } from '@/components/recall/QuestionTypeChips'
@@ -9,6 +10,76 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { InteractiveUnitStrip, UnitPickerPopover } from './UnitHierarchyPicker'
 import { formatUnits, type UnitSectionGroup } from './questionsPanelUtils'
+
+export type RecallGenerationFeedback =
+  | { kind: 'auth_error'; details?: string | null }
+  | { kind: 'error'; message: string; details?: string | null }
+  | { kind: 'empty' }
+
+function InfoTooltipIcon({ label, content }: { label: string; content: string }) {
+  return (
+    <Tooltip content={content} openOnClick>
+      {(trigger) => (
+        <button
+          type="button"
+          aria-label={label}
+          className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          {...trigger}
+        >
+          <Info className="size-3.5" aria-hidden />
+        </button>
+      )}
+    </Tooltip>
+  )
+}
+
+function GenerationFeedbackRow({ feedback }: { feedback: RecallGenerationFeedback }) {
+  if (feedback.kind === 'auth_error') {
+    return (
+      <p
+        role="alert"
+        data-testid="questions-generate-feedback"
+        className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-meta text-danger"
+      >
+        <span>Chiave API scaduta o non valida</span>
+        <span aria-hidden>·</span>
+        <Link
+          to="/impostazioni/modelli-connessioni"
+          className="font-medium underline underline-offset-2 hover:no-underline"
+        >
+          Impostazioni &gt; Modelli e connessioni
+        </Link>
+      </p>
+    )
+  }
+  if (feedback.kind === 'error') {
+    return (
+      <p
+        role="alert"
+        data-testid="questions-generate-feedback"
+        className="mt-2 flex items-center gap-1.5 text-meta text-danger"
+      >
+        <span className="min-w-0 truncate">{feedback.message}</span>
+        {feedback.details && feedback.details !== feedback.message && (
+          <InfoTooltipIcon label="Dettagli dell'errore" content={feedback.details} />
+        )}
+      </p>
+    )
+  }
+  return (
+    <p
+      role="status"
+      data-testid="questions-generate-feedback"
+      className="mt-2 flex items-center gap-1.5 text-meta text-muted-foreground"
+    >
+      <span>Nessuna domanda nuova</span>
+      <InfoTooltipIcon
+        label="Informazioni su nessuna domanda nuova"
+        content="L'unità è già coperta dalle domande esistenti; si possono aggiungere direttive."
+      />
+    </p>
+  )
+}
 
 export function QuestionsGenerate({
   lessonId,
@@ -36,6 +107,7 @@ export function QuestionsGenerate({
   partInstructions,
   onPartInstructionsChange,
   onPartSubmit,
+  feedback,
 }: {
   lessonId: number
   registry: RecallTypeInfo[]
@@ -62,7 +134,10 @@ export function QuestionsGenerate({
   partInstructions: string
   onPartInstructionsChange: (value: string) => void
   onPartSubmit: (e: FormEvent) => void
+  feedback?: RecallGenerationFeedback | null
 }) {
+  const feedbackNode = !isGenerating && feedback ? <GenerationFeedbackRow feedback={feedback} /> : null
+
   if (isSelectionMode && selectedUnits) {
     return (
       <div className="flex flex-col gap-3">
@@ -118,6 +193,7 @@ export function QuestionsGenerate({
             </span>
           </div>
         )}
+        {feedbackNode}
       </div>
     )
   }
@@ -236,35 +312,38 @@ export function QuestionsGenerate({
   )
 
   return (
-    <details className="group rounded-lg border bg-card px-3 py-2.5" data-testid="questions-generate">
-      <summary className="flex cursor-pointer items-center justify-between text-body font-semibold">
-        <span>Genera altre domande</span>
-        <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
-      </summary>
-      <form
-        onSubmit={onGlobalSubmit}
-        className={cn(
-          'mt-2.5',
-          wide ? 'flex flex-wrap items-center gap-2' : 'flex flex-col gap-2',
-        )}
-      >
-        <div className={cn(wide ? 'shrink-0' : undefined)}>
-          <QuestionTypeChips
-            lessonId={lessonId}
-            types={registry}
-            value={globalType}
-            onChange={onGlobalTypeChange}
-            suggested={suggestions && advice.count ? advice.type : null}
-            hint={`Consigliato per ${advice.count} unità su ${advice.total}`}
-            disabled={isGenerating}
-            withConsigliato
-          />
-        </div>
-        <div className={cn(wide ? 'min-w-[14rem] flex-1' : undefined)}>
-          {scopeControls}
-        </div>
-        {directiveAndSubmit}
-      </form>
-    </details>
+    <div className="rounded-lg border bg-card px-3 py-2.5" data-testid="questions-generate">
+      <details className="group">
+        <summary className="flex cursor-pointer items-center justify-between text-body font-semibold">
+          <span>Genera altre domande</span>
+          <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <form
+          onSubmit={onGlobalSubmit}
+          className={cn(
+            'mt-2.5',
+            wide ? 'flex flex-wrap items-center gap-2' : 'flex flex-col gap-2',
+          )}
+        >
+          <div className={cn(wide ? 'shrink-0' : undefined)}>
+            <QuestionTypeChips
+              lessonId={lessonId}
+              types={registry}
+              value={globalType}
+              onChange={onGlobalTypeChange}
+              suggested={suggestions && advice.count ? advice.type : null}
+              hint={`Consigliato per ${advice.count} unità su ${advice.total}`}
+              disabled={isGenerating}
+              withConsigliato
+            />
+          </div>
+          <div className={cn(wide ? 'min-w-[14rem] flex-1' : undefined)}>
+            {scopeControls}
+          </div>
+          {directiveAndSubmit}
+        </form>
+      </details>
+      {feedbackNode}
+    </div>
   )
 }

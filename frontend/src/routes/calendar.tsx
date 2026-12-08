@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router'
 import { errorMessage } from '@/api/client'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import {
   Calendar as CalendarIcon,
   CalendarSearch,
@@ -301,17 +301,6 @@ export function CalendarPage() {
     const rect = event.currentTarget.getBoundingClientRect()
     setRangeAnchor({ x: rect.left, y: rect.bottom, width: rect.width, height: rect.height })
   }
-
-  // Orario ancora vuoto (nessuna settimana tipo, nessun evento): si entra da soli in «Modifica solo questa
-  // settimana», una volta sola per apertura della pagina, così il primo clic aggiunge subito una lezione.
-  const autoEdited = useRef(false)
-  useEffect(() => {
-    if (autoEdited.current || annual || editing || !week || !templateQuery.data) return
-    if (templateQuery.data.length > 0 || week.days.some(d => (d.events?.length ?? 0) > 0)) return
-    autoEdited.current = true
-    // oxlint-disable-next-line react/set-state-in-effect
-    setEditing('week')
-  }, [annual, editing, week, templateQuery.data])
 
   function beginEditing(mode: 'week' | 'tpl') {
     closeAllPopups()

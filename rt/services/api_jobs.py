@@ -356,7 +356,7 @@ def recall_batch_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
                                           instructions=p.get("instructions"),
                                           selection=p.get("selection"), summary=summary)
         ctx.emit(Notice(message=recall_generation_notice(summary, count, len(generated))))
-    return _done(recall_overview(job.lesson_path), lesson_path=job.lesson_path)
+    return _done({**recall_overview(job.lesson_path), "generated": len(generated)}, lesson_path=job.lesson_path)
 
 
 def recall_generation_notice(summary, requested, generated):
@@ -432,6 +432,7 @@ def recall_evaluate_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
         force_mock=bool(p.get("mock")),
         mark_answered=is_followup,
         is_followup=is_followup,
+        actor=job.created_by or "system",
     )
     if evaluation is None:
         raise ValueError("Domanda inesistente o a scelta multipla.")
@@ -469,10 +470,23 @@ def recall_comment_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
 
 def recall_refill_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
     """Rifornisce il pool di un tipo arrivato alla soglia (dopo una domanda mostrata)."""
+    from rt.pipeline.recall_special import generate_template_variants_if_due
     from rt.services.recall_service import recall_overview, refill_active_type_if_low
+    p = job.payload
     with ctx.activate():
-        refill_active_type_if_low(job.lesson_path, job.payload["qtype"],
-                                  force_mock=bool(job.payload.get("mock")), progress=recall_progress(ctx))
+        if p.get("template_id"):
+            generate_template_variants_if_due(
+                job.lesson_path,
+                p["template_id"],
+                force_mock=bool(p.get("mock")),
+            )
+        else:
+            refill_active_type_if_low(
+                job.lesson_path,
+                p["qtype"],
+                force_mock=bool(p.get("mock")),
+                progress=recall_progress(ctx),
+            )
     return _done(recall_overview(job.lesson_path), lesson_path=job.lesson_path)
 
 

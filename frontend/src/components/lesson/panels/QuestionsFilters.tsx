@@ -164,7 +164,7 @@ export function QuestionsFiltersSidebarB({
     <aside
       aria-label="Filtri"
       data-testid="questions-filters-sidebar"
-      className="flex w-56 shrink-0 flex-col gap-4 border-r pr-3"
+      className="flex w-40 shrink-0 flex-col gap-3 border-r pr-2.5"
     >
       <div className="flex flex-col gap-1.5">
         <span className="text-meta font-semibold text-muted-foreground">Stato</span>
@@ -195,7 +195,7 @@ export function QuestionsFiltersSidebarB({
       <div className="flex flex-col gap-1.5" role="group" aria-label="Filtra per tipo">
         <span className="text-meta font-semibold text-muted-foreground">Tipo</span>
         <ul className="flex flex-col gap-1">
-          {types.filter((t) => (typeCounts[t.id] ?? 0) > 0 || typeFilter.includes(t.id)).map((t) => {
+          {types.map((t) => {
             const count = typeCounts[t.id] ?? 0
             const checked = typeFilter.includes(t.id)
             return (

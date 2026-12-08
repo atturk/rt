@@ -3,6 +3,7 @@ rt.services.human_error
 Traduce gli errori tecnici e le eccezioni in messaggi comprensibili per l'utente,
 mantenendo l'avviso di recupero parziale quando presente.
 """
+import json
 import re
 from typing import Optional
 
@@ -22,6 +23,31 @@ def _clean_internal_terms(msg: str) -> str:
     msg = re.sub(r"\broute\b", "configurazione", msg, flags=re.IGNORECASE)
     msg = re.sub(r"\brecall\b", "ripasso", msg, flags=re.IGNORECASE)
     msg = re.sub(r"\bjob\b", "operazione", msg, flags=re.IGNORECASE)
+    return msg
+
+
+def _strip_json_payload(msg: str) -> str:
+    """Se il messaggio contiene un blocco JSON grezzo (es. risposta provider), estrae il testo leggibile."""
+    idx = msg.find("{")
+    if idx == -1:
+        return msg
+    candidate = msg[idx:]
+    try:
+        parsed = json.loads(candidate)
+    except ValueError:
+        return msg
+    extracted = None
+    if isinstance(parsed, dict):
+        err = parsed.get("error", parsed)
+        if isinstance(err, dict):
+            extracted = err.get("message") or err.get("status")
+        elif isinstance(err, str):
+            extracted = err
+        if not extracted and isinstance(parsed.get("message"), str):
+            extracted = parsed["message"]
+    if extracted and isinstance(extracted, str) and extracted.strip():
+        prefix = msg[:idx].rstrip(" :")
+        return f"{prefix}: {extracted.strip()}" if prefix else extracted.strip()
     return msg
 
 
@@ -76,7 +102,23 @@ def human_error(text: Optional[str]) -> str:
             "o sceglilo in Impostazioni › Modelli."
         )
     # Punto 3d: chiave API mancante o non valida
-    elif any(k in low for k in ("(authentication)", "api key mancante", "invalid api key", "incorrect api key", "authentication_error", "status 401", "http 401")):
+    elif any(
+        k in low
+        for k in (
+            "(authentication)",
+            "api key mancante",
+            "invalid api key",
+            "incorrect api key",
+            "invalid_api_key",
+            "api key expired",
+            "authentication_error",
+            "status 401",
+            "http 401",
+            "unauthorized",
+        )
+    ) or re.search(r'(?:"code"|\'code\'|status|http)\s*[:=]?\s*401\b', low) or (
+        "user not found" in low and ('"code"' in low or "'code'" in low or "401" in low)
+    ):
         base = "La chiave API del servizio di IA manca o non è valida: controllala in Impostazioni › Modelli."
     # Punto 3e: limite di richieste (rate limit)
     elif "(rate_limit)" in low or "rate limit" in low or "status 429" in low:
@@ -103,9 +145,9 @@ def human_error(text: Optional[str]) -> str:
             base = re.sub(r"^(?:[A-Za-z0-9_.]*(?:Error|Exception)):\s*", "", base).strip()
         if _MODEL_WRAPPER_RE.match(base):
             base = _MODEL_WRAPPER_RE.sub("", base).strip()
-            base = _clean_internal_terms(base)
+            base = _clean_internal_terms(_strip_json_payload(base))
         else:
-            base = _clean_internal_terms(base)
+            base = _clean_internal_terms(_strip_json_payload(base))
 
     if has_suffix and SUFFIX not in base:
         base = base.rstrip()

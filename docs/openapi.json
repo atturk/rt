@@ -4416,9 +4416,21 @@
             "type": "string"
           },
           "varianti": {
-            "default": false,
+            "default": "no",
+            "enum": [
+              "no",
+              "dopo",
+              "subito"
+            ],
             "title": "Varianti",
-            "type": "boolean"
+            "type": "string"
+          },
+          "varianti_numero": {
+            "default": 1,
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Varianti Numero",
+            "type": "integer"
           }
         },
         "required": [
@@ -9470,8 +9482,20 @@
             "type": "string"
           },
           "varianti": {
+            "enum": [
+              "no",
+              "dopo",
+              "subito"
+            ],
             "title": "Varianti",
-            "type": "boolean"
+            "type": "string"
+          },
+          "varianti_numero": {
+            "default": 1,
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Varianti Numero",
+            "type": "integer"
           }
         },
         "required": [

@@ -138,12 +138,40 @@ describe('Spazio e cache', () => {
 })
 
 
+it('Novità è chiusa di predefinito, ricorda lo stato in localStorage e gestisce errori di storage', async () => {
+  localStorage.clear()
+  const sections = [{ version: '4.2.4b1', date: '2026-10-09', groups: [{ title: 'Novità', items: ['Voce iniziale.'] }] }]
+  vi.spyOn(api, 'GET').mockResolvedValue(result(sections) as never)
+  const first = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChangelogSection version="4.2.4b1" /></QueryClientProvider>)
+
+  const toggle = screen.getByRole('button', { name: 'Novità' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('button', { name: /4\.2\.4b1/ })).toBeNull()
+
+  await userEvent.click(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  expect(await screen.findByRole('button', { name: /4\.2\.4b1/ })).toBeVisible()
+  first.unmount()
+
+  // Stato aperto ricordato al rimontaggio
+  const second = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChangelogSection version="4.2.4b1" /></QueryClientProvider>)
+  expect(screen.getByRole('button', { name: 'Novità' })).toHaveAttribute('aria-expanded', 'true')
+  await userEvent.click(screen.getByRole('button', { name: 'Novità' }))
+  expect(screen.getByRole('button', { name: 'Novità' })).toHaveAttribute('aria-expanded', 'false')
+  second.unmount()
+
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChangelogSection version="4.2.4b1" /></QueryClientProvider>)
+  expect(screen.getByRole('button', { name: 'Novità' })).toHaveAttribute('aria-expanded', 'false')
+})
+
 it('Novità apre la versione installata, lascia chiuse le precedenti e mostra testo semplice', async () => {
+  localStorage.clear()
   const sections = [{ version: '4.2.4b1', date: '2026-10-09', groups: [{ title: 'Novità', items: ['Zen.', '<b>Testo semplice</b>'] }] },
     { version: '4.2.3', date: '2026-10-08', groups: [{ title: 'Correzioni', items: ['Prima.'] }] }]
   vi.spyOn(api, 'GET').mockResolvedValue(result(sections) as never)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={client}><ChangelogSection version="4.2.4b1" /></QueryClientProvider>)
+  await userEvent.click(screen.getByRole('button', { name: 'Novità' }))
   const currentBtn = await screen.findByRole('button', { name: /4\.2\.4b1/ })
   expect(currentBtn).toHaveAttribute('aria-expanded', 'true')
   const prevBtn = screen.getByRole('button', { name: /4\.2\.3/ })
@@ -155,9 +183,11 @@ it('Novità apre la versione installata, lascia chiuse le precedenti e mostra te
 })
 
 it('Novità senza file mostra uno stato vuoto', async () => {
+  localStorage.clear()
   vi.spyOn(api, 'GET').mockResolvedValue(result([]) as never)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={client}><ChangelogSection version="4.2.4b1" /></QueryClientProvider>)
+  await userEvent.click(screen.getByRole('button', { name: 'Novità' }))
   expect(await screen.findByText('Nessuna nota disponibile.')).toBeVisible()
 })
 
@@ -170,6 +200,7 @@ it('Novità conserva le caselle per versione e testo e permette di toglierle', a
   vi.spyOn(api, 'GET').mockResolvedValue(result(sections) as never)
   const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChangelogSection version="4.2.4b3" /></QueryClientProvider>)
   const first = mount()
+  await userEvent.click(screen.getByRole('button', { name: 'Novità' }))
   const latestBtn = await screen.findByRole('button', { name: /4\.2\.4b3/ })
   const latest = within(latestBtn.parentElement!)
   await userEvent.click(latest.getByRole('checkbox', { name: 'Voce uguale.' }))
@@ -184,6 +215,7 @@ it('Novità conserva le caselle per versione e testo e permette di toglierle', a
   expect(within(oldBtn.parentElement!).getByRole('checkbox', { name: 'Voce uguale.' })).not.toBeChecked()
   await userEvent.click(current.getByRole('checkbox', { name: 'Voce uguale.' }))
   expect(current.getByText('Voce uguale.')).not.toHaveClass('line-through')
+  await userEvent.click(screen.getByRole('button', { name: 'Novità' }))
   expect(localStorage.length).toBe(0)
 })
 
@@ -194,6 +226,7 @@ it('Novità resta utilizzabile quando il browser non permette localStorage', asy
   try {
     vi.spyOn(api, 'GET').mockResolvedValue(result([{ version: '4.2.4b3', date: '', groups: [{ title: 'Correzioni', items: ['Voce.'] }] }]) as never)
     render(<QueryClientProvider client={new QueryClient()}><ChangelogSection version="4.2.4b3" /></QueryClientProvider>)
+    await userEvent.click(screen.getByRole('button', { name: 'Novità' }))
     const checkbox = await screen.findByRole('checkbox', { name: 'Voce.' })
     await userEvent.click(checkbox)
     expect(checkbox).toBeChecked()
@@ -247,9 +280,11 @@ it('Info mostra la riga Build quando l’API la fornisce e non la mostra quando 
 })
 
 it('Novità mostra in grassetto il testo tra ** senza gli asterischi', async () => {
+  localStorage.clear()
   const sections = [{ version: '4.3.5', date: '', groups: [{ title: 'Novità', items: ['**Token**: copia e rigenera.'] }] }]
   vi.spyOn(api, 'GET').mockResolvedValue(result(sections) as never)
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChangelogSection version="4.3.5" /></QueryClientProvider>)
+  await userEvent.click(screen.getByRole('button', { name: 'Novità' }))
   const current = (await screen.findByRole('button', { name: /4\.3\.5/ })).parentElement!
   expect(within(current).getByText('Token').tagName).toBe('STRONG')
   expect(current.textContent).not.toContain('**')

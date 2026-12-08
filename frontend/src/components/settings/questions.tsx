@@ -19,7 +19,13 @@ import { Textarea } from '@/components/ui/textarea'
 import { AutoSaveStatus, SettingsDisclosure, SettingsGroup, SettingsPage, SettingsRow, SettingsSelect, SettingsSwitch } from './ui'
 import { useAutoSave } from './useAutoSave'
 
-const empty: QuestionDefinition = { id: '', nome: '', icona: 'MessageSquare', materie: [], cerca: '', anche_adatti: false, continua: false, chiedi: '', correzione: 'testo', varianti: false }
+const empty: QuestionDefinition = { id: '', nome: '', icona: 'MessageSquare', materie: [], cerca: '', anche_adatti: false, continua: false, chiedi: '', correzione: 'testo', varianti: 'no', varianti_numero: 1 }
+
+function withVariantDefaults(definition: QuestionDefinition): QuestionDefinition {
+  const raw = definition.varianti as unknown
+  const varianti: QuestionDefinition['varianti'] = raw === true ? 'dopo' : raw === false || !raw ? 'no' : (raw as QuestionDefinition['varianti'])
+  return { ...definition, varianti, varianti_numero: definition.varianti_numero ?? 1 }
+}
 
 export function QuestionsSettingsSection() {
   const query = useQuestionSettings()
@@ -84,7 +90,7 @@ function QuestionsSettings({ data }: { data: QuestionSettings }) {
               {type.materie.length > 0 && <p className="text-meta text-muted-foreground">{type.materie.join(', ')}</p>}
             </div>
             <div className="flex items-center gap-0.5">
-              <IconButton label={`Modifica ${type.nome}`} icon={Pencil} onClick={() => { setEditor({ definition: { ...empty, ...type }, id: type.id }); save.reset() }} />
+              <IconButton label={`Modifica ${type.nome}`} icon={Pencil} onClick={() => { setEditor({ definition: withVariantDefaults({ ...empty, ...type }), id: type.id }); save.reset() }} />
               <IconButton label={`Esporta ${type.nome}`} icon={Download} onClick={() => { void exportQuestionType(type.id ?? '').catch(failure => setError(errorMessage(failure))) }} />
               <IconButton label={`Elimina ${type.nome}`} icon={Trash2} onClick={() => setDeleting(type)} />
             </div>
@@ -119,7 +125,7 @@ function QuestionsSettings({ data }: { data: QuestionSettings }) {
                 size="sm"
                 variant="outline"
                 aria-label={`Usa ${template.nome}`}
-                onClick={() => { setEditor({ definition: { ...empty, ...template, id: '', materie: [], correzione: template.correzione as QuestionDefinition['correzione'] } }); save.reset() }}
+                onClick={() => { setEditor({ definition: withVariantDefaults({ ...empty, ...template, id: '', materie: [], correzione: template.correzione as QuestionDefinition['correzione'] }) }); save.reset() }}
               >
                 Usa
               </Button>
@@ -243,13 +249,42 @@ function QuestionTypeEditor({ initial, existing, subjects, onSave, onCancel, pen
             </SettingsSelect>
           }
         />
-        <SettingsSwitch
-          id="question-variants"
-          label="Varianti verificate"
-          info="Permette nuove varianti, controllate in modo indipendente prima di proporle."
-          checked={draft.varianti ?? false}
-          onChange={checked => set('varianti', checked)}
+        <SettingsRow
+          label="Varianti"
+          htmlFor="question-variants"
+          info="Prepara varianti verificate con dati e contesto diversi: «No» le disattiva, «Dopo la risposta» le prepara in background dopo che hai risposto, «Subito» le genera insieme alle originali."
+          control={
+            <SettingsSelect
+              id="question-variants"
+              className="w-full @sm:w-60"
+              value={draft.varianti ?? 'no'}
+              onChange={event => set('varianti', event.target.value as QuestionDefinition['varianti'])}
+            >
+              <option value="no">No</option>
+              <option value="dopo">Dopo la risposta</option>
+              <option value="subito">Subito</option>
+            </SettingsSelect>
+          }
         />
+        {(draft.varianti ?? 'no') !== 'no' && (
+          <SettingsRow
+            label="Numero di varianti"
+            htmlFor="question-variants-count"
+            info="Quante varianti preparare per ogni modello (da 1 a 3)."
+            control={
+              <SettingsSelect
+                id="question-variants-count"
+                className="w-full @sm:w-60"
+                value={String(draft.varianti_numero ?? 1)}
+                onChange={event => set('varianti_numero', Number(event.target.value))}
+              >
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+              </SettingsSelect>
+            }
+          />
+        )}
         <div className="flex flex-col gap-3 px-4 py-3">
           <div className="flex gap-2">
             <Button type="submit" disabled={pending || !valid}>Salva tipo</Button>

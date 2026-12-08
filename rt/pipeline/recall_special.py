@@ -8,8 +8,8 @@ from typing import Callable, List, Optional
 from pydantic import BaseModel, Field, field_validator
 
 from rt.core.encoding import repair_llm_text
-from rt.core.models import (RecallQuestion, RecallQuestionType, RecallSpecialGenerationResult, RecallTemplate,
-                            GeneratedVariant, GeneratedTextVariant, RecallTextGenerationResult,
+from rt.core.models import (RecallQuestion, RecallQuestionStatus, RecallQuestionType, RecallSpecialGenerationResult,
+                            RecallTemplate, GeneratedVariant, GeneratedTextVariant, RecallTextGenerationResult,
                             RecallEvaluation, VariantCheck)
 from rt.llm.client import LLMClient
 from rt.services.prompt_settings import effective_system
@@ -50,8 +50,13 @@ def _system(qtype) -> str:
 
 def system_for(definition) -> str:
     from rt.llm import prompts
-    output = prompts._TEXT_OUTPUT if definition.correzione == "testo" else prompts._SPECIAL_OUTPUT
-    return (definition.chiedi + "\n\n" + output +
+    is_text = definition.correzione == "testo"
+    output = prompts._TEXT_OUTPUT if is_text else prompts._SPECIAL_OUTPUT
+    rules = [prompts.CUSTOM_TYPE_RULES]
+    if not getattr(definition, "anche_adatti", False):
+        rules.append(prompts.CUSTOM_TYPE_RULES_STRICT)
+    rules.append(prompts.CUSTOM_TYPE_RULES_TEXT if is_text else prompts.CUSTOM_TYPE_RULES_SOLUTION)
+    return (definition.chiedi + "\n\n" + "\n".join(rules) + "\n\n" + output +
             "\nLa risposta dello studente è sempre testuale; non richiedere file o risposte interattive.\n"
             + prompts.LATEX_WRITING_RULE)
 
@@ -115,7 +120,7 @@ def available(lesson_dir: str, qtype: RecallQuestionType, *, force_mock: bool = 
     if definition is None or definition.id not in {t.id for t in active_types(lesson_dir=lesson_dir)}:
         return False
     bank = load_recall_bank(lesson_dir)
-    if definition.varianti and any(t.custom_type == definition.id for t in bank.templates):
+    if definition.varianti != "no" and any(t.custom_type == definition.id for t in bank.templates):
         return True
     if section_labels.mode(force_mock) == "disabled":
         return False
@@ -234,6 +239,7 @@ def _originals(lesson_dir, qtype, count, mock, regenerate, shuffle, report,
     from rt.services.recall_context import POLICY_VERSION, lesson_context
     definition = _definition(qtype, lesson_dir)
     label = definition.nome
+    chosen_ids: set[str] = set()
     if unit_ids is not None:
         wanted_uids = set(unit_ids)
         from rt.services import section_labels
@@ -245,8 +251,29 @@ def _originals(lesson_dir, qtype, count, mock, regenerate, shuffle, report,
             draft = load_resolved_draft(lesson_dir)
             matched_units = [u for u in draft.units if u.unit_id in wanted_uids]
             filtered = [{"id": u.unit_id, "title": u.title, "units": [u]} for u in matched_units]
+        chosen_ids = {s["id"] for s in filtered}
         # Unità scelte dall'utente: insieme al modello. Consigliato: una sezione per chiamata.
-        todo = [[s] for s in filtered] if separate_sections else _chunk_sections_by_units(filtered, MAX_SPECIAL_UNITS_PER_CALL)
+        base_todo = [[s] for s in filtered] if separate_sections else _chunk_sections_by_units(filtered, MAX_SPECIAL_UNITS_PER_CALL)
+        if definition.continua and filtered:
+            sec_index = {s["id"]: i for i, s in enumerate(all_secs)}
+            todo = []
+            for grp in base_todo:
+                chosen_map = {s["id"]: s for s in grp}
+                ctx_ids = set()
+                for s in grp:
+                    idx = sec_index.get(s["id"])
+                    if idx is None:
+                        continue
+                    for nb_idx in (idx - 1, idx + 1):
+                        if 0 <= nb_idx < len(all_secs):
+                            nb = all_secs[nb_idx]
+                            if nb["id"] not in chosen_ids:
+                                ctx_ids.add(nb["id"])
+                expanded = [chosen_map[sec["id"]] if sec["id"] in chosen_map else sec
+                            for sec in all_secs if sec["id"] in chosen_map or sec["id"] in ctx_ids]
+                todo.append(expanded or grp)
+        else:
+            todo = base_todo
     else:
         todo = groups(lesson_dir, qtype)
     if shuffle:
@@ -289,10 +316,12 @@ def _originals(lesson_dir, qtype, count, mock, regenerate, shuffle, report,
                 if mock:
                     generated = response_model.model_validate(_mock_items(qtype, group, len(existing))).items
                 else:
+                    sec_labels = ({s["id"]: ("selezionata" if s["id"] in chosen_ids else "contesto") for s in group}
+                                  if unit_ids is not None else {s["id"]: "presente" for s in group})
                     prompt = prompts.build_recall_special_user_prompt(
                         label, group, [t.tipo.model_dump() for t in existing], context,
                         instructions=instructions, selection=selection, text_correction=definition.correzione == "testo",
-                        labels={s["id"]: "selezionata" if unit_ids is not None else "presente" for s in group},
+                        labels=sec_labels,
                         include_context=False)
                     from rt.pipeline.recall import load_fewshot_examples, previous_questions_on_units
                     prompt += prompts.recall_previous_block(previous_questions_on_units(bank, all_units))
@@ -386,7 +415,7 @@ def generate_variants(lesson_dir: str, template_id: str, count: int, *, force_mo
     previous = [q.question_text for q in bank.questions if q.template_id == template.id]
     tipo = template.tipo.model_dump()
     definition = _definition(template.custom_type, lesson_dir)
-    if not definition.varianti or count <= 0:
+    if definition.varianti == "no" or count <= 0:
         return []
     text_correction = definition.correzione == "testo"
     model = TextVariantBatch if text_correction else VariantBatch
@@ -412,7 +441,7 @@ def generate_variants(lesson_dir: str, template_id: str, count: int, *, force_mo
         prompt = recall_rules.block(rules) + prompts.recall_fewshot_block(examples) + prompts.build_recall_variant_user_prompt(
             definition.nome, tipo, previous, text_correction=text_correction, batch_size=count)
         candidates = client.call_structured(prompt=prompt,
-            system_prompt=definition.chiedi + "\n\n" + system + "\nLa risposta dello studente è testuale.",
+            system_prompt=definition.chiedi + "\n\n" + prompts.CUSTOM_TYPE_RULES + "\n\n" + system + "\nLa risposta dello studente è testuale.",
             response_model=model, job_name="recall", unit_id=", ".join(template.unit_ids), lesson_dir=lesson_dir).items[:count]
     candidates = recall_rules.filter_group(candidates, rules, mock=mock, summary=summary, lesson_dir=lesson_dir)
     saved = []
@@ -449,6 +478,36 @@ def generate_variant(lesson_dir: str, template_id: str, *, force_mock=False) -> 
     return saved[0] if saved else None
 
 
+def _eligible_dopo_template(bank, template_id: str) -> bool:
+    """In modalità 'dopo': ha almeno una risposta ANSWERED e nessuna domanda ancora aperta."""
+    qs = [q for q in bank.questions if q.template_id == template_id]
+    return (
+        any(q.status == RecallQuestionStatus.ANSWERED for q in qs)
+        and not any(q.status in (RecallQuestionStatus.PENDING, RecallQuestionStatus.ASKED) for q in qs)
+    )
+
+
+def generate_template_variants_if_due(
+    lesson_dir: str,
+    template_id: str,
+    *,
+    force_mock: bool = False,
+    summary=None,
+) -> List[RecallQuestion]:
+    """Genera varianti in background per un template 'dopo' quando non restano domande aperte."""
+    from rt.pipeline.recall import load_recall_bank
+    bank = load_recall_bank(lesson_dir)
+    template = next((t for t in bank.templates if t.id == template_id), None)
+    if template is None:
+        return []
+    definition = find_type(template.custom_type)
+    if definition is None or definition.varianti != "dopo":
+        return []
+    if not _eligible_dopo_template(bank, template_id):
+        return []
+    return generate_variants(lesson_dir, template_id, definition.varianti_numero, force_mock=force_mock, summary=summary)
+
+
 def generate_special_batch(
     lesson_dir: str, qtype: RecallQuestionType, count: Optional[int], *, force_mock: bool = False,
     regenerate: bool = False, shuffle: bool = False, progress: Optional[Callable[..., None]] = None,
@@ -479,34 +538,64 @@ def generate_special_batch(
                          unit_ids=unit_ids, instructions=instructions, selection=selection, summary=summary,
                          separate_sections=separate_sections) \
         if (unit_ids is not None or section_labels.mode(force_mock) != "disabled") else []
+    created_template_ids = {q.template_id for q in results if q.template_id}
     wanted = (count - len(results)) if count is not None else 0
-    templates = [t for t in load_recall_bank(lesson_dir).templates if t.custom_type == definition.id
-                 and (unit_ids is None or set(t.unit_ids) <= set(unit_ids))]
+    bank = load_recall_bank(lesson_dir)
+    templates = [t for t in bank.templates if t.custom_type == definition.id
+                 and (unit_ids is None or t.id in created_template_ids or bool(set(t.unit_ids) & set(unit_ids)))]
     round_index = 0
     found = 0
-    if count is None and templates and definition.varianti:
-        for template in templates:
-            raise_if_cancelled()
-            report(None, None, f"{label}: nuove varianti da {template.id}")
-            saved = generate_variants(lesson_dir, template.id, DEFAULT_VARIANT_BATCH, force_mock=mock, summary=summary)
-            results.extend(saved)
-            found += len(saved)
-    elif wanted > 0 and templates and definition.varianti:
-        # Ogni passaggio distribuisce a turno i lotti fra i tipi della selezione.
-        for round_index in range(3):
-            found = 0
-            for position, template in enumerate(templates):
+    if definition.varianti == "subito" and templates:
+        if count is None:
+            # «Subito»: varianti dei modelli nati in questo giro; i vecchi solo se non ne è nato nessuno.
+            for template in [t for t in templates if t.id in created_template_ids] or templates:
+                raise_if_cancelled()
+                report(None, None, f"{label}: nuove varianti da {template.id}")
+                saved = generate_variants(lesson_dir, template.id, definition.varianti_numero, force_mock=mock, summary=summary)
+                results.extend(saved)
+                found += len(saved)
+        elif wanted > 0:
+            new_budget = {t.id: definition.varianti_numero for t in templates if t.id in created_template_ids}
+            # Ogni passaggio distribuisce a turno i lotti fra i tipi della selezione.
+            for round_index in range(3):
+                found = 0
+                for position, template in enumerate(templates):
+                    raise_if_cancelled()
+                    remaining = count - len(results)
+                    if remaining <= 0:
+                        break
+                    size = min(MAX_VARIANTS_PER_CALL, max(1, -(-remaining // (len(templates) - position))))
+                    if template.id in new_budget:
+                        if new_budget[template.id] <= 0:
+                            continue
+                        size = min(size, new_budget[template.id])
+                        new_budget[template.id] -= size
+                    report(None, None, f"{label}: nuove varianti da {template.id}")
+                    saved = generate_variants(lesson_dir, template.id, size, force_mock=mock, summary=summary)
+                    results.extend(saved)
+                    found += len(saved)
+                if len(results) >= count or not found:
+                    break
+    elif definition.varianti == "dopo" and templates:
+        eligible = [t for t in templates if _eligible_dopo_template(bank, t.id)]
+        if count is None:
+            for template in eligible:
+                raise_if_cancelled()
+                report(None, None, f"{label}: nuove varianti da {template.id}")
+                saved = generate_variants(lesson_dir, template.id, definition.varianti_numero, force_mock=mock, summary=summary)
+                results.extend(saved)
+                found += len(saved)
+        elif wanted > 0:
+            for template in eligible:
                 raise_if_cancelled()
                 remaining = count - len(results)
                 if remaining <= 0:
                     break
-                size = min(MAX_VARIANTS_PER_CALL, max(1, -(-remaining // (len(templates) - position))))
+                size = min(MAX_VARIANTS_PER_CALL, definition.varianti_numero, remaining)
                 report(None, None, f"{label}: nuove varianti da {template.id}")
                 saved = generate_variants(lesson_dir, template.id, size, force_mock=mock, summary=summary)
                 results.extend(saved)
                 found += len(saved)
-            if len(results) >= count or not found:
-                break
     originals_max = bool(summary and summary.pop('_originals_max', False))
     finish_generation_summary(summary, count, results,
         2 if originals_max else round_index, bool(found) or originals_max)

@@ -4,10 +4,15 @@ import { test, loginViaLink } from './support'
 test('Novità conserva la spunta e la voce barrata dopo il ricaricamento', async ({ page }) => {
   await loginViaLink(page)
   await page.goto('/impostazioni/info')
+  const openNovita = async () => {
+    const sectionToggle = page.getByRole('button', { name: 'Novità' })
+    if (await sectionToggle.getAttribute('aria-expanded') !== 'true') await sectionToggle.click()
+  }
+  await openNovita()
   const toggle = page.getByRole('button', { name: /^4\.2\.4b3/ })
   const version = page.locator('div').filter({ has: toggle }).last()
   // La sezione della versione installata è già aperta: si apre solo se chiusa.
-  const open = async () => { if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click() }
+  const open = async () => { await openNovita(); if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click() }
   await open()
   const checkbox = version.getByRole('checkbox').first()
   await checkbox.check()

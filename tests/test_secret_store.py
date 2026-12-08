@@ -554,3 +554,58 @@ def test_make_sample_lesson_keyring_patch_still_prevents_keychain_calls(tmp_path
             assert os.path.isfile(built)
     finally:
         sec._reset_for_tests()
+
+
+def test_child_process_picks_up_store_updates_via_rt_store_injected(tmp_path, store_env, credential):
+    path, key = store_env
+    store = EncryptedFileSecretStore(path)
+    store.set(credential, "chiave-vecchia-123")
+    load_env_file(str(tmp_path / "manca.env"))
+    assert os.environ[credential] == "chiave-vecchia-123"
+    assert credential in os.environ.get(sec.STORE_INJECTED_ENV, "").split(",")
+
+    # Aggiornamento nello store mentre un processo figlio ha già ereditato os.environ e RT_STORE_INJECTED.
+    store.set(credential, "chiave-nuova-456")
+    child_env = {**os.environ, "RT_SECRETS_FILE": str(path), "RT_MASTER_KEY": key}
+    code = (
+        "from rt.core.config import load_env_file\n"
+        "from rt.llm.credentials import GLOBAL_CREDENTIALS, CredentialRef\n"
+        f"GLOBAL_CREDENTIALS.register(CredentialRef(name='c1test', provider='openrouter', env_var={credential!r}))\n"
+        f"load_env_file({str(tmp_path / 'manca.env')!r})\n"
+        "print(GLOBAL_CREDENTIALS.get_api_key('c1test'))\n"
+    )
+    res = subprocess.run([sys.executable, "-c", code], env=child_env, capture_output=True, text=True, check=True)
+    assert res.stdout.strip() == "chiave-nuova-456"
+
+
+def test_worker_reloads_updated_store_before_job(tmp_path, store_env, credential, rt_db, monkeypatch):
+    from rt.services import secrets_service
+    from rt.services.jobs import DbJobQueue
+    from rt.services.worker import JobOutcome, JobState, Worker
+
+    path, _key = store_env
+    store = EncryptedFileSecretStore(path)
+    store.set(credential, "chiave-iniziale-111")
+    monkeypatch.setenv(credential, "chiave-iniziale-111")
+    monkeypatch.setenv(sec.STORE_INJECTED_ENV, credential)
+    sec._reset_for_tests()
+
+    # Simula salvataggio da un altro processo (es. API) con stessa lunghezza di chiave
+    secrets_service.set_secret(credential, "chiave-cambiata-222", path=path)
+    # Ripristina nell'ambiente del "worker" il valore vecchio ereditato e RT_STORE_INJECTED
+    sec._reset_for_tests()
+    monkeypatch.setenv(credential, "chiave-iniziale-111")
+    monkeypatch.setenv(sec.STORE_INJECTED_ENV, credential)
+
+    seen = []
+
+    def handler(job, ctx):
+        seen.append(GLOBAL_CREDENTIALS.get_api_key("c1test"))
+        return JobOutcome(state=JobState.SUCCEEDED)
+
+    queue = DbJobQueue(rt_db)
+    queue.enqueue("dummy_secret_check", None, {})
+    worker = Worker(queue, handlers={"dummy_secret_check": handler}, stt=None)
+    done = worker.run(once=True)
+    assert done == 1
+    assert seen == ["chiave-cambiata-222"]

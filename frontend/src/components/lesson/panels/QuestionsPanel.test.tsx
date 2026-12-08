@@ -642,4 +642,128 @@ describe('QuestionsPanel', () => {
     expect(markers).toHaveLength(2)
     expect(markers[0]).toHaveAttribute('title', 'Punto da verificare')
   })
+
+  it('mostra nella zona Genera altre domande errore 401 con link, altro errore con tooltip e 0 domande nuove', async () => {
+    const jobsApi = await import('@/api/jobs')
+    try {
+      vi.mocked(jobsApi.useJobs).mockReturnValue({
+        data: [
+          {
+            id: 'j-401',
+            type: 'recall_generate',
+            state: 'failed',
+            lesson_id: 1,
+            error: '{"error":{"message":"API key expired","code":401}}',
+            error_message: 'La chiave API del servizio di IA manca o non è valida: controllala in Impostazioni › Modelli.',
+            dismissed: false,
+            payload: {},
+          },
+        ],
+      } as never)
+      const { rerender } = renderPanel()
+      const genBox = screen.getByTestId('questions-generate')
+      const fb401 = within(genBox).getByTestId('questions-generate-feedback')
+      expect(fb401).toHaveTextContent('Chiave API scaduta o non valida')
+      expect(within(fb401).getByRole('link', { name: 'Impostazioni > Modelli e connessioni' })).toHaveAttribute(
+        'href',
+        '/impostazioni/modelli-connessioni',
+      )
+
+      vi.mocked(jobsApi.useJobs).mockReturnValue({
+        data: [
+          {
+            id: 'j-other',
+            type: 'recall_batch',
+            state: 'failed',
+            lesson_id: 1,
+            error: 'TimeoutFailure: 30s',
+            error_message: 'Il modello non ha risposto in tempo.',
+            dismissed: false,
+            payload: {},
+          },
+        ],
+      } as never)
+      rerender(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <MemoryRouter initialEntries={['/lezioni/1?panel=domande']}>
+            <Routes>
+              <Route path="/lezioni/:lessonId" element={<QuestionsPanel lessonId={1} />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      )
+      const fbOther = within(screen.getByTestId('questions-generate')).getByTestId('questions-generate-feedback')
+      expect(fbOther).toHaveTextContent('Il modello non ha risposto in tempo.')
+      expect(within(fbOther).getByRole('button', { name: "Dettagli dell'errore" })).toBeInTheDocument()
+
+      vi.mocked(jobsApi.useJobs).mockReturnValue({
+        data: [
+          {
+            id: 'j-empty',
+            type: 'recall_generate',
+            state: 'succeeded',
+            lesson_id: 1,
+            result: { questions: 4, generated: 0 },
+            dismissed: false,
+            payload: {},
+          },
+        ],
+      } as never)
+      rerender(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <MemoryRouter initialEntries={['/lezioni/1?panel=domande']}>
+            <Routes>
+              <Route path="/lezioni/:lessonId" element={<QuestionsPanel lessonId={1} />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      )
+      const fbEmpty = within(screen.getByTestId('questions-generate')).getByTestId('questions-generate-feedback')
+      expect(fbEmpty).toHaveTextContent('Nessuna domanda nuova')
+      expect(within(fbEmpty).getByRole('button', { name: 'Informazioni su nessuna domanda nuova' })).toBeInTheDocument()
+    } finally {
+      vi.mocked(jobsApi.useJobs).mockReturnValue({ data: [] } as never)
+    }
+  })
+
+  it('nel layout largo la domanda usa line-clamp-3 e i conteggi di Tipo, Unità e Stato sono faccette', () => {
+    renderPanel()
+    triggerResize(760)
+    const sidebar = screen.getByTestId('questions-filters-sidebar')
+    expect(sidebar.className).toContain('w-40')
+
+    const table = screen.getByRole('table')
+    const qTextSpan = within(table).getByText('Quale valore definisce acidosi?').closest('button')!.firstElementChild!
+    expect(qTextSpan).toHaveClass('line-clamp-3')
+    expect(qTextSpan).not.toHaveClass('truncate')
+
+    // Prima del filtro: Quiz 1, Mirata 2, Vasta 1; Unità 1.2 ha 2 domande, 1.3 ha 1, 2.1 ha 1
+    const tipoGroup = within(sidebar).getByRole('group', { name: 'Filtra per tipo' })
+    const unitaGroup = within(sidebar).getByRole('group', { name: 'Filtra per unità' })
+    expect(within(tipoGroup).getByText('Quiz').closest('label')).toHaveTextContent('1')
+    expect(within(tipoGroup).getByText('Mirata').closest('label')).toHaveTextContent('2')
+    expect(within(unitaGroup).getByText('Acidosi').closest('label')).toHaveTextContent('2')
+
+    // Stato "Poste": q2 (mirata, 1.3) e q4 (mirata, 1.2)
+    fireEvent.click(within(sidebar).getByRole('button', { name: 'Poste (2)' }))
+    expect(within(tipoGroup).getByText('Quiz').closest('label')).toHaveTextContent('0')
+    expect(within(tipoGroup).getByText('Mirata').closest('label')).toHaveTextContent('2')
+    expect(within(tipoGroup).getByText('Vasta').closest('label')).toHaveTextContent('0')
+    expect(within(unitaGroup).getByText('Acidosi').closest('label')).toHaveTextContent('1')
+    expect(within(unitaGroup).getByText('Gap anionico').closest('label')).toHaveTextContent('1')
+    expect(within(unitaGroup).getByText('Prelievo').closest('label')).toHaveTextContent('0')
+    // Il gruppo Stato ignora il proprio filtro
+    expect(within(sidebar).getByRole('button', { name: 'Da porre (2)' })).toBeInTheDocument()
+
+    // Ripristina Tutte e seleziona Tipo "Quiz" (q1, pending, 1.2)
+    fireEvent.click(within(sidebar).getByRole('button', { name: 'Tutte (4)' }))
+    fireEvent.click(within(tipoGroup).getByRole('checkbox', { name: 'Quiz' }))
+    // Unità e Stato si aggiornano, mentre Tipo conserva i conteggi delle altre scelte
+    expect(within(unitaGroup).getByText('Acidosi').closest('label')).toHaveTextContent('1')
+    expect(within(unitaGroup).getByText('Gap anionico').closest('label')).toHaveTextContent('0')
+    expect(within(sidebar).getByRole('button', { name: 'Tutte (1)' })).toBeInTheDocument()
+    expect(within(sidebar).getByRole('button', { name: 'Da porre (1)' })).toBeInTheDocument()
+    expect(within(sidebar).getByRole('button', { name: 'Poste (0)' })).toBeInTheDocument()
+    expect(within(tipoGroup).getByText('Mirata').closest('label')).toHaveTextContent('2')
+  })
 })
