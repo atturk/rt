@@ -1,5 +1,28 @@
 # Novità di RT
 
+## 4.3.12b7 — 2026-12-08
+
+### Novità
+
+- **Tipi di domanda personalizzati più semplici**: RT aggiunge da solo le regole fisse e il formato della risposta, così «Esercizio», «Caso clinico» e gli altri esempi hanno istruzioni brevi e un tipo nuovo si scrive in poche righe; i tipi già salvati vengono aggiornati una volta (quelli modificati perdono solo il vecchio blocco tecnico).
+- **Varianti per tipo**: per ogni tipo personalizzato si sceglie se creare varianti (no, dopo la risposta o subito) e quante (da 1 a 3); scegliendo a mano un'unità, i tipi a unità consecutive ricevono anche le unità vicine come contesto.
+- **Avviso fonti nuove chiudibile**: l'avviso nella pagina della lezione si chiude con la X e resta nel pannello Dettagli finché non aggiorni; stellina della fonte principale e pallini hanno suggerimenti nello stile dell'app.
+- **Sezione Novità comprimibile** in Impostazioni › Info e aggiornamenti.
+
+### Modifiche
+
+- **Domande più utili**: i prompt chiedono più comprensione e meno frasi letterali, opzioni di lunghezza simile e spiegazioni che citano le opzioni per contenuto (non per posizione), senza riempitivi come «secondo l'unità».
+- **Pannello Domande**: la colonna della domanda è più larga e va a capo; i conteggi di stato, tipo e unità seguono i filtri attivi; gli errori di generazione compaiono nel pannello in forma leggibile (con il collegamento alle connessioni se la chiave è scaduta) e viene segnalato quando non nasce nessuna domanda nuova.
+- I campi delle chiavi API nascondono il testo, con un pulsante per mostrarlo.
+
+### Correzioni
+
+- Una chiave API nuova vale subito, senza riavviare RT.
+- Generando domande su alcune unità, il classificatore lavora solo su quelle.
+- Il menu «Modifica orario» del Calendario non si riapre più da solo.
+- Su Windows, dopo un aggiornamento la finestra di RT torna in primo piano.
+- Le richieste audio interrotte non riempiono più i registri di errori.
+
 ## 4.3.12b6 — 2026-12-08
 
 ### Correzioni
