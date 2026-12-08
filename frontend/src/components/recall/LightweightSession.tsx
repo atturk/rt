@@ -641,6 +641,8 @@ export function LightweightSession({
 
   // Calcolo domande da porre
   const daPorreCount = useMemo(() => {
+    // Ripassa solo queste: il conteggio è quello delle domande scelte.
+    if (selectedQuestionIds) return selectedQuestionIds.length
     if (isSelection) {
       const stats = subjectRecallQuery.data?.lessons ?? []
       return stats.reduce((acc, l) => {
@@ -658,7 +660,7 @@ export function LightweightSession({
       total += ((qtypeObj as Record<string, number>)?.pending ?? 0) + ((qtypeObj as Record<string, number>)?.asked ?? 0)
     }
     return total
-  }, [isSelection, subjectRecallQuery.data, overviewQuery.data])
+  }, [selectedQuestionIds, isSelection, subjectRecallQuery.data, overviewQuery.data])
 
   const unitPending = unit ? Object.values(unit.pending).reduce((a, b) => a + b, 0) : 0
   // Le domande vaste non si attaccano a una singola unità: nel ripasso dell'unità non ci sono.

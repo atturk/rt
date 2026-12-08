@@ -575,6 +575,8 @@ export function QuestionsPanel({
               />
             )}
             {listContent}
+            {/* Spazio per la barra fluttuante: non copre l'ultima domanda. */}
+            {activeSelectedIds.size > 0 && <div className="h-16 shrink-0" aria-hidden />}
             <QuestionsBatchBar
               selectedCount={activeSelectedIds.size}
               busy={batchBusy}
