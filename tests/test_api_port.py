@@ -130,7 +130,7 @@ def test_health_with_foreign_instance_picks_another_port(data):
         assert "un altro utente" in said[0] and str(port) in said[0] and str(chosen) in said[0]
 
 
-def test_health_without_instance_or_invalid_json_is_compatible(data):
+def test_health_without_instance_is_compatible(data):
     legacy_body = json.dumps({"status": "ok", "version": "4.3.0", "database": True}).encode()
     with _fake_health_server(legacy_body) as port:
         (data / sm.PORT_FILE).write_text(f"{port}\n")
@@ -138,9 +138,18 @@ def test_health_without_instance_or_invalid_json_is_compatible(data):
         assert sm.foreign_rt(port) is False
         assert sm.choose_port() == port
 
-    with _fake_health_server(b"non-json") as port:
-        assert sm.api_is_up(port) is True
-        assert sm.foreign_rt(port) is False
+
+
+def test_other_app_answering_health_is_not_rt(data):
+    """Un'altra app self-hosted sulla porta che risponde 200 a /api/v1/health non è RT: si cambia porta."""
+    for body in (b"non-json", b'{"status": true}', b'{"ok": 1}', b"[]"):
+        with _fake_health_server(body) as port:
+            (data / sm.PORT_FILE).write_text(f"{port}\n")
+            assert sm.api_is_up(port) is False
+            assert sm.foreign_rt(port) is False
+            said = []
+            assert sm.choose_port(said.append) != port
+            assert "un altro programma" in said[0]
 
 
 def test_instance_id_stable_hex_and_depends_on_user_and_home(tmp_path, monkeypatch):

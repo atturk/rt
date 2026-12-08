@@ -437,20 +437,18 @@ def background_disabled() -> bool:
 
 
 def _health_info(port: Optional[int] = None, timeout: float = 1.0) -> Tuple[bool, Optional[str]]:
-    """Interroga /api/v1/health su 127.0.0.1:<porta>: (False, None) se non risponde 200,
-    altrimenti (True, instance_o_None)."""
+    """Interroga /api/v1/health su 127.0.0.1:<porta>: (True, instance_o_None) solo se risponde un RT
+    (JSON con status "ok" e version, come tutte le versioni di RT), altrimenti (False, None): un'altra
+    app sulla stessa porta che risponde 200 a quell'indirizzo non va scambiata per RT."""
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port or api_port()}/api/v1/health", timeout=timeout) as r:
             if r.status != 200:
                 return (False, None)
-            try:
-                data = json.loads(r.read().decode("utf-8"))
-            except Exception:
-                return (True, None)
+            data = json.loads(r.read().decode("utf-8"))
     except Exception:
         return (False, None)
-    if not isinstance(data, dict):
-        return (True, None)
+    if not isinstance(data, dict) or data.get("status") != "ok" or "version" not in data:
+        return (False, None)
     instance = data.get("instance")
     return (True, instance if isinstance(instance, str) and instance else None)
 
