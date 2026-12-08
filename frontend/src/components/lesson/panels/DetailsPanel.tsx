@@ -310,7 +310,7 @@ export function DetailsPanel({
   const validate = useValidatePhase(l.id)
   const sources = useSources(l.id)
   const updateSources = useUpdateLesson(l.id)
-  const sourceJob = useSourcesJob(l.id)
+  const sourceJob = useSourcesJob(l.id, 'update')
   const [confirmPipeline, setConfirmPipeline] = useState<'force' | 'reingest' | null>(null)
 
   const [withReview, setWithReview] = useState(false)
