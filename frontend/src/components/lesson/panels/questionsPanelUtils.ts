@@ -77,12 +77,11 @@ export function questionMeta(q: RecallQuestionDetail, hideUnit: boolean, types: 
   if (!hideUnit && q.unit_ids.length > 0) {
     parts.push(`unità ${q.unit_ids.join(', ')}`)
   }
-  if (q.status === 'pending') {
+  // Le mostrate senza risposta ('asked') il ripasso le ripropone: restano da porre.
+  if (q.status === 'pending' || q.status === 'asked') {
     parts.push('da porre')
-  } else if (q.status === 'asked') {
-    parts.push('posta')
   } else if (q.status === 'answered') {
-    parts.push('risposta')
+    parts.push('posta')
   } else if (q.status === 'discarded') {
     parts.push('scartata')
   }
