@@ -56,19 +56,29 @@ it('la vista annuale seleziona, copia e incolla su più settimane con conferma',
   expect(screen.queryByTestId('calendar-year-view')).not.toBeInTheDocument()
   expect(mocks.currentDate).toBe('2026-11-02')
 })
-it('su touch la matita si apre, si richiude con un secondo tocco e con un tocco fuori', () => {
+it('su touch la matita si apre col clic, diventa Fatto, resta aperta dopo una scelta e un tocco fuori, e si chiude con Fatto', () => {
   const original = window.matchMedia
   window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('max-width') || query === '(hover: none)', addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
   try {
     open()
     const pencil = screen.getByRole('button', { name: 'Modifica orario' })
-    fireEvent.click(pencil)
-    expect(pencil).toHaveAttribute('aria-expanded', 'true')
-    fireEvent.click(pencil)
+    fireEvent.pointerEnter(pencil.parentElement!)
     expect(pencil).toHaveAttribute('aria-expanded', 'false')
+
     fireEvent.click(pencil)
+    expect(screen.queryByRole('button', { name: 'Modifica orario' })).toBeNull()
+    const doneButtons = screen.getAllByRole('button', { name: 'Fatto' })
+    expect(doneButtons).toHaveLength(1)
+    expect(doneButtons[0]).toHaveAttribute('aria-expanded', 'true')
+
     fireEvent.pointerDown(document.body)
-    expect(pencil).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: 'Fatto' })).toHaveAttribute('aria-expanded', 'true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Modifica solo questa settimana' }))
+    expect(screen.getByRole('button', { name: 'Fatto' })).toHaveAttribute('aria-expanded', 'true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fatto' }))
+    expect(screen.getByRole('button', { name: 'Modifica orario' })).toHaveAttribute('aria-expanded', 'false')
   } finally { window.matchMedia = original }
 })
 

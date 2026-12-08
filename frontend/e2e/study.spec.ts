@@ -272,7 +272,7 @@ test('Evidenziatore dello Studio: si salva su RT, torna alla riapertura, la gomm
     if (await tools.isVisible().catch(() => false)) return
     const toggle = page.getByTestId('study-tools-toggle')
     await toggle.waitFor({ state: 'visible' })
-    await toggle.hover()
+    await toggle.click()
     await expect(tools).toBeVisible()
   }
   await openTools()
@@ -579,7 +579,7 @@ test('una parola evidenziata nello Studio ha la stessa fascia in zen e nel Conte
     await expect(text).toHaveText(/\S.{40,}/)
     const toggle = page.getByTestId('study-tools-toggle')
     if (await toggle.isVisible().catch(() => false)) {
-      await toggle.hover()
+      await toggle.click()
       await expect(page.getByTestId('highlight-tools')).toBeVisible()
     }
     await page.getByTestId('highlight-pen').click()
@@ -780,7 +780,7 @@ test('il clic destro toglie un’evidenziazione salvata anche dopo il ricaricame
     await expect(text).toHaveText(/\S.{40,}/)
     const toggle = page.getByTestId('study-tools-toggle')
     if (await toggle.isVisible().catch(() => false)) {
-      await toggle.hover()
+      await toggle.click()
       await expect(page.getByTestId('highlight-tools')).toBeVisible()
     }
     await page.getByTestId('highlight-pen').click()
@@ -829,7 +829,7 @@ test('4.2.3.1: in cima alla finestra i suggerimenti scendono sotto; le info dell
   const tools = page.getByTestId('study-header-tools')
   const toggle = page.getByTestId('study-tools-toggle')
   if (await toggle.isVisible().catch(() => false)) {
-    await toggle.hover()
+    await toggle.click()
     await expect(page.getByTestId('highlight-tools')).toBeVisible()
   }
   for (const control of [tools.getByRole('button', { name: /^Evidenziatore/ }), tools.getByRole('button', { name: 'Gomma' }), page.getByTestId('study-title-button')]) {
@@ -1086,7 +1086,7 @@ test('Studio: da zen alla lettura veloce, sospensione e ripristino con Esc', asy
   await expect(page.getByRole('navigation')).toBeVisible()
 })
 
-test('gruppo strumenti dello Studio: chiuso mostra icona/tooltip, si apre al passaggio del mouse', async ({ page }) => {
+test('gruppo strumenti dello Studio: si apre col clic, resta aperto dopo una scelta e si chiude con Fatto', async ({ page }) => {
   await loginViaLink(page)
   const l = await lesson(page, 'PATOLOGIA')
   await page.goto(`/studio/lezione/${l.id}`)
@@ -1094,18 +1094,30 @@ test('gruppo strumenti dello Studio: chiuso mostra icona/tooltip, si apre al pas
   await expect(toggle).toBeVisible()
   await expect(toggle).toHaveAttribute('aria-label', 'Strumenti')
 
-  // Passaggio del mouse apre il gruppo
+  // Passaggio del mouse non apre il gruppo
   await toggle.hover()
   const tools = page.getByTestId('highlight-tools')
+  await expect(tools).toBeHidden()
+
+  // Il clic apre il gruppo
+  await toggle.click()
   await expect(tools).toBeVisible()
   await expect(page.getByTestId('highlight-pen')).toBeVisible()
   await expect(page.getByTestId('highlight-clear')).toBeVisible()
 
-  // Spostando il mouse fuori, resta visibile prima dei 3 s
-  await page.getByTestId('study-text').hover()
+  // Scegliere uno strumento o cliccare fuori non chiude il gruppo
+  await page.getByTestId('highlight-pen').click()
+  await page.getByTestId('study-text').click()
   await expect(tools).toBeVisible()
 
-  // Con Esc si chiude subito
+  // La spunta Fatto chiude il gruppo
+  await tools.getByRole('button', { name: 'Fatto' }).click()
+  await expect(tools).toBeHidden()
+  await expect(toggle).toBeVisible()
+
+  // Riapertura col clic e chiusura con Esc
+  await toggle.click()
+  await expect(tools).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(tools).toBeHidden()
   await expect(toggle).toBeVisible()

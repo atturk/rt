@@ -1,4 +1,4 @@
-import { Focus, Slash, BookOpen, Brain, SlidersHorizontal, TextQuote, ChevronDown, Eraser, Gauge, Headphones, Highlighter as HighlighterIcon, Info, List, SkipBack, SkipForward, Trash2, X, PencilRuler, AlertTriangle } from 'lucide-react'
+import { Focus, Slash, BookOpen, Brain, Check, SlidersHorizontal, TextQuote, ChevronDown, Eraser, Gauge, Headphones, Highlighter as HighlighterIcon, Info, List, SkipBack, SkipForward, Trash2, X, PencilRuler, AlertTriangle } from 'lucide-react'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useLessons, useIssues } from '@/api/hooks'
@@ -39,7 +39,7 @@ import { withImageUrls } from '@/lib/images'
 import { mountDocumentImageStrips } from '@/components/images/imageStripDOM'
 import { renderDelimitedMath } from '@/lib/math'
 import { sourceOffsets, sourceParts } from '@/lib/sourceText'
-import { useHoverExpand } from '@/lib/useHoverExpand'
+import { useClickExpand } from '@/lib/useClickExpand'
 import { useIsPhone } from '@/lib/phone'
 import { useHighlighterPrefs, useRsvpPrefs, type RsvpPreference } from '@/lib/studyPrefs'
 import { studyFontStack, useStudyFont, useStudyTextScale } from '@/lib/studyText'
@@ -808,7 +808,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       />
       <span className="mx-0.5 h-4 w-px bg-border max-md:hidden" aria-hidden />
       <IconButton
-        label={liveDef.label}
+        label={`${liveDef.label} · S`}
         aria-label={`Stato: ${liveDef.label.toLocaleLowerCase('it')}`}
         icon={liveDef.icon}
         className={liveDef.className}
@@ -1679,7 +1679,7 @@ function HighlightTools({ mode, color, chatOpen, onToggleChat, onMode, onColor, 
 }) {
   const [confirm, setConfirm] = useState(false)
   const [failed, setFailed] = useState(false)
-  const { open, setOpen, ref } = useHoverExpand<HTMLDivElement>()
+  const { open, setOpen, ref } = useClickExpand<HTMLDivElement>()
 
   useEffect(() => {
     if (!confirm) return
@@ -1727,7 +1727,7 @@ function HighlightTools({ mode, color, chatOpen, onToggleChat, onMode, onColor, 
         className={open ? 'inline-flex rounded-lg bg-muted p-0.5 max-md:p-0' : 'hidden'}
         data-testid="highlight-tools"
       >
-        <Tooltip content={`Evidenziatore ${HIGHLIGHT_COLORS[color]}`}>{(trigger) => <button
+        <Tooltip content={`Evidenziatore ${HIGHLIGHT_COLORS[color]} · E · ⇧ E`}>{(trigger) => <button
           {...trigger}
           type="button"
           aria-pressed={mode === 'evidenzia'}
@@ -1748,7 +1748,7 @@ function HighlightTools({ mode, color, chatOpen, onToggleChat, onMode, onColor, 
           <HighlighterIcon className="size-4" aria-hidden />
           <span className={`absolute bottom-1 left-2 right-2 h-[3px] rounded-full rt-hl-${color}`} aria-hidden />
         </button>}</Tooltip>
-        <Tooltip content="Gomma">{(trigger) => <button
+        <Tooltip content="Gomma · G">{(trigger) => <button
           {...trigger}
           type="button"
           aria-pressed={mode === 'gomma'}
@@ -1788,6 +1788,17 @@ function HighlightTools({ mode, color, chatOpen, onToggleChat, onMode, onColor, 
           onClick={() => setConfirm(!confirm)}
         >
           <Trash2 className="size-4" aria-hidden />
+        </button>}</Tooltip>
+        <span className="my-1 w-px bg-border/60 mx-0.5 max-md:mx-0 max-md:my-0.5" aria-hidden="true" />
+        <Tooltip content="Fatto">{(trigger) => <button
+          {...trigger}
+          type="button"
+          aria-label="Fatto"
+          data-testid="highlight-tools-done"
+          className={segment}
+          onClick={() => { setConfirm(false); setOpen(false) }}
+        >
+          <Check className="size-4" aria-hidden />
         </button>}</Tooltip>
       </div>
       {confirm && (

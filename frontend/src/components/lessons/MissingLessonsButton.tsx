@@ -3,7 +3,7 @@ import { TriangleAlert } from 'lucide-react'
 import { useMissingLessons } from '@/api/calendar'
 import { IconButton } from '@/components/ui/icon-button'
 import { usePreference } from '@/lib/preferences'
-import { useHoverExpand } from '@/lib/useHoverExpand'
+import { useClickExpand } from '@/lib/useClickExpand'
 import { filterMissingLessons, type LessonsGrouping } from '@/lib/lessonsPage'
 import { getSubjectColor } from '@/components/calendar/subjectColor'
 
@@ -20,7 +20,7 @@ export function MissingLessonsButton({
 }: MissingLessonsButtonProps) {
   const [enabled] = usePreference('calendar.missing-warning', true)
   const missing = useMissingLessons(enabled)
-  const { open, setOpen, ref } = useHoverExpand<HTMLDivElement>({ openOnHover: false })
+  const { open, setOpen, ref } = useClickExpand<HTMLDivElement>({ closeOnOutside: true })
 
   if (!enabled) return null
 
