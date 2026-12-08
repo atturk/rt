@@ -1,5 +1,11 @@
 # Novità di RT
 
+## 4.3.12b6 — 2026-12-08
+
+### Correzioni
+
+- **Pannello Domande**: «Segna come posta» ora conta la domanda come posta (il ripasso ripropone solo quelle mostrate senza risposta); «Da porre» include anche le domande mostrate ma non risposte e i conteggi coincidono con l'elenco; la tabella larga non scorre più in orizzontale (punteggi sotto l'esito, unità in fondo); i tipi senza domande non compaiono più; i menu restano dentro il pannello.
+
 ## 4.3.12b5 — 2026-12-08
 
 ### Novità
