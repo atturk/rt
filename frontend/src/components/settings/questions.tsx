@@ -353,6 +353,14 @@ export function VoteRulesSettings() {
         disabled={settings.isPending}
         onChange={presave_check => settings.mutate({ votes_enabled: data?.votes_enabled ?? true, presave_check, auto_refill: data?.auto_refill ?? false })}
       />
+      <CorrectThresholdRow
+        initial={data?.correct_threshold ?? 85}
+        enabled={Boolean(data)}
+        settings={settings}
+        votesEnabled={data?.votes_enabled ?? true}
+        presaveCheck={data?.presave_check ?? true}
+        autoRefill={data?.auto_refill ?? false}
+      />
       {(data?.groups ?? []).map((group, index) => {
         const label = `${typeName(group.type)}${group.subject ? ` · ${group.subject}` : ''}`
         const summary = `${group.votes} ${group.votes === 1 ? 'voto' : 'voti'}`
@@ -369,6 +377,65 @@ export function VoteRulesSettings() {
         )
       })}
     </SettingsGroup>
+  )
+}
+
+function CorrectThresholdRow({
+  initial,
+  enabled,
+  settings,
+  votesEnabled,
+  presaveCheck,
+  autoRefill,
+}: {
+  initial: number
+  enabled: boolean
+  settings: ReturnType<typeof useSaveRecallVotes>
+  votesEnabled: boolean
+  presaveCheck: boolean
+  autoRefill: boolean
+}) {
+  const [draft, setDraft] = useState<{ base: number; value: number } | null>(null)
+  const value = draft && draft.base === initial ? draft.value : initial
+  const clamp = (n: number) => Math.max(50, Math.min(100, Math.round(n)))
+
+  const autoSave = useAutoSave(settings, value, {
+    delay: 300,
+    enabled,
+    initial,
+    serialize: (val) => ({
+      votes_enabled: votesEnabled,
+      presave_check: presaveCheck,
+      auto_refill: autoRefill,
+      correct_threshold: clamp(val),
+    }),
+  })
+
+  return (
+    <SettingsRow
+      htmlFor="recall-correct-threshold"
+      label="Soglia risposta corretta"
+      info="Punteggio minimo (50–100%) su correttezza, completezza e attinenza perché una risposta aperta risulti corretta."
+      status={autoSave}
+      control={
+        <div className="flex items-center gap-2.5">
+          <input
+            id="recall-correct-threshold"
+            type="range"
+            min={50}
+            max={100}
+            step={1}
+            value={value}
+            onChange={(e) => setDraft({ base: initial, value: clamp(Number(e.target.value)) })}
+            onBlur={autoSave.flush}
+            className="w-32 accent-accent-foreground"
+          />
+          <span className="w-10 text-right text-meta tabular-nums text-foreground" data-testid="correct-threshold-value">
+            {value}%
+          </span>
+        </div>
+      }
+    />
   )
 }
 

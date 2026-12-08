@@ -162,6 +162,16 @@ def delete_questions(lesson_id: int, body: schemas.RecallQuestionDelete, lesson_
     return {"deleted": delete(lesson_dir, body.question_ids)}
 
 
+@router.post("/lessons/{lesson_id}/recall/questions/status", response_model=schemas.RecallQuestionStatusBatchOut,
+             summary="Segna più domande come poste o da porre sotto un solo lock")
+def set_questions_status(lesson_id: int, body: schemas.RecallQuestionBatchStatusIn, lesson_dir: LessonDir, _actor: Actor):
+    from rt.services.recall_editing import set_questions_status as batch_status
+    try:
+        return {"updated": batch_status(lesson_dir, body.question_ids, body.status)}
+    except ValueError as exc:
+        raise ApiError(422, "validation_error", str(exc))
+
+
 @router.post("/lessons/{lesson_id}/recall/questions/{question_id}/edit", response_model=schemas.RecallQuestionDetail,
              summary="Corregge a mano testo, alternative e commento dell'IA; la domanda torna fra quelle da porre")
 def edit_question(lesson_id: int, question_id: str, body: schemas.RecallQuestionEdit,
@@ -244,7 +254,8 @@ def next_question(lesson_id: int, lesson_dir: LessonDir, actor: Actor,
                   order: Literal["mescolato", "alternato", "sequenziale", "casuale"] = Query("mescolato"),
                   exclude_id: Optional[str] = Query(None, description="Domanda appena saltata"),
                   mock: bool = Query(False, description="Rifornimento del pool in mock"),
-                  unit_id: Optional[str] = Query(None, description="Solo le domande di questa unità (Leggi e ripeti)")):
+                  unit_id: Optional[str] = Query(None, description="Solo le domande di questa unità (Leggi e ripeti)"),
+                  question_ids: Optional[str] = Query(None, description="Solo queste domande (ID separati da virgola)")):
     from rt.core.config import classifier_jev
     from rt.services.custom_question_types import lesson_types
     from rt.services.recall_context import lesson_context
@@ -253,22 +264,27 @@ def next_question(lesson_id: int, lesson_dir: LessonDir, actor: Actor,
     from rt.services.unit_relevance import _cfg
     from rt.storage import fs
     _require_draft(lesson_dir)
+    selected_question_ids = (
+        {qid.strip() for qid in question_ids.split(",") if qid.strip()}
+        if question_ids is not None
+        else None
+    )
     with fs.read_snapshot():
         cfg = _cfg()
         jev = classifier_jev(cfg, "relevance")
         needs_ctx = bool(
             cfg.recall.custom_types
-            or (unit_id is None and jev.relevance_model.strip() and jev.relevance_mode != "disabled")
+            or (unit_id is None and selected_question_ids is None and jev.relevance_model.strip() and jev.relevance_mode != "disabled")
         )
         ctx = lesson_context(lesson_dir) if needs_ctx else None
         if qtype != "mista" and qtype not in lesson_types(lesson_dir, context=ctx):
             raise ApiError(422, "validation_error", "Tipo di domanda non disponibile nella materia.")
-        allowed = None if unit_id is not None else selected_unit_ids(lesson_dir, context=ctx)
-        question = next_question_for(lesson_dir, qtype, order=order, exclude_id=exclude_id, unit_id=unit_id, allowed=allowed, context=ctx)
+        allowed = None if (unit_id is not None or selected_question_ids is not None) else selected_unit_ids(lesson_dir, context=ctx)
+        question = next_question_for(lesson_dir, qtype, order=order, exclude_id=exclude_id, unit_id=unit_id, allowed=allowed, context=ctx, question_ids=selected_question_ids)
         if question is None:
             raise ApiError(404, "no_questions", "Nessuna domanda pendente di questo tipo: generane altre.")
-        remaining = max(0, pending_count(lesson_dir, qtype, unit_id=unit_id, allowed=allowed, context=ctx) - 1)
-        if unit_id is None:
+        remaining = max(0, pending_count(lesson_dir, qtype, unit_id=unit_id, allowed=allowed, context=ctx, question_ids=selected_question_ids) - 1)
+        if unit_id is None and selected_question_ids is None:
             if _refill_later is _ORIG_REFILL_LATER:
                 _refill_later(lesson_dir, question, mock, actor, allowed=allowed, _has_allowed=True)
             else:

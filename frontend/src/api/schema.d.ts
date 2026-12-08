@@ -2176,6 +2176,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lessons/{lesson_id}/recall/questions/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Segna più domande come poste o da porre sotto un solo lock */
+        post: operations["set_questions_status_api_v1_lessons__lesson_id__recall_questions_status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lessons/{lesson_id}/recall/questions/{question_id}/comment": {
         parameters: {
             query?: never;
@@ -8550,6 +8567,17 @@ export interface components {
             /** Unit Ids */
             unit_ids: string[];
         };
+        /** RecallQuestionBatchStatusIn */
+        RecallQuestionBatchStatusIn: {
+            /** Question Ids */
+            question_ids: string[];
+            /**
+             * Status
+             * @description pending: da porre; asked: posta
+             * @enum {string}
+             */
+            status: "pending" | "asked";
+        };
         /** RecallQuestionDelete */
         RecallQuestionDelete: {
             /** Question Ids */
@@ -8576,6 +8604,11 @@ export interface components {
             da_verificare: boolean;
             /** Discard Reasons */
             discard_reasons?: string[];
+            /**
+             * Esito
+             * @description Esito calcolato dell'ultima risposta (null = mai risposta)
+             */
+            esito?: ("corretta" | "sbagliata") | null;
             /** Evaluation Job Id */
             evaluation_job_id?: string | null;
             /** Explanation */
@@ -8588,6 +8621,13 @@ export interface components {
             outcome?: ("corretta" | "parziale" | "sbagliata") | null;
             /** Precedente */
             precedente?: boolean;
+            /**
+             * Punteggi
+             * @description Punteggi dell'ultima valutazione (correttezza, completezza, attinenza)
+             */
+            punteggi?: {
+                [key: string]: number;
+            } | null;
             /** Question Text */
             question_text: string;
             /**
@@ -8642,6 +8682,14 @@ export interface components {
             unit_titles?: {
                 [key: string]: string;
             };
+        };
+        /** RecallQuestionStatusBatchOut */
+        RecallQuestionStatusBatchOut: {
+            /**
+             * Updated
+             * @description Domande il cui stato è cambiato
+             */
+            updated: number;
         };
         /** RecallQuestionStatusIn */
         RecallQuestionStatusIn: {
@@ -8735,6 +8783,11 @@ export interface components {
              * @default false
              */
             auto_refill: boolean;
+            /**
+             * Correct Threshold
+             * @default 85
+             */
+            correct_threshold: number;
             /** Groups */
             groups: components["schemas"]["RecallRuleGroup"][];
             /**
@@ -8955,6 +9008,8 @@ export interface components {
         RecallVoteSettings: {
             /** Auto Refill */
             auto_refill?: boolean | null;
+            /** Correct Threshold */
+            correct_threshold?: number | null;
             /**
              * Presave Check
              * @default true
@@ -19437,6 +19492,8 @@ export interface operations {
                 mock?: boolean;
                 /** @description Solo le domande di questa unità (Leggi e ripeti) */
                 unit_id?: string | null;
+                /** @description Solo queste domande (ID separati da virgola) */
+                question_ids?: string | null;
             };
             header?: never;
             path: {
@@ -19737,6 +19794,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecallRestored"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_questions_status_api_v1_lessons__lesson_id__recall_questions_status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecallQuestionBatchStatusIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecallQuestionStatusBatchOut"];
                 };
             };
             /** @description Autenticazione mancante o non valida */

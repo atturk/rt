@@ -10316,6 +10316,34 @@
         "title": "RecallQuestion",
         "type": "object"
       },
+      "RecallQuestionBatchStatusIn": {
+        "properties": {
+          "question_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Question Ids",
+            "type": "array"
+          },
+          "status": {
+            "description": "pending: da porre; asked: posta",
+            "enum": [
+              "pending",
+              "asked"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_ids",
+          "status"
+        ],
+        "title": "RecallQuestionBatchStatusIn",
+        "type": "object"
+      },
       "RecallQuestionDelete": {
         "properties": {
           "question_ids": {
@@ -10414,6 +10442,22 @@
             "title": "Discard Reasons",
             "type": "array"
           },
+          "esito": {
+            "anyOf": [
+              {
+                "enum": [
+                  "corretta",
+                  "sbagliata"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Esito calcolato dell'ultima risposta (null = mai risposta)",
+            "title": "Esito"
+          },
           "evaluation_job_id": {
             "anyOf": [
               {
@@ -10473,6 +10517,21 @@
           "precedente": {
             "title": "Precedente",
             "type": "boolean"
+          },
+          "punteggi": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Punteggi dell'ultima valutazione (correttezza, completezza, attinenza)",
+            "title": "Punteggi"
           },
           "question_text": {
             "title": "Question Text",
@@ -10620,6 +10679,20 @@
           "questions"
         ],
         "title": "RecallQuestionList",
+        "type": "object"
+      },
+      "RecallQuestionStatusBatchOut": {
+        "properties": {
+          "updated": {
+            "description": "Domande il cui stato è cambiato",
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "updated"
+        ],
+        "title": "RecallQuestionStatusBatchOut",
         "type": "object"
       },
       "RecallQuestionStatusIn": {
@@ -10814,6 +10887,11 @@
             "default": false,
             "title": "Auto Refill",
             "type": "boolean"
+          },
+          "correct_threshold": {
+            "default": 85,
+            "title": "Correct Threshold",
+            "type": "integer"
           },
           "groups": {
             "items": {
@@ -11420,6 +11498,19 @@
               }
             ],
             "title": "Auto Refill"
+          },
+          "correct_threshold": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 50.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correct Threshold"
           },
           "presave_check": {
             "default": true,
@@ -27149,6 +27240,24 @@
               "description": "Solo le domande di questa unità (Leggi e ripeti)",
               "title": "Unit Id"
             }
+          },
+          {
+            "description": "Solo queste domande (ID separati da virgola)",
+            "in": "query",
+            "name": "question_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo queste domande (ID separati da virgola)",
+              "title": "Question Ids"
+            }
           }
         ],
         "responses": {
@@ -27607,6 +27716,105 @@
           }
         ],
         "summary": "Rimette fra quelle da porre le domande già poste (tutte o solo quelle sbagliate)",
+        "tags": [
+          "recall"
+        ]
+      }
+    },
+    "/api/v1/lessons/{lesson_id}/recall/questions/status": {
+      "post": {
+        "operationId": "set_questions_status_api_v1_lessons__lesson_id__recall_questions_status_post",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecallQuestionBatchStatusIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecallQuestionStatusBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Segna più domande come poste o da porre sotto un solo lock",
         "tags": [
           "recall"
         ]

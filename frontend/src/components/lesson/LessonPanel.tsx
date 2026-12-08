@@ -37,10 +37,20 @@ const getLimits = () => {
   return { minWidth, maxWidth }
 }
 
-const getInitialEnrichmentWidth = () => {
+type ResizablePanelView = 'arricchimento' | 'domande'
+
+const RESIZABLE_STORAGE_KEYS: Record<ResizablePanelView, string> = {
+  arricchimento: 'rt.panel.enrichment.width',
+  domande: 'rt.panel.questions.width',
+}
+
+const isResizableView = (view: PanelView): view is ResizablePanelView =>
+  view === 'arricchimento' || view === 'domande'
+
+const getInitialPanelWidth = (storageKey: string) => {
   const { minWidth, maxWidth } = getLimits()
   try {
-    const saved = localStorage.getItem('rt.panel.enrichment.width')
+    const saved = localStorage.getItem(storageKey)
     if (saved) {
       const num = parseFloat(saved)
       if (Number.isFinite(num)) {
@@ -79,36 +89,45 @@ export function LessonPanel({
   selectedNoteId?: number | null
   onSelectNote?: (noteId: number | null) => void
 }) {
-  const [enrichmentWidth, setEnrichmentWidth] = useState(getInitialEnrichmentWidth)
+  const [panelWidths, setPanelWidths] = useState<Record<ResizablePanelView, number>>(() => ({
+    arricchimento: getInitialPanelWidth(RESIZABLE_STORAGE_KEYS.arricchimento),
+    domande: getInitialPanelWidth(RESIZABLE_STORAGE_KEYS.domande),
+  }))
   const dragRef = useRef<{ x: number; width: number } | null>(null)
+  const resizable = isResizableView(view)
+  const activeWidth = resizable ? panelWidths[view] : getLimits().minWidth
 
   const resize = useCallback((next: number) => {
+    if (!isResizableView(view)) return
     const { minWidth, maxWidth } = getLimits()
     const value = Math.max(minWidth, Math.min(maxWidth, next))
-    setEnrichmentWidth(value)
+    setPanelWidths((prev) => ({ ...prev, [view]: value }))
     try {
-      localStorage.setItem('rt.panel.enrichment.width', String(Math.round(value)))
+      localStorage.setItem(RESIZABLE_STORAGE_KEYS[view], String(Math.round(value)))
     } catch {
       // Ignore storage errors
     }
-  }, [])
+  }, [view])
 
   useEffect(() => {
-    if (view === 'arricchimento') {
-      document.documentElement.style.setProperty('--rt-panel-width', `${enrichmentWidth}px`)
+    if (resizable) {
+      document.documentElement.style.setProperty('--rt-panel-width', `${activeWidth}px`)
     } else {
       document.documentElement.style.setProperty('--rt-panel-width', '24rem')
     }
     return () => {
       document.documentElement.style.setProperty('--rt-panel-width', '24rem')
     }
-  }, [view, enrichmentWidth])
+  }, [resizable, activeWidth])
 
   useEffect(() => {
-    if (view !== 'arricchimento') return
+    if (!isResizableView(view)) return
     const clampOnResize = () => {
       const { minWidth, maxWidth } = getLimits()
-      setEnrichmentWidth((prev) => Math.max(minWidth, Math.min(maxWidth, prev)))
+      setPanelWidths((prev) => ({
+        ...prev,
+        [view]: Math.max(minWidth, Math.min(maxWidth, prev[view])),
+      }))
     }
     window.addEventListener('resize', clampOnResize)
     return () => window.removeEventListener('resize', clampOnResize)
@@ -151,19 +170,19 @@ export function LessonPanel({
 
   return (
     <>
-      {view === 'arricchimento' && (
+      {resizable && (
         <div
           role="separator"
           aria-orientation="vertical"
           aria-label="Larghezza del pannello"
-          aria-valuenow={Math.round(enrichmentWidth)}
+          aria-valuenow={Math.round(activeWidth)}
           aria-valuemin={Math.round(limits.minWidth)}
           aria-valuemax={Math.round(limits.maxWidth)}
           tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
               e.preventDefault()
-              resize(enrichmentWidth + (e.key === 'ArrowLeft' ? 32 : -32))
+              resize(activeWidth + (e.key === 'ArrowLeft' ? 32 : -32))
             }
           }}
           onDoubleClick={() => {
@@ -171,7 +190,7 @@ export function LessonPanel({
             resize(minWidth)
           }}
           onPointerDown={(e) => {
-            dragRef.current = { x: e.clientX, width: enrichmentWidth }
+            dragRef.current = { x: e.clientX, width: activeWidth }
             if (e.currentTarget.setPointerCapture) {
               try {
                 e.currentTarget.setPointerCapture(e.pointerId)

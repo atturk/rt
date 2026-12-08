@@ -77,7 +77,7 @@ def test_rules_api_configuration_and_update_job(api_client, rt_db, tmp_path, mon
     from rt.core.config import load_config
     isolated_workspace(tmp_path, monkeypatch)
     url = '/api/v1/settings/recall-rules'
-    assert api_client.get(url).json() == {'votes_enabled': True, 'presave_check': True, 'auto_refill': False, 'groups': []}
+    assert api_client.get(url).json() == {'votes_enabled': True, 'presave_check': True, 'auto_refill': False, 'correct_threshold': 85, 'groups': []}
     vote(lesson='lesson', unit_ids=['1.1'], reasons=['buona'], comment='Chiara')
     assert api_client.put(url, json={'type': 'mirata', 'subject': 'Medicina', 'rules': ['Regola manuale']}).status_code == 200
     response = api_client.put('/api/v1/settings/recall-votes', json={'votes_enabled': False, 'presave_check': False, 'auto_refill': True})

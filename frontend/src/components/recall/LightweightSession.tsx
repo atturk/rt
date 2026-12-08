@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ApiError, errorMessage, type Schemas } from '@/api/client'
 import { useIssues, useLesson } from '@/api/hooks'
@@ -100,6 +100,18 @@ export function LightweightSession({
 }) {
   const params = useParams()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const location = useLocation()
+
+  const selectedQuestionIds = useMemo(() => {
+    const raw = searchParams.get('domande')
+    if (raw) {
+      const parsed = raw.split(',').map((s) => s.trim()).filter(Boolean)
+      return parsed.length > 0 ? parsed : undefined
+    }
+    const stateIds = (location.state as { questionIds?: string[] } | null)?.questionIds
+    return stateIds && stateIds.length > 0 ? stateIds : undefined
+  }, [searchParams, location.state])
 
   const lessonId = propLessonId ?? (params.lessonId ? Number(params.lessonId) : undefined)
   const isSelection = Boolean(propSelectionIds?.length || params.ids)
@@ -173,8 +185,8 @@ export function LightweightSession({
 
   // Tipo di recall (persiste l'ultimo usato)
   const [qtype, setQtype] = useState<SessionType>(() => {
-    // Ripasso di un'unità: si parte sempre da tutti i tipi, l'ultimo usato altrove non c'entra.
-    if (unit) return 'mista'
+    // Ripasso di un'unità o di domande scelte: si parte sempre da tutti i tipi, l'ultimo usato altrove non c'entra.
+    if (unit || selectedQuestionIds) return 'mista'
     try {
       const saved = localStorage.getItem(LAST_TYPE_KEY)
       if (saved && /^[a-z][a-z0-9-]{0,63}$/.test(saved)) {
@@ -289,7 +301,12 @@ export function LightweightSession({
           q = res.question
           setQuestionLessonId(res.lesson_id)
         } else if (lessonId) {
-          q = await nextLesson.mutateAsync({ qtype: typeToAsk, excludeId, unitId: unit?.id })
+          q = await nextLesson.mutateAsync({
+            qtype: typeToAsk,
+            excludeId,
+            unitId: unit?.id,
+            ...(selectedQuestionIds ? { questionIds: selectedQuestionIds } : {}),
+          })
           if (seq !== requestSeq.current) return
           setQuestionLessonId(lessonId)
         } else {
@@ -313,7 +330,7 @@ export function LightweightSession({
         }
       }
     },
-    [isSelection, lessonId, nextLesson, nextSubject, qtype, unit],
+    [isSelection, lessonId, nextLesson, nextSubject, qtype, unit, selectedQuestionIds],
   )
 
   // Caricamento iniziale
@@ -334,7 +351,7 @@ export function LightweightSession({
     // lo stesso tipo non scarta la domanda che c'è già
     if (nextType === qtype && currentQuestion) return
     setQtype(nextType)
-    if (!unit) {
+    if (!unit && !selectedQuestionIds) {
       try {
         localStorage.setItem(LAST_TYPE_KEY, nextType)
       } catch {

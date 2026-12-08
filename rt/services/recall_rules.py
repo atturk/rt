@@ -137,10 +137,11 @@ def view():
         for subject in dict.fromkeys(v.get('subject', '') for v in history):
             rows.append({'type': qtype, 'subject': subject, 'votes': sum(v.get('subject', '') == subject for v in history),
                          'rules': [], 'updated_at': None, **data.get(qtype, {}).get(subject, {})})
-    return {'votes_enabled': cfg.votes_enabled, 'presave_check': cfg.presave_check, 'auto_refill': cfg.auto_refill, 'groups': rows}
+    return {'votes_enabled': cfg.votes_enabled, 'presave_check': cfg.presave_check,
+            'auto_refill': cfg.auto_refill, 'correct_threshold': cfg.correct_threshold, 'groups': rows}
 
 
-def settings(votes_enabled, presave_check, auto_refill=None):
+def settings(votes_enabled, presave_check, auto_refill=None, correct_threshold=None):
     from rt.services.config_service import general_config_path, read_yaml, write_yaml_atomic
     target = general_config_path()
     with file_lock(str(target) + '.lock'):
@@ -148,6 +149,8 @@ def settings(votes_enabled, presave_check, auto_refill=None):
         updates = dict(votes_enabled=votes_enabled, presave_check=presave_check)
         if auto_refill is not None:
             updates['auto_refill'] = auto_refill
+        if correct_threshold is not None:
+            updates['correct_threshold'] = int(correct_threshold)
         data.setdefault('recall', {}).update(updates)
         write_yaml_atomic(target, data)
     return view()

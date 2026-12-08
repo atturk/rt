@@ -679,3 +679,29 @@ it('in caso di errore di next toglie il caricamento e mostra errore con Riprova'
   expect(await screen.findByText('Domanda recuperata')).toBeInTheDocument()
   expect(screen.queryByTestId('recall-next-error')).not.toBeInTheDocument()
 })
+
+it('passa questionIds a /next quando arriva ?domande=q1,q2 e parte da mista', async () => {
+  vi.clearAllMocks()
+  window.history.replaceState({}, '', '/lezioni/1/sessione?domande=q10,q20')
+  mockNextMutateAsync
+    .mockResolvedValueOnce({ ...sampleQuestion, id: 'q10', question_text: 'Prima selezionata' })
+    .mockRejectedValueOnce(new ApiError(404, 'no_questions', 'Finite'))
+  mockAnswerMutateAsync.mockResolvedValue({ quiz: { correct: true, question: { ...sampleQuestion, id: 'q10' } } })
+
+  try {
+    renderSession()
+    expect(await screen.findByText('Prima selezionata')).toBeInTheDocument()
+    expect(mockNextMutateAsync).toHaveBeenCalledWith({
+      qtype: 'mista',
+      excludeId: undefined,
+      unitId: undefined,
+      questionIds: ['q10', 'q20'],
+    })
+
+    fireEvent.click(screen.getByText('Sotto 22 mEq/L').closest('button')!)
+    fireEvent.click(await screen.findByRole('button', { name: 'Prossima' }))
+    expect(await screen.findByTestId('recall-empty')).toBeVisible()
+  } finally {
+    window.history.replaceState({}, '', '/')
+  }
+})

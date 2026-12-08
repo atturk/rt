@@ -44,3 +44,18 @@ it('gli interruttori sono accesi e Rigenera accoda un job', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Rigenera' }))
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/settings/recall-rules/update', { body: { type: 'mirata', subject: 'Medicina', mock: false } }))
 })
+it('mostra e aggiorna la soglia risposta corretta con icona info', async () => {
+  const put = vi.spyOn(api, 'PUT').mockResolvedValue(result({ ...data, correct_threshold: 90 }) as never)
+  vi.spyOn(api, 'GET').mockResolvedValue(result({ ...data, correct_threshold: 85 }) as never)
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><VoteRulesSettings /></QueryClientProvider>)
+  const slider = await screen.findByRole('slider', { name: 'Soglia risposta corretta' })
+  expect(slider).toHaveValue('85')
+  expect(screen.getByTestId('correct-threshold-value')).toHaveTextContent('85%')
+  expect(screen.getByRole('button', { name: 'Informazioni su Soglia risposta corretta' })).toBeInTheDocument()
+  fireEvent.change(slider, { target: { value: '90' } })
+  fireEvent.blur(slider)
+  expect(screen.getByTestId('correct-threshold-value')).toHaveTextContent('90%')
+  await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/settings/recall-votes', {
+    body: { votes_enabled: true, presave_check: true, auto_refill: false, correct_threshold: 90 },
+  }))
+})

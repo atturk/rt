@@ -6,7 +6,9 @@
 
 - **Domande più mirate alla lezione**: i prompt di generazione dei quiz, delle domande mirate e delle vaste verificano ciò che il docente ha spiegato nell'unità, alternando ricordo diretto e comprensione; le opzioni dei quiz possono arrivare fino a 200 caratteri (domande fino a 600) e vengono sempre mescolate da RT prima di salvarle.
 - **Ordine mescolato nel ripasso**: le domande vengono proposte in ordine casuale evitando, se possibile, la stessa unità appena vista (gli ordini «alternato», «sequenziale» e «casuale» restano comunque disponibili).
-- **Scelta delle unità per generare domande**: nel pannello Domande, sotto «Genera altre domande», puoi generare su tutta la lezione oppure scegliere un insieme di unità; per i tipi personalizzati le unità scelte arrivano insieme al modello.
+- **Scelta delle unità per generare domande**: nel pannello Domande, sotto «Genera altre domande», puoi generare su tutta la lezione oppure scegliere un insieme di unità tramite la striscia interattiva o l'elenco per sezioni; per i tipi personalizzati le unità scelte arrivano insieme al modello.
+- **Pannello Domande rinnovato**: il pannello si può allargare trascinando il bordo (con vista a tabella e filtri laterali oltre i 700 px), mostra barra di riepilogo per tipo, punteggi ed esito su ogni domanda, filtri per stato, esito e unità, selezione multipla (con scorciatoie da menu, casella per unità e `Maiusc` + clic) e azioni in blocco tra cui «Segna da porre», «Segna come poste», «Elimina» e «Ripassa solo queste».
+- **Soglia risposta corretta**: in **Impostazioni › Domande** puoi regolare la soglia percentuale (predefinita 85%) usata per classificare le domande aperte come corrette o sbagliate nell'elenco e nel ripasso delle sbagliate.
 - **Cache dei prompt delle domande**: le regole e il contesto della lezione vengono messi in cache tra le unità dello stesso tipo durante la generazione.
 
 ### Modifiche

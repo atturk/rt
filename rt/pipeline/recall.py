@@ -165,6 +165,7 @@ def get_next_pending_question(
     allowed=_UNSET,
     ignored: Optional[set] = None,
     pending_issue_units: Optional[set] = None,
+    question_ids: Optional[set] = None,
 ) -> Optional[RecallQuestion]:
     """Seleziona la prossima domanda pendente del tipo richiesto secondo l'ordine specificato.
 
@@ -186,9 +187,9 @@ def get_next_pending_question(
     from rt.services.study_progress_service import ignored_unit_ids
     from rt.pipeline.ledger import get_pending_issues
     if allowed is _UNSET:
-        allowed = None if unit_id is not None else _allowed_units(lesson_dir)
+        allowed = None if (unit_id is not None or question_ids is not None) else _allowed_units(lesson_dir)
     if ignored is None:
-        ignored = set() if unit_id is not None else ignored_unit_ids(lesson_dir)
+        ignored = set() if (unit_id is not None or question_ids is not None) else ignored_unit_ids(lesson_dir)
     if pending_issue_units is None:
         _, pending_issues = get_pending_issues(lesson_dir)
         pending_issue_units = {
@@ -202,7 +203,8 @@ def get_next_pending_question(
         active = (RecallQuestionStatus.PENDING, RecallQuestionStatus.ASKED) if include_asked else (RecallQuestionStatus.PENDING,)
         pending = [q for q in bank.questions if question_key(q) == type_key(qtype) and q.status in active
                    and _question_allowed(q, allowed) and not ignored.intersection(q.unit_ids)
-                   and not pending_issue_units.intersection(q.unit_ids)]
+                   and not pending_issue_units.intersection(q.unit_ids)
+                   and (question_ids is None or q.id in question_ids)]
         if unit_id is not None:
             pending = [q for q in pending if on_unit(q, unit_id)]
         if not pending:

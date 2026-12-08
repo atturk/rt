@@ -554,6 +554,8 @@ class RecallQuestionDetail(RecallQuestion):
     created_at: Optional[str] = None
     classifier_level: Optional[int] = None
     vote: Optional[str] = Field(None, description="up | down | lightning")
+    esito: Optional[Literal["corretta", "sbagliata"]] = Field(None, description="Esito calcolato dell'ultima risposta (null = mai risposta)")
+    punteggi: Optional[Dict[str, int]] = Field(None, description="Punteggi dell'ultima valutazione (correttezza, completezza, attinenza)")
 
 
 class RecallQuestionList(BaseModel):
@@ -739,6 +741,15 @@ class RecallQuestionEdit(BaseModel):
 
 class RecallQuestionStatusIn(BaseModel):
     status: Literal["pending", "asked"] = Field(description="pending: da porre; asked: posta")
+
+
+class RecallQuestionBatchStatusIn(BaseModel):
+    question_ids: List[str] = Field(min_length=1, max_length=2000)
+    status: Literal["pending", "asked"] = Field(description="pending: da porre; asked: posta")
+
+
+class RecallQuestionStatusBatchOut(BaseModel):
+    updated: int = Field(description="Domande il cui stato è cambiato")
 
 
 class RecallRestore(BaseModel):

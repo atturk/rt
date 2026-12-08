@@ -639,6 +639,7 @@ class RecallConfig(BaseModel):
     votes_enabled: bool = True
     presave_check: bool = True
     auto_refill: bool = False
+    correct_threshold: int = Field(85, ge=50, le=100)
     parallel_units: int = Field(default=4, ge=1, le=16)
     custom_types: List[CustomQuestionType] = Field(default_factory=list)
     custom_type_threshold: float = Field(default=.25, ge=0, le=1)
