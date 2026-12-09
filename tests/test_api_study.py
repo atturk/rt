@@ -185,3 +185,54 @@ def test_study_suggested_qtype_and_recommended_job(api_client, ready, monkeypatc
     monkeypatch.setattr(question_types, "load_config", RTConfig)
     response = api_client.get(f"/api/v1/lessons/{lid}/study").json()
     assert response["suggestions"] is False and response["units"][0]["suggested_qtype"] is None
+
+
+def test_custom_multi_unit_question_is_returned_for_every_unit_id(api_client, ready, monkeypatch):
+    from rt.core.config import CustomQuestionType, RTConfig, RecallConfig
+    from rt.core.models import RecallBank, RecallQuestion, RecallQuestionType
+    from rt.pipeline.ledger import load_resolved_draft
+    from rt.pipeline.rewrite import save_draft
+    from rt.pipeline.recall import save_recall_bank
+    from rt.services import custom_question_types as registry, recall_service
+    from tests.test_custom_question_types import definition
+
+    path, lid, _worker = ready
+    custom_id = "caso-multi"
+    cfg = RTConfig(recall=RecallConfig(custom_types=[
+        CustomQuestionType(**definition(id=custom_id, nome="Caso multi", materie=["BIOCHIMICA"], correzione="testo")),
+    ]))
+    monkeypatch.setattr(registry, "load_config", lambda: cfg)
+
+    from rt.core.idempotency import PhaseStatus
+    from rt.pipeline.rewrite import load_draft, save_draft
+    draft = load_draft(path)
+    second = draft.units[0].model_copy(update={"unit_id": "2.1", "title": "Seconda unità"})
+    draft.units.append(second)
+    save_draft(draft, path, manual=True)
+    monkeypatch.setattr("rt.core.idempotency.check_phase_status", lambda *_a, **_kw: (PhaseStatus.VALID, "ok"))
+
+    units = api_client.get(f"/api/v1/lessons/{lid}/study").json()["units"]
+    assert [u["id"] for u in units][:2] == [draft.units[0].unit_id, "2.1"]
+    first_uid, second_uid = units[0]["id"], units[1]["id"]
+    save_recall_bank(RecallBank(questions=[
+        RecallQuestion(
+            id="recall_multi_1",
+            type=RecallQuestionType.PERSONALIZZATA,
+            custom_type=custom_id,
+            unit_ids=[first_uid, second_uid],
+            question_text="Domanda personalizzata su due unità?",
+        ),
+    ]), path)
+
+    assert recall_service.pending_count(path, custom_id, unit_id=first_uid) == 1
+    assert recall_service.pending_count(path, "mista", unit_id=first_uid) == 1
+
+    study = api_client.get(f"/api/v1/lessons/{lid}/study").json()["units"]
+    by_id = {u["id"]: u for u in study}
+    assert by_id[first_uid]["pending"].get(custom_id) == 1
+    assert by_id[second_uid]["pending"].get(custom_id) == 1
+
+    res = api_client.post(f"/api/v1/lessons/{lid}/recall/next", params={"qtype": "mista", "unit_id": first_uid})
+    assert res.status_code == 200
+    assert res.json()["id"] == "recall_multi_1"
+    assert res.json()["remaining"] == 0

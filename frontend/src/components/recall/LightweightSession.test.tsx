@@ -705,3 +705,19 @@ it('passa questionIds a /next quando arriva ?domande=q1,q2 e parte da mista', as
     window.history.replaceState({}, '', '/')
   }
 })
+
+it('in mista con 404 no_questions mostra lo stato vuoto con genera invece dell’errore anche se overview ha da porre', async () => {
+  vi.clearAllMocks()
+  localStorage.setItem('rt-recall-last-type', 'mista')
+  mockOverviewData = { questions: { quiz: { pending: 2, asked: 0, answered: 0 } } }
+  mockNextMutateAsync.mockRejectedValue(new ApiError(404, 'no_questions', 'Nessuna domanda pendente di questo tipo: generane altre.'))
+  try {
+    renderSession(1)
+    expect(await screen.findByTestId('recall-empty')).toBeVisible()
+    expect(screen.queryByTestId('recall-next-error')).not.toBeInTheDocument()
+    expect(screen.getByTestId('recall-empty-generation')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Genera' })).toBeVisible()
+  } finally {
+    localStorage.clear()
+  }
+})

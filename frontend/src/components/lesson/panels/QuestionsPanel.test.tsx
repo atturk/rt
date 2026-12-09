@@ -7,6 +7,7 @@ import { QuestionsPanel } from './QuestionsPanel'
 
 let mockSuggestions = false
 let mockDeletedType = false
+let mockMultiUnitQuestion = false
 let resizeCallback: ResizeObserverCallback | null = null
 
 const mockGenerateMutate = vi.fn()
@@ -64,6 +65,21 @@ vi.mock('@/api/recall', async (importOriginal) => {
                   punteggi: { correttezza: 92, completezza: 88 },
                   question_text: 'Domanda del tipo rimosso',
                   unit_ids: ['1.2'],
+                },
+              ]
+            : []),
+          ...(mockMultiUnitQuestion
+            ? [
+                {
+                  id: 'q5',
+                  type: 'personalizzata',
+                  custom_type: 'query-sql',
+                  status: 'pending',
+                  outcome: null,
+                  esito: null,
+                  punteggi: null,
+                  question_text: 'Domanda su due unità?',
+                  unit_ids: ['1.2', '2.1'],
                 },
               ]
             : []),
@@ -765,5 +781,23 @@ describe('QuestionsPanel', () => {
     expect(within(sidebar).getByRole('button', { name: 'Da porre (1)' })).toBeInTheDocument()
     expect(within(sidebar).getByRole('button', { name: 'Poste (0)' })).toBeInTheDocument()
     expect(within(tipoGroup).getByText('Mirata').closest('label')).toHaveTextContent('2')
+  })
+
+  it('conta e filtra le domande su più unità in ogni unità citata', () => {
+    mockMultiUnitQuestion = true
+    try {
+      renderPanel()
+      triggerResize(760)
+      const sidebar = screen.getByTestId('questions-filters-sidebar')
+      const unitaGroup = within(sidebar).getByRole('group', { name: 'Filtra per unità' })
+      expect(within(unitaGroup).getByText('Acidosi').closest('label')).toHaveTextContent('3')
+      expect(within(unitaGroup).getByText('Prelievo').closest('label')).toHaveTextContent('2')
+
+      fireEvent.click(within(unitaGroup).getByRole('checkbox', { name: '2.1 Prelievo' }))
+      expect(screen.getByTestId('questions-list')).toHaveTextContent('Domanda su due unità?')
+      expect(screen.getByTestId('questions-list')).toHaveTextContent('Descrivi la compensazione.')
+    } finally {
+      mockMultiUnitQuestion = false
+    }
   })
 })

@@ -779,10 +779,10 @@ export function LightweightSession({
                     ? 'Puoi tornare al testo dell’unità o andare avanti.'
                     : 'Scegli un altro tipo o prova mista.'
                   : isSelection
-                    ? daPorreCount === 0
+                    ? (qtype === 'mista' || daPorreCount === 0)
                       ? 'Non ci sono domande da porre. Puoi generare nuove domande dai pannelli delle rispettive lezioni.'
                       : 'Non ci sono domande da porre per il tipo selezionato. Scegli un altro tipo o prova mista.'
-                    : daPorreCount === 0
+                    : (qtype === 'mista' || daPorreCount === 0)
                       ? 'Non ci sono domande da porre in questa lezione. Puoi generarne di nuove o riproporre quelle già poste.'
                       : 'Non ci sono domande da porre per il tipo selezionato. Scegli un altro tipo o prova mista.'}
               </p>
@@ -795,7 +795,7 @@ export function LightweightSession({
                   </Link>
                 </p>
               )}
-              {!isSelection && lessonId && <EmptyGeneration lessonId={lessonId} unit={unit} available={unit ? unitPending === 0 : daPorreCount === 0} onGenerated={() => {
+              {!isSelection && lessonId && <EmptyGeneration lessonId={lessonId} unit={unit} available={qtype === 'mista' || (unit ? unitPending === 0 : daPorreCount === 0)} onGenerated={() => {
                 setQtype('mista')
                 void askNext('mista')
               }} />}

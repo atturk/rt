@@ -269,9 +269,7 @@ def current_answers(bank: RecallBank, question: RecallQuestion) -> list[RecallAn
     return [a for a in answers if a.answered_at >= question.asked_at]
 
 def on_unit(question: RecallQuestion, unit_id: str) -> bool:
-    """Quiz e mirate nelle unità citate; personalizzate sull’ultima subunità; vaste escluse."""
-    if question.type == RecallQuestionType.PERSONALIZZATA:
-        return question.unit_ids[-1] == unit_id
+    """Quiz, mirate e personalizzate nelle unità citate; vaste escluse."""
     return question.type != RecallQuestionType.VASTA and unit_id in question.unit_ids
 
 
