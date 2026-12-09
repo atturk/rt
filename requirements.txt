@@ -10,7 +10,7 @@ PyMuPDF
 markdown-it-py==4.2.0
 cryptography>=46.0
 keyring>=25.0
-fastapi>=0.115
+fastapi>=0.165.2
 uvicorn>=0.30
 python-multipart>=0.0.9
 Pillow>=10
