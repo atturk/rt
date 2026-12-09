@@ -1,5 +1,6 @@
 """Impostazioni della web app, segreti e notifiche Telegram.
 Nessuna risposta contiene mai il valore di un segreto: solo "impostato sì/no"."""
+import logging
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
@@ -456,7 +457,8 @@ def find_telegram_chat(body: TelegramChatIn, _actor: Actor):
     try:
         chat = detect_private_chat(token)
     except TelegramAPIError as exc:
-        raise ApiError(502, "telegram_unreachable", str(exc).replace(token, "[token]"))
+        logging.getLogger(__name__).warning("Telegram non raggiungibile: %s", str(exc).replace(token, "[token]"))
+        raise ApiError(502, "telegram_unreachable", "Impossibile contattare Telegram: controlla il token e riprova.") from exc
     if chat is None:
         return TelegramChatOut(found=False, message="Nessun messaggio ricevuto: scrivi /start al bot su Telegram e riprova.")
     _call(save_telegram, _project_root(), (body.bot_token or "").strip(), chat["chat_id"])
@@ -764,7 +766,8 @@ def probe_decision_model(body: DecisionModelIn, _actor: Actor):
             {"categoria": question},
             job_name="decision_model_probe", model=body.model, credential=body.credential)
     except JevError as exc:
-        raise ApiError(422, "decision_protocol_failed", str(exc)) from exc
+        logging.getLogger(__name__).exception("Verifica del modello decisionale non riuscita")
+        raise ApiError(422, "decision_protocol_failed", "Il modello non ha superato la verifica del protocollo decisionale: controlla api.log.") from exc
     answer = response.answers["categoria"]
     if answer.type != body.prefilter_type:
         raise ApiError(422, "decision_protocol_failed", f"Il modello non ha restituito una risposta {body.prefilter_type} valida per il classificatore.")
@@ -890,8 +893,11 @@ def probe_classifier_settings(body: ClassifierProbeIn, actor: Actor):
             timeout_seconds=body.timeout_seconds, job_name="classifier_probe").answers.get("categoria")
         if answer is None or answer.type != body.request_type:
             raise ValueError("Risposta del classificatore non valida")
-    except (JevError, ValueError) as exc:
+    except ValueError as exc:
         raise ApiError(422, "decision_protocol_failed", str(exc)) from exc
+    except JevError as exc:
+        logging.getLogger(__name__).exception("Verifica del classificatore non riuscita")
+        raise ApiError(422, "decision_protocol_failed", "Il classificatore non ha superato la verifica: controlla api.log.") from exc
     record_probe(body.credential, body.model, body.request_type)
     return {"ok": True, "choice": getattr(answer, "choice", body.request_type),
             "confidence": getattr(answer, "confidence", getattr(answer, "noul", 0)), "request_type": body.request_type}

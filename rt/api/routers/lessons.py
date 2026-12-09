@@ -430,9 +430,13 @@ def _render_pdf_pages(lesson_id: int, port: int) -> bytes:
                 status = components.ensure_browser_fallback_download()
                 raise ApiError(409, "pdf_browser_missing", components.pdf_browser_missing_message(status)) from exc
             except Exception as exc:
-                # Un browser presente che non parte non si risolve aspettando: si dice il motivo.
+                # Un browser presente che non parte non si risolve aspettando: i dettagli vanno nel log.
                 logging.getLogger(__name__).exception("PDF: avvio del browser non riuscito")
-                raise ApiError(500, "pdf_browser_failed", f"Il browser per il PDF non si avvia: {exc}") from exc
+                raise ApiError(
+                    500,
+                    "pdf_browser_failed",
+                    "Il browser per il PDF non si avvia. Scarica il browser minimo da Impostazioni › Lavorazione delle lezioni › Componenti, oppure controlla api.log.",
+                ) from exc
 
             try:
                 context = browser.new_context(
