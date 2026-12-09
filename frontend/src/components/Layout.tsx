@@ -7,14 +7,12 @@ import { Navigate, Outlet, useLocation, useMatches, useNavigate } from 'react-ro
 import { ApiError } from '@/api/client'
 import { useMe } from '@/api/hooks'
 import { useLiveUpdates } from '@/api/liveUpdates'
-import { JobsNavBadge } from '@/components/jobs/JobsIndicator'
+import { JobsNavBadge } from '@/components/jobs/JobsNavBadge'
 import { useDesktopJobSignals } from '@/components/jobs/useDesktopJobSignals'
 import { useOpenedFiles } from '@/lib/useOpenedFiles'
 import { PageBody } from '@/components/shell/PageHeader'
 import { NewLessonContext, type NewLessonOptions } from '@/components/shell/newLesson'
-import { GlobalFileDrop } from '@/components/shell/GlobalFileDrop'
 import { useConverters } from '@/api/converters'
-import { ImageViewer } from '@/components/images/ImageViewer'
 import { Alert } from '@/components/ui/alert'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
 import { useIsPhone } from '@/lib/phone'
@@ -34,6 +32,8 @@ const BackupDialog = lazy(() => import('@/components/shell/BackupDialog').then((
 
 // Il popup si scarica quando lo si apre: non serve per mostrare la prima pagina.
 const NewLessonDialog = lazy(() => import('@/components/lessons/NewLessonDialog').then((m) => ({ default: m.NewLessonDialog })))
+const GlobalFileDrop = lazy(() => import('@/components/shell/GlobalFileDrop').then((m) => ({ default: m.GlobalFileDrop })))
+const ImageViewer = lazy(() => import('@/components/images/ImageViewer').then((m) => ({ default: m.ImageViewer })))
 
 type Section = { to: string; label: string; icon: LucideIcon; match: (path: string) => boolean; badge?: 'jobs' | 'settings' }
 
@@ -232,11 +232,13 @@ export function Layout() {
           ))}
         </nav>}
       </div>
-      <GlobalFileDrop
-        disabled={!!newLessonOptions}
-        onDropFiles={(files) => openNewLesson({ initialFiles: files })}
-      />
-      <ImageViewer />
+      <Suspense fallback={null}>
+        <GlobalFileDrop
+          disabled={!!newLessonOptions}
+          onDropFiles={(files) => openNewLesson({ initialFiles: files })}
+        />
+      </Suspense>
+      <Suspense fallback={null}><ImageViewer /></Suspense>
       <Suspense fallback={null}><BackupDialog /></Suspense>
       <Suspense fallback={null}><FileStatusBar /></Suspense>
       {openedFileError && (
