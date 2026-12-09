@@ -154,3 +154,145 @@ def test_system_info(api_client, ws, monkeypatch, tmp_path):
     assert data["update_channel"] == "beta"
     assert data["prerelease"] == version.is_prerelease(data["version"])
     assert os.path.isabs(data["data_dir"]) and data["python_version"].count(".") == 2
+
+
+def test_delete_connection_model_404_409_and_conditional_pricing(api_client, api_token, ws):
+    from rt.services import config_service, connections_service
+    from rt.services.config_service import general_config_path
+
+    _connection(api_client, "OR1", (KEY_A,))
+    _connection(api_client, "OR2", (KEY_B,))
+    api_client.post("/api/v1/settings/connections/OR1/models", json={"model": "openai/gpt-4.1"})
+    api_client.post("/api/v1/settings/connections/OR1/models", json={"model": "anthropic/claude-sonnet"})
+    api_client.post("/api/v1/settings/connections/OR2/models", json={"model": "openai/gpt-4.1"})
+
+    pricing = {
+        "openrouter": {
+            "openai/gpt-4.1": {"input_per_million": 2.0, "output_per_million": 8.0},
+            "anthropic/claude-sonnet": {"input_per_million": 3.0, "output_per_million": 15.0},
+        }
+    }
+    assert api_client.put("/api/v1/settings/pricing", json=pricing).status_code == 200
+
+    # 404 connessione o modello inesistente
+    assert api_client.delete("/api/v1/settings/connections/Inesistente/models/openai/gpt-4.1").status_code == 404
+    assert api_client.delete("/api/v1/settings/connections/OR1/models/inesistente/modello").status_code == 404
+
+    # 409 se usato da una route (primaria)
+    assert api_client.put("/api/v1/settings/phases/review", json={"connection": "OR1", "model": "anthropic/claude-sonnet"}).status_code == 200
+    res = api_client.delete("/api/v1/settings/connections/OR1/models/anthropic/claude-sonnet")
+    assert res.status_code == 409
+    assert res.json()["error"]["code"] == "model_in_use"
+    assert res.json()["error"]["details"]["usages"] == ["Review (primaria)"]
+
+    # 409 se usato dal classificatore con quella credenziale e modello
+    data = _general()
+    cred_or1 = next(c["name"] for c in data["credentials"] if "or1" in c["name"])
+    data["classifier"] = {
+        "model": "anthropic/claude-sonnet",
+        "credential": cred_or1,
+        "jobs": {"relevance": {"mode": "pipeline"}},
+    }
+    config_service.write_yaml_atomic(general_config_path(), data)
+    res_cls = api_client.delete("/api/v1/settings/connections/OR1/models/anthropic/claude-sonnet")
+    assert res_cls.status_code == 409
+    assert "Classificatore" in res_cls.json()["error"]["details"]["usages"]
+
+    # Libero il modello da Review e Classificatore -> rimozione ok e toglie il prezzo perché OR2 non ce l'ha
+    assert api_client.put("/api/v1/settings/phases/review", json={"connection": "OR1", "model": "openai/gpt-4.1"}).status_code == 200
+    data = _general()
+    data["classifier"]["jobs"]["relevance"]["mode"] = "off"
+    config_service.write_yaml_atomic(general_config_path(), data)
+
+    with connections_service._CATALOG_LOCK:
+        connections_service._CATALOG_CACHE[("OR1", "openrouter", "https://openrouter.ai/api/v1")] = (1e12, [])
+    res_del_sole = api_client.delete("/api/v1/settings/connections/OR1/models/anthropic/claude-sonnet")
+    assert res_del_sole.status_code == 200, res_del_sole.text
+    or1 = next(c for c in res_del_sole.json()["connections"] if c["name"] == "OR1")
+    assert "anthropic/claude-sonnet" not in or1["models"]
+    assert "anthropic/claude-sonnet" not in res_del_sole.json()["pricing"].get("openrouter", {})
+    with connections_service._CATALOG_LOCK:
+        assert all(k[0] != "OR1" for k in connections_service._CATALOG_CACHE)
+
+    # Rimuovendo openai/gpt-4.1 da OR2 (OR1 ce l'ha ancora): il prezzo RESTA
+    res_del_shared = api_client.delete("/api/v1/settings/connections/OR2/models/openai/gpt-4.1")
+    assert res_del_shared.status_code == 200, res_del_shared.text
+    or2 = next(c for c in res_del_shared.json()["connections"] if c["name"] == "OR2")
+    assert "openai/gpt-4.1" not in or2["models"]
+    assert "openai/gpt-4.1" in res_del_shared.json()["pricing"]["openrouter"]
+
+
+def test_add_and_delete_connection_key_env_store_and_409(api_client, ws, tmp_path, monkeypatch):
+    from rt.llm.credentials import GLOBAL_CREDENTIALS
+    from rt.security import secrets as sec
+    from rt.services import secrets_service
+
+    _connection(api_client, "Studio", (KEY_A,))
+    assert api_client.post("/api/v1/settings/connections/Inesistente/credentials", json={"api_key": KEY_B}).status_code == 404
+    assert api_client.post("/api/v1/settings/connections/Studio/credentials", json={"api_key": "   "}).status_code == 422
+
+    # Aggiunge seconda chiave e verifica immediata in ambiente senza riavvio
+    res_add = api_client.post("/api/v1/settings/connections/Studio/credentials", json={"api_key": KEY_B})
+    assert res_add.status_code == 200, res_add.text
+    assert KEY_B not in res_add.text
+    studio = next(c for c in res_add.json()["connections"] if c["name"] == "Studio")
+    assert [c["name"] for c in studio["credentials"]] == ["web_studio_1", "web_studio_2"]
+    assert all(c["set"] for c in studio["credentials"])
+    assert GLOBAL_CREDENTIALS.get_api_key("web_studio_2") == KEY_B
+
+    # Anche con store cifrato, la chiave aggiunta viene applicata subito all'ambiente
+    monkeypatch.setenv("RT_SECRETS_FILE", str(tmp_path / "secrets.enc"))
+    monkeypatch.setenv("RT_MASTER_KEY", sec.generate_master_key())
+    sec._reset_for_tests()
+    secrets_service.init_store()
+    try:
+        key_c = "sk-or-v1-segreto-store-CCCC-1122334455"
+        res_store = api_client.post("/api/v1/settings/connections/Studio/credentials", json={"api_key": key_c})
+        assert res_store.status_code == 200, res_store.text
+        assert key_c not in res_store.text
+        assert GLOBAL_CREDENTIALS.get_api_key("web_studio_3") == key_c
+        assert secrets_service.store().get("RT_WEB_STUDIO_3_API_KEY") == key_c
+
+        # Elimino web_studio_2 (non citata se rimuovo prima l'assegnazione) -> primo n libero al prossimo add
+        assert api_client.delete("/api/v1/settings/connections/Studio/credentials/inesistente").status_code == 404
+        res_del2 = api_client.delete("/api/v1/settings/connections/Studio/credentials/web_studio_2")
+        assert res_del2.status_code == 200, res_del2.text
+        studio_after = next(c for c in res_del2.json()["connections"] if c["name"] == "Studio")
+        assert [c["name"] for c in studio_after["credentials"]] == ["web_studio_1", "web_studio_3"]
+        assert "RT_WEB_STUDIO_2_API_KEY" not in os.environ
+
+        # Riaggiungo -> riusa web_studio_2 (primo n libero)
+        key_d = "sk-or-v1-segreto-riusato-DDDD-5566778899"
+        res_readd = api_client.post("/api/v1/settings/connections/Studio/credentials", json={"api_key": key_d})
+        assert res_readd.status_code == 200
+        studio_readd = next(c for c in res_readd.json()["connections"] if c["name"] == "Studio")
+        assert "web_studio_2" in [c["name"] for c in studio_readd["credentials"]]
+
+        # Assegno fase (rotazione su tutte e 3): ogni chiave è in uso -> 409
+        assert api_client.put("/api/v1/settings/phases/outline", json={"connection": "Studio", "model": "m/out"}).status_code == 200
+        res_in_use = api_client.delete("/api/v1/settings/connections/Studio/credentials/web_studio_1")
+        assert res_in_use.status_code == 409
+        assert res_in_use.json()["error"]["code"] == "credential_in_use"
+        assert res_in_use.json()["error"]["details"]["usages"] == ["Outline (primaria)", "Classificatore"]
+        res_in_use_2 = api_client.delete("/api/v1/settings/connections/Studio/credentials/web_studio_2")
+        assert res_in_use_2.status_code == 409
+        assert res_in_use_2.json()["error"]["details"]["usages"] == ["Outline (primaria)"]
+    finally:
+        sec._reset_for_tests()
+
+
+def test_delete_last_key_blocked_when_connection_in_use_and_allowed_when_unused(api_client, ws):
+    _connection(api_client, "Singola", (KEY_A,))
+    assert api_client.put("/api/v1/settings/phases/rewrite", json={"connection": "Singola", "model": "m/rw"}).status_code == 200
+    res_409 = api_client.delete("/api/v1/settings/connections/Singola/credentials/web_singola_1")
+    assert res_409.status_code == 409
+    assert res_409.json()["error"]["code"] == "credential_in_use"
+
+    # Riassegno Rewrite ad un'altra connessione: ora l'ultima chiave può essere eliminata lasciando 0 chiavi
+    _connection(api_client, "Altra", (KEY_B,))
+    assert api_client.put("/api/v1/settings/phases/rewrite", json={"connection": "Altra", "model": "m/rw"}).status_code == 200
+    res_ok = api_client.delete("/api/v1/settings/connections/Singola/credentials/web_singola_1")
+    assert res_ok.status_code == 200, res_ok.text
+    singola = next(c for c in res_ok.json()["connections"] if c["name"] == "Singola")
+    assert singola["credentials"] == []
+    assert all(c["name"] != "web_singola_1" for c in res_ok.json()["credentials"])

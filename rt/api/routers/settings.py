@@ -277,6 +277,10 @@ class ModelIn(BaseModel):
     model: str
 
 
+class ConnectionKeyIn(BaseModel):
+    api_key: str = Field(max_length=10000)
+
+
 class CatalogModelOut(BaseModel):
     id: str
     name: str
@@ -522,6 +526,56 @@ def post_connection_model(name: str, body: ModelIn, _actor: Actor):
     from rt.services.connections_service import add_model
     from rt.services.settings_service import snapshot
     _call(add_model, _project_root(), name, body.model)
+    return snapshot(_project_root())
+
+
+@router.delete("/settings/connections/{name}/models/{model:path}", response_model=Settings,
+               summary="Rimuove un modello da una connessione (409 se usato da una fase o dal classificatore)")
+def delete_connection_model(name: str, model: str, _actor: Actor):
+    from rt.services.connections_service import ModelInUse, connection_names, remove_model
+    from rt.services.settings_service import snapshot
+    if name not in connection_names(_project_root()):
+        raise ApiError(404, "connection_not_found", "Connessione inesistente.")
+    try:
+        remove_model(_project_root(), name, model)
+    except LookupError as exc:
+        raise ApiError(404, "model_not_found", str(exc))
+    except ModelInUse as exc:
+        raise ApiError(409, "model_in_use", str(exc), details={"usages": exc.usages})
+    return snapshot(_project_root())
+
+
+@router.post("/settings/connections/{name}/credentials", response_model=Settings,
+             summary="Aggiunge una chiave API a una connessione esistente")
+def post_connection_credential(name: str, body: ConnectionKeyIn, _actor: Actor):
+    from rt.security.secrets import SecretStoreError
+    from rt.services.connections_service import add_connection_key, connection_names
+    from rt.services.settings_service import snapshot
+    if name not in connection_names(_project_root()):
+        raise ApiError(404, "connection_not_found", "Connessione inesistente.")
+    try:
+        _call(add_connection_key, _project_root(), name, body.api_key)
+    except SecretStoreError as exc:
+        raise ApiError(409, "secret_store_unavailable", str(exc))
+    return snapshot(_project_root())
+
+
+@router.delete("/settings/connections/{name}/credentials/{credential}", response_model=Settings,
+               summary="Elimina una chiave API da una connessione (409 se usata o ultima chiave di una connessione usata)")
+def delete_connection_credential(name: str, credential: str, _actor: Actor):
+    from rt.security.secrets import SecretStoreError
+    from rt.services.connections_service import CredentialInUse, connection_names, remove_connection_key
+    from rt.services.settings_service import snapshot
+    if name not in connection_names(_project_root()):
+        raise ApiError(404, "connection_not_found", "Connessione inesistente.")
+    try:
+        remove_connection_key(_project_root(), name, credential)
+    except LookupError as exc:
+        raise ApiError(404, "credential_not_found", str(exc))
+    except CredentialInUse as exc:
+        raise ApiError(409, "credential_in_use", str(exc), details={"usages": exc.usages})
+    except SecretStoreError as exc:
+        raise ApiError(409, "secret_store_unavailable", str(exc))
     return snapshot(_project_root())
 
 

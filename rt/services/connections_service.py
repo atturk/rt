@@ -100,6 +100,13 @@ def phase_selection(project_root: Path, job: str,
     return (connection["name"] if connection else None, model or None)
 
 
+def _connection_slug(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "_", name.casefold()).strip("_")[:35]
+    if not slug or not slug[0].isalpha():
+        slug = f"conn_{slug}"
+    return slug
+
+
 def save_connection(project_root: Path, name: str, provider: str,
                     base_url: str, keys: list[str]) -> str:
     name = name.strip()
@@ -116,9 +123,7 @@ def save_connection(project_root: Path, name: str, provider: str,
     keys = [item.strip() for item in keys if item and item.strip()]
     if not keys:
         raise ValueError("Aggiungi almeno una chiave API.")
-    slug = re.sub(r"[^a-z0-9]+", "_", name.casefold()).strip("_")[:35]
-    if not slug or not slug[0].isalpha():
-        slug = f"conn_{slug}"
+    slug = _connection_slug(name)
     credential_ids = [f"web_{slug}_{index}" for index in range(1, len(keys) + 1)]
     if any(identifier in credential_names(project_root) for identifier in credential_ids):
         raise ValueError("Il nome genera una credenziale già esistente. Scegli un altro nome.")
@@ -133,6 +138,36 @@ def save_connection(project_root: Path, name: str, provider: str,
     _atomic_yaml(path, data)
     clear_catalog_cache(name)
     return name
+
+
+def add_connection_key(project_root: Path, connection_name: str, api_key: str) -> str:
+    """Aggiunge una chiave API a una connessione esistente e la attiva subito in ambiente."""
+    connection = find_connection(project_root, connection_name)
+    clean_key = (api_key or "").strip()
+    if not clean_key:
+        raise ValueError("Inserisci una chiave API.")
+    slug = _connection_slug(connection_name)
+    existing = set(credential_names(project_root)) | set(connection.get("credentials") or [])
+    index = 1
+    while f"web_{slug}_{index}" in existing:
+        index += 1
+    credential_id = f"web_{slug}_{index}"
+    save_credential(project_root, connection["provider"], credential_id, clean_key)
+    path = general_config_path(project_root)
+    data = _read_yaml(path)
+    saved = next((item for item in data.get("connections", [])
+                  if isinstance(item, dict) and item.get("name") == connection_name), None)
+    if saved is None:
+        saved = {key: connection[key] for key in ("name", "provider", "base_url")}
+        saved["credentials"] = list(connection.get("credentials") or [])
+        saved["models"] = list(connection.get("models") or [])
+        data.setdefault("connections", []).append(saved)
+    creds = saved.setdefault("credentials", [])
+    if credential_id not in creds:
+        creds.append(credential_id)
+    _atomic_yaml(path, data)
+    clear_catalog_cache(connection_name)
+    return credential_id
 
 
 def add_model(project_root: Path, connection_name: str, model: str) -> str:
@@ -240,12 +275,31 @@ class ConnectionInUse(Exception):
                          "Assegna un'altra connessione a queste impostazioni prima di eliminarla.")
 
 
-def connection_usages(project_root: Path, name: str) -> list[str]:
-    """Impostazioni che usano una chiave della connessione: route dei job LLM (primaria,
-    secondaria, rotazione, ripieghi) e decisioni JEV, se attive. Solo i riferimenti espliciti
-    nei YAML: una route senza credenziale usa quella predefinita del provider."""
-    connection = find_connection(project_root, name)
-    keys = set(connection.get("credentials") or [])
+class ModelInUse(Exception):
+    """Il modello è ancora usato da una route o dal classificatore su questa connessione."""
+
+    def __init__(self, connection_name: str, model: str, usages: list[str]):
+        self.connection_name = connection_name
+        self.model = model
+        self.usages = usages
+        super().__init__(f"Il modello «{model}» è ancora usato da: {'; '.join(usages)}. "
+                         "Assegna un altro modello a queste fasi prima di rimuoverlo.")
+
+
+class CredentialInUse(Exception):
+    """La chiave è ancora usata da una route o dal classificatore (o è l'ultima di una connessione in uso)."""
+
+    def __init__(self, credential: str, usages: list[str]):
+        self.credential = credential
+        self.usages = usages
+        super().__init__(f"La chiave «{credential}» è ancora usata da: {'; '.join(usages)}. "
+                         "Riassegna queste impostazioni prima di eliminarla.")
+
+
+def _credential_usages(project_root: Path, keys: set[str], model: str | None = None) -> list[str]:
+    """Impostazioni che usano una delle chiavi indicate (opzionalmente con un modello specifico)."""
+    if not keys:
+        return []
     labels = dict(PHASES)
     usages: list[str] = []
     config_dir = general_config_path(project_root).parent
@@ -258,6 +312,8 @@ def connection_usages(project_root: Path, name: str) -> list[str]:
         used: list[str] = []
         for role, route in roles:
             if isinstance(route, dict) and route.get("credential") in keys:
+                if model is not None and route.get("model") != model:
+                    continue
                 label = _ROLE_LABELS.get(role, role)
                 if label not in used:
                     used.append(label)
@@ -265,9 +321,122 @@ def connection_usages(project_root: Path, name: str) -> list[str]:
             usages.append(f"{labels.get(job, job)} ({', '.join(used)})")
     from rt.core.config import RTConfig, CLASSIFIER_MODES, classifier_job
     cfg = RTConfig.model_validate(_read_yaml(general_config_path(project_root)))
-    if any(classifier_job(cfg, job).mode != "off" and classifier_job(cfg, job).credential in keys for job in CLASSIFIER_MODES):
+    if any(
+        classifier_job(cfg, job).mode != "off"
+        and classifier_job(cfg, job).credential in keys
+        and (model is None or classifier_job(cfg, job).model == model)
+        for job in CLASSIFIER_MODES
+    ):
         usages.append("Classificatore")
     return usages
+
+
+def connection_usages(project_root: Path, name: str) -> list[str]:
+    """Impostazioni che usano una chiave della connessione: route dei job LLM (primaria,
+    secondaria, rotazione, ripieghi) e decisioni JEV, se attive. Solo i riferimenti espliciti
+    nei YAML: una route senza credenziale usa quella predefinita del provider."""
+    connection = find_connection(project_root, name)
+    keys = set(connection.get("credentials") or [])
+    return _credential_usages(project_root, keys)
+
+
+def model_usages(project_root: Path, name: str, model: str) -> list[str]:
+    """Impostazioni che usano una chiave della connessione con il modello indicato."""
+    connection = find_connection(project_root, name)
+    keys = set(connection.get("credentials") or [])
+    return _credential_usages(project_root, keys, model=model)
+
+
+def _remove_unused_credentials(
+    project_root: Path,
+    data: dict[str, Any],
+    connection_name: str,
+    candidate_creds: list[str],
+    all_connections: list[dict] | None = None,
+) -> list[str]:
+    """Rimuove da data['credentials'] le credenziali non usate da altre connessioni e restituisce le env_var da eliminare."""
+    if all_connections is None:
+        all_connections = list_connections(project_root)
+    others = {key for item in all_connections if item["name"] != connection_name
+              for key in item.get("credentials") or []}
+    removable = {key for key in candidate_creds if key not in others}
+    if not removable:
+        return []
+    entries = [item for item in data.get("credentials") or [] if isinstance(item, dict)]
+    removed = [item for item in entries if item.get("name") in removable]
+    kept = [item for item in entries if item.get("name") not in removable]
+    if removed:
+        data["credentials"] = [item for item in data.get("credentials") or []
+                               if not (isinstance(item, dict) and item.get("name") in removable)]
+    kept_vars = {item.get("env_var") for item in kept}
+    return [item["env_var"] for item in removed if item.get("env_var") and item["env_var"] not in kept_vars]
+
+
+def remove_model(project_root: Path, connection_name: str, model: str) -> None:
+    """Rimuove un modello dalla connessione (e il prezzo se nessun'altra connessione dello stesso provider lo usa)."""
+    all_connections = list_connections(project_root)
+    connection = next((item for item in all_connections if item["name"] == connection_name), None)
+    if connection is None:
+        raise LookupError("Connessione inesistente.")
+    if model not in (connection.get("models") or []):
+        raise LookupError("Modello inesistente in questa connessione.")
+    usages = _credential_usages(project_root, set(connection.get("credentials") or []), model=model)
+    if usages:
+        raise ModelInUse(connection_name, model, usages)
+    path = general_config_path(project_root)
+    data = _read_yaml(path)
+    saved = next((item for item in data.get("connections", [])
+                  if isinstance(item, dict) and item.get("name") == connection_name), None)
+    if saved is not None and model in (saved.get("models") or []):
+        saved["models"] = [m for m in saved["models"] if m != model]
+    provider = connection.get("provider") or ""
+    other_has_model = any(
+        item.get("name") != connection_name
+        and item.get("provider") == provider
+        and model in (item.get("models") or [])
+        for item in all_connections
+    )
+    if not other_has_model and isinstance(data.get("pricing"), dict):
+        prov_pricing = data["pricing"].get(provider)
+        if isinstance(prov_pricing, dict) and model in prov_pricing:
+            prov_pricing.pop(model, None)
+            if not prov_pricing:
+                data["pricing"].pop(provider, None)
+            if not data["pricing"]:
+                data.pop("pricing", None)
+    _atomic_yaml(path, data)
+    clear_catalog_cache(connection_name)
+
+
+def remove_connection_key(project_root: Path, connection_name: str, credential: str) -> list[str]:
+    """Rimuove una chiave da una connessione; 409 se usata da route/classificatore o se è l'ultima di una connessione usata."""
+    from rt.services import config_service
+    all_connections = list_connections(project_root)
+    connection = next((item for item in all_connections if item["name"] == connection_name), None)
+    if connection is None:
+        raise LookupError("Connessione inesistente.")
+    creds = list(connection.get("credentials") or [])
+    if credential not in creds:
+        raise LookupError("Chiave inesistente in questa connessione.")
+    usages = _credential_usages(project_root, {credential})
+    if usages:
+        raise CredentialInUse(credential, usages)
+    if len(creds) <= 1:
+        conn_usages = _credential_usages(project_root, set(creds))
+        if conn_usages:
+            raise CredentialInUse(credential, conn_usages)
+    path = general_config_path(project_root)
+    data = _read_yaml(path)
+    saved = next((item for item in data.get("connections", [])
+                  if isinstance(item, dict) and item.get("name") == connection_name), None)
+    if saved is not None:
+        saved["credentials"] = [c for c in (saved.get("credentials") or []) if c != credential]
+    env_vars = _remove_unused_credentials(project_root, data, connection_name, [credential], all_connections)
+    _atomic_yaml(path, data)
+    for env_var in env_vars:
+        config_service.unset_secret(env_var, project_root=project_root)
+    clear_catalog_cache(connection_name)
+    return env_vars
 
 
 def delete_connection(project_root: Path, name: str) -> list[str]:
@@ -276,13 +445,13 @@ def delete_connection(project_root: Path, name: str) -> list[str]:
     processo). Rifiuta con ConnectionInUse se una route o JEV usa ancora una sua chiave.
     Restituisce le variabili delle chiavi rimosse (mai i valori)."""
     from rt.services import config_service
-    connection = find_connection(project_root, name)
-    usages = connection_usages(project_root, name)
+    all_connections = list_connections(project_root)
+    connection = next((item for item in all_connections if item["name"] == name), None)
+    if connection is None:
+        raise ValueError("Seleziona una connessione esistente.")
+    usages = _credential_usages(project_root, set(connection.get("credentials") or []))
     if usages:
         raise ConnectionInUse(name, usages)
-    others = {key for item in list_connections(project_root) if item["name"] != name
-              for key in item.get("credentials") or []}
-    removable = {key for key in connection.get("credentials") or [] if key not in others}
     path = general_config_path(project_root)
     data = _read_yaml(path)
     connections = [item for item in data.get("connections") or []
@@ -291,15 +460,10 @@ def delete_connection(project_root: Path, name: str) -> list[str]:
         data["connections"] = connections
     else:
         data.pop("connections", None)
-    entries = [item for item in data.get("credentials") or [] if isinstance(item, dict)]
-    removed = [item for item in entries if item.get("name") in removable]
-    kept = [item for item in entries if item.get("name") not in removable]
-    if removed:
-        data["credentials"] = [item for item in data.get("credentials") or []
-                               if not (isinstance(item, dict) and item.get("name") in removable)]
+    env_vars = _remove_unused_credentials(
+        project_root, data, name, list(connection.get("credentials") or []), all_connections,
+    )
     _atomic_yaml(path, data)
-    kept_vars = {item.get("env_var") for item in kept}
-    env_vars = [item["env_var"] for item in removed if item.get("env_var") and item["env_var"] not in kept_vars]
     for env_var in env_vars:
         config_service.unset_secret(env_var, project_root=project_root)
     clear_catalog_cache(name)
