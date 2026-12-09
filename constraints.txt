@@ -1,6 +1,6 @@
 # Versioni risolte e verificate; aggiornare insieme alla suite e alla matrice CI.
 # Vincoli, non elenco di pacchetti da installare. Python 3.11–3.14.
-alembic==1.20.0
+alembic==1.20.1
 annotated-doc==0.0.5
 annotated-types==0.8.0
 anyio==4.15.1
