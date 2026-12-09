@@ -1,28 +1,36 @@
 # Novità di RT
 
-## 4.3.12b7 — 2026-12-08
+## 4.3.12 — 2026-12-09
+
+Raccoglie le beta da 4.3.12b1 a 4.3.12b6 e le ultime novità: domande ripensate, Archivio e nuova lezione rifatti, connessioni più ordinate.
 
 ### Novità
 
-- **Tipi di domanda personalizzati più semplici**: RT aggiunge da solo le regole fisse e il formato della risposta, così «Esercizio», «Caso clinico» e gli altri esempi hanno istruzioni brevi e un tipo nuovo si scrive in poche righe; i tipi già salvati vengono aggiornati una volta (quelli modificati perdono solo il vecchio blocco tecnico).
-- **Varianti per tipo**: per ogni tipo personalizzato si sceglie se creare varianti (no, dopo la risposta o subito) e quante (da 1 a 3); scegliendo a mano un'unità, i tipi a unità consecutive ricevono anche le unità vicine come contesto.
-- **Avviso fonti nuove chiudibile**: l'avviso nella pagina della lezione si chiude con la X e resta nel pannello Dettagli finché non aggiorni; stellina della fonte principale e pallini hanno suggerimenti nello stile dell'app.
-- **Sezione Novità comprimibile** in Impostazioni › Info e aggiornamenti.
-- Connessioni, chiavi e modelli si eliminano direttamente; si può aggiungere un'altra chiave a una connessione esistente.
+- **Domande più utili e mirate alla lezione**: i prompt verificano ciò che il docente ha spiegato, con più comprensione e meno frasi letterali; le opzioni dei quiz hanno lunghezza simile e vengono mescolate da RT, e nel ripasso l'ordine è mescolato evitando la stessa unità di seguito.
+- **Pannello Domande rinnovato**: allargabile, con riepilogo per tipo, punteggi ed esito, filtri per stato, esito e unità, selezione multipla e azioni in blocco; si sceglie su quali unità generare e la soglia della risposta corretta si regola in **Impostazioni › Domande**.
+- **Tipi di domanda personalizzati più semplici**: RT aggiunge da solo le regole fisse e il formato della risposta, così un tipo nuovo si scrive in poche righe; per ogni tipo si sceglie se creare varianti (no, dopo la risposta o subito) e quante.
+- **Connessioni più ordinate**: ogni connessione si apre a richiesta, con chiavi e «Modelli e costi» in sezioni comprimibili; connessioni, chiavi e modelli si eliminano direttamente e si può aggiungere un'altra chiave a una connessione esistente.
+- **Archivio riorganizzato** con miniature vere, raggruppamento per lezione o per tipo e vista Foto; **allegati della nuova lezione** con anteprima, selezione multipla, nota per ogni file e un commento libero per l'IA.
+- **Avanzamento per processo**: trascrizione, scaletta, rielaborazione e revisione hanno ciascuna la sua barra.
+- **Componenti pronti da subito**: all'avvio RT scarica da solo motore di trascrizione, browser e convertitore delle presentazioni.
+- **Menu a scomparsa con un clic** in Calendario, Studio e «Aggiorna», che si chiudono solo con la spunta.
+- **Avviso fonti nuove chiudibile** e **sezione Novità comprimibile** in Impostazioni › Info e aggiornamenti.
+- **Meno spazio occupato** e **più utenti dello stesso Mac** (se la porta 8765 è occupata da un altro utente RT ne sceglie un'altra).
 
 ### Modifiche
 
-- Connessioni più ordinate: ogni connessione si apre a richiesta, con chiavi, modelli e costi in sezioni comprimibili.
-- **Domande più utili**: i prompt chiedono più comprensione e meno frasi letterali, opzioni di lunghezza simile e spiegazioni che citano le opzioni per contenuto (non per posizione), senza riempitivi come «secondo l'unità».
-- **Pannello Domande**: la colonna della domanda è più larga e va a capo; i conteggi di stato, tipo e unità seguono i filtri attivi; gli errori di generazione compaiono nel pannello in forma leggibile (con il collegamento alle connessioni se la chiave è scaduta) e viene segnalato quando non nasce nessuna domanda nuova.
+- Tolto il campo «Fino a» dalla generazione delle domande; il rifornimento automatico è spento di predefinito (si attiva in **Impostazioni › Domande**).
 - I campi delle chiavi API nascondono il testo, con un pulsante per mostrarlo.
+- Tolta la ricerca web di immagini: RT usa solo i materiali che gli dai.
 
 ### Correzioni
 
 - Una chiave API nuova vale subito, senza riavviare RT.
 - Generando domande su alcune unità, il classificatore lavora solo su quelle.
-- Il menu «Modifica orario» del Calendario non si riapre più da solo.
 - Su Windows, dopo un aggiornamento la finestra di RT torna in primo piano.
+- Il menu «Modifica orario» del Calendario non si riapre più da solo.
+- Mac: la password del portachiavi non viene più chiesta a ogni aggiornamento.
+- Didascalie delle immagini non più tagliate, PDF senza cornice nera con il tema scuro.
 - Le richieste audio interrotte non riempiono più i registri di errori.
 
 ## 4.3.12b6 — 2026-12-08
