@@ -134,34 +134,19 @@ def _serve(handler_cls):
     return server, f"http://127.0.0.1:{server.server_address[1]}"
 
 
-def fake_searxng_server(results=3, json_enabled=True):
-    """SearXNG finto su 127.0.0.1: /search?format=json con `results` immagini; con
-    json_enabled=False risponde 403 come SearXNG quando il formato json non è abilitato."""
-    import json as _json
-    from http.server import BaseHTTPRequestHandler
+def mock_png(seed: str) -> bytes:
+    """PNG valido 8x8 di un colore ricavato da seed: immagini diverse e visualizzabili."""
+    import hashlib
+    import struct
+    import zlib
+    r, g, b = hashlib.sha256(seed.encode("utf-8")).digest()[:3]
 
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):  # noqa: N802
-            if not self.path.startswith("/search"):
-                self.send_response(404)
-                self.end_headers()
-                return
-            if not json_enabled:
-                body, status, ctype = b"<h1>403 Forbidden</h1>", 403, "text/html"
-            else:
-                items = [{"title": f"Immagine {i}", "url": f"http://example.invalid/p{i}",
-                          "img_src": f"http://example.invalid/{i}.png"} for i in range(results)]
-                body, status, ctype = _json.dumps({"results": items}).encode(), 200, "application/json"
-            self.send_response(status)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
-        def log_message(self, *args):
-            pass
-
-    return _serve(Handler)
+    rows = b"".join(b"\x00" + bytes((r, g, b)) * 8 for _ in range(8))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 8, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
 def fake_llm_server():

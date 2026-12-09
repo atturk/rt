@@ -92,20 +92,20 @@ test('pannello Domande: elenco contraibile, filtro per stato, modifica a mano e 
   expect(before).not.toContain(text)
   await expect.poll(async () => (await bank(page, lesson.id)).questions.find((q) => q.question_text === text)?.status).toBe('pending')
 
-  // La posta senza risposta resta nel recall. Il ripristino ripropone le risposte.
+  // Segnata come posta e poi risposta. Il ripristino la ripropone.
   const edited = (await bank(page, lesson.id)).questions.find((q) => q.question_text === text)!
   const editedRow = panel.getByTestId('questions-list').locator('li', { hasText: text })
   await panel.getByRole('group', { name: 'Filtra per stato' }).getByRole('button', { name: 'Tutte' }).click()
   await editedRow.getByRole('button', { name: 'Azioni sulla domanda' }).click()
   await page.getByRole('menuitem', { name: 'Segna come posta' }).click()
-  await expect.poll(async () => (await bank(page, lesson.id)).questions.find((q) => q.id === edited.id)?.status).toBe('asked')
+  // Segnata a mano è chiusa come risposta: il ripasso non la ripropone.
+  await expect.poll(async () => (await bank(page, lesson.id)).questions.find((q) => q.id === edited.id)?.status).toBe('answered')
 
   await answerAndSee(page.request, lesson.id, edited.id)
   await expect.poll(async () => (await bank(page, lesson.id)).questions.find(q => q.id === edited.id)?.status).toBe('answered')
   await page.reload()
-  const restore = panel.getByTestId('questions-restore')
-  await expect(restore).toBeVisible()
-  await expect(restore.getByRole('button', { name: /Riproponi le risposte/ })).toBeVisible()
-  await restore.getByRole('button', { name: /Riproponi le risposte/ }).click()
+  await panel.getByTestId('questions-select-btn').click()
+  await page.getByTestId('questions-select-menu').getByRole('menuitem', { name: /^Tutte le domande/ }).click()
+  await panel.getByTestId('batch-mark-pending').click()
   await expect.poll(async () => (await bank(page, lesson.id)).questions.find((q) => q.id === edited.id)?.status).toBe('pending')
 })

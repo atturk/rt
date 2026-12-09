@@ -59,7 +59,7 @@ describe('etichette delle date', () => {
     expect(dayLabel('2026-09-28', NOW)).toBe('Ieri · lunedì 28 settembre')
     expect(dayLabel('2025-09-03', NOW)).toBe('Mercoledì 3 settembre 2025')
     expect(monthLabel('2026-01-15')).toBe('Gennaio 2026')
-    expect(dayLabel('boh', NOW)).toBe('boh')
+    expect(dayLabel('invalido', NOW)).toBe('invalido')
   })
 })
 

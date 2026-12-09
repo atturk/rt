@@ -33,6 +33,7 @@ class LessonMetadataUpdate(BaseModel):
     data: Optional[str] = None
     ora: Optional[str] = None
     docente: Optional[str] = Field(None, max_length=180)
+    commento_ia: Optional[str] = None
 
     @field_validator('titolo', 'materia', 'data', 'ora', 'docente')
     @classmethod
@@ -54,6 +55,16 @@ class LessonMetadataUpdate(BaseModel):
                 raise ValueError('Ora non valida: usa HH:MM.')
         return value.upper() if info.field_name == 'materia' else value
 
+    @field_validator('commento_ia')
+    @classmethod
+    def validate_commento_ia(cls, value):
+        if value is None:
+            return ''
+        value = value.replace('\r\n', '\n').strip()
+        if len(value) > 4000:
+            raise ValueError("Il commento per l'IA può contenere al massimo 4000 caratteri.")
+        return value
+
 
 class LessonSummary(BaseModel):
     id: int
@@ -65,6 +76,7 @@ class LessonSummary(BaseModel):
     titolo: str = ""
     argomenti: str = ""
     docente: str = ""
+    commento_ia: Optional[str] = None
     is_sample: bool = False
     state: Optional[str] = Field(None, description="Stato effettivo del workflow (come 'rt status')")
     phases: Dict[str, str] = Field(description="fase -> VALID | PARTIAL | STALE | MISSING | INVALID")
@@ -542,6 +554,8 @@ class RecallQuestionDetail(RecallQuestion):
     created_at: Optional[str] = None
     classifier_level: Optional[int] = None
     vote: Optional[str] = Field(None, description="up | down | lightning")
+    esito: Optional[Literal["corretta", "sbagliata"]] = Field(None, description="Esito calcolato dell'ultima risposta (null = mai risposta)")
+    punteggi: Optional[Dict[str, int]] = Field(None, description="Punteggi dell'ultima valutazione (correttezza, completezza, attinenza)")
 
 
 class RecallQuestionList(BaseModel):
@@ -727,6 +741,15 @@ class RecallQuestionEdit(BaseModel):
 
 class RecallQuestionStatusIn(BaseModel):
     status: Literal["pending", "asked"] = Field(description="pending: da porre; asked: posta")
+
+
+class RecallQuestionBatchStatusIn(BaseModel):
+    question_ids: List[str] = Field(min_length=1, max_length=2000)
+    status: Literal["pending", "asked"] = Field(description="pending: da porre; asked: posta")
+
+
+class RecallQuestionStatusBatchOut(BaseModel):
+    updated: int = Field(description="Domande il cui stato è cambiato")
 
 
 class RecallRestore(BaseModel):
@@ -999,3 +1022,9 @@ class BatchPipelineSkipped(BaseModel):
 class BatchPipelineResult(BaseModel):
     queued: List[BatchPipelineQueued]
     skipped: List[BatchPipelineSkipped]
+
+
+class DebugLogOut(BaseModel):
+    testo: str
+    bytes: int = Field(ge=0)
+    troncato: bool = False

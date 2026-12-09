@@ -26,13 +26,18 @@ const history = (page: Page, lessonId: number) => apiGet<History>(page.request, 
 /** Genera domande del tipo dal pannello Domande se non ce ne sono da porre. */
 async function ensureQuestions(page: Page, lessonId: number, type: 'quiz' | 'mirata') {
   const pending = async () => (await apiGet<Overview>(page.request, `/lessons/${lessonId}/recall`)).questions[type]?.pending ?? 0
-  if ((await pending()) > 0) return
+  // Il salto ha bisogno di almeno tre domande: senza «Fino a» ogni generazione mock ne aggiunge due per unità.
+  const wanted = 3
+  if ((await pending()) >= wanted) return
   await page.goto(`/lezioni/${lessonId}?panel=domande`)
   const panel = page.getByTestId('questions-panel')
   await panel.getByText('Genera altre domande').click()
   await panel.getByRole('group', { name: 'Tipo di domanda' }).getByRole('button', { name: ({ quiz: 'Quiz', mirata: 'Mirata', vasta: 'Vasta', caso: 'Caso clinico', esercizio: 'Esercizio' } as Record<string, string>)[type], exact: true }).click()
-  await panel.getByRole('button', { name: 'Genera', exact: true }).click()
-  await expect.poll(pending, { timeout: 30_000 }).toBeGreaterThan(0)
+  for (let round = 0; round < 3 && (await pending()) < wanted; round++) {
+    const before = await pending()
+    await panel.getByRole('button', { name: 'Genera', exact: true }).click()
+    await expect.poll(pending, { timeout: 30_000 }).toBeGreaterThan(before)
+  }
 }
 
 async function openSession(page: Page, lessonId: number, chip: 'Quiz' | 'Mirata') {

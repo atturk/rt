@@ -499,16 +499,16 @@ it('il cambio tipo usa remaining della nuova domanda', async () => {
   expect(await screen.findByRole('button', { name: 'Prossima' })).toBeVisible()
 })
 
-it('finite le domande dell’unità: Genera consigliato con Fino a 2 riprende da solo', async () => {
+it('finite le domande dell’unità: Genera consigliato riprende da solo', async () => {
   mockSuggestions = true
   mockNextMutateAsync.mockRejectedValueOnce(new ApiError(404, 'no_questions', 'Finite'))
   mockNextMutateAsync.mockResolvedValue(sampleQuestion)
   mockGenerateMutate.mockImplementation((_payload, options) => options.onSuccess({ job_id: 'new-job' }))
   const { updatePending } = renderUnitSession(undefined, undefined, {})
   expect(await screen.findByTestId('recall-empty-generation')).toBeVisible()
-  fireEvent.change(screen.getByLabelText('Fino a'), { target: { value: '2' } })
+  expect(screen.queryByLabelText('Fino a')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Genera' }))
-  expect(mockGenerateMutate).toHaveBeenCalledWith({ qtype: 'quiz', count: 2, unit_ids: ['1.2'] }, expect.anything())
+  expect(mockGenerateMutate).toHaveBeenCalledWith({ qtype: 'quiz', unit_ids: ['1.2'] }, expect.anything())
   // Gli eventi live aggiornano le domande prima dell’effetto di completamento del job.
   updatePending({ quiz: 2 })
   fireEvent.click(screen.getByRole('button', { name: 'Genero le domande…' }))
@@ -678,4 +678,30 @@ it('in caso di errore di next toglie il caricamento e mostra errore con Riprova'
   fireEvent.click(screen.getByRole('button', { name: 'Riprova' }))
   expect(await screen.findByText('Domanda recuperata')).toBeInTheDocument()
   expect(screen.queryByTestId('recall-next-error')).not.toBeInTheDocument()
+})
+
+it('passa questionIds a /next quando arriva ?domande=q1,q2 e parte da mista', async () => {
+  vi.clearAllMocks()
+  window.history.replaceState({}, '', '/lezioni/1/sessione?domande=q10,q20')
+  mockNextMutateAsync
+    .mockResolvedValueOnce({ ...sampleQuestion, id: 'q10', question_text: 'Prima selezionata' })
+    .mockRejectedValueOnce(new ApiError(404, 'no_questions', 'Finite'))
+  mockAnswerMutateAsync.mockResolvedValue({ quiz: { correct: true, question: { ...sampleQuestion, id: 'q10' } } })
+
+  try {
+    renderSession()
+    expect(await screen.findByText('Prima selezionata')).toBeInTheDocument()
+    expect(mockNextMutateAsync).toHaveBeenCalledWith({
+      qtype: 'mista',
+      excludeId: undefined,
+      unitId: undefined,
+      questionIds: ['q10', 'q20'],
+    })
+
+    fireEvent.click(screen.getByText('Sotto 22 mEq/L').closest('button')!)
+    fireEvent.click(await screen.findByRole('button', { name: 'Prossima' }))
+    expect(await screen.findByTestId('recall-empty')).toBeVisible()
+  } finally {
+    window.history.replaceState({}, '', '/')
+  }
 })

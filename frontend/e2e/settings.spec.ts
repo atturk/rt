@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { test, apiGet, authHeaders, loginViaLink, scrollDocumentTo, serverState } from './support'
+import { test, apiGet, authHeaders, loginViaLink, scrollDocumentTo } from './support'
 
 const CONNECTION = 'Server locale 422'
 const KEY = 'sk-e2e-chiave-422-0123456789abcdef'
@@ -123,36 +123,39 @@ test('connessione: chiavi, modello e costi nello stesso gruppo', async ({ page }
   await newConnection.getByRole('button', { name: 'Crea connessione' }).click()
   const connection = page.getByRole('group', { name: `Connessione ${CONNECTION}` })
   await expect(connection).toBeVisible()
-  await connection.getByLabel(`Nuovo modello per ${CONNECTION}`).fill('test/422')
-  await connection.getByRole('button', { name: 'Aggiungi', exact: true }).click()
-  await expect(connection.getByTestId('connection-models')).toContainText('test/422')
-  await connection.getByLabel('Modello costo 1').fill('test/422')
-  await connection.getByLabel('IN 1', { exact: true }).fill('0,15')
-  await connection.getByLabel('OUT 1', { exact: true }).fill('0.6')
-  await connection.getByLabel('OUT 1', { exact: true }).blur()
+  const toggleConnection = connection.locator('button[aria-expanded]').first()
+  if ((await toggleConnection.getAttribute('aria-expanded')) === 'false') await toggleConnection.click()
+  await expect(connection.getByTestId('secret-row')).toHaveCount(1)
+  const costs = connection.locator(`[id="costi-${CONNECTION}"]`)
+  await costs.getByRole('button', { name: 'Modelli e costi', exact: true }).click()
+  await costs.getByLabel(`Nuovo modello per ${CONNECTION}`).fill('test/422')
+  await costs.getByRole('button', { name: 'Aggiungi', exact: true }).click()
+  await expect(costs.getByTestId('pricing-row').first()).toContainText('test/422')
+  await costs.getByLabel('IN 1', { exact: true }).fill('0,15')
+  await costs.getByLabel('OUT 1', { exact: true }).fill('0.6')
+  await costs.getByLabel('OUT 1', { exact: true }).blur()
   await expect.poll(async () => await apiGet(page.request, '/settings')).toMatchObject({
     pricing: { openai_compatible: { 'test/422': { input_per_million: 0.15, output_per_million: 0.6 } } },
   })
   await page.reload()
-  await expect(connection.getByLabel('IN 1', { exact: true })).toHaveValue('0.15')
+  if ((await toggleConnection.getAttribute('aria-expanded')) === 'false') await toggleConnection.click()
   await expect(connection.getByTestId('secret-row')).toHaveCount(1)
   await expect(connection.locator('input[data-secret]')).toHaveValue('')
+  await costs.getByRole('button', { name: 'Modelli e costi', exact: true }).click()
+  await expect(costs.getByLabel('IN 1', { exact: true })).toHaveValue('0.15')
   expect(await page.content()).not.toContain(KEY)
   expect(await apiGet(page.request, '/settings')).toMatchObject({ pricing: { openai_compatible: { 'test/422': { input_per_million: 0.15, output_per_million: 0.6 } } } })
   await expect(page.locator('[data-name=RT_STT_API_KEY]')).toHaveCount(0)
   await expect(page.locator('[data-name=RT_TELEGRAM_BOT_TOKEN]')).toHaveCount(0)
 })
 
-test('SearXNG resta nella lavorazione, Prova e salvataggio funzionano', async ({ page }) => {
+test('la ricerca web non c\'è più: il vecchio indirizzo apre la lavorazione senza SearXNG', async ({ page }) => {
   await loginViaLink(page)
   await page.goto('/impostazioni/ricerca-web')
-  const search = region(page, 'Ricerca web')
-  await search.getByLabel('URL base di SearXNG', { exact: true }).fill(serverState().searxng_url)
-  await search.getByLabel('URL base di SearXNG', { exact: true }).blur()
-  await search.getByRole('button', { name: 'Prova', exact: true }).click()
-  await expect(search.getByTestId('searxng-test-result')).toContainText('3 immagini')
-  await expect.poll(async () => (await apiGet<{ web_search?: { searxng_base_url?: string } }>(page.request, '/settings')).web_search?.searxng_base_url)
-    .toBe(serverState().searxng_url)
+  await expect(page).toHaveURL(/\/impostazioni\/lavorazione$/)
+  await expect(page.getByRole('heading', { name: 'Lavorazione delle lezioni' })).toBeVisible()
+  await expect(page.getByText('SearXNG')).toHaveCount(0)
+  expect(await apiGet<Record<string, unknown>>(page.request, '/settings')).not.toHaveProperty('web_search')
 })
 
 test('Telegram: interruttore, token e chat trovata dopo /start', async ({ page }) => {
@@ -171,7 +174,7 @@ test('Telegram: interruttore, token e chat trovata dopo /start', async ({ page }
   await expect(tg.getByLabel('Token del bot', { exact: true })).toHaveValue('')
   await expect(tg.getByTestId('telegram-chat')).toContainText('Chat collegata')
   await expect(region(page, 'Ultime notifiche inviate')).toBeVisible()
-  await expect(page.locator('input[type=password]')).toHaveCount(0)
+  await expect(tg.getByLabel('Token del bot', { exact: true })).toHaveAttribute('type', 'password')
 })
 
 test('Info contiene la cartella dati, il wizard e l’uscita; Accesso contiene il QR', async ({ page }) => {

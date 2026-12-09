@@ -8,6 +8,7 @@ export type SourceOptions = {
   estrai?: Extraction
   uso?: 'guida' | 'contesto' | 'integra'
   affidabilita?: 'alta' | 'normale' | 'bassa' | null
+  nota?: string | null
 }
 export type ArchiveUsage = {
   lezione_id: number | null
@@ -23,33 +24,51 @@ export type ArchiveLookup = {
   da_continuare: string | null
   estrai?: Extraction
 }
-export type InspectedFile = { pagine_totali: number | null; estrai: Extraction }
+export type InspectedFile = { pagine_totali: number | null; estrai: Extraction; anteprima?: string | null }
 export const archiveApi = {
   lookup: (sha: string[]): Promise<Record<string, ArchiveLookup | null>> =>
     unwrap(api.POST('/api/v1/archive/lookup', { body: { sha } })),
-  /** Pagine e modalità predefinita di un file nuovo (un PDF orizzontale sono slide). */
+  /** Pagine, modalità predefinita ed eventuale anteprima testo di un file (un PDF orizzontale sono slide). */
   inspect: (file: File): Promise<InspectedFile> =>
     unwrap(api.POST('/api/v1/archive/inspect', { body: { file: '' }, bodySerializer: () => formData({ file }) })),
 }
 
-export type FileFacts = { entry: ArchiveLookup | null; pagine_totali: number | null; estrai: Extraction | null }
-const NO_FACTS: FileFacts = { entry: null, pagine_totali: null, estrai: null }
+export type FileFacts = {
+  entry: ArchiveLookup | null
+  pagine_totali: number | null
+  estrai: Extraction | null
+  anteprima?: string | null
+}
+const NO_FACTS: FileFacts = { entry: null, pagine_totali: null, estrai: null, anteprima: null }
 
-/** Cosa si sa di un file prima di caricarlo: dall'archivio se c'è, altrimenti (PDF e presentazioni) dal server. */
+/** Cosa si sa di un file prima di caricarlo: dall'archivio se c'è, altrimenti (PDF, presentazioni, DOCX, TXT e MD) dal server. */
 export async function fileFacts(file: File): Promise<FileFacts> {
+  let entry: ArchiveLookup | null = null
   try {
     const sha = await fileSha(file)
-    const entry = (await archiveApi.lookup([sha]))[sha]
-    if (entry) return { entry, pagine_totali: entry.pagine_totali, estrai: entry.estrai ?? null }
+    entry = (await archiveApi.lookup([sha]))[sha] ?? null
   } catch {
     /* Il riconoscimento non impedisce l'aggiunta di un file nuovo. */
   }
-  if (!/\.(pdf|pptx)$/i.test(file.name)) return NO_FACTS
+  const isDocx = /\.docx$/i.test(file.name)
+  if (entry && !isDocx) {
+    return { entry, pagine_totali: entry.pagine_totali, estrai: entry.estrai ?? null, anteprima: null }
+  }
+  if (!textOnly(file.name) && !/\.(pdf|pptx)$/i.test(file.name)) {
+    return entry ? { entry, pagine_totali: entry.pagine_totali, estrai: entry.estrai ?? null, anteprima: null } : NO_FACTS
+  }
   try {
     const inspected = await archiveApi.inspect(file)
-    return { ...NO_FACTS, pagine_totali: inspected.pagine_totali, estrai: inspected.estrai }
+    return {
+      entry,
+      pagine_totali: entry?.pagine_totali ?? inspected.pagine_totali,
+      estrai: entry?.estrai ?? inspected.estrai,
+      anteprima: inspected.anteprima ?? null,
+    }
   } catch {
-    return NO_FACTS
+    return entry
+      ? { entry, pagine_totali: entry.pagine_totali, estrai: entry.estrai ?? null, anteprima: null }
+      : NO_FACTS
   }
 }
 
@@ -83,6 +102,13 @@ export const textOnly = (name: string) => /\.(docx|txt|md)$/i.test(name)
 /** Default prima di guardare il file; per i PDF lo decide l'orientamento (archiveApi.inspect). */
 export const defaultExtraction = (name: string): Extraction => (textOnly(name) ? 'testo' : 'immagini')
 
+export type ArchiveLesson = {
+  id: number | null
+  titolo: string
+  data: string
+  materia: string
+  pagine: number[] | null
+}
 export type ArchiveRow = {
   impronta: string
   nome: string
@@ -90,16 +116,22 @@ export type ArchiveRow = {
   pagine_totali: number | null
   durata_s: number | null
   dimensione: number
+  aggiunto_il: string
   materie: string[]
   usi: number
+  lezioni: ArchiveLesson[]
   da_continuare: string | null
+  versione: number
 }
 export type ArchivePage = { numero: number; ignorata: boolean; lezione_id: number | null }
 export type ArchiveDetail = ArchiveRow & {
   pagine: ArchivePage[]
-  lezioni: { id: number | null; titolo: string; data: string; pagine: number[] | null }[]
   trascrizione_inizio: string
 }
+export const thumbUrl = (sha: string, n: number, versione = 0) =>
+  `/api/v1/archive/${sha}/pages/${n}/thumb.webp?v=${versione}`
+export const pageImageUrl = (sha: string, n: number, versione = 0) =>
+  `/api/v1/archive/${sha}/pages/${n}.png?v=${versione}`
 export const archiveFilesApi = {
   list: (filters: { materia?: string; tipo?: string; q?: string }): Promise<ArchiveRow[]> =>
     unwrap(api.GET('/api/v1/archive', { params: { query: filters } })),

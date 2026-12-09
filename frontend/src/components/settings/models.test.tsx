@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { api } from '@/api/client'
 import type { Settings } from '@/api/settings'
-import { PhaseRows, PromptEditorSection } from './models'
+import { ConnectionsSection, PhaseRows, PromptEditorSection } from './models'
 import { testSettings } from './testSettings'
 
 let client: QueryClient
@@ -222,4 +223,54 @@ it('mostra optgroup in ordine, testo reale in value, link decisionale, Confronta
   fireEvent.change(select, { target: { value: 'decision_question_type' } })
   const link = screen.getByRole('link', { name: 'Modelli decisionali' })
   expect(link).toHaveAttribute('href', '#modelli-decisionali')
+})
+
+it('connessioni: chiuse di default se sono più di una, aperta se unica, chiavi aperte e modelli chiusi', async () => {
+  const multiSettings: Settings = {
+    ...testSettings,
+    connections: [
+      { name: 'OR', provider: 'openrouter', base_url: 'https://openrouter.ai/api/v1', models: ['m/1'], supports_batch: false, batch_models: [], credentials: [{ name: 'or_1', set: true }] },
+      { name: 'DS', provider: 'deepseek', base_url: 'https://api.deepseek.com', models: [], supports_batch: false, batch_models: [], credentials: [] },
+    ],
+    credentials: [{ name: 'or_1', provider: 'openrouter', env_var: 'RT_OR_1', set: true }],
+    phases: [{ job: 'outline', label: 'Scaletta', connection: 'OR', model: 'm/1', batch: false }],
+    pricing: { google: { 'gemini-2.5': { input_per_million: 1, output_per_million: 2 } } },
+  }
+  const user = userEvent.setup()
+
+  // Con 2 connessioni sono entrambe chiuse di default
+  const { unmount } = render(
+    <QueryClientProvider client={client}>
+      <ConnectionsSection settings={multiSettings} />
+    </QueryClientProvider>,
+  )
+  const orCard = screen.getByRole('group', { name: 'Connessione OR' })
+  const dsCard = screen.getByRole('group', { name: 'Connessione DS' })
+  expect(within(orCard).queryByTestId('secret-row')).toBeNull()
+  expect(within(dsCard).getByText('nessuna chiave')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Costi senza connessione/ })).toHaveAttribute('aria-expanded', 'false')
+
+  // Clic sull'intestazione apre OR: Chiavi aperta, Modelli e costi chiusa
+  await user.click(within(orCard).getByRole('button', { name: /OpenRouter/ }))
+  expect(within(orCard).getByTestId('secret-row')).toBeInTheDocument()
+  expect(within(orCard).getByRole('button', { name: 'Modelli e costi' })).toHaveAttribute('aria-expanded', 'false')
+  await user.click(within(orCard).getByRole('button', { name: 'Modelli e costi' }))
+  expect(within(orCard).getByTestId('pricing-row')).toBeInTheDocument()
+  expect(within(orCard).getByRole('button', { name: 'Rimuovi il modello m/1' })).toBeDisabled()
+
+  // Clic sul cestino di OR (usata da Scaletta): mostra la conferma inline con Vai a Modelli per fase
+  await user.click(within(orCard).getByRole('button', { name: 'Elimina la connessione OR' }))
+  const confirm = within(orCard).getByTestId('connection-delete-confirm')
+  expect(confirm).toHaveTextContent('"OR" è ancora usata da: Scaletta.')
+  expect(within(confirm).getByRole('button', { name: 'Vai a Modelli per fase' })).toBeInTheDocument()
+  unmount()
+
+  // Con una sola connessione è aperta di default
+  render(
+    <QueryClientProvider client={client}>
+      <ConnectionsSection settings={testSettings} />
+    </QueryClientProvider>,
+  )
+  const soleCard = screen.getByRole('group', { name: 'Connessione locale' })
+  expect(within(soleCard).getByTestId('secret-row')).toBeInTheDocument()
 })

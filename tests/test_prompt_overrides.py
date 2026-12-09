@@ -179,7 +179,7 @@ def test_image_description_no_context_keeps_tail_and_decision_prompts_keep_secur
     monkeypatch.setattr("rt.llm.client.LLMClient", _FakeClient)
     materials._describe(b"fake-img", "/tmp/lesson", mock=False)
     assert captured["system_prompt"].startswith("Descrivi solo schemi e grafici.")
-    assert "ricerca web automatica" in captured["system_prompt"]
+    assert "senza il contesto della lezione" in captured["system_prompt"]
 
     set_prompt("decision_image_role", "Scegli il ruolo dell'immagine.")
     set_prompt("decision_image_place", "Scegli la sezione.")

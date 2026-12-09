@@ -88,7 +88,7 @@ def test_components_api_initial_and_404(api_client, isolated_data, monkeypatch):
         lambda: enrichment_media.SystemBrowser(name="Microsoft Edge", channel="msedge"),
     )
     items_with_edge = {c["id"]: c for c in api_client.get("/api/v1/components").json()}
-    assert items_with_edge["browser"]["required"] is False
+    assert items_with_edge["browser"]["required"] is True
     assert items_with_edge["browser"]["system_browser"] == "Microsoft Edge"
     assert items_with_edge["browser"]["in_use"] == "system"
 
@@ -379,6 +379,78 @@ def _make_macparakeet_tarball(script_bytes: bytes, *, extra_files: dict[str, byt
         info.mode = 0o644
         tar.addfile(info, _io.BytesIO(script_bytes))
     return buf.getvalue()
+
+
+def _serve_files(files: dict, last_modified: str = "Sat, 28 Nov 2026 13:14:42 GMT"):
+    """Server locale con più file (percorso -> byte), Range, If-Range e Last-Modified come i mirror di LibreOffice.
+    `files` e `state` si possono cambiare durante il test (es. file ripubblicato)."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    state = {"last_modified": last_modified, "requests": []}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            state["requests"].append((self.path, dict(self.headers)))
+            payload = files.get(self.path)
+            if payload is None:
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            rng = self.headers.get("Range")
+            if_range = self.headers.get("If-Range")
+            range_ok = rng and rng.startswith("bytes=") and (if_range is None or if_range == state["last_modified"])
+            if range_ok:
+                start = int(rng.removeprefix("bytes=").split("-", 1)[0] or "0")
+                if start >= len(payload):
+                    self.send_response(416)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                chunk = payload[start:]
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{len(payload) - 1}/{len(payload)}")
+            else:
+                chunk = payload
+                self.send_response(200)
+            self.send_header("Last-Modified", state["last_modified"])
+            self.send_header("Content-Length", str(len(chunk)))
+            self.end_headers()
+            self.wfile.write(chunk)
+
+        def log_message(self, *args):
+            pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    return srv, f"http://127.0.0.1:{srv.server_address[1]}", state
+
+
+def _libreoffice_paths(platform: str):
+    """(percorso in stable, percorso nell'archivio) del file di LibreOffice per la piattaforma."""
+    v, b = components.LIBREOFFICE_VERSION, components.LIBREOFFICE_BUILD
+    if platform == "darwin":
+        return (
+            f"/stable/{v}/mac/aarch64/LibreOffice_{v}_MacOS_aarch64.dmg",
+            f"/old/{b}/mac/aarch64/LibreOffice_{b}_MacOS_aarch64.dmg",
+        )
+    return (
+        f"/stable/{v}/win/x86_64/LibreOffice_{v}_Win_x86-64.msi",
+        f"/old/{b}/win/x86_64/LibreOffice_{b}_Win_x86-64.msi",
+    )
+
+
+def _publish_libreoffice(files: dict, path: str, payload: bytes, sha: str = None) -> None:
+    import hashlib
+    files[path] = payload
+    name = path.rsplit("/", 1)[-1]
+    files[path + ".sha256"] = f"{sha or hashlib.sha256(payload).hexdigest()}  {name}\n".encode()
+
+
+def _point_libreoffice_to(monkeypatch, base: str) -> None:
+    monkeypatch.setattr(components, "LIBREOFFICE_STABLE_BASE", f"{base}/stable")
+    monkeypatch.setattr(components, "LIBREOFFICE_ARCHIVE_BASE", f"{base}/old")
 
 
 def _serve_bytes(payload: bytes):
@@ -779,12 +851,11 @@ def test_component_meta_browser_three_cases(isolated_data, monkeypatch):
         lambda: enrichment_media.SystemBrowser(name="Google Chrome", channel="chrome"),
     )
     meta_sys = components._component_meta(components.BROWSER_ID)
-    assert meta_sys["required"] is False
+    assert meta_sys["required"] is True
     assert meta_sys["system_browser"] == "Google Chrome"
     assert meta_sys["in_use"] == "system"
     assert meta_sys["description"] == (
-        "Rilevato Google Chrome: RT usa quello, scaricare questo componente non è necessario. "
-        "Se lo scarichi, RT usa questo"
+        "Serve per esportare in PDF e per le visualizzazioni. Finché non è pronto RT usa Google Chrome"
     )
 
     # Caso 3: componente pronto (ha precedenza sul browser di sistema)
@@ -792,7 +863,7 @@ def test_component_meta_browser_three_cases(isolated_data, monkeypatch):
     shell_exe.parent.mkdir(parents=True)
     shell_exe.write_bytes(b"shell")
     meta_ready = components._component_meta(components.BROWSER_ID)
-    assert meta_ready["required"] is False
+    assert meta_ready["required"] is True
     assert meta_ready["system_browser"] == "Google Chrome"
     assert meta_ready["in_use"] == "component"
     assert meta_ready["description"] == "RT usa il browser scaricato per esportare in PDF e per le visualizzazioni"
@@ -836,26 +907,29 @@ def test_libreoffice_download_sha256_extract_mac_and_delete(api_client, isolated
     from rt.core import materials
 
     payload = b"fake-libreoffice-dmg-payload" * 1024
-    sha = hashlib.sha256(payload).hexdigest()
-    srv, url = _serve_bytes(payload)
+    files: dict = {}
+    stable_path, _archive_path = _libreoffice_paths("darwin")
+    srv, base, _state = _serve_files(files)
     try:
         monkeypatch.setattr(components.sys, "platform", "darwin")
         monkeypatch.setattr("rt.core.config.is_apple_silicon", lambda: True)
         monkeypatch.setattr(materials, "_has_keynote", lambda: False)
         monkeypatch.setattr(materials, "_soffice", lambda: None)
-        monkeypatch.setattr(components, "LIBREOFFICE_MAC_URL", url)
+        _point_libreoffice_to(monkeypatch, base)
         monkeypatch.setattr(components, "LIBREOFFICE_MAC_BYTES", len(payload))
 
-        # 1. SHA256 errato -> errore e nessuna cartella finale
-        monkeypatch.setattr(components, "LIBREOFFICE_MAC_SHA256", "0" * 64)
-        with pytest.raises(components.ComponentError, match="SHA256"):
+        # 1. Il file non corrisponde all'hash ufficiale -> errore con hash nel dettaglio, nessuna cartella finale
+        _publish_libreoffice(files, stable_path, payload, sha="0" * 64)
+        with pytest.raises(components.ComponentError, match="non corrisponde a quello ufficiale") as excinfo:
             components._download_libreoffice_under_lock()
+        assert "0" * 64 in excinfo.value.detail
+        assert hashlib.sha256(payload).hexdigest() in excinfo.value.detail
         assert not components.libreoffice_ready()
         assert not Path(components.libreoffice_part_path()).exists()
         assert not Path(components.libreoffice_partial_dir()).exists()
 
-        # 2. Download valido + estrazione finta hdiutil/ditto + controllo --version + 99% Preparo…
-        monkeypatch.setattr(components, "LIBREOFFICE_MAC_SHA256", sha)
+        # 2. Download valido + estrazione finta hdiutil/ditto + firma + controllo --version + 99% Preparo…
+        _publish_libreoffice(files, stable_path, payload)
         seen_states = []
         orig_write = components._write_component_state
 
@@ -878,6 +952,10 @@ def test_libreoffice_download_sha256_extract_mac_and_delete(api_client, isolated
                 src, dst = Path(cmd[1]), Path(cmd[2])
                 (dst / "Contents" / "MacOS").mkdir(parents=True, exist_ok=True)
                 (dst / "Contents" / "MacOS" / "soffice").write_bytes((src / "Contents" / "MacOS" / "soffice").read_bytes())
+            elif cmd[0] == "codesign":
+                assert "--deep" in cmd and "--strict" in cmd
+                assert components.LIBREOFFICE_MAC_TEAM_ID in cmd[cmd.index("-R") + 1]
+                assert cmd[-1].endswith("LibreOffice.app") and "libreoffice.partial" in cmd[-1]
             elif len(cmd) >= 2 and cmd[1] == "--version":
                 assert kwargs.get("timeout") == 60
                 assert "libreoffice.partial" in cmd[0]
@@ -908,6 +986,7 @@ def test_libreoffice_download_sha256_extract_mac_and_delete(api_client, isolated
         assert any(c[:2] == ["hdiutil", "attach"] for c in commands)
         assert any(c[:2] == ["hdiutil", "detach"] for c in commands)
         assert any(c[0] == "ditto" for c in commands)
+        assert any(c[0] == "codesign" for c in commands)
         assert components.libreoffice_ready()
         assert not Path(components.libreoffice_partial_dir()).exists()
         assert not Path(components.libreoffice_part_path()).exists()
@@ -934,18 +1013,21 @@ def test_libreoffice_windows_extract_and_resume_range(isolated_data, monkeypatch
 
     payload = b"fake-msi-payload" * 512
     sha = hashlib.sha256(payload).hexdigest()
-    srv, url = _serve_bytes(payload)
+    files: dict = {}
+    stable_path, _archive_path = _libreoffice_paths("win32")
+    _publish_libreoffice(files, stable_path, payload)
+    srv, base, state = _serve_files(files)
     try:
         monkeypatch.setattr(components.sys, "platform", "win32")
-        monkeypatch.setattr(components, "LIBREOFFICE_WIN_URL", url)
+        _point_libreoffice_to(monkeypatch, base)
         monkeypatch.setattr(components, "LIBREOFFICE_WIN_BYTES", len(payload))
-        monkeypatch.setattr(components, "LIBREOFFICE_WIN_SHA256", sha)
 
-        # Pre-popola metà .part per verificare ripresa con Range
+        # Pre-popola metà .part (dello stesso file, annotato) per verificare ripresa con Range e If-Range
         part = Path(components.libreoffice_part_path())
         part.parent.mkdir(parents=True, exist_ok=True)
         half = len(payload) // 2
         part.write_bytes(payload[:half])
+        components._write_part_meta(str(part), sha, state["last_modified"])
 
         def fake_run(cmd, **kwargs):
             if cmd[0] == "msiexec":
@@ -973,6 +1055,10 @@ def test_libreoffice_windows_extract_and_resume_range(isolated_data, monkeypatch
         assert not (isolated_data / "components" / "libreoffice-tmp").exists()
         assert not Path(components.libreoffice_partial_dir()).exists()
         assert not part.exists()
+        assert not Path(components._part_meta_path(str(part))).exists()
+        file_requests = [h for p, h in state["requests"] if p == stable_path]
+        assert file_requests[0].get("Range") == f"bytes={half}-"
+        assert file_requests[0].get("If-Range") == state["last_modified"]
     finally:
         srv.shutdown()
         srv.server_close()
@@ -994,13 +1080,15 @@ def test_component_meta_libreoffice_cases(isolated_data, monkeypatch):
     assert meta_missing["in_use"] is None
     assert meta_missing["description"] == "Serve per trasformare le presentazioni (.pptx) in slide: scaricalo"
 
-    # 2. Keynote presente -> required=False, system_app="Keynote"
+    # 2. Keynote presente -> required resta True (RT scarica comunque il suo), system_app="Keynote"
     monkeypatch.setattr(materials, "_has_keynote", lambda: True)
     meta_keynote = components._component_meta(components.LIBREOFFICE_ID)
-    assert meta_keynote["required"] is False
+    assert meta_keynote["required"] is True
     assert meta_keynote["system_app"] == "Keynote"
     assert meta_keynote["in_use"] == "system"
-    assert meta_keynote["description"] == "Rilevato Keynote: RT usa quello, scaricare questo componente non è necessario"
+    assert meta_keynote["description"] == (
+        "Serve per trasformare le presentazioni (.pptx) in slide. Finché non è pronto RT usa Keynote"
+    )
 
     # 3. Keynote bloccato (senza LibreOffice di sistema) -> NON conta come app rilevata, required=True, avviso
     components.mark_keynote_blocked()
@@ -1010,10 +1098,10 @@ def test_component_meta_libreoffice_cases(isolated_data, monkeypatch):
     assert meta_blocked["in_use"] is None
     assert meta_blocked["description"].startswith("Keynote non risponde: consenti a RT di controllarlo")
 
-    # 4. LibreOffice di sistema presente (anche con Keynote bloccato) -> required=False, system_app="LibreOffice"
+    # 4. LibreOffice di sistema presente (anche con Keynote bloccato) -> required resta True, system_app="LibreOffice"
     monkeypatch.setattr(materials, "_soffice", lambda: "/Applications/LibreOffice.app/Contents/MacOS/soffice")
     meta_sys_lo = components._component_meta(components.LIBREOFFICE_ID)
-    assert meta_sys_lo["required"] is False
+    assert meta_sys_lo["required"] is True
     assert meta_sys_lo["system_app"] == "LibreOffice"
     assert meta_sys_lo["in_use"] == "system"
 
@@ -1022,7 +1110,7 @@ def test_component_meta_libreoffice_cases(isolated_data, monkeypatch):
     exe.parent.mkdir(parents=True)
     exe.write_bytes(b"soffice")
     meta_ready = components._component_meta(components.LIBREOFFICE_ID)
-    assert meta_ready["required"] is False
+    assert meta_ready["required"] is True
     assert meta_ready["in_use"] == "component"
     assert meta_ready["description"] == "RT usa questo convertitore per le slide delle presentazioni"
 
@@ -1046,16 +1134,16 @@ def test_libreoffice_verification_error_keeps_extraction_and_reuses_part(api_cli
     from rt.core import materials
 
     payload = b"fake-msi-payload" * 512
-    sha = hashlib.sha256(payload).hexdigest()
-    srv, url = _serve_bytes(payload)
+    files: dict = {}
+    _publish_libreoffice(files, _libreoffice_paths("win32")[0], payload)
+    srv, base, _state = _serve_files(files)
     try:
         monkeypatch.setattr(components.sys, "platform", "win32")
         monkeypatch.setattr(materials, "_has_powerpoint", lambda: False)
         monkeypatch.setattr(materials, "_soffice", lambda: None)
         monkeypatch.setattr("rt.pipeline.setup.find_macparakeet_binary", lambda: None)
-        monkeypatch.setattr(components, "LIBREOFFICE_WIN_URL", url)
+        _point_libreoffice_to(monkeypatch, base)
         monkeypatch.setattr(components, "LIBREOFFICE_WIN_BYTES", len(payload))
-        monkeypatch.setattr(components, "LIBREOFFICE_WIN_SHA256", sha)
 
         # Prima estrazione senza soffice.bin/version.ini -> verifica fallisce:
         # l'estrazione parziale e il .msi.part restano su disco, e il messaggio è in italiano.
@@ -1142,3 +1230,288 @@ def test_ready_dir_size_is_cached_until_folder_changes(tmp_path, monkeypatch):
     os.utime(folder, ns=(time.time_ns(), time.time_ns() + 1_000_000))
     assert components._ready_dir_size(str(folder)) == 15
     assert components._ready_dir_size(str(tmp_path / "manca")) == 0
+
+
+def test_ensure_all_components_downloads_all_in_order(isolated_data, monkeypatch):
+    """Stabilità: RT scarica subito motore, browser e LibreOffice, uno dopo l'altro."""
+    monkeypatch.setenv("RT_COMPONENTS_AUTO", "1")
+    monkeypatch.setattr(components, "_effective_engine_safe", lambda: "macparakeet")
+    monkeypatch.setattr(components, "macparakeet_available", lambda: True)
+    statuses = {cid: "not_downloaded" for cid in components.VALID_COMPONENT_IDS}
+    started = []
+
+    monkeypatch.setattr(components, "get_component",
+                        lambda cid: {"id": cid, "available": True, "state": statuses[cid]})
+    monkeypatch.setattr(components, "is_download_active", lambda cid: False)
+
+    def fake_start(cid):
+        started.append(cid)
+        return {}
+
+    monkeypatch.setattr(components, "start_download", fake_start)
+    assert components.ensure_all_components() == ["macparakeet", "browser", "libreoffice"]
+    assert started == ["macparakeet", "browser", "libreoffice"]
+
+    # Pronti, in pausa, in errore o eliminati a mano: non si riscaricano
+    started.clear()
+    statuses.update({"macparakeet": "ready", "browser": "error"})
+    components._write_component_state("libreoffice", {"user_deleted": True})
+    assert components.ensure_all_components() == []
+    components._write_component_state("libreoffice", {"user_deleted": False, "state": "paused"})
+    assert components.ensure_all_components() == []
+    assert started == []
+
+    # Motore ONNX (Windows): scarica quello, non macparakeet; server personalizzato: nessun motore
+    statuses.update({"browser": "ready", "libreoffice": "ready"})
+    monkeypatch.setattr(components, "_effective_engine_safe", lambda: "parakeet")
+    assert components.auto_download_targets() == ["transcription", "browser", "libreoffice"]
+    assert components.ensure_all_components() == ["transcription"]
+    monkeypatch.setattr(components, "_effective_engine_safe", lambda: "custom")
+    assert components.auto_download_targets() == ["browser", "libreoffice"]
+
+    # Spento nei test e negli smoke della CI
+    monkeypatch.setenv("RT_COMPONENTS_AUTO", "0")
+    assert components.ensure_all_components() == []
+    assert components.start_auto_downloads() is None
+
+
+def test_delete_marks_user_deleted_and_download_clears_it(isolated_data, monkeypatch):
+    monkeypatch.setattr(components, "cancel_download", lambda cid: {})
+    components.delete_component(components.BROWSER_ID)
+    assert components._read_all_states()["browser"]["user_deleted"] is True
+
+
+def test_wait_for_libreoffice_waits_for_running_download(isolated_data, monkeypatch):
+    """Prima .pptx mentre LibreOffice si scarica: si aspetta (con avanzamento) invece di perdere le slide."""
+    active = iter([True, True, False])
+    ready = {"v": False}
+    monkeypatch.setattr(components, "libreoffice_ready", lambda: ready["v"])
+    monkeypatch.setattr(components, "ensure_libreoffice_fallback_download",
+                        lambda: {"available": True, "state": "downloading"})
+
+    def fake_active(cid):
+        value = next(active)
+        if not value:
+            ready["v"] = True
+        return value
+
+    monkeypatch.setattr(components, "is_download_active", fake_active)
+    monkeypatch.setattr(components, "get_component", lambda cid: {"percent": 40})
+    messages = []
+    assert components.wait_for_libreoffice(on_progress=messages.append, poll_seconds=0) is True
+    assert messages and "si sta scaricando (40%)" in messages[0]
+
+    # Non disponibile su questo computer: si prosegue subito col solo testo
+    ready["v"] = False
+    monkeypatch.setattr(components, "ensure_libreoffice_fallback_download", lambda: {"available": False})
+    assert components.wait_for_libreoffice(poll_seconds=0) is False
+
+
+def _fake_run_windows_libreoffice(cmd, **kwargs):
+    from pathlib import Path
+    if cmd[0] == "msiexec":
+        target_arg = next(arg for arg in cmd if arg.startswith("TARGETDIR="))
+        prog = Path(target_arg.removeprefix("TARGETDIR=")) / "LibreOffice" / "program"
+        prog.mkdir(parents=True, exist_ok=True)
+        (prog / "soffice.exe").write_bytes(b"win-soffice")
+        (prog / "soffice.bin").write_bytes(b"win-soffice-bin")
+        (prog / "version.ini").write_text("[Version]\n")
+    elif "--convert-to" in cmd:
+        outdir = Path(cmd[cmd.index("--outdir") + 1])
+        (outdir / "verify.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+    return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+
+def _setup_windows_libreoffice(monkeypatch, base):
+    monkeypatch.setattr(components.sys, "platform", "win32")
+    _point_libreoffice_to(monkeypatch, base)
+    monkeypatch.setattr(components.subprocess, "run", _fake_run_windows_libreoffice)
+
+
+def test_libreoffice_hash_read_from_official_sha256_after_republish(isolated_data, monkeypatch):
+    """Caso reale del 28/11/2026: TDF ripubblica il file con lo stesso nome. RT non ha più un hash
+    fisso, quindi accetta il file nuovo; il .part del file vecchio non viene ripreso."""
+    import hashlib
+    from pathlib import Path
+
+    old_payload = b"dmg-pubblicato-prima" * 400
+    new_payload = b"dmg-ripubblicato-dopo" * 500
+    files: dict = {}
+    stable_path, _ = _libreoffice_paths("win32")
+    _publish_libreoffice(files, stable_path, new_payload)
+    srv, base, state = _serve_files(files)
+    try:
+        _setup_windows_libreoffice(monkeypatch, base)
+        part = Path(components.libreoffice_part_path())
+        part.parent.mkdir(parents=True, exist_ok=True)
+        part.write_bytes(old_payload[:1000])
+        components._write_part_meta(str(part), hashlib.sha256(old_payload).hexdigest(), "Fri, 27 Nov 2026 10:00:00 GMT")
+
+        components._download_libreoffice_under_lock()
+
+        assert components.libreoffice_ready()
+        file_requests = [h for p, h in state["requests"] if p == stable_path]
+        assert "Range" not in file_requests[0]
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_libreoffice_part_without_meta_is_not_resumed(isolated_data, monkeypatch):
+    """Un .part lasciato da una versione di RT che non annotava l'hash non si sa di quale file sia."""
+    from pathlib import Path
+
+    payload = b"msi" * 3000
+    files: dict = {}
+    stable_path, _ = _libreoffice_paths("win32")
+    _publish_libreoffice(files, stable_path, payload)
+    srv, base, state = _serve_files(files)
+    try:
+        _setup_windows_libreoffice(monkeypatch, base)
+        part = Path(components.libreoffice_part_path())
+        part.parent.mkdir(parents=True, exist_ok=True)
+        part.write_bytes(b"x" * 500)
+
+        components._download_libreoffice_under_lock()
+
+        assert components.libreoffice_ready()
+        assert "Range" not in [h for p, h in state["requests"] if p == stable_path][0]
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_libreoffice_resume_restarts_when_file_changed_on_server(isolated_data, monkeypatch):
+    """If-Range: se il Last-Modified non è più quello annotato il server manda il file intero,
+    che sostituisce il .part invece di esserci attaccato in coda."""
+    import hashlib
+    from pathlib import Path
+
+    payload = b"stesso-hash-nuova-data" * 300
+    sha = hashlib.sha256(payload).hexdigest()
+    files: dict = {}
+    stable_path, _ = _libreoffice_paths("win32")
+    _publish_libreoffice(files, stable_path, payload)
+    srv, base, state = _serve_files(files)
+    try:
+        _setup_windows_libreoffice(monkeypatch, base)
+        part = Path(components.libreoffice_part_path())
+        part.parent.mkdir(parents=True, exist_ok=True)
+        part.write_bytes(b"Z" * 700)  # byte che non sono l'inizio del file attuale
+        components._write_part_meta(str(part), sha, "Fri, 27 Nov 2026 10:00:00 GMT")
+
+        components._download_libreoffice_under_lock()
+
+        assert components.libreoffice_ready()
+        req = [h for p, h in state["requests"] if p == stable_path][0]
+        assert req.get("Range") == "bytes=700-"
+        assert req.get("If-Range") == "Fri, 27 Nov 2026 10:00:00 GMT"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_libreoffice_uses_archive_when_version_leaves_stable(isolated_data, monkeypatch):
+    payload = b"archivio" * 2000
+    files: dict = {}
+    stable_path, archive_path = _libreoffice_paths("win32")
+    _publish_libreoffice(files, archive_path, payload)
+    srv, base, state = _serve_files(files)
+    try:
+        _setup_windows_libreoffice(monkeypatch, base)
+        components._download_libreoffice_under_lock()
+        assert components.libreoffice_ready()
+        paths = [p for p, _h in state["requests"]]
+        assert stable_path + ".sha256" in paths
+        assert archive_path in paths
+        assert stable_path not in paths
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_libreoffice_missing_everywhere_and_bad_sha256_file(isolated_data, monkeypatch):
+    files: dict = {}
+    stable_path, _ = _libreoffice_paths("win32")
+    srv, base, _state = _serve_files(files)
+    try:
+        _setup_windows_libreoffice(monkeypatch, base)
+        with pytest.raises(components.ComponentError, match="non si trova più sul sito ufficiale"):
+            components._download_libreoffice_under_lock()
+
+        # .sha256 di un altro file: non va usato
+        files[stable_path] = b"payload"
+        files[stable_path + ".sha256"] = ("a" * 64 + "  LibreOffice_altro.msi\n").encode()
+        with pytest.raises(components.ComponentError, match="non è nel formato atteso"):
+            components._download_libreoffice_under_lock()
+        assert not components.libreoffice_ready()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_libreoffice_retries_once_when_official_hash_changes_during_download(isolated_data, monkeypatch):
+    import hashlib
+
+    old_payload = b"vecchio" * 1000
+    new_payload = b"nuovo-file" * 1000
+    files: dict = {}
+    stable_path, _ = _libreoffice_paths("win32")
+    _publish_libreoffice(files, stable_path, new_payload, sha=hashlib.sha256(old_payload).hexdigest())
+    srv, base, state = _serve_files(files)
+    try:
+        _setup_windows_libreoffice(monkeypatch, base)
+        real_download = components._download_resumable_file
+
+        def download_then_publish(*args, **kwargs):
+            real_download(*args, **kwargs)
+            # TDF aggiorna il .sha256 mentre il primo download finiva
+            _publish_libreoffice(files, stable_path, new_payload)
+
+        monkeypatch.setattr(components, "_download_resumable_file", download_then_publish)
+        components._download_libreoffice_under_lock()
+        assert components.libreoffice_ready()
+        assert len([p for p, _h in state["requests"] if p == stable_path]) == 2
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_libreoffice_mac_rejects_app_without_tdf_signature(isolated_data, monkeypatch):
+    from pathlib import Path
+
+    payload = b"dmg-con-firma-sbagliata" * 200
+    files: dict = {}
+    stable_path, _ = _libreoffice_paths("darwin")
+    _publish_libreoffice(files, stable_path, payload)
+    srv, base, _state = _serve_files(files)
+    try:
+        monkeypatch.setattr(components.sys, "platform", "darwin")
+        monkeypatch.setattr("rt.core.config.is_apple_silicon", lambda: True)
+        _point_libreoffice_to(monkeypatch, base)
+        ran_soffice = []
+
+        def fake_run(cmd, **kwargs):
+            if cmd[:2] == ["hdiutil", "attach"]:
+                mountpoint = cmd[cmd.index("-mountpoint") + 1]
+                (Path(mountpoint) / "LibreOffice.app" / "Contents" / "MacOS").mkdir(parents=True, exist_ok=True)
+                (Path(mountpoint) / "LibreOffice.app" / "Contents" / "MacOS" / "soffice").write_bytes(b"x")
+            elif cmd[0] == "ditto":
+                dst = Path(cmd[2])
+                (dst / "Contents" / "MacOS").mkdir(parents=True, exist_ok=True)
+                (dst / "Contents" / "MacOS" / "soffice").write_bytes(b"x")
+            elif cmd[0] == "codesign":
+                return SimpleNamespace(returncode=3, stdout="", stderr="test-requirement: code failed to satisfy specified code requirement(s)")
+            elif cmd[0].endswith("soffice"):
+                ran_soffice.append(cmd)
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        monkeypatch.setattr(components.subprocess, "run", fake_run)
+        with pytest.raises(components.ComponentVerificationError, match="firma") as excinfo:
+            components._download_libreoffice_under_lock()
+        assert "failed to satisfy" in excinfo.value.detail
+        assert not ran_soffice  # un'app non firmata da TDF non viene mai avviata
+        assert not components.libreoffice_ready()
+    finally:
+        srv.shutdown()
+        srv.server_close()

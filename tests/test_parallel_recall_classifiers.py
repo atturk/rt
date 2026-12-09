@@ -249,3 +249,51 @@ stato: rewrite
     # Le chiamate si sovrappongono (concorrenza, non tempo: i runner carichi sforano le soglie).
     assert max_active >= 2
     assert list(result.keys()) == ["1", "2", "3", "4"]
+
+
+def test_generate_single_unit_only_classifies_requested_unit(tmp_path, monkeypatch):
+    from rt.llm.errors import AuthenticationFailure
+    from rt.llm.jev_client import JevError
+
+    lesson_dir = _setup_multi_group_lesson(tmp_path, num_units=5)
+    cfg = RTConfig(
+        recall=RecallConfig(votes_enabled=False),
+        jev=JevConfig(relevance_model="openai/test", relevance_mode="active", credential="test_cred"),
+    )
+    monkeypatch.setattr("rt.pipeline.recall.load_config", lambda: cfg)
+    monkeypatch.setattr("rt.services.unit_relevance._cfg", lambda: cfg)
+    monkeypatch.setattr("rt.llm.jev_client.classifier_job_available", lambda *a, **kw: (True, None))
+
+    jev_units = []
+
+    def failing_call_jev(*args, **kwargs):
+        jev_units.append(kwargs.get("unit_id"))
+        raise JevError("401 API key expired", http_status=401)
+
+    with patch("rt.llm.jev_client.call_jev", side_effect=failing_call_jev), \
+            patch.object(LLMClient, "call_structured", side_effect=AuthenticationFailure("401", provider="openrouter", model="m", http_status=401)):
+        with pytest.raises(AuthenticationFailure):
+            generate_recall_batch(lesson_dir, RecallQuestionType.QUIZ, count=None, few_shot_examples=[],
+                                  unit_ids=["1.2"], regenerate=True)
+
+    assert jev_units == ["1.2"]
+
+
+def test_question_types_refresh_passes_unit_ids_to_section_labels(tmp_path, monkeypatch):
+    from rt.services import question_types
+    from rt.core.config import CustomQuestionType
+
+    lesson_dir = _setup_multi_group_lesson(tmp_path, num_units=3)
+    custom = CustomQuestionType(id="tipo-test", nome="Tipo Test", materie=["storia"], cerca="Cerca", chiedi="Chiedi?")
+    cfg = RTConfig(
+        recall=RecallConfig(custom_types=[custom]),
+        jev=JevConfig(relevance_model="openai/test", relevance_mode="shadow", credential="test_cred"),
+    )
+    monkeypatch.setattr(question_types, "load_config", lambda: cfg)
+
+    seen_unit_ids = []
+    with patch("rt.services.section_labels.refresh", side_effect=lambda *a, **kw: seen_unit_ids.append(kw.get("unit_ids")) or {}), \
+            patch("rt.llm.jev_client.call_jev", side_effect=RuntimeError("skip")):
+        question_types.refresh(lesson_dir, unit_ids=["1.2"])
+
+    assert seen_unit_ids == [["1.2"]]

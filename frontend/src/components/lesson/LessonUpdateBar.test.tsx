@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { LessonUpdateBar } from './LessonUpdateBar'
+import { api } from '@/api/client'
+import { LessonUpdateBar, type LessonUpdateBarProps } from './LessonUpdateBar'
 import type { SourcesView } from '@/api/sources'
 
 let mockSourcesData: SourcesView | null = null
@@ -30,11 +31,11 @@ vi.mock('@/api/sources', () => ({
   useSourcesJob: () => ({ ...mockJob, start: mockStartJob }),
 }))
 
-function renderBar(lessonId = 1) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderBar(lessonId = 1, props: Partial<LessonUpdateBarProps> = {}, queryClient?: QueryClient) {
+  const client = queryClient ?? new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
-    <QueryClientProvider client={queryClient}>
-      <LessonUpdateBar lessonId={lessonId} />
+    <QueryClientProvider client={client}>
+      <LessonUpdateBar lessonId={lessonId} {...props} />
     </QueryClientProvider>,
   )
 }
@@ -50,6 +51,10 @@ describe('LessonUpdateBar', () => {
       phases: { prepare: 'VALID', outline: 'VALID' },
       unit_count: 5,
     }
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   it('non mostra nulla se non ci sono fonti non usate né ricostruzione necessaria', () => {
@@ -136,6 +141,49 @@ describe('LessonUpdateBar', () => {
     expect(dialog).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Ricostruisci' }))
     expect(mockUpdateMutate).toHaveBeenCalledWith('rebuild', expect.anything())
+  })
+
+  it('il gruppo di Aggiorna non si apre al passaggio del mouse, resta aperto dopo Ricostruisci e si chiude solo con Fatto', () => {
+    vi.useFakeTimers()
+    mockSourcesData = {
+      sources: [
+        { id: 's1', tipo: 'audio', file: 'p1.mp3', impronta: 'fp1', aggiunta_il: '2026-10-10', ordine: 1, nome: 'Parte 1', usata: false },
+      ],
+      has_unused_sources: true,
+      can_undo: false,
+      ultimo_aggiornamento: null,
+      principale: 's1',
+      ordine_usato: [],
+      principale_usato: 's1',
+      solo_ricostruzione: false,
+    }
+    renderBar()
+
+    const mainBtn = screen.getByTestId('bar-update-main-btn')
+    const split = screen.getByTestId('bar-split')
+    fireEvent.pointerEnter(split.parentElement!)
+    expect(split).toHaveClass('hidden')
+
+    fireEvent.click(mainBtn)
+    expect(split).toHaveClass('flex')
+    const buttons = Array.from(split.querySelectorAll('button'))
+    const doneBtn = screen.getByRole('button', { name: 'Fatto' })
+    expect(buttons[buttons.length - 1]).toBe(doneBtn)
+
+    fireEvent.click(screen.getByTestId('bar-rebuild-btn'))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(split).toHaveClass('flex')
+    fireEvent.click(screen.getByRole('button', { name: 'Annulla' }))
+    expect(split).toHaveClass('flex')
+
+    fireEvent.pointerLeave(split.parentElement!)
+    vi.advanceTimersByTime(5000)
+    fireEvent.pointerDown(document.body)
+    expect(split).toHaveClass('flex')
+
+    fireEvent.click(doneBtn)
+    expect(split).toHaveClass('hidden')
+    vi.useRealTimers()
   })
 
   it('mostra opzione Rendi principale l audio se la lezione ha come principale un documento', () => {
@@ -385,4 +433,119 @@ it('avviso di ricostruisci non cita perdita di decisioni e studio se la lezione 
   expect(screen.getByText('Ricostruire la lezione?')).toBeInTheDocument()
   expect(screen.queryByText(/perdono decisioni e stato di studio/)).toBeNull()
   expect(screen.getByText(/La scaletta si rifà da zero\./)).toBeInTheDocument()
+})
+
+it('chiude l avviso fonti nuove con la X e salva la preferenza con la chiave delle fonti non usate', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  client.setQueryData(['preferences'], {})
+  const put = vi.spyOn(api, 'PUT').mockResolvedValue({ data: 's2', error: undefined, response: new Response('{}') } as never)
+  vi.spyOn(api, 'GET').mockResolvedValue({ data: { 'lesson.unused-dismissed.1': 's2' }, error: undefined, response: new Response('{}') } as never)
+  mockSourcesData = {
+    sources: [
+      { id: 's1', tipo: 'audio', file: 'p1.mp3', impronta: 'fp1', aggiunta_il: '2026-10-10', ordine: 1, nome: 'Parte 1', usata: true },
+      { id: 's2', tipo: 'materiale', file: 'slide.pdf', impronta: 'fp2', aggiunta_il: '2026-10-11', ordine: 2, nome: 'Slide.pdf', usata: false },
+    ],
+    has_unused_sources: true,
+    can_undo: true,
+    ultimo_aggiornamento: { modo: 'extend', unita_nuove: 1, unita_cambiate: 0, il: '2026-10-10T10:00:00Z' },
+    principale: 's1',
+    ordine_usato: ['s1'],
+    principale_usato: 's1',
+    solo_ricostruzione: false,
+  }
+
+  renderBar(1, {}, client)
+
+  const dismissBtn = screen.getByTestId('bar-dismiss-unused-btn')
+  expect(dismissBtn).toBeInTheDocument()
+  fireEvent.click(dismissBtn)
+
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith('/api/v1/preferences/{name}', {
+      params: { path: { name: 'lesson.unused-dismissed.1' } },
+      body: 's2',
+    }),
+  )
+  // Chiusa l'unica segnalazione: non deve mostrare nemmeno lo stato done al suo posto
+  expect(screen.queryByTestId('lesson-update-bar')).toBeNull()
+})
+
+it('con preferenza salvata uguale alla chiave sparisce in pagina ma resta inPanel senza X', () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(['preferences'], { 'lesson.unused-dismissed.1': 's2' })
+  vi.spyOn(api, 'GET').mockResolvedValue({ data: { 'lesson.unused-dismissed.1': 's2' }, error: undefined, response: new Response('{}') } as never)
+  mockSourcesData = {
+    sources: [
+      { id: 's1', tipo: 'audio', file: 'p1.mp3', impronta: 'fp1', aggiunta_il: '2026-10-10', ordine: 1, nome: 'Parte 1', usata: true },
+      { id: 's2', tipo: 'materiale', file: 'slide.pdf', impronta: 'fp2', aggiunta_il: '2026-10-11', ordine: 2, nome: 'Slide.pdf', usata: false },
+    ],
+    has_unused_sources: true,
+    can_undo: true,
+    ultimo_aggiornamento: { modo: 'extend', unita_nuove: 1, unita_cambiate: 0, il: '2026-10-10T10:00:00Z' },
+    principale: 's1',
+    ordine_usato: ['s1'],
+    principale_usato: 's1',
+    solo_ricostruzione: false,
+  }
+
+  const { unmount } = renderBar(1, {}, client)
+  expect(screen.queryByTestId('lesson-update-bar')).toBeNull()
+  unmount()
+
+  renderBar(1, { inPanel: true }, client)
+  const panelBar = screen.getByTestId('lesson-update-bar')
+  expect(panelBar).toHaveAttribute('data-state', 'new')
+  expect(panelBar).toHaveClass('mb-0')
+  expect(screen.getByTestId('bar-update-main-btn')).toBeInTheDocument()
+  expect(screen.queryByTestId('bar-dismiss-unused-btn')).toBeNull()
+})
+
+it('con preferenza salvata diversa dalla chiave (nuova fonte aggiunta) l avviso torna in pagina', () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(['preferences'], { 'lesson.unused-dismissed.1': 's2' })
+  vi.spyOn(api, 'GET').mockResolvedValue({ data: { 'lesson.unused-dismissed.1': 's2' }, error: undefined, response: new Response('{}') } as never)
+  mockSourcesData = {
+    sources: [
+      { id: 's1', tipo: 'audio', file: 'p1.mp3', impronta: 'fp1', aggiunta_il: '2026-10-10', ordine: 1, nome: 'Parte 1', usata: true },
+      { id: 's2', tipo: 'materiale', file: 'slide.pdf', impronta: 'fp2', aggiunta_il: '2026-10-11', ordine: 2, nome: 'Slide.pdf', usata: false },
+      { id: 's3', tipo: 'appunti', file: 'note.txt', impronta: 'fp3', aggiunta_il: '2026-10-12', ordine: 3, nome: 'Appunti.txt', usata: false },
+    ],
+    has_unused_sources: true,
+    can_undo: false,
+    ultimo_aggiornamento: null,
+    principale: 's1',
+    ordine_usato: ['s1'],
+    principale_usato: 's1',
+    solo_ricostruzione: false,
+  }
+
+  renderBar(1, {}, client)
+  expect(screen.getByTestId('lesson-update-bar')).toHaveAttribute('data-state', 'new')
+  expect(screen.getByTestId('bar-dismiss-unused-btn')).toBeInTheDocument()
+})
+
+it('dopo l aggiornamento stato done con Annulla in pagina e nessuna riga nel pannello', () => {
+  localStorage.clear()
+  mockLessonData = { phases: { prepare: 'VALID', outline: 'VALID' }, unit_count: 5 }
+  mockSourcesData = {
+    sources: [
+      { id: 's1', tipo: 'audio', file: 'p1.mp3', impronta: 'fp1', aggiunta_il: '2026-10-10', ordine: 1, nome: 'Parte 1', usata: true },
+    ],
+    has_unused_sources: false,
+    can_undo: true,
+    ultimo_aggiornamento: { modo: 'extend', unita_nuove: 2, unita_cambiate: 0, il: '2026-10-12T18:00:00Z' },
+    principale: 's1',
+    ordine_usato: ['s1'],
+    principale_usato: 's1',
+    solo_ricostruzione: false,
+  }
+
+  const { unmount } = renderBar(1, { inPanel: true })
+  expect(screen.queryByTestId('lesson-update-bar')).toBeNull()
+  unmount()
+
+  renderBar(1)
+  expect(screen.getByTestId('lesson-update-bar')).toHaveAttribute('data-state', 'done')
+  fireEvent.click(screen.getByTestId('bar-undo-btn'))
+  expect(mockUndoMutate).toHaveBeenCalled()
 })

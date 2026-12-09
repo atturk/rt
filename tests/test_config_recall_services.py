@@ -43,7 +43,7 @@ def test_yaml_roundtrip_and_validation(tmp_path, monkeypatch):
 
 def test_recall_state_and_stale_detection(tmp_path):
     lesson = str(tmp_path)
-    assert recall_service.load_recall_session_state(lesson)["order"] == "alternato"
+    assert recall_service.load_recall_session_state(lesson)["order"] == "mescolato"
     recall_service.save_recall_session_state(lesson, {"order": "casuale", "unit_cursor": "1.1",
                                                       "current_question_id": None, "force_mock": True})
     state = recall_service.load_recall_session_state(lesson)

@@ -86,8 +86,11 @@ test('zip: niente campi, Importa usa /lessons/import-zip', async ({ page }) => {
   await expect(dialog.getByRole('button', { name: 'Importa' })).toHaveCount(0)
   await expect(dialog.getByRole('form', { name: 'Nuova lezione' }).getByRole('button', { name: 'Chiudi' })).toBeVisible()
 
-  // Esc chiude.
+  // Esc e clic fuori non chiudono: solo la X.
   await page.keyboard.press('Escape')
+  await page.mouse.click(5, 5)
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Chiudi' }).first().click()
   await expect(dialog).toBeHidden()
 })
 
@@ -138,7 +141,7 @@ test('trascinamento su tutta la pagina: velo Rilascia per importare e apertura p
   await expect(dialog).toBeVisible()
   await expect(dialog.getByTestId('chosen-files')).toContainText('lezione.mp3')
 
-  await page.keyboard.press('Escape')
+  await dialog.getByRole('button', { name: 'Chiudi' }).first().click()
   await expect(dialog).toHaveCount(0)
 })
 

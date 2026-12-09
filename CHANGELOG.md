@@ -1,5 +1,117 @@
 # Novità di RT
 
+## 4.3.12 — 2026-12-09
+
+Raccoglie le beta da 4.3.12b1 a 4.3.12b6 e le ultime novità: domande ripensate, Archivio e nuova lezione rifatti, connessioni più ordinate.
+
+### Novità
+
+- **Domande più utili e mirate alla lezione**: i prompt verificano ciò che il docente ha spiegato, con più comprensione e meno frasi letterali; le opzioni dei quiz hanno lunghezza simile e vengono mescolate da RT, e nel ripasso l'ordine è mescolato evitando la stessa unità di seguito.
+- **Pannello Domande rinnovato**: allargabile, con riepilogo per tipo, punteggi ed esito, filtri per stato, esito e unità, selezione multipla e azioni in blocco; si sceglie su quali unità generare e la soglia della risposta corretta si regola in **Impostazioni › Domande**.
+- **Tipi di domanda personalizzati più semplici**: RT aggiunge da solo le regole fisse e il formato della risposta, così un tipo nuovo si scrive in poche righe; per ogni tipo si sceglie se creare varianti (no, dopo la risposta o subito) e quante.
+- **Connessioni più ordinate**: ogni connessione si apre a richiesta, con chiavi e «Modelli e costi» in sezioni comprimibili; connessioni, chiavi e modelli si eliminano direttamente e si può aggiungere un'altra chiave a una connessione esistente.
+- **Archivio riorganizzato** con miniature vere, raggruppamento per lezione o per tipo e vista Foto; **allegati della nuova lezione** con anteprima, selezione multipla, nota per ogni file e un commento libero per l'IA.
+- **Avanzamento per processo**: trascrizione, scaletta, rielaborazione e revisione hanno ciascuna la sua barra.
+- **Componenti pronti da subito**: all'avvio RT scarica da solo motore di trascrizione, browser e convertitore delle presentazioni.
+- **Menu a scomparsa con un clic** in Calendario, Studio e «Aggiorna», che si chiudono solo con la spunta.
+- **Avviso fonti nuove chiudibile** e **sezione Novità comprimibile** in Impostazioni › Info e aggiornamenti.
+- **Meno spazio occupato** e **più utenti dello stesso Mac** (se la porta 8765 è occupata da un altro utente RT ne sceglie un'altra).
+
+### Modifiche
+
+- Tolto il campo «Fino a» dalla generazione delle domande; il rifornimento automatico è spento di predefinito (si attiva in **Impostazioni › Domande**).
+- I campi delle chiavi API nascondono il testo, con un pulsante per mostrarlo.
+- Tolta la ricerca web di immagini: RT usa solo i materiali che gli dai.
+
+### Correzioni
+
+- Una chiave API nuova vale subito, senza riavviare RT.
+- Generando domande su alcune unità, il classificatore lavora solo su quelle.
+- Su Windows, dopo un aggiornamento la finestra di RT torna in primo piano.
+- Il menu «Modifica orario» del Calendario non si riapre più da solo.
+- Mac: la password del portachiavi non viene più chiesta a ogni aggiornamento.
+- Didascalie delle immagini non più tagliate, PDF senza cornice nera con il tema scuro.
+- Le richieste audio interrotte non riempiono più i registri di errori.
+
+## 4.3.12b6 — 2026-12-08
+
+### Correzioni
+
+- **Pannello Domande**: «Segna come posta» ora conta la domanda come posta (il ripasso ripropone solo quelle mostrate senza risposta); «Da porre» include anche le domande mostrate ma non risposte e i conteggi coincidono con l'elenco; la tabella larga non scorre più in orizzontale (punteggi sotto l'esito, unità in fondo); i tipi senza domande non compaiono più; i menu restano dentro il pannello.
+
+## 4.3.12b5 — 2026-12-08
+
+### Novità
+
+- **Domande più mirate alla lezione**: i prompt di generazione dei quiz, delle domande mirate e delle vaste verificano ciò che il docente ha spiegato nell'unità, alternando ricordo diretto e comprensione; le opzioni dei quiz possono arrivare fino a 200 caratteri (domande fino a 600) e vengono sempre mescolate da RT prima di salvarle.
+- **Ordine mescolato nel ripasso**: le domande vengono proposte in ordine casuale evitando, se possibile, la stessa unità appena vista (gli ordini «alternato», «sequenziale» e «casuale» restano comunque disponibili).
+- **Scelta delle unità per generare domande**: nel pannello Domande, sotto «Genera altre domande», puoi generare su tutta la lezione oppure scegliere un insieme di unità tramite la striscia interattiva o l'elenco per sezioni; per i tipi personalizzati le unità scelte arrivano insieme al modello.
+- **Pannello Domande rinnovato**: il pannello si può allargare trascinando il bordo (con vista a tabella e filtri laterali oltre i 700 px), mostra barra di riepilogo per tipo, punteggi ed esito su ogni domanda, filtri per stato, esito e unità, selezione multipla (con scorciatoie da menu, casella per unità e `Maiusc` + clic) e azioni in blocco tra cui «Segna da porre», «Segna come poste», «Elimina» e «Ripassa solo queste».
+- **Soglia risposta corretta**: in **Impostazioni › Domande** puoi regolare la soglia percentuale (predefinita 85%) usata per classificare le domande aperte come corrette o sbagliate nell'elenco e nel ripasso delle sbagliate.
+- **Cache dei prompt delle domande**: le regole e il contesto della lezione vengono messi in cache tra le unità dello stesso tipo durante la generazione.
+- **Menu a scomparsa con un clic**: in Calendario, Studio e «Aggiorna» il menu si apre col clic e si chiude solo con la spunta, così un doppio clic non avvia mai un'azione per sbaglio; i suggerimenti di evidenziatore, gomma e stato mostrano di nuovo le scorciatoie.
+
+### Modifiche
+
+- **Nessun numero di domande da scegliere**: tolto il campo «Fino a» dai moduli di generazione (RT genera su tutte le unità richieste; per i tipi personalizzati con varianti crea un lotto di 3 varianti per tipo già salvato).
+- **Rifornimento automatico opzionale**: ora è spento di predefinito e può essere attivato in **Impostazioni › Domande** («Rifornisci il pool automaticamente»). Quando è attivo, non avvia rifornimenti duplicati né durante il ripasso di una singola unità.
+
+## 4.3.12b4 — 2026-12-07
+
+### Novità
+
+- **Avanzamento per processo**: trascrizione, scaletta, rielaborazione e revisione hanno ciascuna la sua barra, e le spunte delle unità compaiono solo quando l'unità è davvero finita.
+- **Materiali non collocati in Arricchimento**: filtro per pagine nel testo o da collocare, raggruppamento per sezione o per file, e le foto in sequenza (per esempio da WhatsApp) vengono collocate accanto alle vicine.
+- **Più utenti dello stesso Mac**: se la porta 8765 è dell'RT di un altro utente, RT ne sceglie un'altra.
+- **Meno spazio occupato**: «Esporta tutto» non lascia più una copia dei media nei backup, i backup locali vecchi vengono sfoltiti e «Alleggerisci» toglie le registrazioni grezze già unite e converte le immagini PNG in WebP.
+- **Copia log** più leggibile: riepilogo in cima, ora locale e registri ruotati oltre 10 MB.
+
+### Correzioni
+
+- Mac: la password del portachiavi non viene più chiesta a ogni aggiornamento (al massimo una volta, al primo avvio di questa versione).
+- Didascalie delle immagini non più tagliate a 90 caratteri.
+- PDF senza cornice nera con il tema scuro.
+- Nuova lezione: la finestra si chiude solo con la X.
+
+## 4.3.12b3 — 2026-12-03
+
+### Novità
+
+- **Nuova lezione**: barra delle opzioni con didascalie, vista a pagina singola degli allegati e guida predefinita in base alla gerarchia; l'affidabilità delle fonti ha icone a scudo anche sulle miniature.
+- **Copia log**: in Dettagli della lezione e in **Impostazioni › Avanzate** («Copia registri») un pulsante copia negli appunti i registri utili per segnalare un problema, con chiavi e password nascoste.
+
+### Modifiche
+
+- Tolta la ricerca web di immagini (SearXNG): RT usa solo i materiali che gli dai.
+
+### Correzioni
+
+- Convertitore delle presentazioni: il download non si blocca più con «Verifica SHA256 non riuscita» quando LibreOffice ripubblica il file. RT legge l'hash ufficiale, usa l'archivio se la versione non è più in stable e su Mac controlla la firma di The Document Foundation.
+- Scaletta: i segnaposto «Registrazione N» ci sono anche quando le registrazioni vengono unite in un solo audio.
+
+## 4.3.12b2 — 2026-12-02
+
+### Novità
+
+- **Commento per l'IA nella nuova lezione**: un testo libero (per esempio «il professore ha insistito sul capitolo 3») che RT usa per scaletta, rielaborazione e verifica; si modifica anche dopo, in Dettagli.
+- **Nota per ogni allegato**: una riga per spiegare a RT cos'è un file, senza doverlo rielaborare se cambia solo la nota.
+- **Scaletta più precisa con più registrazioni**: RT vede dove finisce una registrazione e inizia la successiva, o dove iniziano appunti e materiali.
+
+## 4.3.12b1 — 2026-12-02
+
+Prima beta della 4.3.12: Archivio rifatto, anteprime degli allegati e componenti pronti da subito.
+
+### Novità
+
+- **Archivio riorganizzato**: miniature vere delle pagine, raggruppamento per lezione o per tipo, sezione «Da continuare», «Usato in» e vista Foto con selezione; la ricerca trova anche i titoli delle lezioni.
+- **Allegati della nuova lezione**: miniature reali, anteprima del file (immagini, testo, PDF), selezione multipla con Shift e ⌘/Ctrl, modifica di più file insieme e scelta delle pagine di inizio e fine di un PDF.
+- **Componenti pronti da subito**: all'avvio RT scarica da solo, uno alla volta, motore di trascrizione, browser e convertitore delle presentazioni; il convertitore di RT ha la precedenza su PowerPoint e Keynote.
+
+### Correzioni
+
+- Galleria dei media: le pagine dell'Archivio sono raggruppate e non compare più «1 pagine».
+- Barra degli avvisi del PDF non più trasparente sopra il player audio.
+
 ## 4.3.11 — 2026-12-02
 
 Raccoglie le beta da 4.3.11b1 a 4.3.11b3: RT collaudato da capo su un PC Windows pulito e su un Mac pulito.

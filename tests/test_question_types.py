@@ -176,3 +176,26 @@ def test_special_generation_only_uses_requested_unit(path):
     from rt.pipeline.recall_special import generate_special_batch
     questions = generate_special_batch(path, "query-sql", 2, force_mock=True, regenerate=True, unit_ids=["1.2"])
     assert questions and all(q.unit_ids == ["1.2"] for q in questions)
+
+
+def test_consigliato_without_count_assigns_every_unit_and_falls_back_to_quiz(path):
+    from rt.services.recall_service import generate_pool
+    units = load_draft(path).units[:3]
+    records = {units[0].unit_id: {"type": "mirata"}, units[1].unit_id: {"type": None}, units[2].unit_id: {"type": "quiz"}}
+    calls = []
+
+    def generate(_path, qtype, count, examples, **kwargs):
+        calls.append((qtype.value, count, kwargs["unit_ids"]))
+        return [None]
+
+    with patch.object(question_types, "refresh", return_value=records) as refresh_mock, \
+            patch.object(question_types, "allocate", side_effect=AssertionError("allocate non va chiamato senza count")), \
+            patch("rt.pipeline.recall.generate_recall_batch", side_effect=generate):
+        result = generate_pool(path, qtypes=["consigliato"], unit_ids=[u.unit_id for u in units], count=None)
+
+    assert refresh_mock.call_count == 1
+    assert result == {"mirata": 1, "quiz": 1}
+    assert calls == [
+        ("mirata", None, [units[0].unit_id]),
+        ("quiz", None, [units[1].unit_id, units[2].unit_id]),
+    ]

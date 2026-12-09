@@ -34,15 +34,20 @@ def prepare(reset_token: bool = False, no_auth: bool = False, host: str = DEFAUL
 def run(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, reset_token: bool = False,
         no_auth: bool = False, dev_cors: bool = False, say: Callable[[str], None] = print,
         service: bool = False) -> int:
+    import os
     import uvicorn
     from rt.api.app import create_app
-    if host not in LOOPBACK:
-        say(f"⚠️  L'API sarà raggiungibile da altri dispositivi su {host}:{port}. Proteggi il token.")
+    from rt.services import service_manager as sm
     # Come servizio (launchd, docker) il token non va nel log: si entra con il link monouso
     # di 'rt web' oppure si genera un token da mostrare con 'rt api --reset-token'.
     prepare_say = say if not service else _without_token(say)
     if not prepare(reset_token=reset_token, no_auth=no_auth, host=host, say=prepare_say):
         return 1
+    if service and not os.environ.get(sm.PORT_ENV, "").strip():
+        if sm.port_busy(port) and not sm.api_is_up(port):
+            port = sm.choose_port(say)
+    if host not in LOOPBACK:
+        say(f"⚠️  L'API sarà raggiungibile da altri dispositivi su {host}:{port}. Proteggi il token.")
     origins: Optional[List[str]] = DEV_SPA_ORIGINS if dev_cors else None
     app = create_app(auth_disabled=no_auth, cors_origins=origins)
     shown = f"[{host}]" if ":" in host else host
@@ -127,12 +132,31 @@ class PollingAccessFilter:
         return not (path in POLLING_PATHS or (path.startswith("/api/v1/lessons/") and path.endswith(POLLING_SUFFIXES)))
 
 
+class DisconnectNoiseFilter:
+    """Toglie o declassa i traceback ConnectionResetError/WinError 10054 da chiusura socket client."""
+
+    def filter(self, record) -> bool:
+        exc = record.exc_info[1] if record.exc_info else None
+        if exc is not None:
+            from rt.api.routers.lessons import _is_client_disconnect
+            if _is_client_disconnect(exc):
+                return False
+        msg = record.getMessage()
+        if "WinError 10054" in msg or "ConnectionResetError" in msg:
+            return False
+        return True
+
+
 def log_config() -> dict:
     import copy
+    import logging
     from uvicorn.config import LOGGING_CONFIG
     config = copy.deepcopy(LOGGING_CONFIG)
     config.setdefault("filters", {})["polling"] = {"()": "rt.api.server.PollingAccessFilter"}
+    config["filters"]["disconnect_noise"] = {"()": "rt.api.server.DisconnectNoiseFilter"}
     config["handlers"]["access"].setdefault("filters", []).append("polling")
+    config["handlers"]["default"].setdefault("filters", []).append("disconnect_noise")
+    logging.getLogger("asyncio").addFilter(DisconnectNoiseFilter())
     return config
 
 

@@ -290,6 +290,7 @@ def _lesson_summary(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
     out: Dict[str, Any] = {
         "id": lesson_id, "folder_name": os.path.basename(lesson_dir), "path": lesson_dir,
         "data": "", "ora": "", "materia": "", "titolo": "", "argomenti": "", "docente": "",
+        "commento_ia": "",
         "is_sample": False, "state": None,
         "phases": {ph: "MISSING" for ph in PHASES}, "pending_issues": 0, "cost_usd": None, "error": None,
         "error_message": None,
@@ -307,6 +308,7 @@ def _lesson_summary(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
             "titolo": str(info.get("titolo") or ""),
             "argomenti": str(info.get("argomenti") or ""),
             "docente": "" if sample else str(info.get("docente") or ""),
+            "commento_ia": "" if sample else str(info.get("commento_ia") or ""),
             "is_sample": sample,
             "state": state.value if state else info.get("fase_corrente"),
             "phases": {ph: check_phase_status(lesson_dir, ph)[0].value for ph in PHASES},
@@ -321,7 +323,7 @@ def _lesson_summary(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
     return out
 
 
-SUMMARY_SCHEMA = 2
+SUMMARY_SCHEMA = 3
 
 
 def _persisted_fingerprint(fingerprint: str) -> str:
@@ -436,6 +438,7 @@ def _working_summary(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
     out: Dict[str, Any] = {
         "id": lesson_id, "folder_name": os.path.basename(lesson_dir), "path": lesson_dir,
         "data": "", "ora": "", "materia": "", "titolo": "", "argomenti": "", "docente": "",
+        "commento_ia": "",
         "is_sample": False, "state": "in_lavorazione",
         "phases": {ph: "MISSING" for ph in PHASES}, "pending_issues": 0, "cost_usd": None, "error": None,
         "error_message": None,
@@ -452,6 +455,7 @@ def _working_summary(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
             "titolo": str(info.get("titolo") or ""),
             "argomenti": str(info.get("argomenti") or ""),
             "docente": "" if sample else str(info.get("docente") or ""),
+            "commento_ia": "" if sample else str(info.get("commento_ia") or ""),
             "is_sample": sample,
         })
     except Exception:

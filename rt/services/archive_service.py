@@ -107,15 +107,49 @@ def default_mode(meta):
         return default_extraction(meta.get('nome', ''))
 
 
+PREVIEW_LIMIT = 20_000
+
+
+def _document_preview(path, name):
+    """Pagine totali e testo iniziale (prime pagine unite con riga vuota, max 20.000 caratteri)."""
+    from rt.core.materials import _document_pages
+    from rt.core.source_options import TEXT_DOCUMENTS
+    from rt.storage import fs
+
+    suffix = os.path.splitext(name or path)[1].lower()
+    if suffix not in TEXT_DOCUMENTS:
+        return None
+    with fs.materialize(path) as real:
+        pages = list(_document_pages(real))
+    chunks = []
+    length = 0
+    for text, *_ in pages:
+        if not text:
+            continue
+        if chunks:
+            length += 2
+        chunks.append(text)
+        length += len(text)
+        if length >= PREVIEW_LIMIT:
+            break
+    return len(pages), '\n\n'.join(chunks)[:PREVIEW_LIMIT]
+
+
 def inspect_upload(path, name):
-    """Pagine e modalità predefinita di un file non ancora in archivio (popup di import)."""
+    """Pagine, modalità predefinita ed eventuale anteprima testo di un file (popup di import)."""
     from rt.core.materials import page_count
     from rt.core.source_options import default_extraction
+
+    preview = None
     try:
-        total = page_count(path)
+        doc_info = _document_preview(path, name)
+        if doc_info is not None:
+            total, preview = doc_info
+        else:
+            total = page_count(path)
     except Exception:
         total = None
-    return {'pagine_totali': total, 'estrai': default_extraction(name, path)}
+    return {'pagine_totali': total, 'estrai': default_extraction(name, path), 'anteprima': preview}
 
 
 def require_entry(sha):
@@ -129,26 +163,45 @@ def require_entry(sha):
     return meta
 
 
+def _entry_version(sha):
+    folder = archive.entry_dir(sha)
+    pages_path = os.path.join(folder, 'pages.json')
+    meta_path = os.path.join(folder, 'meta.json')
+    target = pages_path if os.path.isfile(pages_path) else meta_path
+    try:
+        return int(os.path.getmtime(target))
+    except OSError:
+        return 0
+
+
 def row(meta, usages=None, index=None):
     if usages is None:
         usages = index.get(meta['impronta'], []) if index is not None else archive_usages(meta['impronta'])
     return {**{key: meta.get(key) for key in ('impronta', 'nome', 'tipo', 'pagine_totali', 'durata_s', 'dimensione')},
+        'aggiunto_il': meta.get('aggiunto_il') or '',
         'materie': sorted({u['materia'] for u in usages if u['materia']}),
-        'usi': len(usages), 'da_continuare': continuation(meta, usages)}
+        'usi': len(usages),
+        'lezioni': [{'id': u['lezione_id'], 'titolo': u['titolo'], 'data': u['data'], 'materia': u.get('materia', ''), 'pagine': u['pagine']} for u in usages],
+        'da_continuare': continuation(meta, usages),
+        'versione': _entry_version(meta['impronta'])}
 
 
 def list_entries(materia=None, tipo=None, q=None, index=None):
     index = usage_index() if index is None else index
     entries = []
     arch_dir = archive.archive_dir()
+    needle = q.casefold() if q else None
     if os.path.isdir(arch_dir):
         for sha in os.listdir(arch_dir):
             if len(sha) != 64:
                 continue
             meta = archive.load_meta(sha)
-            if not meta or (tipo and meta['tipo'] != tipo) or (q and not archive.matches(meta, q)):
+            if not meta or (tipo and meta['tipo'] != tipo):
                 continue
-            item = row(meta, index=index)
+            usages = index.get(meta['impronta'], [])
+            if needle and not archive.matches(meta, q) and not any(needle in (u.get('titolo') or '').casefold() for u in usages):
+                continue
+            item = row(meta, usages=usages, index=index)
             if materia and materia not in item['materie']:
                 continue
             entries.append((meta['aggiunto_il'], item))
@@ -199,7 +252,6 @@ def detail(sha, index=None):
             if transcript:
                 break
     return {**row(meta, usages=usages), 'pagine': by_page,
-        'lezioni': [{'id': u['lezione_id'], 'titolo': u['titolo'], 'data': u['data'], 'pagine': u['pagine']} for u in usages],
         'trascrizione_inizio': transcript}
 
 
@@ -258,6 +310,72 @@ def page_bytes(sha, n):
     image.save(output, 'PNG')
     return output.getvalue()
 
+
+def _thumb_path(sha, n):
+    return os.path.join(archive.entry_dir(sha), 'miniature', f'page-{n}.webp')
+
+
+def _delete_thumb(sha, n):
+    path = _thumb_path(sha, n)
+    if os.path.isfile(path):
+        os.unlink(path)
+
+
+def page_thumb_bytes(sha, n):
+    """Miniatura WEBP larga 320 px (qualità 75), messa in cache su disco."""
+    import io
+    import tempfile
+    from PIL import Image, ImageOps
+    from rt.services.errors import NotFound
+
+    meta = require_entry(sha)
+    canonical_sha = meta['impronta']
+    if n in meta.get('eliminate', []):
+        raise NotFound('page_not_found', 'Pagina non trovata.')
+
+    thumb_path = _thumb_path(canonical_sha, n)
+    folder = archive.entry_dir(canonical_sha)
+    try:
+        src_path = image_path(canonical_sha, n)
+    except NotFound:
+        pages_path = os.path.join(folder, 'pages.json')
+        src_path = pages_path if os.path.isfile(pages_path) else os.path.join(folder, 'meta.json')
+
+    if os.path.isfile(thumb_path) and os.path.isfile(src_path):
+        if os.stat(thumb_path).st_mtime_ns >= os.stat(src_path).st_mtime_ns:
+            with open(thumb_path, 'rb') as stream:
+                return stream.read()
+
+    raw = page_bytes(canonical_sha, n)
+    with Image.open(io.BytesIO(raw)) as opened:
+        image = ImageOps.exif_transpose(opened)
+        image.load()
+    if image.mode in ('RGBA', 'LA', 'PA') or (image.mode == 'P' and 'transparency' in image.info):
+        image = image.convert('RGBA')
+    elif image.mode != 'RGB':
+        image = image.convert('RGB')
+
+    w, h = image.size
+    if w > 320:
+        new_h = max(1, round(h * 320 / w))
+        image = image.resize((320, new_h), Image.Resampling.LANCZOS)
+
+    out = io.BytesIO()
+    image.save(out, format='WEBP', quality=75)
+    thumb_data = out.getvalue()
+
+    thumb_dir = os.path.dirname(thumb_path)
+    os.makedirs(thumb_dir, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=thumb_dir, suffix='.webp.tmp')
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(thumb_data)
+        os.replace(tmp, thumb_path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+    return thumb_data
+
 def validate_pages(sha, pages):
     from rt.services.errors import Invalid
     meta = require_entry(sha)
@@ -299,6 +417,7 @@ def delete_pages(sha, pages):
                 path = os.path.join(folder, f"page-{page['numero']}.json")
                 if os.path.isfile(path):
                     os.unlink(path)
+                _delete_thumb(sha, page['numero'])
         archive.write_json(os.path.join(folder, 'meta.json'), meta)
     from rt.services.lesson_service import clear_summary_cache
     clear_summary_cache()
@@ -343,6 +462,7 @@ def crop(sha, n, rect, replace=False):
             archive.write_json(pages_path, pages_data)
             meta['ritagli'] = {**meta.get('ritagli', {}), str(n): rect}
             archive.write_json(os.path.join(archive.entry_dir(sha), 'meta.json'), meta)
+            _delete_thumb(sha, n)
             return row(meta)
     # delete=False: su Windows un file temporaneo aperto non si riapre per leggerlo.
     with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as temp:
@@ -374,7 +494,7 @@ def delete_entry(sha, index=None):
             archive.write_json(index_path, {k: v for k, v in aliases.items() if v != sha})
 
 
-def add_to_lesson(sha, lesson_id, uso, pages, estrai, affidabilita=None):
+def add_to_lesson(sha, lesson_id, uso, pages, estrai, affidabilita=None, nota=None):
     from rt.services.source_mutation import source_mutation
     from rt.core.sources import add_source
     meta = require_entry(sha)
@@ -383,7 +503,7 @@ def add_to_lesson(sha, lesson_id, uso, pages, estrai, affidabilita=None):
         if pages is not None:
             validate_pages(sha, pages)
         return add_source(directory, 'audio' if meta['tipo'] == 'audio' else 'materiale',
-            meta['nome'], None, source_path=archive.original_path(sha), pagine=pages, estrai=estrai, uso=uso, affidabilita=affidabilita)
+            meta['nome'], None, source_path=archive.original_path(sha), pagine=pages, estrai=estrai, uso=uso, affidabilita=affidabilita, nota=nota)
 
 
 def add_to_media(sha, lesson_id, pages):

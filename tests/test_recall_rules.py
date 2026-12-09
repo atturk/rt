@@ -77,12 +77,12 @@ def test_rules_api_configuration_and_update_job(api_client, rt_db, tmp_path, mon
     from rt.core.config import load_config
     isolated_workspace(tmp_path, monkeypatch)
     url = '/api/v1/settings/recall-rules'
-    assert api_client.get(url).json() == {'votes_enabled': True, 'presave_check': True, 'groups': []}
+    assert api_client.get(url).json() == {'votes_enabled': True, 'presave_check': True, 'auto_refill': False, 'correct_threshold': 85, 'groups': []}
     vote(lesson='lesson', unit_ids=['1.1'], reasons=['buona'], comment='Chiara')
     assert api_client.put(url, json={'type': 'mirata', 'subject': 'Medicina', 'rules': ['Regola manuale']}).status_code == 200
-    response = api_client.put('/api/v1/settings/recall-votes', json={'votes_enabled': False, 'presave_check': False})
+    response = api_client.put('/api/v1/settings/recall-votes', json={'votes_enabled': False, 'presave_check': False, 'auto_refill': True})
     assert response.status_code == 200
-    assert not load_config().recall.votes_enabled and not load_config().recall.presave_check
+    assert not load_config().recall.votes_enabled and not load_config().recall.presave_check and load_config().recall.auto_refill
     assert response.json()['groups'][0]['rules'] == ['Regola manuale']
     accepted = api_client.post(url + '/update', json={'type': 'mirata', 'subject': 'Medicina', 'mock': True})
     assert accepted.status_code == 202

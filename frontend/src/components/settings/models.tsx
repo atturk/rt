@@ -1,20 +1,16 @@
-import { ExternalLink, Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ChevronRight, ExternalLink, Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 
-import { api, errorMessage, unwrap } from '@/api/client'
+import { ApiError, api, errorMessage, unwrap } from '@/api/client'
 import {
-  isTerminal,
-  useAddModel,
   useAssignPhase,
   useClearPhase,
   useCreateConnection,
   useDeleteConnection,
-  useJob,
   useRoute,
   useSaveRoute,
-  useTestCredential,
   useTestModel,
   useVerifyConnectionKey,
   type RouteOut,
@@ -30,13 +26,14 @@ import { SecretInput } from '@/components/ui/secret-input'
 import { Select as NativeSelect } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { optionRevealClass, useOptionKey } from '@/lib/optionKey'
 import { PROVIDERS, ROUTE_ROLES, defaultBaseUrl, providerLabel, type Provider } from '@/lib/settings'
-import { SecretsSection, PricingSection } from './keys'
+import { OrphanPricingTable, PricingSection, SecretsSection } from './keys'
+import { useCredentialTest, type CredentialTestStatus } from './useCredentialTest'
 import {
   AutoSaveStatus,
   SaveFeedback,
   SettingsGroup,
+  SettingsInfoButton,
   LabelWithInfo,
   SettingsRow,
   SettingsSelect as Select,
@@ -585,82 +582,371 @@ export function ModelTest({
 
 // ------------------------------------------------------------------ connessioni
 
+function scrollToTargetAfterFrame(id: string) {
+  requestAnimationFrame(() => {
+    document.getElementById(id)?.scrollIntoView?.({ block: 'start' })
+  })
+}
+
 export function ConnectionsSection({ settings }: { settings: Settings }) {
+  const orphanProviders = Object.keys(settings.pricing ?? {}).filter(
+    (provider) => !settings.connections.some((c) => c.provider === provider),
+  )
+
   return (
     <SettingsGroup
       id="connessioni"
       className="scroll-mt-24"
       title="Connessioni"
-      description="Provider LLM con le loro chiavi. Con più chiavi RT le alterna automaticamente."
+      titleInfo="Provider LLM con le loro chiavi. Con più chiavi RT le alterna automaticamente. Le chiavi non si rileggono mai: si sostituiscono o si eliminano."
     >
       {settings.connections.length === 0 && (
         <p className="px-4 py-3 text-body text-muted-foreground">Nessuna connessione.</p>
       )}
       {settings.connections.map((c) => (
-        <ConnectionItem key={c.name} connection={c} settings={settings} />
+        <ConnectionItem
+          key={c.name}
+          connection={c}
+          settings={settings}
+          defaultOpen={settings.connections.length === 1}
+        />
       ))}
-      {Object.keys(settings.pricing ?? {}).filter(provider => !settings.connections.some(c => c.provider === provider)).map(provider => (
-        <div key={provider} className="flex flex-col gap-3 px-4 py-4">
-          <h3 className="text-body font-medium">{providerLabel(provider)} · senza connessione</h3>
-          <PricingSection settings={settings} connection={{ name: `costi-${provider}`, provider, base_url: '', credentials: [], models: Object.keys(settings.pricing[provider]), supports_batch: false }} />
-        </div>
-      ))}
+      {orphanProviders.length > 0 && (
+        <OrphanPricingRow settings={settings} providers={orphanProviders} />
+      )}
+      <div className="px-4 py-3">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="text-link hover:text-link"
+          onClick={() => {
+            document.getElementById('nuova-connessione')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+            const input = document.getElementById('conn-name')
+            if (input instanceof HTMLElement) input.focus({ preventScroll: true })
+          }}
+        >
+          <Plus className="size-4" aria-hidden />
+          Nuova connessione
+        </Button>
+      </div>
     </SettingsGroup>
   )
 }
 
-function ConnectionItem({ connection, settings }: { connection: Connection; settings: Settings }) {
-  const addModel = useAddModel()
-  const [model, setModel] = useState('')
-  const optionDown = useOptionKey()
-  const deletion = useDeleteConnection()
-  const [confirm, setConfirm] = useState(false)
-  const keys = connection.credentials.filter((c) => c.set).length
+function ConnectionSubSection({
+  id,
+  title,
+  info,
+  chip,
+  open,
+  onToggle,
+  children,
+}: {
+  id: string
+  title: string
+  info?: ReactNode
+  chip: ReactNode
+  open: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
+  const contentId = useId()
   return (
-    <div className="group relative flex flex-col gap-4 px-4 py-4" data-testid="connection" data-name={connection.name} aria-label={`Connessione ${connection.name}`} role="group">
-      <Button type="button" variant="ghost" size="icon" aria-label={`Elimina la connessione ${connection.name}`}
-        className={`${optionRevealClass(optionDown)} absolute right-3 top-3 text-danger`}
-        onClick={() => { deletion.reset(); setConfirm(true) }}><Trash2 /></Button>
-      <ConfirmDialog open={confirm} title="Elimina connessione" confirmLabel="Elimina"
-        confirmDisabled={deletion.isPending}
-        onCancel={() => setConfirm(false)}
-        onConfirm={() => deletion.mutate(connection.name, { onSuccess: () => setConfirm(false) })}>
-        <p>
-          Eliminare la connessione «{connection.name}» con i suoi modelli
-          {keys > 0 ? ` e ${keys === 1 ? 'la sua chiave' : `le sue ${keys} chiavi`} (dall'archivio di RT e da .env)` : ''}?
-        </p>
-        <p className="mt-2 text-meta text-muted-foreground">Le fasi e le route che la usano vanno prima assegnate a un'altra connessione.</p>
-        {deletion.isError && <Alert tone="danger" className="mt-3">{errorMessage(deletion.error)}</Alert>}
-      </ConfirmDialog>
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pr-10">
-        <h3 className="text-body font-medium text-foreground">{connection.name}</h3>
-        <span className="text-meta text-muted-foreground">
-          {providerLabel(connection.provider)} · {connection.base_url}
-        </span>
-      </div>
-      <SecretsSection settings={settings} connection={connection} />
-      <PricingSection settings={settings} connection={connection} />
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap gap-1.5" data-testid="connection-models">
-          {connection.models.length === 0 && <span className="text-meta text-muted-foreground">Nessun modello.</span>}
-          {connection.models.map((m) => (
-            <Badge key={m}>{m}</Badge>
-          ))}
+    <div id={id} className="scroll-mt-24 rounded-lg border border-border/70 bg-muted/20">
+      <div className="flex items-center justify-between gap-2 px-3 py-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={contentId}
+            onClick={onToggle}
+            className="inline-flex min-w-0 cursor-pointer items-center gap-1.5 text-left text-body font-medium text-foreground hover:text-foreground/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+          >
+            <ChevronRight
+              className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-150', open && 'rotate-90')}
+              aria-hidden
+            />
+            <span>{title}</span>
+          </button>
+          {info && <SettingsInfoButton label={title} info={info} />}
         </div>
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            addModel.mutate({ connection: connection.name, model: model.trim() }, { onSuccess: () => setModel('') })
+        <div className="shrink-0">{chip}</div>
+      </div>
+      {open && (
+        <div id={contentId} className="border-t border-border/60 px-3 py-3">
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ConnectionItem({
+  connection,
+  settings,
+  defaultOpen,
+}: {
+  connection: Connection
+  settings: Settings
+  defaultOpen: boolean
+}) {
+  const deletion = useDeleteConnection()
+  const [userOpen, setUserOpen] = useState<boolean | null>(null)
+  const [keysOpen, setKeysOpen] = useState(true)
+  const [modelsOpen, setModelsOpen] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const contentId = useId()
+
+  const isOpen = userOpen ?? defaultOpen
+  const totalKeys = connection.credentials.length
+  const setKeys = connection.credentials.filter((c) => c.set).length
+  const modelsCount = connection.models.length
+
+  const keysId = `chiavi-${connection.name}`
+  const costsId = `costi-${connection.name}`
+
+  useEffect(() => {
+    const handleReveal = (targetId: string) => {
+      if (targetId === keysId) {
+        setUserOpen(true)
+        setKeysOpen(true)
+        scrollToTargetAfterFrame(keysId)
+      } else if (targetId === costsId) {
+        setUserOpen(true)
+        setModelsOpen(true)
+        scrollToTargetAfterFrame(costsId)
+      }
+    }
+    const initialHash = window.location.hash ? decodeURIComponent(window.location.hash.slice(1)) : ''
+    if (initialHash) handleReveal(initialHash)
+    const onReveal = (event: Event) => {
+      const targetId = (event as CustomEvent<{ id?: string }>).detail?.id
+      if (targetId) handleReveal(targetId)
+    }
+    window.addEventListener('rt-settings-reveal', onReveal)
+    return () => window.removeEventListener('rt-settings-reveal', onReveal)
+  }, [keysId, costsId])
+
+  const phaseUsages = settings.phases.filter((p) => p.connection === connection.name).map((p) => p.label)
+  const apiInUse =
+    deletion.isError &&
+    deletion.error instanceof ApiError &&
+    deletion.error.code === 'connection_in_use' &&
+    Array.isArray((deletion.error.details as { usages?: unknown } | undefined)?.usages)
+      ? ((deletion.error.details as { usages: string[] }).usages)
+      : null
+  const activeUsages = apiInUse ?? (phaseUsages.length > 0 ? phaseUsages : null)
+  const modelsLabel = modelsCount === 1 ? '1 modello' : `${modelsCount} modelli`
+  const keysLabel = setKeys === 1 ? '1 chiave' : `${setKeys} chiavi`
+
+  return (
+    <div
+      className="min-w-0"
+      data-testid="connection"
+      data-name={connection.name}
+      aria-label={`Connessione ${connection.name}`}
+      role="group"
+    >
+      <div className="flex items-center justify-between gap-2 px-4 py-3">
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-controls={contentId}
+          onClick={() => setUserOpen(!isOpen)}
+          className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 rounded-md py-0.5 text-left transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <ChevronRight
+              className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-150', isOpen && 'rotate-90')}
+              aria-hidden
+            />
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate text-body font-medium text-foreground">{connection.name}</span>
+              <span className="truncate text-meta text-muted-foreground">
+                {providerLabel(connection.provider)} · {connection.base_url}
+              </span>
+            </span>
+          </span>
+          <span className="flex shrink-0 items-center gap-1.5">
+            {setKeys > 0 ? (
+              <Badge tone="success">
+                <span aria-hidden>●</span> {setKeys === 1 ? '1 chiave' : `${setKeys} chiavi`}
+              </Badge>
+            ) : (
+              <Badge tone="warning">nessuna chiave</Badge>
+            )}
+            <Badge tone="neutral" className="hidden min-[600px]:inline-flex">
+              {modelsLabel}
+            </Badge>
+          </span>
+        </button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={`Elimina la connessione ${connection.name}`}
+          className="shrink-0 text-muted-foreground hover:text-danger"
+          onClick={() => {
+            deletion.reset()
+            setUserOpen(true)
+            setConfirmDelete(true)
           }}
         >
-          <Input aria-label={`Nuovo modello per ${connection.name}`} value={model} placeholder="Aggiungi un modello" onChange={(e) => setModel(e.target.value)} />
-          <Button type="submit" variant="outline" disabled={!model.trim() || addModel.isPending}>
-            <Plus /> Aggiungi
-          </Button>
-        </form>
-        {addModel.isError && <Alert tone="danger">{errorMessage(addModel.error)}</Alert>}
+          <Trash2 className="size-4" aria-hidden />
+        </Button>
       </div>
+
+      {isOpen && (
+        <div id={contentId} className="flex flex-col gap-3 border-t border-border/60 px-4 py-3">
+          {confirmDelete && (
+            <div
+              className="flex flex-col gap-2.5 rounded-lg border border-danger/60 bg-danger-soft/40 p-3 text-body"
+              role="alert"
+              data-testid="connection-delete-confirm"
+            >
+              {activeUsages ? (
+                <>
+                  <p className="text-foreground">
+                    "{connection.name}" è ancora usata da: {activeUsages.join(', ')}.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setConfirmDelete(false)
+                        document.getElementById('fasi')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+                      }}
+                    >
+                      Vai a Modelli per fase
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        deletion.reset()
+                        setConfirmDelete(false)
+                      }}
+                    >
+                      Annulla
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-foreground">
+                    Eliminare "{connection.name}" con {modelsLabel} e {keysLabel}?
+                  </p>
+                  {deletion.isError && <Alert tone="danger">{errorMessage(deletion.error)}</Alert>}
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      disabled={deletion.isPending}
+                      onClick={() => deletion.mutate(connection.name, { onSuccess: () => setConfirmDelete(false) })}
+                    >
+                      Elimina
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        deletion.reset()
+                        setConfirmDelete(false)
+                      }}
+                    >
+                      Annulla
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          <ConnectionSubSection
+            id={keysId}
+            title="Chiavi"
+            chip={
+              <Badge tone={setKeys === totalKeys && totalKeys > 0 ? 'success' : setKeys > 0 ? 'neutral' : 'warning'}>
+                {`${setKeys}/${totalKeys} impostate`}
+              </Badge>
+            }
+            open={keysOpen}
+            onToggle={() => setKeysOpen((v) => !v)}
+          >
+            <SecretsSection settings={settings} connection={connection} />
+          </ConnectionSubSection>
+
+          <ConnectionSubSection
+            id={costsId}
+            title="Modelli e costi"
+            info="USD per milione di token: input, output, ragionamento. Vuoto = costo non stimato."
+            chip={<Badge tone="neutral">{modelsLabel}</Badge>}
+            open={modelsOpen}
+            onToggle={() => setModelsOpen((v) => !v)}
+          >
+            <PricingSection settings={settings} connection={connection} />
+          </ConnectionSubSection>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function OrphanPricingRow({ settings, providers }: { settings: Settings; providers: string[] }) {
+  const [open, setOpen] = useState(false)
+  const contentId = useId()
+
+  useEffect(() => {
+    const handleReveal = (targetId: string) => {
+      if (providers.some((p) => targetId === `costi-${p}`)) {
+        setOpen(true)
+        scrollToTargetAfterFrame(targetId)
+      }
+    }
+    const initialHash = window.location.hash ? decodeURIComponent(window.location.hash.slice(1)) : ''
+    if (initialHash) handleReveal(initialHash)
+    const onReveal = (event: Event) => {
+      const targetId = (event as CustomEvent<{ id?: string }>).detail?.id
+      if (targetId) handleReveal(targetId)
+    }
+    window.addEventListener('rt-settings-reveal', onReveal)
+    return () => window.removeEventListener('rt-settings-reveal', onReveal)
+  }, [providers])
+
+  return (
+    <div className="min-w-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={contentId}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <span className="flex min-w-0 items-center gap-2.5">
+          <ChevronRight
+            className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-150', open && 'rotate-90')}
+            aria-hidden
+          />
+          <span className="truncate text-body font-medium text-foreground">Costi senza connessione</span>
+        </span>
+        <Badge tone="neutral">{providers.length === 1 ? '1 provider' : `${providers.length} provider`}</Badge>
+      </button>
+      {open && (
+        <div id={contentId} className="flex flex-col gap-4 border-t border-border/60 px-4 py-3">
+          {providers.map((provider) => (
+            <div key={provider} id={`costi-${provider}`} className="flex flex-col gap-2">
+              <h4 className="text-meta font-medium text-muted-foreground">{providerLabel(provider)}</h4>
+              <OrphanPricingTable settings={settings} provider={provider} />
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -936,8 +1222,8 @@ export function NewConnectionForm({
                     <Input
                       id={`conn-key-${i}`}
                       name={`conn-key-${i}`}
-                      type="text"
-                      autoComplete="off"
+                      type={isShown ? 'text' : 'password'}
+                      autoComplete="new-password"
                       autoCorrect="off"
                       autoCapitalize="off"
                       spellCheck={false}
@@ -946,7 +1232,7 @@ export function NewConnectionForm({
                       data-lpignore="true"
                       data-bwignore=""
                       data-form-type="other"
-                      className={cn('h-11 pr-10', !isShown && 'secret-mask')}
+                      className="h-11 pr-10"
                       value={key}
                       required={i === 0}
                       placeholder={provider === 'openrouter' ? 'sk-or-v1-…' : 'Incolla la tua chiave API'}
@@ -1355,40 +1641,37 @@ function RouteForm({ route, settings, save }: { route: RouteOut; settings: Setti
 
 // ------------------------------------------------------------------ prova di una chiave
 
-/** Pulsante "Prova": accoda il job credential_test e ne mostra l'esito (mai la chiave).
- * `action` prende il posto di Prova (Chiavi: "Elimina" mentre è premuto Option). */
-export function CredentialTest({ credential, settings, action }: { credential: string; settings: Settings; action?: ReactNode }) {
-  const connection = settings.connections.find((c) => c.credentials.some((k) => k.name === credential))
-  const provider = settings.credentials.find((c) => c.name === credential)?.provider ?? connection?.provider
-  const assigned = settings.phases.find((p) => p.connection === connection?.name)?.model
-  const [model, setModel] = useState(assigned ?? connection?.models[0] ?? '')
-  const test = useTestCredential()
-  const job = useJob(test.data?.job_id)
-  const listId = `modelli-prova-${credential}`
-
-  const state = job.data?.state
-  const result = job.data?.result as { ok?: boolean; message?: string } | null | undefined
-  let outcome = null
-  if (test.isError) outcome = <Alert tone="danger">{errorMessage(test.error)}</Alert>
-  else if (test.data && !isTerminal(state)) {
-    outcome = (
+export function CredentialTestOutcome({ status }: { status: CredentialTestStatus }) {
+  if (status.kind === 'error') return <Alert tone="danger">{status.message}</Alert>
+  if (status.kind === 'pending') {
+    return (
       <p role="status" className="text-meta text-muted-foreground">
-        {test.data.worker_available ? 'Prova in corso…' : 'Nessun worker attivo: la prova resta in coda finché RT non viene riavviato con la web.'}
+        {status.workerAvailable ? 'Prova in corso…' : 'Nessun worker attivo: la prova resta in coda finché RT non viene riavviato con la web.'}
       </p>
     )
-  } else if (state === 'succeeded' && result) {
-    outcome = result.ok ? (
+  }
+  if (status.kind === 'succeeded') {
+    return status.ok ? (
       <p role="status" className="text-meta text-success" data-testid="credential-test-result">
-        Riuscita: {result.message}
+        Riuscita: {status.message}
       </p>
     ) : (
       <Alert tone="danger" data-testid="credential-test-result">
-        Non riuscita: {result.message}
+        Non riuscita: {status.message}
       </Alert>
     )
-  } else if (state === 'failed' || state === 'cancelled') {
-    outcome = <Alert tone="danger">Prova non eseguita: {job.data?.error ?? state}</Alert>
   }
+  if (status.kind === 'failed') {
+    return <Alert tone="danger">Prova non eseguita: {status.message}</Alert>
+  }
+  return null
+}
+
+/** Pulsante "Prova": accoda il job credential_test e ne mostra l'esito (mai la chiave). */
+export function CredentialTest({ credential, settings, action }: { credential: string; settings: Settings; action?: ReactNode }) {
+  const { connection, defaultModel, status, isPending, run } = useCredentialTest(credential, settings)
+  const [model, setModel] = useState(defaultModel)
+  const listId = `modelli-prova-${credential}`
 
   return (
     <div className="flex flex-col gap-2">
@@ -1396,7 +1679,7 @@ export function CredentialTest({ credential, settings, action }: { credential: s
         className="flex flex-wrap items-end gap-2"
         onSubmit={(e) => {
           e.preventDefault()
-          test.mutate({ credential, model: model.trim(), provider: provider ?? null, base_url: connection?.base_url || null, mock: false })
+          run(model)
         }}
       >
         <div className="flex min-w-48 flex-1 flex-col gap-1">
@@ -1408,12 +1691,12 @@ export function CredentialTest({ credential, settings, action }: { credential: s
           </datalist>
         </div>
         {action ?? (
-          <Button type="submit" variant="outline" disabled={!model.trim() || test.isPending || (!!test.data && !isTerminal(state))}>
+          <Button type="submit" variant="outline" disabled={!model.trim() || isPending}>
             Prova
           </Button>
         )}
       </form>
-      {outcome}
+      <CredentialTestOutcome status={status} />
     </div>
   )
 }

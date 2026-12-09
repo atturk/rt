@@ -16,11 +16,13 @@ import { IconButton } from '@/components/ui/icon-button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { useHoverExpand } from '@/lib/useHoverExpand'
+import { useClickExpand } from '@/lib/useClickExpand'
+import { useUnusedSourcesDismissed } from '@/lib/unusedSourcesDismiss'
 
 export interface LessonUpdateBarProps {
   lessonId: number
   className?: string
+  inPanel?: boolean
 }
 
 const dismissedKey = (lessonId: number) => `rt.updateBarDismissed.${lessonId}`
@@ -41,14 +43,18 @@ function saveDismissed(lessonId: number, il: string) {
   }
 }
 
-export function LessonUpdateBar({ lessonId, className }: LessonUpdateBarProps) {
+export function LessonUpdateBar({ lessonId, className, inPanel = false }: LessonUpdateBarProps) {
   const lessonQuery = useLesson(lessonId)
   const sourcesQuery = useSources(lessonId)
   const updateMutation = useUpdateLesson(lessonId)
   const undoMutation = useUndoUpdate(lessonId)
   const resetMutation = useResetSelection(lessonId)
   const primaryMutation = useSetPrimarySource(lessonId)
-  const job = useSourcesJob(lessonId)
+  const job = useSourcesJob(lessonId, 'update')
+  const { dismissed: unusedDismissed, dismiss: dismissUnused } = useUnusedSourcesDismissed(
+    lessonId,
+    sourcesQuery.data,
+  )
 
   const isTranscriptionOnly =
     lessonQuery.data?.phases?.prepare === 'VALID' &&
@@ -58,8 +64,8 @@ export function LessonUpdateBar({ lessonId, className }: LessonUpdateBarProps) {
   // La × vale per un solo aggiornamento: uno nuovo (altro `il`) fa tornare la riga. Resta chiusa
   // anche uscendo e rientrando nella lezione (prima tornava a ogni apertura della pagina).
   const [dismissedAt, setDismissedAt] = useState<string | null>(() => readDismissed(lessonId))
-  // Aperto al passaggio del mouse o col clic (anche al tocco o da tastiera): mostra Estendi e Ricostruisci.
-  const { open: splitOpen, setOpen: setSplitOpen, ref: expandRef } = useHoverExpand<HTMLDivElement>()
+  // Aperto col clic (o da tastiera): mostra Estendi, Ricostruisci e Fatto.
+  const { open: splitOpen, setOpen: setSplitOpen, ref: expandRef } = useClickExpand<HTMLDivElement>()
   const splitRef = useRef<HTMLDivElement>(null)
   const [confirmRebuildOpen, setConfirmRebuildOpen] = useState(false)
   const [confirmPrimary, setConfirmPrimary] = useState<{ open: boolean; audioId: string | null }>({
@@ -70,6 +76,7 @@ export function LessonUpdateBar({ lessonId, className }: LessonUpdateBarProps) {
 
   const data = sourcesQuery.data
   if (!data) return null
+  const spacingClass = inPanel ? 'mb-0' : 'mb-4'
 
   const isRunning = updateMutation.isPending || undoMutation.isPending || job.running
   const runUpdate = (mode: 'extend' | 'rebuild') => {
@@ -97,7 +104,8 @@ export function LessonUpdateBar({ lessonId, className }: LessonUpdateBarProps) {
     return (
       <div
         className={cn(
-          'mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-body',
+          spacingClass,
+          'flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-body',
           className,
         )}
         data-testid="lesson-update-bar"
@@ -129,6 +137,7 @@ export function LessonUpdateBar({ lessonId, className }: LessonUpdateBarProps) {
 
   // 1b. Stato solo trascrizione: prepare VALID, outline MISSING
   if (isTranscriptionOnly) {
+    if (inPanel) return null
     return withError(
       <div
         className={cn(
@@ -166,6 +175,7 @@ export function LessonUpdateBar({ lessonId, className }: LessonUpdateBarProps) {
 
   // 2. Stato solo ricostruzione (ordine o principale cambiati)
   if (data.solo_ricostruzione) {
+    if (inPanel) return null
     return withError(
       <>
         <div
@@ -225,6 +235,7 @@ export function LessonUpdateBar({ lessonId, className }: LessonUpdateBarProps) {
 
   // 3. Stato fonti nuove non ancora usate
   if (data.has_unused_sources) {
+    if (!inPanel && unusedDismissed) return withError(null)
     const unusedList = data.sources.filter((s) => !s.usata)
     const unusedNames = unusedList.map((s) => s.nome).join(', ')
 
@@ -237,7 +248,8 @@ export function LessonUpdateBar({ lessonId, className }: LessonUpdateBarProps) {
       <>
         <div
           className={cn(
-            'mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-body',
+            spacingClass,
+            'flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-body',
             className,
           )}
           data-testid="lesson-update-bar"
@@ -261,48 +273,64 @@ export function LessonUpdateBar({ lessonId, className }: LessonUpdateBarProps) {
             )}
           </div>
 
-          {/* Al passaggio del mouse Aggiorna si divide; al tocco o con la tastiera lo divide il clic,
-              che quindi non avvia mai Estendi da solo. */}
-          <div ref={expandRef} className="relative flex items-center gap-0.5">
-            <div className={cn('flex', splitOpen && 'hidden')}>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 gap-1.5 px-2.5 text-meta"
-                aria-expanded={splitOpen}
-                disabled={isRunning}
-                onClick={() => {
-                  setSplitOpen(true)
-                  requestAnimationFrame(() => splitRef.current?.querySelector('button')?.focus())
-                }}
-                data-testid="bar-update-main-btn"
+          {/* Col clic su Aggiorna il gruppo si apre (nessun hover): mostra Estendi, Ricostruisci e Fatto. */}
+          <div className="flex items-center gap-1">
+            <div ref={expandRef} className="relative flex items-center gap-0.5">
+              <div className={cn('flex', splitOpen && 'hidden')}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1.5 px-2.5 text-meta"
+                  aria-expanded={splitOpen}
+                  disabled={isRunning}
+                  onClick={() => {
+                    setSplitOpen(true)
+                    requestAnimationFrame(() => splitRef.current?.querySelector('button')?.focus())
+                  }}
+                  data-testid="bar-update-main-btn"
+                >
+                  <RotateCw className="size-3.5" />
+                  Aggiorna
+                </Button>
+              </div>
+              <div
+                ref={splitRef}
+                className={cn('hidden items-center gap-0.5', splitOpen && 'flex')}
+                data-testid="bar-split"
               >
-                <RotateCw className="size-3.5" />
-                Aggiorna
-              </Button>
+                <IconButton
+                  icon={Plus}
+                  label="Estendi: aggiunge unità, non tocca quelle esistenti"
+                  className="size-7"
+                  disabled={isRunning}
+                  onClick={() => runUpdate('extend')}
+                  data-testid="bar-extend-btn"
+                />
+                <IconButton
+                  icon={RotateCw}
+                  label="Ricostruisci: rifà la scaletta da zero"
+                  className="size-7"
+                  disabled={isRunning}
+                  onClick={() => setConfirmRebuildOpen(true)}
+                  data-testid="bar-rebuild-btn"
+                />
+                <IconButton
+                  icon={Check}
+                  label="Fatto"
+                  className="size-7"
+                  onClick={() => setSplitOpen(false)}
+                  data-testid="bar-split-done-btn"
+                />
+              </div>
             </div>
-            <div
-              ref={splitRef}
-              className={cn('hidden items-center gap-0.5', splitOpen && 'flex')}
-              data-testid="bar-split"
-            >
+            {!inPanel && (
               <IconButton
-                icon={Plus}
-                label="Estendi: aggiunge unità, non tocca quelle esistenti"
-                className="size-7"
-                disabled={isRunning}
-                onClick={() => runUpdate('extend')}
-                data-testid="bar-extend-btn"
+                icon={X}
+                label="Chiudi"
+                onClick={dismissUnused}
+                data-testid="bar-dismiss-unused-btn"
               />
-              <IconButton
-                icon={RotateCw}
-                label="Ricostruisci: rifà la scaletta da zero"
-                className="size-7"
-                disabled={isRunning}
-                onClick={() => setConfirmRebuildOpen(true)}
-                data-testid="bar-rebuild-btn"
-              />
-            </div>
+            )}
           </div>
         </div>
 
@@ -348,6 +376,7 @@ export function LessonUpdateBar({ lessonId, className }: LessonUpdateBarProps) {
   // 4. Stato lezione appena aggiornata (con possibilità di annullamento)
   const u = data.ultimo_aggiornamento
   if (u && data.can_undo && dismissedAt !== u.il) {
+    if (inPanel) return null
     const nuoveStr = `${u.unita_nuove} ${u.unita_nuove === 1 ? 'unità nuova' : 'unità nuove'}`
     const cambiateStr = `${u.unita_cambiate} ${u.unita_cambiate === 1 ? 'cambiata' : 'cambiate'}`
 

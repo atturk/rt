@@ -8,6 +8,7 @@ Un job si esegue tramite un handler registrato per il suo tipo (rt/services/job_
 che riceve JobInfo e RunContext e restituisce un JobOutcome. Gli eventi del RunContext
 diventano righe di job_events (JobEventReporter), così CLI e API seguono il progresso.
 """
+import copy
 import dataclasses
 import logging
 import os
@@ -17,10 +18,19 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from rt.services.context import CancelToken, RunCancelled, RunContext
-from rt.services.events import Event, PhaseCompleted, PhaseProgress, PhaseStarted, ReviewUnitDone, ReviewUnitsQueued, ReviewUnitStarted
+from rt.services.events import (
+    Event,
+    PhaseCompleted,
+    PhaseFailed,
+    PhaseProgress,
+    PhaseStarted,
+    ReviewUnitDone,
+    ReviewUnitsQueued,
+    ReviewUnitStarted,
+)
 from rt.services.jobs import DEFAULT_LEASE_SECONDS, DbJobQueue, JobInfo, JobState
 from rt.storage import fs
 
@@ -95,6 +105,25 @@ def registered_handlers() -> Dict[str, JobHandler]:
     return dict(_HANDLERS)
 
 
+TRACK_LABELS: Dict[str, str] = {
+    "transcription": "Trascrizione",
+    "materials": "Foto e materiali",
+    "outline": "Scaletta",
+    "rewrite": "Rielaborazione",
+    "review": "Revisione",
+    "build": "Documento",
+}
+
+_PHASE_TRACKS: Dict[str, Tuple[str, ...]] = {
+    "setup": ("transcription",),
+    "prepare": ("transcription", "materials"),
+    "outline": ("outline",),
+    "rewrite": ("rewrite",),
+    "review": ("review",),
+    "build": ("build",),
+}
+
+
 class JobEventReporter:
     """Reporter che scrive ogni evento del motore in job_events e tiene aggiornato
     jobs.progress. Se nel frattempo è stato chiesto l'annullamento, ferma il job tramite il
@@ -106,47 +135,218 @@ class JobEventReporter:
         self.job_id = job_id
         self.cancel_token = cancel_token
         self._warned = False
+        self._lock = threading.RLock()
+        self._current_phase: Optional[str] = None
+        self._tracks: Dict[str, Dict[str, Any]] = {}
+        self._top_progress: Dict[str, Any] = {}
         self._review_pending = None
         self._review_running = None
 
-    def emit(self, event: Event) -> None:
-        progress = None
+    def _build_progress(self) -> Dict[str, Any]:
+        out = dict(self._top_progress)
+        if self._tracks:
+            out["tracks"] = copy.deepcopy(self._tracks)
+        return out
+
+    def _ensure_track(self, track_id: str, label: Optional[str] = None) -> Dict[str, Any]:
+        track = self._tracks.get(track_id)
+        if track is None:
+            track = {
+                "label": label or TRACK_LABELS.get(track_id, track_id),
+                "current": 0 if track_id in ("rewrite", "review") else None,
+                "total": None,
+                "message": "",
+                "state": "running",
+            }
+            if track_id in ("rewrite", "review"):
+                track["running_units"] = []
+                track["done_units"] = []
+            self._tracks[track_id] = track
+        elif label:
+            track["label"] = label
+        return track
+
+    def _compute_progress(self, event: Event) -> Optional[Dict[str, Any]]:
         if isinstance(event, (ReviewUnitsQueued, ReviewUnitDone, ReviewUnitStarted)):
+            if self._current_phase is not None and self._current_phase != "review":
+                return None
             self._review_pending = event.pending_units
             self._review_running = event.running_units
-            progress = {"phase": "review", "pending_units": event.pending_units, "running_units": event.running_units}
+            self._top_progress = {
+                "phase": "review",
+                "pending_units": event.pending_units,
+                "running_units": event.running_units,
+            }
             if isinstance(event, (ReviewUnitDone, ReviewUnitStarted)):
-                progress["unit_id"] = event.unit_id
+                self._top_progress["unit_id"] = event.unit_id
             if isinstance(event, ReviewUnitDone):
-                progress["issues"] = event.issues
-        elif isinstance(event, PhaseStarted):
+                self._top_progress["issues"] = event.issues
+            if "review" in self._tracks and self._tracks["review"].get("state") != "done":
+                tr = self._tracks["review"]
+                tr["running_units"] = list(event.running_units)
+                if isinstance(event, ReviewUnitsQueued) and tr.get("total") is None:
+                    tr["total"] = len(event.pending_units)
+                if isinstance(event, ReviewUnitDone):
+                    done = list(tr.get("done_units") or [])
+                    if event.unit_id not in done:
+                        done.append(event.unit_id)
+                    tr["done_units"] = done
+                    tr["current"] = len(done)
+            return self._build_progress()
+
+        if isinstance(event, PhaseStarted):
+            self._current_phase = event.phase
             self._review_pending = None
             self._review_running = None
-            progress = {"phase": event.phase, "step": event.step, "total_steps": event.total_steps}
-        elif isinstance(event, PhaseProgress):
-            progress = {"phase": event.phase, "current": event.current, "total": event.total, "message": event.message,
-                        "unit_id": event.unit_id, "unit_title": event.unit_title, "failed": event.failed}
-        elif isinstance(event, PhaseCompleted):
-            progress = {"phase": event.phase, "completed": True, "partial": event.partial, "step": event.step,
-                        "total_steps": event.total_steps}
-        if isinstance(event, PhaseProgress) and event.phase == "review" and self._review_pending is not None:
-            progress["pending_units"] = self._review_pending
-            progress["running_units"] = self._review_running
-        try:
-            lesson_dir = getattr(event, "lesson_dir", None)
-            if lesson_dir:
-                self.queue.attach_lesson(self.job_id, str(lesson_dir))
-            if isinstance(event, PhaseCompleted) and event.phase == "setup" and (event.result or {}).get("lesson_dir"):
-                # Lezione appena creata dall'audio: il job la indica subito (non solo alla fine),
-                # così la web app apre la pagina della lezione mentre la pipeline continua.
-                self.queue.attach_lesson(self.job_id, str(event.result["lesson_dir"]))
-            cancel = self.queue.add_event(self.job_id, event.type, event.model_dump(mode="json"), progress=progress)
-            if cancel and self.cancel_token is not None:
-                self.cancel_token.cancel()
-        except Exception as exc:
-            if not self._warned:
-                self._warned = True
-                logger.warning("Evento del job %s non salvato: %s", self.job_id, exc)
+            self._top_progress = {"phase": event.phase, "step": event.step, "total_steps": event.total_steps}
+            if event.phase in ("outline", "rewrite", "review", "build"):
+                track: Dict[str, Any] = {
+                    "label": TRACK_LABELS[event.phase],
+                    "current": 0 if event.phase in ("rewrite", "review") else None,
+                    "total": None,
+                    "message": "",
+                    "state": "running",
+                }
+                if event.phase in ("rewrite", "review"):
+                    track["running_units"] = []
+                    track["done_units"] = []
+                self._tracks[event.phase] = track
+            return self._build_progress()
+
+        if isinstance(event, PhaseCompleted):
+            for tid in _PHASE_TRACKS.get(event.phase, (event.phase,)):
+                tr = self._tracks.get(tid)
+                if tr is not None and tr.get("state") != "failed":
+                    tr["state"] = "done"
+                    if "running_units" in tr:
+                        tr["running_units"] = []
+                    if not event.partial and tr.get("total") is not None:
+                        tr["current"] = tr["total"]
+            if self._current_phase is None or event.phase == self._current_phase:
+                self._top_progress = {
+                    "phase": event.phase,
+                    "completed": True,
+                    "partial": event.partial,
+                    "step": event.step,
+                    "total_steps": event.total_steps,
+                }
+            return self._build_progress()
+
+        if isinstance(event, PhaseFailed):
+            changed = False
+            for tid in _PHASE_TRACKS.get(event.phase, (event.phase,)):
+                tr = self._tracks.get(tid)
+                if tr is not None and tr.get("state") == "running":
+                    tr["state"] = "failed"
+                    if "running_units" in tr:
+                        tr["running_units"] = []
+                    if event.message:
+                        tr["message"] = event.message
+                    changed = True
+            return self._build_progress() if (changed or self._tracks or self._top_progress) else None
+
+        if isinstance(event, PhaseProgress):
+            track_id = event.track
+            if track_id is None and event.phase in ("outline", "rewrite", "review", "build"):
+                track_id = event.phase
+            existing_track = self._tracks.get(track_id) if track_id else None
+            if existing_track is not None and existing_track.get("state") == "done":
+                return None
+            if self._current_phase is not None and event.phase != self._current_phase:
+                return None
+
+            if track_id:
+                tr = self._ensure_track(track_id, event.track_label)
+                if event.message:
+                    tr["message"] = event.message
+                if track_id == "rewrite":
+                    running = list(tr.get("running_units") or [])
+                    done = list(tr.get("done_units") or [])
+                    if event.unit_id:
+                        if event.unit_state == "done":
+                            if event.unit_id in running:
+                                running.remove(event.unit_id)
+                            if event.unit_id not in done:
+                                done.append(event.unit_id)
+                        elif event.unit_state == "failed":
+                            if event.unit_id in running:
+                                running.remove(event.unit_id)
+                        else:
+                            if event.unit_id not in running and event.unit_id not in done:
+                                running.append(event.unit_id)
+                    tr["running_units"] = running
+                    tr["done_units"] = done
+                    if event.total is not None:
+                        tr["total"] = event.total
+                    if event.unit_id is not None or event.unit_state is not None:
+                        tr["current"] = len(done)
+                    elif event.current is not None:
+                        tr["current"] = event.current
+                else:
+                    if event.total is not None:
+                        tr["total"] = event.total
+                    if event.current is not None:
+                        tr["current"] = event.current
+                if event.track_done:
+                    tr["state"] = "done"
+
+            top_phase = self._current_phase or event.phase
+            if self._top_progress.get("phase") != top_phase:
+                self._top_progress = {"phase": top_phase}
+            else:
+                self._top_progress.pop("completed", None)
+                self._top_progress.pop("partial", None)
+            if event.message:
+                self._top_progress["message"] = event.message
+            elif "message" not in self._top_progress:
+                self._top_progress["message"] = ""
+
+            if track_id == "rewrite":
+                tr = self._tracks["rewrite"]
+                self._top_progress["current"] = tr["current"]
+                if tr["total"] is not None:
+                    self._top_progress["total"] = tr["total"]
+                self._top_progress["unit_id"] = event.unit_id
+                self._top_progress["unit_title"] = event.unit_title
+                self._top_progress["failed"] = event.failed
+            else:
+                if event.current is not None or event.total is not None:
+                    if event.total is not None:
+                        self._top_progress["total"] = event.total
+                    if event.current is not None:
+                        self._top_progress["current"] = event.current
+                if event.unit_id is not None:
+                    self._top_progress["unit_id"] = event.unit_id
+                if event.unit_title is not None:
+                    self._top_progress["unit_title"] = event.unit_title
+                if event.failed is not None:
+                    self._top_progress["failed"] = event.failed
+
+            if event.phase == "review" and self._review_pending is not None:
+                self._top_progress["pending_units"] = self._review_pending
+                self._top_progress["running_units"] = self._review_running
+            return self._build_progress()
+
+        return None
+
+    def emit(self, event: Event) -> None:
+        with self._lock:
+            progress = self._compute_progress(event)
+            try:
+                lesson_dir = getattr(event, "lesson_dir", None)
+                if lesson_dir:
+                    self.queue.attach_lesson(self.job_id, str(lesson_dir))
+                if isinstance(event, PhaseCompleted) and event.phase == "setup" and (event.result or {}).get("lesson_dir"):
+                    # Lezione appena creata dall'audio: il job la indica subito (non solo alla fine),
+                    # così la web app apre la pagina della lezione mentre la pipeline continua.
+                    self.queue.attach_lesson(self.job_id, str(event.result["lesson_dir"]))
+                cancel = self.queue.add_event(self.job_id, event.type, event.model_dump(mode="json"), progress=progress)
+                if cancel and self.cancel_token is not None:
+                    self.cancel_token.cancel()
+            except Exception as exc:
+                if not self._warned:
+                    self._warned = True
+                    logger.warning("Evento del job %s non salvato: %s", self.job_id, exc)
 
 
 def job_error_message(exc: BaseException) -> str:
@@ -324,6 +524,12 @@ class Worker:
         except Exception as exc:
             logger.warning("Lettura dei lotti batch aperti non riuscita: %s", exc)
             return 0
+        if batches:
+            try:
+                from rt.core.config import load_env_file
+                load_env_file()
+            except Exception:
+                logger.debug("Ricaricamento segreti prima del polling batch non riuscito", exc_info=True)
 
         for batch in batches:
             batch_id = batch["batch_id"]
@@ -496,6 +702,11 @@ class Worker:
         self.on_message(f"▶ job {job.id[:8]} {job.type}" + (f" · {os.path.basename(job.lesson_path)}" if job.lesson_path else ""))
         outcome: Optional[JobOutcome] = None
         try:
+            try:
+                from rt.core.config import load_env_file
+                load_env_file()
+            except Exception:
+                logger.debug("Ricaricamento segreti prima del job %s non riuscito", job.id, exc_info=True)
             try:
                 from rt.llm.deferred import use_batch_fallback, use_job_id
                 from rt.llm.errors import DeferredCall, DeferredPhase

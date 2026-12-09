@@ -1,7 +1,7 @@
 """
 rt.services.probes
 Prove rapide dalla pagina Impostazioni (RT4-FA5): una chiamata minima a connessione e modello
-scelti nel form, anche prima di salvarli, e una ricerca immagini di prova su SearXNG. Sono
+scelti nel form, anche prima di salvarli. Sono
 sincrone e con timeout brevi; l'esito (anche l'errore) è il risultato, sempre sanificato.
 """
 from __future__ import annotations
@@ -18,7 +18,6 @@ from typing import Any
 import requests
 
 MODEL_TIMEOUT_SECONDS = 20.0
-SEARXNG_TIMEOUT_SECONDS = 10.0
 _PROMPT = "Rispondi solo: ok"
 _MAX_OUTPUT_TOKENS = 16  # alcuni provider rifiutano limiti più bassi
 # La prova della visione ha bisogno di più spazio: i modelli con ragionamento (quasi tutti i
@@ -58,8 +57,7 @@ def _says_red(reply: str) -> bool:
 
 
 def probes_mocked() -> bool:
-    """RT_API_MOCK=1 (server dei test end-to-end): la prova dei modelli non chiama nessun LLM.
-    La prova di SearXNG no: i test la fanno contro un SearXNG finto."""
+    """RT_API_MOCK=1 (server dei test end-to-end): la prova dei modelli non chiama nessun LLM."""
     return os.environ.get("RT_API_MOCK", "").strip().lower() in {"1", "true", "yes"}
 
 
@@ -166,37 +164,3 @@ def _log_vision_probe(connection: str, model: str, latency_ms: int, normalized: 
     print(f"🔎 Prova visione {connection} · {model}: {latency_ms} ms, fine={normalized.finish_reason}, "
           f"token uscita={usage.get('completion_tokens')}, ragionamento={'sì' if normalized.reasoning else 'no'}, "
           f"risposta={_sanitize(reply)[:200]!r}", flush=True)
-
-
-# ---------------------------------------------------------------- SearXNG
-
-def normalize_searxng_url(raw: str) -> str:
-    from urllib.parse import urlparse
-    url = (raw or "").strip().rstrip("/")
-    if not url:
-        return ""
-    parsed = urlparse(url)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        raise ValueError("Inserisci un URL HTTP valido, per esempio http://localhost:8088.")
-    return url
-
-
-def probe_searxng(base_url: str, mock: bool = False, timeout: float | None = None) -> dict[str, Any]:
-    """Ricerca immagini di prova: quanti risultati tornano, o perché non funziona."""
-    timeout = timeout or SEARXNG_TIMEOUT_SECONDS
-    from rt.core.searxng_client import search_images
-    url = normalize_searxng_url(base_url)
-    if not url:
-        raise ValueError("Inserisci l'URL base di SearXNG.")
-    if mock:
-        return {"ok": True, "results": 0, "latency_ms": 0, "message": "Mock: nessuna chiamata di rete."}
-    started = time.monotonic()
-    try:
-        results = search_images(url, "cellula", count=100, timeout=timeout)
-    except ValueError as exc:
-        return {"ok": False, "results": 0, "latency_ms": None, "message": str(exc)[:500]}
-    latency = round((time.monotonic() - started) * 1000)
-    n = len(results)
-    message = (f"SearXNG risponde: {n} immagini per la ricerca di prova." if n
-               else "SearXNG risponde ma non ha trovato immagini: controlla che i motori di ricerca immagini siano attivi.")
-    return {"ok": n > 0, "results": n, "latency_ms": latency, "message": message}

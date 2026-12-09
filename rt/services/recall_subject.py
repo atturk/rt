@@ -283,17 +283,21 @@ def end_subject_session(materia: str, ended_by: str = "web", channel: str = WEB)
 
 def _turn_order(candidates: List[Dict[str, Any]], all_ids: List[int], last: Optional[int],
                 order: str) -> List[Dict[str, Any]]:
-    """Le lezioni candidate nell'ordine in cui provarle: casualmente, oppure a partire da quella
-    che segue l'ultima usata (ricominciando dalla prima)."""
+    """Le lezioni candidate nell'ordine in cui provarle: casualmente, mescolato (casuale ma
+    evitando se possibile l'ultima usata), oppure a partire da quella che segue l'ultima usata."""
     if order == "casuale":
         return random.sample(candidates, len(candidates))
+    if order == "mescolato":
+        others = [c for c in candidates if c["id"] != last]
+        tail = [c for c in candidates if c["id"] == last]
+        return random.sample(others, len(others)) + tail
     if last is None or last not in all_ids:
         return candidates
     pos = all_ids.index(last)
     return sorted(candidates, key=lambda s: (all_ids.index(s["id"]) <= pos, all_ids.index(s["id"])))
 
 
-def next_subject_question(materia: str, qtype, order: str = "alternato",
+def next_subject_question(materia: str, qtype, order: str = "mescolato",
                           exclude: Optional[str] = None, channel: str = WEB) -> Optional[Dict[str, Any]]:
     """Prossima domanda della materia (marcata come posta e annotata nella sessione per materia):
     {"lesson_id", "lesson_dir", "question"}, o None se nessuna lezione ha domande da porre di

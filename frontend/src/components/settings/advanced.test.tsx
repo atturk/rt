@@ -183,4 +183,36 @@ describe('AvanzateSection', () => {
     await user.click(screen.getByRole('dialog', { name: 'Chiudere RT?' }).querySelector('button:last-child') as HTMLElement)
     await waitFor(() => expect(postSpy).toHaveBeenCalledWith('/api/v1/system/quit'))
   })
+
+  it('mostra Copia registri anche senza pywebview e copia i log dall endpoint', async () => {
+    const user = userEvent.setup()
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+    const getSpy = vi.spyOn(api, 'GET')
+      .mockResolvedValueOnce({
+        data: { testo: 'registri completi', bytes: 640 * 1024, troncato: false },
+        response: new Response(null, { status: 200 }),
+      } as never)
+      .mockResolvedValueOnce({
+        data: { testo: 'registri ridotti', bytes: 1024 * 1024, troncato: true },
+        response: new Response(null, { status: 200 }),
+      } as never)
+
+    renderAvanzate()
+
+    const btn = screen.getByTestId('copy-logs')
+    expect(btn).toHaveTextContent('Copia')
+    expect(screen.getByText('Copia registri')).toBeInTheDocument()
+
+    await user.click(btn)
+    await waitFor(() => expect(getSpy).toHaveBeenCalledWith('/api/v1/system/logs/debug'))
+    await waitFor(() => expect(writeTextMock).toHaveBeenCalledWith('registri completi'))
+    expect(await screen.findByText('Registri copiati (640 KB).')).toBeInTheDocument()
+
+    await user.click(btn)
+    expect(await screen.findByText('Registri copiati (1.0 MB, ridotti alle righe più recenti).')).toBeInTheDocument()
+  })
 })

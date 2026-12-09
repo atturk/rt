@@ -64,7 +64,7 @@ def _make_mirata_question(qid="recall_000002", unit_id="1.1") -> RecallQuestion:
 class TestSessionState:
     def test_default_state_when_missing(self, tmp_path):
         state = load_recall_session_state(str(tmp_path))
-        assert state["order"] == "alternato"
+        assert state["order"] == "mescolato"
         assert state["unit_cursor"] is None
         assert state["current_question_id"] is None
 

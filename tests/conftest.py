@@ -42,6 +42,8 @@ def _isolate_encrypted_secret_store(tmp_path_factory):
     os.environ["RT_ONNX_OFFLINE"] = "1"
     # Nessun test deve scaricare il vero LibreOffice da documentfoundation.org (i test usano server finto locale)
     os.environ["RT_LIBREOFFICE_OFFLINE"] = "1"
+    # Nessun test deve avviare il download automatico dei componenti all'avvio dell'API
+    os.environ["RT_COMPONENTS_AUTO"] = "0"
     # GET /api/v1/system/update non deve interrogare GitHub dai test (i test dell'updater
     # sostituiscono _get_json con le loro release finte)
     from rt.core import app_update
@@ -51,12 +53,25 @@ def _isolate_encrypted_secret_store(tmp_path_factory):
     app_update._get_json = _no_network
     import rt.llm.pricing
     rt.llm.pricing._OPENROUTER_DYNAMIC_FETCHED = True
+    import subprocess
+    real_subprocess_run = subprocess.run
+
+    def _guarded_subprocess_run(*args, **kwargs):
+        cmd = args[0] if args else kwargs.get("args")
+        if (isinstance(cmd, (list, tuple)) and cmd and str(cmd[0]) == "/usr/bin/security") or (
+            isinstance(cmd, str) and "/usr/bin/security" in cmd
+        ):
+            raise AssertionError("Mai eseguire il vero /usr/bin/security nei test: usa un subprocess finto.")
+        return real_subprocess_run(*args, **kwargs)
+
+    subprocess.run = _guarded_subprocess_run
     missing = tmp_path_factory.mktemp("secrets") / "absent-secrets.enc"
     previous = os.environ.get("RT_SECRETS_FILE")
     os.environ["RT_SECRETS_FILE"] = str(missing)
     os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.null.Keyring"
     os.environ["RT_MASTER_KEY"] = TEST_MASTER_KEY
     yield
+    subprocess.run = real_subprocess_run
     if previous is None:
         os.environ.pop("RT_SECRETS_FILE", None)
     else:

@@ -136,7 +136,10 @@ function renderAppShell(
       return Promise.resolve(result({ audio: { entries: 0, bytes: 0 }, waveform: { entries: 0, bytes: 0 }, total: { entries: 0, bytes: 0 } }))
     }
     if (path === '/api/v1/system/compact-audio/preview') {
-      return Promise.resolve(result({ file_convertibili: 0, bytes_convertibili: 0, file_orfani: 0, bytes_orfani: 0, spazio_stimato_liberato: 0 }))
+      return Promise.resolve(result({
+        file_convertibili: 0, bytes_convertibili: 0, file_orfani: 0, bytes_orfani: 0,
+        file_grezzi: 0, bytes_grezzi: 0, immagini_png: 0, bytes_immagini_png: 0, spazio_stimato_liberato: 0,
+      }))
     }
     if (path === '/api/v1/system/changelog') return Promise.resolve(result([]))
     if (path === '/api/v1/settings') return Promise.resolve(result(testSettings))

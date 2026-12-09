@@ -1,5 +1,5 @@
-import { Brackets, Files, FileText, Image, Shield } from 'lucide-react'
-import type { ReactNode, SVGProps } from 'react'
+import { Brackets, Files, FileText, Image, Shield, StickyNote } from 'lucide-react'
+import { useId, type ReactNode, type SVGProps } from 'react'
 
 import { textOnly, type Extraction, type SourceOptions } from '@/api/archive'
 import { IconButton } from '@/components/ui/icon-button'
@@ -12,6 +12,26 @@ const USE_HINTS: Record<Uso, string> = {
   integra: 'Integra: può aggiungere unità',
 }
 
+/** Gruppo di opzioni con didascalia di una parola sopra. */
+export function OptionGroup({
+  caption,
+  children,
+  className,
+}: {
+  caption: string
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <div className={cn('flex flex-col items-start gap-1', className)}>
+      <span className="text-[10px] leading-none uppercase tracking-wide text-muted-foreground">
+        {caption}
+      </span>
+      {children}
+    </div>
+  )
+}
+
 /** Gruppo di pulsanti a icona come il selettore della vista del calendario. */
 export function Segmented({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
@@ -21,7 +41,7 @@ export function Segmented({ label, children, className }: { label: string; child
   )
 }
 
-export function ExtractOptions({ value, onChange, unavailable = {}, className }: { value: Extraction; onChange: (value: Extraction) => void; unavailable?: Reasons<Extraction>; className?: string }) {
+export function ExtractOptions({ value, onChange, unavailable = {}, className }: { value: Extraction | null; onChange: (value: Extraction) => void; unavailable?: Reasons<Extraction>; className?: string }) {
   return (
     <Segmented label="Estrai" className={className}>
       {EXTRACTIONS.map(([key, icon, label]) => (
@@ -32,17 +52,14 @@ export function ExtractOptions({ value, onChange, unavailable = {}, className }:
   )
 }
 
-export function UseOptions({ value, onChange, unavailable = {}, off, showLabel = true, className }: { value: Uso; onChange: (value: Uso) => void; unavailable?: Reasons<Uso>; off?: string | null; showLabel?: boolean; className?: string }) {
+export function UseOptions({ value, onChange, unavailable = {}, off, className }: { value: Uso | 'misto' | null; onChange: (value: Uso) => void; unavailable?: Reasons<Uso>; off?: string | null; className?: string }) {
   return (
-    <div className="flex items-center gap-2">
-      <Segmented label="Uso" className={className}>
-        {USES.map(([key, icon]) => (
-          <IconButton key={key} icon={icon} label={USE_HINTS[key]} active={!off && value === key} aria-pressed={!off && value === key}
-            unavailable={off || unavailable[key]} onClick={() => onChange(key)} />
-        ))}
-      </Segmented>
-      {showLabel && <span className="min-w-16 text-meta text-muted-foreground">{off ? '—' : USES.find(([key]) => key === value)?.[2]}</span>}
-    </div>
+    <Segmented label="Uso" className={className}>
+      {USES.map(([key, icon]) => (
+        <IconButton key={key} icon={icon} label={USE_HINTS[key]} active={!off && value === key} aria-pressed={!off && value === key}
+          unavailable={off || unavailable[key]} onClick={() => onChange(key)} />
+      ))}
+    </Segmented>
   )
 }
 
@@ -51,22 +68,33 @@ export function PagesOptions({ value, total, onChange }: { value: string | numbe
   const [from, to] = range ?? [1, total ?? 1]
   const set = (a: number, b: number) => onChange(`${a}-${b}`)
   return (
-    <div className="flex items-center gap-2 text-meta">
+    <div className="flex items-center gap-1.5 text-meta sm:min-w-[11.25rem]">
       <Segmented label="Pagine">
         <IconButton icon={Files} label="Tutte le pagine" active={!range} aria-pressed={!range} onClick={() => onChange(null)} />
         <IconButton icon={Brackets} label="Intervallo di pagine" active={!!range} aria-pressed={!!range} onClick={() => set(from, to)} />
       </Segmented>
       {range && (
-        <>
-          <label className="flex items-center gap-1.5">Da
-            <input aria-label="Da" type="number" min={1} max={total ?? undefined} value={from}
-              onChange={(e) => set(Number(e.target.value) || 1, to)} className="h-9 w-16 rounded-md border bg-card px-2" />
-          </label>
-          <label className="flex items-center gap-1.5">A
-            <input aria-label="A" type="number" min={from} max={total ?? undefined} value={to}
-              onChange={(e) => set(from, Number(e.target.value) || from)} className="h-9 w-16 rounded-md border bg-card px-2" />
-          </label>
-        </>
+        <div className="flex items-center gap-1">
+          <input
+            aria-label="Da"
+            type="number"
+            min={1}
+            max={total ?? undefined}
+            value={from}
+            onChange={(e) => set(Number(e.target.value) || 1, to)}
+            className="no-spinner h-7 w-10 rounded-md border bg-card px-1 text-center text-meta tabular-nums"
+          />
+          <span aria-hidden className="text-muted-foreground">–</span>
+          <input
+            aria-label="A"
+            type="number"
+            min={from}
+            max={total ?? undefined}
+            value={to}
+            onChange={(e) => set(from, Number(e.target.value) || from)}
+            className="no-spinner h-7 w-10 rounded-md border bg-card px-1 text-center text-meta tabular-nums"
+          />
+        </div>
       )}
     </div>
   )
@@ -91,38 +119,59 @@ export function SourceFileIcon({ name, className }: { name: string; className?: 
 
 export type Affidabilita = 'alta' | 'normale' | 'bassa'
 
+const SHIELD = 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z'
+type ShieldProps = { className?: string; 'aria-hidden'?: boolean }
+const shieldSvg = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+
+/** Affidabilità bassa: scudo incrinato. */
+export function ShieldCracked(props: ShieldProps) {
+  return (
+    <svg {...shieldSvg} {...props}>
+      <path d={SHIELD} />
+      <path d="m12.2 3.2-1.7 5 3 2.8-2.6 4 1.2 3.3" strokeWidth={1.6} />
+    </svg>
+  )
+}
+
+/** Affidabilità alta: scudo rinforzato, bordo doppio e stemma pieno. */
+export function ShieldFortified(props: ShieldProps) {
+  return (
+    <svg {...shieldSvg} {...props}>
+      <path d={SHIELD} strokeWidth={2.4} />
+      <path d={SHIELD} transform="translate(12 12.4) scale(0.58) translate(-12 -12.4)" fill="currentColor" strokeWidth={0} />
+    </svg>
+  )
+}
+
+const RELIABILITIES: [Affidabilita, typeof Shield | typeof ShieldCracked, string][] = [
+  ['alta', ShieldFortified, 'Affidabilità alta'],
+  ['normale', Shield, 'Affidabilità normale'],
+  ['bassa', ShieldCracked, 'Affidabilità bassa'],
+]
+
 export function ReliabilityOptions({
   value = 'normale',
   onChange,
+  className,
 }: {
-  value?: Affidabilita | null
+  value?: Affidabilita | 'misto' | null
   onChange: (value: Affidabilita) => void
+  className?: string
 }) {
-  const current = value ?? 'normale'
+  const current = value === 'misto' ? null : (value ?? 'normale')
   return (
-    <div className="flex items-center gap-2">
-      <Segmented label="Affidabilità">
-        {(['alta', 'normale', 'bassa'] as const).map((key) => {
-          const label = key === 'alta' ? 'Alta' : key === 'normale' ? 'Normale' : 'Bassa'
-          const active = current === key
-          return (
-            <button
-              key={key}
-              type="button"
-              aria-label={label}
-              aria-pressed={active}
-              onClick={() => onChange(key)}
-              className={cn(
-                'rounded-md px-2 py-1 text-meta font-medium transition-colors cursor-pointer',
-                active ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {label}
-            </button>
-          )
-        })}
-      </Segmented>
-    </div>
+    <Segmented label="Affidabilità" className={className}>
+      {RELIABILITIES.map(([key, icon, label]) => (
+        <IconButton
+          key={key}
+          icon={icon}
+          label={label}
+          active={current === key}
+          aria-pressed={current === key}
+          onClick={() => onChange(key)}
+        />
+      ))}
+    </Segmented>
   )
 }
 
@@ -131,20 +180,63 @@ export function SourceBadges({ options }: { options: SourceOptions }) {
   const Mode = EXTRACTIONS.find(([key]) => key === (options.estrai ?? 'immagini'))?.[1]
   const Use = options.estrai === 'solo_immagini' ? null : USES.find(([key]) => key === (options.uso ?? 'contesto'))?.[1]
   const affidabilita = options.affidabilita
+  const nota = options.nota?.trim()
   return (
-    <span className="absolute right-1 bottom-1 flex gap-0.5 text-muted-foreground [&_svg]:size-3" aria-hidden={!affidabilita ? true : undefined}>
+    <span className="absolute right-1 bottom-1 flex gap-0.5 rounded bg-card/80 px-0.5 text-muted-foreground [&_svg]:size-3" aria-hidden={!affidabilita && !nota ? true : undefined}>
       {Mode && <Mode />}
       {Use && <Use />}
       {affidabilita === 'alta' && (
         <span title="Affidabilità alta" aria-label="Affidabilità alta" data-testid="badge-reliability-alta">
-          <Shield className="fill-current" />
+          <ShieldFortified />
         </span>
       )}
       {affidabilita === 'bassa' && (
         <span title="Affidabilità bassa" aria-label="Affidabilità bassa" data-testid="badge-reliability-bassa">
-          <Shield />
+          <ShieldCracked />
+        </span>
+      )}
+      {nota && (
+        <span title="Nota per l'IA" aria-label="Nota per l'IA" data-testid="badge-note">
+          <StickyNote />
         </span>
       )}
     </span>
+  )
+}
+
+export function NotaControl({
+  value,
+  onChange,
+  disabled = false,
+  multiple = false,
+  className,
+}: {
+  value: string
+  onChange: (value: string) => void
+  disabled?: boolean
+  multiple?: boolean
+  className?: string
+}) {
+  const id = useId()
+  const isDisabled = disabled || multiple
+  return (
+    <div className={cn('flex flex-col gap-1', className)}>
+      <label htmlFor={id} className="text-meta text-muted-foreground">
+        Nota per l'IA
+      </label>
+      <textarea
+        id={id}
+        rows={2}
+        maxLength={1000}
+        disabled={isDisabled}
+        value={multiple ? '' : value}
+        placeholder={multiple ? 'La nota si scrive un file alla volta' : 'Es. la slide 12 ha un errore di segno'}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full rounded-md border border-input bg-card px-2.5 py-1.5 text-body text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+      />
+      {multiple && (
+        <span className="text-meta text-muted-foreground">La nota si scrive un file alla volta</span>
+      )}
+    </div>
   )
 }

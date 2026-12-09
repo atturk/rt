@@ -3,7 +3,7 @@ import json
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from rt.api.deps import Actor
 from rt.api.errors import ApiError
@@ -24,7 +24,8 @@ class QuestionTemplate(BaseModel):
     continua: bool
     chiedi: str
     correzione: Literal["soluzione", "testo"]
-    varianti: bool
+    varianti: Literal["no", "dopo", "subito"]
+    varianti_numero: int = Field(default=1, ge=1, le=3)
 
 
 class QuestionSettings(BaseModel):
@@ -92,6 +93,8 @@ def export(identifier: str, _actor: Actor):
 class RecallVoteSettings(BaseModel):
     votes_enabled: bool = True
     presave_check: bool = True
+    auto_refill: Optional[bool] = None
+    correct_threshold: Optional[int] = Field(None, ge=50, le=100)
 
 
 class RecallRuleGroup(BaseModel):
@@ -103,6 +106,8 @@ class RecallRuleGroup(BaseModel):
 
 
 class RecallRulesView(RecallVoteSettings):
+    auto_refill: bool = False
+    correct_threshold: int = 85
     groups: list[RecallRuleGroup]
 
 
@@ -127,7 +132,7 @@ def recall_rules(_actor: Actor):
 @router.put('/settings/recall-votes', response_model=RecallRulesView)
 def recall_votes(body: RecallVoteSettings, _actor: Actor):
     from rt.services.recall_rules import settings
-    return settings(body.votes_enabled, body.presave_check)
+    return settings(body.votes_enabled, body.presave_check, body.auto_refill, body.correct_threshold)
 
 
 @router.put('/settings/recall-rules', response_model=RecallRulesView)

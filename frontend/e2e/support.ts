@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test as base, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
-type ServerState = { base_url: string; token: string; lessons_root: string; searxng_url: string }
+type ServerState = { base_url: string; token: string; lessons_root: string }
 
 /** Ogni e2e lascia le preferenze del server come le ha trovate, anche se fallisce. */
 export const test = base.extend<{ restorePreferences: void }>({

@@ -160,10 +160,18 @@ export function useDeleteQuestions(id: number) {
 export function useNextQuestion(id: number) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (vars: { qtype: RecallType | 'mista'; excludeId?: string; unitId?: string }) =>
+    mutationFn: (vars: { qtype: RecallType | 'mista'; excludeId?: string; unitId?: string; questionIds?: string[] }) =>
       unwrap(
         api.POST('/api/v1/lessons/{lesson_id}/recall/next', {
-          params: { ...path(id), query: { qtype: vars.qtype, exclude_id: vars.excludeId, unit_id: vars.unitId } },
+          params: {
+            ...path(id),
+            query: {
+              qtype: vars.qtype,
+              exclude_id: vars.excludeId,
+              unit_id: vars.unitId,
+              question_ids: vars.questionIds?.length ? vars.questionIds.join(',') : undefined,
+            },
+          },
         }),
       ),
     onSettled: () => {
@@ -262,6 +270,16 @@ export function useQuestionStatus(id: number) {
   return useRecallMutation(id, (vars: { questionId: string; status: 'pending' | 'asked' }) =>
     unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/questions/{question_id}/status', {
       params: { path: { lesson_id: id, question_id: vars.questionId } }, body: { status: vars.status },
+    })),
+  )
+}
+
+/** Segna più domande come poste o da porre in un solo passaggio. */
+export function useBatchQuestionStatus(id: number) {
+  return useRecallMutation(id, (vars: { questionIds: string[]; status: 'pending' | 'asked' }) =>
+    unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/questions/status', {
+      params: path(id),
+      body: { question_ids: vars.questionIds, status: vars.status },
     })),
   )
 }

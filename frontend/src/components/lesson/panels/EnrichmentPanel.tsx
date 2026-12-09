@@ -1,4 +1,4 @@
-import { Archive, CircleDot, FileText, Image, Layers, LayoutGrid, Rows3, ScanEye, Search, Sparkles, Upload, X } from 'lucide-react'
+import { Archive, CircleDot, FileText, FolderOpen, Image, Layers, LayoutGrid, ListTree, MapPin, Rows3, ScanEye, Sparkles, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
@@ -18,7 +18,6 @@ import {
   useRefreshImages,
   type LessonImage,
 } from '@/api/images'
-import { useOutline } from '@/api/jobs'
 import { useSources } from '@/api/sources'
 import { formatBytes } from '@/lib/jobs'
 import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
@@ -32,8 +31,7 @@ import { ConfirmDialog } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { IconButton } from '@/components/ui/icon-button'
-import { Input } from '@/components/ui/input'
-import { Modal } from '@/components/ui/modal'
+import { MenuButton } from '@/components/ui/menu'
 import { Tooltip } from '@/components/ui/tooltip'
 import { assetUrl, kindLabel } from '@/lib/enrichment'
 import { EDITOR_SCROLL_EVENT } from '@/lib/lessonPanel'
@@ -41,11 +39,11 @@ import { cn } from '@/lib/utils'
 import { RT_SECTION_IMAGE_DRAG_TYPE } from '../imageSections'
 import { EDITOR_REMOVE_IMAGE_OCCURRENCE_EVENT } from '../lessonImages'
 import { MediaGallery } from './MediaGallery'
+import { groupMediaImages, sectionTitlesFromMarkdown, type MediaGrouping } from './mediaGalleryUtils'
 import { MediaSelectionBar } from './MediaSelectionBar'
 import { ImageInfoModal, type ImageInfoTarget } from '@/components/images/ImageInfoModal'
 import { DescribeHintDialog } from '@/components/images/DescribeHintDialog'
 import { usePreference } from '@/lib/preferences'
-import { parseCount, PER_UNIT_MAX, PER_UNIT_MIN } from '@/lib/count'
 
 const ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp,.heic,.gif,application/pdf,image/*'
 
@@ -60,6 +58,12 @@ function findUnitForImage(imageName: string, markdown?: string): string | null {
     return matches[matches.length - 1][1]
   }
   return null
+}
+
+/** Solo le pagine che RT ha giudicato da studiare ma non ha saputo collocare: niente pagine
+ * introduttive o fuori tema, che restano «non usate» (in un PDF di 200 pagine sarebbero centinaia). */
+function isToPlace(img: LessonImage): boolean {
+  return !img.in_document && Boolean(img.unplaced)
 }
 
 /** Porta l'editor sull'immagine (riferimento nel Markdown) o, se manca, sull'unità. */
@@ -80,23 +84,17 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const classifier = useQuery({ queryKey: ['classifier-settings'], queryFn: () => unwrap(api.GET('/api/v1/settings/classifier')), staleTime: 60_000 })
   const decisionReader = classifier.data?.images_reader === 'decision' && (classifier.data.jobs?.images?.mode ?? 'manual') !== 'off'
   const lessonQuery = useLesson(id)
-  const hasOutline = lessonQuery.data ? (lessonQuery.data.phases ? lessonQuery.data.phases.outline !== 'MISSING' : true) : false
   const hasRewrite = lessonQuery.data ? (lessonQuery.data.phases ? lessonQuery.data.phases.rewrite === 'VALID' : true) : false
   const addImages = useAddImages(id)
-  const outline = useOutline(id, { enabled: hasOutline })
   const docQuery = useLessonDocument(id)
 
   const enrichment = useEnrichment(id, { enabled: hasRewrite })
   const { analyze, generate, action, refresh: refreshEnrichment } = useEnrichmentActions(id)
 
   const [openUpload, setOpenUpload] = useState(false)
-  const [openSearch, setOpenSearch] = useState(false)
   const [uploadFiles, setUploadFiles] = useState<File[]>([])
   const [draggingUpload, setDraggingUpload] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
-  const [searchCount, setSearchCount] = useState('1')
-  const [searchScope, setSearchScope] = useState<'all' | 'some'>('all')
-  const [selectedUnits, setSelectedUnits] = useState<Set<string>>(new Set())
   const [activeJobId, setActiveJobId] = useState<string | null>(null)
   const [showIgnored, setShowIgnored] = useState(false)
   const [mediaDragActive, setMediaDragActive] = useState(false)
@@ -106,7 +104,8 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const navigate = useNavigate()
   const sourcesQuery = useSources(id)
   const archiveSummary = useArchiveSummary(lessonQuery.data?.materia)
-  const [mediaFilter, setMediaFilter] = useState<'all' | 'undescribed'>('all')
+  const [onlyUndescribed, setOnlyUndescribed] = useState(false)
+  const [placementFilter, setPlacementFilter] = useState<'all' | 'placed' | 'unplaced' | 'unused'>('all')
 
   const [mediaView, setMediaView] = useState<'rows' | 'grid'>(() => {
     try {
@@ -116,6 +115,26 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
       return 'rows'
     }
   })
+
+  const [mediaGrouping, setMediaGrouping] = useState<MediaGrouping>(() => {
+    try {
+      return localStorage.getItem('rt.media.grouping') === 'file' ? 'file' : 'section'
+    } catch {
+      return 'section'
+    }
+  })
+
+  const toggleMediaGrouping = () => {
+    setMediaGrouping((prev) => {
+      const next = prev === 'section' ? 'file' : 'section'
+      try {
+        localStorage.setItem('rt.media.grouping', next)
+      } catch {
+        // Ignora errori di localStorage
+      }
+      return next
+    })
+  }
 
   const toggleMediaView = () => {
     setMediaView((prev) => {
@@ -239,6 +258,8 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
         in_assets: true,
         page: null,
         descritta: true,
+        unplaced: false,
+        text_excerpt: '',
         interactive: isInteractive,
         interactiveUrl,
       }
@@ -260,12 +281,32 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
       ...img,
       units,
       in_document: inDoc,
+      unplaced: inDoc ? false : Boolean(img.unplaced),
+      suggested_macro: inDoc ? null : (img.suggested_macro ?? null),
     }
   })
 
   const totalMedia = imageList.length
   const undescribedCount = imageList.filter((img) => !img.descritta).length
-  const displayedImages = mediaFilter === 'undescribed' ? imageList.filter((img) => !img.descritta) : imageList
+  const toPlaceCount = imageList.filter(isToPlace).length
+  const filteredImages = imageList.filter((img) => {
+    if (onlyUndescribed && img.descritta) return false
+    if (placementFilter === 'placed' && !img.in_document) return false
+    if (placementFilter === 'unplaced' && !isToPlace(img)) return false
+    if (placementFilter === 'unused' && img.in_document) return false
+    return true
+  })
+  const sectionTitles = sectionTitlesFromMarkdown(docQuery.data?.markdown)
+  // Stesso ordine della galleria: l'indice che la galleria passa al visore punta all'immagine giusta.
+  const displayedImages = groupMediaImages(filteredImages, mediaGrouping, sectionTitles).flatMap((g) => g.images)
+  const placementLabel =
+    placementFilter === 'placed'
+      ? 'Nel testo'
+      : placementFilter === 'unplaced'
+        ? 'Da collocare'
+        : placementFilter === 'unused'
+          ? 'Non nel testo'
+          : 'Tutti'
   const undescribedSelected = imageList.filter((img) => selectedNames.has(img.name) && !img.descritta)
   const canDescribe = undescribedSelected.length > 0
   const hasUsedSelected = imageList.some((img) => selectedNames.has(img.name) && img.in_document)
@@ -337,7 +378,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   }
 
   const handleOpenViewer = (flatIndex: number) => {
-    const viewerImages = imageList.map((img) => {
+    const viewerImages = displayedImages.map((img) => {
       const enrichmentEl = enrichmentByName.get(img.name)
       const isInteractive = img.interactive || Boolean(
         enrichmentEl &&
@@ -492,31 +533,11 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
     e.preventDefault()
     if (!uploadFiles.length) return
     addImages.mutate(
-      { files: uploadFiles, perUnit: 0, units: null, pages_only: !autoPlaceMode },
+      { files: uploadFiles, pages_only: !autoPlaceMode },
       {
         onSuccess: (res) => {
           setUploadFiles([])
           setOpenUpload(false)
-          if (res?.job_id) setActiveJobId(res.job_id)
-        },
-      },
-    )
-  }
-
-  const handleSearchSubmit = (e: FormEvent) => {
-    e.preventDefault()
-    const parsed = parseCount(searchCount)
-    if (!parsed.ok || parsed.value <= 0) return
-    const order = outline.data?.macro_sections.flatMap((m) => m.units.map((u) => u.id)) ?? []
-    addImages.mutate(
-      {
-        files: [],
-        perUnit: parsed.value,
-        units: searchScope === 'some' ? order.filter((uid) => selectedUnits.has(uid)) : null,
-      },
-      {
-        onSuccess: (res) => {
-          setOpenSearch(false)
           if (res?.job_id) setActiveJobId(res.job_id)
         },
       },
@@ -607,15 +628,18 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
               <IconButton
                 label="Tutti"
                 icon={LayoutGrid}
-                active={mediaFilter === 'all'}
+                active={!onlyUndescribed && placementFilter === 'all'}
                 className="size-7"
                 data-testid="filter-all"
-                onClick={() => setMediaFilter('all')}
+                onClick={() => {
+                  setOnlyUndescribed(false)
+                  setPlacementFilter('all')
+                }}
               />
               <IconButton
                 label={undescribedCount > 0 ? `Da descrivere (${undescribedCount})` : 'Da descrivere'}
                 icon={CircleDot}
-                active={mediaFilter === 'undescribed'}
+                active={onlyUndescribed}
                 className="size-7 relative"
                 data-testid="filter-undescribed"
                 badge={
@@ -628,11 +652,66 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
                     </span>
                   ) : null
                 }
-                onClick={() => setMediaFilter('undescribed')}
+                onClick={() => setOnlyUndescribed((prev) => !prev)}
+              />
+              <MenuButton
+                label={`Mostra: ${placementLabel}`}
+                icon={MapPin}
+                active={placementFilter !== 'all'}
+                buttonClassName="size-7 relative"
+                testId="filter-placement"
+                badge={
+                  toPlaceCount > 0 ? (
+                    <span
+                      className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-[9px] font-bold text-foreground"
+                      data-testid="unplaced-count"
+                    >
+                      {toPlaceCount}
+                    </span>
+                  ) : null
+                }
+                sections={[
+                  {
+                    label: 'Collocazione',
+                    items: [
+                      {
+                        label: 'Tutti',
+                        checked: placementFilter === 'all',
+                        testId: 'filter-placement-all',
+                        onSelect: () => setPlacementFilter('all'),
+                      },
+                      {
+                        label: 'Nel testo',
+                        checked: placementFilter === 'placed',
+                        testId: 'filter-placement-placed',
+                        onSelect: () => setPlacementFilter('placed'),
+                      },
+                      {
+                        label: 'Da collocare',
+                        checked: placementFilter === 'unplaced',
+                        testId: 'filter-placement-unplaced',
+                        onSelect: () => setPlacementFilter('unplaced'),
+                      },
+                      {
+                        label: 'Non nel testo',
+                        checked: placementFilter === 'unused',
+                        testId: 'filter-placement-unused',
+                        onSelect: () => setPlacementFilter('unused'),
+                      },
+                    ],
+                  },
+                ]}
               />
             </div>
           </div>
           <div className="flex items-center gap-1">
+            <IconButton
+              label={mediaGrouping === 'section' ? 'Raggruppa per file' : 'Raggruppa per sezione della lezione'}
+              icon={mediaGrouping === 'section' ? FolderOpen : ListTree}
+              className="size-7"
+              data-testid="toggle-media-grouping"
+              onClick={toggleMediaGrouping}
+            />
             <IconButton
               label={mediaView === 'rows' ? 'Vista a griglia' : 'Una pagina per riga'}
               icon={mediaView === 'rows' ? LayoutGrid : Rows3}
@@ -649,22 +728,17 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
                   closeUpload()
                 } else {
                   setOpenUpload(true)
-                  setOpenSearch(false)
                 }
-              }}
-            />
-            <IconButton
-              label="Cerca immagini sul web"
-              icon={Search}
-              className="size-7"
-              active={openSearch}
-              onClick={() => {
-                setOpenSearch(!openSearch)
-                closeUpload()
               }}
             />
           </div>
         </div>
+
+        {placementFilter === 'unplaced' && displayedImages.length > 0 && (
+          <p className="text-meta text-muted-foreground" data-testid="unplaced-helper">
+            RT non era abbastanza sicuro di dove metterle: trascinale nel punto giusto del testo.
+          </p>
+        )}
 
         {/* Scheda Aggiungi immagini */}
         {openUpload && (
@@ -809,83 +883,6 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
           </Card>
         )}
 
-        {/* Scheda Cerca sul web */}
-        {/* Popup centrale: l'elenco delle unità non esce dal pannello. */}
-        <Modal open={openSearch} onClose={() => setOpenSearch(false)} title="Cerca immagini sul web" testId="image-search-dialog" className="w-[min(440px,calc(100vw-32px))]">
-              <form onSubmit={handleSearchSubmit} className="mt-3 flex min-w-0 flex-col gap-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <label htmlFor="search-per-unit" className="text-meta text-muted-foreground">
-                    Immagini per unità ({PER_UNIT_MIN}–{PER_UNIT_MAX}):
-                  </label>
-                  <Input
-                    id="search-per-unit"
-                    type="number"
-                    min={PER_UNIT_MIN}
-                    max={PER_UNIT_MAX}
-                    className="h-8 w-16 text-center text-meta"
-                    value={searchCount}
-                    onChange={(e) => setSearchCount(e.target.value)}
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 text-meta">
-                  <label className="flex items-center gap-1.5">
-                    <input
-                      type="radio"
-                      name="scope"
-                      checked={searchScope === 'all'}
-                      onChange={() => setSearchScope('all')}
-                    />
-                    Tutte le unità
-                  </label>
-                  <label className="flex items-center gap-1.5">
-                    <input
-                      type="radio"
-                      name="scope"
-                      checked={searchScope === 'some'}
-                      onChange={() => setSearchScope('some')}
-                    />
-                    Scegli unità
-                  </label>
-                </div>
-
-                {searchScope === 'some' && outline.data && (
-                  <fieldset className="min-w-0 max-h-60 overflow-y-auto rounded-md border p-2 text-meta">
-                    <legend className="px-1 text-muted-foreground">Unità selezionate</legend>
-                    {outline.data.macro_sections.flatMap((m) =>
-                      m.units.map((u) => (
-                        <label key={u.id} className="flex min-w-0 items-center gap-2 py-0.5" title={`${u.id} ${u.title}`}>
-                          <input
-                            className="shrink-0"
-                            type="checkbox"
-                            checked={selectedUnits.has(u.id)}
-                            onChange={(e) => {
-                              const next = new Set(selectedUnits)
-                              if (e.target.checked) next.add(u.id)
-                              else next.delete(u.id)
-                              setSelectedUnits(next)
-                            }}
-                          />
-                          <span className="min-w-0 flex-1 truncate">
-                            {u.id} {u.title}
-                          </span>
-                        </label>
-                      )),
-                    )}
-                  </fieldset>
-                )}
-
-                <div className="flex flex-wrap justify-end gap-2 pt-1">
-                  <Button size="sm" variant="ghost" type="button" onClick={() => setOpenSearch(false)}>
-                    Annulla
-                  </Button>
-                  <Button size="sm" variant="default" type="submit" disabled={addImages.isPending}>
-                    Cerca
-                  </Button>
-                </div>
-              </form>
-        </Modal>
-
         {addImages.isError && <ActionErrorAlert error={addImages.error} onDismiss={addImages.reset} />}
         {activeJobId && (
           <JobProgress
@@ -905,6 +902,8 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
             images={displayedImages}
             selectedNames={selectedNames}
             view={mediaView}
+            grouping={mediaGrouping}
+            sectionTitles={sectionTitles}
             onToggleSelect={(name) =>
               setSelectedNames((prev) => {
                 const next = new Set(prev)
@@ -938,7 +937,17 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
 
         {displayedImages.length === 0 && (
           <p className="py-2 text-center text-meta text-muted-foreground">
-            {totalMedia === 0 ? 'Nessun media presente nella lezione.' : 'Tutte le immagini sono descritte.'}
+            {totalMedia === 0
+              ? 'Nessun media presente nella lezione.'
+              : onlyUndescribed && placementFilter === 'all'
+                ? 'Tutte le immagini sono descritte.'
+                : placementFilter === 'unplaced' && !onlyUndescribed
+                  ? 'Nessun materiale da collocare.'
+                  : placementFilter === 'placed' && !onlyUndescribed
+                    ? 'Nessun media nel testo.'
+                    : placementFilter === 'unused' && !onlyUndescribed
+                      ? 'Tutti i media sono nel testo.'
+                    : 'Nessun media corrisponde ai filtri.'}
           </p>
         )}
 

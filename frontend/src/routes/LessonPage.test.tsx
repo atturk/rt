@@ -319,3 +319,99 @@ it('mostra l avviso persistente sulle slide fallite con link a Componenti di RT 
   fireEvent.click(within(banner).getByRole('button', { name: 'Chiudi' }))
   expect(mockDismissNotice).toHaveBeenCalledWith('slide_render_failed')
 })
+
+it('con il pannello Domande aperto non duplica nella colonna lezione l errore di recall_generate', () => {
+  workflow.ready = true
+  workflow.document = { markdown: 'Lezione completa', html: '', sections: [], final: true, pending: false }
+  workflow.jobs = [
+    {
+      id: 'j-recall-err',
+      type: 'recall_generate',
+      payload: {},
+      state: 'failed',
+      error: '{"error":{"message":"API key expired","code":401}}',
+      error_message: 'La chiave API del servizio di IA manca o non è valida: controllala in Impostazioni › Modelli.',
+      attempts: 1,
+      cancel_requested: false,
+      dismissed: false,
+    },
+  ]
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/lezioni/1?panel=domande']}>
+        <Routes>
+          <Route path="/lezioni/:lessonId" element={<LessonPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  expect(screen.queryByTestId('failed-job-notice')).toBeNull()
+})
+
+it('details-dot presente con fonti nuove, sparisce alla X e resta con solo_ricostruzione anche se chiusa', async () => {
+  workflow.ready = true
+  workflow.document = { markdown: 'Lezione completa', html: '', sections: [], final: true, pending: false }
+  const sourcesPayload = {
+    sources: [
+      { id: 's1', tipo: 'audio', file: 'p1.mp3', impronta: 'fp1', aggiunta_il: '2026-10-10', ordine: 1, nome: 'Parte 1', usata: true },
+      { id: 's2', tipo: 'materiale', file: 'slide.pdf', impronta: 'fp2', aggiunta_il: '2026-10-11', ordine: 2, nome: 'Slide.pdf', usata: false },
+    ],
+    has_unused_sources: true,
+    can_undo: false,
+    ultimo_aggiornamento: null,
+    principale: 's1',
+    ordine_usato: ['s1'],
+    principale_usato: 's1',
+    solo_ricostruzione: false,
+  }
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  client.setQueryData(['preferences'], {})
+  vi.spyOn(api, 'GET').mockImplementation((async (path: string) => {
+    if (path === '/api/v1/lessons/1/sources') return { data: sourcesPayload, error: undefined, response: new Response('{}') }
+    if (path === '/api/v1/preferences') return { data: client.getQueryData(['preferences']) ?? {}, error: undefined, response: new Response('{}') }
+    return { data: [], error: undefined, response: new Response('[]') }
+  }) as never)
+  vi.spyOn(api, 'PUT').mockResolvedValue({ data: 's2', error: undefined, response: new Response('{}') } as never)
+
+  const { unmount } = render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/lezioni/1']}>
+        <Routes>
+          <Route path="/lezioni/:lessonId" element={<LessonPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+  expect(await screen.findByTestId('details-dot')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Dettagli · fonti nuove' })).toBeInTheDocument()
+
+  fireEvent.click(screen.getByTestId('bar-dismiss-unused-btn'))
+  await waitFor(() => expect(screen.queryByTestId('details-dot')).toBeNull())
+  expect(screen.getByRole('button', { name: 'Dettagli' })).toBeInTheDocument()
+  unmount()
+
+  // Con solo_ricostruzione anche se fonti nuove chiuse: pallino presente
+  const clientRebuild = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  clientRebuild.setQueryData(['preferences'], { 'lesson.unused-dismissed.1': 's2' })
+  vi.spyOn(api, 'GET').mockImplementation((async (path: string) => {
+    if (path === '/api/v1/lessons/1/sources') {
+      return { data: { ...sourcesPayload, solo_ricostruzione: true }, error: undefined, response: new Response('{}') }
+    }
+    if (path === '/api/v1/preferences') return { data: { 'lesson.unused-dismissed.1': 's2' }, error: undefined, response: new Response('{}') }
+    return { data: [], error: undefined, response: new Response('[]') }
+  }) as never)
+
+  render(
+    <QueryClientProvider client={clientRebuild}>
+      <MemoryRouter initialEntries={['/lezioni/1']}>
+        <Routes>
+          <Route path="/lezioni/:lessonId" element={<LessonPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+  expect(await screen.findByTestId('details-dot')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Dettagli · fonti nuove' })).toBeInTheDocument()
+})

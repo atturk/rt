@@ -582,7 +582,8 @@ def test_duplicate_pages_share_highest_probability_placement(tmp_path, monkeypat
         aggiunta_il="2026-11-16", ordine=1, estrai="immagini", uso="contesto",
     )
     # p.1 (0.63) e p.2 (0.70): stesso titolo e Jaccard >= 0.8 (la migliore viene dopo, per verificare indipendenza dall'ordine)
-    # p.3: stesso titolo ma testo diverso (Jaccard < 0.8) -> resta non collocata
+    # p.3: stesso titolo ma testo diverso (Jaccard < 0.8) -> non è una doppia; con 0.45 (< 0.5) la collocazione
+    # per sequenza non interviene e resta non collocata
     pages = [
         {
             "numero": 1,
@@ -622,7 +623,7 @@ def test_duplicate_pages_share_highest_probability_placement(tmp_path, monkeypat
     _setup_cached_classification(monkeypatch, source, {
         1: {"didactic_content": 0.91, "unit_3_1": 0.63},
         2: {"didactic_content": 0.92, "unit_3_1": 0.70},
-        3: {"didactic_content": 0.90, "unit_3_1": 0.58},
+        3: {"didactic_content": 0.90, "unit_3_1": 0.45},
     })
 
     state = assign_material_pages(str(lesson), outline, mock=False)
@@ -680,11 +681,11 @@ def test_duplicate_pages_different_titles_do_not_merge_and_didactic_beats_intro(
     monkeypatch.setattr("rt.core.materials.material_pages", lambda *a, **k: pages)
     _image_reader(monkeypatch, reader="description")
     # p.1 introduttiva con unit_3_1=0.95 (rumorosa), p.2 didattica con unit_3_1=0.75 -> p.2 vince per p.1+p.2;
-    # p.3 ha titolo diverso -> non viene fusa con p.2 e resta non collocata.
+    # p.3 ha titolo diverso -> non viene fusa con p.2; con 0.45 (< 0.5) neanche la sequenza la colloca.
     _setup_cached_classification(monkeypatch, source, {
         1: {"didactic_content": 0.60, "unit_3_1": 0.95},
         2: {"didactic_content": 0.92, "unit_3_1": 0.75},
-        3: {"didactic_content": 0.92, "unit_3_1": 0.50},
+        3: {"didactic_content": 0.92, "unit_3_1": 0.45},
     })
 
     state = assign_material_pages(str(lesson), outline, mock=False)
@@ -729,6 +730,211 @@ def test_reuses_material_decisions_cache_with_new_thresholds(tmp_path, monkeypat
     monkeypatch.setattr("rt.services.enrichment_service.decision", lambda *a, **k: pytest.fail("cache miss"))
     assert classify_material_page(page, candidates, source, lesson_dir, reloaded, mock=False) == ([], [])
     assert not page.get("unplaced") and not page.get("off_topic")
+
+
+def test_parse_datetime_from_name_whatsapp_and_copy_index():
+    from datetime import datetime
+    from rt.pipeline.material_mapping import _parse_datetime_from_name, _whatsapp_copy_index
+
+    assert _parse_datetime_from_name("WhatsApp Image 2026-11-30 at 20.46.08 (3).jpeg") == datetime(2026, 11, 30, 20, 46, 8)
+    assert _parse_datetime_from_name("WhatsApp Image 2026-11-30 at 20.46.13.jpeg") == datetime(2026, 11, 30, 20, 46, 13)
+    assert _whatsapp_copy_index("WhatsApp Image 2026-11-30 at 20.46.08.jpeg") == 0
+    assert _whatsapp_copy_index("WhatsApp Image 2026-11-30 at 20.46.08 (3).jpeg") == 3
+    assert _whatsapp_copy_index("WhatsApp Image 2026-11-30 at 20.46.08 (12).jpeg") == 12
+
+
+def test_lesson_95_whatsapp_photos_sequence_placement(tmp_path, monkeypatch, capsys):
+    from rt.core.sources import Source
+    from rt.pipeline.material_mapping import assign_material_pages
+
+    lesson = tmp_path / "lezione95"
+    lesson.mkdir()
+    (lesson / "info.yaml").write_text("titolo: Lezione 95\n", encoding="utf-8")
+
+    # Outline con tutte le unità della lezione 95 (macro 1, 2, 3)
+    units_by_macro = {
+        "1": ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7"],
+        "2": ["2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9"],
+        "3": ["3.1", "3.2", "3.3", "3.4", "3.5", "3.6"],
+    }
+    segs = []
+    macro_sections = []
+    seg_idx = 1
+    for mid, uids in units_by_macro.items():
+        m_units = []
+        for uid in uids:
+            sid = f"seg_{seg_idx:06d}"
+            segs.append(Segment(
+                id=sid, index=seg_idx, start_seconds=float(seg_idx - 1), end_seconds=float(seg_idx),
+                start_formatted=f"00:{seg_idx - 1:02d}", end_formatted=f"00:{seg_idx:02d}",
+                text_raw=f"Contenuto specifico unita_{uid.replace('.', '_')}",
+            ))
+            m_units.append(OutlineUnit(id=uid, title=f"Unita {uid}", start_segment_id=sid, end_segment_id=sid))
+            seg_idx += 1
+        macro_sections.append(OutlineMacro(id=mid, title=f"Sezione {mid}", units=m_units))
+    outline = Outline(lesson_title="Lezione 95", macro_sections=macro_sections)
+    (lesson / "segments.json").write_text(SegmentsData(segments=segs).model_dump_json(), encoding="utf-8")
+
+    # Dati reali lezione 95: 57 foto WhatsApp + 1 foto extra con best 0.45 che deve restare non collocata
+    spec = [
+        ("08 (3)", "1.4", 0.90), ("08 (1)", "1.2", 0.90), ("08 (2)", "1.2", 0.90),
+        ("08 (4)", "1.5", 0.90), ("08 (5)", "1.5", 0.90), ("08 (6)", "1.6", 0.90),
+        ("08", "1.1", 0.68),
+        ("09 (1)", "1.7", 0.90), ("09 (2)", "1.7", 0.90), ("09 (3)", "1.7", 0.90),
+        ("09 (4)", "macro1", 0.90), ("09 (5)", "1.4", 0.90), ("09 (6)", "2.2", 0.69),
+        ("09 (7)", "2.3", 0.90), ("09 (8)", "2.3", 0.90), ("09", "1.6", 0.90),
+        ("10 (1)", "2.4", 0.90), ("10 (2)", "2.5", 0.90), ("10 (3)", "2.5", 0.90),
+        ("10 (4)", "2.6", 0.90), ("10 (5)", "2.4", 0.65), ("10 (6)", "2.7", 0.90),
+        ("10 (7)", "2.7", 0.90), ("10 (8)", "2.8", 0.90), ("10 (9)", "2.8", 0.90),
+        ("10", "2.4", 0.90),
+        ("11 (1)", "3.2", 0.67), ("11 (2)", "2.9", 0.90), ("11 (3)", "3.5", 0.68),
+        ("11 (4)", "3.1", 0.90), ("11 (5)", "3.2", 0.90), ("11 (6)", "3.2", 0.90),
+        ("11 (7)", "3.2", 0.90), ("11 (8)", "3.1", 0.90), ("11", "2.9", 0.90),
+        ("12 (1)", "3.1", 0.90), ("12 (2)", "3.1", 0.57),
+        ("12 (3)", "3.4", 0.90), ("12 (4)", "3.4", 0.90), ("12 (5)", "3.4", 0.90),
+        ("12 (6)", "3.4", 0.90), ("12 (7)", "3.4", 0.90), ("12 (8)", "3.4", 0.90),
+        ("12", "3.3", 0.90),
+        ("13 (1)", "3.4", 0.90), ("13 (2)", "3.4", 0.90), ("13 (3)", "3.4", 0.68),
+        ("13 (4)", "3.4", 0.90), ("13 (5)", "3.5", 0.90), ("13 (6)", "3.6", 0.90),
+        ("13 (7)", "3.5", 0.90), ("13 (8)", "3.5", 0.90), ("13", "3.4", 0.69),
+        ("14 (1)", "3.5", 0.90), ("14 (2)", "3.6", 0.90), ("14 (3)", "3.6", 0.90),
+        ("14", "3.5", 0.90),
+        # Pagina con best 0.45 vicina a 3.4: sotto soglia 0.5, deve restare non collocata
+        ("13 (9)", "3.4", 0.45),
+    ]
+
+    sources = []
+    probs_by_sid = {}
+    for idx, (short_name, target, prob) in enumerate(spec, start=1):
+        sid = f"src_{idx:03d}"
+        fname = f"sources/{sid}/WhatsApp Image 2026-11-30 at 20.46.{short_name}.jpeg"
+        sources.append(Source(
+            id=sid, tipo="materiale", file=fname, impronta=f"imp_{idx:03d}",
+            aggiunta_il="2026-11-30", ordine=idx, estrai="immagini", uso="contesto",
+        ))
+        probs_by_sid[sid] = (target, prob)
+
+    monkeypatch.setattr("rt.core.sources.load_sources", lambda lesson_dir, *a, **k: sources)
+    monkeypatch.setattr("rt.core.source_selection.selection", lambda lesson_dir: {})
+    monkeypatch.setattr("rt.core.materials.material_pages", lambda _dir, s, **k: [
+        {"numero": 1, "testo": f"Slide unica {s.id}\nTesto didattico specifico {s.id} {probs_by_sid[s.id][0]}", "immagini": []}
+    ])
+    _image_reader(monkeypatch, reader="description")
+
+    from rt.core.config import ClassifierJob
+    from rt.llm.jev_client import JevNoulAnswer
+    from rt.pipeline import material_mapping as mm
+
+    monkeypatch.setattr("rt.core.config.classifier_job", lambda cfg, name: ClassifierJob(
+        mode="manual", model="m", credential="c", timeout_seconds=10, threshold=0.7
+    ))
+    monkeypatch.setattr("rt.llm.client.LLMClient", lambda **k: __import__("types").SimpleNamespace(force_mock=False))
+    monkeypatch.setattr("rt.llm.jev_client.classifier_job_available", lambda cfg: (True, "ok"))
+
+    def fake_candidates(page_text, corpus, idf):
+        # Restituiamo le unità giuste per quel source usando le unità presenti in corpus
+        return [
+            mm.CandidateSubunit(unit_id=e.unit_id, macro_id=e.macro_id, title=e.title, transcript=e.transcript, score=1.0)
+            for e in corpus
+        ]
+
+    monkeypatch.setattr("rt.pipeline.material_mapping.find_candidate_subunits_for_page", fake_candidates)
+
+    def fake_decision(state, questions, unit_id="", **kwargs):
+        sid = unit_id.split(":")[0]
+        target, prob = probs_by_sid[sid]
+        answers = {"didactic_content": JevNoulAnswer(noul=0.95)}
+        for qk in questions:
+            if qk == "didactic_content":
+                continue
+            if target == "macro1" and qk in ("unit_1_1", "unit_1_2", "unit_1_3"):
+                answers[qk] = JevNoulAnswer(noul=0.90)
+            elif qk == f"unit_{target.replace('.', '_')}":
+                answers[qk] = JevNoulAnswer(noul=prob)
+            else:
+                answers[qk] = JevNoulAnswer(noul=0.10)
+        return __import__("types").SimpleNamespace(answers=answers)
+
+    monkeypatch.setattr("rt.services.enrichment_service.decision", fake_decision)
+
+    state = assign_material_pages(str(lesson), outline, mock=False)
+    out = capsys.readouterr().out
+
+    placed_files_by_unit = {
+        uid: {p["source_file"] for p in plist}
+        for uid, plist in state["pages_by_unit"].items()
+    }
+    unplaced_files = {p["source_file"] for p in state["unplaced"]}
+
+    # 20.46.13 (3) (3.4, 0.68, vicino 3.4) e 20.46.12 (2) (3.1, 0.57, vicino 3.1) collocate per sequenza
+    assert "WhatsApp Image 2026-11-30 at 20.46.13 (3).jpeg" in placed_files_by_unit["3.4"]
+    assert "WhatsApp Image 2026-11-30 at 20.46.12 (2).jpeg" in placed_files_by_unit["3.1"]
+    assert "WhatsApp Image 2026-11-30 at 20.46.13 (3).jpeg" not in unplaced_files
+    assert "WhatsApp Image 2026-11-30 at 20.46.12 (2).jpeg" not in unplaced_files
+
+    # Pagina con best 0.45 (< 0.5) resta non collocata anche se vicino è 3.4
+    assert "WhatsApp Image 2026-11-30 at 20.46.13 (9).jpeg" in unplaced_files
+
+    # Verifica righe di log attese
+    assert "📎 Materiale WhatsApp Image 2026-11-30 at 20.46.13 (3).jpeg p.1: in dubbio (0.68) → sottounità 3.4 (per sequenza)" in out
+    assert "📎 Materiale WhatsApp Image 2026-11-30 at 20.46.12 (2).jpeg p.1: in dubbio (0.57) → sottounità 3.1 (per sequenza)" in out
+
+
+def test_pdf_sequence_placement_between_neighbors_and_out_of_order(tmp_path, monkeypatch):
+    from rt.core.sources import Source
+    from rt.pipeline.material_mapping import assign_material_pages
+
+    lesson = tmp_path / "lezione_pdf"
+    lesson.mkdir()
+    (lesson / "info.yaml").write_text("titolo: PDF Seq\n", encoding="utf-8")
+
+    source = Source(
+        id="src_pdf", tipo="materiale", file="dispensa.pdf", impronta="imp_pdf",
+        aggiunta_il="2026-11-30", ordine=1, estrai="testo", uso="contesto",
+    )
+    pages = [
+        {"numero": 1, "testo": "Pagina uno su 1.1", "immagini": []},
+        {"numero": 2, "testo": "Pagina due in dubbio su 1.2 (tra 1.1 e 1.3)", "immagini": []},
+        {"numero": 3, "testo": "Pagina tre su 1.3", "immagini": []},
+        {"numero": 4, "testo": "Pagina quattro in dubbio su 1.1 (fuori intervallo 1.3..1.3)", "immagini": []},
+        {"numero": 5, "testo": "Pagina cinque su 1.3", "immagini": []},
+    ]
+    segments = SegmentsData(segments=[
+        Segment(id="seg_000001", index=1, start_seconds=0, end_seconds=10, start_formatted="00:00", end_formatted="00:10", text_raw="Uno."),
+        Segment(id="seg_000002", index=2, start_seconds=10, end_seconds=20, start_formatted="00:10", end_formatted="00:20", text_raw="Due."),
+        Segment(id="seg_000003", index=3, start_seconds=20, end_seconds=30, start_formatted="00:20", end_formatted="00:30", text_raw="Tre."),
+    ])
+    (lesson / "segments.json").write_text(segments.model_dump_json(), encoding="utf-8")
+    outline = Outline(lesson_title="PDF", macro_sections=[
+        OutlineMacro(id="1", title="M1", units=[
+            OutlineUnit(id="1.1", title="U1", start_segment_id="seg_000001", end_segment_id="seg_000001"),
+            OutlineUnit(id="1.2", title="U2", start_segment_id="seg_000002", end_segment_id="seg_000002"),
+            OutlineUnit(id="1.3", title="U3", start_segment_id="seg_000003", end_segment_id="seg_000003"),
+        ]),
+    ])
+
+    monkeypatch.setattr("rt.core.sources.load_sources", lambda *a, **k: [source])
+    monkeypatch.setattr("rt.core.source_selection.selection", lambda *a, **k: {})
+    monkeypatch.setattr("rt.core.materials.material_pages", lambda *a, **k: pages)
+    _image_reader(monkeypatch, reader="description")
+
+    from rt.pipeline import material_mapping as mm
+    monkeypatch.setattr("rt.pipeline.material_mapping.find_candidate_subunits_for_page", lambda t, corpus, idf: [
+        mm.CandidateSubunit(unit_id=e.unit_id, macro_id=e.macro_id, title=e.title, transcript=e.transcript, score=1.0)
+        for e in corpus
+    ])
+    _setup_cached_classification(monkeypatch, source, {
+        1: {"didactic_content": 0.95, "unit_1_1": 0.90, "unit_1_2": 0.10, "unit_1_3": 0.10},
+        2: {"didactic_content": 0.95, "unit_1_1": 0.10, "unit_1_2": 0.60, "unit_1_3": 0.10},
+        3: {"didactic_content": 0.95, "unit_1_1": 0.10, "unit_1_2": 0.10, "unit_1_3": 0.90},
+        4: {"didactic_content": 0.95, "unit_1_1": 0.62, "unit_1_2": 0.10, "unit_1_3": 0.10},
+        5: {"didactic_content": 0.95, "unit_1_1": 0.10, "unit_1_2": 0.10, "unit_1_3": 0.90},
+    })
+
+    state = assign_material_pages(str(lesson), outline, mock=False)
+    assert [p["page"] for p in state["pages_by_unit"].get("1.2", [])] == [2]
+    assert [p["page"] for p in state["unplaced"]] == [4]
+
 
 
 
