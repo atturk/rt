@@ -3,6 +3,7 @@ rt.api.server
 Avvio dell'API con Uvicorn ('rt api'). Per default ascolta solo su 127.0.0.1: un host
 diverso va chiesto in modo esplicito e produce un avviso, perché espone l'API alla rete.
 """
+import re
 from typing import Callable, List, Optional
 
 DEFAULT_HOST = "127.0.0.1"
@@ -132,6 +133,32 @@ class PollingAccessFilter:
         return not (path in POLLING_PATHS or (path.startswith("/api/v1/lessons/") and path.endswith(POLLING_SUFFIXES)))
 
 
+_QUERY_SECRET_RE = re.compile(r"([?&](?:code|token|key)=)[^&\s]*", re.IGNORECASE)
+
+
+def _redact_query_secrets(full_path: str) -> str:
+    if "?" not in full_path:
+        return full_path
+    path, query = full_path.split("?", 1)
+    redacted = _QUERY_SECRET_RE.sub(r"\1***", "?" + query)
+    return path + redacted
+
+
+class QuerySecretFilter:
+    """Sostituisce code/token/key nella query dell'access log con ***, tenendo la riga."""
+
+    def filter(self, record) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 5:
+            full_path = str(args[2])
+            redacted = _redact_query_secrets(full_path)
+            if redacted != full_path:
+                record.args = (args[0], args[1], redacted, *args[3:])
+        elif isinstance(record.msg, str) and "?" in record.msg:
+            record.msg = _QUERY_SECRET_RE.sub(r"\1***", record.msg)
+        return True
+
+
 class DisconnectNoiseFilter:
     """Toglie o declassa i traceback ConnectionResetError/WinError 10054 da chiusura socket client."""
 
@@ -153,8 +180,9 @@ def log_config() -> dict:
     from uvicorn.config import LOGGING_CONFIG
     config = copy.deepcopy(LOGGING_CONFIG)
     config.setdefault("filters", {})["polling"] = {"()": "rt.api.server.PollingAccessFilter"}
+    config["filters"]["redact_query"] = {"()": "rt.api.server.QuerySecretFilter"}
     config["filters"]["disconnect_noise"] = {"()": "rt.api.server.DisconnectNoiseFilter"}
-    config["handlers"]["access"].setdefault("filters", []).append("polling")
+    config["handlers"]["access"].setdefault("filters", []).extend(["polling", "redact_query"])
     config["handlers"]["default"].setdefault("filters", []).append("disconnect_noise")
     logging.getLogger("asyncio").addFilter(DisconnectNoiseFilter())
     return config

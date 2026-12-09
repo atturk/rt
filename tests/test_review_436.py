@@ -73,7 +73,27 @@ def test_log_config_attaches_filter_to_access_handler():
     from rt.api.server import log_config
     config = log_config()
     assert "polling" in config["handlers"]["access"]["filters"]
+    assert "redact_query" in config["handlers"]["access"]["filters"]
     assert "filters" not in LOGGING_CONFIG["handlers"]["access"]  # la copia di uvicorn resta intatta
+
+
+@pytest.mark.parametrize("path,expected", [
+    ("/login?code=segreto123&app=1", "/login?code=***&app=1"),
+    ("/login?app=1&code=segreto123", "/login?app=1&code=***"),
+    ("/api/v1/x?token=tok1&key=k2&ok=yes", "/api/v1/x?token=***&key=***&ok=yes"),
+    ("/api/v1/x?opcode=leave_alone&CODE=UpperSecret", "/api/v1/x?opcode=leave_alone&CODE=***"),
+    ("/api/v1/lessons", "/api/v1/lessons"),
+])
+def test_query_secret_filter_masks_code_token_key_without_dropping_record(path, expected):
+    from rt.api.server import QuerySecretFilter
+    record = _access(path, status=302, method="GET")
+    assert QuerySecretFilter().filter(record) is True
+    assert record.args[2] == expected
+    rendered = record.getMessage()
+    assert expected in rendered
+    assert "segreto123" not in rendered
+    assert "tok1" not in rendered
+    assert "UpperSecret" not in rendered
 
 
 def test_folders_refuse_requests_forwarded_by_tailscale(client):
