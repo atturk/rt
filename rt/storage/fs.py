@@ -23,7 +23,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 STORAGE_FOLDER = "folder"
 STORAGE_DB = "db"
@@ -41,6 +41,8 @@ MEDIA_EXTENSIONS = {
 _MAX_DEPTH = 6
 
 _lock = threading.RLock()
+_append_locks: Dict[Tuple[str, int, str], threading.Lock] = {}
+_folder_append_locks: Dict[str, threading.RLock] = {}
 # url del DB -> {path della lezione -> id}: solo risultati positivi. Una lezione può essere
 # cancellata da un altro processo: exists/isdir/is_db_lesson sulla radice ricontrollano (_alive).
 _known: Dict[str, Dict[str, int]] = {}
@@ -317,30 +319,90 @@ def _new_media_name(s, t: DbTarget, rel: str) -> str:
     return candidate
 
 
+def _write_media_row(s, t: DbTarget, data: bytes, *, row=None, now: Optional[float] = None) -> None:
+    from rt.db.models import LessonFile
+    now = time.time() if now is None else now
+    if row is None:
+        row = LessonFile(lesson_id=t.lesson_id, name=t.rel)
+        s.add(row)
+    if not row.media_path:
+        row.media_path = _new_media_name(s, t, t.rel)
+    target = _media_abspath(t, row.media_path)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    tmp = target + ".tmp"
+    with io.open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, target)
+    row.content = None
+    row.size, row.sha256, row.mtime = len(data), hashlib.sha256(data).hexdigest(), now
+
+
+def _write_text_row(s, t: DbTarget, data: bytes, *, row=None, now: Optional[float] = None) -> None:
+    from rt.db.models import LessonFile
+    now = time.time() if now is None else now
+    if row is None:
+        row = LessonFile(lesson_id=t.lesson_id, name=t.rel)
+        s.add(row)
+    row.media_path = None
+    row.content = data
+    row.size, row.sha256, row.mtime = len(data), hashlib.sha256(data).hexdigest(), now
+
+
 def _store(t: DbTarget, data: bytes) -> None:
     """Scrive (crea o sostituisce) il file t.rel con il contenuto dato."""
-    from rt.db.models import LessonFile
-    sha = hashlib.sha256(data).hexdigest()
     now = time.time()
     with _session(t) as s:
         row = _row(s, t)
-        if row is None:
-            row = LessonFile(lesson_id=t.lesson_id, name=t.rel)
-            s.add(row)
         if is_media_name(t.rel):
-            if not row.media_path:
-                row.media_path = _new_media_name(s, t, t.rel)
-            target = _media_abspath(t, row.media_path)
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            tmp = target + ".tmp"
-            with io.open(tmp, "wb") as f:
-                f.write(data)
-            os.replace(tmp, target)
-            row.content = None
+            _write_media_row(s, t, data, row=row, now=now)
         else:
-            row.media_path = None
-            row.content = data
-        row.size, row.sha256, row.mtime = len(data), sha, now
+            _write_text_row(s, t, data, row=row, now=now)
+
+
+def _append_lock(t: DbTarget) -> threading.Lock:
+    key = (t.db.url, t.lesson_id, t.rel)
+    with _lock:
+        lock = _append_locks.get(key)
+        if lock is None:
+            lock = _append_locks[key] = threading.Lock()
+        return lock
+
+
+def _folder_append_lock(path) -> threading.RLock:
+    key = _norm(path)
+    with _lock:
+        lock = _folder_append_locks.get(key)
+        if lock is None:
+            lock = _folder_append_locks[key] = threading.RLock()
+        return lock
+
+
+def _append(t: DbTarget, delta: bytes) -> None:
+    """Accoda delta al file t.rel in modo atomico (lock per percorso + transazione DB)."""
+    from sqlalchemy import select
+    from rt.db.models import LessonFile
+    from rt.db.session import in_session
+    ctx = nullcontext() if in_session(t.db) else _append_lock(t)
+    with ctx:
+        now = time.time()
+        with _session(t) as s:
+            row = s.scalar(
+                select(LessonFile)
+                .where(LessonFile.lesson_id == t.lesson_id, LessonFile.name == t.rel)
+                .with_for_update()
+            )
+            if is_media_name(t.rel):
+                existing = b""
+                if row is not None:
+                    if row.media_path:
+                        with io.open(_media_abspath(t, row.media_path), "rb") as f:
+                            existing = f.read()
+                    elif row.content:
+                        existing = bytes(row.content)
+                _write_media_row(s, t, existing + delta, row=row, now=now)
+                return
+            existing = bytes(row.content or b"") if row is not None else b""
+            _write_text_row(s, t, existing + delta, row=row, now=now)
 
 
 def _register_media_file(t: DbTarget, real_file: str, move: bool) -> None:
@@ -382,19 +444,57 @@ def _load(t: DbTarget) -> bytes:
 class _DbWriter(io.BytesIO):
     """Buffer che al close() salva il contenuto nel DB (o nella cartella media)."""
 
-    def __init__(self, target: DbTarget, initial: bytes = b"", append: bool = False):
+    def __init__(self, target: DbTarget, initial: bytes = b"", append: bool = False,
+                 append_only: bool = False):
         super().__init__(initial)
         self._target = target
+        self._append_only = append_only
         self.name = os.path.join(target.lesson_path, target.rel)
-        if append:
+        if append and not append_only:
             self.seek(0, io.SEEK_END)
 
     def close(self):
         if not self.closed:
             try:
-                _store(self._target, self.getvalue())
+                if self._append_only:
+                    _append(self._target, self.getvalue())
+                else:
+                    _store(self._target, self.getvalue())
             finally:
                 super().close()
+
+
+class _LockedStream:
+    """Avvolge un file reale in modalità append tenendo un lock per percorso finché è aperto."""
+
+    def __init__(self, handle, lock: threading.RLock):
+        self._handle = handle
+        self._lock = lock
+        self._released = False
+
+    def __getattr__(self, name: str):
+        return getattr(self._handle, name)
+
+    def __enter__(self):
+        self._handle.__enter__()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            return self._handle.__exit__(exc_type, exc, tb)
+        finally:
+            self._release()
+
+    def close(self):
+        try:
+            self._handle.close()
+        finally:
+            self._release()
+
+    def _release(self):
+        if not self._released:
+            self._released = True
+            self._lock.release()
 
 
 # ---------------------------------------------------------------- API compatibile con os
@@ -402,14 +502,23 @@ class _DbWriter(io.BytesIO):
 def open(path, mode: str = "r", buffering: int = -1, encoding: Optional[str] = None,
          errors: Optional[str] = None, newline: Optional[str] = None):
     t = resolve(path)
+    kind = mode.replace("b", "").replace("t", "")
     if t is None:
-        if newline is None and "b" not in mode and mode.replace("t", "") != "r":
+        if newline is None and "b" not in mode and kind != "r":
             newline = "\n"  # file di testo con \n anche su Windows, come nel database
+        if kind == "a":
+            lock = _folder_append_lock(path)
+            lock.acquire()
+            try:
+                handle = io.open(path, mode, buffering, encoding, errors, newline)
+            except BaseException:
+                lock.release()
+                raise
+            return _LockedStream(handle, lock)
         return io.open(path, mode, buffering, encoding, errors, newline)
     if t.rel == "" or (not _is_file(t) and _has_prefix(t, t.rel)):
         raise IsADirectoryError(21, "Is a directory", os.fspath(path))
     binary = "b" in mode
-    kind = mode.replace("b", "").replace("t", "")
     if kind == "r":
         data = _load(t)
         if binary:
@@ -421,14 +530,15 @@ def open(path, mode: str = "r", buffering: int = -1, encoding: Optional[str] = N
     if kind in ("w", "a", "x", "r+", "w+", "a+"):
         if kind == "x" and _is_file(t):
             raise FileExistsError(17, "File exists", os.fspath(path))
+        append_only = kind == "a"
         initial = b""
-        if kind in ("a", "a+", "r+"):
+        if kind in ("a+", "r+"):
             try:
                 initial = _load(t)
             except FileNotFoundError:
                 if kind == "r+":
                     raise
-        writer = _DbWriter(t, initial, append=kind.startswith("a"))
+        writer = _DbWriter(t, initial, append=kind.startswith("a"), append_only=append_only)
         if binary:
             return writer
         # newline "\n" se non indicato: su Windows TextIOWrapper scriverebbe \r\n nel database
