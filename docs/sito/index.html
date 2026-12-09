@@ -254,6 +254,7 @@ a { color: inherit; }
 .atto-num::after { content: ""; width: 80px; height: 1px; background: var(--border); }
 .atto h2 { margin: 0; max-width: 24ch; font-size: clamp(30px, 3.8vw, 48px); line-height: 1.03; letter-spacing: -.04em; font-weight: 700; }
 .atto .intro { margin: 14px 0 0; max-width: 62ch; font-size: 17px; color: var(--mute); }
+.atto .intro strong { color: var(--fg); font-weight: 600; }
 
 .ld { margin: 28px 0 0; }
 .ld-stage { position: relative; height: 330px; }
@@ -792,6 +793,7 @@ a { color: inherit; }
 .ck-passi li .n { grid-row: 1 / span 2; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--border); font: 600 13px var(--mono); color: var(--faint); transition: background .3s, color .3s, border-color .3s; }
 .ck-passi li b { font-size: 15.5px; color: var(--mute); transition: color .3s; }
 .ck-passi li span { font-size: 13.5px; line-height: 1.45; color: var(--faint); }
+.ck-passi li span strong { font-weight: 600; color: var(--mute); }
 .ck-passi li .pr { position: absolute; left: 58px; right: 14px; bottom: 4px; height: 2px; border-radius: 2px; background: var(--acc-strong); transform: scaleX(0); transform-origin: left; opacity: 0; }
 .ck-passi li.on { background: var(--soft); }
 .ck-passi li:hover:not(.on) { background: color-mix(in srgb, var(--soft) 60%, transparent); }
@@ -1492,12 +1494,12 @@ a { color: inherit; }
     <div class="wrap">
       <p class="atto-num">08 — Chiavi e costi</p>
       <h2 id="ck-titolo">La tua chiave, i tuoi centesimi.</h2>
-      <p class="intro">RT non ha abbonamenti. Scegli un fornitore di AI, carichi il credito che vuoi, porti la chiave su RT e paghi solo quello che usi. Il costo dipende dal modello, ma per rielaborare una lezione bastano pochi centesimi: in media 3. E se non vuoi spendere nulla, puoi usare modelli che girano sul tuo computer o modelli gratuiti via API.</p>
+      <p class="intro">RT non ha abbonamenti. Scegli un fornitore di AI, carichi il credito che vuoi, porti la chiave su RT e paghi solo quello che usi. Il costo dipende dal modello, ma per rielaborare una lezione bastano pochi centesimi: in media 3. <strong>Puoi iniziare usando modelli gratuiti via API</strong>, oppure modelli che girano sul tuo computer.</p>
 
       <figure class="ck" id="ck" aria-label="Animazione in quattro passi: si sceglie OpenRouter tra i fornitori di AI, si caricano 5 euro sul conto del fornitore, si crea una chiave e la si incolla in RT, poi ogni lezione creata scala 3 centesimi dal credito.">
         <ol class="ck-passi">
           <li><i class="n">1</i><b>Scegli un fornitore</b><span>È il servizio che ti dà accesso ai modelli di AI.</span><i class="pr"></i></li>
-          <li><i class="n">2</i><b>Carica il credito</b><span>Sul tuo conto del fornitore, quanto vuoi.</span><i class="pr"></i></li>
+          <li><i class="n">2</i><b>Carica il credito</b><span>Sul tuo conto del fornitore, quanto vuoi. <strong>Puoi anche iniziare gratuitamente.</strong></span><i class="pr"></i></li>
           <li><i class="n">3</i><b>Collega la chiave</b><span>Una specie di password che permette a RT di usare il tuo credito.</span><i class="pr"></i></li>
           <li><i class="n">4</i><b>Crea le lezioni</b><span>Ognuna scala pochi centesimi.</span><i class="pr"></i></li>
         </ol>
