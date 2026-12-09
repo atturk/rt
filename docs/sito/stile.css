@@ -118,6 +118,9 @@ h3 { margin: 0 0 8px; font-size: 18px; letter-spacing: -.01em; }
 .lista li:nth-child(7) { animation-delay: .36s; } .lista li:nth-child(8) { animation-delay: .42s; }
 .lista li { scroll-margin-top: 88px; }
 .lista p a { color: var(--acc); }
+.lista p.info { margin-top: 12px; padding: 10px 14px; border-left: 3px solid var(--acc-strong); border-radius: 8px; background: var(--acc-bg); color: var(--fg); font-size: 14px; }
+.lista p.info a { color: var(--acc); }
+.ok .intro a { color: var(--acc); }
 .passi .torna { margin: 28px 0 0; font-size: 15px; } .passi .torna a { color: var(--mute); }
 .lista li:nth-child(2) { animation-delay: .06s; } .lista li:nth-child(3) { animation-delay: .12s; } .lista li:nth-child(4) { animation-delay: .18s; }
 @keyframes sale { from { opacity: 0; transform: translateY(10px); } }

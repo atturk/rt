@@ -57,7 +57,6 @@
   }
   collega('a[href="#segnaposto-telegram"]', LINK.telegram);
   collega('a[href="#segnaposto-discord"]', LINK.discord);
-  collega('a[href="#segnaposto-guida-chiave"]', LINK.chiave);
   collega('#feedback', LINK.feedback, function () {
     return 'versione=' + encodeURIComponent(versione) + '&sistema=' + encodeURIComponent(os === 'mac' ? 'macOS' : 'Windows');
   });
