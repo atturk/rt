@@ -251,7 +251,7 @@ def describe_new_images(
             from rt.services.errors import MissingPhaseModel
             raise MissingPhaseModel("image_description")
 
-    def _describe_one(item: Tuple[ExtractedImage, str, str, str]) -> ImageDescription:
+    def _describe_one(index: int, item: Tuple[ExtractedImage, str, str, str]) -> ImageDescription:
         img, _img_hash, mime_type, _ext = item
         raise_if_cancelled()
         from rt.llm.decision_images import normalize_image
@@ -278,6 +278,7 @@ def describe_new_images(
             system_prompt=sys_prompt,
             response_model=ImageDescription,
             job_name="image_description",
+            unit_id=f"{index}/{total}",
             image_data_url=image_data_url,
             lesson_dir=lesson_dir,
         )
@@ -286,9 +287,9 @@ def describe_new_images(
     with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="rt-img-desc") as pool:
         futures = {}
         try:
-            for item in pending:
+            for index, item in enumerate(pending, start=completed + 1):
                 raise_if_cancelled()
-                futures[pool.submit(copy_context().run, _describe_one, item)] = item
+                futures[pool.submit(copy_context().run, _describe_one, index, item)] = item
             for fut in as_completed(futures):
                 raise_if_cancelled()
                 img, img_hash, _mime_type, ext = futures[fut]

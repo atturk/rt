@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from contextvars import copy_context
 from contextlib import contextmanager
 import logging
+from typing import Dict, Optional, Tuple
 
 from rt.core.captions import clean_caption, page_alt
 from rt.core.idempotency import compute_file_sha256
@@ -117,7 +118,7 @@ def _page_image(data_or_pixmap) -> tuple[bytes, str]:
     return out.getvalue(), '.jpg'
 
 
-def _describe(data, lesson_dir, mock):
+def _describe(data, lesson_dir, mock, *, unit_id: Optional[str] = None):
     from rt.llm.client import LLMClient
     from rt.llm.decision_images import normalize_image
     from rt.llm.prompts import ImageDescription, IMAGE_DESCRIPTION_NO_CONTEXT_RULE
@@ -129,7 +130,7 @@ def _describe(data, lesson_dir, mock):
     result = LLMClient(force_mock=mock).call_structured(
         prompt='Trascrivi tutto il testo leggibile e descrivi i contenuti della pagina per studiarli.',
         system_prompt=effective_system('image_description') + IMAGE_DESCRIPTION_NO_CONTEXT_RULE,
-        response_model=ImageDescription, job_name='image_description', lesson_dir=lesson_dir,
+        response_model=ImageDescription, job_name='image_description', unit_id=unit_id, lesson_dir=lesson_dir,
         image_data_url=f'data:{mime};base64,' + base64.b64encode(encoded).decode('ascii'))
     text = description_text(result.slide_title, result.ocr_text, result.visual_elements)
     return {
@@ -933,6 +934,13 @@ def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, 
                      track='materials', track_label='Foto e materiali')
     stopped = threading.Event()
     failures = []
+    total_describe_images = sum(len(e['immagini']) for e in pending)
+    image_labels: Dict[Tuple[int, str], str] = {}
+    _img_idx = 0
+    for e in pending:
+        for rel in e['immagini']:
+            _img_idx += 1
+            image_labels[(e['numero'], rel)] = f"{_img_idx}/{total_describe_images}"
 
     def describe(entry):
         texts, slide_titles, alt_texts, seconds = [], [], [], 0.0
@@ -961,7 +969,11 @@ def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, 
                 with fs.open(os.path.join(folder, relative), 'rb') as stream:
                     data = stream.read()
                 before = time.monotonic()
-                res = _describe(data, lesson_dir, mock)
+                label = image_labels.get((entry['numero'], relative))
+                if label and 'unit_id' in inspect.signature(_describe).parameters:
+                    res = _describe(data, lesson_dir, mock, unit_id=label)
+                else:
+                    res = _describe(data, lesson_dir, mock)
                 seconds += time.monotonic() - before
                 if isinstance(res, dict):
                     texts.append(str(res.get('text') or ''))

@@ -166,3 +166,39 @@ def test_rejected_page_remains_in_media_without_placement(lesson, tmp_path, monk
     assert load_image_placement(lesson)['units'] == {}
     assert load_image_placement(lesson)['macros'] == {}
 
+
+def test_describe_new_images_reports_real_photo_counters_in_monitor(lesson, monkeypatch, capsys):
+    from rt.core.image_extract import ExtractedImage
+    from rt.llm.monitor import LiveTerminalMonitor
+    from rt.pipeline.add_images import describe_new_images
+
+    seen_units = []
+
+    def spy_call(self, *args, **kwargs):
+        seen_units.append(kwargs.get('unit_id'))
+        monitor = LiveTerminalMonitor(
+            job=kwargs['job_name'],
+            provider='mock',
+            model='mock-vision',
+            unit_id=kwargs.get('unit_id'),
+            enabled=True,
+            max_attempts=5,
+            verbose=False,
+        )
+        monitor.is_tty = False
+        monitor.finish(success=True)
+        return ImageDescription(slide_title='Titolo', ocr_text='Testo', alt_text='Alt')
+
+    monkeypatch.setattr(LLMClient, 'call_structured', spy_call)
+    images = []
+    for i in range(1, 19):
+        raw = _mock_png(f'photo-{i}')
+        images.append((ExtractedImage(image_bytes=raw, source_label=f'folder:photo-{i}.png'), compute_image_hash(raw)))
+    describe_new_images(lesson, images, lesson_context='Test', force_mock=True)
+
+    assert sorted(seen_units, key=lambda s: int(s.split('/')[0])) == [f'{i}/18' for i in range(1, 19)]
+    out = capsys.readouterr().out
+    assert 'image_description · 1/5' not in out
+    assert 'image_description · 1/18' in out
+    assert 'image_description · 18/18' in out
+
