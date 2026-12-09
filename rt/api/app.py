@@ -4,6 +4,7 @@ App factory dell'API. Tutti i router stanno sotto /api/v1; solo /health e l'aper
 sessione sono pubblici. /docs (Swagger UI) e /openapi.json sono pubblici: descrivono gli
 endpoint, non contengono dati.
 """
+import contextvars
 import os
 from typing import Iterable, Optional
 
@@ -61,6 +62,7 @@ def create_app(auth_disabled: bool = False, cors_origins: Optional[Iterable[str]
 
     app.add_middleware(SlowRequestMiddleware)
     app.add_middleware(UploadTimingMiddleware)
+    app.add_middleware(AccessUserAgentMiddleware)
     app.include_router(system.router, prefix=API_PREFIX)
     for router in _domain_routers():
         app.include_router(router, prefix=API_PREFIX, responses=COMMON_RESPONSES)
@@ -110,6 +112,32 @@ def create_app(auth_disabled: bool = False, cors_origins: Optional[Iterable[str]
 
 
 SLOW_REQUEST_MS = 300.0
+_request_user_agent: contextvars.ContextVar[str] = contextvars.ContextVar("rt_request_user_agent", default="")
+
+
+def current_user_agent() -> str:
+    return _request_user_agent.get()
+
+
+class AccessUserAgentMiddleware:
+    """Espone l'header User-Agent al filtro access log durante la richiesta."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        ua = ""
+        for k, v in scope.get("headers") or ():
+            if k.lower() == b"user-agent":
+                ua = v.decode("latin-1", errors="replace").replace("\r", " ").replace("\n", " ").strip()[:200]
+                break
+        token = _request_user_agent.set(ua)
+        try:
+            return await self.app(scope, receive, send)
+        finally:
+            _request_user_agent.reset(token)
 
 
 class SlowRequestMiddleware:

@@ -74,7 +74,36 @@ def test_log_config_attaches_filter_to_access_handler():
     config = log_config()
     assert "polling" in config["handlers"]["access"]["filters"]
     assert "redact_query" in config["handlers"]["access"]["filters"]
+    assert "burst_summary" in config["handlers"]["access"]["filters"]
     assert "filters" not in LOGGING_CONFIG["handlers"]["access"]  # la copia di uvicorn resta intatta
+
+
+def test_burst_summary_filter_suppresses_flood_and_logs_user_agent(caplog):
+    from rt.api.app import _request_user_agent
+    from rt.api.server import BurstSummaryAccessFilter
+
+    now = [1000.0]
+    flt = BurstSummaryAccessFilter(threshold=100, window_seconds=60.0, clock=lambda: now[0])
+    token = _request_user_agent.set("ProbeAgent/2.0")
+    try:
+        with caplog.at_level("WARNING", logger="uvicorn.error"):
+            kept = []
+            for _ in range(300):
+                now[0] += 0.4
+                kept.append(flt.filter(_access("/")))
+            assert sum(kept) == 100
+            assert kept[:100] == [True] * 100
+            assert kept[100:] == [False] * 200
+            assert len(caplog.records) == 2
+            assert "/" in caplog.records[0].getMessage()
+            assert "101 req/min" in caplog.records[0].getMessage()
+            assert "ProbeAgent/2.0" in caplog.records[0].getMessage()
+            assert "ProbeAgent/2.0" in caplog.records[1].getMessage()
+
+            # Un path diverso non è coinvolto dal picco su /
+            assert flt.filter(_access("/api/v1/lessons")) is True
+    finally:
+        _request_user_agent.reset(token)
 
 
 @pytest.mark.parametrize("path,expected", [

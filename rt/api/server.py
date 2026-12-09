@@ -3,7 +3,10 @@ rt.api.server
 Avvio dell'API con Uvicorn ('rt api'). Per default ascolta solo su 127.0.0.1: un host
 diverso va chiesto in modo esplicito e produce un avviso, perché espone l'API alla rete.
 """
+import collections
 import re
+import threading
+import time
 from typing import Callable, List, Optional
 
 DEFAULT_HOST = "127.0.0.1"
@@ -159,6 +162,63 @@ class QuerySecretFilter:
         return True
 
 
+class BurstSummaryAccessFilter:
+    """Riassume i picchi (>100 req/min sullo stesso path) in UNA riga/min con path, conteggio e User-Agent."""
+
+    def __init__(self, threshold: int = 100, window_seconds: float = 60.0, clock: Optional[Callable[[], float]] = None):
+        self.threshold = threshold
+        self.window_seconds = window_seconds
+        self._clock = clock or time.monotonic
+        self._lock = threading.Lock()
+        self._buckets: dict[str, dict] = {}
+
+    def filter(self, record) -> bool:
+        import logging
+        args = record.args
+        if not isinstance(args, tuple) or len(args) < 5:
+            return True
+        path = str(args[2]).split("?", 1)[0]
+        ua = getattr(record, "user_agent", None)
+        if not ua:
+            from rt.api.app import current_user_agent
+            ua = current_user_agent() or "-"
+
+        emit_info = None
+        now = self._clock()
+        with self._lock:
+            if len(self._buckets) > 1000:
+                cutoff = now - self.window_seconds
+                stale = [k for k, v in self._buckets.items() if not v["ts"] or v["ts"][-1] < cutoff]
+                for k in stale:
+                    del self._buckets[k]
+            bucket = self._buckets.get(path)
+            if bucket is None:
+                bucket = {"ts": collections.deque(), "in_burst": False, "last_summary": 0.0, "suppressed": 0}
+                self._buckets[path] = bucket
+            ts = bucket["ts"]
+            cutoff = now - self.window_seconds
+            while ts and ts[0] < cutoff:
+                ts.popleft()
+            ts.append(now)
+            count = len(ts)
+            if count <= self.threshold:
+                bucket["in_burst"] = False
+                return True
+            bucket["suppressed"] += 1
+            if not bucket["in_burst"] or (now - bucket["last_summary"]) >= self.window_seconds:
+                bucket["in_burst"] = True
+                bucket["last_summary"] = now
+                emit_info = (path, count, bucket["suppressed"], ua)
+                bucket["suppressed"] = 0
+
+        if emit_info is not None:
+            logging.getLogger("uvicorn.error").warning(
+                "Picco di richieste %s: %d req/min (soppresse %d, user-agent=%s)",
+                *emit_info,
+            )
+        return False
+
+
 class DisconnectNoiseFilter:
     """Toglie o declassa i traceback ConnectionResetError/WinError 10054 da chiusura socket client."""
 
@@ -181,8 +241,9 @@ def log_config() -> dict:
     config = copy.deepcopy(LOGGING_CONFIG)
     config.setdefault("filters", {})["polling"] = {"()": "rt.api.server.PollingAccessFilter"}
     config["filters"]["redact_query"] = {"()": "rt.api.server.QuerySecretFilter"}
+    config["filters"]["burst_summary"] = {"()": "rt.api.server.BurstSummaryAccessFilter"}
     config["filters"]["disconnect_noise"] = {"()": "rt.api.server.DisconnectNoiseFilter"}
-    config["handlers"]["access"].setdefault("filters", []).extend(["polling", "redact_query"])
+    config["handlers"]["access"].setdefault("filters", []).extend(["polling", "redact_query", "burst_summary"])
     config["handlers"]["default"].setdefault("filters", []).append("disconnect_noise")
     logging.getLogger("asyncio").addFilter(DisconnectNoiseFilter())
     return config
