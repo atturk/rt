@@ -131,6 +131,33 @@ export function useAddModel() {
   )
 }
 
+export function useRemoveModel() {
+  return useSettingsMutation(({ connection, model }: { connection: string; model: string }) =>
+    unwrap(api.DELETE('/api/v1/settings/connections/{name}/models/{model}', { params: { path: { name: connection, model } } })),
+  )
+}
+
+export function useAddConnectionKey() {
+  return useSettingsMutation(({ connection, apiKey }: { connection: string; apiKey: string }) =>
+    unwrap(
+      api.POST('/api/v1/settings/connections/{name}/credentials', {
+        params: { path: { name: connection } },
+        body: { api_key: apiKey },
+      }),
+    ),
+  )
+}
+
+export function useRemoveConnectionKey() {
+  return useSettingsMutation(({ connection, credential }: { connection: string; credential: string }) =>
+    unwrap(
+      api.DELETE('/api/v1/settings/connections/{name}/credentials/{credential}', {
+        params: { path: { name: connection, credential } },
+      }),
+    ),
+  )
+}
+
 export function useAssignPhase() {
   return useSettingsMutation(({ job, connection, model, batch }: { job: string; connection: string; model: string; batch?: boolean }) =>
     unwrap(api.PUT('/api/v1/settings/phases/{job}', { params: { path: { job } }, body: { connection, model, batch: batch ?? false } })),

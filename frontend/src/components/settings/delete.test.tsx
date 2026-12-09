@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
@@ -40,54 +40,63 @@ const ok = (data: unknown) => ({ data, error: undefined, response: new Response(
 
 afterEach(() => vi.restoreAllMocks())
 
-describe('Connessioni: elimina con Option', () => {
-  it('il cestino compare con Option, chiede conferma e mostra il 409 della connessione in uso', async () => {
+describe('Connessioni: elimina diretta senza Option', () => {
+  it('il cestino è sempre visibile, apre la conferma inline e mostra il 409 della connessione in uso', async () => {
     const del = vi.spyOn(api, 'DELETE').mockResolvedValue({
       data: undefined,
-      error: { error: { code: 'connection_in_use', message: 'La connessione «openrouter» è ancora usata da: Review (primaria).' } },
+      error: { error: { code: 'connection_in_use', message: 'La connessione «openrouter» è ancora usata da: Review (primaria).', details: { usages: ['Review (primaria)'] } } },
       response: new Response('{}', { status: 409 }),
     } as never)
     renderWith(<ConnectionsSection settings={SETTINGS} />)
     const user = userEvent.setup()
     const card = screen.getByRole('group', { name: 'Connessione openrouter' })
     const trash = within(card).getByRole('button', { name: 'Elimina la connessione openrouter' })
-    expect(trash.className).toMatch(/md:opacity-0/)
-    fireEvent.keyDown(window, { key: 'Alt' })
     expect(trash.className).not.toMatch(/md:opacity-0/)
-    fireEvent.keyUp(window, { key: 'Alt' })
-    expect(trash.className).toMatch(/md:opacity-0/)
+    expect(within(card).queryByTestId('connection-delete-confirm')).toBeNull()
 
     await user.click(trash)
-    expect(screen.getByText(/Eliminare la connessione «openrouter» con i suoi modelli e la sua chiave/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Elimina' }))
+    const confirm = within(card).getByTestId('connection-delete-confirm')
+    expect(confirm).toHaveTextContent('Eliminare "openrouter" con 1 modello e 1 chiave?')
+    await user.click(within(confirm).getByRole('button', { name: 'Elimina' }))
     expect(del).toHaveBeenCalledWith('/api/v1/settings/connections/{name}', { params: { path: { name: 'openrouter' } } })
-    expect(await screen.findByRole('alert')).toHaveTextContent('Review (primaria)')
+    expect(await within(card).findByTestId('connection-delete-confirm')).toHaveTextContent('Review (primaria)')
+    expect(within(card).getByRole('button', { name: 'Vai a Modelli per fase' })).toBeInTheDocument()
   })
 })
 
-describe('Chiavi: Prova diventa Elimina con Option', () => {
-  it('solo per le chiavi impostate, con conferma', async () => {
-    const del = vi.spyOn(api, 'DELETE').mockResolvedValue(ok({ name: 'OPENROUTER_API_KEY', set: false, removed_from: ['store'] }))
+describe('Chiavi: Prova, Sostituisci ed Elimina sempre visibili senza Option', () => {
+  it('consente di sostituire una chiave ed eliminarla tramite ConfirmDialog ed endpoint connessione', async () => {
+    const put = vi.spyOn(api, 'PUT').mockResolvedValue(ok({ name: 'OPENROUTER_API_KEY', set: true, stored_in: 'store' }))
+    const del = vi.spyOn(api, 'DELETE').mockResolvedValue(ok(SETTINGS))
     vi.spyOn(api, 'GET').mockResolvedValue(ok(SETTINGS))
     renderWith(<><SecretsSection settings={SETTINGS} connection={SETTINGS.connections[0]} /><SecretsSection settings={SETTINGS} connection={SETTINGS.connections[1]} /></>)
     const user = userEvent.setup()
     const row = (name: string) => screen.getAllByTestId('secret-row').find((r) => r.dataset.name === name)!
-    expect(within(row('OPENROUTER_API_KEY')).getByRole('button', { name: 'Prova' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Elimina/ })).toBeNull()
 
-    fireEvent.keyDown(window, { key: 'Alt' })
-    const openrouter = row('OPENROUTER_API_KEY')
-    expect(within(openrouter).queryByRole('button', { name: 'Prova' })).toBeNull()
-    expect(within(row('RT_GOOGLE_1_API_KEY')).getByRole('button', { name: 'Prova' })).toBeInTheDocument() // mancante
-    expect(screen.queryByText('Token del bot Telegram')).toBeNull()
-    expect(screen.queryByText('Chiave del server di trascrizione')).toBeNull()
+    const orRow = row('OPENROUTER_API_KEY')
+    const googleRow = row('RT_GOOGLE_1_API_KEY')
+    expect(within(orRow).getByRole('button', { name: 'Prova Chiave 1 di openrouter' })).toBeEnabled()
+    expect(within(googleRow).getByRole('button', { name: 'Prova Chiave 1 di google_1' })).toBeDisabled()
+    expect(within(orRow).getByRole('button', { name: 'Elimina Chiave 1 di openrouter' })).toBeInTheDocument()
 
-    await user.click(within(openrouter).getByRole('button', { name: /^Elimina openrouter/ }))
-    fireEvent.keyUp(window, { key: 'Alt' })
-    const dialog = screen.getByText(/Eliminare la chiave di «openrouter/).closest('dialog')!
+    // Sostituisci apre il campo e salva solo al clic su Salva
+    await user.click(within(orRow).getByRole('button', { name: 'Sostituisci Chiave 1 di openrouter' }))
+    const replaceInput = within(orRow).getByLabelText('Nuova chiave per Chiave 1 di openrouter')
+    await user.type(replaceInput, 'sk-or-v1-nuova-chiave-123456')
+    expect(put).not.toHaveBeenCalled()
+    await user.click(within(orRow).getByRole('button', { name: 'Salva' }))
+    expect(put).toHaveBeenCalledWith('/api/v1/secrets/{name}', {
+      params: { path: { name: 'OPENROUTER_API_KEY' } },
+      body: { value: 'sk-or-v1-nuova-chiave-123456' },
+    })
+
+    // Elimina chiede conferma e usa l'endpoint DELETE /connections/{name}/credentials/{credential}
+    await user.click(within(orRow).getByRole('button', { name: 'Elimina Chiave 1 di openrouter' }))
+    const dialog = screen.getByText(/Eliminare la chiave «Chiave 1» di «openrouter»/).closest('dialog')!
     await user.click(within(dialog).getByRole('button', { name: 'Elimina' }))
-    expect(del).toHaveBeenCalledWith('/api/v1/secrets/{name}', { params: { path: { name: 'OPENROUTER_API_KEY' } } })
-    expect(await screen.findByText('Chiave eliminata.')).toBeInTheDocument()
+    expect(del).toHaveBeenCalledWith('/api/v1/settings/connections/{name}/credentials/{credential}', {
+      params: { path: { name: 'openrouter', credential: 'openrouter' } },
+    })
   })
 })
 

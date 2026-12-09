@@ -55,6 +55,7 @@ export function SettingsPage({
 export function SettingsGroup({
   id,
   title,
+  titleInfo,
   description,
   footer,
   children,
@@ -67,6 +68,7 @@ export function SettingsGroup({
 }: {
   id?: string
   title?: ReactNode
+  titleInfo?: ReactNode
   description?: ReactNode
   footer?: ReactNode
   children: ReactNode
@@ -81,6 +83,7 @@ export function SettingsGroup({
   const headingId = title ? (id ? `${id}-titolo` : `${autoId}-titolo`) : undefined
   const contentId = id ? `${id}-contenuto` : `${autoId}-contenuto`
   const expanded = !collapsible || open
+  const titleText = typeof title === 'string' ? title : 'questa sezione'
   return (
     <section
       id={id}
@@ -92,25 +95,28 @@ export function SettingsGroup({
         <div className="flex items-end justify-between gap-3 px-1">
           <div className="flex min-w-0 flex-col gap-0.5">
             {title && (
-              <h3 id={headingId} className="text-meta font-medium text-muted-foreground">
-                {collapsible ? (
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    aria-controls={contentId}
-                    onClick={onToggle}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-left hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                  >
-                    <ChevronRight
-                      className={cn('size-3.5 shrink-0 transition-transform duration-150', open && 'rotate-90')}
-                      aria-hidden
-                    />
-                    <span>{title}</span>
-                  </button>
-                ) : (
-                  title
-                )}
-              </h3>
+              <div className="flex items-center gap-1">
+                <h3 id={headingId} className="text-meta font-medium text-muted-foreground">
+                  {collapsible ? (
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      aria-controls={contentId}
+                      onClick={onToggle}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-left hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                    >
+                      <ChevronRight
+                        className={cn('size-3.5 shrink-0 transition-transform duration-150', open && 'rotate-90')}
+                        aria-hidden
+                      />
+                      <span>{title}</span>
+                    </button>
+                  ) : (
+                    title
+                  )}
+                </h3>
+                {titleInfo && <SettingsInfoButton label={titleText} info={titleInfo} />}
+              </div>
             )}
             {description && <p className="text-meta text-muted-foreground">{description}</p>}
           </div>
