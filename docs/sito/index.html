@@ -1051,6 +1051,28 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; transition: none !important; }
 }
+.aiuto { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+.aiuto a { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 12px; color: var(--fg); text-decoration: none; transition: border-color .2s; }
+.aiuto a:hover { border-color: var(--fg); }
+.aiuto b { font-size: 15px; }
+.aiuto span { font-size: 13.5px; color: var(--faint); }
+.aiuto small { display: none; margin-top: 10px; font-size: 12.5px; color: var(--faint); }
+.aiuto .qr { display: none; width: 104px; height: 104px; border-radius: 10px; }
+.aiuto a.riga { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; column-gap: 12px; }
+.aiuto a.riga i { font-style: normal; color: var(--faint); }
+@media (max-width: 760px) { .aiuto a.riga { grid-template-columns: minmax(0, 1fr) auto; } .aiuto a.riga span { grid-row: 2; } .aiuto a.riga i { grid-row: 1 / 3; grid-column: 2; align-self: center; } }
+@media (hover: hover) and (pointer: fine) and (min-width: 761px) {
+  .aiuto .tg { grid-template-columns: minmax(0, 1fr) auto; column-gap: 18px; align-content: center; padding: 14px 14px 14px 18px; }
+  .aiuto .tg > :not(.qr) { grid-column: 1; }
+  .aiuto .tg small { display: block; align-self: end; }
+  .aiuto .tg .qr { display: block; grid-column: 2; grid-row: 1 / span 3; }
+  .aiuto .tg[data-segnaposto] .qr, .aiuto .tg[data-segnaposto] small { display: none; }
+}
+.comunita { margin-top: 40px; }
+.comunita h3 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
+.comunita > p { margin: 6px 0 0; color: var(--mute); font-size: 14.5px; }
+@media (max-width: 760px) { .aiuto { grid-template-columns: minmax(0, 1fr); } }
+.ck-guida { margin: 22px 0 0; font-size: 15px; } .ck-guida a { color: var(--acc); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -1531,6 +1553,7 @@ a { color: inherit; }
           </div>
         </div>
       </figure>
+      <p class="ck-guida"><a href="chiave.html">Crea la tua chiave in 3 minuti, passo per passo →</a></p>
     </div>
   </section>
 
@@ -1615,6 +1638,16 @@ a { color: inherit; }
       </div>
       <p class="dl-nota">Versione <span data-versione>più recente</span>. RT non passa dagli store, quindi la prima volta macOS o Windows chiedono una conferma: <a href="installa.html">ecco come fare</a>. Tutte le versioni sono nella <a href="https://github.com/atturk/rt/releases">pagina delle release su GitHub</a>.</p>
 
+      <div class="comunita" id="comunita">
+        <h3>Domande, idee, problemi?</h3>
+        <p>Chi usa RT si ritrova qui. E se qualcosa non va, dimmelo.</p>
+        <div class="aiuto">
+          <a class="tg" href="https://t.me/+6isfKTAFLc9jMGI0"><b>Gruppo Telegram</b><span>Domande, consigli e novità da chi usa RT.</span><small>Inquadra il codice con il telefono.</small><img class="qr" src="img/telegram-qr.webp" alt="Codice QR per entrare nel gruppo Telegram dal telefono" width="104" height="104" loading="lazy"></a>
+          <a class="tg" href="https://discord.gg/caqnzNyXnE"><b>Server Discord</b><span>La comunità di RT, divisa per argomenti.</span><small>Inquadra il codice con il telefono.</small><img class="qr" src="img/discord-qr.webp" alt="Codice QR per entrare nel server Discord dal telefono" width="104" height="104" loading="lazy"></a>
+          <a class="riga" href="https://tally.so/r/PR64W1"><b>Segnala un problema o lascia un'idea</b><span>Un modulo breve, bastano due minuti.</span><i aria-hidden="true">→</i></a>
+        </div>
+      </div>
+
       <div class="dona" id="dona">
         <span class="cu" aria-hidden="true">♥</span>
         <p><b>RT è gratuito e lo sviluppa uno studente.</b> Se ti fa risparmiare ore di studio, puoi sostenerlo con una piccola donazione.</p>
@@ -1625,7 +1658,7 @@ a { color: inherit; }
 
   <footer class="pie">
     <div class="wrap">
-      <nav><a href="guida/">Guida</a><a href="guida/privacy/">Privacy</a><a href="https://github.com/atturk/rt">Codice sorgente</a></nav>
+      <nav><a href="guida/">Guida</a><a href="guida/privacy/">Privacy</a><a href="https://t.me/+6isfKTAFLc9jMGI0">Telegram</a><a href="https://discord.gg/caqnzNyXnE">Discord</a><a href="https://tally.so/r/PR64W1">Feedback</a><a href="https://github.com/atturk/rt">Codice sorgente</a></nav>
       <span>© 2026 Attilio Turco · RT è software libero (AGPL-3.0).</span>
       <span>OpenAI, Anthropic, Google Gemini, DeepSeek, OpenRouter e Ollama sono marchi dei rispettivi proprietari e sono citati solo per indicare con quali servizi RT è compatibile. RT non è affiliato, sponsorizzato o approvato da nessuno di loro. macOS è un marchio di Apple Inc., Windows di Microsoft Corporation.</span>
     </div>
