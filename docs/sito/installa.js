@@ -3,7 +3,7 @@
 (function () {
   // Da compilare quando ci sono: link del gruppo Telegram, del server Discord, del modulo di feedback (Tally)
   // e della guida «La tua chiave in 3 minuti». Finché sono vuoti i link restano segnaposto.
-  var LINK = { telegram: 'https://t.me/+6isfKTAFLc9jMGI0', discord: '', feedback: 'https://tally.so/r/PR64W1', chiave: 'chiave.html' };
+  var LINK = { telegram: 'https://t.me/+6isfKTAFLc9jMGI0', discord: 'https://discord.gg/caqnzNyXnE', feedback: 'https://tally.so/r/PR64W1', chiave: 'chiave.html' };
 
   var q = new URLSearchParams(location.search);
   var ua = navigator.userAgent || '';
