@@ -17,6 +17,7 @@ from rt.storage import fs
 
 LESSON_LIMIT = 2 * 1024 * 1024  # 2 MiB UTF-8
 LOGS_LIMIT = 1024 * 1024        # 1 MiB UTF-8
+SAVE_LOGS_LIMIT = 5 * 1024 * 1024  # 5 MiB UTF-8 per il salvataggio su file
 MAX_READ_BYTES = 20 * 1024 * 1024
 DEFAULT_TAIL_LINES = 200
 MIN_KEPT_LINES = 50
@@ -102,6 +103,23 @@ def _local_timezone_label(local_now: datetime) -> str:
     return offset_str
 
 
+def _abbreviate_home(path_str: str) -> str:
+    """Sostituisce il prefisso della home utente con '~' nei percorsi di sistema."""
+    if not path_str:
+        return path_str
+    raw_home = os.path.expanduser("~")
+    real_home = os.path.realpath(raw_home)
+    real_path = os.path.realpath(path_str)
+    for base_path, base_home in ((path_str, raw_home), (real_path, real_home)):
+        if not base_home:
+            continue
+        if base_path == base_home:
+            return "~"
+        if base_path.startswith(base_home + os.sep):
+            return "~" + base_path[len(base_home):]
+    return path_str
+
+
 def rt_header() -> List[str]:
     """Intestazione comune con versione di RT, sistema operativo, cartella dati, data e fuso locale."""
     try:
@@ -117,6 +135,87 @@ def rt_header() -> List[str]:
         f"Generato: {local_now.isoformat(timespec='seconds')}",
         f"Fuso orario: {_local_timezone_label(local_now)}",
     ]
+
+
+def system_info_lines() -> List[str]:
+    """Intestazione estesa con canale, componenti, STT, connessioni (senza chiavi) e fasi."""
+    from pathlib import Path
+
+    root = paths.project_root()
+    try:
+        from rt.core.version import get_current_version, get_update_channel
+        version = get_current_version(root)
+        channel = get_update_channel()
+    except Exception:
+        version, channel = "?", "?"
+
+    local_now = datetime.now().astimezone()
+    lines: List[str] = [
+        f"RT {version} (canale {channel}) · {platform.system()} {platform.release()} ({platform.machine()})",
+        f"Cartella dati: {_abbreviate_home(paths.data_dir())}",
+        f"Generato: {local_now.isoformat(timespec='seconds')}",
+        f"Fuso orario: {_local_timezone_label(local_now)}",
+    ]
+
+    lines.append("Componenti:")
+    try:
+        from rt.core import components
+        for comp in components.list_components():
+            cid = comp.get("id") or "?"
+            name = comp.get("name") or cid
+            state = comp.get("state") or "?"
+            in_use = comp.get("in_use")
+            detail = f" ({in_use})" if in_use else ""
+            err = f" — {comp['error']}" if state == "error" and comp.get("error") else ""
+            lines.append(f"  - {name} [{cid}]: {state}{detail}{err}")
+    except Exception as exc:
+        lines.append(f"  - (non disponibile: {type(exc).__name__})")
+
+    lines.append("Motore di trascrizione:")
+    try:
+        from rt.core.config import load_config
+        from rt.services.settings_service import transcription_engines
+        cfg = load_config()
+        stt_cfg = cfg.transcription
+        engines = transcription_engines(stt_cfg)
+        configured = "custom" if getattr(stt_cfg, "engine", "local") == "custom" else "local"
+        eff = engines.get("effective_engine") or "-"
+        model_info = f", modello={stt_cfg.model}" if configured == "custom" and getattr(stt_cfg, "model", "") else ""
+        lines.append(
+            f"  - configurato={configured}, effettivo={eff}{model_info}"
+            f" (macparakeet={engines.get('macparakeet_installed')}, parakeet={engines.get('parakeet_model_ready')})"
+        )
+    except Exception as exc:
+        lines.append(f"  - (non disponibile: {type(exc).__name__})")
+
+    lines.append("Connessioni configurate:")
+    connections: List[Dict[str, Any]] = []
+    try:
+        from rt.services.connections_service import list_connections
+        connections = list_connections(Path(root))
+        if not connections:
+            lines.append("  - nessuna connessione configurata")
+        for conn in connections:
+            provider = conn.get("provider") or "?"
+            models = conn.get("models") or []
+            models_str = ", ".join(str(m) for m in models) if models else "(nessun modello)"
+            lines.append(f"  - provider={provider} · modelli: {models_str}")
+    except Exception as exc:
+        lines.append(f"  - (non disponibile: {type(exc).__name__})")
+
+    lines.append("Fasi configurate:")
+    try:
+        from rt.services.connections_service import PHASES, phase_selection
+        conn_by_name = {c.get("name"): c for c in connections if c.get("name")}
+        for job, label in PHASES:
+            conn_name, model = phase_selection(Path(root), job, connections)
+            provider = (conn_by_name.get(conn_name) or {}).get("provider") if conn_name else None
+            route_desc = f"{provider or '-'} / {model or '-'}"
+            lines.append(f"  - {label} ({job}): {route_desc}")
+    except Exception as exc:
+        lines.append(f"  - (non disponibile: {type(exc).__name__})")
+
+    return lines
 
 
 def _utf8_bytes(text: str) -> int:
@@ -1102,10 +1201,16 @@ def _assemble_logs_text(
     return "\n\n".join(sections)
 
 
-def logs_debug_text(hours: int = 12) -> Tuple[str, Dict[str, Any]]:
-    """Raccoglie i log di RT delle ultime `hours` ore rispettando il tetto di 1 MiB."""
+def logs_debug_text(
+    hours: int = 12,
+    *,
+    include_system_info: bool = False,
+    max_bytes: int = LOGS_LIMIT,
+) -> Tuple[str, Dict[str, Any]]:
+    """Raccoglie i log di RT delle ultime `hours` ore rispettando `max_bytes` (1 MiB di default, 5 MiB per file)."""
     now = datetime.now()
-    header_block = mask_secrets("\n".join(rt_header()))
+    header_lines = system_info_lines() if include_system_info else rt_header()
+    header_block = mask_secrets("\n".join(header_lines))
     files = _collect_log_files()
 
     if not files:
@@ -1139,8 +1244,8 @@ def logs_debug_text(hours: int = 12) -> Tuple[str, Dict[str, Any]]:
             continue
 
         denoised = _denoise_log_lines(kept, is_api_log=(name == "api.log"))
-        # Il risultato non supera LOGS_LIMIT: inutile mascherare più di 2× quel volume per file.
-        budget, start = 2 * LOGS_LIMIT, len(denoised)
+        # Il risultato non supera max_bytes: inutile mascherare più di 2× quel volume per file.
+        budget, start = 2 * max_bytes, len(denoised)
         while start > 0 and budget > 0:
             start -= 1
             budget -= _utf8_bytes(denoised[start]) + 1
@@ -1163,14 +1268,14 @@ def logs_debug_text(hours: int = 12) -> Tuple[str, Dict[str, Any]]:
 
     text = mask_secrets(_assemble_logs_text(header_block, summary_block, entries))
     total_bytes = _utf8_bytes(text)
-    if total_bytes <= LOGS_LIMIT:
+    if total_bytes <= max_bytes:
         return text, {"bytes": total_bytes, "troncato": False}
 
     # Riduci dalla testa del file più grande (in byte), tenendo almeno min_keep (50) righe per file:
     # così i registri piccoli (es. worker.log) restano interi e paga chi ha scritto di più (di solito api.log).
     sizes = [sum(_utf8_bytes(ln) + 1 for ln in e["lines"]) for e in entries]
     current = total_bytes
-    while current > LOGS_LIMIT:
+    while current > max_bytes:
         candidates = [i for i, e in enumerate(entries) if len(e["lines"]) > e["min_keep"]]
         if not candidates:
             break
@@ -1182,7 +1287,7 @@ def logs_debug_text(hours: int = 12) -> Tuple[str, Dict[str, Any]]:
         if not entry["reduced"]:
             entry["reduced"] = True
             current += len(", ridotto")
-    text = _assemble_logs_text(header_block, summary_block, entries)
+    text = mask_secrets(_assemble_logs_text(header_block, summary_block, entries))
 
     troncato = any(entry["reduced"] for entry in entries)
     return text, {"bytes": _utf8_bytes(text), "troncato": troncato}

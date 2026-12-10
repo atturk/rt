@@ -38889,6 +38889,54 @@
         ]
       }
     },
+    "/api/v1/system/logs/debug/download": {
+      "get": {
+        "operationId": "download_system_debug_logs_api_v1_system_logs_debug_download_get",
+        "parameters": [
+          {
+            "description": "Numero di ore di registro da includere (1..72)",
+            "in": "query",
+            "name": "hours",
+            "required": false,
+            "schema": {
+              "default": 12,
+              "description": "Numero di ore di registro da includere (1..72)",
+              "maximum": 72,
+              "minimum": 1,
+              "title": "Hours",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {}
+            },
+            "description": "File di testo con registri e informazioni di sistema"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Scarica i registri di debug e le informazioni di sistema (senza segreti)",
+        "tags": [
+          "sistema"
+        ]
+      }
+    },
     "/api/v1/system/opened-files/{token}": {
       "get": {
         "operationId": "get_opened_file_api_v1_system_opened_files__token__get",

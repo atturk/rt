@@ -9,7 +9,8 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { copyFromRequest } from '@/lib/copyText'
-import { exportLessonsMultiple } from '@/lib/fileStatus'
+import { fetchExport } from '@/lib/fileExport'
+import { exportLessonsMultiple, trackFileExport } from '@/lib/fileStatus'
 import { formatBytes } from '@/lib/jobs'
 import type { DesktopActionConfirmation, DesktopActionResult, DiagnosticsReport } from '@/types/backup'
 
@@ -331,7 +332,7 @@ export function AvanzateSection() {
                         }
                       />
                       {item.id === 'mostra_registri' && (
-                        <CopyLogsRow disabled={busyAction !== null} onNotice={setNotice} onError={setError} />
+                        <LogDebugRows disabled={busyAction !== null} onNotice={setNotice} onError={setError} />
                       )}
                       {item.id === 'diagnostica' && diagnostics && (
                         <div className="px-4 pb-3" data-testid="diagnostics-summary">
@@ -359,7 +360,7 @@ export function AvanzateSection() {
                   )
                 })}
                 {showCopyLogsAtEnd && (
-                  <CopyLogsRow disabled={busyAction !== null} onNotice={setNotice} onError={setError} />
+                  <LogDebugRows disabled={busyAction !== null} onNotice={setNotice} onError={setError} />
                 )}
               </SettingsGroup>
             )
@@ -453,6 +454,71 @@ function CopyLogsRow({
         </Button>
       }
     />
+  )
+}
+
+function SaveLogsRow({
+  disabled = false,
+  onError,
+}: {
+  disabled?: boolean
+  onError: (message: string | null) => void
+}) {
+  const [saving, setSaving] = useState(false)
+
+  async function handleSave() {
+    setSaving(true)
+    onError(null)
+    const url = '/api/v1/system/logs/debug/download'
+    try {
+      await trackFileExport((signal) => fetchExport(url, { signal }), {
+        busyMessage: 'Preparo i registri…',
+        doneLabel: 'Registri salvati',
+        fileType: 'text/plain',
+        url,
+        shareTitle: 'Registri di RT',
+      })
+    } catch (err) {
+      onError(errorMessage(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <SettingsRow
+      label="Salva registri"
+      description="Salva in un file le ultime 12 ore dei registri e le informazioni di sistema, senza chiavi né token."
+      compactControl
+      control={
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={saving || disabled}
+          data-testid="save-logs"
+          onClick={() => void handleSave()}
+        >
+          {saving ? 'Salvo…' : 'Salva'}
+        </Button>
+      }
+    />
+  )
+}
+
+function LogDebugRows({
+  disabled = false,
+  onNotice,
+  onError,
+}: {
+  disabled?: boolean
+  onNotice: (message: string | null) => void
+  onError: (message: string | null) => void
+}) {
+  return (
+    <>
+      <CopyLogsRow disabled={disabled} onNotice={onNotice} onError={onError} />
+      <SaveLogsRow disabled={disabled} onError={onError} />
+    </>
   )
 }
 
@@ -561,7 +627,7 @@ function BrowserAdvancedActions({
             </>
           }
         />
-        <CopyLogsRow onNotice={onNotice} onError={onError} />
+        <LogDebugRows onNotice={onNotice} onError={onError} />
       </SettingsGroup>
 
       {importJobId && (

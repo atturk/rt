@@ -8,10 +8,17 @@ import { api } from '@/api/client'
 import { AvanzateSection } from './advanced'
 
 const mockExportLessonsMultiple = vi.fn()
+const mockTrackFileExport = vi.fn()
+const mockFetchExport = vi.fn()
 const mockSendLessonZips = vi.fn()
+
+vi.mock('@/lib/fileExport', () => ({
+  fetchExport: (...args: unknown[]) => mockFetchExport(...args),
+}))
 
 vi.mock('@/lib/fileStatus', () => ({
   exportLessonsMultiple: (...args: unknown[]) => mockExportLessonsMultiple(...args),
+  trackFileExport: (...args: unknown[]) => mockTrackFileExport(...args),
 }))
 
 vi.mock('@/api/jobs', () => ({
@@ -40,6 +47,8 @@ function renderAvanzate() {
 
 beforeEach(() => {
   mockExportLessonsMultiple.mockReset()
+  mockTrackFileExport.mockReset()
+  mockFetchExport.mockReset()
   mockSendLessonZips.mockReset()
 })
 
@@ -214,5 +223,37 @@ describe('AvanzateSection', () => {
 
     await user.click(btn)
     expect(await screen.findByText('Registri copiati (1.0 MB, ridotti alle righe più recenti).')).toBeInTheDocument()
+  })
+
+  it('mostra Salva registri e avvia il download tramite trackFileExport + fetchExport', async () => {
+    const user = userEvent.setup()
+    const fakeFile = new File(['contenuto'], 'rt-registri-20261210-1200.txt', { type: 'text/plain' })
+    mockFetchExport.mockResolvedValue(fakeFile)
+    mockTrackFileExport.mockImplementation(async (fn: (signal: AbortSignal) => Promise<File>) => {
+      const controller = new AbortController()
+      return fn(controller.signal)
+    })
+
+    renderAvanzate()
+
+    const saveBtn = screen.getByTestId('save-logs')
+    expect(saveBtn).toHaveTextContent('Salva')
+    expect(screen.getByText('Salva registri')).toBeInTheDocument()
+
+    await user.click(saveBtn)
+    await waitFor(() => expect(mockTrackFileExport).toHaveBeenCalledTimes(1))
+    expect(mockFetchExport).toHaveBeenCalledWith(
+      '/api/v1/system/logs/debug/download',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+    expect(mockTrackFileExport).toHaveBeenCalledWith(
+      expect.any(Function),
+      expect.objectContaining({
+        busyMessage: 'Preparo i registri…',
+        doneLabel: 'Registri salvati',
+        fileType: 'text/plain',
+        url: '/api/v1/system/logs/debug/download',
+      }),
+    )
   })
 })

@@ -137,6 +137,25 @@ def get_system_debug_logs(
     return schemas.DebugLogOut(testo=text, bytes=meta["bytes"], troncato=meta["troncato"])
 
 
+@router.get("/system/logs/debug/download",
+            summary="Scarica i registri di debug e le informazioni di sistema (senza segreti)",
+            response_class=Response,
+            responses={200: {"content": {"text/plain": {}},
+                             "description": "File di testo con registri e informazioni di sistema"}})
+def download_system_debug_logs(
+    _actor: Actor,
+    hours: int = Query(12, ge=1, le=72, description="Numero di ore di registro da includere (1..72)"),
+) -> Response:
+    from datetime import datetime
+    from urllib.parse import quote
+    from rt.services.debug_bundle import SAVE_LOGS_LIMIT, logs_debug_text
+
+    text, _meta = logs_debug_text(hours=hours, include_system_info=True, max_bytes=SAVE_LOGS_LIMIT)
+    filename = datetime.now().astimezone().strftime("rt-registri-%Y%m%d-%H%M.txt")
+    disposition = f"attachment; filename*=UTF-8''{quote(filename)}"
+    return Response(content=text, media_type="text/plain; charset=utf-8", headers={"Content-Disposition": disposition})
+
+
 @router.get("/system/info", response_model=SystemInfo, summary="Versione, canale di aggiornamento e cartelle di RT")
 def system_info(_actor: Actor) -> SystemInfo:
     import platform

@@ -13,6 +13,7 @@ from rt.services.debug_bundle import (
     LESSON_LIMIT,
     LOGS_LIMIT,
     REDUCED_NOTICE,
+    SAVE_LOGS_LIMIT,
     lesson_debug_text,
     logs_debug_text,
     mask_secrets,
@@ -244,9 +245,24 @@ def test_debug_endpoints(fake_rt_env, api_client, tmp_path, monkeypatch):
     assert api_client.get("/api/v1/system/logs/debug", params={"hours": 73}).status_code == 422
     assert api_client.get("/api/v1/readonly/system/logs/debug").status_code == 404
 
+    res_dl = api_client.get("/api/v1/system/logs/debug/download", params={"hours": 12})
+    assert res_dl.status_code == 200
+    assert res_dl.headers["content-type"].startswith("text/plain")
+    disp = res_dl.headers.get("content-disposition", "")
+    import re as _re
+    assert _re.search(r"attachment; filename\*=UTF-8''rt-registri-\d{8}-\d{4}\.txt$", disp), disp
+    assert "Componenti:" in res_dl.text
+    assert "Motore di trascrizione:" in res_dl.text
+    assert "Connessioni configurate:" in res_dl.text
+    assert "Fasi configurate:" in res_dl.text
+    assert "supersecret123" not in res_dl.text
+    assert "code=[REDACTED]" in res_dl.text
+    assert api_client.get("/api/v1/readonly/system/logs/debug/download").status_code == 404
+
     api_client.headers.pop("Authorization", None)
     assert api_client.get(f"/api/v1/lessons/{lesson_id}/debug-log").status_code == 401
     assert api_client.get("/api/v1/system/logs/debug").status_code == 401
+    assert api_client.get("/api/v1/system/logs/debug/download").status_code == 401
 
 
 def test_logs_debug_text_old_unstamped_noise_polling_and_summary(fake_rt_env):
@@ -492,3 +508,81 @@ def test_lesson_debug_text_reduction_drops_judge_before_main(fake_rt_env, tmp_pa
     assert meta["bytes"] <= LESSON_LIMIT
     assert "REWRITE_PRESERVATO" in text
     assert '"id": 0,' not in text  # le righe judge più vecchie vengono tolte per prime
+
+
+def test_save_logs_bundle_includes_system_header_abbreviates_home_and_5mb_cap(tmp_path, monkeypatch):
+    home_dir = tmp_path / "utente_test"
+    data_dir = home_dir / "Library" / "Application Support" / "RT"
+    config_dir = data_dir / "config"
+    logs_dir = data_dir / "logs"
+    logs_dir.mkdir(parents=True)
+    config_dir.mkdir(parents=True)
+
+    monkeypatch.setenv("HOME", str(home_dir))
+    monkeypatch.setenv("USERPROFILE", str(home_dir))
+    monkeypatch.setenv("RT_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("RT_FAKE_SECRET_ENV", "super-secret-api-key-test-999")
+
+    import yaml
+    (config_dir / "general.yaml").write_text(
+        yaml.safe_dump({
+            "credentials": [{"name": "openrouter_key", "provider": "openrouter", "env_var": "RT_FAKE_SECRET_ENV"}],
+            "connections": [{
+                "name": "ConnTest",
+                "provider": "openrouter",
+                "credentials": ["openrouter_key"],
+                "models": ["google/gemini-2.5-pro", "openai/gpt-5"],
+            }],
+        }),
+        encoding="utf-8",
+    )
+    (config_dir / "rewrite.yaml").write_text(
+        yaml.safe_dump({
+            "primary": {
+                "provider": "openrouter",
+                "credential": "openrouter_key",
+                "model": "google/gemini-2.5-pro",
+            }
+        }),
+        encoding="utf-8",
+    )
+    from rt.llm.credentials import GLOBAL_CREDENTIALS
+    monkeypatch.setattr(
+        GLOBAL_CREDENTIALS,
+        "sanitize_secrets",
+        lambda t: t.replace("super-secret-api-key-test-999", "***"),
+    )
+
+    now = datetime.now()
+    ts = (now - timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+    # ~1.5 MB di log: oltre 1 MB (LOGS_LIMIT) ma ampiamente dentro 5 MB (SAVE_LOGS_LIMIT)
+    payload = "L" * 800
+    log_lines = [f"{ts} riga {i:04d} {payload}" for i in range(1800)]
+    log_lines.append(f"{ts} errore token 123456789:ABCdefGHIjklMNOpqrsTUVwxyz0123456789 super-secret-api-key-test-999")
+    (logs_dir / "api.log").write_text("\n".join(log_lines), encoding="utf-8")
+
+    text, meta = logs_debug_text(hours=12, include_system_info=True, max_bytes=SAVE_LOGS_LIMIT)
+    assert meta["troncato"] is False
+    assert LOGS_LIMIT < meta["bytes"] <= SAVE_LOGS_LIMIT
+    assert f"Cartella dati: ~{os.sep}Library{os.sep}Application Support{os.sep}RT" in text
+    assert "(canale " in text
+    assert "Componenti:" in text
+    assert "Motore di trascrizione:" in text
+    assert "Connessioni configurate:" in text
+    assert "provider=openrouter" in text
+    assert "google/gemini-2.5-pro" in text
+    assert "Fasi configurate:" in text
+    assert "Rewrite (rewrite): openrouter / google/gemini-2.5-pro" in text
+    assert "openrouter_key" not in text
+    assert "super-secret-api-key-test-999" not in text
+    assert "123456789:ABCdefGHIjklMNOpqrsTUVwxyz0123456789" not in text
+    assert "[REDACTED_TELEGRAM]" in text
+
+    # Verifica rispetto del tetto 5 MB quando i log lo superano
+    huge_payload = "H" * 2000
+    huge_lines = [f"{ts} huge-{i:04d} {huge_payload}" for i in range(3000)]  # > 6 MB
+    (logs_dir / "api.log").write_text("\n".join(huge_lines), encoding="utf-8")
+    capped_text, capped_meta = logs_debug_text(hours=12, include_system_info=True, max_bytes=SAVE_LOGS_LIMIT)
+    assert capped_meta["troncato"] is True
+    assert capped_meta["bytes"] <= SAVE_LOGS_LIMIT
+    assert len(capped_text.encode("utf-8")) <= SAVE_LOGS_LIMIT
