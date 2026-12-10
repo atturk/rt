@@ -1,5 +1,24 @@
 # Novità di RT
 
+## 4.3.13b1 — 2026-12-10
+
+### Novità
+
+- **«Salva registri» nelle impostazioni Avanzate**: salva in un file le ultime 12 ore dei registri con le informazioni di sistema (versione, canale, stato dei componenti, motore di trascrizione, connessioni e fasi configurate), senza chiavi né token.
+- **Pacchetto «Debug (senza media)» per le lezioni**: dal menu Esporta della lezione puoi scaricare un archivio testuale con metadati, trascrizione, scaletta, unità, documento, stato della pipeline, registri, storico dei job, chiamate LLM, elenco delle fonti (senza contenuto) e domande di recall, con segreti mascherati.
+
+### Modifiche
+
+- **Registri di accesso più compatti**: le raffiche ripetitive sullo stesso percorso vengono riassunte in una sola riga al minuto nei log.
+
+### Correzioni
+
+- **Domande personalizzate e modalità mista**: i tipi di domanda personalizzati compaiono ora anche filtrando o ripassando una singola unità, e la modalità mista permette di generare domande quando il pool è vuoto.
+- **Scrittura atomica nei file di registro**: le aggiunte parallele ai file su database e su disco non si sovrascrivono né perdono righe.
+- **Avanzamento delle immagini in tempo reale**: il monitor mostra l'indice effettivo (`i/N`) durante la descrizione delle immagini.
+- **Parametri sensibili nei registri HTTP**: valori di `code`, `token` e `key` nelle query URL registrate nei log di accesso vengono oscurati.
+- **Avvio più leggero dell'interfaccia web**: migliorato il caricamento iniziale del bundle separando i dialoghi secondari.
+
 ## 4.3.12 — 2026-12-09
 
 Raccoglie le beta da 4.3.12b1 a 4.3.12b6 e le ultime novità: domande ripensate, Archivio e nuova lezione rifatti, connessioni più ordinate.
