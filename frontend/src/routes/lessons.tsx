@@ -630,8 +630,8 @@ function LessonHeaderActions({ lesson: l, panel, onToggle }: { lesson: Schemas['
           { label: 'PDF', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=pdf`, 'Preparo il PDF…', 'PDF pronto', 'application/pdf'), title: a.export_markdown.preview ? PREVIEW_HINT : undefined, unavailable: reason(a.export_markdown) },
           { label: 'Lezione (.rt)', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=zip&scope=all${exportStudy ? '&study=1' : ''}`, 'Preparo la lezione…', 'Lezione pronta (.rt)', 'application/zip'), title: a.export_zip.preview ? PREVIEW_HINT : undefined, unavailable: reason(a.export_zip) },
           { label: 'Solo le fonti (zip)', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=zip&scope=sources`, 'Preparo le fonti…', 'Fonti pronte', 'application/zip') },
-          { label: 'Debug (senza media)', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=zip&scope=debug`, 'Preparo il pacchetto di debug…', 'Debug pronto', 'application/zip') },
           { label: 'Includi lo stato di studio', checked: exportStudy, onSelect: () => setExportStudy(!exportStudy) },
+          { label: 'Debug (senza media)', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=zip&scope=debug`, 'Preparo il pacchetto di debug…', 'Debug pronto', 'application/zip') },
         ]}
       />
     </div>

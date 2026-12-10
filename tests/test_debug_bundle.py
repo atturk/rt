@@ -753,6 +753,7 @@ def test_lesson_debug_zip_excludes_media_and_source_contents_and_masks_secrets(
         assert any(n.endswith("/debug/jobs.json") for n in names)
         assert any(n.endswith("/debug/llm_calls.jsonl") for n in names)
         assert any(n.endswith("/debug/worker.log") for n in names)
+        assert not any("/history/" in n for n in names)
 
         sources_entry = next(n for n in names if n.endswith("/debug/sources_metadata.json"))
         sources_json = json.loads(zf.read(sources_entry).decode("utf-8"))

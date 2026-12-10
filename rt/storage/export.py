@@ -197,8 +197,8 @@ def _collect_debug(lesson_dir: str) -> List[Tuple[str, Source]]:
     included_paths: set = set()
     for rel, src in sorted(names.items()):
         rel_norm = rel.replace(os.sep, "/").lstrip("./")
-        if rel_norm in source_paths or fs.is_media_name(rel_norm):
-            continue
+        if rel_norm in source_paths or fs.is_media_name(rel_norm) or rel_norm.startswith("history/"):
+            continue  # le versioni precedenti duplicano i file correnti: restano fuori
         ext = os.path.splitext(rel_norm)[1].lower()
         if ext in COMPRESSED_EXTENSIONS or ext not in DEBUG_TEXT_EXTENSIONS:
             continue
