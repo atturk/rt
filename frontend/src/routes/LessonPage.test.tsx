@@ -64,6 +64,10 @@ it('la preferenza sul server controlla lo stato di studio nell esportazione ZIP'
 
   fireEvent.click(screen.getByRole('menuitem', { name: 'Lezione (.rt)' }))
   expect(globalThis.fetch).toHaveBeenCalledWith('/api/v1/lessons/1/export?format=zip&scope=all', expect.anything())
+
+  fireEvent.click(screen.getByRole('button', { name: 'Esporta' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Debug (senza media)' }))
+  expect(globalThis.fetch).toHaveBeenCalledWith('/api/v1/lessons/1/export?format=zip&scope=debug', expect.anything())
 })
 
 it('PDF: se il browser per la stampa manca mostra il motivo invece di scaricare un file', async () => {

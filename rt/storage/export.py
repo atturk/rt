@@ -31,7 +31,10 @@ from typing import Callable, Dict, List, Optional, Tuple, Union
 
 from rt.storage import fs
 
-SCOPES = ("final", "all", "sources")
+SCOPES = ("final", "all", "sources", "debug")
+DEBUG_TEXT_EXTENSIONS = frozenset({
+    ".txt", ".md", ".json", ".jsonl", ".yaml", ".yml", ".log", ".csv", ".tsv", ".html",
+})
 ERRORS_FILE = "Errori concettuali.md"
 _TITLED_MD = re.compile(r"^\[\d{4}-\d{2}-\d{2}\] .+\.md$")
 _MD_LINK = re.compile(r"!?\[[^\]]*\]\(<?([^)>\s]+)>?(?:\s+\"[^\"]*\")?\)|<img[^>]+src=\"([^\"]+)\"")
@@ -130,6 +133,8 @@ def collect(lesson_dir: str, scope: str = "final") -> List[Tuple[str, Source]]:
         raise ExportError(f"Ambito di export sconosciuto: {scope} (usa {', '.join(SCOPES)})")
     if scope == "sources":
         return _collect_sources(lesson_dir)
+    if scope == "debug":
+        return _collect_debug(lesson_dir)
     names = lesson_file_names(lesson_dir)
     mode = export_mode(lesson_dir, names)
     if scope == "all":
@@ -152,6 +157,169 @@ def collect(lesson_dir: str, scope: str = "final") -> List[Tuple[str, Source]]:
     markdown_text = _read(names[final]).decode("utf-8", errors="replace")
     picked_names += referenced_assets(markdown_text, names)
     return [(n, names[n]) for n in picked_names]
+
+
+def _collect_debug(lesson_dir: str) -> List[Tuple[str, Source]]:
+    """Pacchetto diagnostico testuale della lezione (zero media, segreti mascherati)."""
+    from datetime import datetime
+    from rt.core import paths
+    from rt.core.idempotency import PROCESSOR_VERSIONS, check_phase_status
+    from rt.core.lesson_paths import lesson_path
+    from rt.core.sources import load_sources
+    from rt.core.version import get_current_version, get_update_channel
+    from rt.services.debug_bundle import (
+        _collect_worker_log_section,
+        _lesson_meta,
+        collect_lesson_jobs_data,
+        collect_lesson_llm_calls,
+        mask_secrets,
+        system_info_lines,
+    )
+    from rt.services.lesson_service import lesson_id_for_dir
+
+    def masked_bytes(text: str) -> bytes:
+        return mask_secrets(text).encode("utf-8")
+
+    names = lesson_file_names(lesson_dir)
+    lid = lesson_id_for_dir(lesson_dir)
+
+    try:
+        sources = load_sources(lesson_dir, include_removed=True, readonly=True)
+    except Exception:
+        sources = []
+    source_paths = {
+        s.file.replace(os.sep, "/").lstrip("./")
+        for s in sources
+        if getattr(s, "file", None)
+    }
+
+    items: List[Tuple[str, Source]] = []
+    included_paths: set = set()
+    for rel, src in sorted(names.items()):
+        rel_norm = rel.replace(os.sep, "/").lstrip("./")
+        if rel_norm in source_paths or fs.is_media_name(rel_norm):
+            continue
+        ext = os.path.splitext(rel_norm)[1].lower()
+        if ext in COMPRESSED_EXTENSIONS or ext not in DEBUG_TEXT_EXTENSIONS:
+            continue
+        content = _read(src).decode("utf-8", errors="replace")
+        items.append((rel_norm, masked_bytes(content)))
+        included_paths.add(rel_norm)
+
+    # Stato pipeline, versioni e metadati della lezione
+    phases_out = {}
+    for phase in ("prepare", "outline", "rewrite", "review", "build"):
+        try:
+            st, detail = check_phase_status(lesson_dir, phase)
+            phases_out[phase] = {"status": getattr(st, "value", str(st)), "detail": detail}
+        except Exception as exc:
+            phases_out[phase] = {"status": "error", "detail": str(exc)}
+
+    try:
+        mode = export_mode(lesson_dir, names)
+    except Exception:
+        mode = "unknown"
+
+    meta_out = _lesson_meta(lid, lesson_dir) if lid is not None else None
+    pipeline_status = {
+        "lesson_id": lid,
+        "folder_name": os.path.basename(os.path.normpath(lesson_dir)),
+        "storage": "db" if fs.is_db_lesson(lesson_dir) else "folder",
+        "export_mode": mode,
+        "processor_versions": dict(PROCESSOR_VERSIONS),
+        "phases": phases_out,
+        "lesson_meta": meta_out,
+    }
+    items.append(("debug/phase_statuses.json", masked_bytes(json.dumps(pipeline_status, ensure_ascii=False, indent=2, default=str))))
+
+    # Metadati delle fonti (MAI il contenuto)
+    sources_meta = []
+    for s in sources:
+        src_path = os.path.join(lesson_dir, s.file)
+        size_bytes = None
+        try:
+            if fs.isfile(src_path):
+                size_bytes = fs.getsize(src_path)
+        except OSError:
+            size_bytes = None
+        sources_meta.append({
+            "id": s.id,
+            "name": os.path.basename(s.file),
+            "file": s.file,
+            "tipo": s.tipo,
+            "size_bytes": size_bytes,
+            "hash": s.impronta,
+            "pagine": s.pagine,
+            "ordine": s.ordine,
+            "aggiunta_il": s.aggiunta_il,
+            "rimossa_il": s.rimossa_il,
+            "estrai": s.estrai,
+            "uso": s.uso,
+            "affidabilita": s.affidabilita,
+            "nota": s.nota,
+            "parti": [p.model_dump() for p in s.parti] if s.parti else None,
+        })
+    items.append(("debug/sources_metadata.json", masked_bytes(json.dumps(sources_meta, ensure_ascii=False, indent=2))))
+
+    # Storico job + eventi ed errori
+    jobs_data = collect_lesson_jobs_data(lesson_dir, lid)
+    items.append(("debug/jobs.json", masked_bytes(json.dumps(jobs_data, ensure_ascii=False, indent=2, default=str))))
+
+    job_ids = [j["id"] for j in jobs_data if j.get("id")]
+    worker_excerpt = _collect_worker_log_section(lesson_dir, job_ids)
+    items.append(("debug/worker.log", masked_bytes(worker_excerpt + "\n")))
+
+    # Righe llm_calls dal database (JSONL)
+    llm_rows = collect_lesson_llm_calls(lesson_dir, lid)
+    llm_jsonl = "\n".join(json.dumps(row, ensure_ascii=False, default=str) for row in llm_rows)
+    if llm_jsonl:
+        llm_jsonl += "\n"
+    items.append(("debug/llm_calls.jsonl", masked_bytes(llm_jsonl)))
+
+    # Informazioni di sistema (senza segreti)
+    items.append(("debug/system_info.txt", masked_bytes("\n".join(system_info_lines()) + "\n")))
+
+    # LEGGIMI con versione di RT e data
+    try:
+        root = paths.project_root()
+        version = get_current_version(root)
+        channel = get_update_channel()
+    except Exception:
+        version, channel = "?", "?"
+    now_local = datetime.now().astimezone()
+    leggimi = (
+        f"Pacchetto di debug RT {version} (canale {channel})\n"
+        f"Esportato il: {now_local.isoformat(timespec='seconds')}\n"
+        f"Lezione: {_short_debug_title(lesson_dir)} (id={lid if lid is not None else '-'})\n\n"
+        "Questo archivio contiene esclusivamente file di testo utili alla diagnostica "
+        "(metadati, trascrizione, scaletta, bozza, documento finale, stato pipeline, "
+        "log della lezione, storico dei job, chiamate LLM, elenco delle fonti senza contenuto "
+        "e domande di recall), con chiavi API e token mascherati.\n"
+        "Nessun file audio, immagine o documento media originale è incluso.\n"
+    )
+    if "LEGGIMI.txt" not in included_paths:
+        items.insert(0, ("LEGGIMI.txt", masked_bytes(leggimi)))
+    else:
+        items.insert(0, ("debug/LEGGIMI.txt", masked_bytes(leggimi)))
+
+    return items
+
+
+def _short_debug_title(lesson_dir: str) -> str:
+    try:
+        from rt.core.lesson_paths import lesson_path
+        from rt.core.state import read_info_yaml
+        info = read_info_yaml(lesson_path(lesson_dir, "info.yaml"))
+        raw = str((info or {}).get("titolo") or "").strip()
+    except Exception:
+        raw = ""
+    if not raw:
+        raw = os.path.basename(os.path.normpath(lesson_dir))
+    cleaned = "".join(c for c in raw if c not in '/\\:*?"<>|').strip()
+    cleaned = " ".join(cleaned.split())
+    if len(cleaned) > 60:
+        cleaned = cleaned[:60].rstrip(" -_.")
+    return cleaned or "lezione"
 
 
 def _collect_sources(lesson_dir: str) -> List[Tuple[str, Source]]:
@@ -225,6 +393,8 @@ def zip_name(lesson_dir: str, scope: str = "all") -> str:
     base = os.path.basename(os.path.normpath(lesson_dir))
     if scope == "sources":
         return f"{base} - fonti.zip"
+    if scope == "debug":
+        return f"{_short_debug_title(lesson_dir)}-debug.zip"
     return f"{base}{PREVIEW_SUFFIX if is_preview(lesson_dir) else ''}.rt"
 
 

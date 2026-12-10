@@ -52,7 +52,7 @@ _RE_JSON_FIELD = re.compile(
     r'(?i)"(api[_-]?key|authorization|token|secret|password)"\s*:\s*"[^"]{6,}"'
 )
 _RE_HEADER = re.compile(
-    r"(?i)(x-api-key|x-goog-api-key|authorization)\s*:\s*\S+"
+    r"(?i)(x-api-key|x-goog-api-key|authorization)\s*:\s*(?:Bearer\s+|Basic\s+|Token\s+)?\S+"
 )
 
 _RE_LOG_TIMESTAMP = re.compile(
@@ -338,10 +338,13 @@ def _job_matches_lesson(job: Any, folder_name: str, lesson_id: Optional[int]) ->
     return False
 
 
-def _collect_jobs_section(
+def collect_lesson_jobs_data(
     lesson_dir: str,
     lesson_id: Optional[int] = None,
-) -> Tuple[str, List[str], List[Dict[str, Any]]]:
+    *,
+    event_limit: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    """Restituisce lo storico dei job e dei rispettivi eventi per una lezione."""
     from sqlalchemy import select
     from rt.db.engine import get_database
     from rt.db.models import Job, JobEvent, Lesson
@@ -350,14 +353,12 @@ def _collect_jobs_section(
 
     db = get_database()
     if db is None:
-        return "(database non disponibile)", [], []
+        return []
 
     norm_dir = normalize_lesson_path(lesson_dir)
     candidates = list({lesson_dir, norm_dir})
     folder_name = os.path.basename(lesson_dir.rstrip("/\\"))
-    lines: List[str] = []
-    job_ids: List[str] = []
-    non_succeeded: List[Dict[str, Any]] = []
+    out: List[Dict[str, Any]] = []
 
     with read_scope(db) as session:
         direct_jobs = session.scalars(
@@ -389,51 +390,154 @@ def _collect_jobs_section(
             reverse=True,
         )[:30]
 
-        if not jobs:
-            return "(nessun job registrato)", [], []
         for job in jobs:
-            job_ids.append(job.id)
-            if job.state != "succeeded":
-                non_succeeded.append({
-                    "id8": job.id[:8],
-                    "type": job.type,
-                    "state": job.state,
-                    "error": job.error,
-                })
-            lines.append(
-                f"- {job.id[:8]} | {job.type} | {job.state} "
-                f"| tentativi {job.attempts}/{job.max_attempts} "
-                f"| creato={_format_dt(job.created_at)} "
-                f"| avviato={_format_dt(job.started_at)} "
-                f"| finito={_format_dt(job.finished_at)}"
-            )
-            if job.error:
-                lines.append(f"  errore: {job.error}")
-            non_progress = list(reversed(session.scalars(
-                select(JobEvent)
-                .where(JobEvent.job_id == job.id, JobEvent.type != "phase_progress")
-                .order_by(JobEvent.id.desc())
-                .limit(15)
-            ).all()))
-            last_progress = session.scalars(
-                select(JobEvent)
-                .where(JobEvent.job_id == job.id, JobEvent.type == "phase_progress")
-                .order_by(JobEvent.id.desc())
-                .limit(1)
-            ).first()
-            events = list(non_progress)
-            if last_progress is not None:
-                events.append(last_progress)
-            events.sort(key=lambda ev: ev.id)
-            for ev in events:
-                payload = ev.payload if isinstance(ev.payload, dict) else {}
-                brief = payload.get("message")
-                if not brief and payload:
-                    brief = json.dumps(payload, ensure_ascii=False)
-                if brief and len(str(brief)) > 200:
-                    brief = str(brief)[:200] + "…"
-                suffix = f": {brief}" if brief else ""
-                lines.append(f"  [{_format_dt(ev.created_at)}] {ev.type}{suffix}")
+            if event_limit is not None:
+                non_progress = list(reversed(session.scalars(
+                    select(JobEvent)
+                    .where(JobEvent.job_id == job.id, JobEvent.type != "phase_progress")
+                    .order_by(JobEvent.id.desc())
+                    .limit(event_limit)
+                ).all()))
+                last_progress = session.scalars(
+                    select(JobEvent)
+                    .where(JobEvent.job_id == job.id, JobEvent.type == "phase_progress")
+                    .order_by(JobEvent.id.desc())
+                    .limit(1)
+                ).first()
+                events = list(non_progress)
+                if last_progress is not None:
+                    events.append(last_progress)
+                events.sort(key=lambda ev: ev.id)
+            else:
+                events = list(session.scalars(
+                    select(JobEvent)
+                    .where(JobEvent.job_id == job.id)
+                    .order_by(JobEvent.id.asc())
+                ).all())
+
+            out.append({
+                "id": job.id,
+                "type": job.type,
+                "state": job.state,
+                "attempts": job.attempts,
+                "max_attempts": job.max_attempts,
+                "error": job.error,
+                "progress": job.progress,
+                "result": job.result,
+                "created_at": _format_dt(job.created_at),
+                "started_at": _format_dt(job.started_at),
+                "finished_at": _format_dt(job.finished_at),
+                "events": [
+                    {
+                        "id": ev.id,
+                        "type": ev.type,
+                        "payload": ev.payload if isinstance(ev.payload, dict) else {},
+                        "created_at": _format_dt(ev.created_at),
+                    }
+                    for ev in events
+                ],
+            })
+    return out
+
+
+def collect_lesson_llm_calls(
+    lesson_dir: str,
+    lesson_id: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    """Restituisce le righe llm_calls della lezione ordinate per id."""
+    from sqlalchemy import select
+    from rt.db.engine import get_database
+    from rt.db.models import Lesson, LlmCall
+    from rt.db.repositories import normalize_lesson_path
+    from rt.db.session import read_scope
+
+    db = get_database()
+    if db is None:
+        return []
+
+    norm_dir = normalize_lesson_path(lesson_dir)
+    candidates = list({lesson_dir, norm_dir})
+    with read_scope(db) as session:
+        lid = lesson_id
+        if lid is None:
+            row = session.scalars(select(Lesson).where(Lesson.path.in_(candidates))).first()
+            lid = row.id if row is not None else None
+        if lid is None:
+            return []
+        rows = session.scalars(
+            select(LlmCall)
+            .where(LlmCall.lesson_id == lid)
+            .order_by(LlmCall.id.asc())
+        ).all()
+        return [
+            {
+                "id": row.id,
+                "lesson_id": row.lesson_id,
+                "execution_id": row.execution_id,
+                "request_id": row.request_id,
+                "job": row.job,
+                "unit_id": row.unit_id,
+                "route_role": row.route_role,
+                "provider": row.provider,
+                "model": row.model,
+                "cached_input_tokens": row.cached_input_tokens,
+                "input_tokens": row.input_tokens,
+                "output_tokens": row.output_tokens,
+                "reasoning_tokens": row.reasoning_tokens,
+                "total_tokens": row.total_tokens,
+                "estimated_cost": row.estimated_cost,
+                "status": row.status,
+                "failure_class": row.failure_class,
+                "timestamp": row.timestamp,
+                "payload": row.payload,
+            }
+            for row in rows
+        ]
+
+
+def _collect_jobs_section(
+    lesson_dir: str,
+    lesson_id: Optional[int] = None,
+) -> Tuple[str, List[str], List[Dict[str, Any]]]:
+    from rt.db.engine import get_database
+
+    if get_database() is None:
+        return "(database non disponibile)", [], []
+
+    jobs = collect_lesson_jobs_data(lesson_dir, lesson_id, event_limit=15)
+    if not jobs:
+        return "(nessun job registrato)", [], []
+
+    lines: List[str] = []
+    job_ids: List[str] = []
+    non_succeeded: List[Dict[str, Any]] = []
+    for job in jobs:
+        job_ids.append(job["id"])
+        if job["state"] != "succeeded":
+            non_succeeded.append({
+                "id8": job["id"][:8],
+                "type": job["type"],
+                "state": job["state"],
+                "error": job["error"],
+            })
+        lines.append(
+            f"- {job['id'][:8]} | {job['type']} | {job['state']} "
+            f"| tentativi {job['attempts']}/{job['max_attempts']} "
+            f"| creato={job['created_at']} "
+            f"| avviato={job['started_at']} "
+            f"| finito={job['finished_at']}"
+        )
+        if job["error"]:
+            lines.append(f"  errore: {job['error']}")
+        for ev in job["events"]:
+            payload = ev["payload"]
+            brief = payload.get("message")
+            if not brief and payload:
+                brief = json.dumps(payload, ensure_ascii=False)
+            if brief and len(str(brief)) > 200:
+                brief = str(brief)[:200] + "…"
+            suffix = f": {brief}" if brief else ""
+            lines.append(f"  [{ev['created_at']}] {ev['type']}{suffix}")
     return "\n".join(lines), job_ids, non_succeeded
 
 

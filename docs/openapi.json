@@ -24168,17 +24168,18 @@
             }
           },
           {
-            "description": "final: Markdown finale, errori concettuali e immagini richiamate; all: tutti i file della lezione, audio compreso; sources: solo le fonti (audio della lezione in m4a, PDF e altri file)",
+            "description": "final: Markdown finale, errori concettuali e immagini richiamate; all: tutti i file della lezione, audio compreso; sources: solo le fonti (audio della lezione in m4a, PDF e altri file); debug: pacchetto testuale di diagnostica senza file media",
             "in": "query",
             "name": "scope",
             "required": false,
             "schema": {
               "default": "final",
-              "description": "final: Markdown finale, errori concettuali e immagini richiamate; all: tutti i file della lezione, audio compreso; sources: solo le fonti (audio della lezione in m4a, PDF e altri file)",
+              "description": "final: Markdown finale, errori concettuali e immagini richiamate; all: tutti i file della lezione, audio compreso; sources: solo le fonti (audio della lezione in m4a, PDF e altri file); debug: pacchetto testuale di diagnostica senza file media",
               "enum": [
                 "final",
                 "all",
-                "sources"
+                "sources",
+                "debug"
               ],
               "title": "Scope",
               "type": "string"

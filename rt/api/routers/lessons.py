@@ -524,9 +524,10 @@ async def export_lesson(
     lesson_id: int, lesson_dir: LessonDir, _actor: Actor,
     format: Literal["markdown", "zip", "pdf"] = Query("markdown", description="markdown: solo il documento finale; "
                                                "zip: archivio con i file scelti da scope; pdf: documento finale in PDF"),
-    scope: Literal["final", "all", "sources"] = Query("final", description="final: Markdown finale, errori concettuali e "
+    scope: Literal["final", "all", "sources", "debug"] = Query("final", description="final: Markdown finale, errori concettuali e "
                                            "immagini richiamate; all: tutti i file della lezione, audio compreso; "
-                                           "sources: solo le fonti (audio della lezione in m4a, PDF e altri file)"),
+                                           "sources: solo le fonti (audio della lezione in m4a, PDF e altri file); "
+                                           "debug: pacchetto testuale di diagnostica senza file media"),
     study: bool = Query(False, description="Include lo stato di studio nello ZIP completo"),
 ):
     from urllib.parse import quote
