@@ -12,6 +12,7 @@ import { useDesktopJobSignals } from '@/components/jobs/useDesktopJobSignals'
 import { useOpenedFiles } from '@/lib/useOpenedFiles'
 import { PageBody } from '@/components/shell/PageHeader'
 import { NewLessonContext, type NewLessonOptions } from '@/components/shell/newLesson'
+import { GlobalFileDrop } from '@/components/shell/GlobalFileDrop'
 import { useConverters } from '@/api/converters'
 import { Alert } from '@/components/ui/alert'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
@@ -32,7 +33,6 @@ const BackupDialog = lazy(() => import('@/components/shell/BackupDialog').then((
 
 // Il popup si scarica quando lo si apre: non serve per mostrare la prima pagina.
 const NewLessonDialog = lazy(() => import('@/components/lessons/NewLessonDialog').then((m) => ({ default: m.NewLessonDialog })))
-const GlobalFileDrop = lazy(() => import('@/components/shell/GlobalFileDrop').then((m) => ({ default: m.GlobalFileDrop })))
 const ImageViewer = lazy(() => import('@/components/images/ImageViewer').then((m) => ({ default: m.ImageViewer })))
 
 type Section = { to: string; label: string; icon: LucideIcon; match: (path: string) => boolean; badge?: 'jobs' | 'settings' }
@@ -232,12 +232,11 @@ export function Layout() {
           ))}
         </nav>}
       </div>
-      <Suspense fallback={null}>
-        <GlobalFileDrop
-          disabled={!!newLessonOptions}
-          onDropFiles={(files) => openNewLesson({ initialFiles: files })}
-        />
-      </Suspense>
+      {/* Non lazy: il velo deve rispondere anche al primo trascinamento subito dopo l'avvio. */}
+      <GlobalFileDrop
+        disabled={!!newLessonOptions}
+        onDropFiles={(files) => openNewLesson({ initialFiles: files })}
+      />
       <Suspense fallback={null}><ImageViewer /></Suspense>
       <Suspense fallback={null}><BackupDialog /></Suspense>
       <Suspense fallback={null}><FileStatusBar /></Suspense>

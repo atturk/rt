@@ -4014,6 +4014,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/logs/debug/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scarica i registri di debug e le informazioni di sistema (senza segreti) */
+        get: operations["download_system_debug_logs_api_v1_system_logs_debug_download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/opened-files/{token}": {
         parameters: {
             query?: never;
@@ -17354,8 +17371,8 @@ export interface operations {
             query?: {
                 /** @description markdown: solo il documento finale; zip: archivio con i file scelti da scope; pdf: documento finale in PDF */
                 format?: "markdown" | "zip" | "pdf";
-                /** @description final: Markdown finale, errori concettuali e immagini richiamate; all: tutti i file della lezione, audio compreso; sources: solo le fonti (audio della lezione in m4a, PDF e altri file) */
-                scope?: "final" | "all" | "sources";
+                /** @description final: Markdown finale, errori concettuali e immagini richiamate; all: tutti i file della lezione, audio compreso; sources: solo le fonti (audio della lezione in m4a, PDF e altri file); debug: pacchetto testuale di diagnostica senza file media */
+                scope?: "final" | "all" | "sources" | "debug";
                 /** @description Include lo stato di studio nello ZIP completo */
                 study?: boolean;
             };
@@ -28175,6 +28192,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DebugLogOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_system_debug_logs_api_v1_system_logs_debug_download_get: {
+        parameters: {
+            query?: {
+                /** @description Numero di ore di registro da includere (1..72) */
+                hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File di testo con registri e informazioni di sistema */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": unknown;
                 };
             };
             /** @description Validation Error */
