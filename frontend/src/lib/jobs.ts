@@ -31,6 +31,7 @@ export const JOB_TYPE_LABELS: Record<string, string> = {
   recall_batch: 'Domande di recall',
   recall_rules_update: 'Aggiorna regole dai voti',
   recall_refill: 'Rifornimento domande',
+  recall_vasta_split: 'Conversione domande vaste',
   unit_relevance: 'Etichette del classificatore',
   recall_evaluate: 'Valutazione risposta',
   transcribe_voice: 'Trascrizione vocale',
