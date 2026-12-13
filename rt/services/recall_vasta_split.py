@@ -45,6 +45,13 @@ class VastaSplitResult(BaseModel):
     items: List[VastaSplitItem]
 
 
+def _in_progress(bank, question: RecallQuestion) -> bool:
+    """Una vasta già posta con una risposta (es. in attesa dell'approfondimento) resta col flusso vecchio."""
+    from rt.pipeline.recall import current_answers
+    return question.status == RecallQuestionStatus.ASKED and any(
+        a.answer_text.strip() for a in current_answers(bank, question))
+
+
 def _candidates(bank) -> List[RecallQuestion]:
     return [
         q
@@ -53,6 +60,7 @@ def _candidates(bank) -> List[RecallQuestion]:
         and q.punti is None
         and not q.vasta_split_failed
         and q.status in (RecallQuestionStatus.PENDING, RecallQuestionStatus.ASKED)
+        and not _in_progress(bank, q)
     ]
 
 
@@ -248,7 +256,7 @@ def split_legacy_vasta(lesson_dir: str, *, force_mock: bool = False) -> Dict[str
         for q in latest.questions:
             if q.type != RecallQuestionType.VASTA or q.punti is not None or q.vasta_split_failed:
                 continue
-            if q.status not in (RecallQuestionStatus.PENDING, RecallQuestionStatus.ASKED):
+            if q.status not in (RecallQuestionStatus.PENDING, RecallQuestionStatus.ASKED) or _in_progress(latest, q):
                 continue
             if q.id in converted_map:
                 new_text, punti = converted_map[q.id]

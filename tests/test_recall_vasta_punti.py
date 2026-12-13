@@ -463,9 +463,21 @@ def test_api_points_opened_resume_and_subject_lesson_title(api_client, rt_db, tm
     assert job_done["result"]["max_rounds"] == 3
 
     # Resume view ricostruisce rounds, points_covered, errors
-    resume = recall_service.question_resume_view(lesson_dir, load_recall_bank(lesson_dir).questions[0])
+    resume = recall_service.question_resume_view(lesson_dir, next(q for q in load_recall_bank(lesson_dir).questions if q.id == qid))
     saved_ev = resume["saved_evaluation"]
     assert saved_ev["points_opened_before_answer"] is True
     assert saved_ev["points_covered"] == [0]
     assert len(saved_ev["rounds"]) == 1
     assert saved_ev["errors"] == []
+
+
+def test_split_skips_asked_vasta_with_answer_in_progress(tmp_path):
+    from rt.core.models import RecallAnswer, RecallBank, RecallQuestion, RecallQuestionStatus, RecallQuestionType
+    from rt.services.recall_vasta_split import _candidates
+    q = RecallQuestion(id="recall_000001", type=RecallQuestionType.VASTA, unit_ids=["1.1"],
+                       question_text="Discuti il danno cellulare, analizzando steatosi e gonfiore.",
+                       pregenerated_material="scaletta", status=RecallQuestionStatus.ASKED)
+    bank = RecallBank(questions=[q], answers=[RecallAnswer(question_id=q.id, answer_text="prima risposta")])
+    assert _candidates(bank) == []
+    bank.answers = []
+    assert [c.id for c in _candidates(bank)] == [q.id]
