@@ -221,12 +221,19 @@ def handle_recall_answer(
     *,
     mark_answered: bool = True,
     is_followup: bool = False,
+    round_num: Optional[int] = None,
     actor: str = "system",
 ) -> Optional[str]:
     """Salva la risposta a una domanda mirata/vasta e la valuta con l'LLM.
     Ritorna il testo di valutazione, o None se la domanda non esiste o è un quiz
     (i quiz si rispondono con un bottone, gestiti a parte)."""
-    from rt.pipeline.recall import load_recall_bank, record_recall_answer, evaluate_recall_answer
+    from rt.pipeline.recall import (
+        evaluate_recall_answer,
+        evaluate_vasta_round,
+        load_recall_bank,
+        record_recall_answer,
+        record_vasta_round,
+    )
 
     bank = load_recall_bank(lesson_dir)
     question = next((q for q in bank.questions if q.id == question_id), None)
@@ -235,6 +242,26 @@ def handle_recall_answer(
 
     if force_mock is None:
         force_mock = load_recall_session_state(lesson_dir).get("force_mock", False)
+
+    if question.type == RecallQuestionType.VASTA and question.punti and not is_followup:
+        evaluation = evaluate_vasta_round(
+            lesson_dir,
+            question_id,
+            answer_text,
+            is_voice=is_voice,
+            force_mock=bool(force_mock),
+            round_num=round_num,
+        )
+        record_vasta_round(
+            lesson_dir,
+            question_id,
+            evaluation,
+            is_voice=is_voice,
+            mark_answered=mark_answered,
+        )
+        if getattr(evaluation, "vasta_is_final", False) and mark_answered:
+            maybe_enqueue_dopo_variants(lesson_dir, question_id, force_mock=bool(force_mock), actor=actor)
+        return evaluation
 
     evaluation = evaluate_recall_answer(lesson_dir, question_id, answer_text, force_mock=force_mock, is_followup=is_followup)
     has_followup = bool(getattr(evaluation, "domanda_followup", None))
@@ -373,6 +400,7 @@ def question_view(question, reveal: bool = False, outcome=None, *, lesson_dir=No
     data = {
         "id": question.id, "type": question.type.value, "custom_type": question.custom_type, "unit_ids": list(question.unit_ids),
         "question_text": question.question_text, "options": question.options,
+        "punti": question.punti,
         "status": question.status.value, "outcome": outcome,
         "discard_reasons": question.discard_reasons, "comment": question.comment,
         "da_verificare": getattr(question, "da_verificare", False),
@@ -418,15 +446,23 @@ def question_resume_view(lesson_dir, question, actor=None):
     from rt.pipeline.recall import load_recall_bank, current_answers
     bank = load_recall_bank(lesson_dir)
     cur = current_answers(bank, question)
-    saved = next((a for a in reversed(cur) if a.evaluation), None)
+    saved = next((a for a in reversed(cur) if a.evaluation or a.rounds), None)
     if saved is not None:
-        result['saved_evaluation'] = _normalize_answer_scores({key: getattr(saved, key) for key in (
+        payload = _normalize_answer_scores({key: getattr(saved, key) for key in (
             'answer_text', 'evaluation', 'outcome', 'correttezza', 'completezza', 'attinenza',
             'domanda_followup', 'followup_question', 'followup_answer', 'followup_evaluation',
             'followup_correttezza', 'followup_completezza', 'followup_attinenza'
         )})
-        result['saved_evaluation']['parte_mancante'] = None if saved.domanda_followup else saved.parte_mancante
-    else:
+        payload['evaluation'] = payload.get('evaluation') or ""
+        payload['parte_mancante'] = None if saved.domanda_followup else saved.parte_mancante
+        payload['rounds'] = [r.model_dump(mode="json") for r in (saved.rounds or [])]
+        payload['points_covered'] = list(saved.points_covered or [])
+        payload['points_unknown'] = list(saved.points_unknown or [])
+        payload['points_opened_before_answer'] = bool(saved.points_opened_before_answer)
+        payload['grade'] = saved.grade
+        payload['errors'] = list(saved.rounds[-1].errors) if saved.rounds else []
+        result['saved_evaluation'] = payload
+    if saved is None or not saved.evaluation:
         from rt.services.jobs import get_job_queue, ACTIVE_STATES
         pending = next((job for job in get_job_queue().list(state=list(ACTIVE_STATES), lesson_id=lesson_dir)
                         if job.type == 'recall_evaluate' and job.payload.get('question_id') == question.id
@@ -491,7 +527,7 @@ def question_list(lesson_dir: str, reveal: bool = False) -> dict:
     from rt.pipeline.recall import load_recall_bank
     from rt.pipeline.ledger import load_resolved_draft
     from rt.services.previous_study import unit_changes
-    from rt.services.recall_editing import question_outcome_and_scores
+    from rt.services.recall_editing import _last_answer, question_outcome_and_scores
     bank = load_recall_bank(lesson_dir)
     votes = {}
     for a in sorted(bank.answers, key=lambda a: a.answered_at):
@@ -507,9 +543,10 @@ def question_list(lesson_dir: str, reveal: bool = False) -> dict:
     questions = []
     for q in bank.questions:
         esito, punteggi = question_outcome_and_scores(bank, q, threshold=threshold)
+        last_ans = _last_answer(bank, q.id)
         view = question_view(q, reveal=reveal or q.status != RecallQuestionStatus.PENDING, outcome=outcomes.get(q.id), lesson_dir=lesson_dir, unit_changes=changes)
         view.update(created_at=q.created_at, classifier_level=q.classifier_level, vote=votes.get(q.id),
-                    esito=esito, punteggi=punteggi)
+                    esito=esito, punteggi=punteggi, grade=last_ans.grade if last_ans else None)
         questions.append(view)
     used = {uid for q in bank.questions for uid in q.unit_ids}
     return {"questions": questions, "unit_titles": {uid: titles[uid] for uid in titles if uid in used}}

@@ -1604,11 +1604,13 @@ class LLMClient:
                 qtype = RecallQuestionType.VASTA
                 options = None
                 correct_index = None
+                punti = ["Punto essenziale 1", "Punto essenziale 2", "Punto essenziale 3"]
                 pregenerated = "[MOCK] Scaletta ideale: 1) Punto essenziale; 2) Punto essenziale; 3) Punto essenziale."
             else:
                 qtype = RecallQuestionType.MIRATA
                 options = None
                 correct_index = None
+                punti = None
                 pregenerated = None
 
             return RecallQuestion(  # type: ignore
@@ -1618,6 +1620,7 @@ class LLMClient:
                 question_text="[MOCK] Domanda generata automaticamente per test offline.",
                 options=options,
                 correct_index=correct_index,
+                punti=punti,
                 pregenerated_material=pregenerated,
             )
 

@@ -14,10 +14,15 @@ from rt.db.engine import get_database
 from rt.db.models import Setting
 from rt.db.session import joined_scope, read_scope
 from rt.llm.prompts import (
+    _LEGACY_RECALL_VASTA_SYSTEM_PROMPT,
     IMAGE_DESCRIPTION_SYSTEM_PROMPT,
     OUTLINE_SYSTEM_PROMPT,
+    RECALL_COVERAGE_DECISION_INSTRUCTIONS,
+    RECALL_COVERAGE_LLM_SYSTEM_PROMPT,
     RECALL_EVAL_FOLLOWUP_SYSTEM_PROMPT,
     RECALL_EVAL_MIRATA_SYSTEM_PROMPT,
+    RECALL_EVAL_VASTA_ERRORS_SYSTEM_PROMPT,
+    RECALL_EVAL_VASTA_LEGACY_SYSTEM_PROMPT,
     RECALL_EVAL_VASTA_SYSTEM_PROMPT,
     RECALL_MIRATA_SYSTEM_PROMPT,
     RECALL_QUIZ_SYSTEM_PROMPT,
@@ -72,6 +77,21 @@ PROMPTS: Dict[str, PromptSpec] = {
         group="Recall, valutazione",
         default=RECALL_EVAL_VASTA_SYSTEM_PROMPT,
     ),
+    "recall_eval_vasta_legacy": PromptSpec(
+        label="Risposta vasta (senza punti)",
+        group="Recall, valutazione",
+        default=RECALL_EVAL_VASTA_LEGACY_SYSTEM_PROMPT,
+    ),
+    "recall_eval_vasta_errori": PromptSpec(
+        label="Errori risposta vasta",
+        group="Recall, valutazione",
+        default=RECALL_EVAL_VASTA_ERRORS_SYSTEM_PROMPT,
+    ),
+    "recall_coverage_llm": PromptSpec(
+        label="Copertura punti (fallback LLM)",
+        group="Recall, valutazione",
+        default=RECALL_COVERAGE_LLM_SYSTEM_PROMPT,
+    ),
     "recall_eval_followup": PromptSpec(
         label="Approfondimento",
         group="Recall, valutazione",
@@ -82,6 +102,11 @@ PROMPTS: Dict[str, PromptSpec] = {
         label="Tipo di domanda (quiz o mirata)",
         group="Modello decisionale",
         default=_attr("rt.services.question_types", "INSTRUCTIONS"),
+    ),
+    "decision_recall_coverage": PromptSpec(
+        label="Copertura dei punti (domande vaste)",
+        group="Modello decisionale",
+        default=RECALL_COVERAGE_DECISION_INSTRUCTIONS,
     ),
     "decision_image_role": PromptSpec(
         label="Ruolo delle immagini",
@@ -188,11 +213,49 @@ def migrate_prompt_overrides() -> bool:
     return True
 
 
+_LEGACY_PROMPT_DEFAULTS: Dict[str, tuple[str, ...]] = {
+    "recall_vasta": (_LEGACY_RECALL_VASTA_SYSTEM_PROMPT,),
+    "recall_eval_vasta": (RECALL_EVAL_VASTA_LEGACY_SYSTEM_PROMPT,),
+}
+
+
+def migrate_legacy_prompt_defaults() -> bool:
+    """Se una personalizzazione salvata è identica al vecchio predefinito, passa al nuovo."""
+    db = get_database()
+    if db is None:
+        return False
+    keys = [f"prompt_text:{name}" for name in _LEGACY_PROMPT_DEFAULTS]
+    with read_scope(db) as session:
+        rows = list(session.execute(select(Setting.key, Setting.value).where(Setting.key.in_(keys))))
+    candidates = []
+    for key, value in rows:
+        name = key.removeprefix("prompt_text:")
+        old_defaults = {text.strip() for text in _LEGACY_PROMPT_DEFAULTS.get(name, ())}
+        if str(value or "").strip() in old_defaults:
+            candidates.append(name)
+    if not candidates:
+        return False
+    changed = False
+    with joined_scope(db) as session:
+        for name in candidates:
+            text_row = session.get(Setting, f"prompt_text:{name}")
+            if text_row is not None:
+                old_defaults = {text.strip() for text in _LEGACY_PROMPT_DEFAULTS[name]}
+                if str(text_row.value or "").strip() in old_defaults:
+                    session.delete(text_row)
+                    hash_row = session.get(Setting, f"prompt_base_hash:{name}")
+                    if hash_row is not None:
+                        session.delete(hash_row)
+                    changed = True
+    return changed
+
+
 def effective_system(name: str, default: Optional[str] = None) -> str:
     if name not in PROMPTS:
         raise ValueError(f"Nome del prompt sconosciuto: {name}")
     try:
         migrate_prompt_overrides()
+        migrate_legacy_prompt_defaults()
     except Exception:
         # Una migrazione non riuscita non deve bloccare le chiamate LLM: si riprova alla prossima.
         logging.getLogger(__name__).warning("Migrazione delle istruzioni dei prompt non riuscita", exc_info=True)
@@ -208,6 +271,7 @@ def set_prompt(name: str, text: str) -> None:
     if name not in PROMPTS or len(text) > MAX_PROMPT_LENGTH:
         raise ValueError("Nome del prompt o lunghezza non validi.")
     migrate_prompt_overrides()
+    migrate_legacy_prompt_defaults()
     clean = text.strip()
     base = default_text(name)
     if not clean or clean == base.strip():
@@ -241,6 +305,7 @@ def get_prompt(name: str) -> Dict[str, Any]:
     if name not in PROMPTS:
         raise ValueError(f"Nome del prompt sconosciuto: {name}")
     migrate_prompt_overrides()
+    migrate_legacy_prompt_defaults()
     saved = _read(f"prompt_text:{name}")
     saved_hash = _read(f"prompt_base_hash:{name}")
     return _build_prompt_entry(name, PROMPTS[name], saved, saved_hash)
@@ -248,6 +313,7 @@ def get_prompt(name: str) -> Dict[str, Any]:
 
 def list_prompts() -> List[Dict[str, Any]]:
     migrate_prompt_overrides()
+    migrate_legacy_prompt_defaults()
     db = get_database()
     stored: Dict[str, str] = {}
     if db is not None:

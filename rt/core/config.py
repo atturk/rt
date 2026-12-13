@@ -489,6 +489,7 @@ CLASSIFIER_MODES = {
     "drift": ("off", "manual", "observe", "pipeline"),
     "enrichment": ("off", "manual", "pipeline"),
     "images": ("off", "manual"),
+    "recall_coverage": ("off", "pipeline"),
 }
 
 
@@ -527,7 +528,8 @@ class ClassifierConfig(BaseModel):
     jobs: Dict[str, ClassifierJobConfig] = Field(default_factory=lambda: {
         name: ClassifierJobConfig(mode=mode) for name, mode in {
             "relevance": "observe", "question_types": "pipeline", "section_labels": "pipeline",
-            "prefilter": "off", "drift": "off", "enrichment": "manual", "images": "manual"}.items()})
+            "prefilter": "off", "drift": "off", "enrichment": "manual", "images": "manual",
+            "recall_coverage": "pipeline"}.items()})
 
     @model_validator(mode="after")
     def valid_jobs(self):
@@ -548,7 +550,8 @@ def migrate_classifier(jev, enrichment):
     modes = {"relevance": relevance, "question_types": "off" if relevance == "off" else "pipeline",
              "section_labels": "off" if relevance == "off" else "pipeline", "prefilter": prefilter,
              "drift": prefilter, "enrichment": {"disabled": "off", "manual": "manual", "automatic": "pipeline"}[enrichment.mode],
-             "images": "off" if enrichment.mode == "disabled" else "manual"}
+             "images": "off" if enrichment.mode == "disabled" else "manual",
+             "recall_coverage": "pipeline"}
     jobs = {name: ClassifierJobConfig(mode=mode) for name, mode in modes.items()}
     if jev.model != shared:
         for name in ("prefilter", "drift"):

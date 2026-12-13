@@ -27,6 +27,7 @@ import {
   useAnswerVoice,
   useEndSession,
   useNextQuestion,
+  usePointsOpened,
   usePrefetchRecallStatic,
   useRecallHistory,
   useRecallOverview,
@@ -40,8 +41,11 @@ import {
   useSubjectRecall,
   useVote,
   type RecallQuestion,
+  type RecallRoundRecord,
   type RecallType,
 } from '@/api/recall'
+import { PointsBox } from './PointsBox'
+import { VastaFinalCard, VastaIntermediateThread, type VastaFinalState } from './VastaColloquium'
 import { JobProgress } from '@/components/JobProgress'
 import { MathText } from '@/components/MathText'
 import { PageHeader } from '@/components/shell/PageHeader'
@@ -149,6 +153,7 @@ export function LightweightSession({
   const prefetchStatic = usePrefetchRecallStatic()
   const answerSeen = useAnswerSeen(activeLessonId)
   const markSeen = answerSeen.mutateAsync
+  const pointsOpenedMutation = usePointsOpened(activeLessonId)
   const answerMutation = useAnswer(activeLessonId)
   const voiceMutation = useAnswerVoice(activeLessonId)
   const voteMutation = useVote(activeLessonId)
@@ -228,6 +233,12 @@ export function LightweightSession({
     parteMancante?: string | null
   } | null>(null)
 
+  // Stato multi-giro per domande vaste con punti
+  const [vastaRounds, setVastaRounds] = useState<RecallRoundRecord[]>([])
+  const [vastaCovered, setVastaCovered] = useState<number[]>([])
+  const [vastaFinal, setVastaFinal] = useState<VastaFinalState | null>(null)
+  const pointsOpenedSentRef = useRef<Set<string>>(new Set())
+
   // Risposta di approfondimento
   const [followupAnswer, setFollowupAnswer] = useState<string>('')
   const [showFollowupVoice, setShowFollowupVoice] = useState<boolean>(false)
@@ -246,10 +257,26 @@ export function LightweightSession({
     if (!currentQuestion) return
     const saved = currentQuestion.saved_evaluation
     if (!saved) return
+    const hasPointsVasta = currentQuestion.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
+    if (hasPointsVasta && !saved.evaluation) {
+      return
+    }
     let active = true
     void markSeen(currentQuestion.id).then(() => {
       if (!active) return
-      setWrittenAnswer(saved.answer_text)
+      if (hasPointsVasta) {
+        setVastaRounds(saved.rounds ?? [])
+        setVastaCovered(saved.points_covered ?? [])
+        setVastaFinal({
+          grade: saved.grade ?? 0,
+          outcome: saved.outcome ?? undefined,
+          commento: saved.evaluation,
+          correttezza: saved.correttezza,
+          completezza: saved.completezza,
+          attinenza: saved.attinenza,
+        })
+      }
+      setWrittenAnswer(hasPointsVasta ? '' : saved.answer_text)
       setEvaluatedResult({
         outcome: saved.outcome ?? undefined,
         explanation: saved.evaluation,
@@ -284,6 +311,9 @@ export function LightweightSession({
       setFollowupAnswer('')
       setShowFollowupVoice(false)
       setEvaluatedResult(null)
+      setVastaRounds([])
+      setVastaCovered([])
+      setVastaFinal(null)
       setEvaluationJob(null)
       setFailedEvaluationJob(null)
       setRegenerationJob(null)
@@ -298,7 +328,9 @@ export function LightweightSession({
         if (isSelection) {
           const res = await nextSubject.mutateAsync({ qtype: typeToAsk, exclude: excludeId })
           if (seq !== requestSeq.current) return
-          q = res.question
+          q = res.lesson_title && !res.question.lesson_title
+            ? { ...res.question, lesson_title: res.lesson_title }
+            : res.question
           setQuestionLessonId(res.lesson_id)
         } else if (lessonId) {
           q = await nextLesson.mutateAsync({
@@ -313,6 +345,16 @@ export function LightweightSession({
           return
         }
         setCurrentQuestion(q)
+        if (q.type === 'vasta' && (q.punti?.length ?? 0) > 0 && q.saved_evaluation) {
+          if (q.saved_evaluation.points_opened_before_answer) {
+            pointsOpenedSentRef.current.add(q.id)
+          }
+          if (!q.saved_evaluation.evaluation) {
+            setVastaRounds(q.saved_evaluation.rounds ?? [])
+            setVastaCovered(q.saved_evaluation.points_covered ?? [])
+            setVastaFinal(null)
+          }
+        }
         setEvaluationJob(q.evaluation_job_id ?? null)
         setQuestionCount((c) => c + 1)
       } catch (err: unknown) {
@@ -390,13 +432,22 @@ export function LightweightSession({
     }
   }
 
+  const handlePointsOpened = () => {
+    if (!currentQuestion || !activeLessonId) return
+    if (pointsOpenedSentRef.current.has(currentQuestion.id)) return
+    pointsOpenedSentRef.current.add(currentQuestion.id)
+    pointsOpenedMutation.mutate(currentQuestion.id)
+  }
+
   // Risposta aperta scritta
   const handleWrittenAnswer = async () => {
     if (!writtenAnswer.trim() || !currentQuestion || !activeLessonId) return
+    const hasPointsVasta = currentQuestion.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
     try {
       const result = await answerMutation.mutateAsync({
         questionId: currentQuestion.id,
         answer: writtenAnswer.trim(),
+        ...(hasPointsVasta ? { round: vastaRounds.length + 1 } : {}),
       })
       setFailedEvaluationJob(null)
       if (result.job) setEvaluationJob(result.job.job_id)
@@ -408,10 +459,12 @@ export function LightweightSession({
   // Risposta vocale
   const handleVoiceAnswer = async (audio: File) => {
     if (!currentQuestion || !activeLessonId) return
+    const hasPointsVasta = currentQuestion.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
     try {
       const job = await voiceMutation.mutateAsync({
         questionId: currentQuestion.id,
         audio,
+        ...(hasPointsVasta ? { round: vastaRounds.length + 1 } : {}),
       })
       setFailedEvaluationJob(null)
       setEvaluationJob(job.job_id)
@@ -428,8 +481,36 @@ export function LightweightSession({
       return
     }
     const questionId = currentQuestion?.id
+    const hasPointsVasta = currentQuestion?.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
     const { data } = await history.refetch()
     const saved = data?.answers.find((a) => a.question_id === questionId) // la cronologia arriva dalla più recente
+    if (hasPointsVasta) {
+      setVastaRounds(saved?.rounds ?? [])
+      setVastaCovered(saved?.points_covered ?? [])
+      setWrittenAnswer('')
+      setShowVoiceRecorder(false)
+      setEvaluationJob(null)
+      if (saved?.evaluation) {
+        if (questionId) await answerSeen.mutateAsync(questionId)
+        setVastaFinal({
+          grade: saved.grade ?? 0,
+          outcome: saved.outcome ?? undefined,
+          commento: saved.evaluation,
+          correttezza: saved.correttezza,
+          completezza: saved.completezza,
+          attinenza: saved.attinenza,
+        })
+        setEvaluatedResult({
+          outcome: saved.outcome ?? undefined,
+          explanation: saved.evaluation,
+          correttezza: saved.correttezza,
+          completezza: saved.completezza,
+          attinenza: saved.attinenza,
+        })
+        if (activeLessonId) prefetchStatic(activeLessonId)
+      }
+      return
+    }
     if (questionId && saved?.evaluation) await answerSeen.mutateAsync(questionId)
     setEvaluationJob(null)
     setEvaluatedResult({
@@ -524,8 +605,13 @@ export function LightweightSession({
   // Non lo so
   const handleDontKnow = async () => {
     if (!currentQuestion || !activeLessonId) return
+    const hasPointsVasta = currentQuestion.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
     try {
-      const res = await answerMutation.mutateAsync({ questionId: currentQuestion.id, dontKnow: true })
+      const res = await answerMutation.mutateAsync({
+        questionId: currentQuestion.id,
+        dontKnow: true,
+        ...(hasPointsVasta ? { round: vastaRounds.length + 1 } : {}),
+      })
       if (res.job) {
         setEvaluationJob(res.job.job_id)
         return
@@ -665,7 +751,8 @@ export function LightweightSession({
   const unitPending = unit ? Object.values(unit.pending).reduce((a, b) => a + b, 0) : 0
   // Le domande vaste non si attaccano a una singola unità: nel ripasso dell'unità non ci sono.
   const isQuiz = currentQuestion?.type === 'quiz'
-  const isAnswered = evaluatedResult !== null || evaluationJob !== null
+  const isVastaWithPoints = currentQuestion?.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
+  const isAnswered = evaluatedResult !== null || evaluationJob !== null || vastaFinal !== null
   const hasFollowupEval = Boolean(evaluatedResult?.followupEvaluation)
   const displayCorrettezza = hasFollowupEval
     ? (evaluatedResult?.followupCorrettezza ?? evaluatedResult?.correttezza)
@@ -883,17 +970,37 @@ export function LightweightSession({
           {!loadingNext && currentQuestion && (
             <div className="flex flex-col gap-4" data-testid="recall-question" data-question-id={currentQuestion.id} data-type={questionTypeId(currentQuestion)}>
               <div className="flex flex-col gap-1">
-                <p className="text-meta text-muted-foreground">
-                  {typeLabel(questionTypeId(currentQuestion), types).toUpperCase()} · unità {currentQuestion.unit_ids.join(', ')} · domanda {questionCount}
+                <p className="flex flex-wrap items-center gap-x-1 text-meta text-muted-foreground" data-testid="recall-question-meta">
+                  {currentQuestion.lesson_title ? (
+                    <>
+                      <span>{typeLabel(questionTypeId(currentQuestion), types).toUpperCase()} ·</span>
+                      <Tooltip content={currentQuestion.lesson_title}>
+                        {(trigger) => (
+                          <span
+                            {...trigger}
+                            className="inline-block max-w-[200px] truncate align-bottom"
+                            data-testid="question-lesson-title"
+                          >
+                            {currentQuestion.lesson_title}
+                          </span>
+                        )}
+                      </Tooltip>
+                      <span>· unità {currentQuestion.unit_ids.join(', ')} · domanda {questionCount}</span>
+                    </>
+                  ) : (
+                    `${typeLabel(questionTypeId(currentQuestion), types).toUpperCase()} · unità ${currentQuestion.unit_ids.join(', ')} · domanda ${questionCount}`
+                  )}
                 </p>
-                <h2 className="text-heading font-semibold leading-relaxed flex items-center gap-2">
-                  <MathText text={currentQuestion.question_text} />
+                <h2 className="flex items-start gap-2 text-heading font-semibold leading-relaxed">
+                  <span className="min-w-0 flex-1 text-justify hyphens-auto" data-testid="recall-question-text">
+                    <MathText text={currentQuestion.question_text} />
+                  </span>
                   {currentQuestion.precedente && (
                     <Tooltip content="Precedente all'ultima aggiunta di fonti">
                       {(trigger) => (
                         <span
                           {...trigger}
-                          className="inline-flex shrink-0 items-center text-muted-foreground"
+                          className="mt-1.5 inline-flex shrink-0 items-center text-muted-foreground"
                           data-testid="question-precedente-icon"
                         >
                           <Clock className="size-4" aria-hidden />
@@ -903,6 +1010,10 @@ export function LightweightSession({
                   )}
                 </h2>
               </div>
+
+              {isVastaWithPoints && vastaRounds.length === 0 && !vastaFinal && !evaluationJob && (
+                <PointsBox points={currentQuestion.punti!} onFirstOpen={handlePointsOpened} />
+              )}
 
               {/* Area risposte Quiz */}
               {isQuiz && currentQuestion.options && (
@@ -953,7 +1064,24 @@ export function LightweightSession({
               {/* Risposte aperte (tipi base e personalizzati) */}
               {!isQuiz && (
                 <div className="flex flex-col gap-3">
-                  {!isAnswered && (
+                  {isVastaWithPoints && vastaRounds.length > 0 && !vastaFinal && (
+                    <VastaIntermediateThread
+                      points={currentQuestion.punti!}
+                      rounds={vastaRounds}
+                      covered={vastaCovered}
+                      busy={busy || evaluationJob !== null}
+                      evaluating={evaluationJob !== null}
+                      writtenAnswer={writtenAnswer}
+                      onWrittenAnswerChange={setWrittenAnswer}
+                      showVoiceRecorder={showVoiceRecorder}
+                      onShowVoiceRecorderChange={setShowVoiceRecorder}
+                      onSubmitWritten={() => void handleWrittenAnswer()}
+                      onSubmitVoice={(audio) => void handleVoiceAnswer(audio)}
+                      onDontKnow={() => void handleDontKnow()}
+                      submitShortcut={submitShortcut}
+                    />
+                  )}
+                  {!isAnswered && !(isVastaWithPoints && vastaRounds.length > 0) && (
                     <>
                       {!showVoiceRecorder ? (
                         <div className="flex flex-col gap-2">
@@ -1036,7 +1164,17 @@ export function LightweightSession({
               )}
 
               {/* Scheda Esito */}
-              {isAnswered && evaluatedResult && (
+              {isAnswered && isVastaWithPoints && vastaFinal && (
+                <VastaFinalCard
+                  points={currentQuestion.punti!}
+                  rounds={vastaRounds}
+                  covered={vastaCovered}
+                  finalState={vastaFinal}
+                  unitIds={currentQuestion.unit_ids}
+                  activeLessonId={activeLessonId}
+                />
+              )}
+              {isAnswered && !isVastaWithPoints && evaluatedResult && (
                 <div
                   className={cn(
                     'rounded-lg border p-3.5 text-body',
@@ -1256,7 +1394,7 @@ export function LightweightSession({
                   </Button>
                   {/* Prima di rispondere si salta (la domanda torna fra quelle da porre); "Prossima"
                       compare dopo la risposta, quando non lascia niente a metà. */}
-                  {!isAnswered && (
+                  {!isAnswered && vastaRounds.length === 0 && (
                     <Button
                       variant="outline"
                       size="sm"

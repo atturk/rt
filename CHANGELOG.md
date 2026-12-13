@@ -1,5 +1,11 @@
 # Novità di RT
 
+## 4.3.13b2 — 2026-12-13
+
+### Novità
+
+- **Domande vaste rinnovate**: domanda d'esame senza scaletta, punti da toccare a scomparsa, completamento guidato e voto in trentesimi.
+
 ## 4.3.13b1 — 2026-12-10
 
 ### Novità

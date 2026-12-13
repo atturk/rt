@@ -83,6 +83,7 @@ SHARED_LESSON_JOB_TYPES = frozenset({
     "recall_evaluate",
     "recall_comment",
     "recall_regenerate",
+    "recall_vasta_split",
 })
 
 

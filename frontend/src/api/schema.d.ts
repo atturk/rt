@@ -2227,6 +2227,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lessons/{lesson_id}/recall/questions/{question_id}/points-opened": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Registra l'apertura dei punti da toccare prima di rispondere (idempotente) */
+        post: operations["points_opened_api_v1_lessons__lesson_id__recall_questions__question_id__points_opened_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lessons/{lesson_id}/recall/questions/{question_id}/status": {
         parameters: {
             query?: never;
@@ -4586,6 +4603,8 @@ export interface components {
             mock: boolean;
             /** Question Id */
             question_id: string;
+            /** Round */
+            round?: number | null;
         };
         /** Body_create_lesson_api_v1_lessons_post */
         Body_create_lesson_api_v1_lessons_post: {
@@ -8471,6 +8490,11 @@ export interface components {
             /** Question Id */
             question_id: string;
             /**
+             * Round
+             * @description Giro per domanda vasta con punti (1..3)
+             */
+            round?: number | null;
+            /**
              * Skip Followup
              * @default false
              */
@@ -8516,6 +8540,8 @@ export interface components {
             followup_is_voice: boolean;
             /** Followup Question */
             followup_question?: string | null;
+            /** Grade */
+            grade?: number | null;
             /**
              * Is Voice
              * @default false
@@ -8525,8 +8551,19 @@ export interface components {
             outcome?: ("corretta" | "parziale" | "sbagliata") | null;
             /** Parte Mancante */
             parte_mancante?: string | null;
+            /** Points Covered */
+            points_covered?: number[];
+            /**
+             * Points Opened Before Answer
+             * @default false
+             */
+            points_opened_before_answer: boolean;
+            /** Points Unknown */
+            points_unknown?: number[];
             /** Question Id */
             question_id: string;
+            /** Rounds */
+            rounds?: components["schemas"]["RecallRoundRecord"][];
             /**
              * Vote
              * @description up | down | lightning
@@ -8633,12 +8670,16 @@ export interface components {
             explanation?: string | null;
             /** Id */
             id: string;
+            /** Lesson Title */
+            lesson_title?: string | null;
             /** Options */
             options?: string[] | null;
             /** Outcome */
             outcome?: ("corretta" | "parziale" | "sbagliata") | null;
             /** Precedente */
             precedente?: boolean;
+            /** Punti */
+            punti?: string[] | null;
             /** Question Text */
             question_text: string;
             /**
@@ -8700,8 +8741,15 @@ export interface components {
             evaluation_job_id?: string | null;
             /** Explanation */
             explanation?: string | null;
+            /**
+             * Grade
+             * @description Voto in trentesimi (31 = 30 e lode)
+             */
+            grade?: number | null;
             /** Id */
             id: string;
+            /** Lesson Title */
+            lesson_title?: string | null;
             /** Options */
             options?: string[] | null;
             /** Outcome */
@@ -8715,6 +8763,8 @@ export interface components {
             punteggi?: {
                 [key: string]: number;
             } | null;
+            /** Punti */
+            punti?: string[] | null;
             /** Question Text */
             question_text: string;
             /**
@@ -8755,6 +8805,11 @@ export interface components {
              * @description Solo quiz: quattro alternative
              */
             options?: string[] | null;
+            /**
+             * Punti
+             * @description Solo vasta: 3-7 argomenti da toccare
+             */
+            punti?: string[] | null;
             /** Question Text */
             question_text: string;
         };
@@ -8829,6 +8884,27 @@ export interface components {
              */
             restored: number;
         };
+        /** RecallRoundRecord */
+        RecallRoundRecord: {
+            /** Answer Text */
+            answer_text: string;
+            /** At */
+            at: string;
+            /** Covered */
+            covered?: number[];
+            /**
+             * Dont Know
+             * @default false
+             */
+            dont_know: boolean;
+            /** Errors */
+            errors?: string[];
+            /**
+             * Is Voice
+             * @default false
+             */
+            is_voice: boolean;
+        };
         /** RecallRuleEdit */
         RecallRuleEdit: {
             /** Rules */
@@ -8900,6 +8976,8 @@ export interface components {
             correttezza?: number | null;
             /** Domanda Followup */
             domanda_followup?: string | null;
+            /** Errors */
+            errors?: string[];
             /** Evaluation */
             evaluation: string;
             /** Followup Answer */
@@ -8914,10 +8992,23 @@ export interface components {
             followup_evaluation?: string | null;
             /** Followup Question */
             followup_question?: string | null;
+            /** Grade */
+            grade?: number | null;
             /** Outcome */
             outcome?: ("corretta" | "parziale" | "sbagliata") | null;
             /** Parte Mancante */
             parte_mancante?: string | null;
+            /** Points Covered */
+            points_covered?: number[];
+            /**
+             * Points Opened Before Answer
+             * @default false
+             */
+            points_opened_before_answer: boolean;
+            /** Points Unknown */
+            points_unknown?: number[];
+            /** Rounds */
+            rounds?: components["schemas"]["RecallRoundRecord"][];
         };
         /** RecallSessionInfo */
         RecallSessionInfo: {
@@ -9854,6 +9945,8 @@ export interface components {
         SubjectQuestion: {
             /** Lesson Id */
             lesson_id: number;
+            /** Lesson Title */
+            lesson_title?: string | null;
             question: components["schemas"]["RecallQuestion"];
         };
         /** SubjectRecall */
@@ -20098,6 +20191,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecallQuestionDetail"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    points_opened_api_v1_lessons__lesson_id__recall_questions__question_id__points_opened_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
                 };
             };
             /** @description Autenticazione mancante o non valida */

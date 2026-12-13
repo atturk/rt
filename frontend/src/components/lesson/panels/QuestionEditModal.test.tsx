@@ -17,13 +17,19 @@ const QUIZ = {
 } as unknown as RecallQuestionDetail
 
 const MIRATA = { ...QUIZ, id: 'q2', type: 'mirata', options: null, correct_index: null, explanation: null, question_text: 'Spiega il gap anionico.' } as unknown as RecallQuestionDetail
+const VASTA = {
+  ...QUIZ, id: 'q3', type: 'vasta', options: null, correct_index: null,
+  question_text: 'Discuti i disturbi acido-base.',
+  punti: ['Acidosi metabolica', 'Acidosi respiratoria', 'Compensi'],
+  explanation: 'Scaletta estesa.',
+} as unknown as RecallQuestionDetail
 
 vi.mock('@/api/recall', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/recall')>()
   return {
     ...actual,
     useRecallTypes: () => ({ data: actual.BASE_RECALL_TYPES }),
-    useRecallQuestions: vi.fn(() => ({ isError: false, data: { questions: [QUIZ, MIRATA] } })),
+    useRecallQuestions: vi.fn(() => ({ isError: false, data: { questions: [QUIZ, MIRATA, VASTA] } })),
     useEditQuestion: vi.fn(() => ({ mutate: mockEdit, isPending: false, isError: false })),
     useRegenerateComment: vi.fn(() => ({ mutate: mockRegenerate, isPending: false, isError: false })),
   }
@@ -85,5 +91,23 @@ describe('popup di modifica di una domanda', () => {
     expect(screen.getByTestId('question-edit-save')).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Alternativa C'), { target: { value: 'pH < 7.35' } })
     expect(screen.getByTestId('question-edit-save')).toBeDisabled()
+  })
+
+  it('vasta: modifica e aggiunge punti da toccare', () => {
+    open(VASTA)
+    fireEvent.change(screen.getByLabelText('Punto 1'), { target: { value: 'Acidosi metabolica acuta' } })
+    fireEvent.click(screen.getByTestId('question-edit-add-point'))
+    fireEvent.change(screen.getByLabelText('Punto 4'), { target: { value: 'Alcalosi' } })
+    fireEvent.click(screen.getByTestId('question-edit-save'))
+    expect(mockEdit).toHaveBeenCalledWith(expect.objectContaining({
+      questionId: 'q3',
+      body: {
+        question_text: 'Discuti i disturbi acido-base.',
+        options: null,
+        correct_index: null,
+        explanation: 'Scaletta estesa.',
+        punti: ['Acidosi metabolica acuta', 'Acidosi respiratoria', 'Compensi', 'Alcalosi'],
+      },
+    }), expect.anything())
   })
 })

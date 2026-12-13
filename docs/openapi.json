@@ -968,6 +968,17 @@
           "question_id": {
             "title": "Question Id",
             "type": "string"
+          },
+          "round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round"
           }
         },
         "required": [
@@ -9782,6 +9793,20 @@
             "title": "Question Id",
             "type": "string"
           },
+          "round": {
+            "anyOf": [
+              {
+                "maximum": 3.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Giro per domanda vasta con punti (1..3)",
+            "title": "Round"
+          },
           "skip_followup": {
             "default": false,
             "title": "Skip Followup",
@@ -9946,6 +9971,17 @@
             ],
             "title": "Followup Question"
           },
+          "grade": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade"
+          },
           "is_voice": {
             "default": false,
             "title": "Is Voice",
@@ -9978,9 +10014,35 @@
             ],
             "title": "Parte Mancante"
           },
+          "points_covered": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Points Covered",
+            "type": "array"
+          },
+          "points_opened_before_answer": {
+            "default": false,
+            "title": "Points Opened Before Answer",
+            "type": "boolean"
+          },
+          "points_unknown": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Points Unknown",
+            "type": "array"
+          },
           "question_id": {
             "title": "Question Id",
             "type": "string"
+          },
+          "rounds": {
+            "items": {
+              "$ref": "#/components/schemas/RecallRoundRecord"
+            },
+            "title": "Rounds",
+            "type": "array"
           },
           "vote": {
             "anyOf": [
@@ -10267,6 +10329,17 @@
             "title": "Id",
             "type": "string"
           },
+          "lesson_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson Title"
+          },
           "options": {
             "anyOf": [
               {
@@ -10300,6 +10373,20 @@
           "precedente": {
             "title": "Precedente",
             "type": "boolean"
+          },
+          "punti": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Punti"
           },
           "question_text": {
             "title": "Question Text",
@@ -10518,9 +10605,32 @@
             ],
             "title": "Explanation"
           },
+          "grade": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Voto in trentesimi (31 = 30 e lode)",
+            "title": "Grade"
+          },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "lesson_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson Title"
           },
           "options": {
             "anyOf": [
@@ -10570,6 +10680,20 @@
             ],
             "description": "Punteggi dell'ultima valutazione (correttezza, completezza, attinenza)",
             "title": "Punteggi"
+          },
+          "punti": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Punti"
           },
           "question_text": {
             "title": "Question Text",
@@ -10681,6 +10805,21 @@
             ],
             "description": "Solo quiz: quattro alternative",
             "title": "Options"
+          },
+          "punti": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo vasta: 3-7 argomenti da toccare",
+            "title": "Punti"
           },
           "question_text": {
             "maxLength": 2000,
@@ -10826,6 +10965,48 @@
           "restored"
         ],
         "title": "RecallRestored",
+        "type": "object"
+      },
+      "RecallRoundRecord": {
+        "properties": {
+          "answer_text": {
+            "title": "Answer Text",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "covered": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Covered",
+            "type": "array"
+          },
+          "dont_know": {
+            "default": false,
+            "title": "Dont Know",
+            "type": "boolean"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "is_voice": {
+            "default": false,
+            "title": "Is Voice",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "answer_text",
+          "at"
+        ],
+        "title": "RecallRoundRecord",
         "type": "object"
       },
       "RecallRuleEdit": {
@@ -11005,6 +11186,13 @@
             ],
             "title": "Domanda Followup"
           },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
           "evaluation": {
             "title": "Evaluation",
             "type": "string"
@@ -11075,6 +11263,17 @@
             ],
             "title": "Followup Question"
           },
+          "grade": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade"
+          },
           "outcome": {
             "anyOf": [
               {
@@ -11101,6 +11300,32 @@
               }
             ],
             "title": "Parte Mancante"
+          },
+          "points_covered": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Points Covered",
+            "type": "array"
+          },
+          "points_opened_before_answer": {
+            "default": false,
+            "title": "Points Opened Before Answer",
+            "type": "boolean"
+          },
+          "points_unknown": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Points Unknown",
+            "type": "array"
+          },
+          "rounds": {
+            "items": {
+              "$ref": "#/components/schemas/RecallRoundRecord"
+            },
+            "title": "Rounds",
+            "type": "array"
           }
         },
         "required": [
@@ -13528,6 +13753,17 @@
           "lesson_id": {
             "title": "Lesson Id",
             "type": "integer"
+          },
+          "lesson_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson Title"
           },
           "question": {
             "$ref": "#/components/schemas/RecallQuestion"
@@ -28072,6 +28308,104 @@
           }
         ],
         "summary": "Corregge a mano testo, alternative e commento dell'IA; la domanda torna fra quelle da porre",
+        "tags": [
+          "recall"
+        ]
+      }
+    },
+    "/api/v1/lessons/{lesson_id}/recall/questions/{question_id}/points-opened": {
+      "post": {
+        "operationId": "points_opened_api_v1_lessons__lesson_id__recall_questions__question_id__points_opened_post",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "title": "Question Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Registra l'apertura dei punti da toccare prima di rispondere (idempotente)",
         "tags": [
           "recall"
         ]
