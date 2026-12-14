@@ -1,10 +1,14 @@
 # Novità di RT
 
-## 4.3.13b2 — 2026-12-13
+## 4.3.13b2 — 2026-12-14
 
 ### Novità
 
-- **Domande vaste rinnovate**: domanda d'esame senza scaletta, punti da toccare a scomparsa, completamento guidato e voto in trentesimi.
+- **Domande vaste rinnovate**: la domanda è quella d'esame, senza scaletta; i punti da toccare stanno in un riquadro a scomparsa. Se la risposta salta qualche punto, RT mostra quali mancano e gli eventuali errori e ti fa completare la risposta (fino a tre giri), poi dà un voto in trentesimi con il commento. Le vaste già generate vengono convertite da sole.
+
+### Modifiche
+
+- **Domande più leggibili**: testo giustificato e, nel ripasso con più lezioni, il titolo della lezione accanto alle unità.
 
 ## 4.3.13b1 — 2026-12-10
 
