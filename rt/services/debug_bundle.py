@@ -5,11 +5,13 @@ istanza RT (endpoint "Copia log" e "Copia registri", più collect_diagnostic_tex
 """
 from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
+import getpass
+import ipaddress
 import json
 import os
 import platform
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from rt.core import paths
 from rt.core.lesson_paths import lesson_path
@@ -54,6 +56,12 @@ _RE_JSON_FIELD = re.compile(
 _RE_HEADER = re.compile(
     r"(?i)(x-api-key|x-goog-api-key|authorization)\s*:\s*(?:Bearer\s+|Basic\s+|Token\s+)?\S+"
 )
+_RE_EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_RE_IPV4 = re.compile(
+    r"(?<![A-Za-z0-9_.])"
+    r"((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})"
+    r"(?!(?:\.\d|[A-Za-z0-9_]))"
+)
 
 _RE_LOG_TIMESTAMP = re.compile(
     r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:[.,]\d+)?"
@@ -86,6 +94,187 @@ def mask_secrets(text: str) -> str:
     sanitized = _RE_JSON_FIELD.sub(r'"\1": "[REDACTED]"', sanitized)
     sanitized = _RE_HEADER.sub(r"\1: [REDACTED]", sanitized)
     return sanitized
+
+
+def _home_variants() -> List[str]:
+    candidates: List[str] = []
+    for raw in (os.path.expanduser("~"), os.environ.get("HOME"), os.environ.get("USERPROFILE")):
+        if not raw or raw == "~":
+            continue
+        forms = [raw]
+        if os.path.isabs(raw):
+            forms.append(os.path.realpath(raw))
+        for candidate in forms:
+            cleaned = candidate.rstrip("/\\")
+            if len(cleaned) < 3:
+                continue
+            candidates.append(cleaned)
+            if "\\" in cleaned:
+                candidates.append(cleaned.replace("\\", "/"))
+                candidates.append(cleaned.replace("\\", "\\\\"))
+            elif "/" in cleaned and len(cleaned) > 2 and cleaned[1] == ":":
+                candidates.append(cleaned.replace("/", "\\"))
+                candidates.append(cleaned.replace("/", "\\\\"))
+    return sorted(set(candidates), key=len, reverse=True)
+
+
+def _collect_db_anonymization_map() -> Dict[str, str]:
+    mapping: Dict[str, str] = {}
+    try:
+        from sqlalchemy import select
+        from rt.db.engine import get_database
+        from rt.db.models import (
+            CalendarOverride,
+            CalendarTemplateEntry,
+            Lesson,
+            Subject,
+            SubjectTeacher,
+        )
+        from rt.db.session import read_scope
+
+        db = get_database()
+        if db is None:
+            return {}
+
+        lessons: List[Tuple[int, str, str]] = []
+        subjects_set: set[str] = set()
+        teachers_set: set[str] = set()
+
+        with read_scope(db) as session:
+            for lid, titolo, folder_name, materia, docente in session.execute(
+                select(Lesson.id, Lesson.titolo, Lesson.folder_name, Lesson.materia, Lesson.docente)
+            ).all():
+                lessons.append((int(lid), (titolo or "").strip(), (folder_name or "").strip()))
+                if materia and materia.strip():
+                    subjects_set.add(materia.strip())
+                if docente and docente.strip():
+                    teachers_set.add(docente.strip())
+
+            for (nome,) in session.execute(select(Subject.nome)).all():
+                if nome and nome.strip():
+                    subjects_set.add(nome.strip())
+
+            for materia, nome in session.execute(select(SubjectTeacher.materia, SubjectTeacher.nome)).all():
+                if materia and materia.strip():
+                    subjects_set.add(materia.strip())
+                if nome and nome.strip():
+                    teachers_set.add(nome.strip())
+
+            for materia, docente in session.execute(
+                select(CalendarTemplateEntry.materia, CalendarTemplateEntry.docente)
+            ).all():
+                if materia and materia.strip():
+                    subjects_set.add(materia.strip())
+                if docente and docente.strip():
+                    teachers_set.add(docente.strip())
+
+            for materia, docente in session.execute(
+                select(CalendarOverride.materia, CalendarOverride.docente)
+            ).all():
+                if materia and materia.strip():
+                    subjects_set.add(materia.strip())
+                if docente and docente.strip():
+                    teachers_set.add(docente.strip())
+
+        for idx, nome in enumerate(sorted(s for s in teachers_set if len(s) >= 4), start=1):
+            mapping[nome] = f"docente-{idx}"
+        for idx, nome in enumerate(sorted(s for s in subjects_set if len(s) >= 4), start=1):
+            mapping[nome] = f"materia-{idx}"
+        for lid, titolo, folder_name in lessons:
+            placeholder = f"lezione-{lid}"
+            if len(titolo) >= 4:
+                mapping[titolo] = placeholder
+            if len(folder_name) >= 4:
+                mapping[folder_name] = placeholder
+    except Exception:
+        return {}
+    return mapping
+
+
+def _replace_non_loopback_ip(match: re.Match[str]) -> str:
+    ip_str = match.group(1)
+    try:
+        if ipaddress.IPv4Address(ip_str).is_loopback:
+            return ip_str
+    except ValueError:
+        return ip_str
+    return "[ip]"
+
+
+def _build_anonymizer() -> Callable[[str], str]:
+    home_variants = _home_variants()
+    home_re = (
+        re.compile("(?:" + "|".join(re.escape(h) for h in home_variants) + r")(?![A-Za-z0-9_.-])")
+        if home_variants
+        else None
+    )
+
+    db_map = _collect_db_anonymization_map()
+    if db_map:
+        ordered_keys = sorted(db_map.keys(), key=len, reverse=True)
+        db_re = re.compile("|".join(re.escape(k) for k in ordered_keys))
+    else:
+        db_re = None
+
+    try:
+        username = (getpass.getuser() or "").strip()
+    except Exception:
+        username = ""
+    user_re = (
+        re.compile(rf"(?<!\w){re.escape(username)}(?!\w)")
+        if len(username) >= 3
+        else None
+    )
+
+    try:
+        node = (platform.node() or "").strip()
+    except Exception:
+        node = ""
+    full_node = node if len(node) >= 3 and node.lower() not in ("localhost", "127.0.0.1") else ""
+    short_node = node.split(".", 1)[0].strip() if "." in node else ""
+    if len(short_node) < 3 or short_node.lower() in ("localhost", "127.0.0.1"):
+        short_node = ""
+    full_node_re = re.compile(rf"(?<!\w){re.escape(full_node)}(?!\w)") if full_node else None
+    short_node_re = (
+        re.compile(rf"(?<!\w){re.escape(short_node)}(?!\w)")
+        if short_node and short_node != full_node
+        else None
+    )
+
+    def _apply(text: str) -> str:
+        if not text:
+            return text
+        try:
+            out = text
+            if home_re is not None:
+                out = home_re.sub("~", out)
+            if db_re is not None:
+                out = db_re.sub(lambda m: db_map[m.group(0)], out)
+            if full_node_re is not None and "." in full_node:
+                out = full_node_re.sub("computer", out)
+            if user_re is not None:
+                out = user_re.sub("utente", out)
+            if full_node_re is not None and "." not in full_node:
+                out = full_node_re.sub("computer", out)
+            if short_node_re is not None:
+                out = short_node_re.sub("computer", out)
+            out = _RE_EMAIL.sub("[email]", out)
+            out = _RE_IPV4.sub(_replace_non_loopback_ip, out)
+            return out
+        except Exception:
+            return text
+
+    return _apply
+
+
+def anonymize_text(text: str) -> str:
+    """Anonimizza un testo già mascherato rimuovendo percorsi, nomi utente/host, lezioni, email e IP."""
+    if not text:
+        return text
+    try:
+        return _build_anonymizer()(text)
+    except Exception:
+        return text
 
 
 def _local_timezone_label(local_now: datetime) -> str:
@@ -1310,15 +1499,22 @@ def logs_debug_text(
     *,
     include_system_info: bool = False,
     max_bytes: int = LOGS_LIMIT,
+    anonymize: bool = False,
 ) -> Tuple[str, Dict[str, Any]]:
     """Raccoglie i log di RT delle ultime `hours` ore rispettando `max_bytes` (1 MiB di default, 5 MiB per file)."""
     now = datetime.now()
+    anonymizer = _build_anonymizer() if anonymize else None
+
+    def _sanitize(value: str) -> str:
+        masked = mask_secrets(value)
+        return anonymizer(masked) if anonymizer is not None else masked
+
     header_lines = system_info_lines() if include_system_info else rt_header()
-    header_block = mask_secrets("\n".join(header_lines))
+    header_block = _sanitize("\n".join(header_lines))
     files = _collect_log_files()
 
     if not files:
-        text = mask_secrets(f"{header_block}\n\n(nessun file di registro trovato)")
+        text = _sanitize(f"{header_block}\n\n(nessun file di registro trovato)")
         return text, {"bytes": _utf8_bytes(text), "troncato": False}
 
     raw_selected: List[Tuple[str, int, List[str], str, Optional[str]]] = []
@@ -1332,6 +1528,8 @@ def logs_debug_text(
         [(name, kept) for name, _total, kept, _mode, not_mod in raw_selected if not not_mod],
         hours,
     )
+    if anonymizer is not None:
+        summary_block = anonymizer(summary_block)
 
     entries: List[Dict[str, Any]] = []
     for name, total, kept, mode, not_modified_since in raw_selected:
@@ -1356,8 +1554,8 @@ def logs_debug_text(
         capped = start > 0
         if capped:
             denoised = denoised[start:]
-        # Maschera prima di misurare
-        masked_text = mask_secrets("\n".join(denoised))
+        # Maschera (e anonimizza, se richiesto) prima di misurare
+        masked_text = _sanitize("\n".join(denoised))
         masked_lines = masked_text.split("\n") if denoised else []
         min_keep = min(MIN_KEPT_LINES, len(masked_lines))
         entries.append({
@@ -1370,7 +1568,7 @@ def logs_debug_text(
             "reduced": capped,
         })
 
-    text = mask_secrets(_assemble_logs_text(header_block, summary_block, entries))
+    text = _sanitize(_assemble_logs_text(header_block, summary_block, entries))
     total_bytes = _utf8_bytes(text)
     if total_bytes <= max_bytes:
         return text, {"bytes": total_bytes, "troncato": False}
@@ -1391,7 +1589,7 @@ def logs_debug_text(
         if not entry["reduced"]:
             entry["reduced"] = True
             current += len(", ridotto")
-    text = mask_secrets(_assemble_logs_text(header_block, summary_block, entries))
+    text = _sanitize(_assemble_logs_text(header_block, summary_block, entries))
 
     troncato = any(entry["reduced"] for entry in entries)
     return text, {"bytes": _utf8_bytes(text), "troncato": troncato}

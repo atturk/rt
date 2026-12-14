@@ -24,3 +24,11 @@ Se hai bisogno di esaminare i dettagli tecnici di un errore, RT scrive i propri 
 - Su macOS (app desktop) il percorso predefinito è `~/Library/Application Support/RT/logs/` (da terminale o su Linux è `~/.rt/logs/`).
 - Su Windows il percorso predefinito è `%LOCALAPPDATA%\RT\logs\`.
 - Puoi aprire direttamente la cartella dei log dall'applicazione tramite **Impostazioni → Avanzate → Mostra registri** (o **Apri cartella dati**; dalla riga di comando con `rt data`).
+
+## Segnalare un bug o un'idea
+
+Da **Impostazioni → Bug e feedback**:
+- **Segnala un problema** prepara un archivio `.zip` (`rt-segnalazione-….zip`) con i registri delle ultime 12 ore e le informazioni di sistema (versione, canale, componenti, configurazione di trascrizione e connessioni senza chiavi) e apre nel browser il modulo di segnalazione con versione e sistema già compilati. Nel modulo puoi descrivere il problema, aggiungere screenshot e allegare l'archivio salvato.
+- **Cosa contiene e cosa nasconde il file**: prima di creare l'archivio, RT rimuove automaticamente chiavi API, token, percorsi della cartella utente, nome utente e nome del computer, titoli e cartelle delle lezioni, nomi di materie e docenti, indirizzi email e IP non locali.
+- **Apri solo il modulo** apre il modulo senza scaricare alcun file, utile per proporre un'idea o una nuova funzione.
+- In **Impostazioni → Avanzate** restano inoltre disponibili **Copia registri** e **Salva registri** se vuoi copiare o salvare i log in autonomia.

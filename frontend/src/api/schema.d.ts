@@ -3962,6 +3962,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/feedback/bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scarica uno zip anonimizzato con registri e informazioni di sistema per le segnalazioni */
+        get: operations["download_feedback_bundle_api_v1_system_feedback_bundle_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/folders": {
         parameters: {
             query?: never;
@@ -10031,6 +10048,12 @@ export interface components {
              * @default
              */
             donazioni_url: string;
+            /**
+             * Feedback Url
+             * @description URL del modulo per segnalare bug o proporre idee
+             * @default
+             */
+            feedback_url: string;
             /**
              * Install Dir
              * @description Cartella del codice di RT
@@ -28173,6 +28196,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConvertersInfo"];
+                };
+            };
+        };
+    };
+    download_feedback_bundle_api_v1_system_feedback_bundle_get: {
+        parameters: {
+            query?: {
+                /** @description Numero di ore di registro da includere (1..72) */
+                hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archivio zip con registri anonimizzati e informazioni di sistema */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

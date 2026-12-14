@@ -2,6 +2,7 @@ import { useReturnAddress } from '@/lib/returnAddress'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   BookOpen,
+  Bug,
   CalendarDays,
   ChevronRight,
   CircleHelp,
@@ -42,6 +43,7 @@ import { SubjectsCalendarSection } from '@/components/settings/subjects'
 import { EditorShortcutsSection } from '@/components/settings/shortcuts'
 import { SetupWizard } from '@/components/settings/wizard'
 import { CloudSection } from '@/components/settings/cloud'
+export { FeedbackSettingsPage } from '@/components/settings/feedback'
 import { PageBody, PageHeader } from '@/components/shell/PageHeader'
 import { Alert } from '@/components/ui/alert'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
@@ -88,8 +90,9 @@ export function SettingsLayout() {
   const targets: Record<string, string> = { telegram: 'telegram', cartella: 'info-aggiornamenti', 'job-paralleli': 'lavorazione', trascrizione: 'lavorazione', componenti: 'lavorazione', presentazioni: 'lavorazione', preferenze: 'aspetto' }
   if (index && targets[hash.slice(1)]) return <SettingsRedirect section={targets[hash.slice(1)]} />
   const isSupport = pathname === '/impostazioni/supporta'
+  const isFeedback = pathname === '/impostazioni/feedback'
   const current = SETTINGS_SECTIONS.find(s => pathname === `/impostazioni/${s.path}`) ?? SETTINGS_SECTIONS[0]
-  const sectionLabel = isSupport ? 'Supporta RT' : current.label
+  const sectionLabel = isSupport ? 'Supporta RT' : isFeedback ? 'Bug e feedback' : current.label
   return <>
     <PageHeader title={phone && !index ? sectionLabel : 'Impostazioni'} back={phone && !index ? { to: '/impostazioni', label: 'Impostazioni' } : { to: returnAddress, label: 'Indietro' }} />
     <PageBody className="md:px-5">
@@ -144,6 +147,7 @@ export function SettingsLayout() {
             </span>
             {phone && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
           </Link>
+          <FeedbackNavLink phone={phone} />
           <SupportButton />
         </nav>}
         {(!phone || !index) && <div className="min-w-0 flex-1">
@@ -152,6 +156,35 @@ export function SettingsLayout() {
       </div>
     </PageBody>
   </>
+}
+
+function FeedbackNavLink({ phone }: { phone: boolean }) {
+  const url = useSystemInfo().data?.feedback_url
+  if (!url) return null
+  return (
+    <NavLink
+      to="/impostazioni/feedback"
+      data-testid="link-bug-feedback"
+      className={({ isActive }) =>
+        cn(
+          'flex items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-body transition-colors',
+          phone ? 'border-b py-3' : '',
+          isActive
+            ? 'bg-muted font-medium text-foreground'
+            : 'text-foreground/80 hover:bg-muted/60 hover:text-foreground',
+        )
+      }
+    >
+      <span className="flex min-w-0 items-center gap-2.5">
+        <Bug className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="min-w-0">
+          Bug e feedback
+          {phone && <span className="mt-1 block text-meta font-normal text-muted-foreground">Segnala un problema o un&apos;idea</span>}
+        </span>
+      </span>
+      {phone && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+    </NavLink>
+  )
 }
 
 /** «Supporta RT» sotto Guida, solo se c'è un URL per le donazioni: apre la pagina interna
