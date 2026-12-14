@@ -245,8 +245,8 @@ def split_legacy_vasta(lesson_dir: str, *, force_mock: bool = False) -> Dict[str
         except RunCancelled:
             raise
         except Exception as exc:
-            _LOG.warning("Conversione vaste legacy fallita su %s: %s", lesson_dir, exc)
-            failed_ids.update(q.id for q in batch)
+            # Rete o servizio non disponibile: nessun segno definitivo, si riprova alla prossima apertura.
+            _LOG.warning("Conversione vaste legacy non riuscita su %s, si riprova più tardi: %s", lesson_dir, exc)
 
     converted = 0
     failed = 0

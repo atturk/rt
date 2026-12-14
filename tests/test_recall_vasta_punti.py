@@ -370,7 +370,15 @@ def test_legacy_vasta_split_success_failure_idempotency_and_api(api_client, rt_d
     )
     save_recall_bank(RecallBank(questions=[q_broken]), lesson_dir)
     monkeypatch.setattr("rt.services.recall_vasta_split.load_config", lambda: RTConfig(mock_llm=False))
+    # Servizio non disponibile (es. 503): nessun segno definitivo, si riprova più tardi.
     with patch("rt.llm.client.LLMClient.call_structured", side_effect=RuntimeError("LLM down")):
+        assert split_legacy_vasta(lesson_dir, force_mock=False) == {"converted": 0, "failed": 0}
+    assert load_recall_bank(lesson_dir).questions[0].vasta_split_failed is False
+    # Risposta non valida (la scaletta resta nella domanda): segnata e non più ritentata.
+    from rt.services.recall_vasta_split import VastaSplitItem, VastaSplitResult
+    bad = VastaSplitResult(items=[VastaSplitItem(id="recall_000003", question_text=q_broken.question_text,
+                                                 punti=["Via intrinseca", "Via estrinseca", "Caspasi"])])
+    with patch("rt.llm.client.LLMClient.call_structured", return_value=bad):
         res_fail = split_legacy_vasta(lesson_dir, force_mock=False)
     assert res_fail == {"converted": 0, "failed": 1}
     bank_after = load_recall_bank(lesson_dir)
@@ -481,3 +489,25 @@ def test_split_skips_asked_vasta_with_answer_in_progress(tmp_path):
     assert _candidates(bank) == []
     bank.answers = []
     assert [c.id for c in _candidates(bank)] == [q.id]
+
+
+def test_vasta_points_near_duplicates_are_dropped():
+    from rt.core.models import validate_vasta_punti
+    assert validate_vasta_punti(["Albuminuria", "albuminuria.", "GFR", "Creatinina"]) == ["Albuminuria", "GFR", "Creatinina"]
+    import pytest
+    with pytest.raises(ValueError):
+        validate_vasta_punti(["Albuminuria", "L'albuminuria", "GFR"])
+
+
+def test_vasta_round_survives_one_transient_error(monkeypatch):
+    from rt.pipeline import recall as recall_mod
+    monkeypatch.setattr(recall_mod.time, "sleep", lambda _s: None)
+    calls = []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("503 high demand")
+        return "ok"
+
+    assert recall_mod._call_with_retry(flaky) == "ok" and len(calls) == 2

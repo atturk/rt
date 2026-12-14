@@ -1043,6 +1043,20 @@ def format_followup_scores(c1: Optional[int], comp1: Optional[int], att1: Option
     return ", ".join(parts)
 
 
+def _call_with_retry(call, attempts: int = 2, pause: float = 2.0):
+    """Un secondo tentativo per gli errori momentanei del servizio (es. 503)."""
+    from rt.llm.cancel import RunCancelled
+    for attempt in range(attempts):
+        try:
+            return call()
+        except RunCancelled:
+            raise
+        except Exception:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(pause)
+
+
 def _check_vasta_coverage(
     question: RecallQuestion,
     combined_answers: str,
@@ -1121,8 +1135,7 @@ def _check_vasta_coverage(
         except Exception as exc:
             _LOG.warning("Classificatore recall_coverage non disponibile (%s), ripiego sul modello normale", exc)
 
-    client = LLMClient(force_mock=False, interactive=True)
-    res = client.call_structured(
+    res = _call_with_retry(lambda: LLMClient(force_mock=False, interactive=True).call_structured(
         prompt=build_recall_coverage_llm_user_prompt(
             question.question_text,
             [(i, punti[i]) for i in uncovered_indices],
@@ -1133,7 +1146,7 @@ def _check_vasta_coverage(
         job_name="recall",
         unit_id=", ".join(question.unit_ids),
         lesson_dir=lesson_dir,
-    )
+    ))
     valid = set(uncovered_indices)
     return {i for i in (res.covered or []) if i in valid}
 
@@ -1144,6 +1157,7 @@ def _check_vasta_errors(
     lesson_dir: str,
     force_mock: bool,
 ) -> List[str]:
+    from rt.llm.cancel import RunCancelled
     from rt.llm.prompts import RecallVastaErrorsResult, build_recall_eval_vasta_errors_user_prompt
     from rt.services.recall_service import format_unit_reference
 
@@ -1151,15 +1165,21 @@ def _check_vasta_errors(
     if force_mock or cfg.mock_llm:
         return []
     sources = format_unit_reference(lesson_dir, question)
-    client = LLMClient(force_mock=False, interactive=True)
-    res = client.call_structured(
-        prompt=build_recall_eval_vasta_errors_user_prompt(question.question_text, sources, answer_text),
-        system_prompt=effective_system("recall_eval_vasta_errori"),
-        response_model=RecallVastaErrorsResult,
-        job_name="recall",
-        unit_id=", ".join(question.unit_ids),
-        lesson_dir=lesson_dir,
-    )
+    try:
+        res = _call_with_retry(lambda: LLMClient(force_mock=False, interactive=True).call_structured(
+            prompt=build_recall_eval_vasta_errors_user_prompt(question.question_text, sources, answer_text),
+            system_prompt=effective_system("recall_eval_vasta_errori"),
+            response_model=RecallVastaErrorsResult,
+            job_name="recall",
+            unit_id=", ".join(question.unit_ids),
+            lesson_dir=lesson_dir,
+        ))
+    except RunCancelled:
+        raise
+    except Exception as exc:
+        # Gli errori del giro sono un aiuto: se il servizio non risponde il giro prosegue senza.
+        _LOG.warning("Controllo errori della vasta non riuscito: %s", exc)
+        return []
     return [repair_llm_text(err).strip() for err in (res.errori or []) if str(err).strip()][:3]
 
 

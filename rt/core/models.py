@@ -4,6 +4,7 @@ Schemi dati Pydantic per il workflow accademico RT.
 Tutti i contratti tra codice deterministico, LLM e ledger umano sono definiti qui.
 """
 
+import re
 from typing import List, Optional, Dict, Any, Literal
 from enum import Enum
 from datetime import datetime
@@ -304,9 +305,16 @@ def validate_vasta_punti(punti: Optional[List[str]]) -> List[str]:
     cleaned = [str(p).strip() for p in punti]
     if any(not (2 <= len(p) <= 90) for p in cleaned):
         raise ValueError("Vasta: ogni punto deve avere tra 2 e 90 caratteri")
-    if len({p.casefold() for p in cleaned}) != len(cleaned):
+    unique, seen = [], set()
+    for point in cleaned:
+        # Stesso argomento scritto due volte (maiuscole, articoli, punteggiatura): si tiene il primo.
+        key = frozenset(w for w in re.findall(r"[^\W\d_]{3,}", point.casefold())) or point.casefold()
+        if key not in seen:
+            seen.add(key)
+            unique.append(point)
+    if len(unique) < 3:
         raise ValueError("Vasta: punti duplicati")
-    return cleaned
+    return unique
 
 
 class GeneratedRecallQuestion(BaseModel):
