@@ -27,8 +27,8 @@ Se hai bisogno di esaminare i dettagli tecnici di un errore, RT scrive i propri 
 
 ## Segnalare un bug o un'idea
 
-Da **Impostazioni → Bug e feedback**:
-- **Segnala un problema** prepara un archivio `.zip` (`rt-segnalazione-….zip`) con i registri delle ultime 12 ore e le informazioni di sistema (versione, canale, componenti, configurazione di trascrizione e connessioni senza chiavi) e apre nel browser il modulo di segnalazione con versione e sistema già compilati. Nel modulo puoi descrivere il problema, aggiungere screenshot e allegare l'archivio salvato.
-- **Cosa contiene e cosa nasconde il file**: prima di creare l'archivio, RT rimuove automaticamente chiavi API, token, percorsi della cartella utente, nome utente e nome del computer, titoli e cartelle delle lezioni, nomi di materie e docenti, indirizzi email e IP non locali.
-- **Apri solo il modulo** apre il modulo senza scaricare alcun file, utile per proporre un'idea o una nuova funzione.
+Da **Impostazioni → Bug e feedback** puoi scegliere due strade:
+- **Segnala un bug**: la procedura è divisa in due passi. Prima **Salva il file** crea un archivio `.zip` anonimizzato (`rt-segnalazione-….zip`) con solo testo (`registri.txt`) delle ultime ore e le informazioni di sistema (versione, canale, componenti, configurazione di trascrizione e connessioni senza chiavi), mantenendo l'archivio sotto i 9 MB (riducendo automaticamente le ore incluse se i registri sono molto grandi). Poi **Apri il modulo** apre il modulo nel browser con versione e sistema già compilati, dove puoi descrivere il problema, aggiungere screenshot e allegare il file appena salvato.
+- **Proponi una funzione**: apre subito il modulo nel browser senza scaricare alcun file.
+- **Cosa nasconde il file `.zip`**: prima di creare l'archivio, RT rimuove automaticamente chiavi API, token, percorsi della cartella utente, nome utente e nome del computer, titoli e cartelle delle lezioni, nomi di materie e docenti, indirizzi email e IP non locali; non include mai audio, immagini, PDF o database.
 - In **Impostazioni → Avanzate** restano inoltre disponibili **Copia registri** e **Salva registri** se vuoi copiare o salvare i log in autonomia.

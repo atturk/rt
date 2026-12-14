@@ -10049,11 +10049,17 @@ export interface components {
              */
             donazioni_url: string;
             /**
-             * Feedback Url
-             * @description URL del modulo per segnalare bug o proporre idee
+             * Feedback Bug Url
+             * @description URL del modulo per segnalare un bug
              * @default
              */
-            feedback_url: string;
+            feedback_bug_url: string;
+            /**
+             * Feedback Feature Url
+             * @description URL del modulo per proporre una funzione
+             * @default
+             */
+            feedback_feature_url: string;
             /**
              * Install Dir
              * @description Cartella del codice di RT

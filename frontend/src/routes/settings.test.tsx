@@ -131,15 +131,21 @@ describe('Le otto sezioni', () => {
     expect(screen.getByTestId('support-thanks')).toHaveTextContent('Grazie!')
   })
   it('Bug e feedback: voce subito dopo Guida e prima di Supporta RT, porta a /impostazioni/feedback, nascosta se vuoto', async () => {
-    realSettings('/impostazioni/aspetto', false, { donazioni_url: 'https://ko-fi.com/example', feedback_url: '' })
+    realSettings('/impostazioni/aspetto', false, {
+      donazioni_url: 'https://ko-fi.com/example',
+      feedback_bug_url: '',
+      feedback_feature_url: '',
+    })
     await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })
     expect(screen.queryByTestId('link-bug-feedback')).toBeNull()
     cleanup(); vi.restoreAllMocks()
 
-    const feedbackUrl = 'https://tally.so/r/PR64W1?versione=4.3.13b2'
+    const bugUrl = 'https://tally.so/r/PR64W1?scelta=Segnalare%20un%20Bug'
+    const featureUrl = 'https://tally.so/r/PR64W1?scelta=Feature%20Request'
     realSettings('/impostazioni/aspetto', false, {
       donazioni_url: 'https://ko-fi.com/example',
-      feedback_url: feedbackUrl,
+      feedback_bug_url: bugUrl,
+      feedback_feature_url: featureUrl,
     })
     const nav = await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })
     const guideLink = within(nav).getByRole('link', { name: /^Guida/ })
@@ -154,7 +160,7 @@ describe('Le otto sezioni', () => {
     await userEvent.click(feedbackLink)
     expect(screen.getByTestId('location')).toHaveTextContent('/impostazioni/feedback')
     expect(feedbackLink).toHaveAttribute('aria-current', 'page')
-    expect(await screen.findByTestId('feedback-report')).toHaveAttribute('href', feedbackUrl)
+    expect(await screen.findByTestId('feedback-choose-feature')).toHaveAttribute('href', featureUrl)
   })
   it('telefono: elenco, pagina della sezione e freccia indietro', async () => {
     realSettings('/impostazioni', true)

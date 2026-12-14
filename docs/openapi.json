@@ -13958,10 +13958,16 @@
             "title": "Donazioni Url",
             "type": "string"
           },
-          "feedback_url": {
+          "feedback_bug_url": {
             "default": "",
-            "description": "URL del modulo per segnalare bug o proporre idee",
-            "title": "Feedback Url",
+            "description": "URL del modulo per segnalare un bug",
+            "title": "Feedback Bug Url",
+            "type": "string"
+          },
+          "feedback_feature_url": {
+            "default": "",
+            "description": "URL del modulo per proporre una funzione",
+            "title": "Feedback Feature Url",
             "type": "string"
           },
           "install_dir": {

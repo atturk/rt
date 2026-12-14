@@ -75,7 +75,8 @@ class SystemInfo(BaseModel):
     python_version: str
     platform: str
     donazioni_url: str = Field(default="", description="URL per sostenere RT (donazioni)")
-    feedback_url: str = Field(default="", description="URL del modulo per segnalare bug o proporre idee")
+    feedback_bug_url: str = Field(default="", description="URL del modulo per segnalare un bug")
+    feedback_feature_url: str = Field(default="", description="URL del modulo per proporre una funzione")
 
 
 class CacheUsage(BaseModel):
@@ -166,19 +167,21 @@ def download_feedback_bundle(
     _actor: Actor,
     hours: int = Query(12, ge=1, le=72, description="Numero di ore di registro da includere (1..72)"),
 ) -> Response:
-    import io
-    import zipfile
     from datetime import datetime
     from urllib.parse import quote
-    from rt.services.debug_bundle import SAVE_LOGS_LIMIT, logs_debug_text
+    from rt.services.debug_bundle import feedback_bundle_zip
 
-    text, _meta = logs_debug_text(hours=hours, include_system_info=True, max_bytes=SAVE_LOGS_LIMIT, anonymize=True)
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("registri.txt", text.encode("utf-8"))
+    zip_bytes, used_hours = feedback_bundle_zip(hours=hours)
     filename = datetime.now().astimezone().strftime("rt-segnalazione-%Y%m%d-%H%M.zip")
     disposition = f"attachment; filename*=UTF-8''{quote(filename)}"
-    return Response(content=buf.getvalue(), media_type="application/zip", headers={"Content-Disposition": disposition})
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": disposition,
+            "X-RT-Ore": str(used_hours),
+        },
+    )
 
 
 @router.get("/system/info", response_model=SystemInfo, summary="Versione, canale di aggiornamento e cartelle di RT")
@@ -199,7 +202,8 @@ def system_info(_actor: Actor) -> SystemInfo:
                       python_version=platform.python_version(),
                       platform=f"{platform.system()} {platform.release()} ({platform.machine()})",
                       donazioni_url=donazioni_app_url(),
-                      feedback_url=feedback_url())
+                      feedback_bug_url=feedback_url("bug"),
+                      feedback_feature_url=feedback_url("feature"))
 
 
 class UpdateProgress(BaseModel):

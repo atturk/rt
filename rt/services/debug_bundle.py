@@ -6,12 +6,14 @@ istanza RT (endpoint "Copia log" e "Copia registri", più collect_diagnostic_tex
 from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 import getpass
+import io
 import ipaddress
 import json
 import os
 import platform
 import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
+import zipfile
 
 from rt.core import paths
 from rt.core.lesson_paths import lesson_path
@@ -20,6 +22,8 @@ from rt.storage import fs
 LESSON_LIMIT = 2 * 1024 * 1024  # 2 MiB UTF-8
 LOGS_LIMIT = 1024 * 1024        # 1 MiB UTF-8
 SAVE_LOGS_LIMIT = 5 * 1024 * 1024  # 5 MiB UTF-8 per il salvataggio su file
+FEEDBACK_ZIP_LIMIT = 9 * 1024 * 1024  # 9 MiB zip compresso (limite gratuito Tally 10 MB)
+FEEDBACK_MIN_MAX_BYTES = 256 * 1024   # 256 KiB minimo nel taglio progressivo
 MAX_READ_BYTES = 20 * 1024 * 1024
 DEFAULT_TAIL_LINES = 200
 MIN_KEPT_LINES = 50
@@ -1593,3 +1597,57 @@ def logs_debug_text(
 
     troncato = any(entry["reduced"] for entry in entries)
     return text, {"bytes": _utf8_bytes(text), "troncato": troncato}
+
+
+def _zip_registri(text: str) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("registri.txt", text.encode("utf-8"))
+    return buf.getvalue()
+
+
+def feedback_bundle_zip(hours: int = 12) -> Tuple[bytes, int]:
+    """Costruisce lo zip anonimizzato per le segnalazioni restando sotto FEEDBACK_ZIP_LIMIT."""
+    hour_candidates: List[int] = []
+    for h in (hours, 12, 6, 3, 1):
+        if h <= hours and h not in hour_candidates:
+            hour_candidates.append(h)
+    if not hour_candidates:
+        hour_candidates = [1]
+
+    def _build(h: int, max_b: int) -> Tuple[str, bytes]:
+        body, _meta = logs_debug_text(
+            hours=h,
+            include_system_info=True,
+            max_bytes=max_b,
+            anonymize=True,
+        )
+        text = f"Registri delle ultime {h} ore\n{body}"
+        return text, _zip_registri(text)
+
+    last_hours = hour_candidates[-1]
+    last_text = ""
+    last_zip = b""
+    for h in hour_candidates:
+        last_hours = h
+        last_text, last_zip = _build(h, SAVE_LOGS_LIMIT)
+        if len(last_zip) <= FEEDBACK_ZIP_LIMIT:
+            return last_zip, h
+
+    max_b = SAVE_LOGS_LIMIT // 2
+    while max_b >= FEEDBACK_MIN_MAX_BYTES:
+        last_text, last_zip = _build(last_hours, max_b)
+        if len(last_zip) <= FEEDBACK_ZIP_LIMIT:
+            return last_zip, last_hours
+        if max_b == FEEDBACK_MIN_MAX_BYTES:
+            break
+        max_b = max(FEEDBACK_MIN_MAX_BYTES, max_b // 2)
+
+    header_line = f"Registri delle ultime {last_hours} ore"
+    body_only = last_text[len(header_line) + 1:] if last_text.startswith(header_line + "\n") else last_text
+    while len(last_zip) > FEEDBACK_ZIP_LIMIT and body_only:
+        excess = max(1024, len(last_zip) - FEEDBACK_ZIP_LIMIT)
+        body_only = _truncate_from_head(body_only, excess)
+        last_zip = _zip_registri(f"{header_line}\n{body_only}")
+
+    return last_zip, last_hours

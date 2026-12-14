@@ -1,39 +1,62 @@
-import { Bug } from 'lucide-react'
+import { ArrowLeft, Bug, Lightbulb } from 'lucide-react'
 import { useState } from 'react'
 
 import { errorMessage } from '@/api/client'
 import { useSystemInfo } from '@/api/settings'
-import { SettingsInfoButton, SettingsPage } from '@/components/settings/ui'
+import { SettingsGroup, SettingsPage } from '@/components/settings/ui'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { fetchExport } from '@/lib/fileExport'
 import { trackFileExport } from '@/lib/fileStatus'
+import { cn } from '@/lib/utils'
 
 const BUNDLE_URL = '/api/v1/system/feedback/bundle'
-const FEEDBACK_TOOLTIP =
-  'Salva un file .zip con i registri delle ultime 12 ore, senza chiavi, nomi delle lezioni, nome utente o percorsi personali, e apre il modulo nel browser: descrivi il problema, aggiungi screenshot e allega il file.'
 
-/** Pagina Impostazioni › Bug e feedback: scarica i registri anonimizzati e apre il modulo nel browser. */
+type SavedBundle = {
+  name: string
+  hours: string | null
+}
+
+/** Pagina Impostazioni › Bug e feedback: scelta tra segnalazione bug (con zip anonimizzato) e proposta funzione. */
 export function FeedbackSettingsPage() {
-  const url = useSystemInfo().data?.feedback_url ?? ''
+  const info = useSystemInfo().data
+  const bugUrl = info?.feedback_bug_url ?? ''
+  const featureUrl = info?.feedback_feature_url ?? ''
+
+  const [mode, setMode] = useState<'choice' | 'bug'>('choice')
   const [saving, setSaving] = useState(false)
+  const [savedFile, setSavedFile] = useState<SavedBundle | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  if (!url) return null
+  if (!bugUrl && !featureUrl) return null
 
-  async function handleReport() {
+  async function handleSaveBundle() {
     if (saving) return
     setSaving(true)
     setError(null)
+    let hoursHeader: string | null = null
     try {
-      await trackFileExport((signal) => fetchExport(BUNDLE_URL, { signal }), {
-        busyMessage: 'Preparo il file per la segnalazione…',
-        doneLabel: 'File per la segnalazione salvato',
-        fileType: 'application/zip',
-        url: BUNDLE_URL,
-        shareTitle: 'Segnalazione RT',
-      })
+      const file = await trackFileExport(
+        (signal) =>
+          fetchExport(BUNDLE_URL, {
+            signal,
+            onResponse: (res) => {
+              const raw = res.headers.get('x-rt-ore')
+              hoursHeader = raw && raw.trim() ? raw.trim() : null
+            },
+          }),
+        {
+          busyMessage: 'Preparo il file per la segnalazione…',
+          doneLabel: 'File per la segnalazione salvato',
+          fileType: 'application/zip',
+          url: BUNDLE_URL,
+          shareTitle: 'Segnalazione RT',
+        },
+      )
+      if (file) {
+        setSavedFile({ name: file.name, hours: hoursHeader })
+      }
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -43,37 +66,109 @@ export function FeedbackSettingsPage() {
 
   return (
     <SettingsPage title="Bug e feedback">
-      {error && (
-        <Alert tone="danger" className="flex items-center justify-between gap-2">
-          <span>{error}</span>
-          <Button variant="ghost" size="sm" onClick={() => setError(null)}>Chiudi</Button>
-        </Alert>
-      )}
-      <section className="flex flex-col items-start gap-3">
-        <div className="flex items-center gap-2">
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid="feedback-report"
-            onClick={() => void handleReport()}
-            className={buttonVariants({ variant: 'default', size: 'default' })}
-          >
-            <Bug aria-hidden />
-            {saving ? 'Preparo il file…' : 'Segnala un problema'}
-          </a>
-          <SettingsInfoButton label="Segnala un problema" info={FEEDBACK_TOOLTIP} />
+      {mode === 'choice' ? (
+        <div className="grid max-w-xl gap-3 sm:grid-cols-2">
+          {bugUrl && (
+            <button
+              type="button"
+              data-testid="feedback-choose-bug"
+              onClick={() => {
+                setError(null)
+                setMode('bug')
+              }}
+              className="flex cursor-pointer flex-col items-start gap-2 rounded-lg border bg-card p-4 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="flex size-9 items-center justify-center rounded-md bg-muted text-foreground" aria-hidden>
+                <Bug className="size-5" />
+              </span>
+              <span className="text-body font-medium text-foreground">Segnala un bug</span>
+            </button>
+          )}
+          {featureUrl && (
+            <a
+              href={featureUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="feedback-choose-feature"
+              className="flex flex-col items-start gap-2 rounded-lg border bg-card p-4 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="flex size-9 items-center justify-center rounded-md bg-muted text-foreground" aria-hidden>
+                <Lightbulb className="size-5" />
+              </span>
+              <span className="text-body font-medium text-foreground">Proponi una funzione</span>
+            </a>
+          )}
         </div>
-        <a
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-testid="feedback-form-only"
-          className="text-meta text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-        >
-          Apri solo il modulo
-        </a>
-      </section>
+      ) : (
+        <div className="flex flex-col gap-5">
+          <div>
+            <button
+              type="button"
+              data-testid="feedback-back"
+              onClick={() => {
+                setError(null)
+                setMode('choice')
+              }}
+              className="inline-flex cursor-pointer items-center gap-1.5 text-meta font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden />
+              Indietro
+            </button>
+          </div>
+
+          {error && (
+            <Alert tone="danger" className="flex items-center justify-between gap-2">
+              <span>{error}</span>
+              <Button variant="ghost" size="sm" onClick={() => setError(null)}>Chiudi</Button>
+            </Alert>
+          )}
+
+          <SettingsGroup>
+            <div className="flex flex-col items-start gap-3 px-4 py-3.5">
+              <p className="text-body text-foreground">
+                1. RT crea un file .zip con i registri delle ultime ore. È completamente anonimo: niente chiavi, nomi, titoli delle lezioni, immagini o audio.
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  variant={savedFile ? 'outline' : 'default'}
+                  disabled={saving}
+                  data-testid="feedback-save"
+                  onClick={() => void handleSaveBundle()}
+                >
+                  {saving ? 'Preparo il file…' : 'Salva il file'}
+                </Button>
+                {savedFile && (
+                  <span
+                    className="text-meta font-medium text-success"
+                    role="status"
+                    data-testid="feedback-saved-status"
+                  >
+                    Salvato ✓{' '}
+                    <span className="font-normal text-muted-foreground">{savedFile.name}</span>
+                    {savedFile.hours && (
+                      <span className="font-normal text-muted-foreground"> (ultime {savedFile.hours} ore)</span>
+                    )}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-col items-start gap-2 px-4 py-3.5">
+              <p className="text-body font-medium text-foreground">2.</p>
+              <a
+                href={bugUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="feedback-open-bug"
+                className={cn(buttonVariants({ variant: savedFile ? 'default' : 'outline', size: 'default' }))}
+              >
+                Apri il modulo
+              </a>
+              <p className="text-meta text-muted-foreground">Nel modulo allega il file appena salvato.</p>
+            </div>
+          </SettingsGroup>
+        </div>
+      )}
     </SettingsPage>
   )
 }

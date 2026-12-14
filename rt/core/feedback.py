@@ -1,4 +1,4 @@
-"""Configurazione dell'URL per segnalare bug o proporre idee su RT."""
+"""Configurazione dell'URL per segnalare bug o proporre funzioni su RT."""
 import platform
 import urllib.parse
 
@@ -6,6 +6,12 @@ from rt.core import bundle, paths
 from rt.core.version import get_current_version, get_update_channel
 
 FEEDBACK_URL = "https://tally.so/r/PR64W1"
+SCELTA_BUG = "Segnalare un Bug"
+SCELTA_FEATURE = "Feature Request"
+SCELTE = {
+    "bug": SCELTA_BUG,
+    "feature": SCELTA_FEATURE,
+}
 _MAX_FIELD_LEN = 60
 
 
@@ -48,8 +54,11 @@ def _channel_label() -> str:
     return "stabile" if channel == "stable" else _clip(channel)
 
 
-def feedback_url(base: str | None = None) -> str:
-    """Restituisce l'URL del modulo con i campi tecnici precompilati (nessun dato personale)."""
+def feedback_url(kind: str = "bug", base: str | None = None) -> str:
+    """Restituisce l'URL del modulo con scelta e campi tecnici precompilati (nessun dato personale)."""
+    if kind not in SCELTE:
+        raise ValueError(f"Tipo di segnalazione non valido: {kind}")
+
     raw_base = (FEEDBACK_URL if base is None else base).strip()
     if not raw_base:
         return ""
@@ -65,6 +74,7 @@ def feedback_url(base: str | None = None) -> str:
         build = ""
 
     params = [
+        ("scelta", SCELTE[kind]),
         ("versione", versione),
         ("build", build),
         ("sistema", _system_label()),
@@ -72,5 +82,5 @@ def feedback_url(base: str | None = None) -> str:
     ]
     parts = urllib.parse.urlsplit(raw_base)
     existing = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
-    query = urllib.parse.urlencode(existing + params)
+    query = urllib.parse.urlencode(existing + params, quote_via=urllib.parse.quote)
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, query, parts.fragment))

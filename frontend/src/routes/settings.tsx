@@ -159,8 +159,8 @@ export function SettingsLayout() {
 }
 
 function FeedbackNavLink({ phone }: { phone: boolean }) {
-  const url = useSystemInfo().data?.feedback_url
-  if (!url) return null
+  const info = useSystemInfo().data
+  if (!info?.feedback_bug_url && !info?.feedback_feature_url) return null
   return (
     <NavLink
       to="/impostazioni/feedback"
