@@ -130,6 +130,38 @@ describe('Le otto sezioni', () => {
     expect(postSpy).toHaveBeenCalledWith('/api/v1/system/support-prompt', { body: { event: 'already_donated' } })
     expect(screen.getByTestId('support-thanks')).toHaveTextContent('Grazie!')
   })
+  it('Bug e feedback: voce subito dopo Guida e prima di Supporta RT, porta a /impostazioni/feedback, nascosta se vuoto', async () => {
+    realSettings('/impostazioni/aspetto', false, {
+      donazioni_url: 'https://ko-fi.com/example',
+      feedback_bug_url: '',
+      feedback_feature_url: '',
+    })
+    await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })
+    expect(screen.queryByTestId('link-bug-feedback')).toBeNull()
+    cleanup(); vi.restoreAllMocks()
+
+    const bugUrl = 'https://tally.so/r/OQAMpk?scelta=Segnalare%20un%20Bug'
+    const featureUrl = 'https://tally.so/r/OQAMpk?scelta=Feature%20Request'
+    realSettings('/impostazioni/aspetto', false, {
+      donazioni_url: 'https://ko-fi.com/example',
+      feedback_bug_url: bugUrl,
+      feedback_feature_url: featureUrl,
+    })
+    const nav = await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })
+    const guideLink = within(nav).getByRole('link', { name: /^Guida/ })
+    const feedbackLink = await within(nav).findByTestId('link-bug-feedback')
+    const supportLink = await within(nav).findByTestId('link-sostieni-rt')
+
+    expect(feedbackLink).toHaveAttribute('href', '/impostazioni/feedback')
+    expect(feedbackLink).toHaveTextContent('Bug e feedback')
+    expect(guideLink.compareDocumentPosition(feedbackLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(feedbackLink.compareDocumentPosition(supportLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    await userEvent.click(feedbackLink)
+    expect(screen.getByTestId('location')).toHaveTextContent('/impostazioni/feedback')
+    expect(feedbackLink).toHaveAttribute('aria-current', 'page')
+    expect(await screen.findByTestId('feedback-choose-feature')).toHaveAttribute('href', featureUrl)
+  })
   it('telefono: elenco, pagina della sezione e freccia indietro', async () => {
     realSettings('/impostazioni', true)
     const nav = await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })

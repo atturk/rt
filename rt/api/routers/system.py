@@ -75,6 +75,8 @@ class SystemInfo(BaseModel):
     python_version: str
     platform: str
     donazioni_url: str = Field(default="", description="URL per sostenere RT (donazioni)")
+    feedback_bug_url: str = Field(default="", description="URL del modulo per segnalare un bug")
+    feedback_feature_url: str = Field(default="", description="URL del modulo per proporre una funzione")
 
 
 class CacheUsage(BaseModel):
@@ -156,12 +158,39 @@ def download_system_debug_logs(
     return Response(content=text, media_type="text/plain; charset=utf-8", headers={"Content-Disposition": disposition})
 
 
+@router.get("/system/feedback/bundle",
+            summary="Scarica uno zip anonimizzato con registri e informazioni di sistema per le segnalazioni",
+            response_class=Response,
+            responses={200: {"content": {"application/zip": {}},
+                             "description": "Archivio zip con registri anonimizzati e informazioni di sistema"}})
+def download_feedback_bundle(
+    _actor: Actor,
+    hours: int = Query(12, ge=1, le=72, description="Numero di ore di registro da includere (1..72)"),
+) -> Response:
+    from datetime import datetime
+    from urllib.parse import quote
+    from rt.services.debug_bundle import feedback_bundle_zip
+
+    zip_bytes, used_hours = feedback_bundle_zip(hours=hours)
+    filename = datetime.now().astimezone().strftime("rt-segnalazione-%Y%m%d-%H%M.zip")
+    disposition = f"attachment; filename*=UTF-8''{quote(filename)}"
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": disposition,
+            "X-RT-Ore": str(used_hours),
+        },
+    )
+
+
 @router.get("/system/info", response_model=SystemInfo, summary="Versione, canale di aggiornamento e cartelle di RT")
 def system_info(_actor: Actor) -> SystemInfo:
     import platform
     from rt.core import bundle, paths
     from rt.core.config import _default_project_root
     from rt.core.donazioni import donazioni_app_url
+    from rt.core.feedback import feedback_url
     from rt.core.version import get_current_version, get_update_channel, is_prerelease
     root = _default_project_root()
     version = get_current_version(root)
@@ -172,7 +201,9 @@ def system_info(_actor: Actor) -> SystemInfo:
                       install_dir=str(root), data_dir=str(paths.data_dir()), config_dir=str(paths.config_dir(root)),
                       python_version=platform.python_version(),
                       platform=f"{platform.system()} {platform.release()} ({platform.machine()})",
-                      donazioni_url=donazioni_app_url())
+                      donazioni_url=donazioni_app_url(),
+                      feedback_bug_url=feedback_url("bug"),
+                      feedback_feature_url=feedback_url("feature"))
 
 
 class UpdateProgress(BaseModel):

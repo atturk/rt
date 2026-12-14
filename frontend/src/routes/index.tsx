@@ -141,6 +141,7 @@ const settingsArea: Area = {
         { path: 'accesso', Component: page(settings, (m) => m.DeviceSettingsPage) },
         { path: 'info-aggiornamenti', Component: page(settings, (m) => m.InfoSettingsPage) },
         { path: 'avanzate', Component: page(settings, (m) => m.AvanzateSettingsPage) },
+        { path: 'feedback', Component: page(settings, (m) => m.FeedbackSettingsPage) },
         { path: 'supporta', Component: page(settings, (m) => m.SupportSettingsPage) },
         { path: 'guida', element: <Navigate to="/guida" replace /> },
         ...Object.entries(SETTINGS_REDIRECTS).map(([path, section]) => ({ path, element: <SettingsLegacyRedirect section={section} /> })),
