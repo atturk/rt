@@ -1,5 +1,16 @@
 # Novità di RT
 
+## 4.3.13b3 — 2026-12-15
+
+### Novità
+
+- **Bug e feedback**: nuova voce nelle Impostazioni, sotto Guida. Per un bug RT salva un file .zip anonimo con i registri delle ultime ore (senza chiavi, nomi, titoli delle lezioni, immagini o audio) e apre il modulo di segnalazione già compilato con versione e sistema; per un'idea apre direttamente il modulo.
+- **Supporta RT in tre modi**: lasciare il piccolo logo con QR nei PDF che condividi, aiutare altri studenti nei gruppi Telegram e Discord, oppure donare con Ko-fi.
+
+### Modifiche
+
+- **Guida**: nuove pagine su come segnalare un problema e su come supportare RT; la pagina sulla privacy spiega cosa contiene una segnalazione.
+
 ## 4.3.13b2 — 2026-12-14
 
 ### Novità
