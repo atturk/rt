@@ -27,8 +27,19 @@ Se hai bisogno di esaminare i dettagli tecnici di un errore, RT scrive i propri 
 
 ## Segnalare un bug o un'idea
 
-Da **Impostazioni → Bug e feedback** puoi scegliere due strade:
-- **Segnala un bug**: la procedura è divisa in due passi. Prima **Salva il file** crea un archivio `.zip` anonimizzato (`rt-segnalazione-….zip`) con solo testo (`registri.txt`) delle ultime ore e le informazioni di sistema (versione, canale, componenti, configurazione di trascrizione e connessioni senza chiavi), mantenendo l'archivio sotto i 9 MB (riducendo automaticamente le ore incluse se i registri sono molto grandi). Poi **Apri il modulo** apre il modulo nel browser con versione e sistema già compilati, dove puoi descrivere il problema, aggiungere screenshot e allegare il file appena salvato.
-- **Proponi una funzione**: apre subito il modulo nel browser senza scaricare alcun file.
-- **Cosa nasconde il file `.zip`**: prima di creare l'archivio, RT rimuove automaticamente chiavi API, token, percorsi della cartella utente, nome utente e nome del computer, titoli e cartelle delle lezioni, nomi di materie e docenti, indirizzi email e IP non locali; non include mai audio, immagini, PDF o database.
-- In **Impostazioni → Avanzate** restano inoltre disponibili **Copia registri** e **Salva registri** se vuoi copiare o salvare i log in autonomia.
+Da **Impostazioni → Bug e feedback** scegli cosa vuoi fare.
+
+### Segnala un bug
+1. Premi **Salva il file**. RT salva un archivio `rt-segnalazione-….zip` con dentro un solo file di testo, `registri.txt`: i registri delle ultime 12 ore e le informazioni di sistema. Accanto al pulsante vedi il nome del file e quante ore contiene.
+2. Premi **Apri il modulo**. Si apre nel browser il modulo di segnalazione, con «Segnalare un Bug» già scelto e versione, sistema e canale di RT già compilati.
+3. Nel modulo scrivi un titolo, scegli il tipo di problema, descrivi cosa stavi facendo e cosa è successo, aggiungi qualche screenshot se aiuta e trascina lo `.zip` nel campo «File di RT».
+
+L'archivio resta sotto i 9 MB, il limite del modulo: se i registri sono molto lunghi RT ne include meno ore (6, 3 o 1).
+
+### Proponi una funzione
+Apre subito il modulo con «Feature Request» già scelto. Non crea nessun file.
+
+### Cosa contiene il file e cosa no
+Vedi [Privacy › Segnalazioni di bug e idee](/guida/privacy#segnalazioni-di-bug-e-idee).
+
+Se preferisci gestire i registri da solo, in **Impostazioni → Avanzate** ci sono anche **Copia registri** e **Salva registri**: non sono anonimizzati, ma senza chiavi né token.
