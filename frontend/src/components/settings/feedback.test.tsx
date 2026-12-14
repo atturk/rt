@@ -21,8 +21,8 @@ vi.mock('@/lib/fileStatus', () => ({
   trackFileExport: (...args: unknown[]) => mockTrackFileExport(...args),
 }))
 
-const BUG_URL = 'https://tally.so/r/PR64W1?scelta=Segnalare%20un%20Bug&versione=4.3.13b2'
-const FEATURE_URL = 'https://tally.so/r/PR64W1?scelta=Feature%20Request&versione=4.3.13b2'
+const BUG_URL = 'https://tally.so/r/OQAMpk?scelta=Segnalare%20un%20Bug&versione=4.3.13b2'
+const FEATURE_URL = 'https://tally.so/r/OQAMpk?scelta=Feature%20Request&versione=4.3.13b2'
 
 function renderFeedback(bugUrl = BUG_URL, featureUrl = FEATURE_URL) {
   vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
@@ -106,7 +106,7 @@ describe('FeedbackSettingsPage', () => {
     expect(openBugLink).toHaveAttribute('target', '_blank')
     expect(openBugLink).toHaveAttribute('rel', 'noopener noreferrer')
     expect(openBugLink.className).not.toContain('bg-primary')
-    expect(screen.getByText('Nel modulo allega il file appena salvato.')).toBeInTheDocument()
+    expect(screen.getByText('2. Apri il modulo e allega il file appena salvato.')).toBeInTheDocument()
 
     await user.click(saveBtn)
     await waitFor(() => expect(mockTrackFileExport).toHaveBeenCalledTimes(1))

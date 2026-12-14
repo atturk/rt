@@ -154,7 +154,7 @@ export function FeedbackSettingsPage() {
             </div>
 
             <div className="flex flex-col items-start gap-2 px-4 py-3.5">
-              <p className="text-body font-medium text-foreground">2.</p>
+              <p className="text-body text-foreground">2. Apri il modulo e allega il file appena salvato.</p>
               <a
                 href={bugUrl}
                 target="_blank"
@@ -164,7 +164,6 @@ export function FeedbackSettingsPage() {
               >
                 Apri il modulo
               </a>
-              <p className="text-meta text-muted-foreground">Nel modulo allega il file appena salvato.</p>
             </div>
           </SettingsGroup>
         </div>

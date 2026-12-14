@@ -140,8 +140,8 @@ describe('Le otto sezioni', () => {
     expect(screen.queryByTestId('link-bug-feedback')).toBeNull()
     cleanup(); vi.restoreAllMocks()
 
-    const bugUrl = 'https://tally.so/r/PR64W1?scelta=Segnalare%20un%20Bug'
-    const featureUrl = 'https://tally.so/r/PR64W1?scelta=Feature%20Request'
+    const bugUrl = 'https://tally.so/r/OQAMpk?scelta=Segnalare%20un%20Bug'
+    const featureUrl = 'https://tally.so/r/OQAMpk?scelta=Feature%20Request'
     realSettings('/impostazioni/aspetto', false, {
       donazioni_url: 'https://ko-fi.com/example',
       feedback_bug_url: bugUrl,

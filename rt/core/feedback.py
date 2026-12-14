@@ -5,7 +5,7 @@ import urllib.parse
 from rt.core import bundle, paths
 from rt.core.version import get_current_version, get_update_channel
 
-FEEDBACK_URL = "https://tally.so/r/PR64W1"
+FEEDBACK_URL = "https://tally.so/r/OQAMpk"
 SCELTA_BUG = "Segnalare un Bug"
 SCELTA_FEATURE = "Feature Request"
 SCELTE = {

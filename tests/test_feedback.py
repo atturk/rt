@@ -31,7 +31,7 @@ def fake_rt_env(tmp_path, monkeypatch):
 
 def test_feedback_url_params_percent_encoded_and_no_personal_data(fake_rt_env, monkeypatch):
     _data_dir, home_dir = fake_rt_env
-    monkeypatch.setattr(feedback, "FEEDBACK_URL", "https://tally.so/r/PR64W1")
+    monkeypatch.setattr(feedback, "FEEDBACK_URL", "https://tally.so/r/OQAMpk")
     monkeypatch.setattr(getpass, "getuser", lambda: "studente_prova")
     monkeypatch.setattr(platform, "node", lambda: "host-prova.local")
     monkeypatch.setattr(platform, "system", lambda: "Darwin")
@@ -51,7 +51,7 @@ def test_feedback_url_params_percent_encoded_and_no_personal_data(fake_rt_env, m
         (feature_url, feedback.SCELTA_FEATURE),
     ):
         parsed = urllib.parse.urlsplit(url)
-        assert f"{parsed.scheme}://{parsed.netloc}{parsed.path}" == "https://tally.so/r/PR64W1"
+        assert f"{parsed.scheme}://{parsed.netloc}{parsed.path}" == "https://tally.so/r/OQAMpk"
         assert "+" not in parsed.query
         qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
         assert set(qs.keys()) == {"scelta", "versione", "build", "sistema", "canale"}
@@ -98,13 +98,13 @@ def test_system_info_exposes_bug_and_feature_urls(api_client, monkeypatch):
     assert data_empty["feedback_bug_url"] == ""
     assert data_empty["feedback_feature_url"] == ""
 
-    monkeypatch.setattr(feedback, "FEEDBACK_URL", "https://tally.so/r/PR64W1")
+    monkeypatch.setattr(feedback, "FEEDBACK_URL", "https://tally.so/r/OQAMpk")
     res = api_client.get("/api/v1/system/info")
     assert res.status_code == 200
     data = res.json()
-    assert data["feedback_bug_url"].startswith("https://tally.so/r/PR64W1?")
+    assert data["feedback_bug_url"].startswith("https://tally.so/r/OQAMpk?")
     assert "scelta=Segnalare%20un%20Bug" in data["feedback_bug_url"]
-    assert data["feedback_feature_url"].startswith("https://tally.so/r/PR64W1?")
+    assert data["feedback_feature_url"].startswith("https://tally.so/r/OQAMpk?")
     assert "scelta=Feature%20Request" in data["feedback_feature_url"]
 
 
