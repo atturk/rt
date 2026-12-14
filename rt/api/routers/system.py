@@ -75,6 +75,8 @@ class SystemInfo(BaseModel):
     python_version: str
     platform: str
     donazioni_url: str = Field(default="", description="URL per sostenere RT (donazioni)")
+    community_telegram_url: str = Field(default="", description="URL del gruppo Telegram della community")
+    community_discord_url: str = Field(default="", description="URL del server Discord della community")
     feedback_bug_url: str = Field(default="", description="URL del modulo per segnalare un bug")
     feedback_feature_url: str = Field(default="", description="URL del modulo per proporre una funzione")
 
@@ -187,9 +189,8 @@ def download_feedback_bundle(
 @router.get("/system/info", response_model=SystemInfo, summary="Versione, canale di aggiornamento e cartelle di RT")
 def system_info(_actor: Actor) -> SystemInfo:
     import platform
-    from rt.core import bundle, paths
+    from rt.core import bundle, donazioni, paths
     from rt.core.config import _default_project_root
-    from rt.core.donazioni import donazioni_app_url
     from rt.core.feedback import feedback_url
     from rt.core.version import get_current_version, get_update_channel, is_prerelease
     root = _default_project_root()
@@ -201,7 +202,9 @@ def system_info(_actor: Actor) -> SystemInfo:
                       install_dir=str(root), data_dir=str(paths.data_dir()), config_dir=str(paths.config_dir(root)),
                       python_version=platform.python_version(),
                       platform=f"{platform.system()} {platform.release()} ({platform.machine()})",
-                      donazioni_url=donazioni_app_url(),
+                      donazioni_url=donazioni.donazioni_app_url(),
+                      community_telegram_url=donazioni.COMMUNITY_TELEGRAM_URL.strip(),
+                      community_discord_url=donazioni.COMMUNITY_DISCORD_URL.strip(),
                       feedback_bug_url=feedback_url("bug"),
                       feedback_feature_url=feedback_url("feature"))
 

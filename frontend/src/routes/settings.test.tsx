@@ -106,6 +106,19 @@ describe('Le otto sezioni', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/impostazioni/supporta')
     expect(link).toHaveAttribute('aria-current', 'page')
   })
+  it('Supporta RT: senza donazioni_url ma con URL community il bottone resta visibile e mostra solo schede A e B', async () => {
+    realSettings('/impostazioni/aspetto', false, {
+      donazioni_url: '',
+      community_telegram_url: 'https://t.me/+6isfKTAFLc9jMGI0',
+      community_discord_url: 'https://discord.gg/caqnzNyXnE',
+    })
+    const nav = await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })
+    const link = await within(nav).findByRole('link', { name: 'Supporta RT' })
+    await userEvent.click(link)
+    expect(await screen.findByTestId('support-share')).toBeVisible()
+    expect(await screen.findByTestId('support-community')).toBeVisible()
+    expect(screen.queryByTestId('support-donate')).toBeNull()
+  })
   it('Supporta RT pagina: bottone Dona con Ko-fi ha href, target=_blank e registra donated al clic', async () => {
     const postSpy = vi.spyOn(api, 'POST').mockResolvedValue({
       data: { visible: false, url: 'https://ko-fi.com/example/donate' },

@@ -1,5 +1,4 @@
 import { useReturnAddress } from '@/lib/returnAddress'
-import { useQueryClient } from '@tanstack/react-query'
 import {
   BookOpen,
   Bug,
@@ -19,10 +18,10 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 
-import { api, errorMessage } from '@/api/client'
+import { errorMessage } from '@/api/client'
 import { useLogout } from '@/api/hooks'
 import { useSettings, useSystemInfo, type Settings } from '@/api/settings'
 import { DeviceAccessSection } from '@/components/settings/device-access'
@@ -44,6 +43,7 @@ import { EditorShortcutsSection } from '@/components/settings/shortcuts'
 import { SetupWizard } from '@/components/settings/wizard'
 import { CloudSection } from '@/components/settings/cloud'
 export { FeedbackSettingsPage } from '@/components/settings/feedback'
+export { SupportSettingsPage } from '@/components/settings/support'
 import { PageBody, PageHeader } from '@/components/shell/PageHeader'
 import { Alert } from '@/components/ui/alert'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
@@ -151,7 +151,7 @@ export function SettingsLayout() {
           <SupportButton />
         </nav>}
         {(!phone || !index) && <div className="min-w-0 flex-1">
-          {!phone && isSupport && <h2 className="mb-4 text-heading font-semibold">{sectionLabel}</h2>}<Outlet />
+          <Outlet />
         </div>}
       </div>
     </PageBody>
@@ -187,12 +187,11 @@ function FeedbackNavLink({ phone }: { phone: boolean }) {
   )
 }
 
-/** «Supporta RT» sotto Guida, solo se c'è un URL per le donazioni: apre la pagina interna
- * (/impostazioni/supporta) dove si trova il collegamento a Ko-fi. Blu fisso con testo bianco:
- * contrasto uguale in tema chiaro e scuro. */
+/** «Supporta RT» sotto Guida, nascosto solo se mancano tutti gli URL (donazioni, Telegram e Discord).
+ * Apre la pagina interna (/impostazioni/supporta). Blu fisso con testo bianco: contrasto uguale in tema chiaro e scuro. */
 function SupportButton() {
-  const url = useSystemInfo().data?.donazioni_url
-  if (!url) return null
+  const info = useSystemInfo().data
+  if (!info?.donazioni_url && !info?.community_telegram_url && !info?.community_discord_url) return null
   return <NavLink to="/impostazioni/supporta" data-testid="link-sostieni-rt"
     className={({ isActive }) => cn(
       'mt-4 flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2.5 text-body font-semibold text-white shadow-sm hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-300',
@@ -201,65 +200,6 @@ function SupportButton() {
     <Heart className="size-4 shrink-0 fill-current" aria-hidden />
     Supporta RT
   </NavLink>
-}
-
-export function SupportSettingsPage() {
-  const queryClient = useQueryClient()
-  const url = useSystemInfo().data?.donazioni_url ?? ''
-  const [thanked, setThanked] = useState(false)
-  const sendEvent = (event: 'donated' | 'already_donated') => {
-    queryClient.setQueryData(['support-prompt'], (old: { visible?: boolean; url?: string } | undefined) => ({
-      url: old?.url ?? url,
-      visible: false,
-    }))
-    void api.POST('/api/v1/system/support-prompt', { body: { event } }).catch(() => {})
-  }
-  const handleDonateClick = () => sendEvent('donated')
-  const handleAlreadyDonated = () => {
-    sendEvent('already_donated')
-    setThanked(true)
-  }
-  return (
-    <section className="max-w-[52ch] space-y-4">
-      <div className="flex size-11 items-center justify-center rounded-[11px] bg-blue-600 text-white shadow-sm" aria-hidden>
-        <Heart className="size-[22px] fill-current" />
-      </div>
-      <h3 className="text-heading font-semibold">RT è fatto da uno studente, per gli studenti</h3>
-      <p className="text-body text-foreground">
-        RT è gratuito e senza abbonamenti: usi le tue chiavi e paghi solo quello che consumi dal provider. Lo sviluppo va avanti grazie alle donazioni.
-      </p>
-      <p className="text-body text-foreground">
-        Se RT ti fa risparmiare tempo, una donazione aiuta a tenerlo vivo.
-      </p>
-      {url && (
-        <div className="space-y-2 pt-2">
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={handleDonateClick}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-body font-semibold text-white shadow-sm hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-          >
-            <Heart className="size-4 shrink-0 fill-current" aria-hidden />
-            Dona con Ko-fi
-          </a>
-          <p className="text-meta text-muted-foreground">Si apre nel browser: carta o PayPal.</p>
-          {thanked ? (
-            <p className="pt-2 text-meta text-muted-foreground" role="status" data-testid="support-thanks">Grazie!</p>
-          ) : (
-            <button
-              type="button"
-              onClick={handleAlreadyDonated}
-              data-testid="support-already-donated"
-              className="pt-2 text-meta text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-            >
-              Ho già donato
-            </button>
-          )}
-        </div>
-      )}
-    </section>
-  )
 }
 
 /** Sulla pagina Lavorazione senza #: se manca il componente del motore (pallino acceso), porta

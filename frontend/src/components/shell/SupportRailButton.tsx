@@ -303,7 +303,7 @@ export function SupportRailButton() {
           describe={false}
           content={
             <>
-              <div>Clic per donare</div>
+              <div>Clic per supportare RT</div>
               <div>Clic a lungo per nascondere</div>
             </>
           }
@@ -316,7 +316,7 @@ export function SupportRailButton() {
               }}
               type="button"
               data-testid="support-rail-button"
-              aria-label="Supporta RT. Clic per donare, clic a lungo per nascondere"
+              aria-label="Supporta RT. Clic per supportare RT, clic a lungo per nascondere"
               onMouseEnter={trigger.onMouseEnter}
               onMouseLeave={trigger.onMouseLeave}
               onFocus={trigger.onFocus}
