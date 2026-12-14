@@ -20,8 +20,9 @@ test('undici sezioni (con Guida e Avanzate): desktop a due colonne, telefono con
   await loginViaLink(page)
   await page.goto('/impostazioni')
   const nav = page.getByRole('navigation', { name: 'Sezioni delle impostazioni' })
-  // undici sezioni (10 + Guida); «Supporta RT» è un link esterno sotto Guida, non una sezione
-  await expect(nav.locator('a:not([data-testid="link-sostieni-rt"])')).toHaveCount(11)
+  // undici sezioni (10 + Guida); «Bug e feedback» e «Supporta RT» sono pagine sotto Guida, non sezioni
+  await expect(nav.locator('a:not([data-testid="link-sostieni-rt"]):not([data-testid="link-bug-feedback"])')).toHaveCount(11)
+  await expect(nav.getByTestId('link-bug-feedback')).toHaveCount(1)
   await expect(nav.getByTestId('link-sostieni-rt')).toHaveCount(1)
   await expect(page.getByRole('radiogroup', { name: 'Tema' })).toBeVisible()
   const navBox = (await nav.boundingBox())!

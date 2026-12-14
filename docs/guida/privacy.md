@@ -20,6 +20,7 @@ RT si collega a servizi esterni solo per quello che chiedi tu:
 - **GitHub**, per controllare e scaricare gli aggiornamenti e la guida pubblica. GitHub vede l'indirizzo IP, come per ogni download.
 - **Il modulo di segnalazione (Tally)**, solo se apri **Impostazioni → Bug e feedback** e invii il modulo. Vedi [Segnalazioni di bug e idee](#segnalazioni-di-bug-e-idee).
 - **I server dei componenti**, quando li installi (per esempio il motore di trascrizione di RT, il browser per l'arricchimento o il convertitore delle presentazioni LibreOffice).
+- **Telegram, Discord o Ko-fi**, solo se apri uno di quei collegamenti da **Impostazioni → Supporta RT**: si apre il browser su quei siti e RT non manda dati.
 
 ## iPhone e agenti
 

@@ -10033,6 +10033,18 @@ export interface components {
              */
             build?: string | null;
             /**
+             * Community Discord Url
+             * @description URL del server Discord della community
+             * @default
+             */
+            community_discord_url: string;
+            /**
+             * Community Telegram Url
+             * @description URL del gruppo Telegram della community
+             * @default
+             */
+            community_telegram_url: string;
+            /**
              * Config Dir
              * @description Cartella config/ in uso
              */

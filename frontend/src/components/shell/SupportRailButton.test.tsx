@@ -76,6 +76,14 @@ describe('SupportRailButton', () => {
     renderRailButton()
     await flushPromises()
     const button = screen.getByTestId('support-rail-button')
+    expect(button).toHaveAttribute('aria-label', 'Supporta RT. Clic per supportare RT, clic a lungo per nascondere')
+    fireEvent.mouseEnter(button)
+    act(() => {
+      vi.advanceTimersByTime(650)
+    })
+    const tooltip = screen.getByRole('tooltip')
+    expect(tooltip).toHaveTextContent('Clic per supportare RT')
+    expect(tooltip).toHaveTextContent('Clic a lungo per nascondere')
 
     fireEvent.pointerDown(button, { button: 0, pointerId: 1, pointerType: 'mouse' })
     act(() => {
@@ -104,6 +112,14 @@ describe('SupportRailButton', () => {
     renderRailButton()
     await flushPromises()
     const button = screen.getByTestId('support-rail-button')
+    expect(button).toHaveAttribute('aria-label', 'Supporta RT. Clic per supportare RT, clic a lungo per nascondere')
+    fireEvent.mouseEnter(button)
+    act(() => {
+      vi.advanceTimersByTime(650)
+    })
+    const tooltip = screen.getByRole('tooltip')
+    expect(tooltip).toHaveTextContent('Clic per supportare RT')
+    expect(tooltip).toHaveTextContent('Clic a lungo per nascondere')
 
     fireEvent.pointerDown(button, { button: 0, pointerId: 1, pointerType: 'mouse' })
     act(() => {
@@ -131,6 +147,14 @@ describe('SupportRailButton', () => {
     renderRailButton()
     await flushPromises()
     const button = screen.getByTestId('support-rail-button')
+    expect(button).toHaveAttribute('aria-label', 'Supporta RT. Clic per supportare RT, clic a lungo per nascondere')
+    fireEvent.mouseEnter(button)
+    act(() => {
+      vi.advanceTimersByTime(650)
+    })
+    const tooltip = screen.getByRole('tooltip')
+    expect(tooltip).toHaveTextContent('Clic per supportare RT')
+    expect(tooltip).toHaveTextContent('Clic a lungo per nascondere')
 
     fireEvent.pointerDown(button, { button: 0, pointerId: 1, pointerType: 'mouse' })
     act(() => {
