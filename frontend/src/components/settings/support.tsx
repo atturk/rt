@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, Heart, MessagesSquare, Send, Share2, Users, type LucideIcon } from 'lucide-react'
+import { Heart, MessagesSquare, Send, Share2, Users, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 
 import { api } from '@/api/client'
@@ -7,7 +7,6 @@ import { useSystemInfo } from '@/api/settings'
 import { SettingsInfoButton, SettingsPage } from '@/components/settings/ui'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Switch } from '@/components/ui/switch'
-import { Tooltip } from '@/components/ui/tooltip'
 import { usePreference } from '@/lib/preferences'
 import { cn } from '@/lib/utils'
 
@@ -17,7 +16,6 @@ function SupportCard({
   iconClassName,
   iconFill = false,
   title,
-  titleExtra,
   info,
   description,
   actions,
@@ -27,7 +25,6 @@ function SupportCard({
   iconClassName?: string
   iconFill?: boolean
   title: string
-  titleExtra?: ReactNode
   info: string
   description: string
   actions: ReactNode
@@ -51,7 +48,6 @@ function SupportCard({
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-body font-medium text-foreground">{title}</span>
             <SettingsInfoButton label={title} info={info} />
-            {titleExtra}
           </div>
           <p className="text-meta text-muted-foreground">{description}</p>
         </div>
@@ -108,22 +104,6 @@ export function SupportSettingsPage() {
             testId="support-share"
             icon={Share2}
             title="Condividi i file fatti con RT"
-            titleExtra={
-              pdfQr && (
-                <Tooltip content="Attivo" describe={false}>
-                  {(trigger) => (
-                    <span
-                      {...trigger}
-                      role="img"
-                      aria-label="Attivo"
-                      className="inline-flex shrink-0 items-center text-success"
-                    >
-                      <Check className="size-4" aria-hidden />
-                    </span>
-                  )}
-                </Tooltip>
-              )
-            }
             info="Nella prima pagina dei PDF esportati RT mette un logo piccolo con un QR che porta al sito di RT. Non copre il testo. Quando condividi appunti e riassunti, chi li riceve può scoprire RT."
             description="Lascia il piccolo logo «Rielaborato con RT» nei PDF che condividi."
             actions={

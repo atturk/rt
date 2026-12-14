@@ -13,8 +13,8 @@ Nella prima pagina dei PDF esportati, RT aggiunge un piccolo logo «Rielaborato 
 
 Nei gruppi della community puoi dare una mano rispondendo alle domande di altri studenti su configurazione, scelta dei modelli, chiavi API e uso quotidiano di RT:
 
-- **Telegram**: https://t.me/+6isfKTAFLc9jMGI0
-- **Discord**: https://discord.gg/caqnzNyXnE
+- [Gruppo Telegram](https://t.me/+6isfKTAFLc9jMGI0)
+- [Server Discord](https://discord.gg/caqnzNyXnE)
 
 > [!NOTE]
 > I gruppi sono pubblici: non condividere chiavi API, token, file di configurazione privati o registri non anonimizzati. Per mandare registri in caso di problemi usa sempre **Impostazioni → Bug e feedback**, che crea uno zip anonimizzato.

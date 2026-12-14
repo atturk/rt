@@ -103,7 +103,7 @@ describe('SupportSettingsPage', () => {
     expect(discord).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
-  it('scheda A: legge pdf.qr-sito, mostra il segno verde Attivo e salva PUT al clic', async () => {
+  it('scheda A: legge pdf.qr-sito e salva PUT al clic', async () => {
     const user = userEvent.setup()
     const stored = renderSupport()
     const put = vi.spyOn(api, 'PUT').mockImplementation(((_path: string, { params, body }: { params: { path: { name: string } }; body: unknown }) => {
@@ -113,7 +113,6 @@ describe('SupportSettingsPage', () => {
 
     const sw = await screen.findByRole('switch', { name: 'Logo e QR di RT nei PDF' })
     expect(sw).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByRole('img', { name: 'Attivo' })).toBeInTheDocument()
 
     await user.click(sw)
 
@@ -122,15 +121,13 @@ describe('SupportSettingsPage', () => {
       body: false,
     })
     expect(sw).toHaveAttribute('aria-checked', 'false')
-    expect(screen.queryByRole('img', { name: 'Attivo' })).toBeNull()
   })
 
-  it('scheda A: rispetta pdf.qr-sito=false iniziale senza mostrare il segno Attivo', async () => {
+  it('scheda A: rispetta pdf.qr-sito=false iniziale', async () => {
     renderSupport({ preferences: { 'pdf.qr-sito': false } })
 
     const sw = await screen.findByRole('switch', { name: 'Logo e QR di RT nei PDF' })
     expect(sw).toHaveAttribute('aria-checked', 'false')
-    expect(screen.queryByRole('img', { name: 'Attivo' })).toBeNull()
   })
 
   it('senza donazioni_url nasconde solo la scheda C e mantiene A e B', async () => {
