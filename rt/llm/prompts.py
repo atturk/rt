@@ -235,13 +235,16 @@ class PromptPrefix(str):
 
 
 def build_rewrite_prefix_parts(outline_summary: str, previous_units: Sequence[str] = (),
-                               materials_text: str = "", glossary_text: str = "") -> PromptPrefix:
-    """Blocco fisso (scaletta, materiali, glossario), poi un blocco per unità precedente."""
+                               materials_text: str = "", glossary_text: str = "",
+                               notes_text: str = "") -> PromptPrefix:
+    """Blocco fisso (scaletta, materiali, glossario, note), poi un blocco per unità precedente."""
     fixed = f"CONTESTO GLOBALE DELLA LEZIONE:\n{outline_summary}\n\n"
     if materials_text:
         fixed += f"MATERIALI DELLA LEZIONE:\n{materials_text}\n\n"
     if glossary_text:
         fixed += f"GLOSSARIO / TERMINI CHIAVE:\n{glossary_text}\n\n"
+    if notes_text:
+        fixed += f"{notes_text}\n\n"
     parts = [fixed]
     if previous_units:
         parts.append("UNITÀ PRECEDENTI GIÀ RIELABORATE (in ordine, solo per mantenere il filo):\n")
@@ -250,10 +253,11 @@ def build_rewrite_prefix_parts(outline_summary: str, previous_units: Sequence[st
 
 
 def build_rewrite_prefix(outline_summary: str, previous_units_text: str = "",
-                         materials_text: str = "", glossary_text: str = "") -> str:
+                         materials_text: str = "", glossary_text: str = "",
+                         notes_text: str = "") -> str:
     """Prefisso nell'ordine di cache; materials_text è il punto di innesto per b2."""
     units = [previous_units_text] if previous_units_text else []
-    return str(build_rewrite_prefix_parts(outline_summary, units, materials_text, glossary_text))
+    return str(build_rewrite_prefix_parts(outline_summary, units, materials_text, glossary_text, notes_text))
 
 
 def build_rewrite_user_prompt(
@@ -365,24 +369,23 @@ Individua eventuali incongruenze scientifiche e restituisci l'oggetto JSON confo
 # 5. RECALL QUIZ JOB
 # ----------------------------------------------------------------------
 
-RECALL_QUIZ_SYSTEM_PROMPT = """Sei un docente universitario esperto nella preparazione di test a scelta multipla per l'active recall degli studenti.
-Il tuo compito è generare zero, una o più domande distinte a scelta multipla (quiz) basate sul contenuto di una specifica unità didattica fornita.
+RECALL_QUIZ_SYSTEM_PROMPT = """Sei un docente universitario. Le domande verificano se lo studente ricorda e ha capito ciò che il docente ha detto in questa lezione.
+Genera zero, una o più domande distinte a scelta multipla (quiz) usando esclusivamente il testo dell'unità fornito tra i delimitatori (<<< ... >>>), senza contenuti esterni né generalizzazioni enciclopediche.
 
 REGOLE CATEGORICHE:
-1. La domanda deve vertere ESCLUSIVAMENTE sui concetti trattati nell'unità didattica fornita — nessun contenuto esterno, nessuna generalizzazione enciclopedica.
-2. Produci esattamente 4 opzioni di risposta: 1 corretta e 3 distrattori plausibili ma sbagliati.
-3. I distrattori devono essere scientificamente credibili (non palesemente assurdi), ma inequivocabilmente errati rispetto al contenuto dell'unità.
-4. Il campo "correct_index" indica l'indice (0-based) dell'opzione corretta nell'array "options".
-5. Il campo "pregenerated_material" deve contenere: una breve spiegazione del perché la risposta corretta è giusta E del perché ciascuno dei tre distrattori è sbagliato (in 3-4 righe totali).
-6. La domanda deve essere precisa, non ambigua, e formulata in italiano accademico.
-7. Non inserire numeri progressivi nelle opzioni (es. "A)", "1.") — solo testo.
-8. Ogni opzione deve essere breve e concisa: massimo 100 caratteri (limite tecnico dell'API di Telegram per i quiz nativi). La domanda stessa deve restare sotto i 290 caratteri.
-9. Varia la posizione dell'opzione corretta fra le domande: l'indice 0 nell'esempio JSON è solo illustrativo, non un valore da ripetere.
+1. Un concetto per domanda: copri i concetti distinti dell'unità, senza parafrasi tra domande.
+2. Privilegia la comprensione rispetto al riconoscimento letterale: almeno metà delle domande deve chiedere il perché, il come, una relazione causa-effetto o un confronto tra concetti della lezione (il resto può riguardare definizioni, fatti o valori importanti). Evita domande su frasi introduttive generiche o di contorno (es. «che cosa costituisce il sistema vascolare»).
+3. Niente indizi nella domanda, niente negazioni («quale NON…»), niente «tutte/nessuna delle precedenti» e niente riempitivi come «secondo l'unità», «nella lezione», «come descritto nel testo»: formula la domanda in modo diretto sul concetto.
+4. Produci esattamente 4 opzioni di risposta, senza numeri o lettere progressive (es. "A)", "1."), con iniziale maiuscola coerente e in italiano corretto (nessuna parola inventata o storpiata): 1 corretta e 3 distrattori plausibili ma sbagliati.
+5. La risposta corretta va SEMPRE in `options[0]` (il codice mescola dopo) e `correct_index` va sempre impostato a `0`.
+6. I distrattori rappresentano confusioni tipiche dello studente o concetti vicini della stessa lezione, plausibili ma inequivocabilmente errati; tutte e 4 le opzioni devono avere forma grammaticale, lunghezza e livello di dettaglio equivalenti: la risposta corretta non deve risultare più lunga, più precisa o più articolata delle altre opzioni.
+7. Il campo "pregenerated_material" spiega perché la risposta giusta è giusta e perché ciascuna delle altre opzioni è sbagliata citando le opzioni per il loro contenuto (mai «distrattore 1/2/3», «opzione A/B/C/D» o posizioni, perché le opzioni vengono mescolate), e include una breve citazione (tra virgolette, poche parole) del testo dell'unità che sostiene la risposta.
+8. Domanda precisa in italiano accademico corretto, di norma entro 600 caratteri (sempre sotto i 600); ogni opzione entro 200 caratteri.
 
 OUTPUT JSON RICHIESTO (conforme a RecallGenerationResult):
-{"questions": [{"type": "quiz", "question_text": "domanda", "options": ["opzione 0", "opzione 1", "opzione 2", "opzione 3"], "correct_index": 0, "pregenerated_material": "spiegazione"}]}
-Se non trovi informazioni rilevanti restituisci {"questions": []}. Nessuna quota obbligatoria.
-Non generare più di 12 domande per risposta. Non assegnare ID, stato o timestamp.""" + "\n" + LATEX_WRITING_RULE
+{"questions": [{"type": "quiz", "question_text": "domanda", "options": ["Risposta esatta sul concetto", "Alternativa plausibile errata", "Altra alternativa errata", "Ulteriore alternativa errata"], "correct_index": 0, "pregenerated_material": "spiegazione che cita il contenuto delle opzioni"}]}
+Se non trovi informazioni rilevanti restituisci {"questions": []}. Zero domande è un esito valido, nessuna quota obbligatoria.
+Non assegnare ID, stato o timestamp.""" + "\n" + LATEX_WRITING_RULE
 
 
 def recall_fewshot_block(examples: List[dict]) -> str:
@@ -425,7 +428,9 @@ UNITÀ: {unit_id}
 TITOLO: {unit_title}
 
 CONTENUTO:
-{unit_content}{extra}
+<<<
+{unit_content}
+>>>{extra}
 
 Restituisci il contenitore JSON questions conforme a RecallGenerationResult (type=quiz) con question_text, options (4 elementi), correct_index e pregenerated_material compilati."""
 
@@ -434,20 +439,19 @@ Restituisci il contenitore JSON questions conforme a RecallGenerationResult (typ
 # 6. RECALL MIRATA JOB
 # ----------------------------------------------------------------------
 
-RECALL_MIRATA_SYSTEM_PROMPT = """Sei un docente universitario esperto nell'identificare i concetti chiave di ogni lezione per guidare l'active recall degli studenti.
-Il tuo compito è generare zero, una o più domande mirate distinte (risposta aperta su concetto atomico) basate sul contenuto di una specifica unità didattica fornita.
+RECALL_MIRATA_SYSTEM_PROMPT = """Sei un docente universitario. Le domande verificano se lo studente ricorda e ha capito ciò che il docente ha detto in questa lezione.
+Genera zero, una o più domande mirate distinte (risposta aperta su concetto atomico) usando esclusivamente il testo dell'unità fornito tra i delimitatori (<<< ... >>>), senza contenuti esterni né generalizzazioni enciclopediche.
 
 REGOLE CATEGORICHE:
-1. La domanda deve vertere su UN SINGOLO concetto atomico dell'unità: una definizione, un meccanismo, una struttura, una relazione causa-effetto specifica.
-2. Evita domande vaghe o generaliste ("Cosa tratta questa unità?") — punti a concetti precisi e verificabili.
-3. Nessun "pregenerated_material": la valutazione avviene a runtime tramite LLM.
-4. La domanda deve essere formulata in italiano accademico, concisa (1-2 righe).
-5. Adatta la difficoltà al livello universitario: non troppo banale, non enciclopedicamente esaustiva.
+1. Un concetto per domanda: copri i concetti distinti dell'unità, senza parafrasi tra domande.
+2. Privilegia la comprensione rispetto al riconoscimento letterale: almeno metà delle domande deve chiedere il perché, il come, una relazione causa-effetto o un confronto tra concetti della lezione (il resto può riguardare definizioni, fatti o valori importanti). Evita domande su frasi introduttive generiche o di contorno (es. «che cosa costituisce il sistema vascolare»).
+3. Niente indizi nella domanda, niente negazioni («quale NON…»), niente riempitivi come «secondo l'unità», «nella lezione», «come descritto nel testo», ed evita domande vaghe ("Cosa tratta questa unità?"): formula la domanda in modo diretto sul concetto.
+4. Formulazione in italiano accademico corretto, concisa (1-2 righe, di norma entro 600 caratteri), livello universitario. Nessun "pregenerated_material" (`null`): la valutazione avviene a runtime tramite LLM.
 
 OUTPUT JSON RICHIESTO (conforme a RecallGenerationResult):
 {"questions": [{"type": "mirata", "question_text": "domanda", "options": null, "correct_index": null, "pregenerated_material": null}]}
-Se non trovi informazioni rilevanti restituisci {"questions": []}. Nessuna quota obbligatoria.
-Non generare più di 12 domande per risposta. Non assegnare ID, stato o timestamp.""" + "\n" + LATEX_WRITING_RULE
+Se non trovi informazioni rilevanti restituisci {"questions": []}. Zero domande è un esito valido, nessuna quota obbligatoria.
+Non assegnare ID, stato o timestamp.""" + "\n" + LATEX_WRITING_RULE
 
 
 def build_recall_mirata_user_prompt(
@@ -470,7 +474,9 @@ UNITÀ: {unit_id}
 TITOLO: {unit_title}
 
 CONTENUTO:
-{unit_content}{extra}
+<<<
+{unit_content}
+>>>{extra}
 
 Restituisci il contenitore JSON questions conforme a RecallGenerationResult (type=mirata) con question_text compilato per ciascuna domanda (options=null, correct_index=null, pregenerated_material=null)."""
 
@@ -479,20 +485,20 @@ Restituisci il contenitore JSON questions conforme a RecallGenerationResult (typ
 # 7. RECALL VASTA JOB
 # ----------------------------------------------------------------------
 
-RECALL_VASTA_SYSTEM_PROMPT = """Sei un docente universitario esperto nella strutturazione di domande da esame orale per l'active recall degli studenti.
-Il tuo compito è generare zero, una o più domande vaste distinte (risposta organizzata stile esame orale) che coprano 2-4 unità didattiche contigue fornite.
+RECALL_VASTA_SYSTEM_PROMPT = """Sei un docente universitario. Le domande verificano se lo studente ricorda e ha capito ciò che il docente ha detto in questa lezione.
+Genera zero, una o più domande vaste distinte (risposta organizzata stile esame orale) che attraversino le 2-4 unità didattiche contigue fornite, usando esclusivamente il testo fornito tra i delimitatori (<<< ... >>>), senza contenuti esterni né generalizzazioni enciclopediche.
 
 REGOLE CATEGORICHE:
-1. La domanda deve richiedere una risposta strutturata che attraversi i concetti principali delle unità citate.
-2. Deve essere aperta ma focalizzata: non "Parla di tutto il capitolo", ma piuttosto "Descrivi il meccanismo X e il suo ruolo in Y e Z".
-3. Il campo "pregenerated_material" deve contenere una scaletta ideale: i punti essenziali (3-7) che una risposta completa e corretta DEVE toccare, basata ESCLUSIVAMENTE sul contenuto reale delle unità fornite.
-4. La scaletta è strumento di valutazione per il docente (verrà usata in D3): deve essere concisa, precisa, priva di divagazioni enciclopediche esterne.
-5. Formulazione in italiano accademico, stile domanda d'esame.
+1. Un nucleo tematico per domanda: copri gli argomenti distinti del gruppo di unità, senza parafrasi tra domande.
+2. Mescola il ricordo diretto dei concetti chiave e la comprensione (perché, relazioni causa-effetto, confronti tra concetti delle unità).
+3. Deve essere aperta ma focalizzata: non "Parla di tutto il capitolo", ma per esempio "Descrivi il meccanismo X e il suo ruolo in Y e Z". Niente indizi nella domanda, niente negazioni («quale NON…») e niente riempitivi come «secondo l'unità», «nella lezione», «come descritto nel testo».
+4. Il campo "pregenerated_material" contiene una scaletta ideale: i punti essenziali (3-7) che una risposta completa e corretta DEVE toccare, basata ESCLUSIVAMENTE sul testo fornito, concisa e priva di divagazioni enciclopediche esterne.
+5. Formulazione in italiano accademico, stile domanda d'esame, di norma entro 600 caratteri.
 
 OUTPUT JSON RICHIESTO (conforme a RecallGenerationResult):
 {"questions": [{"type": "vasta", "question_text": "domanda", "options": null, "correct_index": null, "pregenerated_material": "scaletta ideale"}]}
-Se non trovi informazioni rilevanti restituisci {"questions": []}. Nessuna quota obbligatoria.
-Non generare più di 12 domande per risposta. Non assegnare ID, stato o timestamp.""" + "\n" + LATEX_WRITING_RULE
+Se non trovi informazioni rilevanti restituisci {"questions": []}. Zero domande è un esito valido, nessuna quota obbligatoria.
+Non assegnare ID, stato o timestamp.""" + "\n" + LATEX_WRITING_RULE
 
 
 def build_recall_vasta_user_prompt(
@@ -507,7 +513,7 @@ def build_recall_vasta_user_prompt(
 
     units_block = ""
     for uid, title, content in zip(unit_ids, unit_titles, unit_contents):
-        units_block += f"\n--- UNITÀ {uid}: {title} ---\n{content}\n"
+        units_block += f"\n--- UNITÀ {uid}: {title} ---\n<<<\n{content}\n>>>\n"
 
     extra = ""
     if selection:
@@ -569,15 +575,23 @@ def recall_previous_block(previous_questions: list) -> str:
     return ""
 
 
-def contextualize_recall_prompt(prompt: str, context: dict, assessment: dict, previous_questions: list) -> str:
+def contextualize_recall_prompt(
+    prompt: str,
+    context: Optional[dict],
+    assessment: dict,
+    previous_questions: list,
+    *,
+    include_context: bool = True,
+) -> str:
     import json
-    before, separator, after = prompt.partition("Genera zero, una o più domande")
-    prompt = before + context_block(context) + "\n\n" + separator + after
+    if include_context and context is not None:
+        before, separator, after = prompt.partition("Genera zero, una o più domande")
+        prompt = before + context_block(context) + "\n\n" + separator + after
     prompt += recall_previous_block(previous_questions)
     return prompt + "\n\nVALUTAZIONE CLASSIFICATORE:\n" + json.dumps(assessment, ensure_ascii=False, sort_keys=True) + "\n" + (GROUP_GUIDANCE if assessment.get("state") == "group" else RICHNESS_GUIDANCE.get(assessment.get("level"), NEUTRAL_GUIDANCE))
 
 
-# 8. RECALL EVAL MIRATA JOB (Fase D3)
+# 8. RECALL EVAL MIRATA JOB
 # ----------------------------------------------------------------------
 
 class RecallEvalMirataResult(BaseModel):
@@ -659,7 +673,7 @@ Valuta la risposta e restituisci l'oggetto JSON conforme a RecallEvalMirataResul
 
 
 # ----------------------------------------------------------------------
-# 9. RECALL EVAL VASTA JOB (Fase D3)
+# 9. RECALL EVAL VASTA JOB
 # ----------------------------------------------------------------------
 
 class RecallEvalVastaResult(RecallEvalMirataResult):
@@ -704,7 +718,7 @@ Valuta la risposta rispetto alla scaletta e restituisci l'oggetto JSON conforme 
 
 
 # ----------------------------------------------------------------------
-# 9b. RECALL EVAL FOLLOWUP (Approfondimento - Fase D3)
+# 9b. RECALL EVAL FOLLOWUP (Approfondimento)
 # ----------------------------------------------------------------------
 
 RECALL_EVAL_FOLLOWUP_SYSTEM_PROMPT = """Sei un professore universitario che valuta la seconda risposta (approfondimento) di uno studente a una domanda di active recall.
@@ -778,14 +792,11 @@ Analizza l'immagine fornita e restituisci una descrizione strutturata accurata e
 
 IMAGE_DESCRIPTION_NO_CONTEXT_RULE = """
 
-IMPORTANTE: questa immagine proviene da una ricerca web automatica e potrebbe NON essere
-pertinente all'argomento di alcuna lezione. Descrivi ESCLUSIVAMENTE ciò che è oggettivamente
+IMPORTANTE: questa immagine arriva senza il contesto della lezione e potrebbe NON essere
+pertinente al suo argomento. Descrivi ESCLUSIVAMENTE ciò che è oggettivamente
 visibile nell'immagine, senza assumere o inventare alcuna pertinenza tematica, medica o
 accademica. Se l'immagine è generica o non correlata a un contesto didattico, descrivila
 comunque in modo neutro e letterale."""
-
-IMAGE_DESCRIPTION_SYSTEM_PROMPT_NO_CONTEXT = IMAGE_DESCRIPTION_SYSTEM_PROMPT + IMAGE_DESCRIPTION_NO_CONTEXT_RULE
-
 
 def build_image_description_user_prompt(context: Optional[str] = None) -> str:
     header = f"Contesto della lezione: {context}\n\n" if context else ""
@@ -794,59 +805,20 @@ def build_image_description_user_prompt(context: Optional[str] = None) -> str:
 
 
 # ----------------------------------------------------------------------
-# 11. IMAGE UNIT JUDGE JOB (Assigning images to macro sections)
-# ----------------------------------------------------------------------
-
-class ImageUnitJudgeResult(BaseModel):
-    image_hashes: List[str] = Field(default_factory=list, description="Chiavi sha256 (da descriptions.json) delle immagini pertinenti a questa macro-sezione, lista vuota se nessuna")
-
-
-IMAGE_UNIT_JUDGE_SYSTEM_PROMPT = """Sei un assistente che decide quali immagini tra quelle
-disponibili sono pertinenti al contenuto di una specifica sezione di una lezione universitaria.
-Riceverai prima l'elenco completo delle immagini disponibili con le loro descrizioni, poi il
-contenuto della sezione da valutare. Per ogni immagine, valuta se il suo contenuto (titolo,
-testo OCR, elementi visivi, parole chiave) è concettualmente pertinente al contenuto della
-sezione. Una sezione può avere più immagini pertinenti, o nessuna. La stessa immagine, in
-chiamate separate per sezioni diverse, può essere ritenuta pertinente a più di una sezione:
-valuta ogni sezione in modo indipendente, senza preoccuparti di eventuali assegnazioni ad
-altre sezioni. Sii selettivo: assegna un'immagine solo se il collegamento tematico è chiaro,
-non genericamente plausibile."""
-
-
-def build_image_descriptions_context_message(descriptions: Dict[str, Any]) -> str:
-    """Serializza l'intero descriptions.json (hash -> {slide_title, ocr_text, visual_elements,
-    summary_keywords, alt_text} — ometti 'filename'/'source', non rilevanti per il giudizio)
-    in una stringa JSON compatta e leggibile, da passare come primo messaggio 'user' della
-    history. DEVE produrre output byte-identico a parità di input, per la cache-friendliness
-    (usa json.dumps con sort_keys=True)."""
-    filtered = {}
-    for h, d in sorted(descriptions.items()):
-        filtered[h] = {
-            "slide_title": d.get("slide_title", "N/A"),
-            "ocr_text": d.get("ocr_text", ""),
-            "visual_elements": d.get("visual_elements", []),
-            "summary_keywords": d.get("summary_keywords", []),
-            "alt_text": d.get("alt_text", ""),
-        }
-    return f"Ecco le descrizioni delle immagini disponibili per questa lezione:\n\n{json.dumps(filtered, ensure_ascii=False, indent=2, sort_keys=True)}"
-
-
-def build_image_unit_judge_user_prompt(macro_title: str, units_text: str) -> str:
-    return f"""Valuta questa sezione della lezione:
-
-TITOLO SEZIONE: {macro_title}
-
-CONTENUTO DELLE UNITÀ DIDATTICHE DI QUESTA SEZIONE:
-{units_text}
-
-Restituisci l'oggetto JSON conforme a ImageUnitJudgeResult con gli hash delle immagini
-pertinenti a questa sezione (lista vuota se nessuna)."""
-
-
-
-# ----------------------------------------------------------------------
 # 11. DOMANDE PERSONALIZZATE (rt.pipeline.recall_special)
 # ----------------------------------------------------------------------
+
+CUSTOM_TYPE_RULES = """REGOLE FISSE DI RT (valgono per ogni tipo di domanda personalizzato):
+- Usa solo ciò che la lezione insegna: i dati devono potersi interpretare con il testo fornito, senza nozioni esterne.
+- La traccia è autonoma: riporta la situazione, tutti i dati necessari e che cosa si chiede. Non contiene la soluzione e non suggerisce come arrivarci: non nomina il metodo, la legge, la formula, lo strumento o la correzione da applicare, né la causa quando è proprio ciò che va dedotto. Se il risultato dipende da una scelta del procedimento, chiedi la condizione da rispettare (es. «in modo che nessuna probabilità risulti nulla»), non il nome del metodo.
+- Un elemento per ogni esempio o quadro distinto che il testo presenta o spiega; non ripetere lo stesso con altri numeri.
+- esplicito=true se usi i dati del docente, anche solo una parte e senza aggiungerne altri; esplicito=false se cambi o inventi dei dati."""
+
+CUSTOM_TYPE_RULES_STRICT = '- Questo tipo nasce solo da un esempio svolto nel testo, con i dati che servono a risolverlo; un cenno senza dati (es. «per esempio 1,5 T») non basta. Se non c\'è, restituisci {"items": []}: non inventare l\'esempio.'
+
+CUSTOM_TYPE_RULES_SOLUTION = "- pregenerated_material è la soluzione attesa passo per passo con il risultato, ricavata dal testo: servirà a correggere la risposta. Ricontrolla i calcoli."
+
+CUSTOM_TYPE_RULES_TEXT = "- Non scrivere la soluzione: la risposta si correggerà con il testo della lezione."
 
 _SPECIAL_OUTPUT = """OUTPUT JSON RICHIESTO (conforme a RecallSpecialGenerationResult):
 {"items": [{"question_text": "...", "pregenerated_material": "...", "unit_ids": ["5.1", "5.2"],
@@ -872,6 +844,7 @@ def build_recall_special_user_prompt(
     kind: str, sections: list, existing: list, context: dict,
     instructions: Optional[str] = None, selection: Optional[str] = None,
     text_correction: bool = False, labels: Optional[dict] = None,
+    *, include_context: bool = True,
 ) -> str:
     """sections: [{"id", "title", "units": [DraftUnit]}]; existing: tipi già salvati (dict)."""
     import json
@@ -881,7 +854,8 @@ def build_recall_special_user_prompt(
         for u in section["units"]:
             blocks.append(f"--- SUBUNITÀ {u.unit_id}: {u.title} ---\n{u.content}")
     what = kind
-    prompt = context_block(context) + "\n\n" + "\n\n".join(blocks)
+    prefix = (context_block(context) + "\n\n") if include_context else ""
+    prompt = prefix + "\n\n".join(blocks)
     if selection:
         prompt += f"\n\nTESTO SELEZIONATO DALL'UTENTE (concentrati in particolare su questa parte):\n{selection}"
     if instructions:
@@ -890,6 +864,12 @@ def build_recall_special_user_prompt(
         prompt += f"\n\n{what.upper()} GIÀ PRESENTI PER QUESTE UNITÀ (proponine di diversi):\n" + json.dumps(existing, ensure_ascii=False)
     if labels is not None:
         prompt += "\n\nETICHETTE GIÀ ASSEGNATE (non riclassificare):\n" + json.dumps(labels, ensure_ascii=False)
+        if "contesto" in labels.values():
+            prompt += (
+                '\nLe unità marcate "contesto" sono le vicine di quella scelta: usale solo se l\'unità '
+                'scelta da sola non basta per una domanda completa (dati, passaggi). La domanda deve '
+                'partire dall\'unità scelta; unit_ids può includere le vicine usate.'
+            )
     model = "RecallTextGenerationResult" if text_correction else "RecallSpecialGenerationResult"
     return prompt + f"\n\nRestituisci zero, uno o più {what} nel contenitore JSON items conforme a {model}."
 

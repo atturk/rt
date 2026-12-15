@@ -153,10 +153,14 @@ test('calendario: modifica di un\'ora solo per questa settimana', async ({ page 
     await expect(slot).toContainText('10:30–12:30')
     await expect(slot).toContainText('Prof. Verdi')
 
-    // Modalità modifica "solo questa settimana": il clic sull'ora apre il popup precompilato
-    // Le due opzioni compaiono al passaggio o al focus sulla matita
-    await page.getByRole('button', { name: 'Modifica orario' }).focus()
+    // Modalità modifica "solo questa settimana": il menu si apre col clic, resta aperto dopo una scelta e si chiude con Fatto
+    const pencil = page.getByRole('button', { name: 'Modifica orario' })
+    await pencil.hover()
+    await expect(page.getByRole('button', { name: 'Modifica solo questa settimana' })).toBeHidden()
+    await pencil.click()
+    await expect(pencil).toBeHidden()
     await page.getByRole('button', { name: 'Modifica solo questa settimana' }).click()
+    await expect(page.getByRole('button', { name: 'Fatto' })).toBeVisible()
     await slot.click()
     const popup = page.getByTestId('calendar-edit-event-popup')
     await expect(popup).toBeVisible()
@@ -169,6 +173,10 @@ test('calendario: modifica di un\'ora solo per questa settimana', async ({ page 
     await expect(slot).toContainText('10:30–13:00')
     await expect.poll(async () => (await readEvent())?.end_time).toBe('13:00')
     expect((await readEvent())?.is_modified).toBe(true)
+
+    await expect(page.getByRole('button', { name: 'Fatto' })).toBeVisible()
+    await page.getByRole('button', { name: 'Fatto' }).click()
+    await expect(page.getByRole('button', { name: 'Modifica orario' })).toBeVisible()
 
     // La settimana tipo resta com'era
     const tpl = await apiGet<{ id: number; end_time: string }[]>(page.request, '/calendar/template')
@@ -223,7 +231,7 @@ test('calendario: icona + nel popup ora apre popup di import con data e ora pres
 
     // La materia dello slot è preselezionata
     await expect(newLessonDialog.getByLabel('Materia')).toHaveValue('Chirurgia Generale')
-    await page.keyboard.press('Escape')
+    await newLessonDialog.getByRole('button', { name: 'Chiudi' }).first().click()
     await expect(newLessonDialog).toHaveCount(0)
   } finally {
     await page.request.delete(`/api/v1/calendar/template/${createdTpl.id}`, { headers: authHeaders() })
@@ -327,9 +335,9 @@ test('calendario: aggiunge un’ora solo nelle settimane scelte', async ({ page 
   let createdId: number | undefined
   try {
     await page.goto('/calendario')
-    // con l'orario vuoto il calendario entra da solo in «Modifica solo questa settimana» e il menu è già aperto
     const pencil = page.getByRole('button', { name: 'Modifica orario' })
-    if (await pencil.isVisible()) await pencil.focus()
+    await expect(pencil).toBeVisible()
+    await pencil.click()
     await page.getByRole('button', { name: 'Modifica la settimana tipo in un intervallo di settimane' }).click()
     const popup = page.getByRole('dialog', { name: 'Intervallo di settimane' })
     await popup.locator(`[data-week="${from}"]`).click()

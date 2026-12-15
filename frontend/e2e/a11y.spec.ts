@@ -35,7 +35,6 @@ async function pages(page: Page): Promise<[string, string][]> {
     ['modelli', '/impostazioni/modelli'],
     ['chiavi', '/impostazioni/chiavi'],
     ['costi', '/impostazioni/costi'],
-    ['ricerca web', '/impostazioni/ricerca-web'],
     ['configurazione guidata', '/impostazioni/configurazione'],
     ['pagina inesistente', '/non-esiste'],
   ]
@@ -118,7 +117,8 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Nuova lezione' }).click()
     await expect(page.getByTestId('drop-zone')).toBeVisible()
     await expectNoViolations(page, 'popup Nuova lezione')
-    await page.keyboard.press('Escape')
+    // Nuova lezione si chiude solo con la X (né Esc né clic fuori).
+    await page.getByTestId('new-lesson').getByRole('button', { name: 'Chiudi' }).first().click()
 
     // Telefono: schede in basso e ricerca aperta.
     await page.setViewportSize({ width: 390, height: 844 })

@@ -1,7 +1,7 @@
 import { AddSourceDialog } from '@/components/sources/AddSourceDialog'
+import { NotaControl } from '@/components/sources/SourceControls'
 import { compressPages, type SourceOptions } from '@/api/archive'
 import { ImageInfoModal, type ImageInfoTarget } from '@/components/images/ImageInfoModal'
-import { RT_MEDIA_DRAG_TYPE } from '../lessonImages'
 import { useState, useRef, type DragEvent, type KeyboardEvent } from 'react'
 import {
   ChevronDown,
@@ -17,6 +17,7 @@ import {
   RotateCw,
   Shield,
   Star,
+  StickyNote,
   Undo2,
   X,
 } from 'lucide-react'
@@ -40,6 +41,7 @@ import { ConfirmDialog } from '@/components/ui/dialog'
 import { IconButton } from '@/components/ui/icon-button'
 import { LinkMenuButton } from '@/components/ui/menu'
 import { Modal } from '@/components/ui/modal'
+import { Tooltip } from '@/components/ui/tooltip'
 import { MergeAudioToggle } from '@/components/lessons/MergeAudioToggle'
 import { formatBytes } from '@/lib/jobs'
 import { formatSourceSize, formatVersionDate } from '@/lib/sourcesFormat'
@@ -47,6 +49,20 @@ import { cn } from '@/lib/utils'
 import { useIsPhone } from '@/lib/phone'
 import { usePptxConverterGuard } from '@/components/shell/PptxConverterWarning'
 import { SourceAudioParts } from './SourceAudioParts'
+
+function ReliabilityShield({ level }: { level?: string | null }) {
+  if (level !== 'alta' && level !== 'bassa') return null
+  const label = level === 'alta' ? 'Affidabilità alta' : 'Affidabilità bassa'
+  return (
+    <Tooltip content={label} describe={false}>
+      {(trigger) => (
+        <span {...trigger} aria-label={label} className="inline-flex shrink-0">
+          <Shield className={cn('size-3 text-muted-foreground', level === 'alta' && 'fill-current')} />
+        </span>
+      )}
+    </Tooltip>
+  )
+}
 
 function readSavedSourcesOpen(lessonId: number): boolean | null {
   try {
@@ -86,6 +102,9 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
   const phone = useIsPhone()
   const [pendingMaterials, setPendingMaterials] = useState<File[]>([])
   const [editingSource, setEditingSource] = useState<SourceItem | null>(null)
+  const [editingNoteSourceId, setEditingNoteSourceId] = useState<string | null>(null)
+  const [noteDraft, setNoteDraft] = useState('')
+  const [savingNote, setSavingNote] = useState(false)
   const [infoTarget, setInfoTarget] = useState<ImageInfoTarget | null>(null)
   const [openState, setOpenState] = useState<{ lessonId: number; override: boolean | null }>(() => ({
     lessonId,
@@ -184,13 +203,44 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
 
   const saveMaterial = async (options: SourceOptions) => {
     if (editingSource) {
-      await sourcesApi.patchSource(lessonId, editingSource.id, options)
+      const initialPages = editingSource.pagine ? compressPages(editingSource.pagine) : null
+      const nextPages = options.pagine
+        ? (Array.isArray(options.pagine) ? compressPages(options.pagine) : options.pagine)
+        : null
+      const initialUse = sourcesView?.principale === editingSource.id ? 'guida' : (editingSource.uso ?? 'contesto')
+      const initialEstrai = editingSource.estrai ?? 'immagini'
+      const initialRel = editingSource.affidabilita ?? 'normale'
+      const onlyNotaChanged =
+        'nota' in options &&
+        nextPages === initialPages &&
+        options.estrai === initialEstrai &&
+        options.uso === initialUse &&
+        (options.affidabilita ?? 'normale') === initialRel
+      await sourcesApi.patchSource(
+        lessonId,
+        editingSource.id,
+        onlyNotaChanged ? { nota: options.nota ?? '' } : options,
+      )
       setEditingSource(null)
     } else {
       await sourcesApi.addMaterials(lessonId, [pendingMaterials[0]], options)
       setPendingMaterials((files) => files.slice(1))
     }
     await sourcesQuery.refetch()
+  }
+
+  const saveSourceNote = async (sourceId: string) => {
+    setSavingNote(true)
+    setActionError(null)
+    try {
+      await sourcesApi.patchSource(lessonId, sourceId, { nota: noteDraft.trim() })
+      setEditingNoteSourceId(null)
+      await sourcesQuery.refetch()
+    } catch (err) {
+      setActionError(errorMessage(err))
+    } finally {
+      setSavingNote(false)
+    }
   }
 
   const handleNotesSubmit = async () => {
@@ -353,7 +403,8 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
         source={editingSource ?? undefined}
         initial={editingSource ? { pagine: editingSource.pagine, estrai: editingSource.estrai ?? undefined,
           uso: sourcesView?.principale === editingSource.id ? 'guida' : editingSource.uso ?? 'contesto',
-          affidabilita: editingSource.affidabilita ?? 'normale' } : undefined}
+          affidabilita: editingSource.affidabilita ?? 'normale',
+          nota: editingSource.nota ?? undefined } : undefined}
         hasSources={sources.length > 0}
         hasAudio={audioSources.length > 0}
         isGuide={!!editingSource && audioSources.length === 0 && sourcesView?.principale === editingSource.id}
@@ -516,22 +567,46 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
                                   className="size-full object-cover"
                                 />
                                 {photoPrimary && (
-                                  <span
-                                    className="absolute left-1 top-1 flex size-4 items-center justify-center rounded-full bg-background/90 text-amber-500 shadow-xs"
-                                    title="Fonte principale"
-                                    data-testid="star-primary"
-                                  >
-                                    <Star className="size-3 fill-current" />
-                                  </span>
+                                  <Tooltip content="Fonte principale: guida la scaletta della lezione">
+                                    {(trigger) => (
+                                      <span
+                                        {...trigger}
+                                        role="img"
+                                        aria-label="Fonte principale"
+                                        className="absolute left-1 top-1 flex size-4 items-center justify-center rounded-full bg-background/90 text-amber-500 shadow-xs"
+                                        data-testid="star-primary"
+                                      >
+                                        <Star className="size-3 fill-current" />
+                                      </span>
+                                    )}
+                                  </Tooltip>
                                 )}
                                 {!photo.usata && (
-                                  <span
-                                    role="img"
-                                    className="absolute right-1 bottom-1 size-2 rounded-full bg-amber-500 ring-1 ring-background"
-                                    title="Non ancora usata"
-                                    aria-label="Non ancora usata"
-                                    data-testid="source-unused-dot"
-                                  />
+                                  <Tooltip content="Non ancora usata: premi Aggiorna per usarla">
+                                    {(trigger) => (
+                                      <span
+                                        {...trigger}
+                                        role="img"
+                                        className="absolute right-1 bottom-1 size-2 rounded-full bg-amber-500 ring-1 ring-background"
+                                        aria-label="Non ancora usata"
+                                        data-testid="source-unused-dot"
+                                      />
+                                    )}
+                                  </Tooltip>
+                                )}
+                                {photo.nota && (
+                                  <Tooltip content={photo.nota}>
+                                    {(trigger) => (
+                                      <span
+                                        {...trigger}
+                                        className="absolute left-1 bottom-1 flex size-4 items-center justify-center rounded bg-background/90 text-muted-foreground shadow-xs"
+                                        aria-label="Nota per l'IA"
+                                        data-testid="badge-note"
+                                      >
+                                        <StickyNote className="size-3" />
+                                      </span>
+                                    )}
+                                  </Tooltip>
                                 )}
                               </button>
                               <div className="absolute right-1 top-1 opacity-0 transition-opacity group-hover/photo:opacity-100 group-focus-within/photo:opacity-100 focus-within:opacity-100">
@@ -541,6 +616,7 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
                                   buttonClassName="size-6 min-w-6 bg-background/90 shadow-xs"
                                   items={[
                                     { label: 'Modifica', icon: Pencil, onSelect: () => setEditingSource(photo) },
+                                    { label: "Nota per l'IA", icon: StickyNote, onSelect: () => { setEditingNoteSourceId(photo.id); setNoteDraft(photo.nota ?? '') } },
                                     ...(!photoPrimary
                                       ? [{ label: 'Usa come principale', icon: Star, onSelect: () => handleSelectPrimary(photo) }]
                                       : []),
@@ -554,6 +630,19 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
                             </div>
                           )
                         })}
+                      </div>
+                    )}
+                    {photosOpen && editingNoteSourceId && photoSources.some((p) => p.id === editingNoteSourceId) && (
+                      <div className="flex flex-col gap-2 rounded-md border bg-card p-2.5">
+                        <NotaControl value={noteDraft} onChange={setNoteDraft} disabled={savingNote} />
+                        <div className="flex justify-end gap-2">
+                          <Button type="button" variant="outline" size="sm" disabled={savingNote} onClick={() => setEditingNoteSourceId(null)}>
+                            Annulla
+                          </Button>
+                          <Button type="button" size="sm" disabled={savingNote} onClick={() => saveSourceNote(editingNoteSourceId)}>
+                            Salva
+                          </Button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -606,23 +695,41 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
 
                   {/* Stellina principale */}
                   {isPrimary ? (
-                    <span
-                      className="flex size-4 shrink-0 items-center justify-center text-amber-500"
-                      title={isAudio ? 'Principale: la registrazione' : 'Fonte principale'}
-                      data-testid="star-primary"
+                    <Tooltip
+                      content={
+                        isAudio
+                          ? 'Fonte principale: la registrazione guida la scaletta'
+                          : 'Fonte principale: guida la scaletta della lezione'
+                      }
                     >
-                      <Star className="size-3.5 fill-current" />
-                    </span>
+                      {(trigger) => (
+                        <span
+                          {...trigger}
+                          tabIndex={0}
+                          role="img"
+                          aria-label="Fonte principale"
+                          className="flex size-4 shrink-0 items-center justify-center rounded-sm text-amber-500 focus-visible:outline-2 focus-visible:outline-ring"
+                          data-testid="star-primary"
+                        >
+                          <Star className="size-3.5 fill-current" />
+                        </span>
+                      )}
+                    </Tooltip>
                   ) : !(isAudio && audioIsPrimary) ? (
-                    <button
-                      type="button"
-                      className="flex size-4 shrink-0 cursor-pointer items-center justify-center text-muted-foreground opacity-0 hover:text-amber-500 group-hover:opacity-100 group-focus-within:opacity-100"
-                      aria-label={`Usa ${s.nome} come principale`}
-                      data-testid={`star-choose-${s.id}`}
-                      onClick={() => handleSelectPrimary(s)}
-                    >
-                      <Star className="size-3.5" />
-                    </button>
+                    <Tooltip content="Usa come fonte principale" describe={false}>
+                      {(trigger) => (
+                        <button
+                          type="button"
+                          className="flex size-4 shrink-0 cursor-pointer items-center justify-center text-muted-foreground opacity-0 hover:text-amber-500 group-hover:opacity-100 group-focus-within:opacity-100"
+                          aria-label={`Usa ${s.nome} come principale`}
+                          data-testid={`star-choose-${s.id}`}
+                          {...trigger}
+                          onClick={() => handleSelectPrimary(s)}
+                        >
+                          <Star className="size-3.5" />
+                        </button>
+                      )}
+                    </Tooltip>
                   ) : (
                     <span className="size-4 shrink-0" aria-hidden />
                   )}
@@ -633,8 +740,7 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
                       <>
                         <div className="flex items-center gap-1 min-w-0">
                           {s.uso === 'integra' && <GitMerge className="size-3 shrink-0 text-muted-foreground" aria-label="Integra" />}
-                          {s.affidabilita === 'alta' && <span title="Affidabilità alta" aria-label="Affidabilità alta"><Shield className="size-3 shrink-0 fill-current text-muted-foreground" /></span>}
-                          {s.affidabilita === 'bassa' && <span title="Affidabilità bassa" aria-label="Affidabilità bassa"><Shield className="size-3 shrink-0 text-muted-foreground" /></span>}
+                          <ReliabilityShield level={s.affidabilita} />
                           <span className="min-w-0 flex-1 line-clamp-2 font-medium [overflow-wrap:anywhere]">
                             {isAudio && (s.parti?.length ?? 0) > 1 ? `Registrazione unita da ${s.parti?.length} parti` : s.nome}
                           </span>
@@ -650,14 +756,44 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
                       <>
                         {s.tipo === 'materiale' && s.pagine?.length ? <span className="text-meta text-muted-foreground">pag. {compressPages(s.pagine)}</span> : null}
                         {s.uso === 'integra' && <GitMerge className="size-3 text-muted-foreground" aria-label="Integra" />}
-                        {s.affidabilita === 'alta' && <span title="Affidabilità alta" aria-label="Affidabilità alta"><Shield className="size-3 fill-current text-muted-foreground" /></span>}
-                        {s.affidabilita === 'bassa' && <span title="Affidabilità bassa" aria-label="Affidabilità bassa"><Shield className="size-3 text-muted-foreground" /></span>}
+                        <ReliabilityShield level={s.affidabilita} />
                         <span className="truncate font-medium">{isAudio && (s.parti?.length ?? 0) > 1 ? `Registrazione unita da ${s.parti?.length} parti` : s.nome}</span>
                       </>
                     )}
                   </div>
 
-                  {s.tipo === 'materiale' && <LinkMenuButton icon={MoreHorizontal} label={`Opzioni ${s.nome}`} items={[{ label: 'Modifica', icon: Pencil, onSelect: () => setEditingSource(s) }]} />}
+                  {s.nota && (
+                    <Tooltip content={s.nota}>
+                      {(trigger) => (
+                        <span
+                          {...trigger}
+                          aria-label="Nota per l'IA"
+                          data-testid="badge-note"
+                          className="inline-flex shrink-0 text-muted-foreground"
+                        >
+                          <StickyNote className="size-3.5" />
+                        </span>
+                      )}
+                    </Tooltip>
+                  )}
+
+                  {s.tipo === 'materiale' ? (
+                    <LinkMenuButton
+                      icon={MoreHorizontal}
+                      label={`Opzioni ${s.nome}`}
+                      items={[
+                        { label: 'Modifica', icon: Pencil, onSelect: () => setEditingSource(s) },
+                        { label: "Nota per l'IA", icon: StickyNote, onSelect: () => { setEditingNoteSourceId(s.id); setNoteDraft(s.nota ?? '') } },
+                      ]}
+                    />
+                  ) : (
+                    <IconButton
+                      icon={StickyNote}
+                      label={`Nota per l'IA ${s.nome}`}
+                      className={cn(!s.nota && 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100')}
+                      onClick={() => { setEditingNoteSourceId(s.id); setNoteDraft(s.nota ?? '') }}
+                    />
+                  )}
                   {/* Misura */}
                   {!phone && sizeText && (
                     <span className="shrink-0 whitespace-nowrap text-meta text-muted-foreground tabular-nums">{sizeText}</span>
@@ -665,13 +801,18 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
 
                   {/* Puntino fonte nuova non ancora usata */}
                   {!s.usata && (
-                    <span
-                      role="img"
-                      className="size-1.5 shrink-0 rounded-full bg-amber-500"
-                      title="Non ancora usata"
-                      aria-label="Non ancora usata"
-                      data-testid="source-unused-dot"
-                    />
+                    <Tooltip content="Non ancora usata: premi Aggiorna per usarla">
+                      {(trigger) => (
+                        <span
+                          {...trigger}
+                          role="img"
+                          tabIndex={0}
+                          className="size-1.5 shrink-0 rounded-full bg-amber-500 focus-visible:outline-2 focus-visible:outline-ring"
+                          aria-label="Non ancora usata"
+                          data-testid="source-unused-dot"
+                        />
+                      )}
+                    </Tooltip>
                   )}
 
                   {/* Pulsante rimuovi X */}
@@ -684,61 +825,24 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
                   />
                   </div>
                   {isAudio && s.parti && s.parti.length > 1 && <SourceAudioParts sourceId={s.id} parts={s.parti} />}
+                  {editingNoteSourceId === s.id && (
+                    <div className="flex flex-col gap-2 rounded-md border bg-card p-2.5" data-testid={`source-note-editor-${s.id}`}>
+                      <NotaControl value={noteDraft} onChange={setNoteDraft} disabled={savingNote} />
+                      <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" size="sm" disabled={savingNote} onClick={() => setEditingNoteSourceId(null)}>
+                          Annulla
+                        </Button>
+                        <Button type="button" size="sm" disabled={savingNote} onClick={() => saveSourceNote(s.id)}>
+                          Salva
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )
             })}
           </div>
         </>
-      )}
-
-      {/* Materiali non collocati */}
-      {sourcesView?.unplaced && sourcesView.unplaced.length > 0 && (
-        <div className="flex flex-col gap-2 rounded-lg border bg-card p-3" data-testid="unplaced-materials">
-          <span className="text-meta font-semibold uppercase tracking-wider text-muted-foreground">
-            Materiali non collocati
-          </span>
-          <div className="flex flex-col gap-1.5">
-            {sourcesView.unplaced.map((item, idx) => (
-              <div
-                key={`${item.source_id}-${item.page}-${idx}`}
-                className="flex items-center justify-between gap-2 rounded-md border bg-background px-3 py-2 text-body"
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData('text/plain', item.text || `Fonte: ${item.source_file}, pag. ${item.page}`)
-                  if (item.immagini && item.immagini.length > 0) {
-                    e.dataTransfer.setData(
-                      RT_MEDIA_DRAG_TYPE,
-                      JSON.stringify([
-                        {
-                          path: item.immagini[0],
-                          alt_text: `${item.source_file}, pag. ${item.page}`,
-                          source_name: item.source_file,
-                          source: `material:${item.source_id}:${item.page}`,
-                          page: item.page,
-                          in_assets: false,
-                          lessonId,
-                        },
-                      ]),
-                    )
-                  }
-                }}
-                data-testid={`unplaced-material-item-${item.page}`}
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <Paperclip className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="truncate">
-                    {item.source_file}, pag. {item.page}
-                  </span>
-                </div>
-                {item.macro_id && (
-                  <span className="shrink-0 text-meta text-muted-foreground">
-                    Sezione {item.macro_id}
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
       )}
 
       {/* Sezione Versioni chiusa di default */}

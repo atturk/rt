@@ -261,10 +261,14 @@ def create_lesson(
     calendar_date: Optional[str] = Form(None),
     unisci: bool = Form(True),
     consenti_duplicato: bool = Form(False),
+    commento_ia: str = Form(""),
 ):
     from rt.pipeline.setup import SUPPORTED_AUDIO_EXTENSIONS
     from rt.services.lesson_service import lessons_root
     from rt.services.lesson_conflicts import require_no_lesson_conflict
+    commento = commento_ia.replace("\r\n", "\n").strip()
+    if len(commento) > 4000:
+        raise ApiError(422, "validation_error", "Il commento per l'IA può contenere al massimo 4000 caratteri.")
     try:
         require_no_lesson_conflict(date, materia, ora, lessons_root())
     except ValueError as exc:
@@ -323,7 +327,8 @@ def create_lesson(
                 raise ApiError(422, "validation_error", "Fonte principale inesistente.")
             options = {"date": date, "materia": materia, "docente": docente.strip(),
                 "ora": ora, "dest_dir": lessons_root(), "mock": mock, "with_review": with_review,
-                "with_enrichment": with_enrichment, "auto_accept": auto_accept, "channel": "api"}
+                "with_enrichment": with_enrichment, "auto_accept": auto_accept, "channel": "api",
+                "commento_ia": commento}
             return enqueue_job("ingest_sources", None, {"audio": paths[:len(audio)], "materiali": documents,
                 "appunti": appunti, "principale": principale, "opzioni": source_options,
                 "allega_materiali": True if allega_materiali is None else allega_materiali,
@@ -337,7 +342,8 @@ def create_lesson(
             raise ApiError(413, "payload_too_large", "Gli appunti superano la dimensione massima.")
         options = {"date": date, "materia": materia, "docente": docente.strip(),
                    "ora": ora, "dest_dir": lessons_root(), "mock": mock, "with_review": with_review,
-                   "with_enrichment": with_enrichment, "auto_accept": auto_accept, "channel": "api"}
+                   "with_enrichment": with_enrichment, "auto_accept": auto_accept, "channel": "api",
+                   "commento_ia": commento}
         return enqueue_job("ingest_notes", None, {"text": appunti, "run": run, "options": options, **calendar}, actor)
     target = _upload_dir()
 
@@ -350,7 +356,7 @@ def create_lesson(
         options = {"date": date, "materia": materia, "docente": docente.strip() or None, "ora": ora or None,
                    "dest_dir": lessons_root(),
                    "mock": mock, "with_review": with_review, "with_enrichment": with_enrichment,
-                   "auto_accept": auto_accept, "channel": "api"}
+                   "auto_accept": auto_accept, "channel": "api", "commento_ia": commento}
         if len(paths) > 1:
             return enqueue_job("ingest_sources", None, {"audio": paths, "materiali": [],
                 "appunti": "", "principale": None, "allega_materiali": False, "unisci": unisci,
@@ -409,25 +415,16 @@ def start_job(lesson_id: int, body: schemas.JobRequest, lesson_dir: LessonDir, a
 
 
 @router.post("/lessons/{lesson_id}/images", response_model=schemas.JobAccepted, status_code=202,
-             summary="Integra slide/foto caricate e/o immagini dal web (come 'rt add-images')")
+             summary="Integra slide/foto caricate o immagini già nei media (come 'rt add-images')")
 def add_images(
     lesson_id: int, lesson_dir: LessonDir, actor: Actor,
     files: Optional[List[UploadFile]] = File(None, description="PDF o immagini"),
-    web_search: Optional[int] = Form(None, ge=1, le=10, description="Immagini da cercare sul web per ogni unità"),
-    units: Optional[List[str]] = Form(None, description="Unità per cui cercare sul web (id dell'outline); vuoto = tutte"),
     selected_images: Optional[List[str]] = Form(None, description="Nomi o hash delle immagini selezionate da collocare"),
     pages_only: bool = Form(False, description="Estrae solo le pagine nei media senza descriverle né collocarle"),
     mock: bool = Form(False),
 ):
-    from rt.services.images_service import ImagesError, check_web_search
-    if not files and not web_search and not selected_images:
-        raise ApiError(422, "validation_error", "Carica almeno un file, chiedi una ricerca web o seleziona immagini da collocare.")
-    unit_ids = [u.strip() for u in units or [] if u.strip()] or None
-    if web_search:
-        try:
-            check_web_search(lesson_dir, unit_ids, mock=mock)
-        except ImagesError as exc:
-            raise ApiError(exc.status, exc.code, str(exc))
+    if not files and not selected_images:
+        raise ApiError(422, "validation_error", "Carica almeno un file o seleziona immagini da collocare.")
     target = _upload_dir() if files else None
 
     def _go():
@@ -439,8 +436,6 @@ def add_images(
             input_path = saved[0] if single_pdf else target
         payload = {
             "input_path": input_path,
-            "web_search_count": web_search,
-            "unit_ids": unit_ids if web_search else None,
             "selected_images": selected_images,
             "pages_only": pages_only,
             "mock": mock,

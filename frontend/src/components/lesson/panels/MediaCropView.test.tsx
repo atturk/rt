@@ -16,6 +16,8 @@ const mockImage: LessonImage = {
   units: ['1.2'],
   in_assets: true,
   descritta: true,
+  unplaced: false,
+  text_excerpt: '',
 }
 
 describe('MediaCropView (MS1f)', () => {

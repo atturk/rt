@@ -226,8 +226,9 @@ def test_export_lesson_pdf_browser_missing_returns_409(api_client, ws, tmp_path,
     data = res.json()
     assert data["error"]["code"] == "pdf_browser_missing"
     assert data["error"]["message"] == (
-        "Per il PDF serve un browser: sto scaricando il browser minimo (circa 110 MB). "
-        "Vedi l'avanzamento in Impostazioni › Lavorazione delle lezioni › Componenti, poi riprova."
+        "Per il PDF serve il browser minimo di RT, che si sta scaricando (circa 110 MB) "
+        "e sarà pronto a breve. Vedi l'avanzamento in Impostazioni › Lavorazione delle lezioni › "
+        "Componenti, poi riprova."
     )
     assert started == [components.BROWSER_ID]
 

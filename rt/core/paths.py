@@ -14,6 +14,8 @@ stato del bot, PID, log e backup, al posto della cartella d'installazione e di ~
 config_home() è la cartella che contiene config/ e .env, con questa precedenza:
 RT_DATA_DIR > config/ nella cwd (sviluppo e test) > cartella dati attiva > cartella del codice.
 """
+import getpass
+import hashlib
 import json
 import os
 import sys
@@ -180,3 +182,14 @@ def find_spa_dir() -> Optional[str]:
         if candidate and os.path.isfile(os.path.join(candidate, "index.html")):
             return os.path.abspath(candidate)
     return None
+
+
+def instance_id() -> str:
+    """Impronta anonima dell'utente del computer (16 caratteri esadecimali):
+    distingue due utenti sullo stesso Mac senza esporre nome utente o percorsi."""
+    home = os.path.realpath(os.path.expanduser("~"))
+    try:
+        raw = f"{getpass.getuser()}|{home}"
+    except Exception:
+        raw = home
+    return hashlib.sha256(raw.encode("utf-8", errors="replace")).hexdigest()[:16]

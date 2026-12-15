@@ -212,6 +212,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/archive/{sha}/pages/{n}/thumb.webp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Page Thumb */
+        get: operations["page_thumb_api_v1_archive__sha__pages__n__thumb_webp_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login-link": {
         parameters: {
             query?: never;
@@ -1333,6 +1350,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lessons/{lesson_id}/debug-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Raccoglie log e dettagli tecnici della lezione per il debug (senza segreti) */
+        get: operations["get_lesson_debug_log_api_v1_lessons__lesson_id__debug_log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lessons/{lesson_id}/decisions": {
         parameters: {
             query?: never;
@@ -1638,7 +1672,7 @@ export interface paths {
         /** Immagini della lezione con descrizione e presenza nel documento */
         get: operations["list_images_api_v1_lessons__lesson_id__images_get"];
         put?: never;
-        /** Integra slide/foto caricate e/o immagini dal web (come 'rt add-images') */
+        /** Integra slide/foto caricate o immagini già nei media (come 'rt add-images') */
         post: operations["add_images_api_v1_lessons__lesson_id__images_post"];
         delete?: never;
         options?: never;
@@ -2136,6 +2170,23 @@ export interface paths {
         put?: never;
         /** Rimette fra quelle da porre le domande già poste (tutte o solo quelle sbagliate) */
         post: operations["restore_questions_api_v1_lessons__lesson_id__recall_questions_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lessons/{lesson_id}/recall/questions/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Segna più domande come poste o da porre sotto un solo lock */
+        post: operations["set_questions_status_api_v1_lessons__lesson_id__recall_questions_status_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3046,6 +3097,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/connections/{name}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aggiunge una chiave API a una connessione esistente */
+        post: operations["post_connection_credential_api_v1_settings_connections__name__credentials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/connections/{name}/credentials/{credential}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Elimina una chiave API da una connessione (409 se usata o ultima chiave di una connessione usata) */
+        delete: operations["delete_connection_credential_api_v1_settings_connections__name__credentials__credential__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/connections/{name}/models": {
         parameters: {
             query?: never;
@@ -3058,6 +3143,23 @@ export interface paths {
         /** Aggiunge un modello a una connessione */
         post: operations["post_connection_model_api_v1_settings_connections__name__models_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/connections/{name}/models/{model}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Rimuove un modello da una connessione (409 se usato da una fase o dal classificatore) */
+        delete: operations["delete_connection_model_api_v1_settings_connections__name__models__model__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3617,40 +3719,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/settings/web-search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Ricerca web: URL base di SearXNG e verifica contestuale */
-        put: operations["put_web_search_api_v1_settings_web_search_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/web-search/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Ricerca immagini di prova su SearXNG: quanti risultati tornano */
-        post: operations["post_web_search_test_api_v1_settings_web_search_test_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/study/statuses/{status_id}": {
         parameters: {
             query?: never;
@@ -3835,7 +3903,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Avvia il job per convertire in m4a i wav/flac e cancellare gli audio uniti orfani */
+        /** Avvia il job per alleggerire audio e immagini (m4a, WebP, rimozione file superflui) */
         post: operations["start_compact_audio_api_v1_system_compact_audio_post"];
         delete?: never;
         options?: never;
@@ -3850,7 +3918,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Stima dello spazio liberato convertendo wav/flac e cancellando audio orfani */
+        /** Stima dello spazio liberato alleggerendo audio e immagini */
         get: operations["preview_compact_audio_endpoint_api_v1_system_compact_audio_preview_get"];
         put?: never;
         post?: never;
@@ -3922,6 +3990,23 @@ export interface paths {
         get: operations["system_lan_api_v1_system_lan_get"];
         /** Accende o spegne l'accesso dalla rete locale (solo da questo computer) */
         put: operations["put_system_lan_api_v1_system_lan_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/logs/debug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Raccoglie i registri di RT delle ultime ore per il debug (senza segreti) */
+        get: operations["get_system_debug_logs_api_v1_system_logs_debug_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -4173,6 +4258,8 @@ export interface components {
             estrai: "testo" | "immagini" | "solo_immagini";
             /** Lesson Id */
             lesson_id: number;
+            /** Nota */
+            nota?: string | null;
             /** Pagine */
             pagine?: number[] | null;
             /**
@@ -4276,6 +4363,8 @@ export interface components {
         };
         /** ArchiveDetail */
         ArchiveDetail: {
+            /** Aggiunto Il */
+            aggiunto_il: string;
             /** Da Continuare */
             da_continuare: string | null;
             /** Dimensione */
@@ -4300,6 +4389,8 @@ export interface components {
             trascrizione_inizio: string;
             /** Usi */
             usi: number;
+            /** Versione */
+            versione: number;
         };
         /** ArchiveLesson */
         ArchiveLesson: {
@@ -4307,6 +4398,11 @@ export interface components {
             data: string;
             /** Id */
             id: number | null;
+            /**
+             * Materia
+             * @default
+             */
+            materia: string;
             /** Pagine */
             pagine: number[] | null;
             /** Titolo */
@@ -4323,6 +4419,8 @@ export interface components {
         };
         /** ArchiveRow */
         ArchiveRow: {
+            /** Aggiunto Il */
+            aggiunto_il: string;
             /** Da Continuare */
             da_continuare: string | null;
             /** Dimensione */
@@ -4331,6 +4429,8 @@ export interface components {
             durata_s: number | null;
             /** Impronta */
             impronta: string;
+            /** Lezioni */
+            lezioni: components["schemas"]["ArchiveLesson"][];
             /** Materie */
             materie: string[];
             /** Nome */
@@ -4341,6 +4441,8 @@ export interface components {
             tipo: string;
             /** Usi */
             usi: number;
+            /** Versione */
+            versione: number;
         };
         /** ArchiveSummary */
         ArchiveSummary: {
@@ -4450,16 +4552,6 @@ export interface components {
              * @description Nomi o hash delle immagini selezionate da collocare
              */
             selected_images?: string[] | null;
-            /**
-             * Units
-             * @description Unità per cui cercare sul web (id dell'outline); vuoto = tutte
-             */
-            units?: string[] | null;
-            /**
-             * Web Search
-             * @description Immagini da cercare sul web per ogni unità
-             */
-            web_search?: number | null;
         };
         /** Body_answer_voice_api_v1_lessons__lesson_id__recall_answer_voice_post */
         Body_answer_voice_api_v1_lessons__lesson_id__recall_answer_voice_post: {
@@ -4503,6 +4595,11 @@ export interface components {
             calendar_date?: string | null;
             /** Calendar Entry Id */
             calendar_entry_id?: string | null;
+            /**
+             * Commento Ia
+             * @default
+             */
+            commento_ia: string;
             /**
              * Consenti Duplicato
              * @default false
@@ -4606,6 +4703,8 @@ export interface components {
             estrai?: ("testo" | "immagini" | "solo_immagini") | null;
             /** File */
             file?: string[] | null;
+            /** Nota */
+            nota?: string | null;
             /** Ordine */
             ordine?: number | null;
             /** Pagine */
@@ -5497,12 +5596,32 @@ export interface components {
         CompactAudioPreview: {
             /** Bytes Convertibili */
             bytes_convertibili: number;
+            /**
+             * Bytes Grezzi
+             * @default 0
+             */
+            bytes_grezzi: number;
+            /**
+             * Bytes Immagini Png
+             * @default 0
+             */
+            bytes_immagini_png: number;
             /** Bytes Orfani */
             bytes_orfani: number;
             /** File Convertibili */
             file_convertibili: number;
+            /**
+             * File Grezzi
+             * @default 0
+             */
+            file_grezzi: number;
             /** File Orfani */
             file_orfani: number;
+            /**
+             * Immagini Png
+             * @default 0
+             */
+            immagini_png: number;
             /** Spazio Stimato Liberato */
             spazio_stimato_liberato: number;
         };
@@ -5606,6 +5725,11 @@ export interface components {
              * @enum {string}
              */
             provider: "openrouter" | "google" | "deepseek" | "openai_compatible";
+        };
+        /** ConnectionKeyIn */
+        ConnectionKeyIn: {
+            /** Api Key */
+            api_key: string;
         };
         /** ConnectionVerifyIn */
         ConnectionVerifyIn: {
@@ -5762,9 +5886,15 @@ export interface components {
             nome: string;
             /**
              * Varianti
-             * @default false
+             * @default no
+             * @enum {string}
              */
-            varianti: boolean;
+            varianti: "no" | "dopo" | "subito";
+            /**
+             * Varianti Numero
+             * @default 1
+             */
+            varianti_numero: number;
         };
         /** CustomStudyStatusIn */
         CustomStudyStatusIn: {
@@ -5788,6 +5918,18 @@ export interface components {
              * @default false
              */
             salta: boolean;
+        };
+        /** DebugLogOut */
+        DebugLogOut: {
+            /** Bytes */
+            bytes: number;
+            /** Testo */
+            testo: string;
+            /**
+             * Troncato
+             * @default false
+             */
+            troncato: boolean;
         };
         /** Decision */
         Decision: {
@@ -6537,6 +6679,11 @@ export interface components {
             /** Database */
             database: boolean;
             /**
+             * Instance
+             * @description Impronta anonima dell'utente del computer che esegue questo RT: due utenti dello stesso Mac hanno RT diversi
+             */
+            instance?: string | null;
+            /**
              * Status
              * @default ok
              */
@@ -6612,6 +6759,8 @@ export interface components {
         };
         /** InspectedFile */
         InspectedFile: {
+            /** Anteprima */
+            anteprima?: string | null;
             /**
              * Estrai
              * @enum {string}
@@ -7093,6 +7242,8 @@ export interface components {
              * @default
              */
             argomenti: string;
+            /** Commento Ia */
+            commento_ia?: string | null;
             /**
              * Cost
              * @description Stesso report di 'rt cost --json'
@@ -7372,10 +7523,27 @@ export interface components {
              */
             source_name: string;
             /**
+             * Suggested Macro
+             * @description Macro unità più probabile per i materiali non collocati
+             */
+            suggested_macro?: string | null;
+            /**
+             * Text Excerpt
+             * @description Estratto di testo per pagine dei materiali senza immagine
+             * @default
+             */
+            text_excerpt: string;
+            /**
              * Units
              * @description Unità in cui compare nel documento
              */
             units?: string[];
+            /**
+             * Unplaced
+             * @description True se la pagina dei materiali non è stata collocata automaticamente
+             * @default false
+             */
+            unplaced: boolean;
             /**
              * Url
              * @description Percorso dell'API che serve il file
@@ -7389,6 +7557,8 @@ export interface components {
         };
         /** LessonMetadataUpdate */
         LessonMetadataUpdate: {
+            /** Commento Ia */
+            commento_ia?: string | null;
             /** Data */
             data?: string | null;
             /** Docente */
@@ -7515,6 +7685,8 @@ export interface components {
              * @default
              */
             argomenti: string;
+            /** Commento Ia */
+            commento_ia?: string | null;
             /** Cost Usd */
             cost_usd?: number | null;
             /**
@@ -8150,8 +8322,16 @@ export interface components {
             materie: string[];
             /** Nome */
             nome: string;
-            /** Varianti */
-            varianti: boolean;
+            /**
+             * Varianti
+             * @enum {string}
+             */
+            varianti: "no" | "dopo" | "subito";
+            /**
+             * Varianti Numero
+             * @default 1
+             */
+            varianti_numero: number;
         };
         /** QuestionTrialIn */
         QuestionTrialIn: {
@@ -8457,6 +8637,17 @@ export interface components {
             /** Unit Ids */
             unit_ids: string[];
         };
+        /** RecallQuestionBatchStatusIn */
+        RecallQuestionBatchStatusIn: {
+            /** Question Ids */
+            question_ids: string[];
+            /**
+             * Status
+             * @description pending: da porre; asked: posta
+             * @enum {string}
+             */
+            status: "pending" | "asked";
+        };
         /** RecallQuestionDelete */
         RecallQuestionDelete: {
             /** Question Ids */
@@ -8483,6 +8674,11 @@ export interface components {
             da_verificare: boolean;
             /** Discard Reasons */
             discard_reasons?: string[];
+            /**
+             * Esito
+             * @description Esito calcolato dell'ultima risposta (null = mai risposta)
+             */
+            esito?: ("corretta" | "sbagliata") | null;
             /** Evaluation Job Id */
             evaluation_job_id?: string | null;
             /** Explanation */
@@ -8495,6 +8691,13 @@ export interface components {
             outcome?: ("corretta" | "parziale" | "sbagliata") | null;
             /** Precedente */
             precedente?: boolean;
+            /**
+             * Punteggi
+             * @description Punteggi dell'ultima valutazione (correttezza, completezza, attinenza)
+             */
+            punteggi?: {
+                [key: string]: number;
+            } | null;
             /** Question Text */
             question_text: string;
             /**
@@ -8549,6 +8752,14 @@ export interface components {
             unit_titles?: {
                 [key: string]: string;
             };
+        };
+        /** RecallQuestionStatusBatchOut */
+        RecallQuestionStatusBatchOut: {
+            /**
+             * Updated
+             * @description Domande il cui stato è cambiato
+             */
+            updated: number;
         };
         /** RecallQuestionStatusIn */
         RecallQuestionStatusIn: {
@@ -8637,6 +8848,16 @@ export interface components {
         };
         /** RecallRulesView */
         RecallRulesView: {
+            /**
+             * Auto Refill
+             * @default false
+             */
+            auto_refill: boolean;
+            /**
+             * Correct Threshold
+             * @default 85
+             */
+            correct_threshold: number;
             /** Groups */
             groups: components["schemas"]["RecallRuleGroup"][];
             /**
@@ -8855,6 +9076,10 @@ export interface components {
         };
         /** RecallVoteSettings */
         RecallVoteSettings: {
+            /** Auto Refill */
+            auto_refill?: boolean | null;
+            /** Correct Threshold */
+            correct_threshold?: number | null;
             /**
              * Presave Check
              * @default true
@@ -9201,7 +9426,6 @@ export interface components {
             stati_studio?: components["schemas"]["CustomStudyStatusIn"][];
             telegram: components["schemas"]["TelegramSettings"];
             transcription: components["schemas"]["Transcription"];
-            web_search: components["schemas"]["WebSearchSettings"];
             worker: components["schemas"]["WorkerSettings"];
         };
         /** Source */
@@ -9218,6 +9442,8 @@ export interface components {
             id: string;
             /** Impronta */
             impronta: string;
+            /** Nota */
+            nota?: string | null;
             /** Ordine */
             ordine: number;
             /** Pagine */
@@ -9240,6 +9466,8 @@ export interface components {
             affidabilita?: ("alta" | "normale" | "bassa") | null;
             /** Estrai */
             estrai?: ("testo" | "immagini" | "solo_immagini") | null;
+            /** Nota */
+            nota?: string | null;
             /** Pagine */
             pagine?: string | number[] | null;
             /** Uso */
@@ -9282,6 +9510,8 @@ export interface components {
             impronta: string;
             /** Nome */
             nome: string;
+            /** Nota */
+            nota?: string | null;
             /** Ordine */
             ordine: number;
             /** Pagine */
@@ -10208,57 +10438,6 @@ export interface components {
              */
             ready: boolean;
         };
-        /** WebSearchIn */
-        WebSearchIn: {
-            /**
-             * Contextual Verification
-             * @description Cerca sul web durante la verifica contestuale
-             */
-            contextual_verification?: boolean | null;
-            /**
-             * Searxng Base Url
-             * @description Vuoto per rimuoverlo; assente o null lo lascia invariato
-             */
-            searxng_base_url?: string | null;
-        };
-        /** WebSearchSettings */
-        WebSearchSettings: {
-            /**
-             * Contextual Verification
-             * @description Cerca sul web durante la verifica contestuale
-             * @default false
-             */
-            contextual_verification: boolean;
-            /**
-             * Searxng Base Url
-             * @description URL base di SearXNG per la ricerca immagini web
-             */
-            searxng_base_url?: string | null;
-        };
-        /** WebSearchTestIn */
-        WebSearchTestIn: {
-            /**
-             * Mock
-             * @default false
-             */
-            mock: boolean;
-            /** Searxng Base Url */
-            searxng_base_url: string;
-        };
-        /** WebSearchTestOut */
-        WebSearchTestOut: {
-            /** Latency Ms */
-            latency_ms?: number | null;
-            /** Message */
-            message: string;
-            /** Ok */
-            ok: boolean;
-            /**
-             * Results
-             * @description Immagini restituite dalla ricerca di prova
-             */
-            results: number;
-        };
         /** WorkerInfo */
         WorkerInfo: {
             /** Current Job Id */
@@ -11148,6 +11327,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImageInfo"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    page_thumb_api_v1_archive__sha__pages__n__thumb_webp_get: {
+        parameters: {
+            query?: {
+                v?: number | string | null;
+            };
+            header?: never;
+            path: {
+                sha: string;
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": unknown;
                 };
             };
             /** @description Autenticazione mancante o non valida */
@@ -15971,6 +16220,74 @@ export interface operations {
             };
         };
     };
+    get_lesson_debug_log_api_v1_lessons__lesson_id__debug_log_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebugLogOut"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_decisions_api_v1_lessons__lesson_id__decisions_get: {
         parameters: {
             query?: never;
@@ -19238,13 +19555,15 @@ export interface operations {
             query?: {
                 /** @description Tipo, oppure mista (tutti a turno) */
                 qtype?: string;
-                order?: "alternato" | "sequenziale" | "casuale";
+                order?: "mescolato" | "alternato" | "sequenziale" | "casuale";
                 /** @description Domanda appena saltata */
                 exclude_id?: string | null;
                 /** @description Rifornimento del pool in mock */
                 mock?: boolean;
                 /** @description Solo le domande di questa unità (Leggi e ripeti) */
                 unit_id?: string | null;
+                /** @description Solo queste domande (ID separati da virgola) */
+                question_ids?: string | null;
             };
             header?: never;
             path: {
@@ -19545,6 +19864,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecallRestored"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_questions_status_api_v1_lessons__lesson_id__recall_questions_status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecallQuestionBatchStatusIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecallQuestionStatusBatchOut"];
                 };
             };
             /** @description Autenticazione mancante o non valida */
@@ -22891,7 +23282,7 @@ export interface operations {
                 materia: string;
                 /** @description Tipo, oppure mista (tutti a turno) */
                 qtype?: string;
-                order?: "alternato" | "sequenziale" | "casuale";
+                order?: "mescolato" | "alternato" | "sequenziale" | "casuale";
                 /** @description Domanda appena saltata, come <id lezione>:<id domanda> */
                 exclude?: string | null;
                 /** @description Rifornimento del pool in mock */
@@ -23770,6 +24161,145 @@ export interface operations {
             };
         };
     };
+    post_connection_credential_api_v1_settings_connections__name__credentials_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionKeyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_connection_credential_api_v1_settings_connections__name__credentials__credential__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                credential: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     post_connection_model_api_v1_settings_connections__name__models_post: {
         parameters: {
             query?: never;
@@ -23784,6 +24314,74 @@ export interface operations {
                 "application/json": components["schemas"]["ModelIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_connection_model_api_v1_settings_connections__name__models__model__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                model: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -26710,144 +27308,6 @@ export interface operations {
             };
         };
     };
-    put_web_search_api_v1_settings_web_search_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WebSearchIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Settings"];
-                };
-            };
-            /** @description Autenticazione mancante o non valida */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description CSRF non valido */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Risorsa non trovata */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflitto (es. job in corso sulla lezione) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Richiesta non valida */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    post_web_search_test_api_v1_settings_web_search_test_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WebSearchTestIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WebSearchTestOut"];
-                };
-            };
-            /** @description Autenticazione mancante o non valida */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description CSRF non valido */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Risorsa non trovata */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflitto (es. job in corso sulla lezione) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Richiesta non valida */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     delete_status_api_v1_study_statuses__status_id__delete: {
         parameters: {
             query?: never;
@@ -27683,6 +28143,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_system_debug_logs_api_v1_system_logs_debug_get: {
+        parameters: {
+            query?: {
+                /** @description Numero di ore di registro da includere (1..72) */
+                hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebugLogOut"];
                 };
             };
             /** @description Validation Error */

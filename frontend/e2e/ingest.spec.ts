@@ -11,7 +11,7 @@ const AUDIO = fileURLToPath(new URL('../../tests/fixtures/demo_lecture.wav', imp
 const LONG = 90_000
 
 type Job = { id: string; type: string; state: string; lesson_id: number | null; decision: { kind: string } | null }
-type JobEvent = { id: number; type: string }
+type JobEvent = { id: number; type: string; payload: Record<string, unknown> | null }
 type Outline = { approved: boolean; macro_sections: { units: unknown[] }[] }
 type Lesson = { id: number; materia: string; argomenti: string; pending_issues: number; state: string | null }
 
@@ -27,8 +27,19 @@ function jobCard(page: Page) {
   return page.getByTestId('job-live').first()
 }
 
+/** Eventi che il registro mostra: come collapseTranscription, di una serie di avanzamenti
+ * consecutivi della trascrizione (fase setup) resta solo l'ultimo. */
 async function eventCount(page: Page, jobId: string) {
-  return (await apiGet<JobEvent[]>(page.request, `/jobs/${jobId}/events/list`)).length
+  const events = await apiGet<JobEvent[]>(page.request, `/jobs/${jobId}/events/list`)
+  const setup = (e: JobEvent | undefined) => e?.type === 'phase_progress' && e.payload?.phase === 'setup'
+  const shown = events.filter((e, i) => !(setup(e) && setup(events[i + 1])))
+  // Come mergeEvents: un avanzamento identico al precedente (es. unità «in corso» → «fatta»
+  // con lo stesso testo) non aggiunge una riga.
+  const key = (e: JobEvent) => {
+    const p = e.payload ?? {}
+    return e.type === 'phase_progress' ? `${p.phase}:${p.current}:${p.total}:${p.message}` : null
+  }
+  return shown.filter((e, i) => i === 0 || key(e) === null || key(e) !== key(shown[i - 1])).length
 }
 
 test('importa un audio, segue gli eventi, approva la scaletta e arriva alla review', async ({ page }) => {

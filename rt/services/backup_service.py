@@ -34,6 +34,9 @@ BACKUP_PREFIX = "rt-backup-"
 MANIFEST = "manifest.json"
 STORE = "media-store"
 FORMAT = 1
+MAX_SNAPSHOT_BACKUPS = 5
+MAX_DB_BACKUPS = 3
+BACKUP_RETENTION_DAYS = 30
 
 
 class BackupError(RuntimeError):
@@ -67,9 +70,19 @@ def _store_path(dest: str, sha: str) -> str:
     return os.path.join(dest, STORE, sha[:2], sha)
 
 
-def _copy_atomic(src: str, dst: str) -> None:
+def _copy_atomic(src: str, dst: str, link: bool = False) -> None:
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     tmp = dst + ".part"
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    if link:
+        # Snapshot di passaggio (Esporta tutto): un hardlink non occupa altro spazio.
+        try:
+            os.link(src, tmp)
+            os.replace(tmp, dst)
+            return
+        except OSError:
+            pass
     shutil.copyfile(src, tmp)
     os.replace(tmp, dst)
 
@@ -113,7 +126,7 @@ def _folder_lessons(db) -> List[str]:
 # ---------------------------------------------------------------- backup
 
 def create_backup(dest: Optional[str] = None, say: Callable[[str], None] = print,
-                  allow_missing: bool = False,
+                  allow_missing: bool = False, link: bool = False,
                   progress: Optional[Callable[[str, int, int], None]] = None) -> BackupResult:
     from rt.db.engine import require_database, sqlite_file
     from rt.storage import fs
@@ -169,7 +182,7 @@ def create_backup(dest: Optional[str] = None, say: Callable[[str], None] = print
             size = os.path.getsize(src)
             target = _store_path(dest, sha)
             if not os.path.isfile(target) or os.path.getsize(target) != size:
-                _copy_atomic(src, target)
+                _copy_atomic(src, target, link=link)
                 result.media_copied += 1
                 result.bytes_copied += size
             entries.append({"path": rel, "sha256": sha, "size": size, "referenced": rel in inventory})
@@ -186,7 +199,7 @@ def create_backup(dest: Optional[str] = None, say: Callable[[str], None] = print
             sha = sha256_file(src)
             target = _store_path(dest, sha)
             if not os.path.isfile(target):
-                _copy_atomic(src, target)
+                _copy_atomic(src, target, link=link)
             archive_entries.append({'path': rel, 'sha256': sha, 'size': os.path.getsize(src)})
 
         # 3. configurazione, segreti cifrati, .env, stato del bot
@@ -228,7 +241,143 @@ def create_backup(dest: Optional[str] = None, say: Callable[[str], None] = print
         pass
     result.folder_lessons = _folder_lessons(db)
     result.master_key_warning = master_key_warning()
+    if not link:
+        prune_backup_store(dest, keep=MAX_SNAPSHOT_BACKUPS)
     return result
+
+
+def prune_backup_store(dest: Optional[str] = None, keep: int = MAX_SNAPSHOT_BACKUPS) -> Dict[str, int]:
+    """Mantiene solo gli ultimi `keep` snapshot in `dest` e rimuove da media-store
+    gli hash non più citati da nessun manifest rimasto."""
+    dest = os.path.abspath(os.path.expanduser(dest or default_dest()))
+    if not os.path.isdir(dest):
+        return {"snapshots_removed": 0, "media_removed": 0}
+
+    backups = list_backups(dest)
+    kept = backups[:max(0, keep)]
+    removed = backups[max(0, keep):]
+    snapshots_removed = 0
+    for old in removed:
+        path = str(old["path"])
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path, ignore_errors=True)
+            snapshots_removed += 1
+
+    referenced_shas: set[str] = set()
+    for snap in kept:
+        manifest_path = os.path.join(str(snap["path"]), MANIFEST)
+        try:
+            with open(manifest_path, encoding="utf-8") as f:
+                manifest = json.load(f)
+        except (OSError, ValueError):
+            # Se un manifest rimasto non è leggibile non cancelliamo media dallo store.
+            return {"snapshots_removed": snapshots_removed, "media_removed": 0}
+        for entry in (manifest.get("media") or []) + (manifest.get("archivio") or []):
+            sha = entry.get("sha256")
+            if sha:
+                referenced_shas.add(str(sha))
+
+    media_removed = 0
+    store_dir = os.path.join(dest, STORE)
+    if os.path.isdir(store_dir) and not os.path.islink(store_dir):
+        for root, _dirs, files in os.walk(store_dir, topdown=False):
+            for name in files:
+                if name.endswith(".part"):
+                    continue
+                if name not in referenced_shas:
+                    try:
+                        os.remove(os.path.join(root, name))
+                        media_removed += 1
+                    except OSError:
+                        pass
+            if root != store_dir:
+                try:
+                    os.rmdir(root)
+                except OSError:
+                    pass
+    return {"snapshots_removed": snapshots_removed, "media_removed": media_removed}
+
+
+def cleanup_local_backups(
+    data_dir: Optional[str] = None,
+    *,
+    max_db_backups: int = MAX_DB_BACKUPS,
+    max_age_days: int = BACKUP_RETENTION_DAYS,
+    now: Optional[float] = None,
+) -> Dict[str, int]:
+    """Pulisce i backup locali in <dati>/backups:
+    - backups/prima-aggiornamento/*.zip resta intatto (ha già la sua rotazione)
+    - backups/migrazione-* e prima-dello-spostamento-*.db oltre 30 giorni vengono rimossi
+    - prima-del-ripristino-* oltre 30 giorni vengono rimossi, ma il più recente resta sempre
+    - le altre copie del DB (*.db) tengono solo le ultime 3."""
+    base = os.path.join(data_dir or paths.data_dir(), "backups")
+    stats = {"expired_removed": 0, "db_rotated": 0, "restore_rotated": 0}
+    if not os.path.isdir(base) or os.path.islink(base):
+        return stats
+
+    cutoff = (now if now is not None else time.time()) - max_age_days * 86400
+    for name in list(os.listdir(base)):
+        full = os.path.join(base, name)
+        if os.path.islink(full):
+            continue
+        try:
+            mtime = os.path.getmtime(full)
+        except OSError:
+            continue
+        if name.startswith("migrazione-") and os.path.isdir(full):
+            if mtime < cutoff:
+                shutil.rmtree(full, ignore_errors=True)
+                stats["expired_removed"] += 1
+        elif name.startswith("prima-dello-spostamento-") and name.endswith(".db") and os.path.isfile(full):
+            if mtime < cutoff:
+                try:
+                    os.remove(full)
+                    stats["expired_removed"] += 1
+                except OSError:
+                    pass
+
+    db_files: List[Tuple[float, str, str]] = []
+    restore_dirs: List[Tuple[float, str, str]] = []
+    for name in os.listdir(base):
+        full = os.path.join(base, name)
+        if os.path.islink(full):
+            continue
+        try:
+            mtime = os.path.getmtime(full)
+        except OSError:
+            continue
+        if name.startswith("prima-dello-spostamento-"):
+            continue  # ha già la sua scadenza a 30 giorni
+        if name.endswith(".db") and os.path.isfile(full):
+            db_files.append((mtime, name, full))
+        elif name.startswith("prima-del-ripristino-") and os.path.isdir(full):
+            restore_dirs.append((mtime, name, full))
+
+    db_files.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    for _mtime, _name, full in db_files[max(0, max_db_backups):]:
+        try:
+            os.remove(full)
+            stats["db_rotated"] += 1
+        except OSError:
+            pass
+
+    # Le cartelle prima-del-ripristino-* contengono i dati sostituiti da un ripristino: si tolgono
+    # solo dopo 30 giorni, e la più recente resta comunque.
+    restore_dirs.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    for mtime, _name, full in restore_dirs[1:]:
+        if mtime < cutoff:
+            shutil.rmtree(full, ignore_errors=True)
+            stats["restore_rotated"] += 1
+
+    return stats
+
+
+def cleanup_backups_on_startup() -> None:
+    """Pulizia automatica all'avvio dei backup nella cartella dati: ultimi snapshot e media-store
+    sfoltito (anche gli avanzi dei vecchi «Esporta tutto»), poi rotazione delle copie locali.
+    Una cartella di backup scelta con RT_BACKUP_DIR (es. disco esterno) non si tocca all'avvio."""
+    prune_backup_store(os.path.join(paths.data_dir(), "backups"), keep=MAX_SNAPSHOT_BACKUPS)
+    cleanup_local_backups()
 
 
 def export_backup(snapshot: str, target_zip: str,
@@ -566,6 +715,7 @@ def restore_backup(source: str, say: Callable[[str], None] = print, check_servic
                               f"(database, configurazione, .env) sono in {aside}: "
                               "rimettili nella cartella dati per tornare com'eri.") from exc
         say(f"📦 I dati sostituiti sono in {aside}.")
+        cleanup_local_backups(data)
         return aside
     finally:
         if tmp_restore and os.path.exists(tmp_restore):
@@ -648,6 +798,7 @@ def inspect_backup_zip(source):
 
 
 def export_collection(target, *, confirm=None, say=print, progress=None):
+    import tempfile
     from rt.db.engine import require_database
     from rt.services.lesson_service import configured_lessons_root
     from rt.storage.migrate import folder_lessons, migrate_storage
@@ -659,8 +810,12 @@ def export_collection(target, *, confirm=None, say=print, progress=None):
         report = migrate_storage(configured_lessons_root(), backup_root=default_dest(), on_progress=say)
         if report.errors:
             raise BackupError('Migrazione delle lezioni non completata: ' + '; '.join(report.errors))
-    backup = create_backup(say=say, progress=progress)
-    return export_backup(backup.path, target, progress=progress, segreti=False)
+    # Snapshot di passaggio nella cartella dati (stesso disco dei media, così gli hardlink
+    # funzionano e non serve spazio per una seconda copia), cancellato dopo lo .rtdb.
+    os.makedirs(paths.data_dir(), exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".rt-export-", dir=paths.data_dir()) as tmp_dir:
+        backup = create_backup(dest=tmp_dir, say=say, progress=progress, link=True)
+        return export_backup(backup.path, target, progress=progress, segreti=False)
 
 
 def _reset_imported_paths(home, data, sqlite):
@@ -1036,5 +1191,6 @@ def restore_pre_update_backup(
 
     reset_database_cache()
     say("📝 File di testo delle lezioni ripristinati.")
+    cleanup_local_backups(data)
     return aside
 

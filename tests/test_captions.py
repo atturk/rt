@@ -1,4 +1,5 @@
 """Test unitari per didascalie delle slide, estrazione titoli e alt Markdown."""
+import pytest
 import io
 import json
 import os
@@ -13,7 +14,8 @@ from rt.core.materials import material_pages
 from rt.core.models import Draft, DraftUnit, Outline, OutlineMacro, OutlineUnit, Segment, SegmentsData
 from rt.core.sources import Source, add_source, _save as save_sources
 from rt.llm.prompts import ImageDescription
-from rt.pipeline.add_images import compute_image_hash, save_image_descriptions, save_raw_image, _mock_png
+from rt.pipeline.add_images import compute_image_hash, save_image_descriptions, save_raw_image
+from tests.api_support import mock_png as _mock_png
 from rt.pipeline.build import render_lesson_documents
 from rt.pipeline.image_placement import save_image_placement
 from rt.pipeline.outline import save_outline
@@ -27,11 +29,15 @@ def test_clean_caption_and_page_alt():
     assert clean_caption("n/a") is None
     assert clean_caption("[Titolo] \\ con\na capo — e   spazi") == "Titolo con a capo - e spazi"
 
-    long_title = "A" * 95
+    real_title = ("Schema del T-DM1 con componenti DM1, MCC e trastuzumab, recettori HER2 e HER3, "
+                  "un lisosoma e il rilascio del farmaco nella cellula tumorale")
+    assert clean_caption(real_title) == real_title
+
+    long_title = "parola " * 60
     cleaned = clean_caption(long_title)
     assert cleaned is not None
-    assert len(cleaned) == 90
-    assert cleaned.endswith("…")
+    assert len(cleaned) <= 300
+    assert cleaned.endswith("parola…")
 
     assert page_alt("dir/Lez1.pdf", 3, "Ipossia cellulare") == "Ipossia cellulare — Lez1.pdf, pagina 3"
     assert page_alt("dir/Lez1.pdf", 3, "N/A") == "Lez1.pdf, pagina 3"
@@ -201,7 +207,11 @@ def test_crop_uses_title_as_label_when_available(tmp_path, monkeypatch):
 
 
 
-def test_build_upgrades_legacy_material_alt_without_separator(tmp_path):
+@pytest.mark.parametrize("old_alt", [
+    "slide_vecchie.pdf, pagina 1",
+    "Area a rischio… — slide_vecchie.pdf, pagina 1",  # tagliato dal vecchio limite di 90 caratteri
+])
+def test_build_upgrades_legacy_material_alt_without_separator(tmp_path, old_alt):
     lesson = tmp_path / "lezione"
     lesson.mkdir()
     (lesson / "info.yaml").write_text("titolo: Prova\ndata: 2026-11-16\nmateria: Patologia\n", encoding="utf-8")
@@ -259,7 +269,7 @@ def test_build_upgrades_legacy_material_alt_without_separator(tmp_path):
             h: {
                 "filename": rel,
                 "source": f"material:{src.id}:1",
-                "alt_text": "slide_vecchie.pdf, pagina 1",
+                "alt_text": old_alt,
             }
         },
     )

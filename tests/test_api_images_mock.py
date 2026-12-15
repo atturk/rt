@@ -119,49 +119,6 @@ def test_silent_voice_answer_fails_without_evaluation(ws, tmp_path, monkeypatch)
         recall_evaluate_job(job, None)
 
 
-def test_web_search_requires_searxng_before_enqueue(api_client, ws, rt_db):
-    """RT4-FA7: senza SearXNG l'errore arriva subito e rimanda alle Impostazioni."""
-    run_mock_pipeline(make_lesson(ws))
-    lid = _lesson_id(api_client)
-    res = api_client.post(f"/api/v1/lessons/{lid}/images", data={"web_search": "2"})
-    assert res.status_code == 409
-    error = res.json()["error"]
-    assert error["code"] == "searxng_not_configured"
-    assert "Impostazioni" in error["message"] and "yaml" not in error["message"]
-    assert api_client.get("/api/v1/jobs").json() == [] or all(
-        j["type"] != "add_images" for j in api_client.get("/api/v1/jobs").json())
-
-
-def test_web_search_per_unit_on_selected_units(api_client, ws, rt_db):
-    """N immagini per unità, solo sulle unità scelte, passate nel payload del job."""
-    with open(os.path.join("config", "general.yaml"), "a", encoding="utf-8") as f:
-        f.write("searxng_base_url: http://127.0.0.1:9\n")
-    run_mock_pipeline(make_lesson(ws))
-    lid = _lesson_id(api_client)
-    outline = api_client.get(f"/api/v1/lessons/{lid}/outline").json()
-    units = [u["id"] for m in outline["macro_sections"] for u in m["units"]]
-    chosen = units[:1]  # la lezione in mock ha una sola unità: la selezione multipla è in test_add_images
-
-    res = api_client.post(f"/api/v1/lessons/{lid}/images", data={"web_search": "2", "units": ["nessuna"]})
-    assert res.status_code == 422 and "nessuna" in res.json()["error"]["message"]
-    assert api_client.post(f"/api/v1/lessons/{lid}/images", data={"web_search": "11"}).status_code == 422
-
-    res = api_client.post(f"/api/v1/lessons/{lid}/images", data={"web_search": "2", "units": chosen})
-    assert res.status_code == 202, res.text
-    job_id = res.json()["job_id"]
-    job = api_client.get(f"/api/v1/jobs/{job_id}").json()
-    assert job["payload"]["unit_ids"] == chosen and job["payload"]["web_search_count"] == 2
-    assert "carousel" not in job["payload"]
-    drain(Worker(DbJobQueue(rt_db), worker_id="w", mock=True))
-    job = api_client.get(f"/api/v1/jobs/{job_id}").json()
-    assert job["state"] == "succeeded", job
-    assert job["result"]["web_images_by_unit"] == {u: 2 for u in chosen}
-    images = api_client.get(f"/api/v1/lessons/{lid}/images").json()["images"]
-    assert len(images) == 2 and all(i["source"].startswith("websearch:") for i in images)
-    document = api_client.get(f"/api/v1/lessons/{lid}/document").json()["markdown"]
-    assert "napkin-notes" not in document and document.count("](assets/images/") == 2
-
-
 def test_material_pages_list_serve_and_copy(api_client, ws, rt_db, tmp_path):
     import json
     from rt.core.sources import Source, _save
@@ -282,7 +239,6 @@ def test_remove_from_text_respects_editor_lease(api_client, ws, rt_db, tmp_path,
     res = api_client.post(f"/api/v1/lessons/{lid}/media/remove-from-text", json={"image_names": [name]})
     assert res.status_code == 409
     assert name in api_client.get(f"/api/v1/lessons/{lid}/document").json()["markdown"]
-
 
 
 def test_delete_media_removes_text_placement_description_and_file(api_client, ws, rt_db, tmp_path, monkeypatch):
@@ -705,7 +661,6 @@ def test_delete_media_removes_entry_leaves_shared_file_and_archive(api_client, w
     assert os.path.exists(os.path.join(archive_dir, "descrizione.json"))
 
 
-
 def test_material_page_already_read_is_not_undescribed_and_describe_does_not_pay(api_client, ws, rt_db, monkeypatch):
     """Foto e pagine dei materiali: Vision le legge in preparazione, il testo sta in
     material_attachments.json. Non devono risultare «Da descrivere» né essere riconvertite."""
@@ -753,3 +708,118 @@ def test_material_page_already_read_is_not_undescribed_and_describe_does_not_pay
     assert called == []
     assert out.result == {"described": []}
     assert load_image_descriptions(lesson)["h_foto"]["ocr_text"] == "PTEN e PI3K-AKT"
+
+
+def test_archive_pages_share_one_group_named_after_the_file(api_client, ws, rt_db, monkeypatch):
+    """Le pagine aggiunte dall'Archivio stanno in un solo gruppo con il nome del PDF, non una per gruppo."""
+    from rt.core import archive
+    from rt.pipeline.add_images import save_image_descriptions
+    lesson = make_lesson(ws)
+    run_mock_pipeline(lesson)
+    lid = _lesson_id(api_client)
+    img_dir = os.path.join(lesson, "assets", "images")
+    os.makedirs(img_dir, exist_ok=True)
+    entries = {}
+    for n in (101, 102):
+        _png(os.path.join(img_dir, f"p{n}.png"))
+        entries[f"h{n}"] = {"filename": f"assets/images/p{n}.png", "source": f"archive:abc123:{n}",
+                            "alt_text": f"Titolo {n} — globuli rossi 2024.pptx.pdf, pagina {n}"}
+    _png(os.path.join(img_dir, "other.png"))
+    entries["hx"] = {"filename": "assets/images/other.png", "source": "archive:missing:7",
+                     "alt_text": "Altro — slide altrove.pdf, pagina 7"}
+    save_image_descriptions(lesson, entries)
+    monkeypatch.setattr(archive, "find", lambda sha: {"nome": "globuli rossi 2024.pptx.pdf"} if sha == "abc123" else None)
+
+    res = api_client.get(f"/api/v1/lessons/{lid}/images").json()["images"]
+    by_name = {img["name"]: img for img in res}
+
+    assert by_name["p101.png"]["source_name"] == by_name["p102.png"]["source_name"] == "globuli rossi 2024.pptx.pdf"
+    assert (by_name["p101.png"]["page"], by_name["p102.png"]["page"]) == (101, 102)
+    # File non presente nel mio Archivio (lezione fatta su un altro Mac): il nome viene dall'alt.
+    assert by_name["other.png"]["source_name"] == "slide altrove.pdf"
+
+
+def test_images_list_unplaced_flags_suggested_macro_and_text_only_excerpt(api_client, ws):
+    """GET /images segna unplaced e suggested_macro da material_attachments, azzera unplaced se in_document=True,
+    e per pagine senza immagini serve text_excerpt con url vuoto."""
+    import json
+    from rt.core.sources import Source, _save
+    from rt.pipeline.add_images import compute_image_hash, save_image_descriptions, save_raw_image
+    from rt.storage import fs
+
+    lesson = make_lesson(ws)
+    run_mock_pipeline(lesson)
+    lid = _lesson_id(api_client)
+
+    impronta = "c" * 64
+    source = Source(id="src_m1", tipo="materiale", file="dispensa.pdf", impronta=impronta, aggiunta_il="2026-11-30", ordine=1)
+    _save(lesson, [source])
+
+    mat_dir = os.path.join(lesson, "materials", impronta)
+    fs.makedirs(mat_dir, exist_ok=True)
+    _png(os.path.join(mat_dir, "page-1-1.png"))
+    _png(os.path.join(mat_dir, "page-2-1.png"))
+    _png(os.path.join(mat_dir, "page-3-1.png"))
+
+    # Pagina 1 collocata, Pagina 2 non collocata (macro "2"), Pagina 3 non collocata ma già trascinata nel testo,
+    # Pagina 4 solo testo (senza immagini) non collocata (macro "1")
+    long_text = "Testo della quarta pagina senza immagine. " * 15
+    pages = [
+        {"numero": 1, "testo": "Pagina uno collocata", "immagini": [f"materials/{impronta}/page-1-1.png"]},
+        {"numero": 2, "testo": "Pagina due non collocata", "immagini": [f"materials/{impronta}/page-2-1.png"]},
+        {"numero": 3, "testo": "Pagina tre trascinata", "immagini": [f"materials/{impronta}/page-3-1.png"]},
+        {"numero": 4, "testo": long_text, "immagini": []},
+    ]
+    with fs.open(os.path.join(mat_dir, "pages.json"), "w", encoding="utf-8") as f:
+        json.dump({"impronta": impronta, "pages": pages}, f)
+
+    # Salviamo pagina 1 e pagina 3 in assets/images (e pagina 3 inserita nel markdown)
+    with open(os.path.join(mat_dir, "page-1-1.png"), "rb") as f:
+        b1 = f.read()
+    b3 = b1 + b"extra"
+    h1 = compute_image_hash(b1)
+    h3 = compute_image_hash(b3)
+    rel1 = save_raw_image(lesson, b1, h1)
+    rel3 = save_raw_image(lesson, b3, h3)
+    save_image_descriptions(lesson, {
+        h1: {"filename": rel1, "source": "material:src_m1:1", "alt_text": "Pag 1", "ocr_text": "Pag 1"},
+        h3: {"filename": rel3, "source": "material:src_m1:3", "alt_text": "Materiale non collocato", "unplaced": True, "ocr_text": "Pag 3"},
+    })
+
+    doc = api_client.get(f"/api/v1/lessons/{lid}/document").json()["markdown"]
+    api_client.put(f"/api/v1/lessons/{lid}/document/draft", json={"markdown": doc + f"\n![p3]({rel3})\n"})
+
+    with open(os.path.join(lesson, "material_attachments.json"), "w", encoding="utf-8") as f:
+        json.dump({
+            "pages_by_unit": {"1.1": [{"source_id": "src_m1", "page": 1, "text": "Pagina uno collocata"}]},
+            "pages_by_macro": {},
+            "unplaced": [
+                {"source_id": "src_m1", "page": 2, "macro_id": "2", "text": "Pagina due non collocata"},
+                {"source_id": "src_m1", "page": 3, "macro_id": "2", "text": "Pagina tre trascinata"},
+                {"source_id": "src_m1", "page": 4, "macro_id": "1", "text": long_text},
+            ],
+            "off_topic": [],
+        }, f)
+
+    listed = api_client.get(f"/api/v1/lessons/{lid}/images").json()["images"]
+    by_page = {img["page"]: img for img in listed}
+
+    # 1: collocata -> unplaced=False, suggested_macro=None
+    assert by_page[1]["unplaced"] is False
+    assert by_page[1]["suggested_macro"] is None
+
+    # 2: non collocata -> unplaced=True, suggested_macro="2"
+    assert by_page[2]["unplaced"] is True
+    assert by_page[2]["suggested_macro"] == "2"
+
+    # 3: presente in unplaced e descriptions.unplaced=True, ma già nel testo (in_document=True) -> unplaced=False
+    assert by_page[3]["in_document"] is True
+    assert by_page[3]["unplaced"] is False
+    assert by_page[3]["suggested_macro"] is None
+
+    # 4: solo testo -> url vuoto, text_excerpt troncato a ~300 caratteri, unplaced=True, suggested_macro="1"
+    assert by_page[4]["url"] == ""
+    assert by_page[4]["unplaced"] is True
+    assert by_page[4]["suggested_macro"] == "1"
+    assert 0 < len(by_page[4]["text_excerpt"]) <= 300
+    assert by_page[4]["text_excerpt"].startswith("Testo della quarta pagina senza immagine.")

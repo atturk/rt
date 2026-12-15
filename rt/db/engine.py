@@ -140,8 +140,11 @@ def create_db_engine(url: str) -> Engine:
 
 
 def alembic_config(url: str, engine: Optional[Engine] = None):
+    import sys
     from alembic.config import Config
-    cfg = Config()
+    # Config(stdout=sys.stdout) di default lega lo stdout del momento dell'import di alembic: se era
+    # lo stream di cattura di un test (già chiuso) command.check fallisce con «I/O operation on closed file».
+    cfg = Config(stdout=sys.stdout)
     cfg.set_main_option("script_location", MIGRATIONS_DIR)
     cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     if engine is not None:

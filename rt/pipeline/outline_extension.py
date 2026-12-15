@@ -6,7 +6,7 @@ from rt.pipeline.outline import load_outline, save_outline, _generate_validated_
 from rt.pipeline.validator import validate_outline, ValidationError
 from rt.llm.client import LLMClient
 from rt.llm.prompts import OUTLINE_SYSTEM_PROMPT, INTEGRA_OUTLINE_RULE
-from rt.services.prompt_settings import effective_system
+from rt.services.prompt_settings import effective_system, lesson_comment_block
 
 
 def validate_extension(candidate, previous, old_segments, current):
@@ -78,28 +78,33 @@ def _mock_extension(previous, old_segments, current):
 
 
 def extend_outline(lesson_dir, previous_segments, *, mock=False, ctx=None):
-    previous = load_outline(lesson_dir)
-    current = load_segments_json(lesson_path(lesson_dir, "segments.json"))
-    old_ids = {s.id for s in previous_segments}
-    prompt = (
-        "Estendi la scaletta fissa: conserva ID, titoli, ordine, macrosezioni e appartenenza dei segmenti esistenti. "
-        "Puoi aggiungere nuove unità o allungare le confinanti solo con segmenti nuovi. "
-        "Copri tutti i segmenti esattamente una volta. Non spostare alcuna unità esistente.\n"
-        + INTEGRA_OUTLINE_RULE + "\n"
-        "SCALETTA FISSA:\n" + previous.model_dump_json() + "\n"
-        "SEGMENTI NELL'ORDINE ATTUALE (testo solo dei nuovi):\n" + "\n".join(
-            f"[{s.id}] " + (segment_content(s) if s.id not in old_ids else "(esistente, fisso)") for s in current.segments)
-    )
-    validator = lambda candidate: validate_extension(candidate, previous, previous_segments, current)
-    if mock:
-        candidate = _mock_extension(previous, previous_segments, current)
+    from rt.services.context import phase_scope
+    with phase_scope(ctx, "outline") as scope:
+        previous = load_outline(lesson_dir)
+        current = load_segments_json(lesson_path(lesson_dir, "segments.json"))
+        old_ids = {s.id for s in previous_segments}
+        prompt = (
+            "Estendi la scaletta fissa: conserva ID, titoli, ordine, macrosezioni e appartenenza dei segmenti esistenti. "
+            "Puoi aggiungere nuove unità o allungare le confinanti solo con segmenti nuovi. "
+            "Copri tutti i segmenti esattamente una volta. Non spostare alcuna unità esistente.\n"
+            + INTEGRA_OUTLINE_RULE + "\n"
+            "SCALETTA FISSA:\n" + previous.model_dump_json() + "\n"
+            "SEGMENTI NELL'ORDINE ATTUALE (testo solo dei nuovi):\n" + "\n".join(
+                f"[{s.id}] " + (segment_content(s) if s.id not in old_ids else "(esistente, fisso)") for s in current.segments)
+        )
+        comment_block = lesson_comment_block(lesson_dir, "outline")
+        if comment_block:
+            prompt += "\n\n" + comment_block
+        validator = lambda candidate: validate_extension(candidate, previous, previous_segments, current)
+        if mock:
+            candidate = _mock_extension(previous, previous_segments, current)
+            report = validator(candidate)
+        else:
+            candidate, report = _generate_validated_outline(
+                LLMClient(), effective_system("outline", OUTLINE_SYSTEM_PROMPT), [], prompt,
+                current, lesson_dir, additional_validation=validator)
+        fixed_unit_ids = {u.id for m in previous.macro_sections for u in m.units}
+        candidate = split_long_units(candidate, current, fixed_unit_ids=fixed_unit_ids)
         report = validator(candidate)
-    else:
-        candidate, report = _generate_validated_outline(
-            LLMClient(), effective_system("outline", OUTLINE_SYSTEM_PROMPT), [], prompt,
-            current, lesson_dir, additional_validation=validator)
-    fixed_unit_ids = {u.id for m in previous.macro_sections for u in m.units}
-    candidate = split_long_units(candidate, current, fixed_unit_ids=fixed_unit_ids)
-    report = validator(candidate)
-    save_outline(candidate, lesson_dir)
-    return {"status": "outline_validated", "validation_report": report}
+        save_outline(candidate, lesson_dir)
+        return scope.complete({"status": "outline_validated", "validation_report": report})

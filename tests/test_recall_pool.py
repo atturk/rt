@@ -112,7 +112,8 @@ def test_question_list_hides_pending_solutions_unless_revealed(tmp_path):
     listed = recall_service.question_list(path)
     assert listed['unit_titles'] == {'1.1': recall.load_resolved_draft(path).units[0].title}
     assert all('correct_index' not in q and q['created_at'] for q in listed['questions'])
-    assert all(q['correct_index'] == 0 and q['explanation'] for q in recall_service.question_list(path, reveal=True)['questions'])
+    revealed = recall_service.question_list(path, reveal=True)['questions']
+    assert all(q['correct_index'] in range(4) and q['options'][q['correct_index']] == 'Opzione A (corretta)' and q['explanation'] for q in revealed)
 
 
 def test_pool_count_and_questions_follow_the_selection(tmp_path):

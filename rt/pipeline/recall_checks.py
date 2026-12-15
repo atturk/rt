@@ -1,6 +1,9 @@
 """Controlli prudenti del recall: solo anomalie chiare, nessuna chiamata ai modelli."""
+import logging
 import re
 from collections import Counter
+
+_LOG = logging.getLogger(__name__)
 
 # Otto caratteri ammettono domande brevi con sigle (es. «Cos'è ADH?»).
 MIN_QUESTION_CHARS = 8
@@ -23,7 +26,9 @@ MIN_ACRONYM_CHARS = 2
 # Una sola parola significativa in comune: controllo grezzo, volutamente permissivo.
 MIN_RELEVANT_WORDS = 1
 # 1,8 segnala una risposta insolitamente prolissa; ignoriamo opzioni sotto 40 caratteri.
+# Oltre 1,4 (>40% rispetto alla media dei distrattori) segnala nel log senza scartare.
 MAX_CORRECT_OPTION_RATIO = 1.8
+WARN_CORRECT_OPTION_RATIO = 1.4
 MIN_LONG_OPTION_CHARS = 40
 # Solo contraddizioni nette fra esito e punteggi: «corretta» con correttezza sotto 40,
 # «sbagliata» con entrambi i punteggi da 85 in su. Gli stessi valori ricavano l'esito mancante.
@@ -83,8 +88,16 @@ def question_issue(question, unit_text='', previous=(), *, variant=False):
             return 'indice'
         correct = len(options[index].strip())
         others = [len(s.strip()) for i, s in enumerate(options) if i != index]
-        if correct > MIN_LONG_OPTION_CHARS and correct > max(others) and correct > MAX_CORRECT_OPTION_RATIO * (sum(others) / 3):
+        avg_others = sum(others) / 3
+        if correct > MIN_LONG_OPTION_CHARS and correct > max(others) and correct > MAX_CORRECT_OPTION_RATIO * avg_others:
             return 'corretta troppo lunga'
+        if avg_others > 0 and correct > WARN_CORRECT_OPTION_RATIO * avg_others:
+            _LOG.warning(
+                "Opzione corretta >40%% più lunga della media delle errate (%d vs %.1f caratteri): %s",
+                correct,
+                avg_others,
+                text[:80],
+            )
     relevant = keywords(unit_text)
     if not variant and relevant and len(relevant & keywords(text + ' ' + material)) < MIN_RELEVANT_WORDS:
         return 'pertinenza'

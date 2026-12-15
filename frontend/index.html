@@ -22,7 +22,7 @@
         }
         localStorage.removeItem('rt-theme')
         var t = JSON.parse(localStorage.getItem('rt-pref:theme') || '"sistema"')
-        if (t === 'scuro' || (t === 'sistema' && matchMedia('(prefers-color-scheme: dark)').matches))
+        if (!/\/stampa\/?$/.test(location.pathname) && (t === 'scuro' || (t === 'sistema' && matchMedia('(prefers-color-scheme: dark)').matches)))
           document.documentElement.classList.add('dark')
       } catch (e) {}
     </script>

@@ -14,7 +14,7 @@ from rt.llm.telemetry import TelemetryStore, use_telemetry
 from rt.pipeline import image_decision
 from rt.pipeline.add_images import compute_image_hash, load_image_descriptions, run_add_images
 from rt.pipeline.image_placement import load_image_placement
-from rt.pipeline.add_images import _mock_png
+from tests.api_support import mock_png as _mock_png
 from tests.test_add_images_mapping import lesson  # noqa: F401  (fixture)
 
 pytestmark = pytest.mark.decision_reader

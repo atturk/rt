@@ -137,3 +137,35 @@ def test_human_error_missing_core_phase_model():
     assert "configurazione guidata" in msg
     # Il testo contiene «Impostazioni › Modelli»: la SPA mostra il pulsante per sistemarlo.
     assert "Impostazioni › Modelli" in msg
+
+
+def test_human_error_strips_raw_json_and_detects_401_expired():
+    raw_401 = 'Errore del modello (unità 1.1): {"error":{"message":"API key expired","code":401}}'
+    assert human_error(raw_401) == "La chiave API del servizio di IA manca o non è valida: controllala in Impostazioni › Modelli."
+
+    raw_other = 'Errore del modello: {"error":{"message":"Modello non trovato","code":404}}'
+    msg = human_error(raw_other)
+    assert "Modello non trovato" in msg
+    assert "{" not in msg
+
+
+def test_recall_generate_and_batch_jobs_report_generated_count(tmp_path, monkeypatch, rt_db):
+    from rt.services.jobs import DbJobQueue, JobState
+    from rt.services.worker import Worker
+    from tests.api_support import make_lesson, workspace_with_example_config
+
+    root = workspace_with_example_config(tmp_path, monkeypatch)
+    lesson_dir = make_lesson(str(root))
+
+    monkeypatch.setattr("rt.services.recall_service.generate_pool", lambda *a, **kw: {"quiz": 0, "mirata": 0})
+    monkeypatch.setattr("rt.pipeline.recall.generate_recall_batch", lambda *a, **kw: [])
+
+    queue = DbJobQueue(rt_db)
+    j1 = queue.enqueue("recall_generate", lesson_dir, {"regenerate": True, "force_mock": True})
+    j2 = queue.enqueue("recall_batch", lesson_dir, {"qtype": "quiz", "mock": True})
+    worker = Worker(queue, worker_id="w-recall-count", stt=None)
+    assert worker.run_once().state == JobState.SUCCEEDED.value
+    assert worker.run_once().state == JobState.SUCCEEDED.value
+
+    assert queue.get(j1).result["generated"] == 0
+    assert queue.get(j2).result["generated"] == 0

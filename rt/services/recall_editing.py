@@ -5,7 +5,7 @@ Una domanda modificata torna sempre fra quelle da porre: la vecchia risposta res
 storico, ma la domanda si rifà. Il commento dell'IA (`pregenerated_material`) esiste solo dove
 il modello lo prevede: quiz, vaste ed esercizi.
 """
-from typing import List, Optional
+from typing import Dict, Iterable, List, Literal, Optional, Tuple
 
 from rt.core.models import (GeneratedRecallQuestion, RecallQuestion, RecallQuestionStatus,
                             RecallQuestionType)
@@ -76,8 +76,23 @@ def edit_question(lesson_dir: str, question_id: str, *, question_text: str,
         return question
 
 
+def _apply_question_status(question: RecallQuestion, wanted: RecallQuestionStatus, now: Optional[str]) -> bool:
+    # «Segna come posta» a mano: la domanda è chiusa come una risposta, altrimenti il ripasso
+    # (che ripropone le 'asked' mostrate ma senza risposta) la rifarebbe subito.
+    if wanted == RecallQuestionStatus.ASKED:
+        wanted = RecallQuestionStatus.ANSWERED
+    if question.status == wanted:
+        return False
+    if wanted == RecallQuestionStatus.ANSWERED and now is not None and not question.asked_at:
+        question.asked_at = now
+    question.status = wanted
+    question.discarded_from = None
+    return True
+
+
 def set_question_status(lesson_dir: str, question_id: str, status: str) -> RecallQuestion:
     """Segna una domanda come posta o da porre, senza toccare le risposte già date."""
+    from datetime import datetime
     from rt.pipeline.recall import load_recall_bank, recall_bank_lock, save_recall_bank
 
     wanted = RecallQuestionStatus(status)
@@ -86,37 +101,134 @@ def set_question_status(lesson_dir: str, question_id: str, status: str) -> Recal
     with recall_bank_lock(lesson_dir):
         bank = load_recall_bank(lesson_dir)
         question = _find(bank, question_id)
-        if question.status != wanted:
-            if wanted == RecallQuestionStatus.ASKED:
-                from datetime import datetime
-                question.asked_at = datetime.now().isoformat()
-            question.status = wanted
-            question.discarded_from = None
+        now = datetime.now().isoformat() if wanted == RecallQuestionStatus.ASKED else None
+        if _apply_question_status(question, wanted, now):
             save_recall_bank(bank, lesson_dir)
         return question
 
 
-def _last_outcome(bank, question_id: str) -> Optional[str]:
+def set_questions_status(lesson_dir: str, question_ids: Iterable[str], status: str) -> int:
+    """Segna più domande come poste o da porre sotto un solo lock; restituisce quante ne ha cambiate."""
+    from datetime import datetime
+    from rt.pipeline.recall import load_recall_bank, recall_bank_lock, save_recall_bank
+
+    wanted = RecallQuestionStatus(status)
+    if wanted not in (RecallQuestionStatus.PENDING, RecallQuestionStatus.ASKED):
+        raise ValueError("Si può segnare solo come 'pending' o 'asked'.")
+    wanted_ids = set(question_ids)
+    with recall_bank_lock(lesson_dir):
+        bank = load_recall_bank(lesson_dir)
+        now = datetime.now().isoformat() if wanted == RecallQuestionStatus.ASKED else None
+        changed = 0
+        for question in bank.questions:
+            if question.id in wanted_ids and _apply_question_status(question, wanted, now):
+                changed += 1
+        if changed:
+            save_recall_bank(bank, lesson_dir)
+        return changed
+
+
+def _last_answer(bank, question_id: str):
     answers = [a for a in bank.answers if a.question_id == question_id and a.answer_text.strip()]
     if not answers:
         return None
-    return max(answers, key=lambda a: a.answered_at).outcome
+    return max(enumerate(answers), key=lambda pair: (pair[1].answered_at, pair[0]))[1]
+
+
+def _last_outcome(bank, question_id: str) -> Optional[str]:
+    answer = _last_answer(bank, question_id)
+    return answer.outcome if answer is not None else None
+
+
+def question_outcome_and_scores(
+    bank,
+    question: RecallQuestion,
+    threshold: Optional[int] = None,
+) -> Tuple[Optional[Literal["corretta", "sbagliata"]], Optional[Dict[str, int]]]:
+    """Calcola esito ('corretta' | 'sbagliata' | None) e punteggi dell'ultima risposta."""
+    from rt.core.config import read_config
+    from rt.services.recall_service import _normalize_answer_scores
+
+    answer = _last_answer(bank, question.id)
+    if answer is None:
+        return None, None
+
+    is_dont_know = bool(getattr(answer, "dont_know", False) or answer.answer_text.strip() == "[Non lo so]")
+
+    if question.type == RecallQuestionType.QUIZ:
+        if is_dont_know or answer.outcome == "sbagliata":
+            return "sbagliata", None
+        if (
+            answer.outcome is None
+            and question.options
+            and question.correct_index is not None
+            and 0 <= question.correct_index < len(question.options)
+        ):
+            return ("corretta" if answer.answer_text == question.options[question.correct_index] else "sbagliata"), None
+        return "corretta", None
+
+    record = _normalize_answer_scores({
+        "evaluation": answer.evaluation,
+        "followup_evaluation": answer.followup_evaluation,
+        "correttezza": answer.correttezza,
+        "completezza": answer.completezza,
+        "attinenza": answer.attinenza,
+        "followup_correttezza": answer.followup_correttezza,
+        "followup_completezza": answer.followup_completezza,
+        "followup_attinenza": answer.followup_attinenza,
+    })
+
+    has_followup = bool(
+        (answer.followup_answer and answer.followup_answer.strip())
+        or answer.followup_evaluation
+        or any(
+            record.get(k) is not None
+            for k in ("followup_correttezza", "followup_completezza", "followup_attinenza")
+        )
+    )
+    prefix = "followup_" if has_followup else ""
+    raw_scores: Dict[str, Optional[int]] = {
+        "correttezza": record.get(f"{prefix}correttezza"),
+        "completezza": record.get(f"{prefix}completezza"),
+    }
+    if question.type != RecallQuestionType.PERSONALIZZATA:
+        raw_scores["attinenza"] = record.get(f"{prefix}attinenza")
+
+    punteggi = {k: int(v) for k, v in raw_scores.items() if v is not None} or None
+
+    if is_dont_know:
+        return "sbagliata", punteggi
+
+    if punteggi is not None:
+        resolved_threshold = threshold if threshold is not None else read_config().recall.correct_threshold
+        esito: Literal["corretta", "sbagliata"] = (
+            "sbagliata" if any(score < resolved_threshold for score in punteggi.values()) else "corretta"
+        )
+        return esito, punteggi
+
+    if answer.outcome == "sbagliata":
+        return "sbagliata", None
+    if answer.outcome in ("corretta", "parziale") or answer.evaluation is not None or question.status == RecallQuestionStatus.ANSWERED:
+        return "corretta", None
+    return None, None
 
 
 def restore_questions(lesson_dir: str, scope: str) -> int:
     """Rimette fra quelle da porre le domande risposte ('asked') o solo quelle sbagliate
     ('wrong': esito sbagliata, quindi anche i 'Non lo so'). Le scartate restano fuori."""
+    from rt.core.config import read_config
     from rt.pipeline.recall import load_recall_bank, recall_bank_lock, save_recall_bank
 
     if scope not in ("asked", "wrong"):
         raise ValueError("Ambito sconosciuto.")
+    threshold = read_config().recall.correct_threshold
     with recall_bank_lock(lesson_dir):
         bank = load_recall_bank(lesson_dir)
         restored = 0
         for question in bank.questions:
             if question.status not in ASKED_STATES:
                 continue
-            if scope == "wrong" and _last_outcome(bank, question.id) != "sbagliata":
+            if scope == "wrong" and question_outcome_and_scores(bank, question, threshold=threshold)[0] != "sbagliata":
                 continue
             question.status = RecallQuestionStatus.PENDING
             restored += 1
@@ -127,11 +239,13 @@ def restore_questions(lesson_dir: str, scope: str) -> int:
 
 def restorable(lesson_dir: str) -> dict:
     """Quante domande potrebbe ripescare ciascun pulsante del pannello."""
+    from rt.core.config import read_config
     from rt.pipeline.recall import load_recall_bank
 
+    threshold = read_config().recall.correct_threshold
     bank = load_recall_bank(lesson_dir)
     asked = [q for q in bank.questions if q.status in ASKED_STATES]
-    wrong = [q for q in asked if _last_outcome(bank, q.id) == "sbagliata"]
+    wrong = [q for q in asked if question_outcome_and_scores(bank, q, threshold=threshold)[0] == "sbagliata"]
     return {"asked": len(asked), "wrong": len(wrong)}
 
 
@@ -179,9 +293,10 @@ def regenerate_comment(lesson_dir: str, question_id: str, *, force_mock: bool = 
         return question
 
 
-def mark_answer_seen(lesson_dir: str, question_id: str) -> None:
+def mark_answer_seen(lesson_dir: str, question_id: str, *, force_mock: bool = False, actor: str = "system") -> None:
     """La valutazione aperta diventa risposta quando viene mostrata nel ripasso web."""
     from rt.pipeline.recall import load_recall_bank, recall_bank_lock, save_recall_bank, current_answers
+    transitioned = False
     with recall_bank_lock(lesson_dir):
         bank = load_recall_bank(lesson_dir)
         question = _find(bank, question_id)
@@ -189,3 +304,7 @@ def mark_answer_seen(lesson_dir: str, question_id: str) -> None:
                 a.evaluation for a in current_answers(bank, question)):
             question.status = RecallQuestionStatus.ANSWERED
             save_recall_bank(bank, lesson_dir)
+            transitioned = True
+    if transitioned:
+        from rt.services.recall_service import maybe_enqueue_dopo_variants
+        maybe_enqueue_dopo_variants(lesson_dir, question_id, force_mock=force_mock, actor=actor)

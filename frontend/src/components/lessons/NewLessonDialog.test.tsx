@@ -10,6 +10,15 @@ import { NewLessonDialog } from './NewLessonDialog'
 const mutateCreate = vi.fn()
 const mutateZips = vi.fn()
 
+vi.mock('@/lib/pdf', () => ({
+  createPdfSession: () => ({
+    getPageCount: vi.fn().mockResolvedValue(4),
+    renderPage: vi.fn().mockResolvedValue('data:image/png;base64,iVBORw0KGgo='),
+    releaseFile: vi.fn(),
+    destroyAll: vi.fn(),
+  }),
+}))
+
 vi.mock('@/api/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/hooks')>()
   return {
@@ -344,8 +353,13 @@ describe('Import nuovo: fonti con il layer delle opzioni', () => {
     choose(pdf('slide.pdf'))
     fireEvent.click(screen.getByRole('button', { name: 'Opzioni slide.pdf' }))
     const layer = screen.getByTestId('source-layer')
+    expect(within(layer).getByText('Contenuto')).toBeInTheDocument()
+    expect(within(layer).getByText('Ruolo')).toBeInTheDocument()
+    expect(within(layer).getByText('Affidabilità')).toBeInTheDocument()
+    expect(within(layer).queryByText('Guida')).toBeNull()
+    expect(within(layer).queryByText('Contesto')).toBeNull()
     const affidabilitaGroup = within(layer).getByRole('group', { name: 'Affidabilità' })
-    fireEvent.click(within(affidabilitaGroup).getByRole('button', { name: 'Alta' }))
+    fireEvent.click(within(affidabilitaGroup).getByRole('button', { name: 'Affidabilità alta' }))
     await start()
     expect(sent().opzioni).toEqual({ 'slide.pdf': { estrai: 'immagini', uso: 'guida', affidabilita: 'alta' } })
   })
@@ -413,6 +427,153 @@ describe('Import nuovo: fonti con il layer delle opzioni', () => {
       'note.md': { estrai: 'testo', uso: 'contesto' },
       'lavagna.png': { estrai: 'immagini', uso: 'contesto' },
     })
+  })
+
+  it('Shift+clic su 3 immagini → «Bassa» le mette tutte a bassa; valori diversi → nessun pulsante attivo', async () => {
+    renderDialog()
+    const img = (name: string) => new File(['img'], name, { type: 'image/png' })
+    choose(img('foto1.png'), img('foto2.png'), img('foto3.png'))
+
+    const t0 = screen.getByRole('button', { name: 'Opzioni foto1.png' })
+    const t2 = screen.getByRole('button', { name: 'Opzioni foto3.png' })
+    fireEvent.click(t0)
+    fireEvent.click(t2, { shiftKey: true })
+
+    expect(screen.getByTestId('selection-summary')).toHaveTextContent('3 file selezionati')
+    const layer = screen.getByTestId('source-layer')
+    const affidabilitaGroup = within(layer).getByRole('group', { name: 'Affidabilità' })
+    fireEvent.click(within(affidabilitaGroup).getByRole('button', { name: 'Affidabilità bassa' }))
+
+    expect(screen.getAllByTestId('badge-reliability-bassa')).toHaveLength(3)
+
+    // Cambia solo foto1.png a Alta → poi seleziona tutte e 3: nessun pulsante Affidabilità attivo
+    fireEvent.click(t0)
+    fireEvent.click(within(within(screen.getByTestId('source-layer')).getByRole('group', { name: 'Affidabilità' })).getByRole('button', { name: 'Affidabilità alta' }))
+    fireEvent.keyDown(t0, { key: 'a', ctrlKey: true })
+
+    const mixedGroup = within(screen.getByTestId('source-layer')).getByRole('group', { name: 'Affidabilità' })
+    expect(within(mixedGroup).getByRole('button', { name: 'Affidabilità alta' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(mixedGroup).getByRole('button', { name: 'Affidabilità normale' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(mixedGroup).getByRole('button', { name: 'Affidabilità bassa' })).toHaveAttribute('aria-pressed', 'false')
+
+    // Esc nel pannello deseleziona senza chiudere il modale
+    fireEvent.keyDown(screen.getByTestId('materials-container'), { key: 'Escape' })
+    expect(screen.queryByTestId('source-layer')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Nuova lezione' })).toBeInTheDocument()
+
+    // Deseleziona e poi Elimina 3 fonti
+    fireEvent.click(t0)
+    fireEvent.click(t2, { shiftKey: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Elimina 3 fonti' }))
+    expect(screen.queryByText('foto1.png')).toBeNull()
+    expect(screen.queryByText('foto2.png')).toBeNull()
+    expect(screen.queryByText('foto3.png')).toBeNull()
+  })
+
+  it('mostra l’anteprima TXT/DOCX e la griglia pagine PDF con marcatori sincronizzati a Da/A', async () => {
+    facts.mockImplementation((file: File) => {
+      if (file.name === 'dispensa.pdf') return { entry: null, pagine_totali: 4, estrai: 'immagini' }
+      if (file.name === 'appunti.docx') return { entry: null, pagine_totali: 1, estrai: 'testo', anteprima: 'Testo dal server Word' }
+      return { entry: null, pagine_totali: null, estrai: null }
+    })
+    renderDialog()
+    choose(
+      pdf('dispensa.pdf'),
+      new File(['Riga di testo'], 'note.txt', { type: 'text/plain' }),
+      new File(['word'], 'appunti.docx'),
+    )
+
+    // Anteprima TXT
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni note.txt' }))
+    const txtPreview = screen.getByTestId('source-preview')
+    expect(await within(txtPreview).findByText('Riga di testo')).toBeInTheDocument()
+
+    // Anteprima DOCX
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni appunti.docx' }))
+    expect(await within(screen.getByTestId('source-preview')).findByText('Testo dal server Word')).toBeInTheDocument()
+
+    // Anteprima PDF e scelta Inizio/Fine nella griglia
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni dispensa.pdf' }))
+    const grid = await screen.findByTestId('pdf-pages-grid')
+    fireEvent.click(within(grid).getByRole('button', { name: 'Pagina 3' }))
+    expect(within(grid).getByTestId('page-mark-start')).toHaveTextContent('Inizio')
+    fireEvent.click(within(grid).getByRole('button', { name: 'Pagina 1' }))
+    // Scambio automatico: 1 diventa Inizio, 3 diventa Fine
+    expect(within(grid).getByTestId('page-mark-start')).toHaveTextContent('Inizio')
+    expect(within(grid).getByTestId('page-mark-end')).toHaveTextContent('Fine')
+    const layer = screen.getByTestId('source-layer')
+    expect(within(layer).getByLabelText('Da')).toHaveValue(1)
+    expect(within(layer).getByLabelText('A')).toHaveValue(3)
+
+    // Togli Inizio → resta Fine in attesa
+    fireEvent.click(within(grid).getByRole('button', { name: 'Rimuovi Inizio' }))
+    expect(within(grid).queryByTestId('page-mark-start')).toBeNull()
+    expect(within(grid).getByTestId('page-mark-end')).toHaveTextContent('Fine')
+    expect(within(layer).queryByLabelText('Da')).toBeNull()
+  })
+
+  it('gerarchia guida predefinita: PDF più lungo, DOCX sopra PDF, prima foto, scelta manuale rispettata', async () => {
+    const img = (name: string) => new File(['img'], name, { type: 'image/png' })
+    facts.mockImplementation((file: File) => {
+      if (file.name === 'corto.pdf') return { entry: null, pagine_totali: 10, estrai: 'immagini' }
+      if (file.name === 'lungo.pdf') return { entry: null, pagine_totali: 30, estrai: 'immagini' }
+      if (file.name === 'appunti.docx') return { entry: null, pagine_totali: 1, estrai: 'testo', anteprima: 'Appunti' }
+      return { entry: null, pagine_totali: null, estrai: null }
+    })
+
+    renderDialog()
+    choose(img('foto1.png'), pdf('corto.pdf'), pdf('lungo.pdf'))
+    await waitFor(() => expect(facts).toHaveBeenCalledTimes(3))
+    await start()
+    expect(sent().principale).toBe('lungo.pdf')
+
+    // Aggiungendo un DOCX corto diventa lui la guida finché l'utente non ne sceglie una a mano
+    choose(new File(['docx'], 'appunti.docx'))
+    await waitFor(() => expect(facts).toHaveBeenCalledTimes(4))
+    await start()
+    expect(sent().principale).toBe('appunti.docx')
+
+    // Scelta manuale di una foto come guida resta rispettata anche con PDF e DOCX
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni foto1.png' }))
+    fireEvent.click(within(screen.getByTestId('source-layer')).getByRole('button', { name: 'Guida: fonte principale' }))
+    await start()
+    expect(sent().principale).toBe('foto1.png')
+  })
+
+  it('badge archivio nella miniatura in alto a sinistra e guida protetta anche nella modifica in massa', async () => {
+    const img = (name: string) => new File(['img'], name, { type: 'image/png' })
+    facts.mockImplementation((file: File) => ({
+      entry: file.name === 'foto1.png' ? { impronta: 'sha1', pagine_totali: 1, usate: [], da_continuare: null } : null,
+      pagine_totali: 1,
+      estrai: null,
+    }))
+
+    renderDialog()
+    choose(img('foto1.png'), pdf('uno.pdf'), pdf('due.pdf'))
+    const thumb0 = screen.getByTestId('material-thumb-0')
+    const archiveIcon = await within(thumb0).findByLabelText("Già nell'archivio")
+    expect(archiveIcon.parentElement).toHaveClass('top-1', 'left-1')
+    expect(within(thumb0).getByRole('button', { name: 'Opzioni foto1.png' })).not.toContainElement(archiveIcon)
+
+    // Selezione multipla che include la guida (uno.pdf): Solo immagini bloccato e principale inviato
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni uno.pdf' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni due.pdf' }), { shiftKey: true })
+    const layer = screen.getByTestId('source-layer')
+    const soloImgBtn = within(layer).getByRole('button', { name: 'Solo immagini' })
+    expect(soloImgBtn).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(soloImgBtn)
+    await start()
+    expect(sent().principale).toBe('uno.pdf')
+  })
+
+  it('manda sempre principale senza audio anche se il materiale era solo_immagini prima di togliere l’audio', async () => {
+    renderDialog()
+    choose(new File(['audio'], 'parte1.mp3', { type: 'audio/mp3' }), pdf('slide.pdf'))
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni slide.pdf' }))
+    fireEvent.click(within(screen.getByTestId('source-layer')).getByRole('button', { name: 'Solo immagini' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Rimuovi audio' }))
+    await start()
+    expect(sent().principale).toBe('slide.pdf')
   })
 })
 
@@ -871,7 +1032,7 @@ it('con audio e modello in download mostra la riga informativa con % e tempo sti
 
   const notice = await screen.findByTestId('transcription-download-notice')
   expect(notice).toHaveTextContent(
-    'Il motore di trascrizione di RT si sta scaricando (42%, circa 6 min): la lezione partirà appena è pronto.',
+    'Il motore di trascrizione di RT si sta scaricando (42%, circa 6 min) e sarà pronto a breve: la lezione partirà appena è pronto. Vedi l’avanzamento in Impostazioni › Lavorazione delle lezioni › Componenti.',
   )
   expect(screen.getByRole('button', { name: 'Avvia' })).toBeEnabled()
 })
@@ -920,4 +1081,42 @@ it('con audio e motore macparakeet mancante avvisa che si scaricherà all’avvi
   expect(notice).toHaveTextContent(
     'Il motore di trascrizione di RT non è ancora pronto (~500 MB): si scaricherà all’avvio della lezione.',
   )
+})
+
+it('mostra sezione commento per l’IA richiudibile, contatore oltre 3500 e invia commento_ia e nota allegato', async () => {
+  renderDialog(true, vi.fn(), '2026-10-21')
+  const toggleSummary = screen.getByText("Commento per l'IA (facoltativo)")
+  const detailsEl = toggleSummary.closest('details')!
+  expect(detailsEl).not.toHaveAttribute('open')
+
+  fireEvent.click(toggleSummary)
+  const commentBox = screen.getByTestId('lesson-ai-comment')
+  expect(screen.queryByText(/\/4000/)).toBeNull()
+  fireEvent.change(commentBox, { target: { value: 'a'.repeat(3501) } })
+  expect(screen.getByText('3501/4000')).toBeInTheDocument()
+  fireEvent.change(commentBox, { target: { value: 'Le registrazioni 2 e 3 si sovrappongono.' } })
+
+  // Carica due materiali e verifica NotaControl in singolo vs multiplo e badge-note
+  const fileA = new File(['a'], 'slideA.pdf', { type: 'application/pdf' })
+  const fileB = new File(['b'], 'slideB.pdf', { type: 'application/pdf' })
+  fireEvent.change(screen.getByLabelText('Audio o pacchetto della lezione'), { target: { files: [fileA, fileB] } })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Opzioni slideA.pdf' }))
+  const noteInput = screen.getByRole('textbox', { name: "Nota per l'IA" })
+  expect(noteInput).toBeEnabled()
+  fireEvent.change(noteInput, { target: { value: 'Slide 12 segno invertito' } })
+  expect(within(screen.getByTestId('material-thumb-0')).getByTestId('badge-note')).toBeInTheDocument()
+
+  // Selezione multipla: campo nota disabilitato
+  fireEvent.click(screen.getByRole('button', { name: 'Opzioni slideB.pdf' }), { ctrlKey: true })
+  expect(screen.getByRole('textbox', { name: "Nota per l'IA" })).toBeDisabled()
+  expect(screen.getByText('La nota si scrive un file alla volta')).toBeInTheDocument()
+
+  fireEvent.change(screen.getByLabelText('Materia'), { target: { value: 'BIOCHIMICA' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Avvia' }))
+
+  await waitFor(() => expect(mutateCreate).toHaveBeenCalledTimes(1))
+  const sent = mutateCreate.mock.calls[0][0] as Record<string, unknown>
+  expect(sent.commento_ia).toBe('Le registrazioni 2 e 3 si sovrappongono.')
+  expect((sent.opzioni as Record<string, { nota?: string }>)['slideA.pdf'].nota).toBe('Slide 12 segno invertito')
 })

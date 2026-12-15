@@ -81,6 +81,23 @@ export function AudioPlayer({ lessonId, inline = false, panelOpen = false, class
   const lateralAllowed = !inline && isLateralAllowed(isPhone) && windowWidth >= 900
   const effectivePosition: AudioPlayerPosition = inline || !lateralAllowed ? 'bottom' : position
 
+  // Con il player fisso in basso gli avvisi (barra file/PDF) salgono sopra di lui invece di coprirlo.
+  const sectionRef = useRef<HTMLElement>(null)
+  const dockedBottom = !inline && effectivePosition === 'bottom'
+  useEffect(() => {
+    const el = sectionRef.current
+    if (!dockedBottom || !el) return
+    const root = document.documentElement
+    const apply = () => root.style.setProperty('--rt-bottom-dock', `${Math.ceil(el.offsetHeight) + 8}px`)
+    apply()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(apply) : null
+    ro?.observe(el)
+    return () => {
+      ro?.disconnect()
+      root.style.removeProperty('--rt-bottom-dock')
+    }
+  }, [dockedBottom])
+
   const savePosition = (newPos: AudioPlayerPosition) => {
     setAudioPosition(newPos)
     setPositionState(newPos)
@@ -253,6 +270,7 @@ export function AudioPlayer({ lessonId, inline = false, panelOpen = false, class
         </>
       )}
       <section
+        ref={sectionRef}
         aria-label="Audio della lezione"
         data-testid="audio-player"
         data-inline={inline || undefined}

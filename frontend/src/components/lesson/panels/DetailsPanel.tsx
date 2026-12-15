@@ -1,10 +1,10 @@
-import { Check, ChevronDown, ChevronUp, Copy, Download, MessageSquare, MoreHorizontal, Play, RotateCcw, RotateCw, ListRestart, ShieldCheck, ShieldAlert, Trash2, Tags } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Copy, Download, Loader2, MessageSquare, MoreHorizontal, Pencil, Play, RotateCcw, RotateCw, ListRestart, ScrollText, ShieldCheck, ShieldAlert, Trash2, Tags } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useClassifier } from '@/api/classifier'
 import { useStudyNotes } from '@/api/studyNotes'
 import { useNavigate } from 'react-router'
 
-import { errorMessage, type Schemas } from '@/api/client'
+import { api, errorMessage, unwrap, type Schemas } from '@/api/client'
 import { useOutline } from '@/api/jobs'
 import { useSubjects, useTeacherSuggestions } from '@/api/subjects'
 import { useSources, useSourcesJob, useUpdateLesson } from '@/api/sources'
@@ -35,10 +35,13 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { PHASE_LABELS, PHASE_ORDER, STATE_LABELS, formatCost, formatDateTime, phaseTone } from '@/lib/format'
+import { copyFromRequest } from '@/lib/copyText'
+import { formatBytes } from '@/lib/jobs'
 import { formatDuration } from '@/lib/lessonsPage'
 import { lessonTopics, topicsAndKeywordsText } from '@/lib/lessonTopics'
 import { CostPanel } from '../CostPanel'
 import { JobsPanel } from '../JobsPanel'
+import { LessonUpdateBar } from '../LessonUpdateBar'
 import { SourcesSection } from './SourcesSection'
 
 type Section = Schemas['DocumentSection']
@@ -177,6 +180,14 @@ export function DetailsPanel({
   const [materia, setMateria] = useState(l.materia || '')
   const [dataOra, setDataOra] = useState(formatDataOra(l.data, l.ora))
   const [docente, setDocente] = useState(l.docente || '')
+  const [editingComment, setEditingComment] = useState(false)
+  const [commentDraft, setCommentDraft] = useState(l.commento_ia || '')
+  const [logCopyState, setLogCopyState] = useState<
+    | { status: 'idle' }
+    | { status: 'loading' }
+    | { status: 'copied'; bytes: number; troncato: boolean }
+    | { status: 'error'; message: string }
+  >({ status: 'idle' })
 
   if (prevId !== l.id) {
     setPrevId(l.id)
@@ -184,6 +195,9 @@ export function DetailsPanel({
     setMateria(l.materia || '')
     setDataOra(formatDataOra(l.data, l.ora))
     setDocente(l.docente || '')
+    setEditingComment(false)
+    setCommentDraft(l.commento_ia || '')
+    setLogCopyState({ status: 'idle' })
   }
 
   // Tutte le materie del registro (anche senza lezioni), più quelle delle lezioni
@@ -241,6 +255,52 @@ export function DetailsPanel({
     return () => window.clearTimeout(timer)
   }, [copied])
 
+  const logCopyTimerRef = useRef<number | null>(null)
+  useEffect(() => {
+    return () => {
+      if (logCopyTimerRef.current !== null) {
+        window.clearTimeout(logCopyTimerRef.current)
+        logCopyTimerRef.current = null
+      }
+    }
+  }, [l.id])
+
+  const handleCopyLessonLog = async () => {
+    if (logCopyTimerRef.current !== null) {
+      window.clearTimeout(logCopyTimerRef.current)
+      logCopyTimerRef.current = null
+    }
+    setLogCopyState({ status: 'loading' })
+    try {
+      const meta = { bytes: 0, troncato: false }
+      await copyFromRequest(async () => {
+        const data = await unwrap(
+          api.GET('/api/v1/lessons/{lesson_id}/debug-log', {
+            params: { path: { lesson_id: l.id } },
+          }),
+        )
+        meta.bytes = data.bytes
+        meta.troncato = data.troncato
+        return data.testo
+      })
+      setLogCopyState({
+        status: 'copied',
+        bytes: meta.bytes,
+        troncato: meta.troncato,
+      })
+      logCopyTimerRef.current = window.setTimeout(() => {
+        setLogCopyState({ status: 'idle' })
+        logCopyTimerRef.current = null
+      }, 2000)
+    } catch (err) {
+      setLogCopyState({ status: 'error', message: errorMessage(err) })
+      logCopyTimerRef.current = window.setTimeout(() => {
+        setLogCopyState({ status: 'idle' })
+        logCopyTimerRef.current = null
+      }, 3000)
+    }
+  }
+
   const classifier = useClassifier(l.id)
   const studyNotes = useStudyNotes(l.id)
   const notesCount = studyNotes.data?.length ?? 0
@@ -250,7 +310,7 @@ export function DetailsPanel({
   const validate = useValidatePhase(l.id)
   const sources = useSources(l.id)
   const updateSources = useUpdateLesson(l.id)
-  const sourceJob = useSourcesJob(l.id)
+  const sourceJob = useSourcesJob(l.id, 'update')
   const [confirmPipeline, setConfirmPipeline] = useState<'force' | 'reingest' | null>(null)
 
   const [withReview, setWithReview] = useState(false)
@@ -353,6 +413,7 @@ export function DetailsPanel({
 
   return (
     <div className="flex flex-col gap-4 text-body" data-testid="details-panel">
+      <LessonUpdateBar lessonId={l.id} inPanel />
       {/* Sezione Fonti e Versioni */}
       <SourcesSection lessonId={l.id} />
       <hr className="border-border" />
@@ -427,6 +488,79 @@ export function DetailsPanel({
           />
           <datalist id="details-known-teachers">{teachers.map(name => <option key={name} value={name} />)}</datalist>
         </div>
+      </div>
+
+      <div className="flex flex-col gap-1" data-testid="lesson-comment-section">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-meta text-muted-foreground">Commento per l'IA</span>
+          {!editingComment && (
+            <IconButton
+              icon={Pencil}
+              label="Modifica commento per l'IA"
+              disabled={busy}
+              onClick={() => {
+                setCommentDraft(l.commento_ia || '')
+                setEditingComment(true)
+              }}
+            />
+          )}
+        </div>
+        {editingComment ? (
+          <div className="flex flex-col gap-2">
+            <Textarea
+              aria-label="Commento per l'IA"
+              rows={3}
+              maxLength={4000}
+              disabled={busy || updateMetadata.isPending}
+              value={commentDraft}
+              onChange={(e) => setCommentDraft(e.target.value)}
+            />
+            {commentDraft.length > 3500 && (
+              <span className="text-right text-meta text-muted-foreground tabular-nums">
+                {commentDraft.length}/4000
+              </span>
+            )}
+            <p className="text-meta text-muted-foreground">
+              Vale dalla prossima rigenerazione di scaletta, rielaborazione o revisione.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={updateMetadata.isPending}
+                onClick={() => {
+                  setCommentDraft(l.commento_ia || '')
+                  setEditingComment(false)
+                }}
+              >
+                Annulla
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={updateMetadata.isPending}
+                onClick={() => {
+                  const next = commentDraft.trim()
+                  if (next === (l.commento_ia || '').trim()) {
+                    setEditingComment(false)
+                    return
+                  }
+                  updateMetadata.mutate(
+                    { commento_ia: next },
+                    { onSuccess: () => setEditingComment(false) },
+                  )
+                }}
+              >
+                Salva
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <p className={l.commento_ia ? 'whitespace-pre-wrap text-body' : 'text-body text-muted-foreground'}>
+            {l.commento_ia || 'Nessuno'}
+          </p>
+        )}
       </div>
 
       {updateMetadata.isError && <Alert tone="danger">{errorMessage(updateMetadata.error)}</Alert>}
@@ -506,6 +640,37 @@ export function DetailsPanel({
             {notesCount} {notesCount === 1 ? 'voce' : 'voci'}
             {changedCount > 0 ? ` · ${changedCount} da guardare` : ''}
           </span>
+        </Button>
+        <Button
+          variant="outline"
+          className="h-auto w-full min-w-0 justify-start gap-2.5 overflow-hidden py-2"
+          disabled={logCopyState.status === 'loading'}
+          title={logCopyState.status === 'error' ? logCopyState.message : undefined}
+          onClick={() => void handleCopyLessonLog()}
+          data-testid="copy-lesson-log"
+        >
+          {logCopyState.status === 'loading' ? (
+            <Loader2 size={16} className="shrink-0 animate-spin" aria-hidden />
+          ) : logCopyState.status === 'copied' ? (
+            <Check size={16} className="shrink-0" aria-hidden />
+          ) : (
+            <ScrollText size={16} className="shrink-0" aria-hidden />
+          )}
+          <span className="truncate text-body font-medium">
+            {logCopyState.status === 'loading'
+              ? 'Copio…'
+              : logCopyState.status === 'copied'
+                ? 'Copiato'
+                : logCopyState.status === 'error'
+                  ? 'Copia non riuscita'
+                  : 'Copia log'}
+          </span>
+          {logCopyState.status === 'copied' && (
+            <span className="ml-auto shrink-0 text-meta text-muted-foreground">
+              {formatBytes(logCopyState.bytes)}
+              {logCopyState.troncato ? ' · ridotto' : ''}
+            </span>
+          )}
         </Button>
       </div>
       {showCostDetail && <CostPanel lesson={l} />}

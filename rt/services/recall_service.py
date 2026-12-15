@@ -42,12 +42,12 @@ def get_recall_session_state_path(lesson_dir: str) -> str:
 def load_recall_session_state(lesson_dir: str) -> dict:
     path = get_recall_session_state_path(lesson_dir)
     if not fs.isfile(path):
-        return {"order": "alternato", "unit_cursor": None, "current_question_id": None, "force_mock": False}
+        return {"order": "mescolato", "unit_cursor": None, "current_question_id": None, "force_mock": False}
     try:
         with fs.open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
         res = {
-            "order": data.get("order", "alternato"),
+            "order": data.get("order", "mescolato"),
             "unit_cursor": data.get("unit_cursor"),
             "current_question_id": data.get("current_question_id"),
             "force_mock": data.get("force_mock", False),
@@ -62,7 +62,7 @@ def load_recall_session_state(lesson_dir: str) -> dict:
             res["current_post_answer_message_id"] = data["current_post_answer_message_id"]
         return res
     except Exception:
-        return {"order": "alternato", "unit_cursor": None, "current_question_id": None, "force_mock": False}
+        return {"order": "mescolato", "unit_cursor": None, "current_question_id": None, "force_mock": False}
 
 
 def save_recall_session_state(lesson_dir: str, state: dict) -> None:
@@ -75,7 +75,7 @@ def save_recall_session_state(lesson_dir: str, state: dict) -> None:
 
 
 def generate_pool(lesson_dir: str, force_mock: bool = False, qtypes=None, progress=None, unit_ids=None,
-                  instructions=None, selection=None, count=None) -> dict:
+                  instructions=None, selection=None, count=None, separate_sections=False) -> dict:
     """Pool di domande dell'intera lezione: il recaller riceve tutte le unità selezionate
     (una chiamata per unità, per le vaste una per gruppo) e per ognuna genera zero, una o
     più domande nuove. Le domande già nel pool restano (il recaller le vede e non le ripete);
@@ -94,9 +94,16 @@ def generate_pool(lesson_dir: str, force_mock: bool = False, qtypes=None, progre
             kind = records.get(unit.unit_id, {}).get("type") or "quiz"
             groups.setdefault(kind, []).append(unit.unit_id)
         generated = {}
-        for kind, quota in question_types.allocate(groups, count if count is not None else 10).items():
-            generated.update(generate_pool(lesson_dir, force_mock=force_mock, qtypes=[kind], progress=progress,
-                                           unit_ids=groups[kind], instructions=instructions, selection=selection, count=quota))
+        if count is None:
+            for kind, uids in groups.items():
+                generated.update(generate_pool(lesson_dir, force_mock=force_mock, qtypes=[kind], progress=progress,
+                                               unit_ids=uids, instructions=instructions, selection=selection, count=None,
+                                               separate_sections=True))
+        else:
+            for kind, quota in question_types.allocate(groups, count).items():
+                generated.update(generate_pool(lesson_dir, force_mock=force_mock, qtypes=[kind], progress=progress,
+                                               unit_ids=groups[kind], instructions=instructions, selection=selection, count=quota,
+                                               separate_sections=True))
         return generated
     types = [resolve_type(t) for t in (qtypes or lesson_types(lesson_dir))]
     state_dir = load_config().telegram.state_dir
@@ -105,7 +112,7 @@ def generate_pool(lesson_dir: str, force_mock: bool = False, qtypes=None, progre
         examples = load_fewshot_examples(qtype, state_dir=state_dir)
         generated[type_key(qtype)] = len(generate_recall_batch(lesson_dir, qtype, count, examples,
                                                            force_mock=force_mock, regenerate=True, progress=progress,
-                                                           unit_ids=unit_ids,
+                                                           unit_ids=unit_ids, separate_sections=separate_sections,
                                                            instructions=instructions, selection=selection))
     return generated
 
@@ -143,6 +150,68 @@ def ensure_initial_batch(lesson_dir: str, force_mock: bool = False, *, regenerat
     generate_pool(lesson_dir, force_mock=force_mock)
 
 
+def maybe_enqueue_dopo_variants(
+    lesson_dir: str,
+    question_id: str,
+    *,
+    force_mock: bool = False,
+    actor: str = "system",
+) -> Optional[str]:
+    """Dopo la risposta ad una domanda in modalità 'dopo', accoda varianti in background se non restano aperte."""
+    import os
+    from rt.db.engine import DatabaseUnavailable
+    from rt.pipeline.recall import load_recall_bank
+    from rt.services.custom_question_types import find_type
+    from rt.services.errors import ServiceError
+    from rt.services.jobs import ACTIVE_STATES, get_job_queue
+    from rt.services.model_readiness import check_job_model_configured
+
+    bank = load_recall_bank(lesson_dir)
+    question = next((q for q in bank.questions if q.id == question_id), None)
+    if (
+        question is None
+        or question.type != RecallQuestionType.PERSONALIZZATA
+        or not question.template_id
+        or question.status != RecallQuestionStatus.ANSWERED
+    ):
+        return None
+    definition = find_type(question.custom_type)
+    if definition is None or definition.varianti != "dopo":
+        return None
+    siblings = [q for q in bank.questions if q.template_id == question.template_id]
+    if any(q.status in (RecallQuestionStatus.PENDING, RecallQuestionStatus.ASKED) for q in siblings):
+        return None
+    if fs.isfile(f"{lesson_dir}/info.yaml"):
+        import yaml
+        from rt.db.sync import is_sample_info
+        try:
+            with fs.open(f"{lesson_dir}/info.yaml", "r", encoding="utf-8") as stream:
+                if is_sample_info(yaml.safe_load(stream) or {}):
+                    return None
+        except Exception:
+            pass
+    try:
+        queue = get_job_queue()
+    except (DatabaseUnavailable, RuntimeError):
+        return None
+    existing = queue.list(state=list(ACTIVE_STATES), lesson_id=lesson_dir, job_type="recall_refill")
+    if any(j.payload.get("template_id") == question.template_id for j in existing):
+        return None
+    mock = bool(
+        force_mock
+        or load_recall_session_state(lesson_dir).get("force_mock", False)
+        or os.environ.get("RT_API_MOCK") == "1"
+    )
+    payload = {"qtype": question.custom_type, "template_id": question.template_id, "mock": mock}
+    try:
+        check_job_model_configured("recall_refill", payload)
+    except ServiceError as exc:
+        if exc.code == "model_not_configured":
+            return None
+        raise
+    return queue.enqueue("recall_refill", lesson_dir, payload, created_by=actor)
+
+
 def handle_recall_answer(
     lesson_dir: str,
     question_id: str,
@@ -152,6 +221,7 @@ def handle_recall_answer(
     *,
     mark_answered: bool = True,
     is_followup: bool = False,
+    actor: str = "system",
 ) -> Optional[str]:
     """Salva la risposta a una domanda mirata/vasta e la valuta con l'LLM.
     Ritorna il testo di valutazione, o None se la domanda non esiste o è un quiz
@@ -183,12 +253,16 @@ def handle_recall_answer(
         parte_mancante=None if is_followup else getattr(evaluation, "parte_mancante", None),
         is_followup=is_followup,
     )
+    if mark:
+        maybe_enqueue_dopo_variants(lesson_dir, question_id, force_mock=bool(force_mock), actor=actor)
     return evaluation
 
 
-def skip_recall_followup(lesson_dir: str, question_id: str) -> Optional[str]:
+def skip_recall_followup(lesson_dir: str, question_id: str, *, force_mock: bool = False, actor: str = "system") -> Optional[str]:
     from rt.pipeline.recall import skip_recall_followup as skip_followup
-    return skip_followup(lesson_dir, question_id)
+    parte_mancante = skip_followup(lesson_dir, question_id)
+    maybe_enqueue_dopo_variants(lesson_dir, question_id, force_mock=force_mock, actor=actor)
+    return parte_mancante
 
 
 def next_question(
@@ -207,6 +281,9 @@ def next_question(
 
     question = get_next_pending_question(lesson_dir, qtype, order=order, unit_cursor=unit_cursor, exclude_id=exclude_id)
     if question is None:
+        from rt.core.config import read_config
+        if not read_config().recall.auto_refill:
+            return None
         examples = load_fewshot_examples(qtype, state_dir=state_dir)
         generate_recall_batch(lesson_dir, qtype, refill_batch_size, examples, force_mock=force_mock, shuffle=True)
         question = get_next_pending_question(lesson_dir, qtype, order=order, unit_cursor=unit_cursor, exclude_id=exclude_id)
@@ -260,12 +337,15 @@ def refill_active_type_if_low(lesson_dir: str, qtype: RecallQuestionType, force_
     da terminale)."""
     from rt.core.config import load_config
     cfg = load_config()
-    refill_if_low(lesson_dir, qtype, cfg.telegram.recall.refill_batch_size, cfg.telegram.state_dir,
+    refill_if_low(lesson_dir, qtype, cfg.recall.refill_batch_size, cfg.telegram.state_dir,
                   force_mock=force_mock, progress=progress)
 
 
 def needs_refill(lesson_dir: str, qtype: RecallQuestionType, *, force_mock: bool = False, allowed=_UNSET) -> bool:
+    from rt.core.config import read_config
     from rt.pipeline.recall import generation_available
+    if not read_config().recall.auto_refill:
+        return False
     return is_low(lesson_dir, qtype, allowed=allowed) and generation_available(lesson_dir, qtype, force_mock=force_mock)
 
 
@@ -407,9 +487,11 @@ def question_list(lesson_dir: str, reveal: bool = False) -> dict:
     """Tutte le domande della lezione per rivederle: stato, unità (con titolo), livello del
     classificatore, voto. Le soluzioni solo con reveal (per le domande ancora da porre
     rovinerebbero il recall)."""
+    from rt.core.config import read_config
     from rt.pipeline.recall import load_recall_bank
     from rt.pipeline.ledger import load_resolved_draft
     from rt.services.previous_study import unit_changes
+    from rt.services.recall_editing import question_outcome_and_scores
     bank = load_recall_bank(lesson_dir)
     votes = {}
     for a in sorted(bank.answers, key=lambda a: a.answered_at):
@@ -417,14 +499,17 @@ def question_list(lesson_dir: str, reveal: bool = False) -> dict:
             votes[a.question_id] = a.vote
     outcomes = _latest_outcomes(bank)
     changes = unit_changes(lesson_dir)
+    threshold = read_config().recall.correct_threshold
     try:
         titles = {u.unit_id: u.title for u in load_resolved_draft(lesson_dir).units}
     except (FileNotFoundError, ValueError):
         titles = {}
     questions = []
     for q in bank.questions:
+        esito, punteggi = question_outcome_and_scores(bank, q, threshold=threshold)
         view = question_view(q, reveal=reveal or q.status != RecallQuestionStatus.PENDING, outcome=outcomes.get(q.id), lesson_dir=lesson_dir, unit_changes=changes)
-        view.update(created_at=q.created_at, classifier_level=q.classifier_level, vote=votes.get(q.id))
+        view.update(created_at=q.created_at, classifier_level=q.classifier_level, vote=votes.get(q.id),
+                    esito=esito, punteggi=punteggi)
         questions.append(view)
     used = {uid for q in bank.questions for uid in q.unit_ids}
     return {"questions": questions, "unit_titles": {uid: titles[uid] for uid in titles if uid in used}}
@@ -446,36 +531,37 @@ def type_value(qtype) -> str:
     return qtype.value if isinstance(qtype, RecallQuestionType) else str(qtype)
 
 
-def pending_count(lesson_dir: str, qtype, unit_id: Optional[str] = None, *, include_asked: bool = True, allowed=_UNSET, context=None) -> int:
-    """Domande da porre del tipo (o di tutti, "mista"), eventualmente solo di un'unità."""
+def pending_count(lesson_dir: str, qtype, unit_id: Optional[str] = None, *, include_asked: bool = True, allowed=_UNSET, context=None, question_ids: Optional[set] = None) -> int:
+    """Domande da porre del tipo (o di tutti, "mista"), eventualmente solo di un'unità o di ID scelti."""
     from rt.pipeline.recall import _allowed_units, _question_allowed, load_recall_bank, on_unit
     types = set(resolve_types(qtype, lesson_dir, context=context))
     from rt.services.study_progress_service import ignored_unit_ids
     if allowed is _UNSET:
-        allowed = None if unit_id is not None else _allowed_units(lesson_dir, context=context)
-    ignored = set() if unit_id is not None else ignored_unit_ids(lesson_dir)
+        allowed = None if (unit_id is not None or question_ids is not None) else _allowed_units(lesson_dir, context=context)
+    ignored = set() if (unit_id is not None or question_ids is not None) else ignored_unit_ids(lesson_dir)
     return sum(1 for q in load_recall_bank(lesson_dir).questions
                if question_key(q) in types and (q.status == RecallQuestionStatus.PENDING or include_asked and q.status == RecallQuestionStatus.ASKED) and _question_allowed(q, allowed)
-               and not ignored.intersection(q.unit_ids) and (unit_id is None or on_unit(q, unit_id)))
+               and not ignored.intersection(q.unit_ids) and (unit_id is None or on_unit(q, unit_id))
+               and (question_ids is None or q.id in question_ids))
 
 
-def next_question_for(lesson_dir: str, qtype, order: str = "alternato",
+def next_question_for(lesson_dir: str, qtype, order: str = "mescolato",
                       exclude_id: Optional[str] = None, unit_id: Optional[str] = None,
-                      *, allowed=_UNSET, context=None):
+                      *, allowed=_UNSET, context=None, question_ids: Optional[set] = None):
     """Prossima domanda pendente (la marca come posta) senza generarne di nuove; None se il
     pool del tipo è vuoto. Il cursore dell'ordine alternato è quello della sessione salvata. La
     domanda entra nella sessione web della lezione (aperta qui se non c'è, vedi
     rt.services.recall_sessions)."""
-    question = pick_pending_question(lesson_dir, qtype, order=order, exclude_id=exclude_id, unit_id=unit_id, allowed=allowed, context=context)
+    question = pick_pending_question(lesson_dir, qtype, order=order, exclude_id=exclude_id, unit_id=unit_id, allowed=allowed, context=context, question_ids=question_ids)
     if question is not None:
         from rt.services.recall_sessions import record_web_question
         record_web_question(lesson_dir, question.id, type_value(qtype))
     return question
 
 
-def pick_pending_question(lesson_dir: str, qtype, order: str = "alternato",
+def pick_pending_question(lesson_dir: str, qtype, order: str = "mescolato",
                           exclude_id: Optional[str] = None, current: bool = True, unit_id: Optional[str] = None, include_asked: bool = True,
-                          *, allowed=_UNSET, context=None):
+                          *, allowed=_UNSET, context=None, question_ids: Optional[set] = None):
     """Prossima domanda pendente della lezione (marcata come posta) con il cursore dell'ordine
     alternato della sessione salvata, senza registrarla in una sessione. current=False non la
     segna come domanda corrente della lezione (la sessione per materia non la occupa).
@@ -490,7 +576,7 @@ def pick_pending_question(lesson_dir: str, qtype, order: str = "alternato",
     jev = classifier_jev(cfg, "relevance")
     needs_ctx = bool(
         (type_key(qtype) == MIXED and cfg.recall.custom_types)
-        or (unit_id is None and allowed is _UNSET and jev.relevance_model.strip() and jev.relevance_mode != "disabled")
+        or (unit_id is None and question_ids is None and allowed is _UNSET and jev.relevance_model.strip() and jev.relevance_mode != "disabled")
     )
     ctx = context if context is not None else (lesson_context(lesson_dir) if needs_ctx else None)
     state = load_recall_session_state(lesson_dir)
@@ -511,21 +597,23 @@ def pick_pending_question(lesson_dir: str, qtype, order: str = "alternato",
         asked_types = {question_key(q) for q in load_recall_bank(lesson_dir).questions
                        if q.status == RecallQuestionStatus.ASKED and q.id != exclude_id
                        and (unit_id is None or on_unit(q, unit_id))
+                       and (question_ids is None or q.id in question_ids)
                        and not pending_issue_units.intersection(q.unit_ids)}
         types.sort(key=lambda t: t not in asked_types)
     if allowed is _UNSET:
-        allowed = None if unit_id is not None else _allowed_units(lesson_dir, context=ctx)
-    ignored = set() if unit_id is not None else ignored_unit_ids(lesson_dir)
+        allowed = None if (unit_id is not None or question_ids is not None) else _allowed_units(lesson_dir, context=ctx)
+    ignored = set() if (unit_id is not None or question_ids is not None) else ignored_unit_ids(lesson_dir)
     question = None
     for candidate in types:
         question = get_next_pending_question(lesson_dir, candidate, order=order, unit_cursor=state.get("unit_cursor"),
                                              exclude_id=exclude_id, unit_id=unit_id, include_asked=include_asked,
-                                             allowed=allowed, ignored=ignored, pending_issue_units=pending_issue_units)
+                                             allowed=allowed, ignored=ignored, pending_issue_units=pending_issue_units,
+                                             question_ids=question_ids)
         if question is not None:
             break
     if question is not None:
         state.update({"order": order, "last_type": question_key(question),
-                      "unit_cursor": question.unit_ids[0] if order == "alternato" else state.get("unit_cursor")})
+                      "unit_cursor": question.unit_ids[0] if order in ("alternato", "mescolato") else state.get("unit_cursor")})
         if current:
             state["current_question_id"] = question.id
         save_recall_session_state(lesson_dir, state)

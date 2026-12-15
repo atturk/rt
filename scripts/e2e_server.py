@@ -8,10 +8,9 @@ Uso (lo lancia frontend/playwright.config.ts):
 Scrive frontend/e2e/.state/server.json con base_url e token API, che i test usano per
 chiedere un link di accesso monouso (POST /api/v1/auth/login-link) e per rileggere dall'API.
 Ogni avvio riparte da zero: lezioni, DB e configurazione vengono ricreati. Il worker gira con
---mock (LLM, risposte vocali e immagini dal web finti), la Bot API di Telegram è finta
-(tests/api_support.fake_telegram_server), la "Prova" dei modelli è in mock (RT_API_MOCK=1),
-SearXNG è un server finto (searxng_url in server.json); niente finestra di Finder per la scelta
-cartella.
+--mock (LLM e risposte vocali finti), la Bot API di Telegram è finta
+(tests/api_support.fake_telegram_server), la "Prova" dei modelli è in mock (RT_API_MOCK=1);
+niente finestra di Finder per la scelta cartella.
 """
 import argparse
 import json
@@ -42,9 +41,7 @@ def _workspace(base: str, telegram: bool = False) -> str:
     general.setdefault("telegram", {})["lessons_root"] = lessons
     # Le notifiche Telegram sono spente di predefinito; gli e2e di Telegram le accendono (e le provano a spegnere)
     general["telegram"]["enabled"] = telegram
-    # la ricerca web delle immagini richiede SearXNG configurato; il worker --mock non lo chiama
     general.setdefault("jev", {}).update(relevance_model="typesafe/jev-1.13", relevance_mode="shadow")
-    general["searxng_base_url"] = "http://127.0.0.1:9"
     # nessuna connessione nel config di esempio: senza questo ogni pagina porterebbe alla
     # configurazione guidata (la si prova in settings.spec.ts e nel job CI 'installer')
     general.setdefault("ui", {})["dismissed_notices"] = ["setup_wizard"]
@@ -54,6 +51,7 @@ def _workspace(base: str, telegram: bool = False) -> str:
         yaml.safe_dump(general, f, sort_keys=False, allow_unicode=True)
     os.environ["HOME"] = home
     os.environ["RT_NATIVE_FOLDER_PICKER"] = "0"
+    os.environ["RT_COMPONENTS_AUTO"] = "0"  # niente download veri dei componenti negli e2e
     os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [ROOT, os.environ.get("PYTHONPATH")]))
     os.environ.pop("RT_DATABASE_URL", None)
     os.environ.pop("RT_DATA_DIR", None)  # anche nell'ambiente cloud i dati degli e2e restano isolati
@@ -226,15 +224,13 @@ def main() -> int:
     # Bot API finta per "Collega la chat" e per le notifiche: API e worker la ereditano dall'ambiente.
     from tests.api_support import fake_telegram_server
     _telegram, os.environ["RT_TELEGRAM_API_URL"] = fake_telegram_server()
-    # "Prova" dei modelli in mock (nessuna chiamata LLM) e SearXNG finto per la ricerca web (RT4-FA5).
+    # "Prova" dei modelli in mock (nessuna chiamata LLM).
     os.environ["RT_API_MOCK"] = "1"
-    from tests.api_support import fake_searxng_server
-    _searxng, searxng_url = fake_searxng_server(results=3)
     token = auth.reset_token(get_database())
     base_url = f"http://127.0.0.1:{args.port}"
     os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
     with open(STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump({"base_url": base_url, "token": token, "lessons_root": root, "searxng_url": searxng_url}, f)
+        json.dump({"base_url": base_url, "token": token, "lessons_root": root}, f)
     print(f"Server e2e su {base_url} (lezioni in {root})", flush=True)
     # Il wrapper appartiene solo al server di prova, non al worker di produzione.
     import rt.api.launcher as launcher

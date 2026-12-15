@@ -187,7 +187,13 @@ def check_missing_info_lessons() -> Check:
 
 
 def check_secrets() -> Check:
-    from rt.security.secrets import EncryptedFileSecretStore, default_store_path, resolve_master_key
+    from rt.security.secrets import (
+        KEYRING_SERVICE,
+        EncryptedFileSecretStore,
+        default_store_path,
+        keyring_account_name,
+        resolve_master_key,
+    )
     from rt.services.secrets_service import env_needs_migration
     store = default_store_path()
     if not store.is_file():
@@ -195,8 +201,12 @@ def check_secrets() -> Check:
                      "Esegui 'rt secrets init' e poi 'rt secrets migrate'.")
     key = resolve_master_key()
     if not key:
-        return Check("Segreti", FAIL, "chiave master non trovata (né portachiavi né RT_MASTER_KEY).",
-                     "Reimposta RT_MASTER_KEY o ripristina la voce 'rt' del portachiavi.")
+        return Check(
+            "Segreti",
+            FAIL,
+            "chiave master non trovata (né portachiavi né RT_MASTER_KEY).",
+            f"Reimposta RT_MASTER_KEY o ripristina la voce '{KEYRING_SERVICE}' ({keyring_account_name()}) del portachiavi.",
+        )
     EncryptedFileSecretStore(store, master_key=key).get_all()  # solleva se la chiave è sbagliata
     if env_needs_migration(paths.env_file(), os.path.join(paths.config_dir(), "general.yaml")):
         return Check("Segreti", WARN, "ci sono ancora chiavi in chiaro in .env.", "Esegui 'rt secrets migrate'.")

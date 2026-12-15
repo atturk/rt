@@ -534,7 +534,7 @@ def test_calendar_api_rejects_bad_input(client):
     assert client.get("/api/v1/calendar/day", params={"date": "abc"}).status_code in (400, 422)
     bad_state = {"date": "xxxxxxxxxx", "entry_key": "tpl_1", "status": "seguita"}
     assert client.post("/api/v1/calendar/entry-state", json=bad_state).status_code == 422
-    bad_status = {"date": "2026-10-12", "entry_key": "tpl_1", "status": "boh"}
+    bad_status = {"date": "2026-10-12", "entry_key": "tpl_1", "status": "invalido"}
     assert client.post("/api/v1/calendar/entry-state", json=bad_status).status_code == 422
     bad_time = {"day_of_week": 0, "start_time": "25:99", "end_time": "26:00", "materia": "X"}
     assert client.post("/api/v1/calendar/template", json=bad_time).status_code == 422

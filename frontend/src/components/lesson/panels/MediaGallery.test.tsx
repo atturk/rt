@@ -19,6 +19,8 @@ const mockImages: LessonImage[] = [
     units: [],
     in_assets: false,
     descritta: false,
+    unplaced: false,
+    text_excerpt: '',
   },
   {
     name: 'source1-p2.png',
@@ -32,6 +34,8 @@ const mockImages: LessonImage[] = [
     units: ['2.1'],
     in_assets: true,
     descritta: true,
+    unplaced: false,
+    text_excerpt: '',
   },
   {
     name: 'source1-p3.png',
@@ -45,6 +49,8 @@ const mockImages: LessonImage[] = [
     units: [],
     in_assets: false,
     descritta: true,
+    unplaced: false,
+    text_excerpt: '',
   },
   {
     name: 'web-img1.png',
@@ -58,6 +64,8 @@ const mockImages: LessonImage[] = [
     units: ['1.2'],
     in_assets: true,
     descritta: true,
+    unplaced: false,
+    text_excerpt: '',
   },
 ]
 
@@ -707,6 +715,126 @@ describe('MediaSelectionBar', () => {
 
     const cellStatic = screen.getByTestId('media-cell-static-img.png')
     expect(cellStatic.querySelector('[data-testid="interactive-badge"]')).toBeNull()
+  })
+
+  it('voci da collocare: mostra etichetta «Da collocare · forse sez. N», nessuna opacità 70%, aria-label e conteggio nel gruppo', () => {
+    const unplacedImages: LessonImage[] = [
+      {
+        ...mockImages[1],
+        name: 'placed-p1.png',
+        page: 1,
+        in_document: true,
+        units: ['1.1'],
+        unplaced: false,
+      },
+      {
+        ...mockImages[2],
+        name: 'unplaced-p2.png',
+        page: 2,
+        in_document: false,
+        units: [],
+        unplaced: true,
+        suggested_macro: '2',
+      },
+      {
+        ...mockImages[2],
+        name: 'unplaced-p3.png',
+        page: 3,
+        in_document: false,
+        units: [],
+        unplaced: true,
+        suggested_macro: null,
+      },
+      {
+        ...mockImages[2],
+        name: 'unused-p4.png',
+        page: 4,
+        in_document: false,
+        units: [],
+        unplaced: false,
+      },
+    ]
+
+    render(
+      <MediaGallery
+        images={unplacedImages}
+        selectedNames={new Set()}
+        onToggleSelect={vi.fn()}
+        onSelectRange={vi.fn()}
+        onSelectGroup={vi.fn()}
+        onSelectAll={vi.fn()}
+        onClearSelection={vi.fn()}
+        onOpenViewer={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('1 usate su 4 · 2 da collocare')).toBeInTheDocument()
+    const macroLabel = screen.getByText('Da collocare · forse sez. 2')
+    expect(macroLabel).toHaveClass('text-warning')
+    expect(screen.getByText('Da collocare')).toHaveClass('text-warning')
+
+    const unplacedBtn = screen.getByRole('button', {
+      name: 'Pagina 2, da collocare, forse sezione 2: trascinala nel testo',
+    })
+    expect(unplacedBtn).not.toHaveClass('opacity-70')
+
+    const unusedBtn = screen.getByRole('button', { name: 'Pagina 4, non usata' })
+    expect(unusedBtn).toHaveClass('opacity-70')
+  })
+
+  it('scheda di testo per pagine senza immagine: mostra estratto, trascina text/plain senza RT_MEDIA_DRAG_TYPE', () => {
+    const onOpenViewer = vi.fn()
+    const textOnlyPage: LessonImage = {
+      name: 'material:src1:5',
+      url: '',
+      source_name: 'Dispensa.pdf',
+      source: 'material:src1:5',
+      alt_text: 'Dispensa.pdf, pagina 5',
+      slide_title: '',
+      page: 5,
+      in_document: false,
+      units: [],
+      in_assets: false,
+      descritta: true,
+      unplaced: true,
+      suggested_macro: '1',
+      text_excerpt: 'Meccanismo della pompa sodio-potassio ATPasi di membrana.',
+    }
+
+    const dataStore = new Map<string, string>()
+    const dataTransfer = {
+      setData: (t: string, v: string) => dataStore.set(t, v),
+      getData: (t: string) => dataStore.get(t) ?? '',
+      effectAllowed: 'all',
+    }
+
+    render(
+      <MediaGallery
+        images={[textOnlyPage]}
+        selectedNames={new Set()}
+        onToggleSelect={vi.fn()}
+        onSelectRange={vi.fn()}
+        onSelectGroup={vi.fn()}
+        onSelectAll={vi.fn()}
+        onClearSelection={vi.fn()}
+        onOpenViewer={onOpenViewer}
+      />,
+    )
+
+    const card = screen.getByTestId('text-excerpt-card')
+    expect(card).toHaveClass('bg-muted')
+    expect(card).toHaveTextContent('Meccanismo della pompa sodio-potassio ATPasi di membrana.')
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+
+    const btn = screen.getByRole('button', {
+      name: 'Pagina 5, da collocare, forse sezione 1: trascinala nel testo',
+    })
+    fireEvent.doubleClick(btn)
+    expect(onOpenViewer).not.toHaveBeenCalled()
+
+    fireEvent.dragStart(btn, { dataTransfer })
+    expect(dataStore.get('text/plain')).toBe('Meccanismo della pompa sodio-potassio ATPasi di membrana.')
+    expect(dataStore.has('application/x-rt-media-image')).toBe(false)
   })
 })
 

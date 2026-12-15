@@ -73,7 +73,7 @@ def test_run_phase_jobs(queue, tmp_path):
         assert job.state == "succeeded", job.error
         assert phase in job.result["phase_results"]
     assert os.path.isfile(os.path.join(lesson_dir, "_state", "outline.json"))
-    bad = queue.enqueue(RUN_PHASE, lesson_dir, {"phase": "boh", "options": {"mock": True}})
+    bad = queue.enqueue(RUN_PHASE, lesson_dir, {"phase": "invalido", "options": {"mock": True}})
     _worker(queue).run_once()
     assert "Fase sconosciuta" in queue.get(bad).error
 

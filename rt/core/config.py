@@ -601,13 +601,16 @@ class CustomQuestionType(BaseModel):
     continua: bool = False
     chiedi: str = Field(min_length=1, max_length=24000)
     correzione: Literal["soluzione", "testo"] = "testo"
-    varianti: bool = False
+    varianti: Literal["no", "dopo", "subito"] = "no"
+    varianti_numero: int = Field(default=1, ge=1, le=3)
 
     @model_validator(mode="before")
     @classmethod
     def identifier(cls, data):
         if isinstance(data, dict):
             data = dict(data)
+            if isinstance(data.get("varianti"), bool):
+                data["varianti"] = "dopo" if data["varianti"] else "no"
             for key in ("nome", "icona", "cerca", "chiedi"):
                 if isinstance(data.get(key), str):
                     data[key] = data[key].strip()
@@ -638,10 +641,13 @@ class CustomQuestionType(BaseModel):
 class RecallConfig(BaseModel):
     votes_enabled: bool = True
     presave_check: bool = True
+    auto_refill: bool = False
+    correct_threshold: int = Field(85, ge=50, le=100)
     parallel_units: int = Field(default=4, ge=1, le=16)
     custom_types: List[CustomQuestionType] = Field(default_factory=list)
     custom_type_threshold: float = Field(default=.25, ge=0, le=1)
     refill_thresholds: Dict[str, int] = Field(default_factory=dict)
+    refill_batch_size: int = Field(default=4, ge=1, description="Domande cercate a ogni rifornimento")
 
     @model_validator(mode="after")
     def unique_types(self):
@@ -681,8 +687,6 @@ class RTConfig(BaseModel):
     show_monitor: bool = Field(default=True, description="Mostra il live terminal monitor durante le chiamate")
     show_monitor_verbose: bool = Field(default=False, description="Se True, mostra il box dettagliato multi-riga invece della riga compatta di default")
     pricing: Optional[Dict[str, Dict[str, Any]]] = Field(default=None, description="Pricing custom opzionale per provider e modello")
-    searxng_base_url: Optional[str] = Field(default=None, description="URL base dell'istanza SearXNG self-hosted per la ricerca immagini web con --web-search")
-    contextual_web_search: bool = Field(default=False, description="Cerca sul web con SearXNG durante la verifica contestuale")
     database_url: Optional[str] = Field(default=None, description="URL SQLAlchemy del database (default: sqlite in <lessons_root>/.rt/rt.db; 'off' lo disattiva)")
 
     @property
@@ -773,6 +777,12 @@ class RTConfig(BaseModel):
                     del data["llm"]
 
         return data
+
+    @model_validator(mode="after")
+    def _fallback_recall_batch_size(self) -> "RTConfig":
+        if "refill_batch_size" not in self.recall.model_fields_set and "refill_batch_size" in self.telegram.recall.model_fields_set:
+            self.recall.refill_batch_size = self.telegram.recall.refill_batch_size
+        return self
 
 
 
@@ -966,6 +976,7 @@ def _migrate_general_locked(path):
             data = migrate_registry(path, data)
             data = migrate_exercise_prompt(path, data)
             _migrate_image_threshold(path, data)
+            _drop_web_search(path, data)
         except Exception as exc:  # una migrazione non riuscita non deve fermare l'app: si riprova al prossimo avvio
             import logging
             logging.getLogger(__name__).warning("Migrazione dei tipi di domanda non riuscita: %s", exc)
@@ -983,6 +994,20 @@ def _migrate_image_threshold(path, data):
     if isinstance(images, dict) and images.get('threshold') == 0.8:
         images['threshold'] = 0.7
     migrations['images_threshold_07'] = True
+    from rt.services.config_service import write_yaml_atomic
+    write_yaml_atomic(path, data)
+
+
+# La ricerca web (SearXNG) è stata tolta nella 4.3.12: le chiavi rimaste nei general.yaml
+# esistenti si eliminano, così non restano impostazioni che nessuno legge più.
+_WEB_SEARCH_KEYS = ('searxng_base_url', 'contextual_web_search')
+
+
+def _drop_web_search(path, data):
+    if not any(key in data for key in _WEB_SEARCH_KEYS):
+        return
+    for key in _WEB_SEARCH_KEYS:
+        data.pop(key, None)
     from rt.services.config_service import write_yaml_atomic
     write_yaml_atomic(path, data)
 

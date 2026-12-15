@@ -28,6 +28,7 @@ export type SourceItem = {
   estrai?: 'testo' | 'immagini' | null
   uso?: 'contesto' | 'integra' | null
   affidabilita?: 'alta' | 'normale' | 'bassa' | null
+  nota?: string | null
   parole?: number | null
   usata: boolean
   parti?: SourcePartItem[] | null
@@ -267,9 +268,14 @@ export function useResetSelection(lessonId: number) {
  * Segue il job di un aggiornamento o di un ripristino: avanzamento per la riga sopra il testo e,
  * a job finito, rilettura di fonti, versioni e lezione.
  */
-export function useSourcesJob(lessonId: number) {
+export function useSourcesJob(lessonId: number, shared?: 'update') {
   const queryClient = useQueryClient()
-  const [jobId, setJobId] = useState<string | null>(null)
+  const [localJobId, setLocalJobId] = useState<string | null>(null)
+  // Condiviso: la riga in pagina e quella nel pannello Dettagli seguono lo stesso aggiornamento.
+  const sharedKey = ['sources-job', lessonId, shared ?? ''] as const
+  const sharedJob = useQuery({ queryKey: sharedKey, queryFn: () => null as string | null, enabled: false, initialData: null, staleTime: Infinity, gcTime: Infinity })
+  const jobId = shared ? (sharedJob.data ?? null) : localJobId
+  const setJobId = shared ? (id: string | null) => queryClient.setQueryData(sharedKey, id) : setLocalJobId
   const job = useJobStatus(jobId)
   const finished = jobFinished(job.data)
   const notified = useRef<string | null>(null)

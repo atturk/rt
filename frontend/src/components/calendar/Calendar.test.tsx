@@ -416,6 +416,30 @@ describe('CalendarPage: modifica di un\'ora', () => {
     expect(calendarMocks.createOverride).not.toHaveBeenCalled()
   })
 
+  it('il menu della matita si apre solo col clic, resta aperto dopo una scelta e si chiude solo con Fatto', () => {
+    renderPage()
+    const pencil = screen.getByRole('button', { name: 'Modifica orario' })
+    fireEvent.pointerEnter(pencil.parentElement!)
+    fireEvent.focusIn(pencil.parentElement!)
+    expect(screen.getByRole('button', { name: 'Modifica orario' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Fatto' })).toBeNull()
+
+    fireEvent.click(pencil)
+    expect(screen.queryByRole('button', { name: 'Modifica orario' })).toBeNull()
+    const done = screen.getByRole('button', { name: 'Fatto' })
+    const buttons = Array.from(done.parentElement!.querySelectorAll('button'))
+    expect(buttons[buttons.length - 1]).toBe(done)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Modifica solo questa settimana' }))
+    expect(screen.getByRole('button', { name: 'Fatto' })).toBeInTheDocument()
+    fireEvent.pointerDown(document.body)
+    expect(screen.getByRole('button', { name: 'Fatto' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fatto' }))
+    expect(screen.getByRole('button', { name: 'Modifica orario' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Fatto' })).toBeNull()
+  })
+
   it('nasconde collega e importa per una ora annullata', () => {
     render(<EventPopup event={{ ...dummyEvent, lesson: null, is_recorded: false, status: 'annullata' }}
       anchor={{ x: 100, y: 100, width: 50, height: 30 }} onClose={vi.fn()}

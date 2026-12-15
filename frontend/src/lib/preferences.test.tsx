@@ -87,3 +87,21 @@ it('Sistema reagisce al cambio del dispositivo; un tema esplicito resta fisso', 
   act(() => queryClient.setQueryData(PREFERENCES_KEY, { theme: 'chiaro' }))
   await waitFor(() => expect(document.documentElement).not.toHaveClass('dark'))
 })
+
+it('la pagina di stampa del PDF resta chiara anche col tema scuro', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+  vi.spyOn(api, 'GET').mockReturnValue(new Promise(() => {}))
+  window.history.pushState({}, '', '/lezioni/7/stampa')
+  try {
+    for (const theme of ['scuro', 'sistema']) {
+      const queryClient = client()
+      queryClient.setQueryData(PREFERENCES_KEY, { theme })
+      const hook = renderHook(useTheme, { wrapper: wrapper(queryClient) })
+      expect(hook.result.current[0]).toBe('light')
+      expect(document.documentElement).not.toHaveClass('dark')
+      hook.unmount()
+    }
+  } finally {
+    window.history.pushState({}, '', '/')
+  }
+})

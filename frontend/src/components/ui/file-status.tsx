@@ -37,8 +37,9 @@ export function FileStatusBar() {
       aria-live="polite"
       data-testid="file-status-bar"
       className={cn(
-        'fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-lg border bg-card px-4 py-2.5 shadow-panel text-body transition-all max-md:bottom-[calc(76px+env(safe-area-inset-bottom))]',
-        status.kind === 'error' && 'border-destructive bg-destructive/10 text-destructive',
+        // Sopra il player audio fisso in basso (--rt-bottom-dock), con sfondo pieno: prima lo copriva ed era illeggibile.
+        'fixed bottom-[calc(1rem+var(--rt-bottom-dock,0px))] left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-lg border bg-card px-4 py-2.5 shadow-panel text-body transition-all max-md:bottom-[calc(76px+var(--rt-bottom-dock,0px)+env(safe-area-inset-bottom))]',
+        status.kind === 'error' && 'border-danger bg-danger-soft text-danger',
       )}
     >
       {status.kind === 'busy' && (
@@ -148,7 +149,7 @@ export function FileStatusBar() {
             type="button"
             aria-label="Chiudi"
             onClick={clearFileStatus}
-            className="rounded p-1 text-destructive hover:bg-destructive/20 focus-visible:outline-2 focus-visible:outline-ring"
+            className="rounded p-1 text-danger hover:bg-danger/20 focus-visible:outline-2 focus-visible:outline-ring"
           >
             <X className="size-4" aria-hidden />
           </button>

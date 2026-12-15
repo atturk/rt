@@ -73,3 +73,24 @@ rt/spa/
 .coverage.*
 coverage.md
 .hypothesis/
+
+# Dati locali, log, firme e pacchetti: mai nella repo
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+*.db-journal
+*.log
+*.p12
+*.pfx
+*.mobileprovision
+*.dmg
+*.exe
+secrets.enc
+.dev.vars
+
+# Piani di lavoro interni degli assistenti (restano fuori dalla repo pubblica)
+piani-agy-*/
+codex-piani-*/
+docs/monetizzazione/

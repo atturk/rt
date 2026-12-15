@@ -69,7 +69,7 @@ def ingest_notes_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
     options = job.payload.get("options") or {}
     lesson = job.lesson_path if job.lesson_path and fs.isdir(job.lesson_path) else create_notes_lesson(
         job.payload["text"], **{name: options.get(name, "")
-        for name in ("date", "materia", "docente", "ora", "dest_dir")})
+        for name in ("date", "materia", "docente", "ora", "commento_ia", "dest_dir")})
     ctx.lesson_dir = lesson
     ctx.progress("setup", message="Lezione creata", lesson_dir=lesson)
     from rt.services.materials_lesson_service import finish_import, link_imported_lesson
@@ -92,7 +92,7 @@ def ingest_sources_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
     lesson = job.lesson_path if job.lesson_path and fs.isdir(job.lesson_path) else create_source_lesson(
         **{name: job.payload.get(name) for name in ("audio", "materiali", "appunti", "principale", "allega_materiali", "unisci", "opzioni")
            if job.payload.get(name) is not None},
-        **{name: options.get(name, "") for name in ("date", "materia", "docente", "ora", "dest_dir")})
+        **{name: options.get(name, "") for name in ("date", "materia", "docente", "ora", "commento_ia", "dest_dir")})
     ctx.lesson_dir, ctx.force_mock = lesson, bool(options.get("mock"))
     ctx.progress("setup", message="Lezione creata", lesson_dir=lesson)
     link_imported_lesson(lesson, job.payload.get("calendar_entry_id"), job.payload.get("calendar_date"),
@@ -345,7 +345,8 @@ def recall_batch_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
     from rt.services.custom_question_types import resolve_type, type_key
     qtype = resolve_type(p["qtype"])
     cfg = load_config()
-    count = int(p.get("count") or cfg.telegram.recall.refill_batch_size)
+    raw_count = p.get("count")
+    count = int(raw_count) if raw_count is not None else None
     examples = load_fewshot_examples(qtype, state_dir=cfg.telegram.state_dir)
     with ctx.activate():
         summary = {}
@@ -355,15 +356,22 @@ def recall_batch_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
                                           instructions=p.get("instructions"),
                                           selection=p.get("selection"), summary=summary)
         ctx.emit(Notice(message=recall_generation_notice(summary, count, len(generated))))
-    return _done(recall_overview(job.lesson_path), lesson_path=job.lesson_path)
+    return _done({**recall_overview(job.lesson_path), "generated": len(generated)}, lesson_path=job.lesson_path)
 
 
 def recall_generation_notice(summary, requested, generated):
-    message = f"Generate {generated} su {requested}"
-    if generated < requested:
-        reason = ("raggiunto il limite di tre passaggi" if summary.get('stop_reason') == 'max_rounds'
-                  else "il modello non ha trovato altri contenuti utili")
-        message += f": {reason}"
+    if requested is None:
+        message = f"Generate {generated} {'domanda' if generated == 1 else 'domande'}"
+        if generated == 0:
+            reason = ("raggiunto il limite di tre passaggi" if summary.get('stop_reason') == 'max_rounds'
+                      else "il modello non ha trovato altri contenuti utili")
+            message += f": {reason}"
+    else:
+        message = f"Generate {generated} su {requested}"
+        if generated < requested:
+            reason = ("raggiunto il limite di tre passaggi" if summary.get('stop_reason') == 'max_rounds'
+                      else "il modello non ha trovato altri contenuti utili")
+            message += f": {reason}"
     message += "."
     tail = []
     discarded = summary.get('local_discarded', 0) + summary.get('presave_discarded', 0)
@@ -424,6 +432,7 @@ def recall_evaluate_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
         force_mock=bool(p.get("mock")),
         mark_answered=is_followup,
         is_followup=is_followup,
+        actor=job.created_by or "system",
     )
     if evaluation is None:
         raise ValueError("Domanda inesistente o a scelta multipla.")
@@ -461,10 +470,23 @@ def recall_comment_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
 
 def recall_refill_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
     """Rifornisce il pool di un tipo arrivato alla soglia (dopo una domanda mostrata)."""
+    from rt.pipeline.recall_special import generate_template_variants_if_due
     from rt.services.recall_service import recall_overview, refill_active_type_if_low
+    p = job.payload
     with ctx.activate():
-        refill_active_type_if_low(job.lesson_path, job.payload["qtype"],
-                                  force_mock=bool(job.payload.get("mock")), progress=recall_progress(ctx))
+        if p.get("template_id"):
+            generate_template_variants_if_due(
+                job.lesson_path,
+                p["template_id"],
+                force_mock=bool(p.get("mock")),
+            )
+        else:
+            refill_active_type_if_low(
+                job.lesson_path,
+                p["qtype"],
+                force_mock=bool(p.get("mock")),
+                progress=recall_progress(ctx),
+            )
     return _done(recall_overview(job.lesson_path), lesson_path=job.lesson_path)
 
 

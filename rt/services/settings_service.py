@@ -454,10 +454,6 @@ def snapshot(project_root: Path) -> dict[str, Any]:
         "connections": connections,
         "credentials": credentials,
         "pricing": general.get("pricing") or {},
-        "web_search": {
-            "searxng_base_url": cfg.searxng_base_url or None,
-            "contextual_verification": bool(getattr(cfg, "contextual_web_search", False)),
-        },
         "preferences": {
             "modalita_scaletta": cfg.ui.outline_mode,
             "secondi_approvazione": cfg.ui.outline_auto_approval_seconds,
@@ -520,23 +516,6 @@ def save_pricing(project_root: Path, pricing: dict[str, dict[str, dict[str, Any]
         data.pop("pricing", None)
     _atomic_yaml(path, data)
     return clean
-
-
-def save_web_search(project_root: Path, searxng_base_url: str | None, contextual_verification: bool | None = None) -> tuple[str | None, bool]:
-    """URL base di SearXNG per la ricerca immagini web e toggle verifica contestuale. add_images e
-    study_notes lo leggono da load_config() a ogni job: nessun file da modificare a mano.
-    searxng_base_url None lascia l'URL com'è (salvataggio del solo interruttore)."""
-    from rt.services.probes import normalize_searxng_url
-    path = general_config_path(project_root)
-    data = _read_yaml(path)
-    if searxng_base_url is not None:
-        data["searxng_base_url"] = normalize_searxng_url(searxng_base_url) or None
-    url = data.get("searxng_base_url")
-    if contextual_verification is not None:
-        data["contextual_web_search"] = bool(contextual_verification)
-    _atomic_yaml(path, data)
-    return url or None, bool(data.get("contextual_web_search", False))
-
 
 def save_secret_by_name(project_root: Path, name: str, value: str) -> str:
     """Salva un segreto dichiarato in configurazione (chiave API di una credenziale, token

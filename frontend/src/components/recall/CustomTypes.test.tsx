@@ -35,7 +35,7 @@ it('Query SQL dai dati crea riga, icona, consiglio e bottone Genera', async () =
   expect(button).toHaveAttribute('aria-pressed', 'true')
   expect(screen.getByTestId('question-type-advice')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Genera' }))
-  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/lessons/{lesson_id}/recall/generate', expect.objectContaining({ body: { qtype: custom.id, count: 10, mock: false } })))
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/lessons/{lesson_id}/recall/generate', expect.objectContaining({ body: { qtype: custom.id, mock: false } })))
 })
 it('un tipo senza unità è spento con il tooltip richiesto', async () => {
   mount(false)
@@ -49,7 +49,7 @@ it('la scelta manuale di un’unità ignora le etichette', async () => {
   const post = mount(false, true)
   expect(await screen.findByRole('button', { name: custom.nome })).toBeEnabled()
   fireEvent.click(screen.getByRole('button', { name: 'Genera' }))
-  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/lessons/{lesson_id}/recall/generate', expect.objectContaining({ body: { qtype: custom.id, count: 3, unit_ids: ['1.1'], mock: false } })))
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/lessons/{lesson_id}/recall/generate', expect.objectContaining({ body: { qtype: custom.id, unit_ids: ['1.1'], mock: false } })))
 })
 
 it('i controlli nello Studio di una selezione leggono la lezione corrente già osservata', async () => {

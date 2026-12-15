@@ -1370,3 +1370,86 @@ def test_run_macos_explains_when_background_disabled(monkeypatch):
     monkeypatch.setattr(desktop, "_wait_for_api", lambda port: False)
     assert desktop.run_macos(8765, True, lambda _m: None) == 1
     assert calls[0][0] == "osascript" and "Consenti in background" in calls[0][-1]
+
+
+def test_after_update_brings_windows_window_to_front(monkeypatch):
+    import types
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(desktop.bundle, "kind", lambda: "portable")
+    monkeypatch.setattr(desktop, "check_installing", lambda: False)
+    monkeypatch.setattr(desktop, "check_folder_access", lambda say: True)
+    monkeypatch.setattr(desktop, "needs_setup", lambda v: False)
+    seen = []
+    monkeypatch.setattr(desktop, "run_windows", lambda *a, **kw: seen.append(kw.get("bring_to_front")) or 0)
+    assert desktop.main(["--after-update"]) == 0
+    assert seen == [True]
+
+    # _bring_to_front_windows fa show + on_top temporaneo + SetForegroundWindow su Windows
+    events = []
+
+    class FakeWin:
+        def __init__(self):
+            self._on_top = False
+
+        def show(self):
+            events.append("show")
+
+        def restore(self):
+            events.append("restore")
+
+        @property
+        def on_top(self):
+            return self._on_top
+
+        @on_top.setter
+        def on_top(self, val):
+            self._on_top = val
+            events.append(("on_top", val))
+
+    import ctypes
+    fake_user32 = types.SimpleNamespace(
+        FindWindowW=SimpleNamespace(argtypes=None, restype=None, __call__=lambda *a: 12345),
+        GetWindowThreadProcessId=SimpleNamespace(argtypes=None, __call__=lambda hwnd, ref: setattr(ref._obj, "value", os.getpid()) if hasattr(ref, "_obj") else None),
+        ShowWindow=SimpleNamespace(argtypes=None, __call__=lambda hwnd, cmd: events.append(("ShowWindow", hwnd, cmd))),
+        SetForegroundWindow=SimpleNamespace(argtypes=None, __call__=lambda hwnd: events.append(("SetForegroundWindow", hwnd))),
+    )
+    # Usa mock funzioni reali per ctypes
+    def find_win(cls, title):
+        return 12345
+    def get_pid(hwnd, ptr):
+        ctypes.cast(ptr, ctypes.POINTER(ctypes.c_uint32))[0] = os.getpid()
+    def show_win(hwnd, cmd):
+        events.append(("ShowWindow", hwnd, cmd))
+    def set_fg(hwnd):
+        events.append(("SetForegroundWindow", hwnd))
+    fake_user32 = types.SimpleNamespace(
+        FindWindowW=SimpleNamespace(argtypes=None, restype=None),
+        GetWindowThreadProcessId=SimpleNamespace(argtypes=None),
+        ShowWindow=SimpleNamespace(argtypes=None),
+        SetForegroundWindow=SimpleNamespace(argtypes=None),
+    )
+    # Rimpiazza con callable che mantengono .argtypes/.restype
+    class CallableWinFn:
+        def __init__(self, fn):
+            self.fn = fn
+            self.argtypes = None
+            self.restype = None
+        def __call__(self, *args):
+            return self.fn(*args)
+    fake_user32 = types.SimpleNamespace(
+        FindWindowW=CallableWinFn(find_win),
+        GetWindowThreadProcessId=CallableWinFn(get_pid),
+        ShowWindow=CallableWinFn(show_win),
+        SetForegroundWindow=CallableWinFn(set_fg),
+    )
+    monkeypatch.setattr(window.ctypes, "windll", types.SimpleNamespace(user32=fake_user32), raising=False)
+    window._bring_to_front_windows(FakeWin())
+    assert ("on_top", True) in events and ("on_top", False) in events
+    assert events.index(("on_top", True)) < events.index(("on_top", False))
+    assert ("SetForegroundWindow", 12345) in events
+
+    # macOS invariato: non fa nulla
+    events.clear()
+    monkeypatch.setattr(sys, "platform", "darwin")
+    window._bring_to_front_windows(FakeWin())
+    assert events == []

@@ -175,3 +175,39 @@ def test_lesson_id_and_path_survive_build_with_legacy_rename(api_client, lesson)
     assert result.status.value == "completed" and result.lesson_dir != lesson
     item = _only_lesson(api_client)
     assert item["id"] == lesson_id and item["path"] == os.path.realpath(result.lesson_dir)
+
+
+def test_audio_streaming_ignores_client_disconnect_without_traceback(tmp_path, caplog):
+    import asyncio
+    import logging
+    from rt.api.routers.lessons import _AudioFileResponse
+    from rt.api.server import DisconnectNoiseFilter
+
+    audio = tmp_path / "audio.m4a"
+    audio.write_bytes(b"0" * 1024)
+    resp = _AudioFileResponse(str(audio))
+
+    async def failing_send(message):
+        if message["type"] == "http.response.body":
+            err = ConnectionResetError(10054, "An existing connection was forcibly closed by the remote host")
+            err.winerror = 10054
+            raise err
+
+    scope = {"type": "http", "method": "GET", "path": "/api/v1/lessons/1/audio", "headers": []}
+    async def receive():
+        return {"type": "http.request"}
+
+    with caplog.at_level(logging.DEBUG, logger="rt.api.routers.lessons"):
+        asyncio.run(resp(scope, receive, failing_send))
+
+    assert not any(r.levelno >= logging.WARNING or r.exc_info for r in caplog.records)
+    assert any(r.levelno == logging.DEBUG and "Streaming audio interrotto" in r.message for r in caplog.records)
+
+    flt = DisconnectNoiseFilter()
+    try:
+        err = ConnectionResetError("reset")
+        err.winerror = 10054
+        raise err
+    except ConnectionResetError as exc:
+        rec = logging.LogRecord("uvicorn.error", logging.ERROR, __file__, 1, "Exception in ASGI application", (), (type(exc), exc, exc.__traceback__))
+        assert flt.filter(rec) is False

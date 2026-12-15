@@ -131,6 +131,33 @@ export function useAddModel() {
   )
 }
 
+export function useRemoveModel() {
+  return useSettingsMutation(({ connection, model }: { connection: string; model: string }) =>
+    unwrap(api.DELETE('/api/v1/settings/connections/{name}/models/{model}', { params: { path: { name: connection, model } } })),
+  )
+}
+
+export function useAddConnectionKey() {
+  return useSettingsMutation(({ connection, apiKey }: { connection: string; apiKey: string }) =>
+    unwrap(
+      api.POST('/api/v1/settings/connections/{name}/credentials', {
+        params: { path: { name: connection } },
+        body: { api_key: apiKey },
+      }),
+    ),
+  )
+}
+
+export function useRemoveConnectionKey() {
+  return useSettingsMutation(({ connection, credential }: { connection: string; credential: string }) =>
+    unwrap(
+      api.DELETE('/api/v1/settings/connections/{name}/credentials/{credential}', {
+        params: { path: { name: connection, credential } },
+      }),
+    ),
+  )
+}
+
 export function useAssignPhase() {
   return useSettingsMutation(({ job, connection, model, batch }: { job: string; connection: string; model: string; batch?: boolean }) =>
     unwrap(api.PUT('/api/v1/settings/phases/{job}', { params: { path: { job } }, body: { connection, model, batch: batch ?? false } })),
@@ -196,15 +223,6 @@ export function useSaveRoute() {
   })
 }
 
-export function useSaveWebSearch() {
-  return useSettingsMutation(
-    (vars: { searxng_base_url?: string | null; contextual_verification?: boolean } | string) => {
-      const body = typeof vars === 'string' ? { searxng_base_url: vars } : vars
-      return unwrap(api.PUT('/api/v1/settings/web-search', { body: body as any }))
-    },
-  )
-}
-
 /** "Prova" di connessione e modello indicati nel form, anche prima di salvarli: chiamata minima
  * e sincrona. L'esito è solo una prova, non un'impostazione: non invalida nulla. */
 export type ModelTestResult = Schemas['ModelTestOut']
@@ -213,14 +231,6 @@ export function useTestModel() {
   return useMutation({
     mutationFn: (body: { connection: string; model: string; vision?: boolean }) =>
       unwrap(api.POST('/api/v1/settings/models/test', { body: { ...body, vision: body.vision ?? false, mock: false } })),
-  })
-}
-
-/** Ricerca immagini di prova su SearXNG con l'URL scritto nel form. */
-export function useTestWebSearch() {
-  return useMutation({
-    mutationFn: (searxng_base_url: string) =>
-      unwrap(api.POST('/api/v1/settings/web-search/test', { body: { searxng_base_url, mock: false } })),
   })
 }
 

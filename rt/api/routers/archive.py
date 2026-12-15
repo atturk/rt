@@ -3,11 +3,11 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from rt.api.deps import Actor
 from rt.api.routers.images import EditorImage, ImageInfo, image_info
-from rt.core.sources import Source
+from rt.core.sources import Source, normalize_source_nota
 from rt.services import archive_service
 
 router = APIRouter(tags=['archivio'])
@@ -36,6 +36,7 @@ class LookupEntry(BaseModel):
 class InspectedFile(BaseModel):
     pagine_totali: int | None
     estrai: Literal['testo', 'immagini', 'solo_immagini']
+    anteprima: str | None = None
 
 
 @router.post('/archive/lookup', response_model=dict[str, LookupEntry | None])
@@ -61,6 +62,14 @@ def inspect(_actor: Actor, file: UploadFile = File(...)):
         return archive_service.inspect_upload(path, os.path.basename(path))
 
 
+class ArchiveLesson(BaseModel):
+    id: int | None
+    titolo: str
+    data: str
+    materia: str = ''
+    pagine: list[int] | None
+
+
 class ArchiveRow(BaseModel):
     impronta: str
     nome: str
@@ -68,9 +77,12 @@ class ArchiveRow(BaseModel):
     pagine_totali: int | None
     durata_s: float | None
     dimensione: int
+    aggiunto_il: str
     materie: list[str]
     usi: int
+    lezioni: list[ArchiveLesson]
     da_continuare: str | None
+    versione: int
 
 
 class ArchivePage(BaseModel):
@@ -79,16 +91,8 @@ class ArchivePage(BaseModel):
     lezione_id: int | None
 
 
-class ArchiveLesson(BaseModel):
-    id: int | None
-    titolo: str
-    data: str
-    pagine: list[int] | None
-
-
 class ArchiveDetail(ArchiveRow):
     pagine: list[ArchivePage]
-    lezioni: list[ArchiveLesson]
     trascrizione_inizio: str
 
 
@@ -116,6 +120,12 @@ class AddToLessonRequest(BaseModel):
     pagine: list[int] | None = None
     estrai: Literal['testo', 'immagini', 'solo_immagini'] = 'immagini'
     affidabilita: Literal['alta', 'normale', 'bassa'] | None = None
+    nota: str | None = None
+
+    @field_validator('nota')
+    @classmethod
+    def _validate_nota(cls, value: str | None) -> str | None:
+        return normalize_source_nota(value)
 
 
 class AddToMediaRequest(PagesRequest):
@@ -147,6 +157,20 @@ def page_image(sha: str, n: int, _actor: Actor):
         headers={'Cache-Control': 'private, no-cache', 'X-Content-Type-Options': 'nosniff'})
 
 
+@router.get('/archive/{sha}/pages/{n}/thumb.webp', response_class=Response,
+            responses={200: {'content': {'image/webp': {}}}})
+def page_thumb(sha: str, n: int, _actor: Actor, v: int | str | None = None):
+    data = archive_service.page_thumb_bytes(sha, n)
+    return Response(
+        data,
+        media_type='image/webp',
+        headers={
+            'Cache-Control': 'private, max-age=31536000, immutable',
+            'X-Content-Type-Options': 'nosniff',
+        },
+    )
+
+
 @router.get('/archive/{sha}/pages/{n}/info', response_model=ImageInfo)
 def page_info(sha: str, n: int, _actor: Actor):
     description, text = archive_service.page_info(sha, n)
@@ -175,7 +199,7 @@ def delete_entry(sha: str, _actor: Actor):
 
 @router.post('/archive/{sha}/add-to-lesson', response_model=Source, status_code=201)
 def add_to_lesson(sha: str, body: AddToLessonRequest, _actor: Actor):
-    return archive_service.add_to_lesson(sha, body.lesson_id, body.uso, body.pagine, body.estrai, body.affidabilita)
+    return archive_service.add_to_lesson(sha, body.lesson_id, body.uso, body.pagine, body.estrai, body.affidabilita, body.nota)
 
 
 @router.post('/archive/{sha}/add-to-media', response_model=list[EditorImage], status_code=201)

@@ -21,6 +21,31 @@ export type PhaseProgress = {
   overall: number
 }
 
+export type ProgressTrackState = 'running' | 'done' | 'failed'
+
+export type ProgressTrack = {
+  id: string
+  label: string
+  current: number | null
+  total: number | null
+  fraction: number | null
+  detail: string | null
+  state: ProgressTrackState
+  message: string
+  runningUnits: string[]
+  doneUnits: string[]
+}
+
+const TRACK_ORDER = ['transcription', 'materials', 'outline', 'rewrite', 'review', 'build'] as const
+const TRACK_LABELS: Record<string, string> = {
+  transcription: 'Trascrizione',
+  materials: 'Foto e materiali',
+  outline: 'Scaletta',
+  rewrite: 'Rielaborazione',
+  review: 'Revisione',
+  build: 'Documento',
+}
+
 const UNIT_PHASES = new Set(['rewrite', 'review'])
 
 function isAudio(path: unknown): boolean {
@@ -94,6 +119,54 @@ export function phaseProgress(job: Pick<Job, 'type' | 'payload' | 'progress' | '
     phaseFraction: fraction,
     overall: job.state === 'queued' && !current ? 0 : overall,
   }
+}
+
+/** Stato delle tracce parallele/sequenziali in job.progress.tracks, ordinate per flusso. */
+export function trackProgress(job: Pick<Job, 'progress' | 'state'> | null | undefined): ProgressTrack[] {
+  const p = (job?.progress ?? {}) as Record<string, unknown>
+  const rawTracks = p.tracks
+  if (!rawTracks || typeof rawTracks !== 'object' || Array.isArray(rawTracks)) return []
+  const entries = Object.entries(rawTracks as Record<string, unknown>)
+  if (entries.length === 0) return []
+
+  const orderIndex = (id: string) => {
+    const idx = TRACK_ORDER.indexOf(id as (typeof TRACK_ORDER)[number])
+    return idx >= 0 ? idx : TRACK_ORDER.length
+  }
+
+  const sorted = [...entries].sort(([a], [b]) => orderIndex(a) - orderIndex(b))
+  return sorted.flatMap(([id, value]) => {
+    if (!value || typeof value !== 'object') return []
+    const raw = value as Record<string, unknown>
+    const rawState = raw.state === 'done' || raw.state === 'failed' ? raw.state : 'running'
+    const state: ProgressTrackState = job?.state === 'succeeded' && rawState === 'running' ? 'done' : rawState
+    const rawCurrent = raw.current != null ? Number(raw.current) : Number.NaN
+    const rawTotal = raw.total != null ? Number(raw.total) : Number.NaN
+    const total = Number.isFinite(rawTotal) && rawTotal > 0 ? rawTotal : null
+    const current = Number.isFinite(rawCurrent) ? rawCurrent : null
+    const message = typeof raw.message === 'string' ? raw.message : ''
+    const label = typeof raw.label === 'string' && raw.label ? raw.label : TRACK_LABELS[id] ?? phaseLabel(id)
+
+    let fraction: number | null = null
+    if (state === 'done') {
+      fraction = total !== null && current !== null ? clamp(current / total) : 1
+    } else if (total !== null && current !== null) {
+      fraction = clamp(current / total)
+    }
+
+    let detail: string | null = null
+    if (current !== null && total !== null) {
+      if (UNIT_PHASES.has(id)) detail = `unità ${current} di ${total}`
+      else if (id === 'transcription' && total === 100) detail = message && state !== 'done' ? message : null
+      else detail = `${current} di ${total}`
+    } else if (message && state !== 'done') {
+      detail = message
+    }
+
+    const runningUnits = Array.isArray(raw.running_units) ? raw.running_units.map(String) : []
+    const doneUnits = Array.isArray(raw.done_units) ? raw.done_units.map(String) : []
+    return [{ id, label, current, total, fraction, detail, state, message, runningUnits, doneUnits }]
+  })
 }
 
 /** Testo a destra delle barre: "fase 4 di 6 · 64%". */

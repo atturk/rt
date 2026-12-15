@@ -128,11 +128,10 @@ def refresh(lesson_dir, *, force_mock=False, unit_ids=None, ctx=None, responses=
     units = (load_resolved_draft(lesson_dir) if view == "resolved" else load_draft(lesson_dir)).units
     mock = force_mock or cfg.mock_llm
     if refresh_sections:
-        section_labels.refresh(lesson_dir, force_mock=mock)
+        section_labels.refresh(lesson_dir, force_mock=mock, unit_ids=unit_ids)
     owner, labels = _sections(lesson_dir, units)
     from rt.services.unit_relevance import included_ids
-    from rt.pipeline.ledger import load_resolved_draft
-    allowed = included_ids(lesson_dir, load_resolved_draft(lesson_dir).units if view == "resolved" else units, view=view)
+    allowed = included_ids(lesson_dir, units, view=view)
     wanted = set(unit_ids) if unit_ids is not None else {u.unit_id for u in units}
     previous = _load(lesson_dir)
     units_to_call = []

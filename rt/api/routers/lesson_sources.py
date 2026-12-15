@@ -3,13 +3,13 @@ from rt.services.source_mutation import source_mutation
 from typing import Literal, Optional
 
 from fastapi import APIRouter, File, Form, UploadFile
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, field_validator, model_validator
 
 from rt.api.deps import Actor, LessonDir
 from rt.api.errors import ApiError
 from rt.api import schemas
 from rt.api.jobs import enqueue_job, queue
-from rt.core.sources import Source, load_sources, add_source, remove_source
+from rt.core.sources import Source, load_sources, add_source, remove_source, normalize_source_nota
 from rt.core.update_history import has_update_snapshot, undo_update
 
 from rt.services.sources_view import SourceView, LastUpdate, sources_view
@@ -78,7 +78,8 @@ def post_source(lesson_id: int, lesson_dir: LessonDir, _actor: Actor,
                 unisci: bool = Form(True), pagine: Optional[str] = Form(None),
                 estrai: Optional[Literal['testo', 'immagini', 'solo_immagini']] = Form(None),
                 uso: Optional[Literal['guida', 'contesto', 'integra']] = Form(None),
-                affidabilita: Optional[Literal['alta', 'normale', 'bassa']] = Form(None)):
+                affidabilita: Optional[Literal['alta', 'normale', 'bassa']] = Form(None),
+                nota: Optional[str] = Form(None)):
     from rt.api.routers.jobs import _check_audio_file, _check_pages, _max_upload_bytes, _save_uploads, _upload_dir
     from rt.pipeline.setup import SUPPORTED_AUDIO_EXTENSIONS
     import os
@@ -98,7 +99,7 @@ def post_source(lesson_id: int, lesson_dir: LessonDir, _actor: Actor,
                 try:
                     added = [add_source(lesson_dir, tipo, os.path.basename(path), None,
                                         None if ordine is None else ordine + i, source_path=path,
-                                        pagine=pagine, estrai=estrai, uso=uso, affidabilita=affidabilita)
+                                        pagine=pagine, estrai=estrai, uso=uso, affidabilita=affidabilita, nota=nota)
                              for i, path in enumerate(saved)]
                 except ValueError as exc:
                     raise ApiError(422, "validation_error", str(exc)) from None
@@ -115,7 +116,7 @@ def post_source(lesson_id: int, lesson_dir: LessonDir, _actor: Actor,
             for p in saved:
                 _check_audio_file(p)
             if len(saved) == 1:
-                return _add_source(lesson_id, lesson_dir, tipo, os.path.basename(saved[0]), None, ordine, saved[0])
+                return _add_source(lesson_id, lesson_dir, tipo, os.path.basename(saved[0]), None, ordine, saved[0], nota=nota)
             if unisci:
                 from rt.pipeline.setup import merge_audio_for_transcription
                 from rt.pipeline.source_update import _duration
@@ -137,14 +138,14 @@ def post_source(lesson_id: int, lesson_dir: LessonDir, _actor: Actor,
                     merge_audio_for_transcription(saved, merged_output)
                 except Exception as exc:
                     raise ApiError(422, "validation_error", f"Impossibile unire i file audio: {exc}") from None
-                return _add_source(lesson_id, lesson_dir, tipo, "audio completo.m4a", None, ordine, merged_output, parti=parts)
+                return _add_source(lesson_id, lesson_dir, tipo, "audio completo.m4a", None, ordine, merged_output, parti=parts, nota=nota)
             else:
                 with source_mutation(lesson_id, lesson_dir):
                     if ordine is not None and ordine > len(load_sources(lesson_dir)) + 1:
                         raise ApiError(422, "validation_error", "Posizione della fonte non valida.")
                     try:
                         added = [add_source(lesson_dir, tipo, os.path.basename(path), None,
-                                            None if ordine is None else ordine + i, source_path=path)
+                                            None if ordine is None else ordine + i, source_path=path, nota=nota)
                                  for i, path in enumerate(saved)]
                     except ValueError as exc:
                         raise ApiError(422, "validation_error", str(exc)) from None
@@ -156,13 +157,13 @@ def post_source(lesson_id: int, lesson_dir: LessonDir, _actor: Actor,
     content = testo.encode("utf-8")
     if len(content) > _max_upload_bytes():
         raise ApiError(413, "payload_too_large", "La fonte supera la dimensione massima.")
-    return _add_source(lesson_id, lesson_dir, tipo, "appunti.txt", content, ordine, affidabilita=affidabilita)
+    return _add_source(lesson_id, lesson_dir, tipo, "appunti.txt", content, ordine, affidabilita=affidabilita, nota=nota)
 
 
-def _add_source(lesson_id, lesson_dir, tipo, filename, content, ordine, source_path=None, parti=None, affidabilita=None):
+def _add_source(lesson_id, lesson_dir, tipo, filename, content, ordine, source_path=None, parti=None, affidabilita=None, nota=None):
     with source_mutation(lesson_id, lesson_dir):
         try:
-            return add_source(lesson_dir, tipo, filename, content, ordine, source_path=source_path, parti=parti, affidabilita=affidabilita)
+            return add_source(lesson_dir, tipo, filename, content, ordine, source_path=source_path, parti=parti, affidabilita=affidabilita, nota=nota)
         except ValueError as exc:
             raise ApiError(422, "validation_error", str(exc)) from None
 
@@ -172,6 +173,12 @@ class SourceOptions(BaseModel):
     estrai: Literal['testo', 'immagini', 'solo_immagini'] | None = None
     uso: Literal['guida', 'contesto', 'integra'] | None = None
     affidabilita: Literal['alta', 'normale', 'bassa'] | None = None
+    nota: str | None = None
+
+    @field_validator('nota')
+    @classmethod
+    def _validate_nota(cls, value: str | None) -> str | None:
+        return normalize_source_nota(value)
 
 
 @router.patch('/lessons/{lesson_id}/sources/{sid}', response_model=Source)

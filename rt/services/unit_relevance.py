@@ -115,10 +115,10 @@ def refresh(lesson_dir: str, *, force_mock: bool = False, ctx=None, force: bool 
     units_to_call = []
     if not force_mock:
         for unit in units:
-            digest = _unit_hash(unit, lesson_dir, context=context)
-            old = previous.get(unit.unit_id, {})
             if unit_ids is not None and unit.unit_id not in unit_ids:
                 continue
+            digest = _unit_hash(unit, lesson_dir, context=context)
+            old = previous.get(unit.unit_id, {})
             shared = other.get(unit.unit_id, {})
             if shared.get("text_hash") == digest and shared.get("config_hash") == configuration:
                 if old.get("text_hash") != digest or old.get("config_hash") != configuration or old.get("prediction") not in CLASSES:

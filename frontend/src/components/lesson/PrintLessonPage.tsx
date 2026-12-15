@@ -75,6 +75,10 @@ export function PrintLessonPage() {
           size: A4;
           margin: 20mm 18mm 18mm 18mm;
         }
+        :root, :root.dark {
+          color-scheme: light !important;
+          background: #ffffff !important;
+        }
         body {
           margin: 0;
           background: #ffffff;

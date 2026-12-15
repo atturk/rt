@@ -8,7 +8,9 @@ import { SettingsGroup, SettingsRow } from '@/components/settings/ui'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
+import { copyFromRequest } from '@/lib/copyText'
 import { exportLessonsMultiple } from '@/lib/fileStatus'
+import { formatBytes } from '@/lib/jobs'
 import type { DesktopActionConfirmation, DesktopActionResult, DiagnosticsReport } from '@/types/backup'
 
 type DesktopActionSpec = {
@@ -280,7 +282,9 @@ export function AvanzateSection() {
                 item.group === group.key &&
                 (!actions || actions.has(item.id) || item.id === 'apri_nel_browser'),
             )
-            if (visible.length === 0) return null
+            if (visible.length === 0 && group.key !== 'dati') return null
+            const showCopyLogsAtEnd =
+              group.key === 'dati' && !visible.some((item) => item.id === 'mostra_registri')
             return (
               <SettingsGroup key={group.key} title={group.title}>
                 {visible.map((item) => {
@@ -326,6 +330,9 @@ export function AvanzateSection() {
                           </Button>
                         }
                       />
+                      {item.id === 'mostra_registri' && (
+                        <CopyLogsRow disabled={busyAction !== null} onNotice={setNotice} onError={setError} />
+                      )}
                       {item.id === 'diagnostica' && diagnostics && (
                         <div className="px-4 pb-3" data-testid="diagnostics-summary">
                           <Alert
@@ -351,6 +358,9 @@ export function AvanzateSection() {
                     </div>
                   )
                 })}
+                {showCopyLogsAtEnd && (
+                  <CopyLogsRow disabled={busyAction !== null} onNotice={setNotice} onError={setError} />
+                )}
               </SettingsGroup>
             )
           })}
@@ -387,6 +397,62 @@ export function AvanzateSection() {
         <BrowserAdvancedActions onNotice={setNotice} onError={setError} />
       )}
     </div>
+  )
+}
+
+function CopyLogsRow({
+  disabled = false,
+  onNotice,
+  onError,
+}: {
+  disabled?: boolean
+  onNotice: (message: string | null) => void
+  onError: (message: string | null) => void
+}) {
+  const [copying, setCopying] = useState(false)
+
+  async function handleCopy() {
+    setCopying(true)
+    onError(null)
+    onNotice(null)
+    try {
+      const meta = { bytes: 0, troncato: false }
+      await copyFromRequest(async () => {
+        const data = await unwrap(api.GET('/api/v1/system/logs/debug'))
+        meta.bytes = data.bytes
+        meta.troncato = data.troncato
+        return data.testo
+      })
+      const size = formatBytes(meta.bytes)
+      onNotice(
+        meta.troncato
+          ? `Registri copiati (${size}, ridotti alle righe più recenti).`
+          : `Registri copiati (${size}).`,
+      )
+    } catch (err) {
+      onError(errorMessage(err))
+    } finally {
+      setCopying(false)
+    }
+  }
+
+  return (
+    <SettingsRow
+      label="Copia registri"
+      description="Copia negli appunti le ultime 12 ore dei registri (al massimo 1 MB), senza chiavi né token."
+      compactControl
+      control={
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={copying || disabled}
+          data-testid="copy-logs"
+          onClick={() => void handleCopy()}
+        >
+          {copying ? 'Copio…' : 'Copia'}
+        </Button>
+      }
+    />
   )
 }
 
@@ -495,6 +561,7 @@ function BrowserAdvancedActions({
             </>
           }
         />
+        <CopyLogsRow onNotice={onNotice} onError={onError} />
       </SettingsGroup>
 
       {importJobId && (

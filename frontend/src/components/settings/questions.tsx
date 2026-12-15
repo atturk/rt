@@ -19,7 +19,13 @@ import { Textarea } from '@/components/ui/textarea'
 import { AutoSaveStatus, SettingsDisclosure, SettingsGroup, SettingsPage, SettingsRow, SettingsSelect, SettingsSwitch } from './ui'
 import { useAutoSave } from './useAutoSave'
 
-const empty: QuestionDefinition = { id: '', nome: '', icona: 'MessageSquare', materie: [], cerca: '', anche_adatti: false, continua: false, chiedi: '', correzione: 'testo', varianti: false }
+const empty: QuestionDefinition = { id: '', nome: '', icona: 'MessageSquare', materie: [], cerca: '', anche_adatti: false, continua: false, chiedi: '', correzione: 'testo', varianti: 'no', varianti_numero: 1 }
+
+function withVariantDefaults(definition: QuestionDefinition): QuestionDefinition {
+  const raw = definition.varianti as unknown
+  const varianti: QuestionDefinition['varianti'] = raw === true ? 'dopo' : raw === false || !raw ? 'no' : (raw as QuestionDefinition['varianti'])
+  return { ...definition, varianti, varianti_numero: definition.varianti_numero ?? 1 }
+}
 
 export function QuestionsSettingsSection() {
   const query = useQuestionSettings()
@@ -84,7 +90,7 @@ function QuestionsSettings({ data }: { data: QuestionSettings }) {
               {type.materie.length > 0 && <p className="text-meta text-muted-foreground">{type.materie.join(', ')}</p>}
             </div>
             <div className="flex items-center gap-0.5">
-              <IconButton label={`Modifica ${type.nome}`} icon={Pencil} onClick={() => { setEditor({ definition: { ...empty, ...type }, id: type.id }); save.reset() }} />
+              <IconButton label={`Modifica ${type.nome}`} icon={Pencil} onClick={() => { setEditor({ definition: withVariantDefaults({ ...empty, ...type }), id: type.id }); save.reset() }} />
               <IconButton label={`Esporta ${type.nome}`} icon={Download} onClick={() => { void exportQuestionType(type.id ?? '').catch(failure => setError(errorMessage(failure))) }} />
               <IconButton label={`Elimina ${type.nome}`} icon={Trash2} onClick={() => setDeleting(type)} />
             </div>
@@ -119,7 +125,7 @@ function QuestionsSettings({ data }: { data: QuestionSettings }) {
                 size="sm"
                 variant="outline"
                 aria-label={`Usa ${template.nome}`}
-                onClick={() => { setEditor({ definition: { ...empty, ...template, id: '', materie: [], correzione: template.correzione as QuestionDefinition['correzione'] } }); save.reset() }}
+                onClick={() => { setEditor({ definition: withVariantDefaults({ ...empty, ...template, id: '', materie: [], correzione: template.correzione as QuestionDefinition['correzione'] }) }); save.reset() }}
               >
                 Usa
               </Button>
@@ -243,13 +249,42 @@ function QuestionTypeEditor({ initial, existing, subjects, onSave, onCancel, pen
             </SettingsSelect>
           }
         />
-        <SettingsSwitch
-          id="question-variants"
-          label="Varianti verificate"
-          info="Permette nuove varianti, controllate in modo indipendente prima di proporle."
-          checked={draft.varianti ?? false}
-          onChange={checked => set('varianti', checked)}
+        <SettingsRow
+          label="Varianti"
+          htmlFor="question-variants"
+          info="Prepara varianti verificate con dati e contesto diversi: «No» le disattiva, «Dopo la risposta» le prepara in background dopo che hai risposto, «Subito» le genera insieme alle originali."
+          control={
+            <SettingsSelect
+              id="question-variants"
+              className="w-full @sm:w-60"
+              value={draft.varianti ?? 'no'}
+              onChange={event => set('varianti', event.target.value as QuestionDefinition['varianti'])}
+            >
+              <option value="no">No</option>
+              <option value="dopo">Dopo la risposta</option>
+              <option value="subito">Subito</option>
+            </SettingsSelect>
+          }
         />
+        {(draft.varianti ?? 'no') !== 'no' && (
+          <SettingsRow
+            label="Numero di varianti"
+            htmlFor="question-variants-count"
+            info="Quante varianti preparare per ogni modello (da 1 a 3)."
+            control={
+              <SettingsSelect
+                id="question-variants-count"
+                className="w-full @sm:w-60"
+                value={String(draft.varianti_numero ?? 1)}
+                onChange={event => set('varianti_numero', Number(event.target.value))}
+              >
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+              </SettingsSelect>
+            }
+          />
+        )}
         <div className="flex flex-col gap-3 px-4 py-3">
           <div className="flex gap-2">
             <Button type="submit" disabled={pending || !valid}>Salva tipo</Button>
@@ -335,7 +370,15 @@ export function VoteRulesSettings() {
         info="Quando voti una domanda nel ripasso, RT aggiorna le regole della materia per evitare domande fuori tema o poco utili."
         checked={data?.votes_enabled ?? true}
         disabled={settings.isPending}
-        onChange={votes_enabled => settings.mutate({ votes_enabled, presave_check: data?.presave_check ?? true })}
+        onChange={votes_enabled => settings.mutate({ votes_enabled, presave_check: data?.presave_check ?? true, auto_refill: data?.auto_refill ?? false })}
+      />
+      <SettingsSwitch
+        id="recall-auto-refill"
+        label="Rifornisci il pool automaticamente"
+        info="Quando restano poche domande da porre, RT ne genera altre in background. Utile soprattutto per i quiz."
+        checked={data?.auto_refill ?? false}
+        disabled={settings.isPending}
+        onChange={auto_refill => settings.mutate({ votes_enabled: data?.votes_enabled ?? true, presave_check: data?.presave_check ?? true, auto_refill })}
       />
       <SettingsSwitch
         id="recall-presave"
@@ -343,7 +386,15 @@ export function VoteRulesSettings() {
         info="Prima di salvare le domande generate, un controllo verifica che rispettino le regole imparate dai voti."
         checked={data?.presave_check ?? true}
         disabled={settings.isPending}
-        onChange={presave_check => settings.mutate({ votes_enabled: data?.votes_enabled ?? true, presave_check })}
+        onChange={presave_check => settings.mutate({ votes_enabled: data?.votes_enabled ?? true, presave_check, auto_refill: data?.auto_refill ?? false })}
+      />
+      <CorrectThresholdRow
+        initial={data?.correct_threshold ?? 85}
+        enabled={Boolean(data)}
+        settings={settings}
+        votesEnabled={data?.votes_enabled ?? true}
+        presaveCheck={data?.presave_check ?? true}
+        autoRefill={data?.auto_refill ?? false}
       />
       {(data?.groups ?? []).map((group, index) => {
         const label = `${typeName(group.type)}${group.subject ? ` · ${group.subject}` : ''}`
@@ -361,6 +412,65 @@ export function VoteRulesSettings() {
         )
       })}
     </SettingsGroup>
+  )
+}
+
+function CorrectThresholdRow({
+  initial,
+  enabled,
+  settings,
+  votesEnabled,
+  presaveCheck,
+  autoRefill,
+}: {
+  initial: number
+  enabled: boolean
+  settings: ReturnType<typeof useSaveRecallVotes>
+  votesEnabled: boolean
+  presaveCheck: boolean
+  autoRefill: boolean
+}) {
+  const [draft, setDraft] = useState<{ base: number; value: number } | null>(null)
+  const value = draft && draft.base === initial ? draft.value : initial
+  const clamp = (n: number) => Math.max(50, Math.min(100, Math.round(n)))
+
+  const autoSave = useAutoSave(settings, value, {
+    delay: 300,
+    enabled,
+    initial,
+    serialize: (val) => ({
+      votes_enabled: votesEnabled,
+      presave_check: presaveCheck,
+      auto_refill: autoRefill,
+      correct_threshold: clamp(val),
+    }),
+  })
+
+  return (
+    <SettingsRow
+      htmlFor="recall-correct-threshold"
+      label="Soglia risposta corretta"
+      info="Punteggio minimo (50–100%) su correttezza, completezza e attinenza perché una risposta aperta risulti corretta."
+      status={autoSave}
+      control={
+        <div className="flex items-center gap-2.5">
+          <input
+            id="recall-correct-threshold"
+            type="range"
+            min={50}
+            max={100}
+            step={1}
+            value={value}
+            onChange={(e) => setDraft({ base: initial, value: clamp(Number(e.target.value)) })}
+            onBlur={autoSave.flush}
+            className="w-32 accent-accent-foreground"
+          />
+          <span className="w-10 text-right text-meta tabular-nums text-foreground" data-testid="correct-threshold-value">
+            {value}%
+          </span>
+        </div>
+      }
+    />
   )
 }
 

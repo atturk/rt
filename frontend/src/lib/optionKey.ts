@@ -49,9 +49,3 @@ export function useOptionShiftKeys(): { option: boolean; shift: boolean } {
   }, [])
   return keys
 }
-
-/** Classi di un pulsante che compare con Option o quando il gruppo (`group`) ha il focus da
- * tastiera; su mobile (niente Option) resta visibile. */
-export function optionRevealClass(optionDown: boolean): string {
-  return optionDown ? '' : 'md:opacity-0 md:group-focus-within:opacity-100'
-}

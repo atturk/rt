@@ -58,7 +58,7 @@ def test_invalid_date_without_prompter_is_setup_error(audio):
 def test_prompter_is_used_for_missing_and_invalid_fields(audio):
     class FakePrompter:
         def __init__(self):
-            self.dates = iter(["boh", "3 marzo 2024"])
+            self.dates = iter(["invalido", "3 marzo 2024"])
             self.invalid = []
 
         def ask_audio(self):
@@ -79,7 +79,7 @@ def test_prompter_is_used_for_missing_and_invalid_fields(audio):
     assert req.audio == [audio]
     assert req.date == "2024-03-03"
     assert req.materia == "FISIOLOGIA"
-    assert p.invalid == ["boh"]
+    assert p.invalid == ["invalido"]
 
 
 def test_pipeline_without_provider_waits_for_setup_metadata(audio):

@@ -231,11 +231,13 @@ def _clear_keynote_blocked() -> None:
 def available_slide_methods() -> list[str]:
     """Programmi affidabili installati per convertire presentazioni in immagini/PDF (esclude Quick Look)."""
     methods: list[str] = []
+    if _component_soffice():
+        methods.append('LibreOffice')
     if _has_powerpoint():
         methods.append('PowerPoint')
     if _has_keynote() and not _is_keynote_blocked():
         methods.append('Keynote')
-    if _effective_soffice():
+    if not _component_soffice() and _soffice():
         methods.append('LibreOffice')
     return methods
 
@@ -266,12 +268,18 @@ def _libreoffice_component_command(soffice_bin: str, target: str, real: str) -> 
 
 def _slide_render_methods(real, target):
     """Genera i metodi di resa disponibili in ordine di priorità:
-    1. PowerPoint (su Windows se installato)
-    2. Keynote (su macOS se installato e non bloccato)
-    3. LibreOffice (componente scaricato da RT oppure installazione di sistema)
-    4. Quick Look (su macOS se disponibile qlmanage)
+    1. LibreOffice scaricato da RT (stesso risultato su ogni computer, niente permessi di Automazione)
+    2. PowerPoint (su Windows se installato)
+    3. Keynote (su macOS se installato e non bloccato)
+    4. LibreOffice di sistema
+    5. Quick Look (su macOS se disponibile qlmanage)
     """
     methods = []
+    comp_soffice = _component_soffice()
+    if comp_soffice:
+        from rt.core.components import ensure_libreoffice_vc_runtime
+        ensure_libreoffice_vc_runtime(os.path.dirname(comp_soffice))  # componenti estratti prima della b3
+        methods.append(('LibreOffice', _libreoffice_component_command(comp_soffice, target, real)))
     if _has_powerpoint():
         ps = shutil.which('powershell') or shutil.which('pwsh') or 'powershell'
         # Percorsi letti da variabili d'ambiente: nessuna interpolazione di stringhe nello script PowerShell.
@@ -302,12 +310,7 @@ def _slide_render_methods(real, target):
             'end run'
         )
         methods.append(('Keynote', ['osascript', '-e', script, real, pdf_out]))
-    comp_soffice = _component_soffice()
-    if comp_soffice:
-        from rt.core.components import ensure_libreoffice_vc_runtime
-        ensure_libreoffice_vc_runtime(os.path.dirname(comp_soffice))  # componenti estratti prima della b3
-        methods.append(('LibreOffice', _libreoffice_component_command(comp_soffice, target, real)))
-    else:
+    if not comp_soffice:
         sys_soffice = _soffice()
         if sys_soffice:
             methods.append(('LibreOffice', [sys_soffice, '--headless', '--norestore', '--nologo', '--convert-to', 'pdf', '--outdir', target, real]))
@@ -674,13 +677,40 @@ def _elapsed(seconds):
                                        f'{seconds}s' if seconds or not (hours or minutes) else '') if value)
 
 
+class MaterialsProgress:
+    """Contatore aggregato e thread-safe delle pagine lette su più fonti in parallelo."""
+
+    def __init__(self, totals=None, expected_keys=None):
+        self._lock = threading.Lock()
+        self._done = {}
+        self._totals = {k: max(0, int(v)) for k, v in (totals or {}).items()}
+        self._expected_keys = set(expected_keys) if expected_keys is not None else None
+        self._finished_keys = set()
+
+    def update(self, key, done, total):
+        with self._lock:
+            self._done[key] = max(0, int(done))
+            self._totals[key] = max(0, int(total))
+            agg_done = sum(self._done.values())
+            agg_total = sum(self._totals.values())
+            return agg_done, max(agg_done, agg_total)
+
+    def finish_source(self, key):
+        with self._lock:
+            self._finished_keys.add(key)
+            agg_done = sum(self._done.values())
+            agg_total = sum(self._totals.values())
+            all_done = bool(self._expected_keys) and self._expected_keys.issubset(self._finished_keys)
+            return agg_done, max(agg_done, agg_total), all_done
+
+
 def material_pages(lesson_dir, source, **kwargs):
     from rt.core.archive import archive_lock
     with archive_lock(source.impronta + '-extract'):
         return _material_pages(lesson_dir, source, **kwargs)
 
 
-def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, checked=False, timing=None):
+def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, checked=False, timing=None, progress_tracker=None):
     """Estrae su disco, poi descrive poche pagine alla volta; ogni risultato è riprendibile."""
     from rt.core.config import load_config
     from rt.core.material_page_filter import cleaned_page_texts, few_words
@@ -696,22 +726,30 @@ def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, 
         raise ValueError('Una fonte originale è cambiata: aggiungila come nuova fonte')
     stats = timing if timing is not None else {}
     stats.update(vision_calls=0, vision_seconds=0.0, pages=0, cached_pages=0)
+    tracker = progress_tracker if progress_tracker is not None else MaterialsProgress()
+    source_key = getattr(source, 'id', None) or str(id(source))
 
     def progress(current, total):
+        agg_done, agg_total = tracker.update(source_key, current, total)
         if ctx:
-            ctx.progress('prepare', current=current, total=total,
-                         message=f'Lettura di {name}: pagina {current} di {total}')
+            ctx.progress('prepare', current=agg_done, total=agg_total,
+                         message=f'Lettura di {name}: pagina {current} di {total}',
+                         track='materials', track_label='Foto e materiali')
 
     def finish(pages):
         stats['pages'] = len(pages)
         stats['seconds'] = time.monotonic() - started
         calls = stats['vision_calls']
         mean = stats['vision_seconds'] / calls if calls else 0
+        agg_done, agg_total, all_done = tracker.finish_source(source_key)
         if ctx:
             detail = (f"già letta in precedenza, {stats['cached_pages']} pagin{'a' if stats['cached_pages'] == 1 else 'e'} "
                       f"riusat{'a' if stats['cached_pages'] == 1 else 'e'} senza Vision"
                       if not calls and stats['cached_pages'] else f"Vision {calls} chiamate, media {mean:.1f} s")
-            ctx.progress('prepare', message=f"Lettura di {name}: finita in {_elapsed(stats['seconds'])} ({detail})")
+            ctx.progress('prepare', current=agg_done, total=agg_total,
+                         message=f"Lettura di {name}: finita in {_elapsed(stats['seconds'])} ({detail})",
+                         track='materials', track_label='Foto e materiali',
+                         **({'track_done': True} if all_done else {}))
         return for_mode(pages, mode)
 
     from rt.core.source_options import default_extraction
@@ -739,9 +777,16 @@ def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, 
         nonlocal fallback_notified
         if not is_pptx_images or fallback_notified or available_slide_methods():
             return
-        from rt.core.components import ensure_libreoffice_fallback_download
-        status = ensure_libreoffice_fallback_download()
+        from rt.core.components import ensure_libreoffice_fallback_download, wait_for_libreoffice
         fallback_notified = True
+        if not mock:
+            # Primo avvio: il convertitore si sta ancora scaricando, si aspetta invece di perdere le slide
+            def say(message):
+                if ctx:
+                    ctx.progress('prepare', message=message, track='materials', track_label='Foto e materiali')
+            if wait_for_libreoffice(on_progress=say, check_cancelled=ctx.check_cancelled if ctx else None):
+                return
+        status = ensure_libreoffice_fallback_download()
         if ctx and status.get('available') and status.get('state') == 'downloading':
             ctx.progress(
                 'prepare',
@@ -749,6 +794,8 @@ def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, 
                     'Slide importate senza resa grafica: sto scaricando il convertitore '
                     'delle presentazioni. Le prossime presentazioni avranno le slide complete.'
                 ),
+                track='materials',
+                track_label='Foto e materiali',
             )
 
     maybe_start_libreoffice_fallback()
@@ -882,7 +929,8 @@ def _material_pages(lesson_dir, source, *, mock=False, ctx=None, refresh=False, 
     model = cfg.jobs['image_description'].primary.model if 'image_description' in cfg.jobs else 'predefinito'
     if ctx:
         ctx.progress('prepare', message=f'Lettura di {name}: {len(pages)} pagine, {len(pending)} da descrivere '
-                     f'col modello visivo (modello: {model})')
+                     f'col modello visivo (modello: {model})',
+                     track='materials', track_label='Foto e materiali')
     stopped = threading.Event()
     failures = []
 
@@ -1005,12 +1053,19 @@ def material_context_parts(lesson_dir, *, mock=False, ctx=None, include_material
     for source in sources:
         if source.id in in_segments:
             continue
+        nota = (getattr(source, 'nota', None) or '').strip()
+        note_line = f"Nota dello studente su questo file: «{nota}»\n" if nota else ""
         if source.tipo == 'materiale':
             if include_materials:
+                first = True
                 for page in material_pages(lesson_dir, source, mock=mock, ctx=ctx):
-                    parts.append(f"[{source.id}, {os.path.basename(source.file)}, pagina {page['numero']}]\n{page['testo']}")
+                    header = f"[{source.id}, {os.path.basename(source.file)}, pagina {page['numero']}]\n"
+                    if first and note_line:
+                        header += note_line
+                        first = False
+                    parts.append(f"{header}{page['testo']}")
         else:
             texts = [segment['text_raw'] for segment in cache.get(source.id, {}).get('segments', [])]
             if texts:
-                parts.append(f'[{source.id}, {os.path.basename(source.file)}]\n' + '\n'.join(texts))
+                parts.append(f'[{source.id}, {os.path.basename(source.file)}]\n{note_line}' + '\n'.join(texts))
     return parts

@@ -27,13 +27,12 @@ La fase FA ha consolidato la web dopo il primo uso reale. In breve:
 - **Navigazione (FA4):** ricerca immediata anche per materia e data, barra laterale riducibile
   a icone per materia, sezione **Review** con le lezioni che hanno issue da valutare.
 - **Impostazioni (FA5):** modelli per fase anche nella configurazione guidata, **Prova** del
-  modello prima di salvarlo, pricing con avvisi, SearXNG per la ricerca immagini da
-  Impostazioni › Ricerca web, campi segreti che non attivano il portachiavi del Mac.
+  modello prima di salvarlo, pricing con avvisi, campi segreti che non attivano il
+  portachiavi del Mac. (La ricerca web con SearXNG è stata tolta nella 4.3.12.)
 - **Cartella dati e Telegram (FA6):** scelta della cartella con Finder o con il navigatore,
   anteprima di token e Chat ID (dalla versione successiva alla 4.2.5 Telegram manda solo
   notifiche).
-- **Recall e immagini (FA7):** la sessione di recall si termina con un riepilogo; le immagini
-  dal web si cercano per unità, sulle unità scelte.
+- **Recall (FA7):** la sessione di recall si termina con un riepilogo.
 - **Revisione e player (FA8):** revisione ordinabile per tipo e gravità, velocità del player
   regolabile da 0.5× a 3×.
 - **Chiusura (FA9):** l'interfaccia non cita più comandi del terminale; un test lo controlla.
@@ -137,14 +136,11 @@ cartella `media/`) e resta dopo la ricarica della pagina.
   Il selettore a slitta sceglie il tipo di domanda (Quiz, Mirata, Vasta, anche con le frecce
   della tastiera). La sessione parte con la prima domanda e **Termina sessione** la chiude, con
   il riepilogo (domande, risposte date, quiz giusti) che resta dopo la ricarica.
-- **Immagini:** slide, foto o PDF da integrare nel documento, e immagini dal web:
-  **Immagini per unità** è quante cercarne per ogni unità (0 = nessuna ricerca), su tutte le
-  unità o su quelle scelte (caselle raggruppate per sezione, con «seleziona sezione»). Le
-  immagini entrano nel documento come link Markdown, una sotto l'altra. La ricerca web richiede
-  SearXNG: se manca, la pagina rimanda alle Impostazioni. Si aggiungono alla bozza e compaiono
+- **Immagini:** slide, foto o PDF da integrare nel documento. Le immagini entrano nel
+  documento come link Markdown, una sotto l'altra. Si aggiungono alla bozza e compaiono
   subito nell'anteprima.
 - **Impostazioni:** cartella dati (solo lettura), provider e chiavi (cifrate), modelli per fase, prezzi,
-  ricerca web, Telegram e trascrizione. La configurazione guidata (aperta dall'installer) chiede quello
+  Telegram e trascrizione. La configurazione guidata (aperta dall'installer) chiede quello
   che manca; si riapre dal link **Configurazione guidata →** in cima alle impostazioni.
   - **Modelli:** nel passo Modelli della configurazione guidata si usa di norma lo stesso modello
     per tutte le fasi; **Scegli per ogni fase** mostra le sei fasi (Outline, Rewrite, Review,
@@ -158,11 +154,6 @@ cartella `media/`) e resta dopo la ricarica della pagina.
     "Modello non in uso"), ma si salva lo stesso. IN, OUT e R sono i prezzi per milione di token
     in input, in output e di ragionamento (se il provider lo fa pagare a parte). La stima non
     considera il caching dei token: il costo reale può essere più basso.
-  - **Ricerca web:** l'URL base di un'istanza SearXNG (per esempio `http://localhost:8088`) per
-    cercare immagini da aggiungere alle lezioni. **Prova** fa una ricerca immagini di prova e dice
-    quante ne tornano; **Salva** lo registra nelle impostazioni, che l'aggiunta immagini rilegge a
-    ogni job. SearXNG deve avere il formato json abilitato (`search.formats` nel suo
-    `settings.yml`): se manca, la prova e la ricerca lo segnalano.
   - I campi delle chiavi e del token del bot sono mascherati ma non sono campi password, così
     Safari e il portachiavi di iCloud non propongono password salvate.
 

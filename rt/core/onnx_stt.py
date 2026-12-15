@@ -336,8 +336,10 @@ class DownloadLogTracker:
         self._label = label
         self._total = max(0, int(total_bytes))
         self._initial = max(0, int(initial_bytes))
+        self._downloaded = self._initial
         self._started = time.monotonic()
         self._milestones: set[int] = set()
+        self._done_logged = False
 
     def start(self) -> None:
         total_mb = self._total / (1024 * 1024)
@@ -353,6 +355,7 @@ class DownloadLogTracker:
     def update(self, downloaded_bytes: int, total_bytes: Optional[int] = None) -> None:
         if total_bytes and total_bytes > 0:
             self._total = int(total_bytes)
+        self._downloaded = max(0, int(downloaded_bytes))
         if self._total <= 0:
             return
         pct = min(100, max(0, int(downloaded_bytes * 100 / self._total)))
@@ -369,6 +372,7 @@ class DownloadLogTracker:
                 )
 
     def finish(self, downloaded_bytes: Optional[int] = None, *, sha256_verified: bool = False) -> None:
+        self._done_logged = True
         elapsed = max(0.001, time.monotonic() - self._started)
         final_bytes = downloaded_bytes if downloaded_bytes is not None else self._total
         session_bytes = max(0, final_bytes - self._initial)
@@ -377,6 +381,27 @@ class DownloadLogTracker:
         _log_component(
             f"Download {self._label} completato in {elapsed:.1f} s ({mb_s:.1f} MB/s){sha_note}."
         )
+
+    def fail(self, reason: str) -> None:
+        if self._done_logged:
+            return
+        self._done_logged = True
+        pct = min(100, max(0, int(self._downloaded * 100 / self._total))) if self._total > 0 else 0
+        done_mb = self._downloaded / (1024 * 1024)
+        total_mb = self._total / (1024 * 1024)
+        _log_component(
+            f"Download {self._label} interrotto al {pct}% ({done_mb:.1f}/{total_mb:.1f} MB): {reason}"
+        )
+
+
+def download_fail_reason(exc: BaseException) -> str:
+    """Motivo sintetico per il log dei download interrotti."""
+    if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+        return "RT chiuso"
+    msg = str(exc).strip()
+    if "annullat" in msg.lower():
+        return "annullato"
+    return (msg or type(exc).__name__)[:200]
 
 
 def _verify_and_promote(
@@ -538,18 +563,23 @@ def _download_resumable(
             reporter.update(downloaded_bytes)
             tracker.update(downloaded_bytes)
 
-        for _rel_path, url, expected_size, expected_sha, dest_file in pending:
-            _download_file_resumable(
-                url,
-                dest_file,
-                expected_size,
-                expected_sha,
-                on_chunk=on_chunk,
-                cancel_token=cancel_token,
-            )
-        reporter.update(downloaded_bytes, force=True)
-        if pending:
-            tracker.finish(downloaded_bytes, sha256_verified=True)
+        try:
+            for _rel_path, url, expected_size, expected_sha, dest_file in pending:
+                _download_file_resumable(
+                    url,
+                    dest_file,
+                    expected_size,
+                    expected_sha,
+                    on_chunk=on_chunk,
+                    cancel_token=cancel_token,
+                )
+            reporter.update(downloaded_bytes, force=True)
+            if pending:
+                tracker.finish(downloaded_bytes, sha256_verified=True)
+        except BaseException as exc:
+            if pending:
+                tracker.fail(download_fail_reason(exc))
+            raise
     except RuntimeError as exc:
         if "annullat" in str(exc).lower():
             raise

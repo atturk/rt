@@ -101,4 +101,23 @@ it('legge la larghezza salvata da localStorage per Arricchimento', () => {
   expect(document.documentElement.style.getPropertyValue('--rt-panel-width')).toBe('450px')
 })
 
+it('la maniglia c’è anche con Domande e usa rt.panel.questions.width separata da Arricchimento', () => {
+  localStorage.setItem('rt.panel.enrichment.width', '450')
+  localStorage.setItem('rt.panel.questions.width', '480')
+  render(<Panels />)
+
+  fireEvent.click(screen.getByRole('button', { name: 'domande' }))
+  const handle = screen.getByRole('separator', { name: 'Larghezza del pannello' })
+  expect(handle).toHaveAttribute('aria-valuenow', '480')
+  expect(document.documentElement.style.getPropertyValue('--rt-panel-width')).toBe('480px')
+
+  fireEvent.keyDown(handle, { key: 'ArrowLeft' })
+  expect(handle).toHaveAttribute('aria-valuenow', '512')
+  expect(localStorage.getItem('rt.panel.questions.width')).toBe('512')
+  expect(localStorage.getItem('rt.panel.enrichment.width')).toBe('450')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Chiudi il pannello' }))
+  expect(document.documentElement.style.getPropertyValue('--rt-panel-width')).toBe('24rem')
+})
+
 

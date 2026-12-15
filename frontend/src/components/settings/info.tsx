@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { api, errorMessage, unwrap } from '@/api/client'
+import { api, errorMessage, unwrap, type Schemas } from '@/api/client'
 import { useSettings, useSystemInfo } from '@/api/settings'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -112,12 +112,27 @@ export function RiconoscimentiSection() {
   )
 }
 
+const CHANGELOG_OPEN_KEY = 'rt.changelog.section.open'
+
 /** Note distribuite con RT: nessun HTML o renderer Markdown. */
 export function ChangelogSection({ version }: { version?: string }) {
+  const [open, setOpen] = useState(() => {
+    try { return localStorage.getItem(CHANGELOG_OPEN_KEY) === '1' } catch { return false }
+  })
   const changelog = useQuery({ queryKey: ['system', 'changelog'], queryFn: () => unwrap(api.GET('/api/v1/system/changelog')) })
   const sections = Array.isArray(changelog.data) ? changelog.data : []
+  const toggleOpen = () => {
+    setOpen((prev) => {
+      const next = !prev
+      try {
+        if (next) localStorage.setItem(CHANGELOG_OPEN_KEY, '1')
+        else localStorage.removeItem(CHANGELOG_OPEN_KEY)
+      } catch { /* Resta utilizzabile senza memoria del browser. */ }
+      return next
+    })
+  }
   return (
-    <SettingsGroup id="novita" title="Novità">
+    <SettingsGroup id="novita" title="Novità" collapsible open={open} onToggle={toggleOpen}>
       {changelog.isPending && <p className="px-4 py-3 text-body text-muted-foreground">Carico le novità…</p>}
       {changelog.isError && (
         <div className="px-4 py-3">
@@ -182,6 +197,15 @@ const cacheKey = ['system', 'cache'] as const
 const compactAudioPreviewKey = ['system', 'compact-audio', 'preview'] as const
 const cacheSize = (bytes: number) => bytes === 0 ? '0 B' : formatBytes(bytes)
 
+function compactSummaryParts(data: Schemas['CompactAudioPreview']): string[] {
+  const parts: string[] = []
+  if (data.file_convertibili > 0) parts.push(`${data.file_convertibili} file da convertire`)
+  if (data.file_orfani > 0) parts.push(`${data.file_orfani} orfani`)
+  if (data.file_grezzi > 0) parts.push(`${data.file_grezzi} registrazioni grezze già unite, ${cacheSize(data.bytes_grezzi)}`)
+  if (data.immagini_png > 0) parts.push(`${data.immagini_png} immagini PNG, ${cacheSize(data.bytes_immagini_png)}`)
+  return parts
+}
+
 export function CacheSection() {
   const client = useQueryClient()
   const [confirm, setConfirm] = useState(false)
@@ -206,6 +230,8 @@ export function CacheSection() {
     },
   })
   const liberabili = compactPreview.data?.spazio_stimato_liberato ?? 0
+  const compactParts = compactPreview.data ? compactSummaryParts(compactPreview.data) : []
+  const hasCompactable = liberabili > 0 || compactParts.length > 0
 
   return (
     <SettingsGroup id="cache" title="Spazio e cache" description="La cache si rigenera da sola quando serve.">
@@ -221,14 +247,15 @@ export function CacheSection() {
           <InfoRow label="Forme d’onda">{cacheSize(cache.data.waveform.bytes)} · {cache.data.waveform.entries} file</InfoRow>
           <InfoRow label="Totale"><span className="font-semibold tabular-nums">{cacheSize(cache.data.total.bytes)}</span></InfoRow>
           {compactPreview.data && (
-            <InfoRow label="Audio convertibile">
-              {liberabili > 0 ? (
+            <InfoRow label="Audio e immagini">
+              {hasCompactable ? (
                 <span>
                   ~{cacheSize(liberabili)} liberabili
-                  <span className="ml-2 text-meta text-muted-foreground">
-                    ({compactPreview.data.file_convertibili} file da convertire
-                    {compactPreview.data.file_orfani > 0 ? `, ${compactPreview.data.file_orfani} orfani` : ''})
-                  </span>
+                  {compactParts.length > 0 && (
+                    <span className="ml-2 text-meta text-muted-foreground">
+                      ({compactParts.join(', ')})
+                    </span>
+                  )}
                 </span>
               ) : (
                 <span className="text-muted-foreground">Tutti gli audio sono già compressi</span>
@@ -241,7 +268,7 @@ export function CacheSection() {
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="outline" disabled={!cache.data?.total.entries || clear.isPending}
             onClick={() => { clear.reset(); setConfirm(true) }}>Svuota la cache</Button>
-          <Button variant="outline" disabled={liberabili <= 0 || compact.isPending}
+          <Button variant="outline" disabled={!hasCompactable || compact.isPending}
             onClick={() => { compact.reset(); setConfirmCompact(true) }}>Alleggerisci l’audio delle lezioni</Button>
         </div>
         {clear.isSuccess && <p role="status" className="text-meta text-success">Liberati {cacheSize(clear.data.total.bytes)}.</p>}
@@ -255,7 +282,7 @@ export function CacheSection() {
       <ConfirmDialog open={confirmCompact} title="Alleggerisci l’audio delle lezioni" confirmLabel="Alleggerisci"
         confirmDisabled={compact.isPending} onCancel={() => setConfirmCompact(false)} onConfirm={() => compact.mutate()}>
         <p>
-          Convertire in AAC (.m4a) i file WAV e FLAC delle fonti e rimuovere gli audio uniti non più utilizzati?
+          Convertire in AAC (.m4a) i file WAV e FLAC delle fonti, convertire le immagini PNG in WebP e rimuovere gli audio uniti o grezzi non più utilizzati?
           {liberabili > 0 && <> Si stima di liberare circa <strong>{cacheSize(liberabili)}</strong>.</>}
         </p>
         {compact.isError && <Alert tone="danger" className="mt-3">{errorMessage(compact.error)}</Alert>}

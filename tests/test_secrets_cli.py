@@ -6,6 +6,7 @@ segreti dal wizard/web nell'archivio cifrato e suggerimento di migrazione.
 import io
 import os
 import stat
+import subprocess
 import sys
 import types
 
@@ -32,7 +33,30 @@ def fake_keyring(monkeypatch):
     mod = types.ModuleType("keyring")
     mod.get_password = lambda service, user: vault.get((service, user))
     mod.set_password = lambda service, user, value: vault.__setitem__((service, user), value)
+    mod.delete_password = lambda service, user: vault.pop((service, user), None)
     monkeypatch.setitem(sys.modules, "keyring", mod)
+
+    def fake_security_run(cmd, input=None, **kwargs):
+        assert cmd[0] == "/usr/bin/security"
+        if cmd[1] == "find-generic-password":
+            service = cmd[cmd.index("-s") + 1]
+            account = cmd[cmd.index("-a") + 1]
+            val = vault.get((service, account))
+            if val is None:
+                return subprocess.CompletedProcess(cmd, 44, "", "not found")
+            return subprocess.CompletedProcess(cmd, 0, f"{val}\n", "")
+        if cmd[1] == "-i" and input:
+            for line in input.splitlines():
+                parts = line.split()
+                if parts and parts[0] == "add-generic-password":
+                    service = parts[parts.index("-s") + 1]
+                    account = parts[parts.index("-a") + 1]
+                    val = parts[parts.index("-w") + 1]
+                    vault[(service, account)] = val
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        return subprocess.CompletedProcess(cmd, 1, "", "unsupported")
+
+    monkeypatch.setattr(sec.subprocess, "run", fake_security_run)
     return vault
 
 
@@ -75,7 +99,7 @@ def test_init_migrate_list_end_to_end(workdir, fake_keyring, capsys):
     out = capsys.readouterr().out
     store_path = workdir / "config" / "secrets.enc"
     assert store_path.is_file() and "portachiavi" in out
-    key = fake_keyring[("rt", "master_key")]
+    key = fake_keyring[("rt", sec.keyring_account_name())]
     assert key not in out  # nel portachiavi: non viene stampata
     assert not secrets_service.env_needs_migration(workdir / ".env")
 
@@ -173,9 +197,9 @@ def test_init_without_keyring_prints_key_once(workdir, capsys):
 def test_rotate_with_keyring(workdir, fake_keyring):
     secrets_service.init_store()
     secrets_service.set_secret("OPENROUTER_API_KEY", OPENROUTER)
-    old = fake_keyring[("rt", "master_key")]
+    old = fake_keyring[("rt", sec.keyring_account_name())]
     assert rt("secrets", "rotate") == 0
-    new = fake_keyring[("rt", "master_key")]
+    new = fake_keyring[("rt", sec.keyring_account_name())]
     assert new != old and "," not in new
     path = secrets_service.store().path
     assert EncryptedFileSecretStore(path, master_key=new).get("OPENROUTER_API_KEY") == OPENROUTER

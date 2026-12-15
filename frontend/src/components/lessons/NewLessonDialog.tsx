@@ -1,7 +1,11 @@
 import { KnownBadge } from '@/components/sources/ArchiveFileBadge'
-import { ExtractOptions, PagesOptions, ReliabilityOptions, SourceBadges, SourceFileIcon, UseOptions } from '@/components/sources/SourceControls'
-import { fileFacts, textOnly, type SourceOptions } from '@/api/archive'
-import { defaultOptions, hasPages, sourceReasons, useSourceDefaults } from '@/lib/sourceDefaults'
+import { type PendingMark } from '@/components/sources/pageMarks'
+import { EMPTY_SELECTION, clickSelection, reconcileSelection, selectAllSelection, type SelectionState } from '@/components/sources/selection'
+import { ExtractOptions, NotaControl, OptionGroup, PagesOptions, ReliabilityOptions, SourceBadges, UseOptions } from '@/components/sources/SourceControls'
+import { MaterialThumbnail, SourcePreview } from '@/components/sources/SourcePreview'
+import { fileFacts, type SourceOptions } from '@/api/archive'
+import { createPdfSession } from '@/lib/pdf'
+import { defaultGuide, defaultOptions, hasPages, selectionReasons, useSourceDefaults } from '@/lib/sourceDefaults'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Archive,
@@ -205,6 +209,11 @@ function formatReadableDate(dateStr: string): string {
   return dateStr
 }
 
+function sharedValue<T>(values: T[]): T | 'misto' {
+  const first = values[0]
+  return values.every((v) => v === first) ? first : 'misto'
+}
+
 const field =
   'mt-1.5 block min-h-10 w-full rounded-md border bg-card p-2 text-body text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring'
 const labelText = 'min-w-0 flex-1 text-meta text-muted-foreground'
@@ -259,11 +268,28 @@ export function NewLessonDialog({
 
   const [audioFiles, setAudioFiles] = useState<File[]>([])
   const [materialOptions, setMaterialOptions] = useState<Record<string, SourceOptions>>({})
-  const [openMaterial, setOpenMaterial] = useState<string | null>(null)
+  const [selection, setSelection] = useState<SelectionState>(EMPTY_SELECTION)
+  const [pendingMarks, setPendingMarks] = useState<Record<string, PendingMark | null>>({})
   const [materialFiles, setMaterialFiles] = useState<File[]>([])
   const [zipFiles, setZipFiles] = useState<File[]>([])
   const [selectedPrimaryMaterialName, setPrimaryMaterialName] = useState<string | null>(null)
   const [sourceDefaults] = useSourceDefaults()
+  const pdfSession = useMemo(() => (open ? createPdfSession() : null), [open])
+  useEffect(() => {
+    if (!pdfSession) return
+    return () => pdfSession.destroyAll()
+  }, [pdfSession])
+  const prevMaterialFilesRef = useRef<File[]>([])
+  useEffect(() => {
+    const previous = prevMaterialFilesRef.current
+    prevMaterialFilesRef.current = materialFiles
+    if (!pdfSession) return
+    const currentSet = new Set(materialFiles)
+    for (const file of previous) {
+      if (!currentSet.has(file)) pdfSession.releaseFile(file)
+    }
+  }, [materialFiles, pdfSession])
+
   const facts = useQueries({
     queries: materialFiles.map((file) => ({
       queryKey: ['file-facts', file.name, file.size, file.lastModified],
@@ -282,20 +308,44 @@ export function NewLessonDialog({
     }
   }
   const withText = (file: File, i: number) => chosenOptions(file, i).estrai !== 'solo_immagini'
-  // Senza registrazione c'è sempre una guida: quella scelta o il primo documento con testo.
+  // Senza registrazione c'è sempre una guida: quella scelta o la gerarchia di default (testi > PDF/PPTX > immagini).
   const primaryMaterialName = hasAudio
     ? null
-    : (materialFiles.find((file, i) => file.name === selectedPrimaryMaterialName && withText(file, i))
-      ?? materialFiles.find(withText))?.name ?? null
+    : (materialFiles.find((file, i) => file.name === selectedPrimaryMaterialName && withText(file, i))?.name
+      ?? defaultGuide(
+        materialFiles.map((file, i) => ({
+          name: file.name,
+          size: file.size,
+          estrai: chosenOptions(file, i).estrai,
+          pagine_totali: facts[i]?.data?.pagine_totali ?? null,
+        })),
+      )
+      ?? materialFiles[0]?.name
+      ?? null)
   const optionsOf = (file: File, i: number): SourceOptions => {
     const chosen = chosenOptions(file, i)
     const uso = chosen.estrai === 'solo_immagini' ? 'contesto'
       : file.name === primaryMaterialName ? 'guida' : chosen.uso === 'guida' ? 'contesto' : chosen.uso
     return { ...chosen, uso }
   }
+  const updateMaterials = (items: Array<{ file: File; index: number }>, patch: SourceOptions) => {
+    if (patch.uso === 'guida' && items.length === 1) {
+      setPrimaryMaterialName(items[0].file.name)
+    }
+    setMaterialOptions((previous) => {
+      const next = { ...previous }
+      for (const { file, index } of items) {
+        const current = optionsOf(file, index)
+        if (patch.uso !== undefined && current.estrai === 'solo_immagini' && patch.estrai === undefined) {
+          continue
+        }
+        next[file.name] = { ...current, ...patch }
+      }
+      return next
+    })
+  }
   const updateMaterial = (file: File, i: number, patch: SourceOptions) => {
-    if (patch.uso === 'guida') setPrimaryMaterialName(file.name)
-    setMaterialOptions((previous) => ({ ...previous, [file.name]: { ...optionsOf(file, i), ...patch } }))
+    updateMaterials([{ file, index: i }], patch)
   }
   const [manualMode, setManualMode] = useState(!!initialJob)
   const [selectedKey, setSelectedKey] = useState<string | null>(initialSlotKey ?? null)
@@ -315,6 +365,7 @@ export function NewLessonDialog({
   const [docente, setDocente] = useState(String(options?.docente ?? ''))
   const [date, setDate] = useState(() => initialDate ?? String(options?.date ?? today()))
   const [time, setTime] = useState(String(options?.ora ?? ''))
+  const [commentoIa, setCommentoIa] = useState(String(options?.commento_ia ?? ''))
   const [soloChosen, setSolo] = useState(!!initialJob && (initialJob.type === 'ingest_audio' || original?.run === false))
   // Senza registrazione non c'è niente da trascrivere: l'opzione si spegne da sola.
   const solo = soloChosen && (audioFiles.length > 0 || !!initialJob)
@@ -366,7 +417,7 @@ export function NewLessonDialog({
           if (transcriptionComp.percent != null) parts.push(`${transcriptionComp.percent}%`)
           if (transcriptionComp.eta_label) parts.push(transcriptionComp.eta_label)
           const detail = parts.length > 0 ? ` (${parts.join(', ')})` : ''
-          return `${compNoun} si sta scaricando${detail}: la lezione partirà appena è pronto.`
+          return `${compNoun} si sta scaricando${detail} e sarà pronto a breve: la lezione partirà appena è pronto. Vedi l’avanzamento in Impostazioni › Lavorazione delle lezioni › Componenti.`
         })()
       : transcriptionComp.state === 'error'
         ? `${compNoun} non è ancora pronto: il download riprenderà all’avvio della lezione.`
@@ -493,12 +544,22 @@ export function NewLessonDialog({
   }
 
   // Togliendo la guida passa al primo documento con testo rimasto (primaryMaterialName).
-  const removeMaterial = (index: number) => {
+  const removeMaterials = (filesToRemove: File[]) => {
     clearConflict()
-    const name = materialFiles[index]?.name
-    setMaterialFiles(materialFiles.filter((_, i) => i !== index))
-    setMaterialOptions(({ [name]: _removed, ...rest }) => rest)
-    setOpenMaterial(null)
+    const names = new Set(filesToRemove.map((f) => f.name))
+    const remaining = materialFiles.filter((f) => !names.has(f.name))
+    setMaterialFiles(remaining)
+    setMaterialOptions((prev) => {
+      const next = { ...prev }
+      for (const name of names) delete next[name]
+      return next
+    })
+    setPendingMarks((prev) => {
+      const next = { ...prev }
+      for (const name of names) delete next[name]
+      return next
+    })
+    setSelection((prev) => reconcileSelection(prev, remaining.map((f) => f.name)))
   }
 
   const clear = () => {
@@ -508,6 +569,8 @@ export function NewLessonDialog({
     setZipFiles([])
     setPrimaryMaterialName(null)
     setMaterialOptions({})
+    setSelection(EMPTY_SELECTION)
+    setPendingMarks({})
     setUnisciAudio(true)
     setProblem(null)
     setZipJob(null)
@@ -611,8 +674,10 @@ export function NewLessonDialog({
       files: audioFiles,
       materiali: materialFiles.length > 0 ? materialFiles : undefined,
       opzioni: Object.fromEntries(materialFiles.map((file, i) => {
-        const { pagine, ...chosen } = optionsOf(file, i)
-        return [file.name, hasPages(file.name) && pagine ? { ...chosen, pagine } : chosen]
+        const { pagine, nota, ...chosen } = optionsOf(file, i)
+        const trimmedNota = nota?.trim()
+        const withPages = hasPages(file.name) && pagine ? { ...chosen, pagine } : chosen
+        return [file.name, trimmedNota ? { ...withPages, nota: trimmedNota } : withPages]
       })),
       principale: primaryMaterialName ?? undefined,
       unisci: audioFiles.length > 1 ? unisciAudio : undefined,
@@ -622,6 +687,7 @@ export function NewLessonDialog({
       materia: currentMateria,
       docente: docente.trim(),
       ora: time,
+      commento_ia: commentoIa.trim() || undefined,
       run: !solo,
       mock: false,
       auto_accept: false,
@@ -737,6 +803,7 @@ export function NewLessonDialog({
         onClose={onClose}
         title="Nuova lezione"
         testId="new-lesson"
+        dismissable={false}
         className="w-[min(760px,calc(100vw-32px))]"
       >
       <form onSubmit={submit} aria-label="Nuova lezione" noValidate>
@@ -878,73 +945,195 @@ export function NewLessonDialog({
             ) : null}
 
             {/* Sezione Materiali */}
-            {materialFiles.length > 0 ? (
-              <div className="flex flex-col gap-1.5" data-testid="materials-container">
-                <div className="flex flex-wrap items-end gap-2" data-testid="materials-list">
-                  {materialFiles.map((m, i) => {
-                    const isOpen = openMaterial === m.name
-                    return (
-                      <div
-                        key={`${m.name}-${i}`}
-                        className="relative flex w-16 flex-col gap-1 text-[11px] text-muted-foreground"
-                        data-testid={`material-thumb-${i}`}
-                      >
-                        <button
-                          type="button"
-                          aria-label={`Opzioni ${m.name}`}
-                          aria-pressed={isOpen}
-                          aria-expanded={isOpen}
-                          onClick={() => setOpenMaterial(isOpen ? null : m.name)}
-                          className={cn(
-                            'relative flex h-12 w-16 items-center justify-center overflow-hidden rounded-lg bg-card p-1 shadow-xs',
-                            isOpen ? 'border-2 border-link' : 'border border-border hover:border-foreground',
-                          )}
-                        >
-                          <SourceFileIcon name={m.name} className="size-6 text-muted-foreground" />
-                          <SourceBadges options={optionsOf(m, i)} />
-                        </button>
-                        {facts[i]?.data?.entry && <KnownBadge />}
-                        <span className="truncate text-center" title={m.name}>
-                          {m.name}
-                        </span>
-                      </div>
-                    )
-                  })}
-                  <button
-                    type="button"
-                    className="mb-4 flex size-12 items-center justify-center rounded-lg border border-dashed border-border text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
-                    aria-label="Aggiungi materiali"
-                    onClick={() => materialsInput.current?.click()}
-                    data-testid="add-materials-btn"
-                  >
-                    <Plus className="size-4" />
-                  </button>
-                </div>
-                {materialFiles.map((m, i) => {
-                  if (m.name !== openMaterial) return null
-                  const current = optionsOf(m, i)
-                  const reasons = sourceReasons({ name: m.name, options: current, hasAudio, isGuide: m.name === primaryMaterialName })
-                  const total = facts[i]?.data?.pagine_totali ?? null
-                  return (
-                    <div key={m.name} data-testid="source-layer"
-                      className="-mx-3 -mb-3 mt-1 flex flex-wrap items-center gap-3 rounded-b-lg border-t bg-muted/40 px-3 py-2">
-                      <ExtractOptions value={current.estrai ?? 'immagini'} unavailable={reasons.extract}
-                        onChange={(estrai) => updateMaterial(m, i, { estrai })} />
-                      <UseOptions value={current.uso ?? 'contesto'} unavailable={reasons.use} off={reasons.off}
-                        onChange={(uso) => updateMaterial(m, i, { uso })} />
-                      <ReliabilityOptions value={current.affidabilita}
-                        onChange={(affidabilita) => updateMaterial(m, i, { affidabilita })} />
-                      {hasPages(m.name) && !textOnly(m.name) && total !== 1 && (
-                        <PagesOptions value={current.pagine} total={total}
-                          onChange={(pagine) => updateMaterial(m, i, { pagine })} />
-                      )}
-                      <IconButton label="Elimina fonte" icon={Trash2} disabled={busy} className="ml-auto"
-                        onClick={() => removeMaterial(i)} />
-                    </div>
+            {materialFiles.length > 0 ? (() => {
+              const materialNames = materialFiles.map((f) => f.name)
+              const activeSelection = reconcileSelection(selection, materialNames)
+              const selectedSet = new Set(activeSelection.selected)
+              const selectedItems = materialFiles
+                .map((file, index) => ({
+                  file,
+                  index,
+                  options: optionsOf(file, index),
+                  facts: facts[index],
+                }))
+                .filter((item) => selectedSet.has(item.file.name))
+              const focusItem = activeSelection.focus
+                ? selectedItems.find((item) => item.file.name === activeSelection.focus) ?? selectedItems[0] ?? null
+                : null
+              const reasons = selectedItems.length > 0
+                ? selectionReasons(
+                    selectedItems.map((item) => ({ name: item.file.name, options: item.options })),
+                    { hasAudio, primaryMaterialName },
                   )
-                })}
-              </div>
-            ) : audioFiles.length > 0 ? (
+                : null
+              const estraiShared = selectedItems.length > 0
+                ? sharedValue(selectedItems.map((item) => item.options.estrai ?? 'immagini'))
+                : null
+              const usoShared = selectedItems.length > 0
+                ? sharedValue(selectedItems.map((item) => item.options.uso ?? 'contesto'))
+                : null
+              const reliabilityShared = selectedItems.length > 0
+                ? sharedValue(selectedItems.map((item) => item.options.affidabilita ?? 'normale'))
+                : null
+              const focusTotal = focusItem?.facts?.data?.pagine_totali ?? null
+              const focusPending = focusItem ? (pendingMarks[focusItem.file.name] ?? null) : null
+
+              return (
+                <div
+                  className="flex flex-col gap-1.5"
+                  data-testid="materials-container"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape' && activeSelection.selected.length > 0) {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      setSelection(EMPTY_SELECTION)
+                    }
+                  }}
+                >
+                  <div className="flex flex-wrap items-end gap-2" data-testid="materials-list">
+                    {materialFiles.map((m, i) => {
+                      const isSelected = selectedSet.has(m.name)
+                      const isFocused = activeSelection.focus === m.name
+                      return (
+                        <div
+                          key={`${m.name}-${i}`}
+                          className="relative flex w-16 flex-col gap-1 text-[11px] text-muted-foreground"
+                          data-testid={`material-thumb-${i}`}
+                        >
+                          <div className="relative h-12 w-16">
+                            <button
+                              type="button"
+                              aria-label={`Opzioni ${m.name}`}
+                              aria-pressed={isSelected}
+                              aria-expanded={isSelected}
+                              onClick={(event) =>
+                                setSelection((prev) =>
+                                  clickSelection(reconcileSelection(prev, materialNames), materialNames, m.name, {
+                                    shift: event.shiftKey,
+                                    meta: event.metaKey || event.ctrlKey,
+                                  }),
+                                )
+                              }
+                              onKeyDown={(event) => {
+                                if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
+                                  event.preventDefault()
+                                  setSelection(selectAllSelection(materialNames, m.name))
+                                }
+                              }}
+                              className={cn(
+                                'relative flex h-12 w-16 items-center justify-center overflow-hidden rounded-lg bg-card shadow-xs',
+                                isSelected ? 'border-2 border-link' : 'border border-border hover:border-foreground',
+                                isFocused && 'ring-2 ring-link/40',
+                              )}
+                            >
+                              {pdfSession && <MaterialThumbnail file={m} pdfSession={pdfSession} />}
+                              <SourceBadges options={optionsOf(m, i)} />
+                            </button>
+                            {facts[i]?.data?.entry && <KnownBadge />}
+                          </div>
+                          <span className="truncate text-center" title={m.name}>
+                            {m.name}
+                          </span>
+                        </div>
+                      )
+                    })}
+                    <button
+                      type="button"
+                      className="mb-4 flex size-12 items-center justify-center rounded-lg border border-dashed border-border text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
+                      aria-label="Aggiungi materiali"
+                      onClick={() => materialsInput.current?.click()}
+                      data-testid="add-materials-btn"
+                    >
+                      <Plus className="size-4" />
+                    </button>
+                  </div>
+                  {selectedItems.length > 1 && (
+                    <div className="mt-1 flex items-center gap-2 text-meta text-muted-foreground" data-testid="selection-summary">
+                      <span>{selectedItems.length} file selezionati</span>
+                      <button
+                        type="button"
+                        className="cursor-pointer text-link underline hover:text-link/80"
+                        onClick={() => setSelection(EMPTY_SELECTION)}
+                      >
+                        Deseleziona
+                      </button>
+                    </div>
+                  )}
+                  {selectedItems.length > 0 && reasons && focusItem && (
+                    <div className="-mx-3 -mb-3 mt-1 overflow-hidden rounded-b-lg border-t">
+                      <div
+                        data-testid="source-layer"
+                        className="flex flex-wrap items-end gap-2.5 bg-muted/40 px-3 py-2 sm:flex-nowrap sm:gap-3"
+                      >
+                        <OptionGroup caption="Contenuto">
+                          <ExtractOptions
+                            value={estraiShared === 'misto' ? null : estraiShared}
+                            unavailable={reasons.extract}
+                            onChange={(estrai) => updateMaterials(selectedItems, { estrai })}
+                          />
+                        </OptionGroup>
+                        <OptionGroup caption="Ruolo">
+                          <UseOptions
+                            value={usoShared}
+                            unavailable={reasons.use}
+                            off={reasons.off}
+                            onChange={(uso) => updateMaterials(selectedItems, { uso })}
+                          />
+                        </OptionGroup>
+                        <OptionGroup caption="Affidabilità">
+                          <ReliabilityOptions
+                            value={reliabilityShared}
+                            onChange={(affidabilita) => updateMaterials(selectedItems, { affidabilita })}
+                          />
+                        </OptionGroup>
+                        {reasons.showPages && focusTotal !== 1 && (
+                          <OptionGroup caption="Pagine">
+                            <PagesOptions
+                              value={focusItem.options.pagine}
+                              total={focusTotal}
+                              onChange={(pagine) => {
+                                setPendingMarks((prev) => ({ ...prev, [focusItem.file.name]: null }))
+                                updateMaterial(focusItem.file, focusItem.index, { pagine })
+                              }}
+                            />
+                          </OptionGroup>
+                        )}
+                        <IconButton
+                          label={selectedItems.length > 1 ? `Elimina ${selectedItems.length} fonti` : 'Elimina fonte'}
+                          icon={Trash2}
+                          disabled={busy}
+                          className="ml-auto self-end"
+                          onClick={() => removeMaterials(selectedItems.map((item) => item.file))}
+                        />
+                      </div>
+                      <div className="border-t border-border/50 bg-muted/40 px-3 pb-2.5 pt-2">
+                        <NotaControl
+                          value={selectedItems.length > 1 ? '' : (focusItem.options.nota ?? '')}
+                          multiple={selectedItems.length > 1}
+                          disabled={busy}
+                          onChange={(nota) => updateMaterial(focusItem.file, focusItem.index, { nota })}
+                        />
+                      </div>
+                      {pdfSession && (
+                        <SourcePreview
+                          file={focusItem.file}
+                          selectedCount={selectedItems.length}
+                          facts={focusItem.facts?.data}
+                          factsLoading={Boolean(focusItem.facts?.isLoading)}
+                          pdfSession={pdfSession}
+                          pagine={focusItem.options.pagine}
+                          pending={focusPending}
+                          onChangeRange={(pagine, nextPending) => {
+                            setPendingMarks((prev) => ({ ...prev, [focusItem.file.name]: nextPending }))
+                            updateMaterial(focusItem.file, focusItem.index, { pagine })
+                          }}
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })() : audioFiles.length > 0 ? (
               <div className="flex items-center">
                 <button
                   type="button"
@@ -1102,6 +1291,37 @@ export function NewLessonDialog({
                 ))}
               </datalist>
             </div>
+
+            <details className="mb-3 rounded-lg border bg-card px-3 py-2">
+              <summary className="cursor-pointer select-none text-meta font-medium text-muted-foreground hover:text-foreground">
+                Commento per l'IA (facoltativo)
+              </summary>
+              <div className="mt-2 flex flex-col gap-1.5">
+                <textarea
+                  data-testid="lesson-ai-comment"
+                  aria-label="Commento per l'IA"
+                  rows={3}
+                  maxLength={4000}
+                  disabled={busy}
+                  value={commentoIa}
+                  onChange={(e) => {
+                    setCommentoIa(e.target.value)
+                    e.currentTarget.style.height = 'auto'
+                    e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`
+                  }}
+                  placeholder="Es. le registrazioni 2 e 3 si sovrappongono per qualche minuto; usa uno stile più discorsivo; il prof corregge la formula al minuto 40"
+                  className="w-full resize-none rounded-md border border-input bg-background px-2.5 py-1.5 text-body text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+                />
+                {commentoIa.length > 3500 && (
+                  <span className="text-right text-meta text-muted-foreground tabular-nums">
+                    {commentoIa.length}/4000
+                  </span>
+                )}
+                <p className="text-meta text-muted-foreground">
+                  Lo leggono la scaletta, la rielaborazione e la revisione. Per un singolo file usa la sua nota.
+                </p>
+              </div>
+            </details>
 
             <p className="mb-3 text-meta text-muted-foreground" data-testid="pipeline-sentence">
               {sentence}

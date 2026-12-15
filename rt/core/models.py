@@ -307,11 +307,11 @@ class GeneratedRecallQuestion(BaseModel):
             raise ValueError("Domanda vuota")
         if self.type == RecallQuestionType.QUIZ:
             options = self.options or []
-            if len(options) != 4 or any(not x.strip() or len(x) > 100 for x in options):
-                raise ValueError("Quiz: quattro opzioni non vuote, al massimo 100 caratteri")
+            if len(options) != 4 or any(not x.strip() or len(x) > 200 for x in options):
+                raise ValueError("Quiz: quattro opzioni non vuote, al massimo 200 caratteri")
             if len({x.strip().casefold() for x in options}) != 4:
                 raise ValueError("Quiz: opzioni duplicate")
-            if self.correct_index not in range(4) or len(self.question_text) >= 290:
+            if self.correct_index not in range(4) or len(self.question_text) >= 600:
                 raise ValueError("Quiz: indice o lunghezza della domanda non valido")
             if not (self.pregenerated_material or "").strip():
                 raise ValueError("Quiz: spiegazione obbligatoria")
@@ -337,20 +337,29 @@ class GeneratedVasta(GeneratedRecallQuestion):
     type: Literal[RecallQuestionType.VASTA]
 
 
+def _first_questions(items):
+    """Un elenco oltre le 12 domande non fa fallire la risposta: si tengono le prime 12."""
+    return items[:12] if isinstance(items, list) else items
+
+
 class RecallGenerationResult(BaseModel):
-    questions: List[GeneratedRecallQuestion] = Field(..., max_length=12)
+    questions: List[GeneratedRecallQuestion]
+    _cap = field_validator("questions", mode="before")(_first_questions)
 
 
 class RecallQuizGenerationResult(RecallGenerationResult):
-    questions: List[GeneratedQuiz] = Field(..., max_length=12)
+    questions: List[GeneratedQuiz]
+    _cap = field_validator("questions", mode="before")(_first_questions)
 
 
 class RecallMirataGenerationResult(RecallGenerationResult):
-    questions: List[GeneratedMirata] = Field(..., max_length=12)
+    questions: List[GeneratedMirata]
+    _cap = field_validator("questions", mode="before")(_first_questions)
 
 
 class RecallVastaGenerationResult(RecallGenerationResult):
-    questions: List[GeneratedVasta] = Field(..., max_length=12)
+    questions: List[GeneratedVasta]
+    _cap = field_validator("questions", mode="before")(_first_questions)
 
 
 class TemplateVariable(BaseModel):

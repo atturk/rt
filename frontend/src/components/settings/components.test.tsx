@@ -287,24 +287,23 @@ describe('ComponentsSection', () => {
     expect(screen.queryByTestId('component-row-macparakeet')).toBeNull()
   })
 
-  it('browser di sistema rilevato: nessun pallino, badge Non necessario e Scarica presente', async () => {
+  it('browser di sistema rilevato: badge «In uso» col browser di sistema e Scarica presente', async () => {
     const post = vi.spyOn(api, 'POST').mockResolvedValue(ok({ ...baseBrowser, state: 'downloading' }))
     renderComponents([
       { ...baseTranscription, state: 'ready' },
       {
         ...baseBrowser,
-        required: false,
+        required: true,
         system_browser: 'Microsoft Edge',
         in_use: 'system',
         description:
-          'Rilevato Microsoft Edge: RT usa quello, scaricare questo componente non è necessario. Se lo scarichi, RT usa questo',
+          'Serve per esportare in PDF e per le visualizzazioni. Finché non è pronto RT usa Microsoft Edge',
       },
     ])
 
     const browserRow = await screen.findByTestId('component-row-browser')
-    expect(within(browserRow).queryByTestId('component-row-dot-browser')).toBeNull()
-    expect(within(browserRow).getByTestId('component-badge-browser')).toHaveTextContent('Non necessario')
-    expect(browserRow).toHaveTextContent('Rilevato Microsoft Edge: RT usa quello, scaricare questo componente non è necessario.')
+    expect(within(browserRow).getByTestId('component-badge-browser')).toHaveTextContent('In uso: Microsoft Edge')
+    expect(browserRow).toHaveTextContent('Finché non è pronto RT usa Microsoft Edge')
 
     const user = userEvent.setup()
     await user.click(within(browserRow).getByRole('button', { name: 'Scarica' }))

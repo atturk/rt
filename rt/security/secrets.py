@@ -9,8 +9,10 @@ Porta SecretStore (get, set, delete, list_names) con due implementazioni:
   prima è quella attiva) vengono lette con MultiFernet, così la rotazione non perde nulla.
   Una futura DbSecretStore (fase B) implementerà la stessa porta.
 
-Chiave master, in ordine: variabile RT_MASTER_KEY, portachiavi di sistema via keyring
-(servizio "rt", voce "master_key"), altrimenti SecretStoreError con le istruzioni.
+Chiave master, in ordine: variabile RT_MASTER_KEY, portachiavi di sistema
+(su macOS tramite /usr/bin/security con servizio "rt", voce "master_key_v2";
+su Windows/Linux tramite keyring con servizio "rt", voce "master_key"),
+altrimenti SecretStoreError con le istruzioni.
 
 Priorità di risoluzione di un segreto: variabile d'ambiente esplicita > store cifrato > .env
 (deprecato quando lo store esiste). apply_to_environ() riversa lo store in os.environ senza
@@ -20,9 +22,12 @@ os.environ come prima. Senza secrets.enc non succede nulla: tutto funziona come 
 Nessun valore di un segreto compare in messaggi d'errore, log o repr.
 """
 import base64
+import hashlib
 import json
 import logging
 import os
+import subprocess
+import sys
 import tempfile
 import threading
 from abc import ABC, abstractmethod
@@ -36,8 +41,11 @@ PathLike = Union[str, Path]
 
 MASTER_KEY_ENV = "RT_MASTER_KEY"
 SECRETS_FILE_ENV = "RT_SECRETS_FILE"
+STORE_INJECTED_ENV = "RT_STORE_INJECTED"
 KEYRING_SERVICE = "rt"
 KEYRING_USERNAME = "master_key"
+KEYRING_USERNAME_V2 = "master_key_v2"
+SECURITY_BIN = "/usr/bin/security"
 SECRETS_FILENAME = "secrets.enc"
 FILE_FORMAT_VERSION = 1
 
@@ -126,8 +134,82 @@ def validate_master_key(raw: str) -> List[str]:
     return keys
 
 
+_lock = threading.RLock()
+_cached_master_key: Optional[str] = None
+
+
+def keyring_account_name() -> str:
+    return KEYRING_USERNAME_V2 if sys.platform == "darwin" else KEYRING_USERNAME
+
+
+def invalidate_master_key_cache() -> None:
+    """Azzera la cache in memoria della chiave master per il processo corrente."""
+    global _cached_master_key
+    with _lock:
+        _cached_master_key = None
+
+
+def _mac_get() -> Optional[str]:
+    """Legge la chiave master da Keychain via /usr/bin/security (voce master_key_v2)."""
+    try:
+        res = subprocess.run(
+            [SECURITY_BIN, "find-generic-password", "-s", KEYRING_SERVICE, "-a", KEYRING_USERNAME_V2, "-w"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except Exception as exc:
+        logger.debug("Portachiavi macOS non disponibile: %s", type(exc).__name__)
+        return None
+    if res.returncode != 0:
+        return None
+    raw = res.stdout.decode("utf-8", errors="replace") if isinstance(res.stdout, bytes) else (res.stdout or "")
+    return raw.strip() or None
+
+
+def _mac_set(value: str) -> None:
+    """Salva la chiave master su Keychain via /usr/bin/security -i (mai negli argomenti)."""
+    clean = (value or "").strip()
+    if not clean or any(ch in clean for ch in ("\n", "\r", "\x00", " ", "\t", '"', "'")):
+        raise ValueError("Formato chiave master non valido per il portachiavi.")
+    cmd_line = f'add-generic-password -U -s {KEYRING_SERVICE} -a {KEYRING_USERNAME_V2} -l "RT" -w {clean}\n'
+    res = subprocess.run(
+        [SECURITY_BIN, "-i"],
+        input=cmd_line,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    # `security -i` può uscire con 0 anche se il comando su stdin fallisce: conta anche
+    # stderr e soprattutto la rilettura, così non si cifra mai con una chiave non salvata.
+    if res.returncode != 0 or (res.stderr or "").strip():
+        raise RuntimeError(f"security exited with code {res.returncode}")
+    if _mac_get() != clean:
+        raise RuntimeError("chiave master non ritrovata nel portachiavi dopo il salvataggio")
+
+
 def keyring_get_master_key() -> Optional[str]:
-    """Legge la chiave dal portachiavi di sistema; None se keyring manca o non ha la voce."""
+    """Legge la chiave dal portachiavi di sistema; None se manca o non è disponibile."""
+    if sys.platform == "darwin":
+        val = _mac_get()
+        if val:
+            return val
+        try:
+            import keyring
+            legacy = (keyring.get_password(KEYRING_SERVICE, KEYRING_USERNAME) or "").strip() or None
+        except Exception as exc:
+            logger.debug("Portachiavi legacy non disponibile: %s", type(exc).__name__)
+            return None
+        if not legacy:
+            return None
+        # La vecchia voce non si cancella: la cancellazione farebbe comparire un'altra
+        # richiesta del portachiavi, e la voce resta leggibile solo dalla vecchia build.
+        try:
+            _mac_set(legacy)
+            logger.info("chiave master spostata nella nuova voce del portachiavi")
+        except Exception as exc:
+            logger.debug("Copia nella nuova voce del portachiavi non riuscita: %s", type(exc).__name__)
+        return legacy
     try:
         import keyring
         return keyring.get_password(KEYRING_SERVICE, KEYRING_USERNAME) or None
@@ -138,28 +220,39 @@ def keyring_get_master_key() -> Optional[str]:
 
 def keyring_set_master_key(value: str) -> None:
     try:
-        import keyring
-        keyring.set_password(KEYRING_SERVICE, KEYRING_USERNAME, value)
+        if sys.platform == "darwin":
+            _mac_set(value)
+        else:
+            import keyring
+            keyring.set_password(KEYRING_SERVICE, KEYRING_USERNAME, value)
     except Exception as exc:
         raise SecretStoreError(
             f"Impossibile salvare la chiave master nel portachiavi di sistema ({type(exc).__name__}). "
             f"Usa la variabile {MASTER_KEY_ENV}."
         ) from None
+    invalidate_master_key_cache()
 
 
 def resolve_master_key() -> Optional[str]:
-    """RT_MASTER_KEY, poi portachiavi. None se nessuna delle due è impostata."""
+    """RT_MASTER_KEY, poi portachiavi (in cache nel processo). None se nessuna delle due è impostata."""
+    global _cached_master_key
     env_val = os.environ.get(MASTER_KEY_ENV, "").strip()
     if env_val:
         return env_val
-    return keyring_get_master_key()
+    with _lock:
+        if _cached_master_key is not None:
+            return _cached_master_key
+        val = keyring_get_master_key()
+        if val:
+            _cached_master_key = val
+        return val
 
 
 def _missing_key_message(path: Path) -> str:
     return (
         f"Trovato l'archivio segreti cifrato {path} ma nessuna chiave master: imposta la variabile "
         f"{MASTER_KEY_ENV} oppure salva la chiave nel portachiavi di sistema (servizio "
-        f"'{KEYRING_SERVICE}', voce '{KEYRING_USERNAME}'). Se la chiave è persa, sposta il file "
+        f"'{KEYRING_SERVICE}', voce '{keyring_account_name()}'). Se la chiave è persa, sposta il file "
         "e reinserisci le chiavi con 'rt secrets set'."
     )
 
@@ -326,10 +419,31 @@ def is_initialized(project_root: Optional[PathLike] = None) -> bool:
     return default_store_path(project_root).is_file()
 
 
-_lock = threading.RLock()
-_cache: Dict[str, object] = {}          # path -> (mtime_ns, size, {name: value})
+_cache: Dict[str, object] = {}          # path -> ((mtime_ns, size, sha256), {name: value})
 _injected: Dict[str, str] = {}          # nomi messi in os.environ dallo store
+_seeded_from_env: bool = False
 _warned: set = set()
+
+
+def _sync_injected_env() -> None:
+    """Propaga ai processi figli l'elenco dei segreti gestiti dallo store."""
+    if _injected:
+        os.environ[STORE_INJECTED_ENV] = ",".join(sorted(_injected))
+    else:
+        os.environ.pop(STORE_INJECTED_ENV, None)
+
+
+def _seed_injected_from_env() -> None:
+    """All'avvio di un figlio, riconosce i nomi ereditati dal padre che arrivano dallo store."""
+    global _seeded_from_env
+    if _seeded_from_env:
+        return
+    _seeded_from_env = True
+    raw = os.environ.get(STORE_INJECTED_ENV, "")
+    for part in raw.split(","):
+        name = part.strip()
+        if name and name in os.environ and name not in _injected:
+            _injected[name] = os.environ[name]
 
 
 def _invalidate_cache() -> None:
@@ -338,8 +452,9 @@ def _invalidate_cache() -> None:
 
 
 def _read_cached(store: EncryptedFileSecretStore) -> Dict[str, str]:
+    raw = store.path.read_bytes()
     st = store.path.stat()
-    stamp = (st.st_mtime_ns, st.st_size)
+    stamp = (st.st_mtime_ns, st.st_size, hashlib.sha256(raw).digest())
     key = str(store.path.resolve())
     with _lock:
         hit = _cache.get(key)
@@ -378,11 +493,21 @@ def apply_to_environ(dotenv_values: Optional[Dict[str, Optional[str]]] = None,
         return
     dotenv_values = dotenv_values or {}
     with _lock:
+        _seed_injected_from_env()
         for name, value in values.items():
             current = os.environ.get(name)
             if current is None or current == dotenv_values.get(name) or current == _injected.get(name):
                 os.environ[name] = value
                 _injected[name] = value
+        for name in list(_injected):
+            if name not in values and os.environ.get(name) == _injected[name]:
+                fallback = dotenv_values.get(name)
+                if fallback is not None:
+                    os.environ[name] = fallback
+                else:
+                    os.environ.pop(name, None)
+                _injected.pop(name, None)
+        _sync_injected_env()
         for name, value in dotenv_values.items():
             if value and name not in values and _is_known_secret_name(name) and os.environ.get(name) == value:
                 _warn_once(
@@ -402,15 +527,25 @@ def _is_known_secret_name(name: str) -> bool:
         return False
 
 
+def record_injected(name: str, value: str) -> None:
+    """Registra un segreto scritto nello store in questo processo e lo propaga ai figli."""
+    with _lock:
+        _seed_injected_from_env()
+        _injected[name] = value
+        _sync_injected_env()
+
+
 def injected_secret_values() -> List[str]:
     """Valori caricati dallo store cifrato, per la redazione in sanitize_secrets."""
     with _lock:
+        _seed_injected_from_env()
         return list(_injected.values())
 
 
 def source_of(name: str) -> str:
     """'store' se il valore corrente di os.environ[name] viene dallo store, altrimenti 'env'."""
     with _lock:
+        _seed_injected_from_env()
         injected = _injected.get(name)
     if injected is not None and os.environ.get(name) == injected:
         return "store"
@@ -420,12 +555,18 @@ def source_of(name: str) -> str:
 def forget_injected(name: str) -> None:
     """Dopo l'eliminazione di un segreto: il valore non va più redatto né riapplicato."""
     with _lock:
+        _seed_injected_from_env()
         _injected.pop(name, None)
         _cache.clear()
+        _sync_injected_env()
 
 
 def _reset_for_tests() -> None:
+    global _cached_master_key, _seeded_from_env
     with _lock:
         _cache.clear()
         _injected.clear()
+        _seeded_from_env = False
         _warned.clear()
+        _cached_master_key = None
+        os.environ.pop(STORE_INJECTED_ENV, None)

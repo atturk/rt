@@ -113,11 +113,27 @@ def test_empty_is_valid_but_missing_or_safe_is_invalid(model):
 
 
 @pytest.mark.parametrize('change', [{'options': ['A', 'A', 'B', 'C']}, {'correct_index': 4}, {'correct_index': True},
-    {'options': ['A'*101, 'B', 'C', 'D']}, {'question_text': ' '}, {'pregenerated_material': None}, {'type': 'mirata'}])
+    {'options': ['A'*201, 'B', 'C', 'D']}, {'question_text': 'A'*600}, {'question_text': ' '}, {'pregenerated_material': None}, {'type': 'mirata'}])
 def test_invalid_quiz_rejected(change):
     data = {'type': 'quiz', 'question_text': 'Domanda?', 'options': ['A', 'B', 'C', 'D'], 'correct_index': 0, 'pregenerated_material': 'Spiegazione'}
     with pytest.raises(ValidationError):
         RecallQuizGenerationResult.model_validate({'questions': [{**data, **change}]})
+
+
+def test_quiz_limits_and_12_question_cap():
+    quiz_item = {
+        'type': 'quiz',
+        'question_text': 'D' * 599,
+        'options': ['O' * 200, 'B', 'C', 'D'],
+        'correct_index': 0,
+        'pregenerated_material': 'Spiegazione',
+    }
+    res_quiz = RecallQuizGenerationResult.model_validate({'questions': [{**quiz_item, 'question_text': f'Domanda {i}?' + 'x' * 580} for i in range(15)]})
+    assert len(res_quiz.questions) == 12
+    res_mirata = RecallMirataGenerationResult.model_validate({'questions': [{'type': 'mirata', 'question_text': f'Mirata {i}?'} for i in range(15)]})
+    assert len(res_mirata.questions) == 12
+    res_vasta = RecallVastaGenerationResult.model_validate({'questions': [{'type': 'vasta', 'question_text': f'Vasta {i}?', 'pregenerated_material': 'Scaletta'} for i in range(15)]})
+    assert len(res_vasta.questions) == 12
 
 
 def test_empty_remembered_until_context_changes_or_explicit_regeneration(tmp_path):
@@ -252,6 +268,7 @@ def test_empty_checkpoint_and_resolved_cache_survive_database_export(tmp_path, r
 
 
 def test_mock_refill_uses_same_checkpoint_policy(tmp_path):
+    from rt.services import recall_service
     from rt.services.recall_service import needs_refill
     path = setup_mock_lesson(tmp_path, num_units=1)
     first = recall.generate_recall_batch(path, RecallQuestionType.MIRATA, 1, [], force_mock=True)
@@ -259,11 +276,15 @@ def test_mock_refill_uses_same_checkpoint_policy(tmp_path):
     # così le API in mock non restano senza riserva dopo la prima domanda.
     second = recall.generate_recall_batch(path, RecallQuestionType.MIRATA, 1, [], force_mock=True)
     assert len(first) == len(second) == 1 and first[0].question_text != second[0].question_text
-    assert needs_refill(path, RecallQuestionType.MIRATA, force_mock=True)
-    # Un'astensione reale esaurisce il gruppo e ferma i refill invariati.
-    with patch('rt.llm.client.LLMClient.call_structured', side_effect=lambda **kw: kw['response_model'](questions=[])):
-        assert recall.generate_recall_batch(path, RecallQuestionType.MIRATA, 1, []) == []
-    assert not needs_refill(path, RecallQuestionType.MIRATA, force_mock=False)
+    # Con auto_refill spento (predefinito) needs_refill è sempre False.
+    assert not needs_refill(path, RecallQuestionType.MIRATA, force_mock=True)
+    cfg_on = RTConfig(recall={'auto_refill': True})
+    with patch('rt.core.config.read_config', return_value=cfg_on):
+        assert needs_refill(path, RecallQuestionType.MIRATA, force_mock=True)
+        # Un'astensione reale esaurisce il gruppo e ferma i refill invariati.
+        with patch('rt.llm.client.LLMClient.call_structured', side_effect=lambda **kw: kw['response_model'](questions=[])):
+            assert recall.generate_recall_batch(path, RecallQuestionType.MIRATA, 1, []) == []
+        assert not needs_refill(path, RecallQuestionType.MIRATA, force_mock=False)
 
 
 def test_vasta_receives_each_unit_assessment_without_inventing_group_score(tmp_path):

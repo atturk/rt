@@ -1,12 +1,12 @@
 """
 tests/test_api_settings_probes.py
-RT4-FA5: "Prova" di connessione e modello (anche prima di salvarli) e ricerca web con SearXNG,
-contro server finti su 127.0.0.1. Nessuna risposta contiene la chiave.
+RT4-FA5: "Prova" di connessione e modello (anche prima di salvarli), contro server finti su
+127.0.0.1. Nessuna risposta contiene la chiave.
 """
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.api_support import fake_llm_server, fake_searxng_server, workspace_with_example_config
+from tests.api_support import fake_llm_server, workspace_with_example_config
 
 KEY = "sk-segreto-prova-modello-0123456789abcdef"
 
@@ -123,60 +123,3 @@ def test_model_test_mock_and_validation(api_client, ws, monkeypatch):
     assert res.status_code == 422 and res.json()["error"]["code"] == "invalid_setting"
     assert api_client.post("/api/v1/settings/models/test", json={"connection": "Locale", "model": " "}).status_code == 422
 
-
-def test_web_search_saved_and_read_by_add_images(api_client, api_token, ws):
-    assert api_client.get("/api/v1/settings").json()["web_search"] == {"searxng_base_url": None, "contextual_verification": False}
-    res = api_client.put("/api/v1/settings/web-search", json={"searxng_base_url": " http://localhost:8088/ ", "contextual_verification": True})
-    assert res.status_code == 200, res.text
-    ws_data = fresh(api_token).get("/api/v1/settings").json()["web_search"]
-    assert ws_data["searxng_base_url"] == "http://localhost:8088"
-    assert ws_data["contextual_verification"] is True
-    # add_images legge l'URL da load_config(): nessun file da modificare a mano
-    from rt.core.config import load_config
-    assert load_config().searxng_base_url == "http://localhost:8088"
-    assert load_config().contextual_web_search is True
-    # Il solo interruttore non tocca l'URL
-    assert api_client.put("/api/v1/settings/web-search", json={"contextual_verification": False}).status_code == 200
-    ws_data = fresh(api_token).get("/api/v1/settings").json()["web_search"]
-    assert ws_data["searxng_base_url"] and ws_data["contextual_verification"] is False
-    assert api_client.put("/api/v1/settings/web-search", json={"searxng_base_url": "localhost"}).status_code == 422
-    assert api_client.put("/api/v1/settings/web-search", json={"searxng_base_url": "", "contextual_verification": False}).status_code == 200
-    assert fresh(api_token).get("/api/v1/settings").json()["web_search"]["searxng_base_url"] is None
-    assert fresh(api_token).get("/api/v1/settings").json()["web_search"]["contextual_verification"] is False
-
-
-def test_web_search_test_counts_results(api_client, ws):
-    server, url = fake_searxng_server(results=4)
-    try:
-        data = api_client.post("/api/v1/settings/web-search/test", json={"searxng_base_url": url}).json()
-    finally:
-        server.shutdown()
-    assert data["ok"] is True and data["results"] == 4 and "4 immagini" in data["message"]
-
-
-def test_web_search_test_explains_json_format(api_client, ws):
-    server, url = fake_searxng_server(json_enabled=False)
-    try:
-        data = api_client.post("/api/v1/settings/web-search/test", json={"searxng_base_url": url}).json()
-    finally:
-        server.shutdown()
-    assert data["ok"] is False and data["results"] == 0
-    assert "formato JSON" in data["message"] and "search.formats" in data["message"]
-
-
-def test_web_search_test_unreachable(api_client, ws):
-    data = api_client.post("/api/v1/settings/web-search/test", json={"searxng_base_url": "http://127.0.0.1:9"}).json()
-    assert data["ok"] is False and "Impossibile raggiungere SearXNG" in data["message"]
-
-
-def test_add_images_web_search_surfaces_json_error(tmp_path):
-    from types import SimpleNamespace
-    from rt.pipeline.add_images import fetch_web_images
-    server, url = fake_searxng_server(json_enabled=False)
-    unit = SimpleNamespace(id="1.1", title="Lipidi", key_concepts=["Lipidi"])
-    outline = SimpleNamespace(macro_sections=[SimpleNamespace(id="1", title="Lipidi", units=[unit])])
-    try:
-        with pytest.raises(ValueError, match="search.formats"):
-            fetch_web_images(str(tmp_path), outline, per_unit=2, base_url=url)
-    finally:
-        server.shutdown()

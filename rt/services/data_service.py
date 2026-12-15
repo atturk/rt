@@ -845,6 +845,8 @@ def _migrate_platform_data_dir(say: Callable[[str], None],
     reset_database_cache()
     _cached_config.cache_clear()
     bundle.apply_env()
+    from rt.services.backup_service import cleanup_local_backups
+    cleanup_local_backups(new_dir)
     say(f"📦 Cartella dati spostata in {new_dir} (rimando lasciato in {old_dir}).")
     return True
 

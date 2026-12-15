@@ -20,7 +20,7 @@ from rt.core.state import transition_to, WorkflowState
 from rt.core.manifest import load_manifest
 from rt.core.config import load_config, JevConfig
 from rt.llm.client import LLMClient
-from rt.services.prompt_settings import append_extra, effective_system
+from rt.services.prompt_settings import append_extra, effective_system, lesson_comment_block
 from rt.llm.prompts import (
     SCIENCE_REVIEW_SYSTEM_PROMPT,
     build_science_review_user_prompt,
@@ -464,6 +464,9 @@ def _review_unit(client: LLMClient, unit: DraftUnit, idx: int, total_units: int,
             unit_title = unit_title[:25] + "..."
         unit_label = f"unit {idx}/{total_units} ({unit.unit_id}: {unit_title})" if unit_title else f"unit {idx}/{total_units} ({unit.unit_id})"
 
+        comment_block = lesson_comment_block(lesson_dir, "review")
+        if comment_block:
+            prompt += "\n\n" + comment_block
         prompt = append_extra(lesson_dir, "review", prompt)
         initial_findings = _validated_review_issues(
             client, unit, prompt, lesson_dir, unit_label, seg_by_id)
@@ -539,9 +542,18 @@ def _apply_second_pass_review(
                 return f"[Fonte: {m.fonte}, pag. {m.pagina}, affidabilità {rel}]"
             return f"[Fonte: {m.fonte}, pag. {m.pagina}]"
 
-        matched_pages_text = "\n\n".join(
-            f"{_match_label(m)}\n{m.testo}" for m in matches
-        )
+        seen_notes = set()
+        page_blocks = []
+        for m in matches:
+            label = _match_label(m)
+            key = getattr(m, "source_id", "") or m.fonte
+            nota = (getattr(m, "nota", None) or "").strip()
+            if nota and key not in seen_notes:
+                seen_notes.add(key)
+                page_blocks.append(f"{label}\nNota dello studente su questo file: «{nota}»\n{m.testo}")
+            else:
+                page_blocks.append(f"{label}\n{m.testo}")
+        matched_pages_text = "\n\n".join(page_blocks)
         second_prompt = build_second_pass_review_prompt(
             claim=issue.claim,
             reason=issue.reason,
@@ -898,6 +910,9 @@ def run_review_part(lesson_dir: str, part: dict, force_mock: bool = False) -> di
     prompt += ("\n\nTRATTO DA CONTROLLARE (il resto dell'unità è solo contesto):\n"
                + json.dumps(selection.quote, ensure_ascii=False)
                + "\nSegnala soltanto problemi la cui citazione si trova dentro questo tratto.")
+    comment_block = lesson_comment_block(lesson_dir, "review")
+    if comment_block:
+        prompt += "\n\n" + comment_block
     generated = _validated_review_issues(LLMClient(force_mock=force_mock), unit,
         append_extra(lesson_dir, 'review', prompt), lesson_dir, f'parte ({unit.unit_id})',
         {s.id: s for s in segments.segments})

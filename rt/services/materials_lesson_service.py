@@ -16,7 +16,7 @@ from rt.storage import fs
 
 def create_source_lesson(*, audio, materiali, appunti='', principale=None, allega_materiali=True,
                          unisci=True, opzioni=None,
-                         date, materia, docente='', ora='', dest_dir):
+                         date, materia, docente='', ora='', commento_ia='', dest_dir):
     date = parse_flexible_date(date)
     materia = sanitize_filename_part((materia or '').strip().upper())
     if not materia:
@@ -25,6 +25,7 @@ def create_source_lesson(*, audio, materiali, appunti='', principale=None, alleg
         raise ValueError('Aggiungi almeno una fonte')
     docente = docente or ''
     ora = ora or ''
+    commento = (commento_ia or '').replace('\r\n', '\n').strip()
     from rt.services.lesson_conflicts import require_no_lesson_conflict, create_lesson_directory
     require_no_lesson_conflict(date, materia, ora, dest_dir)
     # Verifica la principale prima di creare la lezione.
@@ -73,6 +74,9 @@ def create_source_lesson(*, audio, materiali, appunti='', principale=None, alleg
             'allega_materiali': bool(materiali and allega_materiali)}
         with fs.open(lesson_path(lesson_dir, 'info.yaml'), 'w', encoding='utf-8') as stream:
             yaml.safe_dump(info, stream, allow_unicode=True, sort_keys=False)
+            if commento:
+                from rt.core.state import info_yaml_line
+                stream.write(info_yaml_line('commento_ia', commento))
         if merged_dir:
             try:
                 audio_sources = [add_source(lesson_dir, 'audio', 'audio completo.m4a', None, source_path=temp_merged, parti=parts)]

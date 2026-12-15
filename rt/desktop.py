@@ -76,6 +76,9 @@ def prepare(version: str, say: Callable[[str], None]) -> bool:
     say("⚙️  Preparo RT (solo alla prima apertura e dopo un aggiornamento)...")
     os.environ["RT_NONINTERACTIVE"] = "1"
     ok = data_service.post_update(say=say)
+    from rt.security.secrets import default_store_path, resolve_master_key
+    if default_store_path().is_file():
+        resolve_master_key()
     ensure_secrets(say)
     if ok:
         try:
@@ -466,10 +469,13 @@ def _spawn_windows_server(port: Optional[int], say: Callable[[str], None]) -> tu
         started = time.monotonic()
         spawned = not api_is_up(resolved)
         if spawned:
+            from rt.core.log_stamp import rotate_logs
+            logs_dir = paths.sub_dir("logs", create=True)
+            rotate_logs(logs_dir, names=["api.log"])
             pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
             if not os.path.isfile(pythonw):
                 raise RuntimeError("Manca pythonw.exe nell'app: reinstalla RT.")
-            with open(os.path.join(paths.sub_dir("logs", create=True), "api.log"),
+            with open(os.path.join(logs_dir, "api.log"),
                       "a", encoding="utf-8", newline="\n") as log:
                 proc = subprocess.Popen(
                     [pythonw, os.path.join(paths.project_root(), "bin", "rt"),
@@ -483,7 +489,8 @@ def _spawn_windows_server(port: Optional[int], say: Callable[[str], None]) -> tu
 
 
 def run_windows(port: Optional[int], open_browser: bool, say: Callable[[str], None], browser: bool = False,
-                *, needs_prepare: bool = False, prepare_cb: Optional[Callable[[Callable[[str], None]], bool]] = None) -> int:
+                *, needs_prepare: bool = False, prepare_cb: Optional[Callable[[Callable[[str], None]], bool]] = None,
+                bring_to_front: bool = False) -> int:
     """Il server vive in un processo nascosto, separato dalla finestra. Lancia --serve
     subito (in parallelo alla preparazione dati e al caricamento di webview)."""
     from rt import window
@@ -533,6 +540,8 @@ def run_windows(port: Optional[int], open_browser: bool, say: Callable[[str], No
             report("Apro l'interfaccia…", _timing_lines_since(log_offset))
             return f"http://127.0.0.1:{resolved}"
 
+        if bring_to_front:
+            return window.open_splash_window(prepare_fn, first_open=needs_prepare, bring_to_front=True)
         return window.open_splash_window(prepare_fn, first_open=needs_prepare)
 
     from rt.api.launcher import run_spa
@@ -548,10 +557,13 @@ def run_windows(port: Optional[int], open_browser: bool, say: Callable[[str], No
         started = time.monotonic()
         spawned = not api_is_up(port)
         if spawned:
+            from rt.core.log_stamp import rotate_logs
+            logs_dir = paths.sub_dir("logs", create=True)
+            rotate_logs(logs_dir, names=["api.log"])
             pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
             if not os.path.isfile(pythonw):
                 raise RuntimeError("Manca pythonw.exe nell'app: reinstalla RT.")
-            with open(os.path.join(paths.sub_dir("logs", create=True), "api.log"),
+            with open(os.path.join(logs_dir, "api.log"),
                       "a", encoding="utf-8", newline="\n") as log:
                 proc = subprocess.Popen(
                     [pythonw, os.path.join(paths.project_root(), "bin", "rt"),
@@ -572,6 +584,8 @@ def run_windows(port: Optional[int], open_browser: bool, say: Callable[[str], No
         return 0
     if not browser:
         if window.available():
+            if bring_to_front:
+                return window.open_window(f"http://127.0.0.1:{port}", bring_to_front=True)
             return window.open_window(f"http://127.0.0.1:{port}")
         if os.environ.get("RT_WINDOW_SMOKE") == "1":
             return 1
@@ -637,8 +651,14 @@ def check_installing() -> bool:
     return False
 
 
+_pending_after_update = False
+
+
 def run(port: Optional[int] = None, open_browser: bool = True, browser: bool = False,
-        serve: bool = False) -> int:
+        serve: bool = False, after_update: bool = False) -> int:
+    global _pending_after_update
+    bring_to_front = bool(after_update or _pending_after_update)
+    _pending_after_update = False
     say = _sayer()
     if not serve and check_installing():
         return 0
@@ -651,6 +671,7 @@ def run(port: Optional[int] = None, open_browser: bool = True, browser: bool = F
             port, open_browser, say, browser=browser,
             needs_prepare=first_open,
             prepare_cb=None if (open_browser and not browser) else (lambda s: prepare(version, s)),
+            bring_to_front=bring_to_front,
         )
     from rt.core.config import load_env_file
     load_env_file(override=True)
@@ -711,6 +732,11 @@ def cmd_desktop(args: argparse.Namespace) -> None:
     if _try_fast_activate(args):
         return
 
+    if not getattr(args, "serve", False):
+        from rt.core.log_stamp import rotate_logs
+        # Solo desktop.log: api/worker/menubar girano come servizi e li ruota service_manager a processi fermi.
+        rotate_logs(os.path.join(paths.default_data_dir(), "logs"), names=["desktop.log"])
+
     if getattr(args, "after_update", False):
         try:
             from rt.core import app_update
@@ -727,6 +753,8 @@ def cmd_desktop(args: argparse.Namespace) -> None:
                 log = "api.log" if getattr(args, "serve", False) else "desktop.log"
                 setattr(sys, name, open(os.path.join(paths.sub_dir("logs", create=True), log),
                                         "a", encoding="utf-8", buffering=1, newline="\n"))
+    global _pending_after_update
+    _pending_after_update = bool(getattr(args, "after_update", False))
     try:
         code = run(port=args.port, open_browser=not args.no_browser,
                    browser=getattr(args, "browser", False), serve=getattr(args, "serve", False))
@@ -734,6 +762,8 @@ def cmd_desktop(args: argparse.Namespace) -> None:
         _sayer()(f"❌ RT non si è avviato: {exc}")
         _alert(f"RT non si è avviato: {exc}")
         code = 1
+    finally:
+        _pending_after_update = False
     if code and sys.platform == "win32" and sys.stdin and sys.stdin.isatty():
         input("\nPremi Invio per chiudere questa finestra.")
     if code:

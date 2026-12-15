@@ -19,9 +19,14 @@ def definition(**changes):
 def test_registry_validation_and_stable_identifiers():
     item = CustomQuestionType(**definition())
     assert item.id == 'query-sql'
+    assert item.varianti == 'no' and item.varianti_numero == 1
+    assert CustomQuestionType(**definition(varianti=True)).varianti == 'dopo'
+    assert CustomQuestionType(**definition(varianti=False)).varianti == 'no'
+    assert CustomQuestionType(**definition(varianti='subito', varianti_numero=3)).varianti_numero == 3
     assert item.model_copy(update={'nome': 'Altro nome'}).id == 'query-sql'
     for changes in [{'materie': []}, {'materie': [' ']}, {'nome': ' '}, {'id': 'quiz'},
-                    {'id': 'Non valido'}, {'correzione': 'numero'}]:
+                    {'id': 'Non valido'}, {'correzione': 'numero'},
+                    {'varianti': 'sempre'}, {'varianti_numero': 0}, {'varianti_numero': 4}]:
         with pytest.raises(ValidationError):
             CustomQuestionType(**definition(**changes))
     with pytest.raises(ValidationError):
@@ -35,10 +40,15 @@ def test_registry_validation_and_stable_identifiers():
 
 def test_gallery_has_data_not_registered_types():
     gallery = templates()
+    by_id = {t['id']: t for t in gallery}
     assert len(gallery) == 7
     assert {t['nome'] for t in gallery} >= {'Caso clinico', 'Esercizio', 'Query SQL'}
     assert all(t['materie'] == [] for t in gallery)
     assert 'originali' not in gallery[0]
+    assert by_id['esercizio']['varianti'] == 'dopo' and by_id['esercizio']['varianti_numero'] == 1
+    assert by_id['caso-clinico']['varianti'] == 'subito' and by_id['caso-clinico']['varianti_numero'] == 3
+    for slug in ('query-sql', 'codice', 'timeline-di-eventi', 'classificazione', 'dimostrazione'):
+        assert by_id[slug]['varianti'] == 'no'
 
 
 def test_initial_registry_and_file_migration_are_idempotent(tmp_path, monkeypatch):

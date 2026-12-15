@@ -85,8 +85,15 @@ def _update_locked(lesson_id: int, lesson_dir: str, updates: Dict[str, Any]) -> 
             # Il titolo del documento segue quello scelto dall'utente anche al prossimo build.
             if 'titolo' in changed:
                 changed['titolo_personalizzato'] = 'true'
-            changed['metadati_modificati'] = 'true'
-            update_info_yaml(lesson_path(current, "info.yaml"), changed)
+            # Il commento IA non entra nelle impronte e non invalida nulla: aggiorniamo
+            # metadati_modificati solo se è cambiato almeno un altro campo.
+            if any(k != 'commento_ia' for k in changed):
+                changed['metadati_modificati'] = 'true'
+            yaml_updates = {
+                k: (None if k == 'commento_ia' and v == '' else v)
+                for k, v in changed.items()
+            }
+            update_info_yaml(lesson_path(current, "info.yaml"), yaml_updates)
             manifest = load_manifest(current)
             if manifest:
                 manifest.date, manifest.subject = info.get('data', ''), info.get('materia', '')

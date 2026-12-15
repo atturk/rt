@@ -402,30 +402,6 @@ describe('SourcesSection (Wireframe RT-fonti-materie scena 2)', () => {
       window.matchMedia = originalMatchMedia
     }
   })
-
-  it('mostra materiali non collocati se presenti nella sourcesView', async () => {
-    vi.spyOn(api, 'GET').mockImplementation(async (path) => ({
-      data: String(path).endsWith('/versions')
-        ? []
-        : {
-            ...mockView,
-            unplaced: [
-              {
-                source_id: 's_mat_1',
-                source_file: 'Slide_extra.pdf',
-                page: 7,
-                macro_id: '1',
-              },
-            ],
-          },
-      response: new Response(),
-    } as never))
-    renderComponent()
-    expect(await screen.findByTestId('unplaced-materials')).toBeInTheDocument()
-    expect(screen.getByText('Materiali non collocati')).toBeInTheDocument()
-    expect(screen.getByText('Slide_extra.pdf, pag. 7')).toBeInTheDocument()
-    expect(screen.getByText('Sezione 1')).toBeInTheDocument()
-  })
 })
 
 it('chiede conferma prima di togliere una fonte usata e permette di annullare', async () => {
@@ -568,5 +544,132 @@ describe('SourcesSection: Fonti comprimibili e foto raggruppate', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Togli' }))
     await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith('/api/v1/lessons/42/sources/s_photo_3'))
+  })
+
+  it("salva la nota della fonte con PATCH contenente solo nota", async () => {
+    const matView: SourcesView = {
+      sources: [
+        {
+          id: 's_mat_1',
+          tipo: 'materiale',
+          file: 'Slide_anemie.pdf',
+          impronta: 'imp4',
+          aggiunta_il: '2026-10-12',
+          ordine: 1,
+          nome: 'Slide_anemie.pdf',
+          pagine_totali: 34,
+          usata: true,
+        },
+      ],
+      has_unused_sources: false,
+      can_undo: false,
+      ultimo_aggiornamento: null,
+      principale: 's_mat_1',
+      ordine_usato: ['s_mat_1'],
+      principale_usato: 's_mat_1',
+      solo_ricostruzione: false,
+    }
+    vi.spyOn(api, 'GET').mockImplementation((path: string) => {
+      if (path === '/api/v1/lessons/42/sources') {
+        return Promise.resolve({ data: matView, error: undefined, response: new Response('{}', { status: 200 }) } as never)
+      }
+      return Promise.resolve({ data: [], error: undefined, response: new Response('[]', { status: 200 }) } as never)
+    })
+    const patchSpy = vi.spyOn(api, 'PATCH').mockResolvedValue({
+      data: { ...matView.sources[0], nota: 'Nota salvata' },
+      error: undefined,
+      response: new Response('{}', { status: 200 }),
+    } as never)
+
+    renderComponent(42)
+    await screen.findByTestId('source-row-s_mat_1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni Slide_anemie.pdf' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: "Nota per l'IA" }))
+
+    const noteTextarea = screen.getByLabelText("Nota per l'IA")
+    fireEvent.change(noteTextarea, { target: { value: 'Nota salvata' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salva' }))
+
+    await waitFor(() =>
+      expect(patchSpy).toHaveBeenCalledWith('/api/v1/lessons/{lesson_id}/sources/{sid}', {
+        params: { path: { lesson_id: 42, sid: 's_mat_1' } },
+        body: { nota: 'Nota salvata' },
+      }),
+    )
+  })
+
+  it('mostra Tooltip app senza title nativi su stellina, pallino Non ancora usata, scudi e nota', async () => {
+    const tooltipView: SourcesView = {
+      sources: [
+        {
+          id: 's_aud_1',
+          tipo: 'audio',
+          file: 'part1.m4a',
+          impronta: 'imp1',
+          aggiunta_il: '2026-10-12',
+          ordine: 1,
+          nome: 'Registrazione · parte 1',
+          durata_s: 3600,
+          usata: true,
+        },
+        {
+          id: 's_doc_1',
+          tipo: 'appunti',
+          file: 'appunti.txt',
+          impronta: 'imp2',
+          aggiunta_il: '2026-10-12',
+          ordine: 2,
+          nome: 'Appunti',
+          affidabilita: 'alta',
+          nota: 'Nota speciale',
+          usata: false,
+        },
+      ],
+      has_unused_sources: true,
+      can_undo: false,
+      ultimo_aggiornamento: null,
+      principale: 's_aud_1',
+      ordine_usato: ['s_aud_1'],
+      principale_usato: 's_aud_1',
+      solo_ricostruzione: false,
+    }
+    vi.spyOn(api, 'GET').mockImplementation((path: string) => {
+      if (path === '/api/v1/lessons/42/sources') {
+        return Promise.resolve({ data: tooltipView, error: undefined, response: new Response('{}', { status: 200 }) } as never)
+      }
+      return Promise.resolve({ data: [], error: undefined, response: new Response('[]', { status: 200 }) } as never)
+    })
+
+    renderComponent(42)
+    await screen.findByTestId('source-row-s_aud_1')
+
+    const star = screen.getByTestId('star-primary')
+    expect(star).not.toHaveAttribute('title')
+    vi.spyOn(star, 'matches').mockReturnValue(true)
+    fireEvent.focus(star)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Fonte principale: la registrazione guida la scaletta')
+    fireEvent.blur(star)
+
+    const dots = screen.getAllByTestId('source-unused-dot')
+    for (const dot of dots) {
+      expect(dot).toHaveAttribute('role', 'img')
+      expect(dot).toHaveAttribute('aria-label', 'Non ancora usata')
+      expect(dot).not.toHaveAttribute('title')
+    }
+    vi.spyOn(dots[0], 'matches').mockReturnValue(true)
+    fireEvent.focus(dots[0])
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Non ancora usata: premi Aggiorna per usarla')
+    fireEvent.blur(dots[0])
+
+    const chooseStar = screen.getByTestId('star-choose-s_doc_1')
+    expect(chooseStar).not.toHaveAttribute('title')
+    vi.spyOn(chooseStar, 'matches').mockReturnValue(true)
+    fireEvent.focus(chooseStar)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Usa come fonte principale')
+    fireEvent.blur(chooseStar)
+
+    expect(screen.getByLabelText('Affidabilità alta')).not.toHaveAttribute('title')
+    expect(screen.getByTestId('badge-note')).not.toHaveAttribute('title')
   })
 })

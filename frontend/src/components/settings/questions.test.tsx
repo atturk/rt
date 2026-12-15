@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { vi } from 'vitest'
 import { api } from '@/api/client'
 import { QuestionsSettingsSection } from './questions'
-const definition = { id: 'query-sql', nome: 'Query SQL', icona: 'Database', materie: ['Informatica'], cerca: 'Trova query', chiedi: 'Chiedi una query', anche_adatti: false, continua: false, correzione: 'soluzione', varianti: false }
+const definition = { id: 'query-sql', nome: 'Query SQL', icona: 'Database', materie: ['Informatica'], cerca: 'Trova query', chiedi: 'Chiedi una query', anche_adatti: false, continua: false, correzione: 'soluzione', varianti: 'no', varianti_numero: 1 } as const
 const result = (data: unknown) => ({ data, response: new Response('{}', { status: 200 }) })
 function setup() {
   vi.spyOn(api, 'GET').mockImplementation((async (path: string) => result(path === '/api/v1/settings/questions' ? { types: [definition], templates: [definition], materie: ['Informatica', 'Storia'] } : path.includes('/export') ? definition : path === '/api/v1/lessons' ? [{ id: 7, titolo: 'Tabelle', materia: 'Informatica' }] : { units: [{ id: '1.1', title: 'SELECT' }] })) as never)
@@ -20,13 +20,17 @@ it('modifica i campi mantenendo l’id quando cambia il nome', async () => {
   const put = vi.spyOn(api, 'PUT').mockResolvedValue(result(definition) as never)
   setup(); await userEvent.click(await screen.findByRole('button', { name: 'Modifica Query SQL' }))
   expect(screen.getByLabelText('Identificativo')).toHaveAttribute('readonly')
+  expect(screen.queryByRole('button', { name: 'Numero di varianti' })).toBeNull()
   fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Tabelle' } })
   fireEvent.change(screen.getByLabelText('Cerca'), { target: { value: 'Trova tabelle' } })
   fireEvent.change(screen.getByLabelText('Chiedi'), { target: { value: 'Scrivi SELECT' } })
-  for (const label of ['Storia', 'Anche contenuti adatti', 'Unità consecutive', 'Varianti verificate']) await userEvent.click(screen.getByLabelText(label))
+  for (const label of ['Storia', 'Anche contenuti adatti', 'Unità consecutive']) await userEvent.click(screen.getByLabelText(label))
   await choose('Correzione', 'Testo della lezione')
+  await choose('Varianti', 'Dopo la risposta')
+  expect(screen.getByRole('button', { name: 'Numero di varianti' })).toBeVisible()
+  await choose('Numero di varianti', '2')
   await userEvent.click(screen.getByRole('button', { name: 'Salva tipo' }))
-  await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/settings/questions/{identifier}', { params: { path: { identifier: 'query-sql' } }, body: { ...definition, nome: 'Tabelle', cerca: 'Trova tabelle', chiedi: 'Scrivi SELECT', materie: ['Informatica', 'Storia'], anche_adatti: true, continua: true, varianti: true, correzione: 'testo' } }))
+  await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/settings/questions/{identifier}', { params: { path: { identifier: 'query-sql' } }, body: { ...definition, nome: 'Tabelle', cerca: 'Trova tabelle', chiedi: 'Scrivi SELECT', materie: ['Informatica', 'Storia'], anche_adatti: true, continua: true, varianti: 'dopo', varianti_numero: 2, correzione: 'testo' } }))
 })
 it('copia la galleria, richiede la materia e demanda l’id al server', async () => {
   const post = vi.spyOn(api, 'POST').mockResolvedValue(result(definition) as never)

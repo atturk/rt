@@ -132,7 +132,7 @@ svg{display:block}
 <div class="wrap">
 <header>
   <h1>Media della lezione e caricamento in Arricchimento</h1>
-  <span class="meta">RT 4.2.6 · MS1 rivisto · 15 ott 2026 · esempio: lezione RO del 7 ott, slide “Pianificazione strategica” (9 pagine)</span>
+  <span class="meta">RT 4.2.6 · MS1 rivisto · 15 ott 2026 · esempio: lezione RO, slide “Modelli di copertura” (9 pagine)</span>
 </header>
 
 <div class="cols">
@@ -147,7 +147,7 @@ svg{display:block}
       <div class="card">
         <div class="ct"><span>Aggiungi PDF o foto</span><button class="ib" aria-label="Chiudi"><svg width="16" height="16"><use href="#i-x"/></svg></button></div>
         <div class="drop">Trascina qui PDF o foto, oppure <u>scegli i file</u></div>
-        <div class="file"><svg width="16" height="16" style="color:var(--mute)"><use href="#i-pdf"/></svg><span>RO Pianificazione strategica.pdf</span><span class="n">9 pagine</span></div>
+        <div class="file"><svg width="16" height="16" style="color:var(--mute)"><use href="#i-pdf"/></svg><span>RO Modelli di copertura.pdf</span><span class="n">9 pagine</span></div>
         <div class="mode">
           <button class="ib" id="modeBtn" aria-pressed="false"><svg width="18" height="18" id="modeIco"><use href="#i-pages"/></svg></button>
           <p id="modeTxt"></p>
@@ -249,7 +249,7 @@ svg{display:block}
   btn.onclick=function(){mode=!mode;setMode()};setMode();
 
   var groups=[
-    {name:'RO Pianificazione strategica.pdf',open:true,pages:[{n:1,u:null},{n:2,u:'2.1'},{n:3,u:null},{n:4,u:null},{n:5,u:'1.2'},{n:6,u:null},{n:7,u:null},{n:8,u:null},{n:9,u:null}]},
+    {name:'RO Modelli di copertura.pdf',open:true,pages:[{n:1,u:null},{n:2,u:'2.1'},{n:3,u:null},{n:4,u:null},{n:5,u:'1.2'},{n:6,u:null},{n:7,u:null},{n:8,u:null},{n:9,u:null}]},
     {name:'Slide del docente (fonte della lezione)',open:false,pages:[],total:40}];
   var sel=new Set(),last=null,root=document.getElementById('grp');
   function page(id){var a=id.split('-');return groups[+a[0]].pages.find(function(q){return q.n===+a[1]})}

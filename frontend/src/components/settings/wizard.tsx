@@ -841,6 +841,7 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
   )
 }
 
+/** Browser per i PDF e convertitore delle presentazioni: RT li scarica da solo all'avvio, qui se ne vede l'avanzamento. */
 function WizardOptionalComponentsCard() {
   const components = useComponents()
   const items = Array.isArray(components.data) ? components.data : []
@@ -849,13 +850,15 @@ function WizardOptionalComponentsCard() {
 
   return (
     <section
-      className="rounded-lg border border-dashed bg-card"
-      aria-label="Componenti facoltativi"
+      className="rounded-lg border bg-card"
+      aria-label="Altri componenti"
       data-testid="wizard-optional-components"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
-        <span className="text-body font-medium text-foreground">Componenti facoltativi</span>
-        <Badge>FACOLTATIVO</Badge>
+      <div className="flex flex-col gap-0.5 border-b px-4 py-2.5">
+        <span className="text-body font-medium text-foreground">Altri componenti</span>
+        <span className="text-meta text-muted-foreground">
+          RT li scarica da solo, uno dopo l'altro: servono per i PDF e per le slide delle presentazioni.
+        </span>
       </div>
       <div className="divide-y divide-border/60">
         {optional.map((comp) => (

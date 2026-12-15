@@ -77,13 +77,13 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
     <h2>Oggi, con la risposta</h2>
     <p>Il popup cresce con citazione e risposta finché esce dalla pagina; la risposta in markdown si vede grezza (** e ###).</p>
     <div class="screen bad" aria-label="Oggi con la risposta">
-      <div class="doc"><span>…entro il tempo stabilito: <mark>N<sub>i</sub> = {j ∈ J : d<sub>ij</sub> ≤ T}</mark>…</span></div>
+      <div class="doc"><span>…entro il limite di capacità: <mark>C<sub>r</sub> = {k ∈ K : w<sub>rk</sub> ≤ B}</mark>…</span></div>
       <div class="pop" style="left:14px;right:14px;top:60px;height:560px">
         <div class="ph"><span class="q">?</span><b>Chiedi</b><span class="u">· unità 2.4</span><span class="acts">✕</span></div>
         <div class="body" style="overflow:hidden">
-          <div class="quote">Fissata la soglia temporale T, questi valori consentono di formalizzare la copertura. Per ogni nodo di servizio j ∈ J si definisce l'insieme dei nodi di domanda raggiungibili entro la soglia…</div>
-          <div class="req"><b>Richiesta:</b> cosa sono i nodi di domanda e i nodi di servizio?</div>
-          <div class="raw">Nella lezione di RO sui sistemi di emergenza territoriale, i due tipi di nodo definiscono **cosa** va servito e **chi** può servire.### Nodo di domanda (insieme I)Un **nodo di domanda** è un punto del territorio da cui può nascere una richiesta di intervento…</div>
+          <div class="quote">Fissato il vincolo di capacità B, questi valori consentono di formalizzare l'assegnazione. Per ogni risorsa k ∈ K si definisce l'insieme delle attività compatibili entro il limite…</div>
+          <div class="req"><b>Richiesta:</b> cosa sono l'insieme R e l'insieme K?</div>
+          <div class="raw">Nella lezione di RO sui modelli di assegnazione, i due insiemi definiscono **cosa** va eseguito e **chi** può eseguirlo.### Insieme delle attività (insieme R)Un **elemento di R** è un compito elementare che richiede l'allocazione di una risorsa disponibile…</div>
         </div>
       </div>
       <div class="cut">fine della pagina · risposta, copia e fonti qui sotto</div>
@@ -94,15 +94,15 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
     <h2>Desktop, richiesta</h2>
     <p>Prima dell'invio: citazione su 2 righe con “Mostra tutto”, campo e freccia sempre in fondo. ↵ invia, ⇧↵ va a capo.</p>
     <div class="screen" aria-label="Desktop richiesta">
-      <div class="doc"><span>…entro il tempo stabilito: <mark>N<sub>i</sub> = {j ∈ J : d<sub>ij</sub> ≤ T}</mark>…</span></div>
+      <div class="doc"><span>…entro il limite di capacità: <mark>C<sub>r</sub> = {k ∈ K : w<sub>rk</sub> ≤ B}</mark>…</span></div>
       <div class="pop" style="left:20px;top:70px;width:calc(100% - 40px);max-height:calc(100% - 82px)">
         <div class="ph"><svg class="dots" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><circle cx="4" cy="3" r="1.3"/><circle cx="10" cy="3" r="1.3"/><circle cx="4" cy="7" r="1.3"/><circle cx="10" cy="7" r="1.3"/><circle cx="4" cy="11" r="1.3"/><circle cx="10" cy="11" r="1.3"/></svg><span class="q">?</span><b>Chiedi</b><span class="u">· unità 2.4</span><span class="acts">✕</span></div>
         <div class="body">
-          <div class="quote clamp"><span>Fissata la soglia temporale T, questi valori consentono di formalizzare la copertura. Per ogni nodo di servizio j ∈ J si definisce l'insieme dei nodi di domanda raggiungibili entro la soglia: M<sub>j</sub> = {i ∈ I : d<sub>ij</sub> ≤ T}.</span>
+          <div class="quote clamp"><span>Fissato il vincolo di capacità B, questi valori consentono di formalizzare l'assegnazione. Per ogni risorsa k ∈ K si definisce l'insieme delle attività compatibili entro il limite: A<sub>k</sub> = {r ∈ R : w<sub>rk</sub> ≤ B}.</span>
             <button class="more" type="button">Mostra tutto</button></div>
         </div>
         <div class="comp">
-          <div class="field"><textarea id="t1" aria-label="Cosa vuoi chiedere?">cosa sono i nodi di domanda e i nodi di servizio?</textarea><button class="send" type="button" aria-label="Chiedi">↑</button></div>
+          <div class="field"><textarea id="t1" aria-label="Cosa vuoi chiedere?">cosa sono l'insieme R e l'insieme K?</textarea><button class="send" type="button" aria-label="Chiedi">↑</button></div>
           <span class="hint">↵ invia · ⇧↵ a capo</span>
         </div>
       </div>
@@ -113,24 +113,24 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
     <h2>Desktop, risposta lunga</h2>
     <p>Prova: trascina dall'intestazione, ridimensiona dall'angolo o dai bordi. Non esce mai dallo schermo; la risposta scorre dentro. ⤢ allarga a pannello, doppio clic sull'intestazione torna alla misura di default.</p>
     <div class="screen" id="desk" aria-label="Desktop risposta lunga">
-      <div class="doc"><span>…entro il tempo stabilito: <mark>N<sub>i</sub> = {j ∈ J : d<sub>ij</sub> ≤ T}</mark>…</span><span>La costruzione di tali insiemi si basa sulla rete viaria…</span></div>
+      <div class="doc"><span>…entro il limite di capacità: <mark>C<sub>r</sub> = {k ∈ K : w<sub>rk</sub> ≤ B}</mark>…</span><span>La costruzione degli insiemi ammissibili si basa sulla matrice dei costi…</span></div>
       <div class="pop" id="dpop" style="left:16px;top:56px;width:250px;height:400px">
         <div class="ph grip" id="dgrip" title="Trascina per spostare · doppio clic per la misura iniziale">
           <svg class="dots" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><circle cx="4" cy="3" r="1.3"/><circle cx="10" cy="3" r="1.3"/><circle cx="4" cy="7" r="1.3"/><circle cx="10" cy="7" r="1.3"/><circle cx="4" cy="11" r="1.3"/><circle cx="10" cy="11" r="1.3"/></svg>
           <span class="q">?</span><b>Chiedi</b><span class="u">· 2.4</span>
           <span class="acts"><button class="more" id="dmax" type="button" aria-label="Allarga a pannello" style="color:var(--mute);font-size:14px">⤢</button><span>✕</span></span></div>
         <div class="body">
-          <div class="quote clamp"><span>Fissata la soglia temporale T, questi valori consentono di formalizzare la copertura. Per ogni nodo di servizio j ∈ J si definisce l'insieme dei nodi di domanda raggiungibili entro la soglia.</span>
+          <div class="quote clamp"><span>Fissato il vincolo di capacità B, questi valori consentono di formalizzare l'assegnazione. Per ogni risorsa k ∈ K si definisce l'insieme delle attività compatibili entro il limite.</span>
             <button class="more" type="button">Mostra tutto</button></div>
-          <div class="req"><b>Richiesta:</b> cosa sono i nodi di domanda e i nodi di servizio?</div>
+          <div class="req"><b>Richiesta:</b> cosa sono l'insieme R e l'insieme K?</div>
           <div class="ans">
-            <p>Nella lezione di RO i due tipi di nodo sono gli estremi del problema di copertura: definiscono <b>cosa</b> va servito e <b>chi</b> può servire.</p>
-            <h4>Nodo di domanda (insieme I)</h4>
-            <p>Un <b>nodo di domanda</b> è un punto del territorio da cui può nascere una richiesta di intervento: un incrocio, un quartiere, un comune o una zona aggregata. Tutti questi punti formano l'insieme I.</p>
-            <h4>Nodo di servizio (insieme J)</h4>
-            <p>Un <b>nodo di servizio</b> è un punto candidato a ospitare una postazione di emergenza, per esempio un'ambulanza. L'insieme J raccoglie tutte le posizioni possibili.</p>
+            <p>Nella lezione di RO i due insiemi sono i lati del grafo di assegnazione: definiscono <b>cosa</b> va eseguito e <b>chi</b> può eseguirlo.</p>
+            <h4>Attività (insieme R)</h4>
+            <p>Un <b>elemento di R</b> è un compito elementare da allocare: una lavorazione, un turno, un pacchetto di dati o una richiesta. Tutti questi compiti formano l'insieme R.</p>
+            <h4>Risorse (insieme K)</h4>
+            <p>Un <b>elemento di K</b> è una risorsa candidata a eseguire il compito, per esempio una macchina o un nodo di calcolo. L'insieme K raccoglie tutte le risorse disponibili.</p>
             <h4>Il legame</h4>
-            <p>Con la soglia T, M<sub>j</sub> dice quali nodi di domanda copre il servizio j; N<sub>i</sub> dice quali servizi raggiungono in tempo il nodo i.</p>
+            <p>Con il limite B, A<sub>k</sub> dice quali attività può svolgere la risorsa k; C<sub>r</sub> dice quali risorse possono gestire l'attività r.</p>
           </div>
         </div>
         <div class="foot"><span>Salvata in Dettagli · $0.004</span><span class="sp">⧉ Copia</span></div>
@@ -145,18 +145,18 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
     <p>Foglio sopra la barra delle sezioni, con tre altezze come i fogli di iOS: trascina la maniglia o tocca i bottoni sotto. La risposta scorre dentro; il campo sta sopra la tastiera.</p>
     <div class="seg" role="group" aria-label="Altezza del foglio"><button type="button" data-h="140" aria-pressed="false">Basso</button><button type="button" data-h="300" aria-pressed="true">Metà</button><button type="button" data-h="500" aria-pressed="false">Pieno</button></div>
     <div class="screen phone" id="phone" aria-label="iPhone risposta">
-      <div class="doc"><span>…stabilito: <mark>N<sub>i</sub> = {j ∈ J : d<sub>ij</sub> ≤ T}</mark>. I due insiemi descrivono…</span></div>
+      <div class="doc"><span>…limite: <mark>C<sub>r</sub> = {k ∈ K : w<sub>rk</sub> ≤ B}</mark>. I due insiemi descrivono…</span></div>
       <div class="sheet" id="sheet" style="height:300px">
         <button class="handle" id="handle" type="button" aria-label="Cambia altezza"><i></i></button>
         <div class="ph" style="padding-top:2px"><span class="q">?</span><b>Chiedi</b><span class="u">· unità 2.4</span><span class="acts">✕</span></div>
         <div class="body">
-          <div class="req"><b>Richiesta:</b> cosa sono i nodi di domanda e i nodi di servizio?</div>
+          <div class="req"><b>Richiesta:</b> cosa sono l'insieme R e l'insieme K?</div>
           <div class="ans">
-            <p>I due tipi di nodo definiscono <b>cosa</b> va servito e <b>chi</b> può servire.</p>
-            <h4>Nodo di domanda (insieme I)</h4>
-            <p>Un punto del territorio da cui può nascere una richiesta di intervento: un incrocio, un quartiere, un comune.</p>
-            <h4>Nodo di servizio (insieme J)</h4>
-            <p>Un punto candidato a ospitare una postazione di emergenza.</p>
+            <p>I due insiemi definiscono <b>cosa</b> va eseguito e <b>chi</b> può eseguirlo.</p>
+            <h4>Attività (insieme R)</h4>
+            <p>Un compito elementare da allocare: una lavorazione, un turno, un pacchetto di dati.</p>
+            <h4>Risorse (insieme K)</h4>
+            <p>Una risorsa candidata a eseguire il compito.</p>
           </div>
         </div>
         <div class="foot"><span>Salvata in Dettagli</span><span class="sp">⧉ Copia</span></div>

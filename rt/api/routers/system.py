@@ -4,7 +4,7 @@ import sys
 import threading
 from typing import Literal, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from rt.api import auth, schemas
@@ -18,13 +18,18 @@ class Health(BaseModel):
     status: str = "ok"
     version: str
     database: bool
+    instance: Optional[str] = Field(
+        None,
+        description="Impronta anonima dell'utente del computer che esegue questo RT: due utenti dello stesso Mac hanno RT diversi",
+    )
 
 
 @router.get("/health", response_model=Health, summary="Stato del servizio (senza autenticazione)")
 def health(request: Request) -> Health:
     # Versione letta all'avvio: durante un aggiornamento il file VERSION cambia prima che questo processo si fermi.
+    from rt.core import paths
     from rt.db.engine import get_database
-    return Health(version=request.app.version, database=get_database() is not None)
+    return Health(version=request.app.version, database=get_database() is not None, instance=paths.instance_id())
 
 
 @router.post("/system/quit", status_code=204, summary="Ferma RT e il worker (solo da questo computer)",
@@ -100,21 +105,36 @@ class CompactAudioPreview(BaseModel):
     bytes_convertibili: int
     file_orfani: int
     bytes_orfani: int
+    file_grezzi: int = 0
+    bytes_grezzi: int = 0
+    immagini_png: int = 0
+    bytes_immagini_png: int = 0
     spazio_stimato_liberato: int
 
 
 @router.get("/system/compact-audio/preview", response_model=CompactAudioPreview,
-            summary="Stima dello spazio liberato convertendo wav/flac e cancellando audio orfani")
+            summary="Stima dello spazio liberato alleggerendo audio e immagini")
 def preview_compact_audio_endpoint(_actor: Actor) -> CompactAudioPreview:
     from rt.services.audio_compaction import preview_compact_audio
     return CompactAudioPreview(**preview_compact_audio())
 
 
 @router.post("/system/compact-audio", response_model=schemas.JobAccepted, status_code=202,
-             summary="Avvia il job per convertire in m4a i wav/flac e cancellare gli audio uniti orfani")
+             summary="Avvia il job per alleggerire audio e immagini (m4a, WebP, rimozione file superflui)")
 def start_compact_audio(actor: Actor):
     from rt.api.jobs import enqueue_job
     return enqueue_job("compact_audio", None, {}, actor)
+
+
+@router.get("/system/logs/debug", response_model=schemas.DebugLogOut,
+            summary="Raccoglie i registri di RT delle ultime ore per il debug (senza segreti)")
+def get_system_debug_logs(
+    _actor: Actor,
+    hours: int = Query(12, ge=1, le=72, description="Numero di ore di registro da includere (1..72)"),
+) -> schemas.DebugLogOut:
+    from rt.services.debug_bundle import logs_debug_text
+    text, meta = logs_debug_text(hours=hours)
+    return schemas.DebugLogOut(testo=text, bytes=meta["bytes"], troncato=meta["troncato"])
 
 
 @router.get("/system/info", response_model=SystemInfo, summary="Versione, canale di aggiornamento e cartelle di RT")

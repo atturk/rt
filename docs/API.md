@@ -82,7 +82,7 @@ ultimi caratteri; il valore completo solo con `POST /settings/telegram/reveal`).
 
 | Metodo e percorso | Cosa fa | Equivalente CLI |
 |---|---|---|
-| `GET /settings` | Trascrizione, Telegram, sei fasi, connessioni, credenziali, pricing, ricerca web (`web_search`); `data_dir` (dove stanno `rt.db` e `media/` per questo processo) e `setup_required` (sempre `false`: le lezioni stanno nel database, nessuna cartella da scegliere) | — |
+| `GET /settings` | Trascrizione, Telegram, sei fasi, connessioni, credenziali, pricing; `data_dir` (dove stanno `rt.db` e `media/` per questo processo) e `setup_required` (sempre `false`: le lezioni stanno nel database, nessuna cartella da scegliere) | — |
 | `PUT /settings/worker` | Job in parallelo del worker di `rt web` (1-4, default 2); `GET /settings` riporta anche i worker attivi ora | `rt worker --concurrency` |
 | `PUT /settings/transcription` | Motore STT (macparakeet o server compatibile) | — |
 | `PUT /settings/telegram/enabled` `{enabled}` | Accende o spegne le notifiche Telegram (`telegram.enabled` in `general.yaml`) | — |
@@ -95,8 +95,6 @@ ultimi caratteri; il valore completo solo con `POST /settings/telegram/reveal`).
 | `GET/PUT /settings/routes/{job}/{role}` | Route primaria, secondaria, fallback | file `config/*.yaml` |
 | `PUT /settings/pricing` | Pricing custom per provider e modello | — |
 | `POST /settings/models/test` | Prova connessione e modello (anche non salvati): chiamata minima e sincrona (prompt di poche parole, 16 token di uscita, timeout 20 s) con esito, latenza, stato HTTP ed errore del provider sanificato; con `mock` o `RT_API_MOCK=1` risponde subito senza rete | — |
-| `PUT /settings/web-search` | URL base di SearXNG (`searxng_base_url` in `general.yaml`, vuoto lo toglie); letto da `add_images` | `config/general.yaml` |
-| `POST /settings/web-search/test` | Ricerca immagini di prova su SearXNG (timeout 10 s): numero di risultati, o l'errore (anche il formato json non abilitato) | — |
 | `PUT /settings/notices` `{notice, dismissed}` | "Non mostrare più" per gli avvisi della SPA (`preview_edit_beta`, `preview_edit_issues`), salvato in `ui.dismissed_notices` di `general.yaml`; `GET /settings` li riporta in `notices.dismissed` | — |
 | `PUT /secrets/{name}` | Scrive un segreto dichiarato (archivio cifrato se inizializzato, altrimenti `.env`) | `rt secrets set` |
 | `POST /settings/telegram/reveal` `{field: bot_token\|chat_id}` | Valore completo del token o del Chat ID, solo su richiesta esplicita (`Cache-Control: no-store`); `GET /settings` ne dà solo l'anteprima (`bot_token_preview`, `chat_id_preview`, es. `1234…wXyZ`) | — |
@@ -125,7 +123,7 @@ worker è attivo: il job resta in coda finché non ne parte uno). I tipi standar
 | `POST /lessons/{id}/jobs` `{type: run_phase, phase, unit?}` | Una fase (`unit` solo per il rewrite: job `rewrite_unit`) | `rt prepare/outline/rewrite/review/build` |
 | `POST /lessons/{id}/document/check` `{markdown}` | Anteprima renderizzata (HTML sanificato) del Markdown in modifica ed errori che ne impedirebbero il salvataggio, `[{line, message}]`; non salva niente | — |
 | `PUT /lessons/{id}/document/draft` `{markdown}` | Modifica dell'anteprima (RT4-FA3, beta): riporta il Markdown nella bozza per unità. Titoli di sezioni e unità e timecode vanno in `document_edits.json`; il timecode (riga sotto il titolo dell'unità, `MM:SS` o `H:MM:SS`) deve stare nella durata dell'audio, crescere da un'unità alla successiva e viene spostato all'inizio del segmento che lo contiene. Le unità cambiate non ricevono più le decisioni della revisione (sono già nel testo); le issue il cui testo non c'è più diventano orfane, non si cancellano. Il documento finale diventa da ricreare (`build_status: STALE`). Errori: `422 document_invalid` con `details.errors` `[{line, message}]` (sezioni o unità aggiunte, tolte o spostate, timecode fuori dall'audio o fuori ordine, unità vuote, immagini inesistenti, rielaborazione non aggiornata); `409` con un job in corso sulla lezione | modifica a mano del Markdown esportato |
-| `POST /lessons/{id}/images` (multipart `files`, `web_search`, `units`) | Job `add_images`: `web_search` è il numero di immagini da cercare sul web **per ogni unità** (una ricerca per unità, 1-10), `units` limita la ricerca alle unità scelte (vuoto = tutte). Senza SearXNG configurato risponde subito `409 searxng_not_configured`, senza accodare il job | `rt add-images [--web-search N] [--units 1.1,2.3]` |
+| `POST /lessons/{id}/images` (multipart `files`, `selected_images`, `pages_only`) | Job `add_images`: integra PDF o foto caricate, o colloca immagini già nei media. La ricerca web (`web_search`, `units`) è stata tolta nella 4.3.12: i campi vecchi vengono ignorati | `rt add-images -i <pdf_o_cartella>` |
 | `GET /lessons/{id}/images`, `GET /lessons/{id}/assets/images/{nome}` | Immagini integrate (descrizione, origine, presenza nel documento mostrato da `/document`) e file per l'anteprima: l'HTML di `/document` le richiama come `assets/images/{nome}` | `rt add-images` |
 | `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel` | Stato e annullamento; `retry_of` e `retried_by` collegano un job fallito e il suo nuovo tentativo | `rt jobs` |
 | `POST /jobs/{id}/close` | Chiude un job in attesa delle issue della review o dell'approvazione della scaletta senza annullarlo: finisce `succeeded` con `result.closed` (`kind`, `message`), le issue restano da valutare (o la scaletta da approvare) e decidere dopo non fa ripartire il job. `409 job_not_closable` se il job non è in attesa o aspetta i dati della lezione | `rt jobs close ID` |
@@ -170,7 +168,7 @@ decisioni rispondono `409 lesson_busy`. I file caricati vanno in
 dimensione è `RT_API_MAX_UPLOAD_MB` (default 2048).
 
 `rt worker --mock` esegue ogni job in mock qualunque cosa chieda il client (LLM finto, risposte
-vocali senza trascrizione, immagini dal web generate senza SearXNG, giudice delle immagini che
+vocali senza trascrizione, giudice delle immagini che
 le mette nella prima macro-sezione): lo usa il server dei test end-to-end della SPA
 (`scripts/e2e_server.py`), con una Bot API di Telegram finta su `RT_TELEGRAM_API_URL`.
 

@@ -72,15 +72,15 @@ def _transcribe(path, mock=False, ctx=None, duration=None):
     cached = cached_transcript(sha, engine)
     if cached:
         if ctx:
-            ctx.progress('prepare', message=f'Trascrizione di {os.path.basename(path)}: già pronta, riusata')
+            ctx.progress('prepare', message=f'Trascrizione di {os.path.basename(path)}: già pronta, riusata', track='transcription')
         return [Segment.model_validate(item) for item in cached['segments']]
     if ctx and duration is not None:
-        ctx.progress('prepare', message=f'Trascrizione di {os.path.basename(path)} (durata audio {_elapsed(duration)}): avvio del motore')
+        ctx.progress('prepare', message=f'Trascrizione di {os.path.basename(path)} (durata audio {_elapsed(duration)}): avvio del motore', track='transcription')
     stt = load_config().transcription
     resolved_engine = effective_engine(stt)
     name = os.path.basename(path)
     # Percentuale del motore: senza, la barra resta a 0% per tutta la trascrizione e sembra bloccata.
-    on_percent = (lambda pct: ctx.progress('prepare', pct, 100, f'Trascrizione di {name}: {pct}%')) if ctx else None
+    on_percent = (lambda pct: ctx.progress('prepare', pct, 100, f'Trascrizione di {name}: {pct}%', track='transcription')) if ctx else None
     with fs.materialize(path) as real, tempfile.TemporaryDirectory(prefix="rt-source-") as temp:
         if mock:
             raw_path, _ = generate_deterministic_mock_asr(real, "2026-01-01", "Appunti", "", temp)
@@ -92,13 +92,13 @@ def _transcribe(path, mock=False, ctx=None, duration=None):
                 from rt.core.stt_slot import local_transcription_slot
                 from rt.services.pipeline_service import emit_stt_progress
                 with local_transcription_slot(
-                    on_wait=(lambda msg: ctx.progress('prepare', message=msg)) if ctx else None,
+                    on_wait=(lambda msg: ctx.progress('prepare', message=msg, track='transcription')) if ctx else None,
                     cancel_token=ctx.cancel_token if ctx else None,
                 ):
                     data = transcribe_onnx(
                         real,
                         on_percent=on_percent,
-                        on_progress=(lambda msg: emit_stt_progress(ctx, 'prepare', msg)) if ctx else None,
+                        on_progress=(lambda msg: emit_stt_progress(ctx, 'prepare', msg, track='transcription')) if ctx else None,
                         cancel_token=ctx.cancel_token if ctx else None,
                     )
             else:
@@ -110,20 +110,20 @@ def _transcribe(path, mock=False, ctx=None, duration=None):
             from rt.core import components
             from rt.services.pipeline_service import emit_stt_progress
             binary = components.ensure_macparakeet(
-                on_progress=(lambda msg: emit_stt_progress(ctx, 'prepare', msg)) if ctx else None,
+                on_progress=(lambda msg: emit_stt_progress(ctx, 'prepare', msg, track='transcription')) if ctx else None,
                 cancel_token=ctx.cancel_token if ctx else None,
             )
             if not binary:
                 raise ValueError("Il motore di trascrizione di RT non è pronto: scaricalo da Impostazioni → Componenti.")
             from rt.core.stt_slot import local_transcription_slot
             with local_transcription_slot(
-                on_wait=(lambda msg: ctx.progress('prepare', message=msg)) if ctx else None,
+                on_wait=(lambda msg: ctx.progress('prepare', message=msg, track='transcription')) if ctx else None,
                 cancel_token=ctx.cancel_token if ctx else None,
             ):
                 result = _run_transcribe_with_spinner(
                     [binary, "transcribe", "--format", "json", "--no-diarize", "--no-history", "--output-dir", temp,
                      "--parakeet-model", DEFAULT_MODEL.removeprefix("parakeet-"), real], "Trascrizione della nuova fonte",
-                    **({'on_message': lambda message: ctx.progress('prepare', message=message),
+                    **({'on_message': lambda message: ctx.progress('prepare', message=message, track='transcription'),
                         'on_percent': on_percent, 'cancel_token': ctx.cancel_token} if ctx else {}))
             candidates = [os.path.join(temp, f) for f in os.listdir(temp) if f.endswith(".json")]
             if result.returncode or not candidates:
@@ -198,7 +198,7 @@ def reingest_availability(lesson_dir, sources=None):
 
 
 def prepare_source_update(lesson_dir, *, mock=False, ctx=None, reingest=False):
-    from rt.core.materials import material_pages, _elapsed
+    from rt.core.materials import MaterialsProgress, material_pages, page_count, _elapsed
     from rt.core.idempotency import compute_file_sha256
     from rt.services.context import RunContext, CancelToken
     started = time.monotonic()
@@ -236,9 +236,21 @@ def prepare_source_update(lesson_dir, *, mock=False, ctx=None, reingest=False):
             raise ValueError("Una fonte originale è cambiata: aggiungila come nuova fonte")
     material_ctx = replace(ctx, cancel_token=CancelToken()) if ctx else RunContext(lesson_dir=lesson_dir, force_mock=mock)
     unsubscribe = ctx.cancel_token.on_cancel(material_ctx.cancel_token.cancel) if ctx else lambda: None
+    audio_sources_all = [s for s in sources if s.tipo == "audio"]
     audio_pending = [s for s in sources if s.tipo == 'audio' and s.id not in cache]
     materials_pending = [s for s in sources if s.tipo == 'materiale' and s.id not in cache]
     timing['parallel'] = bool(audio_pending and materials_pending)
+
+    initial_totals = {}
+    for s in materials_pending:
+        try:
+            initial_totals[s.id] = max(1, page_count(os.path.join(lesson_dir, s.file)))
+        except Exception:
+            initial_totals[s.id] = 1
+    materials_tracker = MaterialsProgress(
+        totals=initial_totals,
+        expected_keys={s.id for s in materials_pending},
+    )
 
     materials_lock = threading.Lock()
     materials_span = []
@@ -249,7 +261,8 @@ def prepare_source_update(lesson_dir, *, mock=False, ctx=None, reingest=False):
         before = time.monotonic()
         with material_ctx.activate():
             pages = material_pages(lesson_dir, source, mock=mock, ctx=material_ctx,
-                                   refresh=reingest, checked=True, timing=stats)
+                                   refresh=reingest, checked=True, timing=stats,
+                                   progress_tracker=materials_tracker)
         with materials_lock:
             timing['materials'].append(stats)
             # Con più file in parallelo conta il tempo reale, non la somma dei file.
@@ -277,14 +290,21 @@ def prepare_source_update(lesson_dir, *, mock=False, ctx=None, reingest=False):
                         name = os.path.basename(source.file)
                         duration = _duration(path)
                         if ctx:
-                            ctx.progress('prepare', message=f'Trascrizione di {name} ({number} di {len(audio_pending)})')
+                            ctx.progress('prepare', message=f'Trascrizione di {name} ({number} di {len(audio_pending)})',
+                                         track='transcription')
                         before = time.monotonic()
                         incoming = _transcribe(path, mock, **({'ctx': ctx, 'duration': duration} if ctx else {}))
                         seconds = time.monotonic() - before
                         timing['transcription_seconds'] += seconds
                         timing['audio'].append({'file': name, 'audio_seconds': duration, 'seconds': seconds})
                         if ctx:
-                            ctx.progress('prepare', message=f'Trascrizione di {name}: finita in {_elapsed(seconds)}')
+                            audio_done = number == len(audio_pending) and len(audio_sources_all) <= 1
+                            ctx.progress(
+                                'prepare',
+                                **({'current': 100, 'total': 100, 'track_done': True} if audio_done else {}),
+                                message=f'Trascrizione di {name}: finita in {_elapsed(seconds)}',
+                                track='transcription',
+                            )
                     elif source.tipo == "materiale":
                         pages = futures[source.id].result()
                         incoming = [Segment(id="seg_000001", index=1, start_seconds=0, end_seconds=.001,
@@ -350,7 +370,7 @@ def prepare_source_update(lesson_dir, *, mock=False, ctx=None, reingest=False):
             audio_file = "audio-" + uuid4().hex + ".m4a"
             if ctx:
                 ctx.check_cancelled()
-                ctx.progress('prepare', message='Unione degli audio')
+                ctx.progress('prepare', message='Unione degli audio', track='transcription')
             before = time.monotonic()
             with ExitStack() as stack:
                 paths = [stack.enter_context(fs.materialize(os.path.join(lesson_dir, s.file))) for s in audio_sources]
@@ -358,7 +378,9 @@ def prepare_source_update(lesson_dir, *, mock=False, ctx=None, reingest=False):
                 merge_audio_for_transcription(paths, target)
             timing['merge_seconds'] = time.monotonic() - before
             if ctx:
-                ctx.progress('prepare', message=f"Unione degli audio: finita in {_elapsed(timing['merge_seconds'])}")
+                ctx.progress('prepare', current=100, total=100,
+                             message=f"Unione degli audio: finita in {_elapsed(timing['merge_seconds'])}",
+                             track='transcription', track_done=True)
     save_segments_json(ordered, segment_path, lesson_id=os.path.basename(lesson_dir), audio_duration_seconds=offset)
     export_normalized_transcript_md(ordered, lesson_path(lesson_dir, "transcript_normalized.md"))
     update_info_yaml(info_path, {"file_audio": audio_file})
@@ -498,24 +520,27 @@ def _run_source_update(lesson_dir, old_outline, *, mode, mock, ctx, reingest=Fal
     from rt.pipeline.rewrite import run_rewrite
     from rt.core.idempotency import compute_source_fingerprint, compute_file_sha256, record_phase_fingerprint
     from rt.core.state import transition_to, WorkflowState
-    prepared = prepare_source_update(lesson_dir, mock=mock, ctx=ctx, **({"reingest": True} if reingest else {}))
-    from rt.core.manifest import init_or_update_manifest, save_manifest
-    from rt.core.state import read_info_yaml
-    info = read_info_yaml(lesson_path(lesson_dir, "info.yaml"))
-    source_state = _read_state(lesson_dir)
-    duration = sum(source_state["sources"][s.id]["duration"] for s in load_sources(lesson_dir))
-    manifest = init_or_update_manifest(lesson_dir, lesson_id=os.path.basename(lesson_dir),
-                            date=info.get("data", ""), subject=info.get("materia", ""),
-                            current_state=WorkflowState.PREPARED.value,
-                            topics=info.get("argomenti", ""), segment_count=len(prepared["segments"]),
-                            audio_file=info.get("file_audio"),
-                            audio_duration_seconds=duration)
-    manifest.audio_file = info.get("file_audio") or None
-    manifest.audio_duration_seconds = duration or None
-    save_manifest(manifest, lesson_dir)
-    record_phase_fingerprint(lesson_dir, "prepare", compute_source_fingerprint(lesson_dir, "prepare"),
-                             {"segments.json": compute_file_sha256(lesson_path(lesson_dir, "segments.json"))})
-    transition_to(lesson_path(lesson_dir, "info.yaml"), WorkflowState.PREPARED, allow_force=True)
+    from rt.services.context import phase_scope
+    with phase_scope(ctx, "prepare") as prep_scope:
+        prepared = prepare_source_update(lesson_dir, mock=mock, ctx=ctx, **({"reingest": True} if reingest else {}))
+        from rt.core.manifest import init_or_update_manifest, save_manifest
+        from rt.core.state import read_info_yaml
+        info = read_info_yaml(lesson_path(lesson_dir, "info.yaml"))
+        source_state = _read_state(lesson_dir)
+        duration = sum(source_state["sources"][s.id]["duration"] for s in load_sources(lesson_dir))
+        manifest = init_or_update_manifest(lesson_dir, lesson_id=os.path.basename(lesson_dir),
+                                date=info.get("data", ""), subject=info.get("materia", ""),
+                                current_state=WorkflowState.PREPARED.value,
+                                topics=info.get("argomenti", ""), segment_count=len(prepared["segments"]),
+                                audio_file=info.get("file_audio"),
+                                audio_duration_seconds=duration)
+        manifest.audio_file = info.get("file_audio") or None
+        manifest.audio_duration_seconds = duration or None
+        save_manifest(manifest, lesson_dir)
+        record_phase_fingerprint(lesson_dir, "prepare", compute_source_fingerprint(lesson_dir, "prepare"),
+                                 {"segments.json": compute_file_sha256(lesson_path(lesson_dir, "segments.json"))})
+        transition_to(lesson_path(lesson_dir, "info.yaml"), WorkflowState.PREPARED, allow_force=True)
+        prep_scope.complete({"segment_count": len(prepared["segments"]), "duration_seconds": duration})
     if mode == "extend" and old_outline:
         extend_outline(lesson_dir, prepared["previous_segments"], mock=mock, ctx=ctx)
         record_phase_fingerprint(lesson_dir, "outline", compute_source_fingerprint(lesson_dir, "outline"),

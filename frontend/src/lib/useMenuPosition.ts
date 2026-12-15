@@ -12,9 +12,14 @@ export function useMenuPosition(open: boolean, root: RefObject<HTMLDivElement | 
       const bubble = menu.current
       if (!button || !bubble) return
       const anchor = button.getBoundingClientRect()
-      const width = bubble.offsetWidth
-      const height = bubble.offsetHeight
       const margin = 8
+      // Dentro un pannello marcato data-menu-bounds il menu non ne esce (non copre il testo accanto).
+      const box = root.current?.closest('[data-menu-bounds]')?.getBoundingClientRect()
+      const minLeft = box ? Math.max(margin, box.left + margin) : margin
+      const maxRight = box ? Math.min(window.innerWidth - margin, box.right - margin) : window.innerWidth - margin
+      const maxWidth = box ? Math.max(0, maxRight - minLeft) : undefined
+      const width = maxWidth === undefined ? bubble.offsetWidth : Math.min(bubble.offsetWidth, maxWidth)
+      const height = bubble.offsetHeight
       const above = anchor.top - 6 - height
       const below = anchor.bottom + 6
       const fitsAbove = above >= margin
@@ -22,7 +27,8 @@ export function useMenuPosition(open: boolean, root: RefObject<HTMLDivElement | 
       const top = side === 'top' ? (fitsAbove || !fitsBelow ? above : below) : (fitsBelow || !fitsAbove ? below : above)
       setStyle({
         top: Math.max(margin, Math.min(top, window.innerHeight - height - margin)),
-        left: Math.max(margin, Math.min(anchor.right - width, window.innerWidth - width - margin)),
+        left: Math.max(minLeft, Math.min(anchor.right - width, maxRight - width)),
+        ...(maxWidth === undefined ? {} : { maxWidth }),
       })
     }
     place()

@@ -323,8 +323,8 @@ def cmd_recall(args):
 
 
 def cmd_add_images(args):
-    if not getattr(args, "input", None) and not getattr(args, "web_search", None):
-        print("❌ Nessuna sorgente di immagini indicata. Usa -i <pdf_o_cartella> e/o --web-search N.", file=sys.stderr)
+    if not getattr(args, "input", None):
+        print("❌ Nessuna sorgente di immagini indicata. Usa -i <pdf_o_cartella>.", file=sys.stderr)
         sys.exit(1)
     if not getattr(args, "mock", False):
         _ensure_config_ready(["image_description"])
@@ -333,8 +333,6 @@ def cmd_add_images(args):
         res = run_add_images(
             args.lesson_dir,
             input_path=args.input,
-            web_search_count=args.web_search,
-            unit_ids=[u.strip() for u in args.units.split(",") if u.strip()] if args.units else None,
             force_mock=args.mock,
         )
     except Exception as e:
@@ -1167,17 +1165,9 @@ def build_parser() -> Tuple[argparse.ArgumentParser, Dict[str, argparse.Argument
     p_bld.set_defaults(func=cmd_build)
 
     # add-images
-    p_addimg = subparsers.add_parser("add-images", help=argparse.SUPPRESS, description="Integra slide/foto (o immagini trovate sul web) nel documento finale, per macro-sezione")
+    p_addimg = subparsers.add_parser("add-images", help=argparse.SUPPRESS, description="Integra slide/foto nel documento finale, per macro-sezione")
     p_addimg.add_argument("lesson_dir", help="Directory della lezione")
     p_addimg.add_argument("-i", "--input", default=None, help="Percorso a un file PDF di slide o una cartella di foto")
-    p_addimg.add_argument(
-        "--web-search", nargs="?", const=3, type=int, default=None,
-        help="Cerca sul web via SearXNG N immagini per ogni unità, con una ricerca per unità "
-             "(default 3 se il flag è usato senza valore). Combinabile con -i. Richiede l'URL di "
-             "SearXNG (web: Impostazioni › Ricerca web; oppure searxng_base_url in config/general.yaml)."
-    )
-    p_addimg.add_argument("--units", default=None, metavar="ID,ID",
-                          help="Con --web-search: cerca solo per queste unità (id separati da virgola, es. 1.1,2.3); default tutte")
     p_addimg.add_argument("--mock", action="store_true", help="Usa mock deterministico (nessuna chiamata LLM/vision reale)")
     p_addimg.set_defaults(func=cmd_add_images)
 

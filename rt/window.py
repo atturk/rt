@@ -134,6 +134,41 @@ def _send_window_signal(action: str, pid: Optional[int] = None, timeout: float =
         return False
 
 
+def _bring_to_front_windows(window) -> None:
+    """Su Windows (riapertura dopo --after-update) porta la finestra davanti alle altre."""
+    if sys.platform != "win32":
+        return
+    for method in ("show", "restore"):
+        fn = getattr(window, method, None)
+        if callable(fn):
+            try:
+                fn()
+            except Exception:
+                pass
+    try:
+        window.on_top = True
+        window.on_top = False
+    except Exception:
+        pass
+    try:
+        from ctypes import wintypes
+        user = ctypes.windll.user32
+        user.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+        user.FindWindowW.restype = wintypes.HWND
+        user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        user.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+        user.SetForegroundWindow.argtypes = [wintypes.HWND]
+        hwnd = user.FindWindowW(None, "RT")
+        if hwnd:
+            owner = wintypes.DWORD()
+            user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if owner.value == os.getpid():
+                user.ShowWindow(hwnd, 9)  # SW_RESTORE
+                user.SetForegroundWindow(hwnd)
+    except Exception:
+        pass
+
+
 def _show_window(window, pid: Optional[int] = None) -> None:
     """Rimostra una finestra nascosta o ridotta a icona e la porta davanti."""
     for method in ("show", "restore"):
@@ -955,29 +990,15 @@ def _tail_lines(path: str, limit: int = 60) -> list[str]:
 
 def collect_diagnostic_text() -> str:
     """Raccoglie informazioni essenziali e ultime righe di desktop.log, api.log e worker.log."""
-    import platform
-    try:
-        from rt.core.version import get_current_version
-        version = get_current_version(paths.project_root())
-    except Exception:
-        version = "?"
-    data_dir = paths.data_dir()
-    logs_dir = os.path.join(data_dir, "logs")
-    sections = [
-        f"RT {version} · {platform.system()} {platform.release()} ({platform.machine()})",
-        f"Cartella dati: {data_dir}",
-    ]
+    from rt.services.debug_bundle import mask_secrets, rt_header
+
+    logs_dir = os.path.join(paths.data_dir(), "logs")
+    sections = rt_header()
     for fname, limit in (("desktop.log", 60), ("api.log", 60), ("worker.log", 40)):
         tail = _tail_lines(os.path.join(logs_dir, fname), limit=limit)
         sections.append(f"\n--- {fname} ---")
         sections.append("\n".join(tail) if tail else "(vuoto o assente)")
-    text = "\n".join(sections)
-    try:
-        from rt.llm.credentials import GLOBAL_CREDENTIALS
-        text = GLOBAL_CREDENTIALS.sanitize_secrets(text)
-    except Exception:
-        pass
-    return text
+    return mask_secrets("\n".join(sections))
 
 
 def _is_shift_pressed() -> bool:
@@ -1985,6 +2006,7 @@ def _run_window(
     prepare_fn=None,
     first_open: bool = False,
     shift_pressed: Optional[bool] = None,
+    bring_to_front: bool = False,
 ) -> int:
     """Apre una sessione nella finestra (o prima lo splash locale, poi la SPA); se non riesce usa il browser."""
     global _window_start_time, _programmatic_close
@@ -2097,6 +2119,11 @@ def _run_window(
             if not first_load:
                 first_load.append(True)
                 _log(f"⏱ Finestra: prima pagina caricata in {time.monotonic() - opened_at:.1f} s.")
+                if bring_to_front and sys.platform == "win32":
+                    # In un thread a parte: show/on_top passano dal thread dell'interfaccia e,
+                    # chiamati dentro l'evento loaded, possono bloccarlo.
+                    threading.Thread(target=_bring_to_front_windows, args=(window,),
+                                     name="rt-front", daemon=True).start()
             if sys.platform == "win32" and not permissions_ready and current_base:
                 permissions_ready = True
                 try:
@@ -2262,9 +2289,9 @@ def _run_window(
             lock.close()
 
 
-def open_window(base_url: str, path: str = "/") -> int:
+def open_window(base_url: str, path: str = "/", *, bring_to_front: bool = False) -> int:
     """Apre una sessione nella finestra; se non riesce usa il browser."""
-    return _run_window(base_url, path=path)
+    return _run_window(base_url, path=path, bring_to_front=bring_to_front)
 
 
 _ORIGINAL_OPEN_WINDOW = open_window
@@ -2276,6 +2303,7 @@ def open_splash_window(
     path: str = "/",
     first_open: bool = False,
     shift_pressed: Optional[bool] = None,
+    bring_to_front: bool = False,
 ) -> int:
     """Apre subito la schermata di avvio locale, prepara in parallelo e poi carica la SPA."""
     return _run_window(
@@ -2284,6 +2312,7 @@ def open_splash_window(
         prepare_fn=prepare_fn,
         first_open=first_open,
         shift_pressed=shift_pressed,
+        bring_to_front=bring_to_front,
     )
 
 

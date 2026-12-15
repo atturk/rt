@@ -165,6 +165,17 @@
             "title": "Lesson Id",
             "type": "integer"
           },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
+          },
           "pagine": {
             "anyOf": [
               {
@@ -378,6 +389,10 @@
       },
       "ArchiveDetail": {
         "properties": {
+          "aggiunto_il": {
+            "title": "Aggiunto Il",
+            "type": "string"
+          },
           "da_continuare": {
             "anyOf": [
               {
@@ -455,6 +470,10 @@
           "usi": {
             "title": "Usi",
             "type": "integer"
+          },
+          "versione": {
+            "title": "Versione",
+            "type": "integer"
           }
         },
         "required": [
@@ -464,11 +483,13 @@
           "pagine_totali",
           "durata_s",
           "dimensione",
+          "aggiunto_il",
           "materie",
           "usi",
-          "da_continuare",
-          "pagine",
           "lezioni",
+          "da_continuare",
+          "versione",
+          "pagine",
           "trascrizione_inizio"
         ],
         "title": "ArchiveDetail",
@@ -490,6 +511,11 @@
               }
             ],
             "title": "Id"
+          },
+          "materia": {
+            "default": "",
+            "title": "Materia",
+            "type": "string"
           },
           "pagine": {
             "anyOf": [
@@ -551,6 +577,10 @@
       },
       "ArchiveRow": {
         "properties": {
+          "aggiunto_il": {
+            "title": "Aggiunto Il",
+            "type": "string"
+          },
           "da_continuare": {
             "anyOf": [
               {
@@ -581,6 +611,13 @@
             "title": "Impronta",
             "type": "string"
           },
+          "lezioni": {
+            "items": {
+              "$ref": "#/components/schemas/ArchiveLesson"
+            },
+            "title": "Lezioni",
+            "type": "array"
+          },
           "materie": {
             "items": {
               "type": "string"
@@ -610,6 +647,10 @@
           "usi": {
             "title": "Usi",
             "type": "integer"
+          },
+          "versione": {
+            "title": "Versione",
+            "type": "integer"
           }
         },
         "required": [
@@ -619,9 +660,12 @@
           "pagine_totali",
           "durata_s",
           "dimensione",
+          "aggiunto_il",
           "materie",
           "usi",
-          "da_continuare"
+          "lezioni",
+          "da_continuare",
+          "versione"
         ],
         "title": "ArchiveRow",
         "type": "object"
@@ -899,35 +943,6 @@
             ],
             "description": "Nomi o hash delle immagini selezionate da collocare",
             "title": "Selected Images"
-          },
-          "units": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Unità per cui cercare sul web (id dell'outline); vuoto = tutte",
-            "title": "Units"
-          },
-          "web_search": {
-            "anyOf": [
-              {
-                "maximum": 10.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Immagini da cercare sul web per ogni unità",
-            "title": "Web Search"
           }
         },
         "title": "Body_add_images_api_v1_lessons__lesson_id__images_post",
@@ -1017,6 +1032,11 @@
               }
             ],
             "title": "Calendar Entry Id"
+          },
+          "commento_ia": {
+            "default": "",
+            "title": "Commento Ia",
+            "type": "string"
           },
           "consenti_duplicato": {
             "default": false,
@@ -1230,6 +1250,17 @@
               }
             ],
             "title": "File"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
           },
           "ordine": {
             "anyOf": [
@@ -3712,6 +3743,16 @@
             "title": "Bytes Convertibili",
             "type": "integer"
           },
+          "bytes_grezzi": {
+            "default": 0,
+            "title": "Bytes Grezzi",
+            "type": "integer"
+          },
+          "bytes_immagini_png": {
+            "default": 0,
+            "title": "Bytes Immagini Png",
+            "type": "integer"
+          },
           "bytes_orfani": {
             "title": "Bytes Orfani",
             "type": "integer"
@@ -3720,8 +3761,18 @@
             "title": "File Convertibili",
             "type": "integer"
           },
+          "file_grezzi": {
+            "default": 0,
+            "title": "File Grezzi",
+            "type": "integer"
+          },
           "file_orfani": {
             "title": "File Orfani",
+            "type": "integer"
+          },
+          "immagini_png": {
+            "default": 0,
+            "title": "Immagini Png",
             "type": "integer"
           },
           "spazio_stimato_liberato": {
@@ -4056,6 +4107,20 @@
         "title": "ConnectionIn",
         "type": "object"
       },
+      "ConnectionKeyIn": {
+        "properties": {
+          "api_key": {
+            "maxLength": 10000,
+            "title": "Api Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "api_key"
+        ],
+        "title": "ConnectionKeyIn",
+        "type": "object"
+      },
       "ConnectionVerifyIn": {
         "properties": {
           "api_key": {
@@ -4365,9 +4430,21 @@
             "type": "string"
           },
           "varianti": {
-            "default": false,
+            "default": "no",
+            "enum": [
+              "no",
+              "dopo",
+              "subito"
+            ],
             "title": "Varianti",
-            "type": "boolean"
+            "type": "string"
+          },
+          "varianti_numero": {
+            "default": 1,
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Varianti Numero",
+            "type": "integer"
           }
         },
         "required": [
@@ -4413,6 +4490,30 @@
           "nome"
         ],
         "title": "CustomStudyStatusIn",
+        "type": "object"
+      },
+      "DebugLogOut": {
+        "properties": {
+          "bytes": {
+            "minimum": 0.0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "testo": {
+            "title": "Testo",
+            "type": "string"
+          },
+          "troncato": {
+            "default": false,
+            "title": "Troncato",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "testo",
+          "bytes"
+        ],
+        "title": "DebugLogOut",
         "type": "object"
       },
       "Decision": {
@@ -6009,6 +6110,18 @@
             "title": "Database",
             "type": "boolean"
           },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Impronta anonima dell'utente del computer che esegue questo RT: due utenti dello stesso Mac hanno RT diversi",
+            "title": "Instance"
+          },
           "status": {
             "default": "ok",
             "title": "Status",
@@ -6152,6 +6265,17 @@
       },
       "InspectedFile": {
         "properties": {
+          "anteprima": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anteprima"
+          },
           "estrai": {
             "enum": [
               "testo",
@@ -7233,6 +7357,17 @@
             "title": "Argomenti",
             "type": "string"
           },
+          "commento_ia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commento Ia"
+          },
           "cost": {
             "anyOf": [
               {
@@ -7681,6 +7816,24 @@
             "title": "Source Name",
             "type": "string"
           },
+          "suggested_macro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Macro unità più probabile per i materiali non collocati",
+            "title": "Suggested Macro"
+          },
+          "text_excerpt": {
+            "default": "",
+            "description": "Estratto di testo per pagine dei materiali senza immagine",
+            "title": "Text Excerpt",
+            "type": "string"
+          },
           "units": {
             "description": "Unità in cui compare nel documento",
             "items": {
@@ -7688,6 +7841,12 @@
             },
             "title": "Units",
             "type": "array"
+          },
+          "unplaced": {
+            "default": false,
+            "description": "True se la pagina dei materiali non è stata collocata automaticamente",
+            "title": "Unplaced",
+            "type": "boolean"
           },
           "url": {
             "description": "Percorso dell'API che serve il file",
@@ -7721,6 +7880,17 @@
       },
       "LessonMetadataUpdate": {
         "properties": {
+          "commento_ia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commento Ia"
+          },
           "data": {
             "anyOf": [
               {
@@ -7981,6 +8151,17 @@
             "default": "",
             "title": "Argomenti",
             "type": "string"
+          },
+          "commento_ia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commento Ia"
           },
           "cost_usd": {
             "anyOf": [
@@ -9315,8 +9496,20 @@
             "type": "string"
           },
           "varianti": {
+            "enum": [
+              "no",
+              "dopo",
+              "subito"
+            ],
             "title": "Varianti",
-            "type": "boolean"
+            "type": "string"
+          },
+          "varianti_numero": {
+            "default": 1,
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Varianti Numero",
+            "type": "integer"
           }
         },
         "required": [
@@ -10161,6 +10354,34 @@
         "title": "RecallQuestion",
         "type": "object"
       },
+      "RecallQuestionBatchStatusIn": {
+        "properties": {
+          "question_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Question Ids",
+            "type": "array"
+          },
+          "status": {
+            "description": "pending: da porre; asked: posta",
+            "enum": [
+              "pending",
+              "asked"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_ids",
+          "status"
+        ],
+        "title": "RecallQuestionBatchStatusIn",
+        "type": "object"
+      },
       "RecallQuestionDelete": {
         "properties": {
           "question_ids": {
@@ -10259,6 +10480,22 @@
             "title": "Discard Reasons",
             "type": "array"
           },
+          "esito": {
+            "anyOf": [
+              {
+                "enum": [
+                  "corretta",
+                  "sbagliata"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Esito calcolato dell'ultima risposta (null = mai risposta)",
+            "title": "Esito"
+          },
           "evaluation_job_id": {
             "anyOf": [
               {
@@ -10318,6 +10555,21 @@
           "precedente": {
             "title": "Precedente",
             "type": "boolean"
+          },
+          "punteggi": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Punteggi dell'ultima valutazione (correttezza, completezza, attinenza)",
+            "title": "Punteggi"
           },
           "question_text": {
             "title": "Question Text",
@@ -10465,6 +10717,20 @@
           "questions"
         ],
         "title": "RecallQuestionList",
+        "type": "object"
+      },
+      "RecallQuestionStatusBatchOut": {
+        "properties": {
+          "updated": {
+            "description": "Domande il cui stato è cambiato",
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "updated"
+        ],
+        "title": "RecallQuestionStatusBatchOut",
         "type": "object"
       },
       "RecallQuestionStatusIn": {
@@ -10655,6 +10921,16 @@
       },
       "RecallRulesView": {
         "properties": {
+          "auto_refill": {
+            "default": false,
+            "title": "Auto Refill",
+            "type": "boolean"
+          },
+          "correct_threshold": {
+            "default": 85,
+            "title": "Correct Threshold",
+            "type": "integer"
+          },
           "groups": {
             "items": {
               "$ref": "#/components/schemas/RecallRuleGroup"
@@ -11250,6 +11526,30 @@
       },
       "RecallVoteSettings": {
         "properties": {
+          "auto_refill": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Refill"
+          },
+          "correct_threshold": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 50.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correct Threshold"
+          },
           "presave_check": {
             "default": true,
             "title": "Presave Check",
@@ -11968,9 +12268,6 @@
           "transcription": {
             "$ref": "#/components/schemas/Transcription"
           },
-          "web_search": {
-            "$ref": "#/components/schemas/WebSearchSettings"
-          },
           "worker": {
             "$ref": "#/components/schemas/WorkerSettings"
           }
@@ -11984,7 +12281,6 @@
           "connections",
           "credentials",
           "pricing",
-          "web_search",
           "secrets_encrypted"
         ],
         "title": "Settings",
@@ -12039,6 +12335,17 @@
           "impronta": {
             "title": "Impronta",
             "type": "string"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
           },
           "ordine": {
             "minimum": 1.0,
@@ -12153,6 +12460,17 @@
               }
             ],
             "title": "Estrai"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
           },
           "pagine": {
             "anyOf": [
@@ -12319,6 +12637,17 @@
           "nome": {
             "title": "Nome",
             "type": "string"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
           },
           "ordine": {
             "minimum": 1.0,
@@ -14457,113 +14786,6 @@
         "title": "Waveform",
         "type": "object"
       },
-      "WebSearchIn": {
-        "properties": {
-          "contextual_verification": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Cerca sul web durante la verifica contestuale",
-            "title": "Contextual Verification"
-          },
-          "searxng_base_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Vuoto per rimuoverlo; assente o null lo lascia invariato",
-            "title": "Searxng Base Url"
-          }
-        },
-        "title": "WebSearchIn",
-        "type": "object"
-      },
-      "WebSearchSettings": {
-        "properties": {
-          "contextual_verification": {
-            "default": false,
-            "description": "Cerca sul web durante la verifica contestuale",
-            "title": "Contextual Verification",
-            "type": "boolean"
-          },
-          "searxng_base_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "URL base di SearXNG per la ricerca immagini web",
-            "title": "Searxng Base Url"
-          }
-        },
-        "title": "WebSearchSettings",
-        "type": "object"
-      },
-      "WebSearchTestIn": {
-        "properties": {
-          "mock": {
-            "default": false,
-            "title": "Mock",
-            "type": "boolean"
-          },
-          "searxng_base_url": {
-            "title": "Searxng Base Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "searxng_base_url"
-        ],
-        "title": "WebSearchTestIn",
-        "type": "object"
-      },
-      "WebSearchTestOut": {
-        "properties": {
-          "latency_ms": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Latency Ms"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "results": {
-            "description": "Immagini restituite dalla ricerca di prova",
-            "title": "Results",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "ok",
-          "results",
-          "message"
-        ],
-        "title": "WebSearchTestOut",
-        "type": "object"
-      },
       "WorkerInfo": {
         "properties": {
           "current_job_id": {
@@ -15913,6 +16135,117 @@
           }
         ],
         "summary": "Page Info",
+        "tags": [
+          "archivio"
+        ]
+      }
+    },
+    "/api/v1/archive/{sha}/pages/{n}/thumb.webp": {
+      "get": {
+        "operationId": "page_thumb_api_v1_archive__sha__pages__n__thumb_webp_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sha",
+            "required": true,
+            "schema": {
+              "title": "Sha",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "title": "N",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "V"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {}
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Page Thumb",
         "tags": [
           "archivio"
         ]
@@ -22239,6 +22572,95 @@
         ]
       }
     },
+    "/api/v1/lessons/{lesson_id}/debug-log": {
+      "get": {
+        "operationId": "get_lesson_debug_log_api_v1_lessons__lesson_id__debug_log_get",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugLogOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Raccoglie log e dettagli tecnici della lezione per il debug (senza segreti)",
+        "tags": [
+          "lezioni"
+        ]
+      }
+    },
     "/api/v1/lessons/{lesson_id}/decisions": {
       "get": {
         "operationId": "get_decisions_api_v1_lessons__lesson_id__decisions_get",
@@ -24412,7 +24834,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Integra slide/foto caricate e/o immagini dal web (come 'rt add-images')",
+        "summary": "Integra slide/foto caricate o immagini già nei media (come 'rt add-images')",
         "tags": [
           "job"
         ]
@@ -26798,8 +27220,9 @@
             "name": "order",
             "required": false,
             "schema": {
-              "default": "alternato",
+              "default": "mescolato",
               "enum": [
+                "mescolato",
                 "alternato",
                 "sequenziale",
                 "casuale"
@@ -26854,6 +27277,24 @@
               ],
               "description": "Solo le domande di questa unità (Leggi e ripeti)",
               "title": "Unit Id"
+            }
+          },
+          {
+            "description": "Solo queste domande (ID separati da virgola)",
+            "in": "query",
+            "name": "question_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo queste domande (ID separati da virgola)",
+              "title": "Question Ids"
             }
           }
         ],
@@ -27313,6 +27754,105 @@
           }
         ],
         "summary": "Rimette fra quelle da porre le domande già poste (tutte o solo quelle sbagliate)",
+        "tags": [
+          "recall"
+        ]
+      }
+    },
+    "/api/v1/lessons/{lesson_id}/recall/questions/status": {
+      "post": {
+        "operationId": "set_questions_status_api_v1_lessons__lesson_id__recall_questions_status_post",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecallQuestionBatchStatusIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecallQuestionStatusBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Segna più domande come poste o da porre sotto un solo lock",
         "tags": [
           "recall"
         ]
@@ -32001,8 +32541,9 @@
             "name": "order",
             "required": false,
             "schema": {
-              "default": "alternato",
+              "default": "mescolato",
               "enum": [
+                "mescolato",
                 "alternato",
                 "sequenziale",
                 "casuale"
@@ -33163,6 +33704,199 @@
         ]
       }
     },
+    "/api/v1/settings/connections/{name}/credentials": {
+      "post": {
+        "operationId": "post_connection_credential_api_v1_settings_connections__name__credentials_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionKeyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Aggiunge una chiave API a una connessione esistente",
+        "tags": [
+          "impostazioni"
+        ]
+      }
+    },
+    "/api/v1/settings/connections/{name}/credentials/{credential}": {
+      "delete": {
+        "operationId": "delete_connection_credential_api_v1_settings_connections__name__credentials__credential__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "credential",
+            "required": true,
+            "schema": {
+              "title": "Credential",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Elimina una chiave API da una connessione (409 se usata o ultima chiave di una connessione usata)",
+        "tags": [
+          "impostazioni"
+        ]
+      }
+    },
     "/api/v1/settings/connections/{name}/models": {
       "post": {
         "operationId": "post_connection_model_api_v1_settings_connections__name__models_post",
@@ -33255,6 +33989,102 @@
           }
         ],
         "summary": "Aggiunge un modello a una connessione",
+        "tags": [
+          "impostazioni"
+        ]
+      }
+    },
+    "/api/v1/settings/connections/{name}/models/{model}": {
+      "delete": {
+        "operationId": "delete_connection_model_api_v1_settings_connections__name__models__model__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "model",
+            "required": true,
+            "schema": {
+              "title": "Model",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rimuove un modello da una connessione (409 se usato da una fase o dal classificatore)",
         "tags": [
           "impostazioni"
         ]
@@ -33883,6 +34713,11 @@
             "description": "Richiesta non valida"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Stima dei costi per una lezione di 90 minuti",
         "tags": [
           "impostazioni"
@@ -36904,178 +37739,6 @@
         ]
       }
     },
-    "/api/v1/settings/web-search": {
-      "put": {
-        "operationId": "put_web_search_api_v1_settings_web_search_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WebSearchIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Settings"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Autenticazione mancante o non valida"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "CSRF non valido"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Risorsa non trovata"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflitto (es. job in corso sulla lezione)"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Richiesta non valida"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Ricerca web: URL base di SearXNG e verifica contestuale",
-        "tags": [
-          "impostazioni"
-        ]
-      }
-    },
-    "/api/v1/settings/web-search/test": {
-      "post": {
-        "operationId": "post_web_search_test_api_v1_settings_web_search_test_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WebSearchTestIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebSearchTestOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Autenticazione mancante o non valida"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "CSRF non valido"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Risorsa non trovata"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflitto (es. job in corso sulla lezione)"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Richiesta non valida"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Ricerca immagini di prova su SearXNG: quanti risultati tornano",
-        "tags": [
-          "impostazioni"
-        ]
-      }
-    },
     "/api/v1/study/statuses/{status_id}": {
       "delete": {
         "operationId": "delete_status_api_v1_study_statuses__status_id__delete",
@@ -37906,7 +38569,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Avvia il job per convertire in m4a i wav/flac e cancellare gli audio uniti orfani",
+        "summary": "Avvia il job per alleggerire audio e immagini (m4a, WebP, rimozione file superflui)",
         "tags": [
           "sistema"
         ]
@@ -37932,7 +38595,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Stima dello spazio liberato convertendo wav/flac e cancellando audio orfani",
+        "summary": "Stima dello spazio liberato alleggerendo audio e immagini",
         "tags": [
           "sistema"
         ]
@@ -38169,6 +38832,58 @@
           }
         ],
         "summary": "Accende o spegne l'accesso dalla rete locale (solo da questo computer)",
+        "tags": [
+          "sistema"
+        ]
+      }
+    },
+    "/api/v1/system/logs/debug": {
+      "get": {
+        "operationId": "get_system_debug_logs_api_v1_system_logs_debug_get",
+        "parameters": [
+          {
+            "description": "Numero di ore di registro da includere (1..72)",
+            "in": "query",
+            "name": "hours",
+            "required": false,
+            "schema": {
+              "default": 12,
+              "description": "Numero di ore di registro da includere (1..72)",
+              "maximum": 72,
+              "minimum": 1,
+              "title": "Hours",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugLogOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Raccoglie i registri di RT delle ultime ore per il debug (senza segreti)",
         "tags": [
           "sistema"
         ]

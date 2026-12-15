@@ -126,9 +126,9 @@ describe('SetupWizard: 3 passi e Connessione', () => {
 
     // Occhio mostra/nasconde
     const eye = screen.getByRole('button', { name: 'Mostra Chiave API' })
-    expect(keyInput.className).toContain('secret-mask')
+    expect(keyInput).toHaveAttribute('type', 'password')
     await user.click(eye)
-    expect(keyInput.className).not.toContain('secret-mask')
+    expect(keyInput).toHaveAttribute('type', 'text')
 
     // Continua salva la connessione
     await user.click(screen.getByRole('button', { name: 'Continua' }))
@@ -562,7 +562,8 @@ describe('SetupWizard: passo Pronto', () => {
     expect(screen.getByTestId('wizard-summary')).toHaveTextContent('Trascrizione — Non disponibile')
 
     const opt = screen.getByTestId('wizard-optional-components')
-    expect(opt).toHaveTextContent('FACOLTATIVO')
+    expect(opt).toHaveTextContent('Altri componenti')
+    expect(opt).not.toHaveTextContent('FACOLTATIVO')
     expect(within(opt).getByTestId('wizard-optional-libreoffice')).toHaveTextContent('Convertitore delle presentazioni')
     expect(within(opt).getByTestId('wizard-optional-browser')).toHaveTextContent('Browser per PDF e catture')
     expect(within(opt).getAllByRole('button', { name: 'Scarica' })).toHaveLength(2)

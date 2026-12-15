@@ -4,7 +4,7 @@ Tipi di job standard eseguiti da 'rt worker'. Ogni handler traduce il payload de
 chiamata ai servizi (pipeline_service, ...) e il risultato in un JobOutcome.
 """
 import dataclasses
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from rt.services.context import RunContext
 from rt.services.jobs import JobInfo, JobState, json_safe
@@ -127,7 +127,6 @@ def add_images_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
     p = job.payload
     with ctx.activate():
         res = run_add_images(_lesson_dir(job), input_path=p.get("input_path"),
-                             web_search_count=p.get("web_search_count"), unit_ids=p.get("unit_ids"),
                              force_mock=bool(p.get("mock")),
                              selected_images=p.get("selected_images"),
                              pages_only=bool(p.get("pages_only")),
@@ -147,6 +146,7 @@ def recall_generate_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
     from rt.services.recall_service import generate_pool
     from rt.services.recall_units import unit_rows
     lesson_dir = _lesson_dir(job)
+    total: Optional[int] = None
     with ctx.activate():
         if job.payload.get("regenerate") or not load_recall_bank(lesson_dir).questions:
             # unit_ids: solo quelle unità (Domande su questa parte), con i tipi di qtypes.
@@ -163,7 +163,10 @@ def recall_generate_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
             detail = ", ".join(f"{n} {names.get(t, t)}" for t, n in generated.items())
             ctx.emit(Notice(message=_recall_message(f"Pool di domande: {total} nuove ({detail}).", total,
                                                     unit_rows(lesson_dir))))
-    return JobOutcome(state=JobState.SUCCEEDED, result={"questions": len(load_recall_bank(lesson_dir).questions)})
+    result: dict = {"questions": len(load_recall_bank(lesson_dir).questions)}
+    if total is not None:
+        result["generated"] = total
+    return JobOutcome(state=JobState.SUCCEEDED, result=result)
 
 
 register_handler(RUN_PIPELINE, run_pipeline_job)

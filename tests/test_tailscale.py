@@ -2,7 +2,7 @@
 vale. RT rileva il nome MagicDNS del Mac e la porta di Tailscale Serve, su qualunque Mac."""
 from rt.core.tailscale import TailnetAddress, tailnet_address
 
-HOST = "Mac-di-esempio.tail0000.ts.net"
+HOST = "mac-di-esempio.tail0000.ts.net"
 STATUS = {"BackendState": "Running", "Self": {"DNSName": HOST + "."}}
 
 
@@ -28,7 +28,7 @@ def test_serve_on_other_port_and_funnel_are_reported():
 
 
 def test_without_serve_for_rt_the_hostname_is_still_proposed():
-    # come sul Mac: il Funnel inoltrava solo i percorsi della Mini App
+    # il Funnel inoltrava solo i percorsi della Mini App
     serve = {"Web": web(443, path="/mini-app.html")}
     assert tailnet_address(8765, fake(serve=serve)) == TailnetAddress(f"https://{HOST}", False, False)
     assert tailnet_address(8765, fake(serve=None)).serve is False

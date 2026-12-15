@@ -337,13 +337,18 @@ describe('lettura veloce', () => {
   })
 })
 
-it('evidenziatore e gomma mostrano il suggerimento di RT', async () => {
+it('evidenziatore, gomma e stato mostrano le scorciatoie nel suggerimento di RT', async () => {
   renderStudy()
   fireEvent.mouseEnter(screen.getByTestId('highlight-pen'))
-  expect(await screen.findByRole('tooltip', { name: 'Evidenziatore giallo' })).toBeVisible()
+  expect(await screen.findByRole('tooltip', { name: 'Evidenziatore giallo · E · ⇧ E' })).toBeVisible()
   fireEvent.mouseLeave(screen.getByTestId('highlight-pen'))
   fireEvent.mouseEnter(screen.getByTestId('highlight-eraser'))
-  expect(await screen.findByRole('tooltip', { name: 'Gomma' })).toBeVisible()
+  expect(await screen.findByRole('tooltip', { name: 'Gomma · G' })).toBeVisible()
+  fireEvent.mouseLeave(screen.getByTestId('highlight-eraser'))
+  const status = screen.getByTestId('study-status')
+  expect(status).toHaveAttribute('aria-label', 'Stato: da imparare')
+  fireEvent.mouseEnter(status)
+  expect(await screen.findByRole('tooltip', { name: 'Da imparare · S' })).toBeVisible()
 })
 
 it('selezione con V o clic sul testo non apre alcun popup e V è inerte', async () => {
@@ -634,7 +639,7 @@ it('la zen condivisa resta accesa quando la route rimonta il flusso', async () =
   expect(screen.getByTestId('study')).toHaveAttribute('data-zen', 'true')
 })
 
-it('il gruppo degli strumenti dello Studio si apre al passaggio del mouse e si chiude dopo 3 s', () => {
+it('il gruppo degli strumenti dello Studio si apre solo col clic, resta aperto dopo una scelta e si chiude con Fatto o Esc', () => {
   vi.useFakeTimers()
   renderStudy()
   const toggle = screen.getByTestId('study-tools-toggle')
@@ -643,32 +648,49 @@ it('il gruppo degli strumenti dello Studio si apre al passaggio del mouse e si c
   const toolsGroup = screen.getByTestId('highlight-tools')
   expect(toolsGroup).toHaveClass('hidden')
 
-  // Hovering opens the group
+  // Passaggio del mouse e focus non aprono il gruppo
   fireEvent.pointerEnter(toggle.parentElement!)
+  fireEvent.focusIn(toggle.parentElement!)
+  expect(screen.getByTestId('study-tools-toggle')).toBeVisible()
+  expect(toolsGroup).toHaveClass('hidden')
+
+  // Il clic apre il gruppo; la spunta Fatto è l'ultimo pulsante senza aria-pressed
+  fireEvent.click(toggle)
   expect(screen.queryByTestId('study-tools-toggle')).not.toBeInTheDocument()
   expect(toolsGroup).not.toHaveClass('hidden')
-  expect(screen.getByTestId('highlight-clear')).toBeInTheDocument()
+  const doneBtn = screen.getByRole('button', { name: 'Fatto' })
+  expect(doneBtn).not.toHaveAttribute('aria-pressed')
+  const buttons = Array.from(toolsGroup.querySelectorAll('button'))
+  expect(buttons[buttons.length - 1]).toBe(doneBtn)
 
-  // Leaving starts 3s delay
-  fireEvent.pointerLeave(toolsGroup.parentElement!)
-  act(() => { vi.advanceTimersByTime(2900) })
+  // Scegliere uno strumento (o aprire la conferma del cestino) non chiude il gruppo
+  fireEvent.click(screen.getByTestId('highlight-pen'))
+  fireEvent.click(screen.getByTestId('highlight-eraser'))
+  fireEvent.click(screen.getByTestId('highlight-clear'))
+  expect(screen.getByText('Togli tutte le evidenziazioni di questa unità?')).toBeInTheDocument()
   expect(toolsGroup).not.toHaveClass('hidden')
 
-  act(() => { vi.advanceTimersByTime(200) })
+  // Clic fuori e attesa di 5 s non chiudono il gruppo
+  fireEvent.pointerLeave(toolsGroup.parentElement!)
+  act(() => { vi.advanceTimersByTime(5000) })
+  fireEvent.pointerDown(document.body)
+  expect(toolsGroup).not.toHaveClass('hidden')
+
+  // La spunta Fatto chiude il gruppo e anche la conferma del cestino
+  fireEvent.click(doneBtn)
   expect(toolsGroup).toHaveClass('hidden')
+  expect(screen.queryByText('Togli tutte le evidenziazioni di questa unità?')).not.toBeInTheDocument()
   expect(screen.getByTestId('study-tools-toggle')).toBeVisible()
 
-  // Keyboard shortcut works even when closed and updates closed icon/state
+  // La scorciatoia funziona anche da chiuso e aggiorna l'icona
   fireEvent.keyDown(window, { key: 'e' })
   const toggleActive = screen.getByTestId('study-tools-toggle')
   expect(toggleActive).toBeVisible()
   expect(toggleActive.querySelector('.rt-hl-0')).toBeInTheDocument()
 
-  // Clicking toggle opens it
+  // Clic riapre, Esc chiude subito
   fireEvent.click(toggleActive)
   expect(toolsGroup).not.toHaveClass('hidden')
-
-  // Esc closes it immediately
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(toolsGroup).toHaveClass('hidden')
 })
