@@ -38,7 +38,11 @@ def test_build_docs_site_versione(tmp_path):
     versione = open("VERSION", encoding="utf-8").read().strip()
     download = (tmp_path / "download.html").read_text(encoding="utf-8")
     assert "{{VERSIONE}}" not in download
-    assert f"releases/download/v{versione}/RT-{versione}-macos-arm64.dmg" in download
-    assert f"RT-{versione}-windows-x64-setup.exe" in download
+    # i pulsanti portano alla pagina dopo il download, che ha i link della versione compilata
+    assert "installa.html?os=mac" in download
+    installa = (tmp_path / "installa.html").read_text(encoding="utf-8")
+    assert "{{VERSIONE}}" not in installa
+    assert f"releases/download/v{versione}/RT-{versione}-macos-arm64.dmg" in installa
+    assert f"RT-{versione}-windows-x64-setup.exe" in installa
     assert (tmp_path / ".nojekyll").exists()
     assert not (tmp_path / "img" / "README.md").exists()
