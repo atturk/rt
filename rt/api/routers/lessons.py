@@ -347,11 +347,11 @@ def _stamp_first_page(pdf: bytes, stamp: bytes) -> bytes:
                     copied_link = True
             if not copied_link:
                 mm = 72.0 / 25.4
-                x1 = first.rect.width - 18.0 * mm
+                x1 = first.rect.width - 1.5 * mm
                 x0 = x1 - 14.0 * mm
                 first.insert_link({
                     "kind": pymupdf.LINK_URI,
-                    "from": pymupdf.Rect(x0, 3.0 * mm, x1, 17.0 * mm),
+                    "from": pymupdf.Rect(x0, 1.0 * mm, x1, 15.0 * mm),
                     "uri": RT_SITE_URL,
                 })
             return doc.tobytes(garbage=3, deflate=True)
@@ -481,7 +481,7 @@ def _render_pdf_pages(lesson_id: int, port: int) -> bytes:
                             f"{stamp_data.get('css', '')}\n"
                             "@page { size: A4; margin: 0; }\n"
                             "html, body { margin: 0; padding: 0; background: transparent; }\n"
-                            ".stamp { position: absolute; top: 3mm; right: 18mm; }\n"
+                            ".stamp { position: absolute; top: 1mm; right: 1.5mm; }\n"
                             "</style></head>"
                             f"<body><div class='stamp'>{stamp_data['html']}</div></body></html>"
                         )
