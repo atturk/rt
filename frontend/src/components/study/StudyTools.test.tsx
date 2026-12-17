@@ -640,6 +640,31 @@ it('slider Margini nelle impostazioni zen: salva rt-device:zen-margins, aggiorna
   localStorage.clear()
 })
 
+it('interruttore Stato dell’unità sempre visibile nelle impostazioni zen: acceso di default, aggiorna study.rsvp e sposta l’icona', () => {
+  localStorage.clear()
+  renderStudy()
+  fireEvent.keyDown(window, { key: 'z' })
+  fireEvent.click(screen.getByRole('button', { name: 'Impostazioni zen' }))
+
+  const sw = screen.getByRole('switch', { name: "Stato dell'unità sempre visibile" })
+  expect(sw).toHaveAttribute('aria-checked', 'true')
+  const bar = screen.getByTestId('zen-bar')
+  expect(bar).not.toContainElement(screen.getByTestId('zen-status'))
+
+  // Spegne l'interruttore: preferenza salvata e icona spostata dentro la barra
+  fireEvent.click(sw)
+  expect(sw).toHaveAttribute('aria-checked', 'false')
+  expect(JSON.parse(localStorage.getItem('rt-pref:study.rsvp')!)).toMatchObject({ zenStatusPinned: false })
+  expect(bar).toContainElement(screen.getByTestId('zen-status'))
+
+  // Riaccende l'interruttore: icona di nuovo fissata fuori dalla barra
+  fireEvent.click(sw)
+  expect(sw).toHaveAttribute('aria-checked', 'true')
+  expect(JSON.parse(localStorage.getItem('rt-pref:study.rsvp')!)).toMatchObject({ zenStatusPinned: true })
+  expect(bar).not.toContainElement(screen.getByTestId('zen-status'))
+  localStorage.clear()
+})
+
 it('D apre le domande dell’unità anche in zen', () => {
   renderStudy()
   fireEvent.keyDown(window, { key: 'z' })

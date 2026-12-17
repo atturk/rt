@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
 import { Modal } from '@/components/ui/modal'
+import { Switch } from '@/components/ui/switch'
 import { useRsvpPrefs, type RsvpPreference } from '@/lib/studyPrefs'
 import { useZenMargins, ZEN_MARGINS_MAX } from '@/lib/studyText'
 import type { StudyStatus } from '@/api/studyProgress'
@@ -149,6 +150,17 @@ export function ZenHeader({
             {zenMargins === null ? 'Automatici' : `${zenMargins}%`}
           </span>
         </div>
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <label htmlFor="zen-status-pinned" className="text-meta text-muted-foreground">
+          Stato dell&apos;unità sempre visibile
+        </label>
+        <Switch
+          id="zen-status-pinned"
+          label="Stato dell'unità sempre visibile"
+          checked={prefs.zenStatusPinned}
+          onChange={(zenStatusPinned) => setPrefs({ ...prefs, zenStatusPinned })}
+        />
       </div>
     </Modal>
     <IrlenWarningModal
