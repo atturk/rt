@@ -1,5 +1,17 @@
 # Novità di RT
 
+## 4.3.13b4 — 2026-12-17
+
+### Novità
+
+- **Stato dell'unità sempre visibile in modalità zen**: l'icona dello stato resta visibile anche quando la barra in alto è nascosta (disattivabile nelle Impostazioni zen).
+- **Margini regolabili in modalità zen**: nelle Impostazioni zen è possibile regolare i margini laterali del testo tra 0% e 35% per lato oppure lasciarli automatici.
+- **Finestra ridimensionabile più stretta**: la finestra di RT può ora essere ristretta fino a 480 px di larghezza (ad esempio per affiancarla a un'altra app), passando automaticamente ai pannelli sovrapposti e alla vista giornaliera del calendario dove lo spazio non basta.
+
+### Correzioni
+
+- **Sfocatura completa in modalità zen e lettura veloce**: lo sfondo sfocato delle finestre copre ora anche il margine sinistro dove la barra laterale è nascosta.
+
 ## 4.3.13b3 — 2026-12-15
 
 ### Novità
