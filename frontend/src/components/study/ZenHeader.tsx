@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
 import { Modal } from '@/components/ui/modal'
 import { useRsvpPrefs, type RsvpPreference } from '@/lib/studyPrefs'
+import { useZenMargins, ZEN_MARGINS_MAX } from '@/lib/studyText'
 import type { StudyStatus } from '@/api/studyProgress'
 import { useSettings } from '@/api/settings'
 import { resolveStudyStatus, type CustomStudyStatus } from './studyProgress'
@@ -26,6 +27,7 @@ export function ZenHeader({
   onReview?: () => void
 }) {
   const [prefs, setPrefs] = useRsvpPrefs()
+  const [zenMargins, setZenMargins] = useZenMargins()
   const [showWarning, setShowWarning] = useState(false)
   const [open, setOpen] = useState(false)
   const bar = useRef<HTMLDivElement>(null)
@@ -126,6 +128,27 @@ export function ZenHeader({
           }}>
           {value === null ? 'Spenta' : value === 'pesca' ? 'Pesca' : value === 'menta' ? 'Menta' : 'Pergamena'}
         </Button>)}
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <label htmlFor="zen-margins" className="text-meta text-muted-foreground">Margini</label>
+        <div className="flex items-center gap-2.5">
+          <input
+            id="zen-margins"
+            type="range"
+            min={-1}
+            max={ZEN_MARGINS_MAX}
+            step={1}
+            value={zenMargins ?? -1}
+            onChange={(e) => {
+              const val = Number(e.target.value)
+              setZenMargins(val < 0 ? null : val)
+            }}
+            className="w-32 accent-accent-foreground"
+          />
+          <span className="w-20 text-right text-meta tabular-nums text-foreground" data-testid="zen-margins-value">
+            {zenMargins === null ? 'Automatici' : `${zenMargins}%`}
+          </span>
+        </div>
       </div>
     </Modal>
     <IrlenWarningModal

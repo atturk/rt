@@ -593,6 +593,53 @@ it('con barra zen chiusa zen-status è visibile fuori dalla barra, cliccabile, s
   localStorage.clear()
 })
 
+it('slider Margini nelle impostazioni zen: salva rt-device:zen-margins, aggiorna la colonna in zen e non tocca la lettura normale', () => {
+  localStorage.clear()
+  renderStudy()
+
+  const column = screen.getByTestId('study-reading-column')
+  const textWrapper = column.parentElement!
+  expect(column).toHaveClass('max-w-(--reading-width)')
+  expect(column.style.maxWidth).toBe('')
+  expect(textWrapper.style.paddingInline).toBe('')
+
+  // Entra in zen e apri Impostazioni zen
+  fireEvent.keyDown(window, { key: 'z' })
+  fireEvent.click(screen.getByRole('button', { name: 'Impostazioni zen' }))
+
+  const slider = screen.getByLabelText('Margini') as HTMLInputElement
+  expect(slider.min).toBe('-1')
+  expect(slider.max).toBe('35')
+  expect(slider.step).toBe('1')
+  expect(slider.value).toBe('-1')
+  expect(screen.getByTestId('zen-margins-value')).toHaveTextContent('Automatici')
+
+  // Imposta margini a 20%
+  fireEvent.change(slider, { target: { value: '20' } })
+  expect(screen.getByTestId('zen-margins-value')).toHaveTextContent('20%')
+  expect(localStorage.getItem('rt-device:zen-margins')).toBe('20')
+  expect(column).toHaveStyle({ maxWidth: 'none' })
+  expect(column).toHaveClass('max-w-none')
+  expect(textWrapper.style.paddingInline).toBe('max(28px, 20vw)')
+
+  // Torna in lettura normale: nessun effetto sui margini
+  fireEvent.click(screen.getByRole('button', { name: 'Chiudi' }))
+  fireEvent.keyDown(window, { key: 'z' })
+  expect(screen.getByTestId('study')).not.toHaveAttribute('data-zen')
+  expect(column.style.maxWidth).toBe('')
+  expect(column).toHaveClass('max-w-(--reading-width)')
+  expect(textWrapper.style.paddingInline).toBe('')
+
+  // Ritorna in zen e rimetti Automatici
+  fireEvent.keyDown(window, { key: 'z' })
+  fireEvent.click(screen.getByRole('button', { name: 'Impostazioni zen' }))
+  fireEvent.change(screen.getByLabelText('Margini'), { target: { value: '-1' } })
+  expect(screen.getByTestId('zen-margins-value')).toHaveTextContent('Automatici')
+  expect(localStorage.getItem('rt-device:zen-margins')).toBeNull()
+  expect(column.style.maxWidth).toBe('')
+  localStorage.clear()
+})
+
 it('D apre le domande dell’unità anche in zen', () => {
   renderStudy()
   fireEvent.keyDown(window, { key: 'z' })

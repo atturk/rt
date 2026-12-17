@@ -42,7 +42,7 @@ import { sourceOffsets, sourceParts } from '@/lib/sourceText'
 import { useClickExpand } from '@/lib/useClickExpand'
 import { useIsPhone } from '@/lib/phone'
 import { useHighlighterPrefs, useRsvpPrefs, type RsvpPreference } from '@/lib/studyPrefs'
-import { studyFontStack, useStudyFont, useStudyTextScale } from '@/lib/studyText'
+import { studyFontStack, useStudyFont, useStudyTextScale, useZenMargins } from '@/lib/studyText'
 import { useRsvpLayout, useZenLayout, useStudyZen } from '@/lib/zen'
 import { cn } from '@/lib/utils'
 import { HIGHLIGHT_COLORS, useStudyHighlighter, type HighlightMode } from './highlights'
@@ -1231,6 +1231,8 @@ function StudyShell({
   readingProps?: ComponentProps<'div'>
   children: ReactNode
 }) {
+  const [zenMargins] = useZenMargins()
+  const customZenMargins = zen && zenMargins !== null
   return (
     <div className="relative flex min-h-[calc(100dvh-64px)] flex-1 flex-col md:min-h-dvh" data-testid="study" data-rsvp={rsvp || undefined} data-zen={zen || undefined} style={zen && zenMinHeight ? { minHeight: zenMinHeight } : undefined}>
       <div className="rt-study-classic-header sticky top-0 z-20" aria-hidden={zen || undefined} inert={zen || undefined}><PageHeader title={title} muted titleAs="h1" back={back} actions={actions} className="max-md:flex-nowrap max-md:gap-1 max-md:px-2 max-md:[--control-size:32px] [&_h1]:max-md:min-w-0 [&_h1]:max-md:text-meta" /></div>
@@ -1239,8 +1241,18 @@ function StudyShell({
       {popup}
       {banner}
       <div className="relative flex min-h-0 flex-1 flex-row">
-        <div className="rt-study-text min-w-0 flex-1 touch-pan-y px-7 max-md:px-[18px]" aria-hidden={rsvp || undefined} inert={rsvp || undefined} {...readingProps}>
-          <div className={cn("mx-auto w-full max-w-(--reading-width) pb-8 pt-3", edge && `rt-study-bump-${edge.side}`)} data-testid="study-reading-column">
+        <div
+          className="rt-study-text min-w-0 flex-1 touch-pan-y px-7 max-md:px-[18px]"
+          style={customZenMargins ? { paddingInline: `max(28px, ${zenMargins}vw)` } : undefined}
+          aria-hidden={rsvp || undefined}
+          inert={rsvp || undefined}
+          {...readingProps}
+        >
+          <div
+            className={cn('mx-auto w-full pb-8 pt-3', customZenMargins ? 'max-w-none' : 'max-w-(--reading-width)', edge && `rt-study-bump-${edge.side}`)}
+            style={customZenMargins ? { maxWidth: 'none' } : undefined}
+            data-testid="study-reading-column"
+          >
             {children}
           </div>
         </div>
