@@ -2049,7 +2049,7 @@ def _run_window(
         if prepare_fn is None:
             from rt.api import auth
             url = f"{base_url}/login?code={auth.create_login_code()}&app=1"
-            window = webview.create_window("RT", url, width=1280, height=820, min_size=(900, 600),
+            window = webview.create_window("RT", url, width=1280, height=820, min_size=(480, 500),
                                            text_select=True, zoomable=True, js_api=api)
         else:
             show_details = _is_shift_pressed() if shift_pressed is None else bool(shift_pressed)
@@ -2059,7 +2059,7 @@ def _run_window(
                 show_details=show_details,
                 initial_phase=initial_phase,
             )
-            window = webview.create_window("RT", html=splash_html, width=1280, height=820, min_size=(900, 600),
+            window = webview.create_window("RT", html=splash_html, width=1280, height=820, min_size=(480, 500),
                                            text_select=True, zoomable=True, js_api=api)
         api._window = window
         from rt import window_reveal

@@ -1453,3 +1453,15 @@ def test_after_update_brings_windows_window_to_front(monkeypatch):
     monkeypatch.setattr(sys, "platform", "darwin")
     window._bring_to_front_windows(FakeWin())
     assert events == []
+
+
+@pytest.mark.parametrize("with_splash", [False, True])
+def test_open_window_uses_narrow_min_size(data, monkeypatch, webview, with_splash):
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(auth, "create_login_code", lambda: "monouso")
+    if with_splash:
+        assert window.open_splash_window(lambda *args, **kwargs: None, shift_pressed=False) == 0
+    else:
+        assert window.open_window("http://127.0.0.1:8765") == 0
+    webview.create_window.assert_called_once()
+    assert webview.create_window.call_args.kwargs["min_size"] == (480, 500)

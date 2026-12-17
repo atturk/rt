@@ -205,5 +205,28 @@ describe('AudioPlayer', () => {
         window.innerWidth = originalInnerWidth
       }
     })
+
+    it('ridimensionare sotto 900 px e poi tornare sopra 900 px non chiude il player', () => {
+      localStorage.setItem('rt-device:audio-pos', 'left')
+      const originalInnerWidth = window.innerWidth
+      window.innerWidth = 1200
+      try {
+        renderPlayer()
+        const player = screen.getByTestId('audio-player')
+        expect(player).toHaveAttribute('data-position', 'left')
+
+        window.innerWidth = 800
+        fireEvent(window, new Event('resize'))
+        expect(screen.getByTestId('audio-player')).toBe(player)
+        expect(player).toHaveAttribute('data-position', 'bottom')
+
+        window.innerWidth = 1200
+        fireEvent(window, new Event('resize'))
+        expect(screen.getByTestId('audio-player')).toBe(player)
+        expect(player).toHaveAttribute('data-position', 'left')
+      } finally {
+        window.innerWidth = originalInnerWidth
+      }
+    })
   })
 })

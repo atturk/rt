@@ -115,3 +115,22 @@ it('rientrando nel Calendario il menu Modifica orario resta chiuso anche con ora
     week.days = origDays
   }
 })
+
+it('tra 768 e 899 px usa la vista giorno singolo e nasconde il pulsante Settimana', () => {
+  const original = window.matchMedia
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: query.includes('899.98px'),
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })) as unknown as typeof window.matchMedia
+  try {
+    open()
+    expect(screen.getByTestId('calendar-day-strip')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Settimana' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Giorno' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Anno' })).toBeInTheDocument()
+  } finally {
+    window.matchMedia = original
+  }
+})

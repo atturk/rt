@@ -189,4 +189,23 @@ describe('GlobalFileDrop (UI3)', () => {
       expect(onDrop).toHaveBeenCalledWith([pdf, audio])
     })
   })
+
+  it('funziona anche in finestra desktop stretta (< 768 px)', () => {
+    const originalWidth = window.innerWidth
+    window.innerWidth = 500
+    try {
+      const onDrop = vi.fn()
+      render(<GlobalFileDrop onDropFiles={onDrop} />)
+      const file = new File(['hello'], 'lezione.mp3', { type: 'audio/mpeg' })
+      const dt = { types: ['Files'], files: [file] }
+
+      fireEvent.dragEnter(window, { dataTransfer: dt })
+      expect(screen.getByTestId('global-drop-veil')).toBeInTheDocument()
+
+      fireEvent.drop(window, { dataTransfer: dt })
+      expect(onDrop).toHaveBeenCalledWith([file])
+    } finally {
+      window.innerWidth = originalWidth
+    }
+  })
 })

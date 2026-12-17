@@ -68,6 +68,13 @@ it('senza hover non si apre mai', () => {
   expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
 })
 
+it('in finestra stretta con mouse (hover: none falso) il tooltip continua ad aprirsi al passaggio', () => {
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width') })))
+  const [one] = triggers()
+  fireEvent.mouseEnter(one); tick(600)
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Aiuto Uno')
+})
+
 it('la nota immediata annulla il suggerimento annidato ancora in attesa', () => {
   render(<Tooltip content="Ora">{parent => <button {...parent}>Blocco
     <Tooltip content="Nota" delay={0} describe={false}>{child => <span {...child} data-testid="nota">Stato</span>}</Tooltip>

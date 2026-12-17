@@ -10,6 +10,7 @@ import { ClassifierPanel } from './panels/ClassifierPanel'
 import { EnrichmentPanel } from './panels/EnrichmentPanel'
 import { StudyNotesPanel } from './panels/StudyNotesPanel'
 import { PANEL_ID, type PanelView } from '@/lib/lessonPanel'
+import { useIsNarrow } from '@/lib/phone'
 
 type Section = Schemas['DocumentSection']
 
@@ -93,6 +94,7 @@ export function LessonPanel({
     arricchimento: getInitialPanelWidth(RESIZABLE_STORAGE_KEYS.arricchimento),
     domande: getInitialPanelWidth(RESIZABLE_STORAGE_KEYS.domande),
   }))
+  const isNarrow = useIsNarrow()
   const dragRef = useRef<{ x: number; width: number } | null>(null)
   const resizable = isResizableView(view)
   const activeWidth = resizable ? panelWidths[view] : getLimits().minWidth
@@ -110,7 +112,7 @@ export function LessonPanel({
   }, [view])
 
   useEffect(() => {
-    if (resizable) {
+    if (resizable && !isNarrow) {
       document.documentElement.style.setProperty('--rt-panel-width', `${activeWidth}px`)
     } else {
       document.documentElement.style.setProperty('--rt-panel-width', '24rem')
@@ -118,7 +120,7 @@ export function LessonPanel({
     return () => {
       document.documentElement.style.setProperty('--rt-panel-width', '24rem')
     }
-  }, [resizable, activeWidth])
+  }, [resizable, isNarrow, activeWidth])
 
   useEffect(() => {
     if (!isResizableView(view)) return
@@ -170,7 +172,7 @@ export function LessonPanel({
 
   return (
     <>
-      {resizable && (
+      {resizable && !isNarrow && (
         <div
           role="separator"
           aria-orientation="vertical"
@@ -217,7 +219,7 @@ export function LessonPanel({
           onPointerCancel={() => {
             dragRef.current = null
           }}
-          className="rt-panel-resize group hidden cursor-ew-resize items-center justify-center md:flex"
+          className="rt-panel-resize group hidden cursor-ew-resize items-center justify-center min-[900px]:flex"
         >
           <div className="h-full w-[2px] transition-colors group-hover:bg-border group-focus-visible:bg-border" />
         </div>
@@ -228,7 +230,8 @@ export function LessonPanel({
         data-testid="lesson-panel"
         data-menu-bounds
         data-view={view}
-        className="fixed z-10 flex flex-col overflow-y-auto bg-background px-4 pb-6 pt-3 rt-panel-container max-md:max-h-[80dvh] max-md:z-40 max-md:pb-[calc(80px+env(safe-area-inset-bottom))]"
+        data-overlay={isNarrow || undefined}
+        className="fixed z-10 flex flex-col overflow-y-auto bg-background px-4 pb-6 pt-3 rt-panel-container max-[899px]:z-40 max-md:max-h-[80dvh] max-md:pb-[calc(80px+env(safe-area-inset-bottom))]"
       >
         <div className="mb-3 flex items-center gap-2">
           <h2 className="min-w-0 flex-1 text-body font-semibold">{panelTitle}</h2>

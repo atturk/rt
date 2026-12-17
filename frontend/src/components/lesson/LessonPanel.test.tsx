@@ -120,4 +120,25 @@ it('la maniglia c’è anche con Domande e usa rt.panel.questions.width separata
   expect(document.documentElement.style.getPropertyValue('--rt-panel-width')).toBe('24rem')
 })
 
+it('sotto i 900 px il pannello si apre sovrapposto senza maniglia di ridimensionamento', () => {
+  const original = window.matchMedia
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: query.includes('899.98px'),
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })) as unknown as typeof window.matchMedia
+  try {
+    localStorage.setItem('rt.panel.enrichment.width', '500')
+    render(<Panels />)
+    fireEvent.click(screen.getByRole('button', { name: 'arricchimento' }))
+    const panel = screen.getByTestId('lesson-panel')
+    expect(panel).toHaveAttribute('data-overlay', 'true')
+    expect(screen.queryByRole('separator', { name: 'Larghezza del pannello' })).toBeNull()
+    expect(document.documentElement.style.getPropertyValue('--rt-panel-width')).toBe('24rem')
+  } finally {
+    window.matchMedia = original
+  }
+})
+
 
