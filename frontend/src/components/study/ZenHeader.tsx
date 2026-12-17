@@ -44,6 +44,7 @@ export function ZenHeader({
     }
     const touch = (event: PointerEvent) => {
       if (!window.matchMedia('(hover: none)').matches || event.pointerType !== 'touch' || settings) return
+      if ((event.target as Element | null)?.closest?.('.rt-zen-status')) return
       if (event.clientY <= 40) show()
       else if (!bar.current?.contains(event.target as Node)) setOpen(false)
     }
@@ -55,21 +56,39 @@ export function ZenHeader({
   const customStatuses = settingsQuery.data?.stati_studio as CustomStudyStatus[] | undefined
   const currentStatus = status ?? 'da-imparare'
   const currentDef = resolveStudyStatus(currentStatus, customStatuses)
+  const barOpen = open || settings
+  const pinnedStatus = Boolean(onStatus && prefs.zenStatusPinned)
+  const renderStatusButton = (pinned: boolean) => (
+    <IconButton
+      label={`Stato: ${currentDef.label} · S`}
+      aria-label={`Stato: ${currentDef.label.toLocaleLowerCase('it')}`}
+      icon={currentDef.icon}
+      className={cn(
+        currentDef.className,
+        'size-7 min-w-7 [&_svg]:size-4',
+        pinned && 'rt-zen-status',
+        pinned && !barOpen && 'bg-background/80',
+      )}
+      onPointerEnter={pinned ? event => { if (event.pointerType === 'mouse') show() } : undefined}
+      onPointerLeave={pinned ? event => {
+        if (!(event.relatedTarget instanceof Element && bar.current?.contains(event.relatedTarget))) leave()
+      } : undefined}
+      onClick={onStatus}
+      data-testid="zen-status"
+    />
+  )
   return <>
     <div className="rt-zen-hot" data-testid="zen-hot" aria-hidden />
-    <div ref={bar} className="rt-zen-bar flex items-center gap-2 bg-background px-3" data-open={open || settings || undefined}
-      data-testid="zen-bar" onPointerEnter={event => { if (event.pointerType === 'mouse') show() }} onPointerLeave={leave}
+    {pinnedStatus && renderStatusButton(true)}
+    <div ref={bar} className="rt-zen-bar flex items-center gap-2 bg-background px-3" data-open={barOpen || undefined}
+      data-testid="zen-bar" onPointerEnter={event => { if (event.pointerType === 'mouse') show() }}
+      onPointerLeave={event => {
+        if (!(event.relatedTarget instanceof Element && event.relatedTarget.closest('.rt-zen-status'))) leave()
+      }}
       onFocusCapture={show} onBlurCapture={leave}>
-      {onStatus && (
-        <IconButton
-          label={`Stato: ${currentDef.label} · S`}
-          aria-label={`Stato: ${currentDef.label.toLocaleLowerCase('it')}`}
-          icon={currentDef.icon}
-          className={cn(currentDef.className, 'size-7 min-w-7 [&_svg]:size-4')}
-          onClick={onStatus}
-          data-testid="zen-status"
-        />
-      )}
+      {onStatus && (prefs.zenStatusPinned ? (
+        <span className="size-7 min-w-7 shrink-0" aria-hidden />
+      ) : renderStatusButton(false))}
       {onReview && (
         <IconButton
           label="Domande su questa unità · D"

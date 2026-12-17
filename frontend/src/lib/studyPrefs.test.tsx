@@ -20,3 +20,10 @@ it('countdown predefinito a 3 s anche per preferenze salvate senza countdown', (
   const { result } = renderHook(useRsvpPrefs)
   expect(result.current[0].countdown).toBe(3)
 })
+
+it('zenStatusPinned predefinito a true anche per preferenze salvate senza la chiave', () => {
+  expect(RSVP_DEFAULT.zenStatusPinned).toBe(true)
+  preference.value = { sound: false }
+  const { result } = renderHook(useRsvpPrefs)
+  expect(result.current[0].zenStatusPinned).toBe(true)
+})
