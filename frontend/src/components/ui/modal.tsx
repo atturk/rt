@@ -51,7 +51,7 @@ export function Modal({ open, onClose, title, children, className, testId, actio
       }}
       className={cn(
         'm-auto max-h-[calc(100dvh-48px)] w-[min(380px,calc(100vw-32px))] overflow-auto rounded-lg border bg-card p-0 text-foreground shadow-panel',
-        // Lo sfondo lascia libera la barra a sinistra (design 00/01c).
+        // Lo sfondo lascia libera la barra a sinistra (design 00/01c); in zen e lettura veloce parte da 0 (index.css).
         'backdrop:bg-overlay backdrop:backdrop-blur-[3px] md:backdrop:left-(--rail-width)',
         className,
       )}

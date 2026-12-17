@@ -971,6 +971,8 @@ html.rt-hidden *::after {
 .rt-layout:is([data-rsvp], [data-zen]) nav { opacity: 0; visibility: hidden; pointer-events: none; }
 .rt-layout:is([data-rsvp], [data-zen]) nav.md\:flex { position: fixed; }
 .rt-layout:is([data-rsvp], [data-zen]) > div { padding-bottom: 0; }
+.rt-layout:is([data-rsvp], [data-zen]) dialog::backdrop,
+body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
 [data-testid="study"][data-rsvp] { min-height: 100dvh; height: 100dvh; }
 [data-testid="study"][data-rsvp] .rt-study-text { opacity: 0; visibility: hidden; position: absolute; inset: 0; overflow: hidden; }
 [data-testid="study"][data-rsvp] .rt-study-footer { opacity: 0; visibility: hidden; position: absolute; bottom: 0; pointer-events: none; }
