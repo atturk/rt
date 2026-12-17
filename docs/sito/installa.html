@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RT · Download avviato</title>
+  <meta name="description" content="Il download di RT è partito: come installarlo su Mac e Windows, la chiave in 3 minuti e dove chiedere aiuto.">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121413" media="(prefers-color-scheme: dark)">
+  <link rel="icon" type="image/svg+xml" href="img/icona.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+  <link rel="stylesheet" href="stile.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="logo" href="./" aria-label="RT, pagina principale">rt</a>
+      <nav aria-label="Principale">
+        <a class="opz" href="./#chiavi">Chiavi e costi</a>
+        <a class="opz" href="./#come-funziona">Come funziona</a>
+        <a class="opz" href="guida/">Guida</a>
+        <a class="gh" href="https://github.com/atturk/rt" aria-label="RT su GitHub" title="GitHub"><svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+        <a class="sc" href="download.html">Scarica</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="ok">
+      <div class="wrap">
+        <div class="spunta" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>
+        <h1 id="titolo">Il download è partito.</h1>
+        <p class="intro">Mentre finisce, qui puoi leggere le istruzioni su come installare RT e, più in fondo, su <a href="chiave.html">come creare la chiave API</a> che userai nell'app.</p>
+        <p class="stato" id="stato">Se il download non parte, <a id="riprova" href="https://github.com/atturk/rt/releases/latest" data-mac="https://github.com/atturk/rt/releases/download/v{{VERSIONE}}/RT-{{VERSIONE}}-macos-arm64.dmg" data-win="https://github.com/atturk/rt/releases/download/v{{VERSIONE}}/RT-{{VERSIONE}}-windows-x64-setup.exe" data-versione="{{VERSIONE}}">scaricalo da qui</a>.</p>
+      </div>
+    </section>
+
+    <section class="passi" aria-labelledby="passi-titolo">
+      <div class="wrap">
+        <div class="testa">
+          <h2 id="passi-titolo">Installa RT</h2>
+          <div class="scelta" role="tablist" aria-label="Sistema">
+            <button type="button" role="tab" data-os="mac" aria-selected="true">macOS</button>
+            <button type="button" role="tab" data-os="win" aria-selected="false">Windows</button>
+          </div>
+        </div>
+        <ol class="lista" data-os="mac">
+          <li>
+            <div class="tx"><span class="n">1</span><div><h3>Apri il file e trascina RT in Applicazioni</h3><p>Apri il file <code>.dmg</code> che hai appena scaricato e trascina l'icona di RT sulla cartella <strong>Applications</strong>.</p></div></div>
+            <figure class="shot img"><img src="img/installa/mac-1-trascina.webp" alt="La finestra del file .dmg: l'icona di RT e, a destra, la cartella Applications" loading="lazy" decoding="async"></figure>
+          </li>
+          <li>
+            <div class="tx"><span class="n">2</span><div><h3>Prova ad aprire RT</h3><p>Apri RT dalla cartella Applicazioni. La prima volta il Mac dice che non può verificarne lo sviluppatore: premi <strong>Fine</strong>. È normale, RT non passa dall'App Store.</p></div></div>
+            <figure class="shot img"><img src="img/installa/mac-2-avviso.webp" alt="Avviso del Mac «RT non è stata aperta», con il pulsante Fine evidenziato" loading="lazy" decoding="async"></figure>
+          </li>
+          <li class="chiave">
+            <div class="tx"><span class="n">3</span><div><span class="bd">Il passo che sblocca RT</span><h3>Privacy e sicurezza → Apri comunque</h3><p>Apri <strong>Impostazioni di Sistema → Privacy e sicurezza</strong> e scorri fino a <strong>Sicurezza</strong>. Accanto a «Il Mac ha bloccato RT» premi <strong>Apri comunque</strong>.</p></div></div>
+            <figure class="shot img"><img src="img/installa/mac-3-privacy.webp" alt="Impostazioni di Sistema, sezione Sicurezza: il pulsante Apri comunque accanto al messaggio su RT" loading="lazy" decoding="async"></figure>
+          </li>
+          <li>
+            <div class="tx"><span class="n">4</span><div><h3>Conferma</h3><p>Il Mac chiede di nuovo: premi <strong>Apri comunque</strong>, poi conferma con il Touch ID o la password del Mac.</p></div></div>
+            <figure class="shot img"><img src="img/installa/mac-4-conferma.webp" alt="Il Mac chiede «Vuoi aprire RT?» con Apri comunque evidenziato, poi la richiesta di Touch ID o password" loading="lazy" decoding="async"></figure>
+          </li>
+          <li>
+            <div class="tx"><span class="n">5</span><div><h3>RT si apre</h3><p>Di solito RT si apre da solo. Se non succede, aprilo dalla cartella <strong>Applicazioni</strong> oppure cercalo con Spotlight (<kbd>⌘</kbd> <kbd>Spazio</kbd>, scrivi «RT»). Se il Mac avvisa che «python3» lavora in background, è RT: va bene così. Dalla volta dopo si apre come qualsiasi app.</p></div></div>
+            <figure class="shot img"><img src="img/installa/mac-5-applicazioni.webp" alt="L'icona di RT nella cartella Applicazioni" loading="lazy" decoding="async"></figure>
+          </li>
+        </ol>
+        <ol class="lista" data-os="win" hidden>
+          <li>
+            <div class="tx"><span class="n">1</span><div><h3>Tieni il file scaricato</h3><p>Edge o Chrome potrebbero segnalare il file come poco comune e bloccarlo. Su Edge apri l'elenco dei download, premi <strong>…</strong> accanto a RT e scegli <strong>Mantieni</strong>; nella finestra che si apre premi la freccia accanto a <strong>Elimina</strong> e scegli <strong>Conserva comunque</strong>. Su Chrome scegli <strong>Mantieni comunque</strong>.</p></div></div>
+            <figure class="shot img"><img src="img/installa/win-1-mantieni.webp" alt="Il pannello dei download di Edge con il menu e la voce Mantieni, poi la finestra di SmartScreen con Conserva comunque evidenziato" loading="lazy" decoding="async"></figure>
+          </li>
+          <li>
+            <div class="tx"><span class="n">2</span><div><h3>Apri il programma di installazione</h3><p>Apri il file <code>.exe</code> che hai scaricato. Compare la schermata blu «PC protetto da Windows»: premi <strong>Ulteriori informazioni</strong>.</p></div></div>
+            <figure class="shot img"><img src="img/installa/win-2-smartscreen.webp" alt="La schermata blu «PC protetto da Windows» con il link Ulteriori informazioni evidenziato" loading="lazy" decoding="async"></figure>
+          </li>
+          <li class="chiave">
+            <div class="tx"><span class="n">3</span><div><span class="bd">Il passo che sblocca RT</span><h3>Esegui comunque</h3><p>Sotto il nome del file compare il pulsante <strong>Esegui comunque</strong>: premilo. Windows lo chiede solo la prima volta, perché RT non ha ancora una firma a pagamento di Microsoft.</p></div></div>
+            <figure class="shot img"><img src="img/installa/win-3-esegui.webp" alt="La schermata blu di SmartScreen con il pulsante Esegui comunque evidenziato" loading="lazy" decoding="async"></figure>
+          </li>
+          <li>
+            <div class="tx"><span class="n">4</span><div><h3>Installa e apri RT</h3><p>Segui l'installazione premendo <strong>Avanti</strong> e poi <strong>Installa</strong>. Alla fine lascia la spunta su <strong>Apri RT</strong> e premi <strong>Fine</strong>. La prima apertura richiede circa un minuto; dopo trovi RT anche nel menu Start.</p></div></div>
+            <figure class="shot img"><img src="img/installa/win-4-installa.webp" alt="La fine dell'installazione con Apri RT e Fine evidenziati, poi RT che si avvia" loading="lazy" decoding="async"></figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="poi" aria-labelledby="poi-titolo">
+      <div class="wrap">
+        <a class="chiave-card" href="chiave.html">
+          <span class="k" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 8.8-8.8M16 7l3 3M18 5l2 2"/></svg></span>
+          <span class="t"><b id="poi-titolo">La tua chiave in 3 minuti</b><span>RT usa il tuo account presso un fornitore AI: crea la chiave, incollala in RT e sei pronto. Una lezione costa pochi centesimi. Clicca qui per le istruzioni.</span></span>
+          <span class="fr" aria-hidden="true">→</span>
+        </a>
+        <div class="aiuto">
+          <a class="tg" href="https://t.me/+6isfKTAFLc9jMGI0"><b>Gruppo Telegram</b><span>Domande, consigli e novità da chi usa RT.</span><small>Inquadra il codice con il telefono.</small><img class="qr" src="img/telegram-qr.webp" alt="Codice QR per entrare nel gruppo Telegram dal telefono" width="112" height="112"></a>
+          <a class="tg" href="https://discord.gg/caqnzNyXnE"><b>Server Discord</b><span>La comunità di RT, divisa per argomenti.</span><small>Inquadra il codice con il telefono.</small><img class="qr" src="img/discord-qr.webp" alt="Codice QR per entrare nel server Discord dal telefono" width="112" height="112"></a>
+          <a id="feedback" class="riga" href="https://tally.so/r/OQAMpk"><b>Segnala un problema o lascia un'idea</b><span>Un modulo breve, bastano due minuti.</span><i aria-hidden="true">→</i></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <div class="wrap">
+      <nav><a href="./">Home</a><a href="guida/">Guida</a><a href="guida/privacy/">Privacy</a><a href="https://t.me/+6isfKTAFLc9jMGI0">Telegram</a><a href="https://discord.gg/caqnzNyXnE">Discord</a><a href="https://tally.so/r/OQAMpk">Feedback</a><a href="https://github.com/atturk/rt">Codice sorgente</a></nav>
+      <span>© 2026 Attilio Turco · RT è software libero (AGPL-3.0).</span>
+    </div>
+  </footer>
+  <script src="installa.js"></script>
+</body>
+</html>

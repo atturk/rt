@@ -22,7 +22,6 @@
         if (!a) return;
         var link = document.querySelector('[data-file="' + k + '"]');
         var nome = document.querySelector('[data-nome="' + k + '"]');
-        if (link) link.href = a.browser_download_url;
         if (nome) nome.textContent = a.name + ' · ' + Math.round(a.size / 1048576) + ' MB';
       });
       var v = document.querySelector('[data-versione]');
