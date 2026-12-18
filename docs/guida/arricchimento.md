@@ -73,7 +73,7 @@ Analisi e generazione usano i modelli **Arricchitore**, **Visualizzazioni HTML**
 
 ## Classificatore
 
-Il Classificatore è un modello decisionale che dà a ogni unità alcune etichette: se è didattica, che tipo di domanda le si addice, se la verifica può saltarla. Non ha un'icona nella barra: si apre dall'icona a etichetta in fondo al pannello [Domande](/guida/domande#unita-per-le-domande) oppure da **Apri il Classificatore** su un'unità esclusa nella [Verifica con LLM](/guida/verifica).
+Il Classificatore è un modello decisionale che dà a ogni unità alcune etichette: se è didattica, che tipo di domanda le si addice, se la verifica può saltarla. Si apre dal pulsante **Classificatore** nel pannello [Dettagli](/guida/dettagli), dall'icona a etichetta in fondo al pannello [Domande](/guida/domande#unita-per-le-domande) oppure da **Apri il Classificatore** su un'unità esclusa nella [Verifica con LLM](/guida/verifica).
 
 ### Le righe
 
