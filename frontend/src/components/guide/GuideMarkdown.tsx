@@ -121,6 +121,8 @@ export function GuideMarkdown({ markdown, basePath = '/guida' }: { markdown: str
   let codeBlockLines: string[] = []
   let listType: 'ul' | 'ol' | null = null
   let listItems: string[] = []
+  let listStart = 1
+  let tableLines: string[] = []
   let blockquoteLines: string[] = []
   let key = 0
 
@@ -128,7 +130,7 @@ export function GuideMarkdown({ markdown, basePath = '/guida' }: { markdown: str
     if (!listType || listItems.length === 0) return
     const Tag = listType
     elements.push(
-      <Tag key={key++} className={listType === 'ul' ? 'my-3 list-disc pl-5' : 'my-3 list-decimal pl-5'}>
+      <Tag key={key++} start={listType === 'ol' && listStart !== 1 ? listStart : undefined} className={listType === 'ul' ? 'my-3 list-disc pl-5' : 'my-3 list-decimal pl-5'}>
         {listItems.map((item, i) => (
           <li key={i} className="my-1">
             {renderInline(item, basePath)}
@@ -138,6 +140,35 @@ export function GuideMarkdown({ markdown, basePath = '/guida' }: { markdown: str
     )
     listType = null
     listItems = []
+  }
+
+  // Tabella Markdown: riga di intestazione, riga «| --- |», poi le righe dei dati.
+  const splitRow = (row: string) => row.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim())
+  const flushTable = () => {
+    if (tableLines.length === 0) return
+    const rows = tableLines.map(splitRow)
+    tableLines = []
+    const hasHeader = rows.length > 1 && rows[1].every((c) => /^:?-{2,}:?$/.test(c))
+    const head = hasHeader ? rows[0] : null
+    const body = hasHeader ? rows.slice(2) : rows
+    elements.push(
+      <div key={key++} className="my-4 overflow-x-auto rounded-lg border">
+        <table className="w-full border-collapse text-left text-body">
+          {head && (
+            <thead className="bg-muted/40">
+              <tr>{head.map((c, i) => <th key={i} className="border-b px-3 py-2 font-semibold">{renderInline(c, basePath)}</th>)}</tr>
+            </thead>
+          )}
+          <tbody>
+            {body.map((r, i) => (
+              <tr key={i} className="border-b last:border-b-0 align-top">
+                {r.map((c, j) => <td key={j} className="px-3 py-2">{renderInline(c, basePath)}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>,
+    )
   }
 
   const flushBlockquote = () => {
@@ -183,6 +214,7 @@ export function GuideMarkdown({ markdown, basePath = '/guida' }: { markdown: str
       } else {
         flushList()
         flushBlockquote()
+        flushTable()
         inCodeBlock = true
       }
       continue
@@ -191,6 +223,16 @@ export function GuideMarkdown({ markdown, basePath = '/guida' }: { markdown: str
     if (inCodeBlock) {
       codeBlockLines.push(line)
       continue
+    }
+
+    // Table
+    if (trimmed.startsWith('|')) {
+      flushList()
+      flushBlockquote()
+      tableLines.push(trimmed)
+      continue
+    } else if (tableLines.length > 0) {
+      flushTable()
     }
 
     // Blockquote
@@ -283,6 +325,7 @@ export function GuideMarkdown({ markdown, basePath = '/guida' }: { markdown: str
       if (listType !== 'ol') {
         flushList()
         listType = 'ol'
+        listStart = Number(olMatch[1]) || 1
       }
       listItems.push(olMatch[2].trim())
       continue
@@ -299,6 +342,7 @@ export function GuideMarkdown({ markdown, basePath = '/guida' }: { markdown: str
 
   flushList()
   flushBlockquote()
+  flushTable()
 
   // Margini interni: niente spazio sopra il primo blocco e sotto l'ultimo di ogni card.
   const flow = '[&>*:first-child]:mt-0 [&>*:last-child]:mb-0'
