@@ -1,5 +1,11 @@
 # Novità di RT
 
+## 4.3.13b6 — 2026-12-19
+
+### Modifiche
+
+- **Guida riscritta**: pagine organizzate per schermata di RT, più brevi e con i passaggi in ordine; le tabelle si aprono nel visualizzatore.
+
 ## 4.3.13b5 — 2026-12-18
 
 ### Novità
