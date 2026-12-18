@@ -1,45 +1,75 @@
-# Risoluzione problemi e FAQ
+# Problemi
 
-In questa pagina trovi le risposte ai problemi più comuni e le istruzioni per consultare i registri dell'applicazione.
+I messaggi d'errore più comuni, gli strumenti per capire cosa succede e come mandare una segnalazione.
+I problemi di una sola schermata sono in fondo alla sua pagina.
 
-## Domande frequenti
+## Messaggi del servizio di IA
 
-### La trascrizione o l'elaborazione segnala un errore di rete o di chiave API
-- Verifica in **Impostazioni → Modelli e connessioni** che la chiave inserita sia corretta e non scaduta.
-- Controlla sul pannello del fornitore (es. OpenRouter, Google AI Studio o DeepSeek) di avere credito residuo attivo sul tuo account sviluppatore.
+Compaiono nella lezione, in **Job in corso** e nei pannelli. Dopo l'uscita premi **Riprova**: le unità già completate restano salvate e RT rifà solo quelle mancanti.
 
-### L'audio registrato risulta muto o con volume molto basso
-- Su macOS e Windows, verifica nelle impostazioni di sistema che RT disponga dei permessi per accedere al microfono.
+| Messaggio | Cosa fare |
+| --- | --- |
+| La chiave API del servizio di IA manca o non è valida | Controlla o reinserisci la chiave in **Impostazioni › Modelli e connessioni** |
+| Credito insufficiente sul servizio di IA | Ricarica il credito sul sito del fornitore |
+| Il servizio di IA ha ricevuto troppe richieste | Aspetta qualche secondo e riprova |
+| Il servizio di IA è momentaneamente non disponibile | Riprova tra poco |
+| Il modello non ha risposto in tempo / Connessione al modello interrotta | Controlla la connessione a internet e riprova |
+| Il modello ha rifiutato la risposta per i filtri di sicurezza | Riprova, o scegli un altro modello per quella fase |
+| La risposta del modello era troppo lunga ed è stata interrotta | Riprova, o scegli un altro modello |
+| Il modello non ha restituito una risposta valida | Riprova, o scegli un altro modello |
+| Manca il servizio di IA o il modello per questa operazione | Scegli il modello in **Impostazioni › Modelli e connessioni › Modelli per fase** |
 
-### L'app si chiude o non si avvia
-- Puoi verificare lo stato dell'installazione eseguendo da terminale il comando diagnostico:
-  ```bash
-  rt doctor
-  ```
-  Questo comando controlla la cartella dati, i permessi, i modelli e la connessione locale.
+Il modello di ogni fase si cambia in **Impostazioni › Modelli e connessioni › Modelli per fase**.
 
-## Dove sono i registri (log)
+## Messaggi della trascrizione
 
-Se hai bisogno di esaminare i dettagli tecnici di un errore, RT scrive i propri registri nella cartella dati di RT:
-- Su macOS (app desktop) il percorso predefinito è `~/Library/Application Support/RT/logs/` (da terminale o su Linux è `~/.rt/logs/`).
-- Su Windows il percorso predefinito è `%LOCALAPPDATA%\RT\logs\`.
-- Puoi aprire direttamente la cartella dei log dall'applicazione tramite **Impostazioni → Avanzate → Mostra registri** (o **Apri cartella dati**; dalla riga di comando con `rt data`).
+| Messaggio | Cosa fare |
+| --- | --- |
+| Serve internet la prima volta per scaricare il modello di trascrizione | Collegati a internet. L'avanzamento è in **Impostazioni › Lavorazione delle lezioni › Componenti** |
+| Non riesco a leggere l'audio «…» | Il file è rovinato o in un formato non accettato: esportalo di nuovo in .m4a o .mp3 |
+
+## RT non si apre
+
+- **La schermata di avvio resta ferma.** La prima apertura dopo l'installazione richiede circa un minuto. Premi **Dettagli** per vedere a che punto è.
+- **La schermata di avvio mostra un errore.** Premi **Copia diagnostica** e incolla il testo in una segnalazione (vedi sotto).
+- **Il Mac non apre RT o dice che è danneggiato.** Vedi [Installazione](/guida/installazione).
+
+## Strumenti in Impostazioni › Avanzate
+
+| Strumento | A cosa serve |
+| --- | --- |
+| **Diagnostica › Esegui** | Controlla cartella dati, spazio libero, database, file delle lezioni, trascrizione e connessione locale. Mostra «Tutto a posto» o l'elenco dei problemi, e salva `diagnostica.txt` nei registri |
+| **Controlla permessi** | Apre **Permessi di RT**: per ogni permesso di sistema lo stato e **Apri impostazioni di sistema** |
+| **Mostra registri** | Apre la cartella dei registri (log) |
+| **Copia registri** / **Salva registri** | Copia negli appunti o salva in un file le ultime 12 ore dei registri, senza chiavi né token. Non sono anonimizzati |
+
+Per i registri di una sola lezione usa **Copia log** nel pannello [Dettagli](/guida/dettagli).
+
+### Permessi di RT
+
+| Permesso | Sistema | Serve per |
+| --- | --- | --- |
+| Microfono | Mac, Windows | Rispondere a voce nel ripasso e dettare nella Chat |
+| File e cartelle | Mac | Leggere la cartella delle lezioni, se è in Scrivania o Documenti |
+| Automazione → Keynote | Mac | Convertire le .pptx con Keynote quando manca il convertitore |
+| Elementi in background | Mac | Finire i job quando chiudi la finestra |
+| Portachiavi | Mac | Custodire le chiavi dei fornitori e l'accesso a RT |
+| Rete locale / Firewall di Windows | Mac, Windows | Aprire RT da telefono o tablet sulla stessa Wi‑Fi |
 
 ## Segnalare un bug o un'idea
 
-Da **Impostazioni → Bug e feedback** scegli cosa vuoi fare.
+Apri **Impostazioni › Bug e feedback** e scegli **Segnala un bug** oppure **Proponi una funzione**.
 
 ### Segnala un bug
-1. Premi **Salva il file**. RT salva un archivio `rt-segnalazione-….zip` con dentro un solo file di testo, `registri.txt`: i registri delle ultime 12 ore e le informazioni di sistema. Accanto al pulsante vedi il nome del file e quante ore contiene.
-2. Premi **Apri il modulo**. Si apre nel browser il modulo di segnalazione, con «Segnalare un Bug» già scelto e versione, sistema e canale di RT già compilati.
-3. Nel modulo scrivi un titolo, scegli il tipo di problema, descrivi cosa stavi facendo e cosa è successo, aggiungi qualche screenshot se aiuta e trascina lo `.zip` nel campo «File di RT».
 
-L'archivio resta sotto i 9 MB, il limite del modulo: se i registri sono molto lunghi RT ne include meno ore (6, 3 o 1).
+1. Premi **Salva il file**. RT salva un archivio `rt-segnalazione-….zip` con un solo file di testo, `registri.txt`: i registri delle ultime ore e le informazioni di sistema. Accanto al pulsante vedi il nome del file e quante ore contiene.
+2. Premi **Apri il modulo**. Il modulo si apre nel browser, con «Segnalare un Bug» già scelto e versione, sistema e canale di RT già compilati.
+3. Scrivi un titolo, scegli il tipo di problema, descrivi cosa stavi facendo e cosa è successo. Aggiungi qualche screenshot se aiuta e trascina lo `.zip` nel campo del file.
+
+L'archivio resta sotto i 9 MB, il limite del modulo: se i registri sono lunghi RT include meno ore (12, 6, 3 o 1).
 
 ### Proponi una funzione
-Apre subito il modulo con «Feature Request» già scelto. Non crea nessun file.
 
-### Cosa contiene il file e cosa no
-Vedi [Privacy › Segnalazioni di bug e idee](/guida/privacy#segnalazioni-di-bug-e-idee).
+Apre il modulo con «Feature Request» già scelto. Non crea nessun file.
 
-Se preferisci gestire i registri da solo, in **Impostazioni → Avanzate** ci sono anche **Copia registri** e **Salva registri**: non sono anonimizzati, ma senza chiavi né token.
+Cosa contiene lo `.zip` e cosa no: [Privacy › Segnalazioni di bug e idee](/guida/privacy#segnalazioni-di-bug-e-idee).
