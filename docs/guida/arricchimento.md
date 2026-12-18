@@ -1,0 +1,114 @@
+# Arricchimento e Classificatore
+
+Due pannelli della lezione. **Arricchimento** raccoglie le immagini della lezione e le idee per grafici e infografiche. Si apre dall'icona immagine nella barra della lezione. Il **Classificatore** mostra come RT ha etichettato ogni unità.
+
+## Archivio
+
+Il pulsante in cima al pannello dice quanti file ha la lezione e quanti PDF sono da continuare. Apre l'[Archivio](/guida/archivio) già filtrato su questa lezione.
+
+## Media della lezione
+
+L'elenco comprende le pagine delle fonti, le foto, le immagini aggiunte e quelle generate. Il numero nel titolo le conta tutte.
+
+| Pulsante | Cosa mostra |
+| --- | --- |
+| **Tutti** | Tutte le immagini. |
+| **Da descrivere** | Le immagini che RT non ha ancora descritto. Il numero dice quante sono. |
+| **Mostra** | **Nel testo**, **Da collocare**, **Non nel testo**. Il numero dice quante sono da collocare. |
+
+**Da collocare** sono le immagini che RT non ha saputo dove mettere: trascinale tu nel punto giusto del testo. **Non nel testo** comprende anche le pagine che restano solo nei media.
+
+A destra cambi il raggruppamento (**per file** o **per sezione della lezione**) e la vista (**griglia** o **una pagina per riga**).
+
+### Usare la galleria
+
+| Gesto | Effetto |
+| --- | --- |
+| Clic | Seleziona l'immagine. Se è nel testo, il testo scorre fino a lei. |
+| Maiusc+clic | Seleziona un intervallo. |
+| Tieni premuto (vista a griglia) | Anteprima ingrandita. |
+| Doppio clic | Apre il visore. |
+| ⌘+A (Ctrl+A su Windows) | Seleziona tutte. Esc toglie la selezione. |
+| Trascina nel testo | Mette l'immagine in quel punto. |
+| Trascina dal testo al pannello | Toglie l'immagine dall'unità. Resta nei media. |
+
+## Aggiungere PDF o foto
+
+1. Premi **Aggiungi immagini (PDF o foto)** e scegli i file, oppure trascinali nel riquadro. Vanno bene PDF, PNG, JPG, WEBP, HEIC e GIF.
+2. Scegli con il pulsante a sinistra: **Collocazione automatica** (RT descrive le pagine e le mette nelle unità) oppure **Solo pagine** (restano nei media e le collochi tu).
+3. Premi **Carica**.
+
+La collocazione automatica usa i modelli e ha un costo. I file si possono anche trascinare dal Finder o da Esplora file sul pannello.
+
+## Azioni sulle immagini scelte
+
+Con almeno un'immagine scelta compare una barra.
+
+| Pulsante | Cosa fa |
+| --- | --- |
+| **Informazioni** | Titolo, descrizione e testo letto nell'immagine. Solo con un'immagine. |
+| **Descrivi** | Fa descrivere le immagini al modello della fase **Descrizione immagine**. |
+| **Posiziona** | RT sceglie l'unità e mette lì le immagini. |
+| **Inserisci al cursore** | Mette le immagini dove hai cliccato nel testo. |
+| **Ritaglia** | Ritaglia una pagina: **Sostituisci la pagina con il ritaglio** oppure **Salva come nuova immagine**. |
+| **Togli dal testo** | Le toglie dal testo; restano nei media. |
+| **Elimina dalla lezione** | Le toglie dal testo e dalla lezione, dopo conferma. |
+
+Le pagine delle fonti non si eliminano da qui: si tolgono eliminando la fonte in [Dettagli](/guida/dettagli).
+
+Se in Impostazioni un modello decisionale assegna già le immagini, **Descrivi** avvisa che non serve. Il modello decisionale si imposta in **Impostazioni › Modelli e connessioni › Avanzate**.
+
+## Idee per la lezione
+
+**Analizza la lezione** (scintille) chiede al Classificatore quali unità si spiegano meglio con un'infografica o una visualizzazione. Ogni idea indica il tipo e l'unità. Le unità escluse dal Classificatore non vengono analizzate.
+
+- **Genera** crea l'elemento. Compare fra i media con fonte «Arricchimento» e nel testo, dentro la sua unità.
+- **Ignora** la nasconde. **Mostra le N idee ignorate** e poi **Ripristina** la riportano.
+
+Per chiedere un elemento su un punto preciso seleziona il testo, tasto destro › **Genera**, scegli **Grafico (visualizer)**, **Infografica** o **Immagine IA** e scrivi cosa vuoi vedere. L'elemento si prepara in questo pannello.
+
+L'analisi automatica parte dopo la lezione se in **Nuova lezione** era acceso **Arricchimento**.
+
+Analisi e generazione usano i modelli **Arricchitore**, **Visualizzazioni HTML** e **Generazione immagini IA** di **Impostazioni › Modelli e connessioni**. Ogni elemento generato ha un costo.
+
+## Classificatore
+
+Il Classificatore è un modello decisionale che dà a ogni unità alcune etichette: se è didattica, che tipo di domanda le si addice, se la verifica può saltarla. Non ha un'icona nella barra: si apre dall'icona a etichetta in fondo al pannello [Domande](/guida/domande#unita-per-le-domande) oppure da **Apri il Classificatore** su un'unità esclusa nella [Verifica con LLM](/guida/verifica).
+
+### Le righe
+
+Ogni riga è una domanda che il Classificatore si pone; ogni casella è un'unità.
+
+| Riga | Cosa decide |
+| --- | --- |
+| **Rilevanza** | Didattica, organizzativa o senza contenuto. Le unità non didattiche restano fuori da Verifica e Domande. |
+| **Tipo di domanda** | Il tipo consigliato per l'unità. |
+| **Prefiltro errori** | Se l'unità sembra corretta e la verifica può saltarla. |
+| **Deriva dal trascritto** | Se il testo dice cose assenti dal trascritto. |
+| **Arricchimento** | Se all'unità serve un'infografica o una visualizzazione. |
+| Tipi personalizzati | Una riga per ogni tipo di domanda personalizzato della materia, con una casella per sezione: quali sezioni gli si addicono. |
+
+Compaiono solo le righe accese in **Impostazioni › Modelli e connessioni › Avanzate › Classificatore e mappature**. Accanto al nome leggi lo stato (**Fatto**, **Parziale**, **Da rifare**, **Mai**) e la modalità. **In osservazione** vuol dire che le etichette si calcolano ma RT non le usa ancora; **Manuale** che si calcolano solo quando premi i pulsanti.
+
+### Rifare le etichette
+
+- **Classifica le cambiate** (frecce circolari): etichetta le unità nuove e quelle il cui testo è cambiato.
+- **Riclassifica tutte** (freccia indietro): rifà tutte le unità, dopo conferma. Le etichette corrette a mano restano.
+
+Ci sono per tutto il pannello, in alto, e per ogni riga.
+
+### Correggere un'etichetta
+
+1. Clic sulla casella dell'unità.
+2. Scegli il valore giusto. Sulla casella compare un segno: l'hai corretta a mano.
+3. **Torna al classificatore** annulla la correzione; **Riclassifica questa** rifà solo quella casella; **Vai all'unità** apre il testo.
+
+Con il pannello aperto, nel testo le unità escluse sono attenuate e hanno l'etichetta «Informazioni organizzative» o «Nessun contenuto didattico».
+
+## Se qualcosa non va
+
+- **Un'immagine finisce nell'unità sbagliata.** Trascinala dal testo al pannello, poi nel punto giusto. Oppure sceglila e usa **Inserisci al cursore**.
+- **Elimina dalla lezione è spento.** L'immagine è una pagina di una fonte: si toglie con la fonte, in Dettagli.
+- **«Formato non supportato».** Il file non è un PDF né una foto. Converti le presentazioni in PDF, oppure aggiungile come fonte da Dettagli.
+- **Analizza la lezione non propone niente o dà errore.** Serve il Classificatore **Arricchimento** acceso in Impostazioni, con un modello decisionale. Se è acceso, il modello non ha trovato unità adatte.
+- **Un'unità utile è esclusa da Verifica e Domande.** Correggi la sua etichetta **Rilevanza** nel Classificatore.
