@@ -44,6 +44,10 @@ vi.mock('@/lib/uploadQueue', async (importOriginal) => {
   }
 })
 
+// jsdom non implementa scrollIntoView: la pagina scorre all'ancora dopo 50 ms e, se il test
+// è lento (CI), il timer scatta prima che la ricerca lo annulli.
+if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {}
+
 describe('Guide offline documentation & search', () => {
   it('searchGuide trova contenuti senza distinzione tra maiuscole/minuscole e accenti', () => {
     // Ricerca senza accenti per parola accentata "affidabilità"

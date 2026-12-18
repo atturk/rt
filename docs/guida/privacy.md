@@ -5,26 +5,27 @@ RT è un programma che gira sul tuo computer. Non ha un account, non ha un serve
 ## Cosa resta sul tuo computer
 
 - Lezioni, audio, trascrizioni, testi rielaborati, segnalazioni della Verifica, domande, evidenziazioni e stato di studio.
-- Il database di RT e i backup, compresi quelli leggeri fatti prima degli aggiornamenti.
-- Le chiavi dei fornitori di modelli, il token di RT e la chiave per gli agenti. Stanno nell'archivio dei segreti di RT, non nel database delle lezioni, e non vengono mai mandate al progetto.
+- Il database di RT e i backup: quelli che crei con **Backup completo** e quelli leggeri fatti prima degli aggiornamenti. Stanno nella cartella dati, sullo stesso disco (vedi [Dati e backup](/guida/dati-e-backup)).
+- Le chiavi dei fornitori di modelli, il token di RT, la chiave per gli agenti, il token del bot Telegram e la chiave del server di trascrizione. Stanno nell'archivio cifrato dei segreti di RT, non nel database delle lezioni, e non vengono mai mandate al progetto.
 - I registri (log), nella cartella dati di RT. Li vedi solo tu, e li condividi solo se decidi di mandarli.
 
 ## Cosa esce dal computer, e solo quando serve
 
 RT si collega a servizi esterni solo per quello che chiedi tu:
 
-- **Il fornitore di modelli che scegli** (per esempio OpenRouter, OpenAI, Google), con la tua chiave. Riceve i testi da elaborare: trascrizione, appunti, testo delle slide e dei materiali, le tue domande nella Chat dello Studio. Cosa ne fa lo decidono le sue condizioni: leggile prima di scegliere.
-- **La trascrizione online**, solo se la scegli al posto di quella sul computer. In quel caso il fornitore riceve l'audio.
-- **La ricerca di immagini**, solo se la attivi per arricchire le lezioni. Riceve le parole cercate.
-- **Telegram**, solo se attivi il ripasso via Telegram. Riceve le domande e le tue risposte.
+- **Il fornitore di modelli che scegli** (per esempio OpenRouter, Google AI Studio, DeepSeek), con la tua chiave. Riceve i testi da elaborare: trascrizione, appunti, testo delle slide e dei materiali, le tue domande nella Chat dello Studio. Riceve anche immagini: slide e foto da descrivere, e pagine dei materiali quando servono alla Revisione o a collocare le immagini nel testo. Cosa ne fa lo decidono le sue condizioni: leggile prima di scegliere. Il dettaglio fase per fase è in [Come RT lavora una lezione](/guida/come-funziona).
+- **Il server di trascrizione personalizzato**, solo se lo scegli al posto del motore di RT. In quel caso riceve l'audio.
+- **Telegram**, solo se colleghi il bot in **Impostazioni › Telegram**. Riceve gli avvisi che RT manda, con il titolo della lezione.
 - **GitHub**, per controllare e scaricare gli aggiornamenti e la guida pubblica. GitHub vede l'indirizzo IP, come per ogni download.
-- **Il modulo di segnalazione (Tally)**, solo se apri **Impostazioni → Bug e feedback** e invii il modulo. Vedi [Segnalazioni di bug e idee](#segnalazioni-di-bug-e-idee).
-- **I server dei componenti**, quando li installi (per esempio il motore di trascrizione di RT, il browser per l'arricchimento o il convertitore delle presentazioni LibreOffice).
-- **Telegram, Discord o Ko-fi**, solo se apri uno di quei collegamenti da **Impostazioni → Supporta RT**: si apre il browser su quei siti e RT non manda dati.
+- **Il modulo di segnalazione (Tally)**, solo se apri **Impostazioni › Bug e feedback** e invii il modulo. Vedi [Segnalazioni di bug e idee](#segnalazioni-di-bug-e-idee).
+- **I server dei componenti**, quando RT li scarica: il motore di trascrizione (da GitHub; su Mac il motore scarica poi il suo modello vocale), il **Browser per PDF e catture** (dai server di Playwright) e il **Convertitore delle presentazioni** (LibreOffice, da documentfoundation.org).
+- **Telegram, Discord o Ko-fi**, solo se apri uno di quei collegamenti da **Impostazioni › Supporta RT**: si apre il browser su quei siti e RT non manda dati.
 
-## iPhone e agenti
+## Altri dispositivi e agenti
 
-- L'accesso da iPhone usa un QR con un link che entra una sola volta e vale 5 minuti: mostralo solo a dispositivi tuoi.
+- L'accesso da telefono, tablet o altro computer usa un QR con un link che entra una sola volta e vale 5 minuti: mostralo solo a dispositivi tuoi.
+- **Stessa rete Wi‑Fi**: quando la abiliti, ogni dispositivo di quella rete può entrare con il link, e la connessione non è cifrata. Usala solo su reti private (casa, hotspot del telefono), non in università, biblioteche o bar. Si spegne da sola quando esci da RT o cambi rete.
+- **Tailscale**: la connessione passa dalla tua rete Tailscale, cifrata. Tailscale è un servizio esterno con le sue condizioni.
 - L'API di sola lettura per gli agenti risponde solo sul computer stesso (127.0.0.1) e non può modificare niente. Un agente che la usa vede le tue lezioni: dagliela solo se ti fidi dell'agente e del fornitore di modelli che usa.
 
 ## File che condividi
@@ -33,7 +34,7 @@ I file `.rt` (lezioni), `.rtdb` (collezione) e `.rtcal` (orario) contengono i tu
 
 ## Segnalazioni di bug e idee
 
-Da **Impostazioni → Bug e feedback** puoi mandare una segnalazione allo sviluppatore di RT. Niente parte da solo: sei tu ad aprire il modulo, a decidere cosa scrivere e quali file allegare, e a premere Invia.
+Da **Impostazioni › Bug e feedback** puoi mandare una segnalazione allo sviluppatore di RT. Niente parte da solo: sei tu ad aprire il modulo, a decidere cosa scrivere e quali file allegare, e a premere Invia.
 
 **Il modulo.** È ospitato da [Tally](https://tally.so/help/gdpr), un servizio con sede in Belgio che conserva i dati in Europa. Quando RT lo apre, l'indirizzo contiene già solo queste informazioni tecniche: versione e build di RT, sistema operativo (per esempio «macOS 15.2 arm64») e canale di aggiornamento. Tutto il resto (titolo, descrizione, screenshot, file, email facoltativa) lo scrivi o lo alleghi tu. Tally, come ogni sito, vede l'indirizzo IP di chi apre il modulo.
 
@@ -51,7 +52,7 @@ Non contiene mai audio, immagini, PDF, testi delle lezioni o il database.
 
 ## Cancellare i dati
 
-Per togliere tutto basta disinstallare RT e cancellare la cartella dati (Impostazioni → Avanzate → «Apri cartella dati»). Le chiavi si revocano anche dal sito di ogni fornitore.
+Per togliere tutto disinstalla RT e cancella la cartella dati (**Impostazioni › Avanzate › Apri cartella dati**). Su Mac resta nel Portachiavi la voce «rt», con la chiave che decifra i segreti: puoi cancellarla da **Accesso Portachiavi**. Le chiavi si revocano anche dal sito di ogni fornitore.
 
 ## Riconoscimenti
 
@@ -59,6 +60,6 @@ La trascrizione usa [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakee
 
 ## Contatti
 
-Domande o segnalazioni sulla privacy: usa **Impostazioni → Bug e feedback** oppure apri una issue su GitHub nel repository di RT.
+Domande o segnalazioni sulla privacy: usa **Impostazioni › Bug e feedback** oppure apri una issue su GitHub nel repository di RT.
 
 *This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.*
