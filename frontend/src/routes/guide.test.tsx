@@ -53,7 +53,7 @@ describe('Guide offline documentation & search', () => {
     // Ricerca senza accenti per parola accentata "affidabilità"
     const results = searchGuide('affidabilita')
     expect(results.length).toBeGreaterThan(0)
-    expect(results.some((r) => r.pageSlug === 'fonti')).toBe(true)
+    expect(results.some((r) => r.pageSlug === 'dettagli')).toBe(true)
 
     // Ricerca per "zen"
     const zenResults = searchGuide('zen')
@@ -71,7 +71,7 @@ describe('Guide offline documentation & search', () => {
     )
 
     expect(screen.getAllByRole('heading', { level: 1, name: /Guida di RT/ }).length).toBeGreaterThan(0)
-    expect(screen.getByText(/Benvenuto nella guida di RT/)).toBeInTheDocument()
+    expect(screen.getByText(/trasforma la registrazione di una lezione/)).toBeInTheDocument()
   })
 
   it('renderizza la rotta /guida/:pagina per una pagina specifica', () => {
@@ -114,7 +114,7 @@ describe('Guide offline documentation & search', () => {
     )
 
     const searchInput = screen.getByRole('searchbox', { name: 'Cerca nella guida' })
-    await user.type(searchInput, 'smartscreen')
+    await user.type(searchInput, 'quarantine')
 
     const results = screen.getByTestId('guide-search-results')
     expect(within(results).getByText(/Installazione/)).toBeInTheDocument()

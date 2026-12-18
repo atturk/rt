@@ -25,7 +25,7 @@ Premi **Modifica orario**: la matita si apre in una fila di pulsanti. Da sinistr
 
 | Pulsante | Cosa fa |
 | --- | --- |
-| **Copia lo stampo di questa settimana** | Vedi [Copiare l'orario di una settimana](/guida/calendario#copiare-l-orario-di-una-settimana). |
+| **Copia lo stampo di questa settimana** | Vedi [Copiare una settimana](#copiare-una-settimana). |
 | **Incolla lo stampo della settimana N** | Come sopra. |
 | **Modifica la settimana tipo in un intervallo di settimane** | La modifica vale solo nelle settimane che scegli. |
 | **Modifica la settimana tipo, da questa settimana in poi** | Vale da questa settimana in avanti. Le settimane passate restano come erano. |
@@ -53,7 +53,7 @@ Per un corso che dura solo alcune settimane usa **Modifica la settimana tipo in 
 
 Poi premi **Modifica queste settimane**.
 
-## Copiare l'orario di una settimana
+## Copiare una settimana
 
 In modifica trovi **Copia lo stampo di questa settimana** e **Incolla lo stampo della settimana N**. Copia una settimana, spostati su un'altra e incolla.
 
