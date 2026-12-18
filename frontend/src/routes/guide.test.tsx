@@ -1,8 +1,10 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, createMemoryRouter, RouterProvider } from 'react-router'
-import { GuidePage } from './guide'
+import { MemoryRouter, Route, Routes, createMemoryRouter, RouterProvider, useLocation } from 'react-router'
+import { GuidePage, GuideWindowPage } from './guide'
+import { routes } from './index'
+import { openGuide } from '@/lib/guide'
 import { searchGuide, getGuidePage, GUIDE_PAGE_ORDER } from '@/lib/guideDocs'
 import { GuideMarkdown } from '@/components/guide/GuideMarkdown'
 import { GuideReturnContext, rememberGuideReturn } from '@/lib/returnAddress'
@@ -266,5 +268,106 @@ describe('Guide offline documentation & search', () => {
     window.rtNavigate?.('/guida/installazione')
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: /Installazione/ })).toBeInTheDocument())
     expect(screen.getByRole('link', { name: 'Indietro' })).toHaveAttribute('href', '/lezioni/7')
+  })
+})
+
+describe('Finestra separata della Guida (/aiuto e openGuide)', () => {
+  afterEach(() => {
+    delete window.pywebview
+  })
+
+  it('openGuide chiama apri_guida con pywebview e naviga a /guida nel browser', () => {
+    const navigate = vi.fn()
+    openGuide('installazione#macos', navigate)
+    expect(navigate).toHaveBeenCalledWith('/guida/installazione#macos')
+
+    navigate.mockClear()
+    const apriGuida = vi.fn().mockResolvedValue({ ok: true })
+    window.pywebview = { api: { salva_copia_backup: vi.fn(), apri_guida: apriGuida } }
+    openGuide('installazione#macos', navigate)
+    expect(apriGuida).toHaveBeenCalledWith('installazione#macos')
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('F1 con pywebview chiama apri_guida invece di navigare a /guida', async () => {
+    const apriGuida = vi.fn().mockResolvedValue({ ok: true })
+    window.pywebview = { api: { salva_copia_backup: vi.fn(), apri_guida: apriGuida } }
+    const qc = new QueryClient()
+    const router = createMemoryRouter(
+      [
+        {
+          element: <Layout />,
+          children: [
+            { path: '/', element: <div>Home</div> },
+            { path: '/guida', element: <div data-testid="guida-route">Pagina Guida</div> },
+          ],
+        },
+      ],
+      { initialEntries: ['/'] },
+    )
+    render(
+      <QueryClientProvider client={qc}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+    fireEvent.keyDown(window, { key: 'F1' })
+    await waitFor(() => {
+      expect(apriGuida).toHaveBeenCalledWith('')
+    })
+    expect(screen.queryByTestId('guida-route')).not.toBeInTheDocument()
+  })
+
+  it('la rotta /aiuto/:pagina in routes/index.tsx renderizza senza Layout né Indietro e i link interni restano in /aiuto', async () => {
+    function CurrentPath() {
+      const loc = useLocation()
+      return <output data-testid="aiuto-loc">{`${loc.pathname}${loc.search}${loc.hash}`}</output>
+    }
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <>
+              <CurrentPath />
+              <Routes>
+                <Route path="/aiuto" element={<GuideWindowPage />} />
+                <Route path="/aiuto/:pagina" element={<GuideWindowPage />} />
+              </Routes>
+            </>
+          ),
+          path: '*',
+        },
+      ],
+      { initialEntries: ['/aiuto/problemi'] },
+    )
+
+    // Verifica anche che la definizione reale in routes/index.tsx ponga /aiuto fuori da Layout
+    const aiutoRoute = routes.find((r) => r.path === '/aiuto/:pagina')
+    expect(aiutoRoute).toBeDefined()
+    const rootRouter = createMemoryRouter(routes, { initialEntries: ['/aiuto/problemi'] })
+    const { unmount } = render(<RouterProvider router={rootRouter} />)
+    await waitFor(() => expect(screen.getByTestId('guide-window-page')).toBeInTheDocument())
+    expect(screen.queryByRole('navigation', { name: 'Navigazione' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Indietro' })).not.toBeInTheDocument()
+    unmount()
+
+    render(<RouterProvider router={router} />)
+    await waitFor(() => expect(screen.getByTestId('guide-window-page')).toBeInTheDocument())
+
+    // I link /guida/... nel markdown puntano a /aiuto/...
+    const internalLink = screen.getByRole('link', { name: /Segnalazioni di bug e idee/ })
+    expect(internalLink).toHaveAttribute('href', '/aiuto/privacy#segnalazioni-di-bug-e-idee')
+    await userEvent.click(internalLink)
+    expect(screen.getByTestId('aiuto-loc')).toHaveTextContent('/aiuto/privacy#segnalazioni-di-bug-e-idee')
+
+    // window.rtNavigate cambia pagina e azzera la ricerca attiva
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Cerca nella guida' }), 'zen')
+    expect(screen.getByTestId('guide-search-results')).toBeInTheDocument()
+    window.rtNavigate?.('/aiuto/installazione')
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: /Installazione/ })).toBeInTheDocument())
+  })
+
+  it('guideDocs esclude COME-MODIFICARE.md e STILE.md', () => {
+    expect(getGuidePage('COME-MODIFICARE')).toBeUndefined()
+    expect(getGuidePage('STILE')).toBeUndefined()
   })
 })

@@ -23,7 +23,8 @@ import {
 
 import { PageBody, PageHeader } from '@/components/shell/PageHeader'
 import { GuideMarkdown } from '@/components/guide/GuideMarkdown'
-import { getGuidePage, getGuidePages, searchGuide, type GuidePage } from '@/lib/guideDocs'
+import { guidePath } from '@/lib/guide'
+import { getGuidePage, getGuidePages, searchGuide, type GuidePage as GuideDocPage, type GuideSearchResult } from '@/lib/guideDocs'
 import { useIsPhone } from '@/lib/phone'
 import { useGuideReturnAddress } from '@/lib/returnAddress'
 import { cn } from '@/lib/utils'
@@ -46,13 +47,10 @@ const PAGE_ICONS: Record<string, LucideIcon> = {
   privacy: Lock,
 }
 
-export function GuidePage() {
+function useGuideController(basePath: '/guida' | '/aiuto') {
   const { pagina } = useParams<{ pagina?: string }>()
   const location = useLocation()
   const navigate = useNavigate()
-  const phone = useIsPhone()
-  // Indietro riporta alla pagina da cui si è entrati nella guida (Impostazioni comprese).
-  const backTarget = useGuideReturnAddress()
 
   const [query, setQuery] = useState('')
   const [searchParams] = useSearchParams()
@@ -62,17 +60,15 @@ export function GuidePage() {
     if (searchParams.get('cerca') === '1' && searchInputRef.current) {
       searchInputRef.current.focus()
     }
-  }, [searchParams])
+  }, [searchParams, location.key])
 
-  // Pagina attiva (se non specificata, usa 'index')
   const activeSlug = pagina || 'index'
-  const activePage: GuidePage = useMemo(() => {
+  const activePage: GuideDocPage = useMemo(() => {
     return getGuidePage(activeSlug) || getGuidePage('index')!
   }, [activeSlug])
 
   const allPages = useMemo(() => getGuidePages(), [])
 
-  // Risultati di ricerca
   const searchResults = useMemo(() => {
     return query.trim() ? searchGuide(query) : []
   }, [query])
@@ -82,7 +78,6 @@ export function GuidePage() {
     if (query) return
     const hash = location.hash.replace(/^#/, '')
     if (hash) {
-      // Piccolo ritardo per assicurarsi che il DOM sia renderizzato
       const timer = setTimeout(() => {
         const el = document.getElementById(hash)
         if (el) {
@@ -95,27 +90,56 @@ export function GuidePage() {
     }
   }, [location.pathname, location.hash, query])
 
-  const searchBox = (
+  const topicTarget = (slug: string, anchor?: string) => {
+    const base = slug === 'index' ? '' : slug
+    return guidePath(anchor ? `${base}#${anchor}` : base, basePath)
+  }
+
+  return {
+    navigate,
+    query,
+    setQuery,
+    searchInputRef,
+    activeSlug,
+    activePage,
+    allPages,
+    searchResults,
+    topicTarget,
+  }
+}
+
+function GuideSearchBox({
+  query,
+  onChange,
+  onClear,
+  inputRef,
+}: {
+  query: string
+  onChange: (value: string) => void
+  onClear: () => void
+  inputRef: React.RefObject<HTMLInputElement | null>
+}) {
+  return (
     <div className="relative">
       <Search
         className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
         aria-hidden
       />
       <input
-        ref={searchInputRef}
+        ref={inputRef}
         type="search"
         role="searchbox"
         aria-label="Cerca nella guida"
         placeholder="Cerca nella guida…"
         title="Minuscole e accenti non contano"
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => onChange(e.target.value)}
         className="w-full rounded-lg border border-input bg-card py-2 pl-9 pr-9 text-body text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-search-cancel-button]:hidden"
       />
       {query && (
         <button
           type="button"
-          onClick={() => setQuery('')}
+          onClick={onClear}
           aria-label="Cancella ricerca"
           className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
         >
@@ -123,6 +147,125 @@ export function GuidePage() {
         </button>
       )}
     </div>
+  )
+}
+
+function GuideTopicSelect({
+  pages,
+  activeSlug,
+  onSelect,
+}: {
+  pages: GuideDocPage[]
+  activeSlug: string
+  onSelect: (slug: string) => void
+}) {
+  return (
+    <select
+      aria-label="Argomento della guida"
+      value={activeSlug}
+      onChange={(e) => onSelect(e.target.value)}
+      className="w-full rounded-lg border border-input bg-card px-3 py-2 text-body text-foreground"
+    >
+      {pages.map((p) => (
+        <option key={p.slug} value={p.slug}>
+          {p.title}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+function GuideSearchResultsView({
+  query,
+  results,
+  onSelect,
+}: {
+  query: string
+  results: GuideSearchResult[]
+  onSelect: (res: GuideSearchResult) => void
+}) {
+  return (
+    <section className="flex max-w-3xl flex-col gap-2" data-testid="guide-search-results">
+      <p className="px-1 text-meta font-medium text-muted-foreground">
+        {results.length === 0
+          ? `Nessun risultato per «${query}».`
+          : `${results.length} risultat${results.length === 1 ? 'o' : 'i'} per «${query}»`}
+      </p>
+      {results.length > 0 && (
+        <ul className="min-w-0 divide-y divide-border/60 rounded-lg border bg-card">
+          {results.map((res, i) => {
+            const Icon = PAGE_ICONS[res.pageSlug] ?? FileText
+            return (
+              <li key={i}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(res)}
+                  className="flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40"
+                >
+                  <Icon className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="flex flex-wrap items-center gap-1.5 text-body font-medium text-foreground">
+                      <span>{res.pageTitle}</span>
+                      {res.sectionTitle !== res.pageTitle && (
+                        <>
+                          <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />
+                          <span>{res.sectionTitle}</span>
+                        </>
+                      )}
+                    </span>
+                    <span className="line-clamp-2 text-meta text-muted-foreground">{res.snippet}</span>
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function GuideArticleView({
+  activePage,
+  basePath,
+}: {
+  activePage: GuideDocPage | undefined
+  basePath: '/guida' | '/aiuto'
+}) {
+  return (
+    <article className="min-w-0" data-testid="guide-article">
+      {activePage ? (
+        <GuideMarkdown markdown={activePage.raw} basePath={basePath} />
+      ) : (
+        <p className="text-muted-foreground">Pagina non trovata.</p>
+      )}
+    </article>
+  )
+}
+
+export function GuidePage() {
+  const phone = useIsPhone()
+  // Indietro riporta alla pagina da cui si è entrati nella guida (Impostazioni comprese).
+  const backTarget = useGuideReturnAddress()
+  const {
+    navigate,
+    query,
+    setQuery,
+    searchInputRef,
+    activeSlug,
+    activePage,
+    allPages,
+    searchResults,
+    topicTarget,
+  } = useGuideController('/guida')
+
+  const searchBox = (
+    <GuideSearchBox
+      query={query}
+      onChange={setQuery}
+      onClear={() => setQuery('')}
+      inputRef={searchInputRef}
+    />
   )
 
   return (
@@ -144,7 +287,7 @@ export function GuidePage() {
                   return (
                     <NavLink
                       key={p.slug}
-                      to={p.slug === 'index' ? '/guida' : `/guida/${p.slug}`}
+                      to={topicTarget(p.slug)}
                       end
                       onClick={() => setQuery('')}
                       aria-current={selected ? 'page' : undefined}
@@ -168,80 +311,95 @@ export function GuidePage() {
             {phone && (
               <div className="flex flex-col gap-3">
                 {searchBox}
-                <select
-                  aria-label="Argomento della guida"
-                  value={activeSlug}
-                  onChange={(e) => {
+                <GuideTopicSelect
+                  pages={allPages}
+                  activeSlug={activeSlug}
+                  onSelect={(slug) => {
                     setQuery('')
-                    navigate(e.target.value === 'index' ? '/guida' : `/guida/${e.target.value}`)
+                    navigate(topicTarget(slug))
                   }}
-                  className="w-full rounded-lg border border-input bg-card px-3 py-2 text-body text-foreground"
-                >
-                  {allPages.map((p) => (
-                    <option key={p.slug} value={p.slug}>
-                      {p.title}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
             )}
 
             {query.trim() ? (
-              <section className="flex max-w-3xl flex-col gap-2" data-testid="guide-search-results">
-                <p className="px-1 text-meta font-medium text-muted-foreground">
-                  {searchResults.length === 0
-                    ? `Nessun risultato per «${query}».`
-                    : `${searchResults.length} risultat${searchResults.length === 1 ? 'o' : 'i'} per «${query}»`}
-                </p>
-                {searchResults.length > 0 && (
-                  <ul className="min-w-0 divide-y divide-border/60 rounded-lg border bg-card">
-                    {searchResults.map((res, i) => {
-                      const targetUrl = `/guida/${res.pageSlug === 'index' ? '' : res.pageSlug}${
-                        res.anchor ? `#${res.anchor}` : ''
-                      }`
-                      const Icon = PAGE_ICONS[res.pageSlug] ?? FileText
-                      return (
-                        <li key={i}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setQuery('')
-                              navigate(targetUrl)
-                            }}
-                            className="flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40"
-                          >
-                            <Icon className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
-                            <span className="flex min-w-0 flex-col gap-0.5">
-                              <span className="flex flex-wrap items-center gap-1.5 text-body font-medium text-foreground">
-                                <span>{res.pageTitle}</span>
-                                {res.sectionTitle !== res.pageTitle && (
-                                  <>
-                                    <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />
-                                    <span>{res.sectionTitle}</span>
-                                  </>
-                                )}
-                              </span>
-                              <span className="line-clamp-2 text-meta text-muted-foreground">{res.snippet}</span>
-                            </span>
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                )}
-              </section>
+              <GuideSearchResultsView
+                query={query}
+                results={searchResults}
+                onSelect={(res) => {
+                  setQuery('')
+                  navigate(topicTarget(res.pageSlug, res.anchor))
+                }}
+              />
             ) : (
-              <article className="min-w-0" data-testid="guide-article">
-                {activePage ? (
-                  <GuideMarkdown markdown={activePage.raw} />
-                ) : (
-                  <p className="text-muted-foreground">Pagina non trovata.</p>
-                )}
-              </article>
+              <GuideArticleView activePage={activePage} basePath="/guida" />
             )}
           </div>
         </div>
       </PageBody>
+    </div>
+  )
+}
+
+/** Versione compatta della guida per la finestra separata (/aiuto), senza Layout né «Indietro». */
+export function GuideWindowPage() {
+  const {
+    navigate,
+    query,
+    setQuery,
+    searchInputRef,
+    activeSlug,
+    activePage,
+    allPages,
+    searchResults,
+    topicTarget,
+  } = useGuideController('/aiuto')
+
+  useEffect(() => {
+    window.rtNavigate = (to: string) => {
+      setQuery('')
+      navigate(to)
+    }
+    return () => {
+      delete window.rtNavigate
+    }
+  }, [navigate, setQuery])
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-background" data-testid="guide-window-page">
+      <header className="sticky top-0 z-10 border-b border-border/60 bg-background/95 px-4 py-3 backdrop-blur">
+        <div className="mx-auto flex max-w-3xl flex-col gap-2.5">
+          <GuideSearchBox
+            query={query}
+            onChange={setQuery}
+            onClear={() => setQuery('')}
+            inputRef={searchInputRef}
+          />
+          <GuideTopicSelect
+            pages={allPages}
+            activeSlug={activeSlug}
+            onSelect={(slug) => {
+              setQuery('')
+              navigate(topicTarget(slug))
+            }}
+          />
+        </div>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-5 [&_section]:scroll-mt-28">
+        {query.trim() ? (
+          <GuideSearchResultsView
+            query={query}
+            results={searchResults}
+            onSelect={(res) => {
+              setQuery('')
+              navigate(topicTarget(res.pageSlug, res.anchor))
+            }}
+          />
+        ) : (
+          <GuideArticleView activePage={activePage} basePath="/aiuto" />
+        )}
+      </main>
     </div>
   )
 }

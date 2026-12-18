@@ -1,4 +1,5 @@
 import { clearLastClosedLessonId } from '@/lib/lastClosedLesson'
+import { openGuide } from '@/lib/guide'
 import { GuideReturnContext, ReturnAddressContext, rememberGuideReturn, rememberReturnAddress, useReturnAddress } from '@/lib/returnAddress'
 import { Activity, BookOpen, Calendar, Plus, Settings, type LucideIcon } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
@@ -150,7 +151,7 @@ export function Layout() {
         ((e.metaKey || e.ctrlKey) && (e.key === '?' || (e.shiftKey && e.key === '/')))
       ) {
         e.preventDefault()
-        navigate('/guida')
+        openGuide('', navigate)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
