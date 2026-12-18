@@ -207,4 +207,17 @@ describe('Le otto sezioni', () => {
     const routes = areas.flatMap(a => a.routes).find(r => r.path === 'impostazioni')!.children!
     expect(SETTINGS_SECTIONS.every(s => routes.some(r => r.path === s.path))).toBe(true)
   })
+  it('Guida nella barra delle impostazioni chiama apri_guida con pywebview e naviga a /guida nel browser', async () => {
+    realSettings('/impostazioni/aspetto')
+    const nav = await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })
+    const apriGuida = vi.fn().mockResolvedValue({ ok: true })
+    window.pywebview = { api: { salva_copia_backup: vi.fn(), apri_guida: apriGuida } }
+    try {
+      await userEvent.click(within(nav).getByRole('link', { name: /^Guida/ }))
+      expect(apriGuida).toHaveBeenCalledWith('')
+      expect(screen.getByTestId('location')).toHaveTextContent('/impostazioni/aspetto')
+    } finally {
+      delete window.pywebview
+    }
+  })
 })

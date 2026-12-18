@@ -43,10 +43,13 @@ export function normalizeSearchText(text: string): string {
 // Inclusione a build time di tutti i file markdown della guida e dell'indice
 import rawIndex from '../../../docs/guida/indice.yml?raw'
 
-const rawFiles = import.meta.glob('../../../docs/guida/*.md', {
-  query: '?raw',
-  eager: true,
-}) as Record<string, string | { default: string }>
+const rawFiles = import.meta.glob(
+  ['../../../docs/guida/*.md', '!**/COME-MODIFICARE.md', '!**/STILE.md'],
+  {
+    query: '?raw',
+    eager: true,
+  },
+) as Record<string, string | { default: string }>
 
 export function parseGuideIndex(yamlText: string): string[] {
   const files: string[] = []

@@ -552,8 +552,13 @@ def test_windows_menu_has_about(monkeypatch, webview):
 
 
 def test_menu_has_aiuto_menu_with_search_and_pages(monkeypatch, webview):
-    win = webview.create_window.return_value
-    menu = window._menu(win, "http://127.0.0.1:8765")
+    monkeypatch.setattr(window, "_guide_window", None)
+    main_win = Mock()
+    guide_win = Mock()
+    guide_win.events = SimpleNamespace(loaded=Event(), shown=Event(), initialized=Event(), closed=Event(), closing=Event())
+    webview.create_window.return_value = guide_win
+
+    menu = window._menu(main_win, "http://127.0.0.1:8765")
     # "Guida di RT" non è più nel menu principale RT
     rt_items = menu[0].items
     assert not any(getattr(item, "title", None) == "Guida di RT" for item in rt_items)
@@ -563,31 +568,174 @@ def test_menu_has_aiuto_menu_with_search_and_pages(monkeypatch, webview):
     assert aiuto is not None
     assert len(aiuto.items) >= 2
 
-    # Prima voce: "Cerca nella guida…"
+    # Prima voce: "Cerca nella guida…" apre la finestra dedicata della guida
     cerca_item = aiuto.items[0]
     assert cerca_item.title == "Cerca nella guida…"
-    # App pronta: naviga dentro l'app (niente ricarica, «Indietro» ricorda la pagina di partenza)
-    win.evaluate_js = Mock(return_value=True)
-    win.load_url.reset_mock()
     cerca_item.function()
-    assert 'window.rtNavigate("/guida?cerca=1")' in win.evaluate_js.call_args[0][0]
-    win.load_url.assert_not_called()
-    # App non pronta: ripiega sul caricamento dell'indirizzo
-    win.evaluate_js = Mock(return_value=False)
-    cerca_item.function()
-    win.load_url.assert_called_with("http://127.0.0.1:8765/guida?cerca=1")
+    webview.create_window.assert_called_once()
+    assert webview.create_window.call_args.args[:2] == ("Guida di RT", "http://127.0.0.1:8765/aiuto/?cerca=1")
+    main_win.load_url.assert_not_called()
 
-    # Pagine della guida come sottomenu
+    # Pagine della guida come sottomenu: riusano la finestra già aperta senza crearne una seconda
     page_menus = [it for it in aiuto.items[1:] if hasattr(it, "items")]
     assert len(page_menus) >= 1
-    # Verifica una pagina specifica, es. index o installazione
     install_menu = next((m for m in page_menus if m.title == "Installazione"), None)
     assert install_menu is not None
-    # Ha le sezioni della pagina
     assert len(install_menu.items) >= 1
     first_sec = install_menu.items[0]
+    guide_win.evaluate_js = Mock(return_value=True)
     first_sec.function()
-    assert win.load_url.call_args[0][0].startswith("http://127.0.0.1:8765/guida/installazione#")
+    webview.create_window.assert_called_once()
+    assert 'window.rtNavigate("/aiuto/installazione#' in guide_win.evaluate_js.call_args[0][0]
+    if sys.platform != "win32":
+        guide_win.show.assert_called_once()
+
+
+@pytest.mark.parametrize("bad_path", [
+    "../etc/passwd",
+    "/guida",
+    "/aiuto/studio",
+    "http://evil.example",
+    "studio?foo=1",
+    "Studio",
+    "studio#a#b",
+    "studio\n",
+    "a b",
+    123,
+])
+def test_apri_guida_rejects_invalid_paths(monkeypatch, webview, bad_path):
+    monkeypatch.setattr(window, "_guide_window", None)
+    api = window.DesktopApi(Mock(), base_url="http://127.0.0.1:8765")
+    res = api.apri_guida(bad_path)
+    assert "errore" in res
+    webview.create_window.assert_not_called()
+
+
+def test_apri_guida_reuses_open_window_and_clears_on_close(monkeypatch, webview):
+    monkeypatch.setattr(window, "_guide_window", None)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    main_win = Mock()
+    guide_win = Mock()
+    guide_win.events = SimpleNamespace(loaded=Event(), shown=Event(), initialized=Event(), closed=Event(), closing=Event())
+    webview.create_window.return_value = guide_win
+
+    api = window.DesktopApi(main_win, base_url="http://127.0.0.1:8765")
+    assert api.apri_guida("installazione#macos") == {"ok": True}
+    webview.create_window.assert_called_once()
+    args, kwargs = webview.create_window.call_args
+    assert args == ("Guida di RT", "http://127.0.0.1:8765/aiuto/installazione#macos")
+    assert kwargs["width"] == 460
+    assert kwargs["height"] == 720
+    assert kwargs["min_size"] == (360, 400)
+    assert kwargs["text_select"] is True
+    assert kwargs["zoomable"] is True
+    assert kwargs["js_api"] is api
+    assert len(guide_win.events.closing.callbacks) == 0
+    assert len(guide_win.events.closed.callbacks) == 1
+
+    # Seconda chiamata: niente nuova finestra, naviga e chiama show
+    guide_win.evaluate_js.return_value = True
+    assert api.apri_guida("studio") == {"ok": True}
+    webview.create_window.assert_called_once()
+    assert 'window.rtNavigate("/aiuto/studio")' in guide_win.evaluate_js.call_args[0][0]
+    guide_win.show.assert_called_once()
+
+    # Chiusura della finestra guida azzera _guide_window -> la chiamata successiva ne crea una nuova
+    for cb in list(guide_win.events.closed.callbacks):
+        cb()
+    assert window._guide_window is None
+    assert api.apri_guida("") == {"ok": True}
+    assert webview.create_window.call_count == 2
+    assert webview.create_window.call_args.args == ("Guida di RT", "http://127.0.0.1:8765/aiuto/")
+
+
+def test_apri_guida_positions_beside_main_window_when_space_available(monkeypatch, webview):
+    monkeypatch.setattr(window, "_guide_window", None)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    webview.screens = [SimpleNamespace(x=0, y=0, width=1920, height=1080)]
+    main_win = SimpleNamespace(x=100, y=60, width=900)
+    api = window.DesktopApi(main_win, base_url="http://127.0.0.1:8765")
+
+    assert api.apri_guida("") == {"ok": True}
+    kwargs = webview.create_window.call_args.kwargs
+    assert kwargs["x"] == 1012
+    assert kwargs["y"] == 60
+
+    # Senza spazio sufficiente a destra lascia decidere al sistema
+    monkeypatch.setattr(window, "_guide_window", None)
+    main_win_right = SimpleNamespace(x=900, y=60, width=900)
+    api_right = window.DesktopApi(main_win_right, base_url="http://127.0.0.1:8765")
+    assert api_right.apri_guida("") == {"ok": True}
+    kwargs_right = webview.create_window.call_args.kwargs
+    assert "x" not in kwargs_right
+    assert "y" not in kwargs_right
+
+
+@pytest.mark.parametrize("route, expected", [
+    ("/guida", ""),
+    ("/guida/", ""),
+    ("/guida?cerca=1", "?cerca=1"),
+    ("/guida/?cerca=1", "?cerca=1"),
+    ("/guida#cos-e-rt", "index#cos-e-rt"),
+    ("/guida/installazione", "installazione"),
+    ("/guida/installazione#macos", "installazione#macos"),
+])
+def test_guide_route_conversion_and_open_guide(route, expected):
+    assert window._guide_route_to_percorso(route) == expected
+    api = Mock()
+    window._open_guide(Mock(), "http://127.0.0.1:8765", route, api=api)
+    api.apri_guida.assert_called_once_with(expected)
+
+
+def test_main_window_close_destroys_guide_window(data, monkeypatch, webview):
+    from rt.core import config as cfg_mod
+
+    monkeypatch.setattr(window, "_guide_window", None)
+    monkeypatch.setattr(auth, "create_login_code", lambda: "monouso")
+    monkeypatch.setattr(cfg_mod, "load_config", lambda *a, **kw: cfg_mod.RTConfig(ui=cfg_mod.UiConfig(close_action="background")))
+
+    main_win = Mock()
+    main_win.events = SimpleNamespace(loaded=Event(), shown=Event(), initialized=Event(), closed=Event(), closing=Event())
+    guide_win = Mock()
+    guide_win.events = SimpleNamespace(loaded=Event(), shown=Event(), initialized=Event(), closed=Event(), closing=Event())
+    webview.create_window.side_effect = [main_win, guide_win]
+
+    # Su Windows con close_action="background", closing nasconde RT e lascia aperta la guida
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(window.ctypes, "windll", SimpleNamespace(shell32=SimpleNamespace(SetCurrentProcessExplicitAppUserModelID=Mock())), raising=False)
+    monkeypatch.setattr(window, "_activate_existing", lambda: False)
+    from rt.core import portable
+    monkeypatch.setattr(portable, "lock_file", lambda *a, **kw: True)
+
+    def start_background_then_quit(**kwargs):
+        api = webview.create_window.call_args.kwargs["js_api"]
+        api.apri_guida("studio")
+        closing_cb = main_win.events.closing.callbacks[0]
+        assert closing_cb() is False
+        main_win.hide.assert_called_once()
+        guide_win.destroy.assert_not_called()
+        # Ora chiusura programmatica: distrugge anche la guida
+        window._destroy_window(main_win)
+        guide_win.destroy.assert_called_once()
+
+    webview.start.side_effect = start_background_then_quit
+    assert window.open_window("http://127.0.0.1:8765") == 0
+    assert window._guide_window is None
+
+
+def test_build_guide_menu_fallback_excludes_meta_docs(tmp_path, monkeypatch, webview):
+    docs_dir = tmp_path / "docs" / "guida"
+    docs_dir.mkdir(parents=True)
+    (docs_dir / "index.md").write_text("# Indice\n", encoding="utf-8")
+    (docs_dir / "COME-MODIFICARE.md").write_text("# Non mostrare\n", encoding="utf-8")
+    (docs_dir / "STILE.md").write_text("# Stile interno\n", encoding="utf-8")
+
+    monkeypatch.setattr(window.paths, "project_root", lambda: str(tmp_path))
+    menu = window._build_guide_menu(Mock(), "http://127.0.0.1:8765")
+    titles = [it.title for it in menu.items]
+    assert "Indice" in titles
+    assert "Non mostrare" not in titles
+    assert "Stile interno" not in titles
 
 
 def test_backup_stream_events_in_order(monkeypatch):
