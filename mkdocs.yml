@@ -51,7 +51,7 @@ plugins:
 - search:
     lang: it
 nav:
-- Guida di RT · Primi passi: index.md
+- Primi passi: index.md
 - Installazione: installazione.md
 - Chiavi e costi: chiavi-e-costi.md
 - Lezioni: lezioni.md
