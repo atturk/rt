@@ -1,25 +1,81 @@
 # Installazione
 
-RT è disponibile come applicazione desktop per macOS e Windows. Essendo distribuita indipendentemente al di fuori degli store commerciali, al primo avvio il sistema operativo potrebbe richiedere una conferma esplicita per autorizzare l'esecuzione.
+Come installare RT su Windows e Mac, aggiornarlo e toglierlo. RT non ha una firma a pagamento di Microsoft o Apple: la prima volta il sistema mostra qualche avviso. Con gli aggiornamenti non ricompaiono.
 
-## macOS
+## Requisiti
 
-Dopo aver scaricato il file `.dmg` e trascinato RT nella cartella **Applicazioni**:
+| Sistema | Serve | File |
+| --- | --- | --- |
+| Windows | Windows a 64 bit | `RT-<versione>-windows-x64-setup.exe` |
+| Mac | Chip Apple (M1 o successivi), macOS 14 Sonoma o più recente | `RT-<versione>-macos-arm64.dmg` |
 
-1. Al primo avvio, se compare l'avviso che l'applicazione non può essere aperta perché lo sviluppatore non è verificato, apri **Impostazioni di Sistema → Privacy e sicurezza**.
-2. Scorri verso il basso fino alla sezione **Sicurezza** e clicca su **Apri comunque** accanto al messaggio relativo a RT.
-3. In alternativa, se usi il Terminale, puoi rimuovere l'attributo di quarantena con il comando:
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/RT.app
-   ```
+I file sono nella pagina [Scarica](https://atturk.github.io/rt/download.html) del sito. Tutte le versioni e le somme di controllo (SHA256SUMS) sono nella [pagina delle release](https://github.com/atturk/rt/releases).
 
 ## Windows
 
-Dopo aver scaricato ed eseguito il programma di installazione:
+1. Scarica il file `.exe`.
+2. Se Edge dice che il file **«non viene scaricato di frequente»**, apri il pannello dei download, passa sopra al file, premi **…** e scegli **Mantieni**. Alla domanda successiva premi la freccina accanto a **Elimina** e scegli **Conserva comunque**. «Segnala il file come sicuro» non sblocca niente: manda solo un modulo a Microsoft.
+3. Apri il file. Se compare la schermata blu **«PC protetto da Windows»**, premi **Ulteriori informazioni** e poi **Esegui comunque**.
+4. Segui l'installazione. Non serve la password di amministratore: RT si installa solo per il tuo utente.
 
-1. Se compare la schermata blu di Windows SmartScreen ("PC protetto da Windows"), clicca sul collegamento **Ulteriori informazioni**.
-2. Clicca quindi sul pulsante **Esegui comunque** per avviare l'installazione o l'applicazione.
+Durante l'installazione puoi accendere due caselle, spente di serie:
 
-## Aggiornamenti
+- **Crea un'icona sul desktop**.
+- **Avvia RT all'accesso a Windows**: RT parte da solo all'accensione e riprende le lavorazioni in sospeso.
 
-RT controlla automaticamente la disponibilità di nuove versioni all'avvio. Prima di applicare qualsiasi aggiornamento, l'applicazione esegue un backup leggero di sicurezza dei tuoi dati.
+RT diventa l'app che apre i file `.rt`, `.rtdb` e `.rtcal` (vedi [Dati e backup](/guida/dati-e-backup)) e compare in **Apri con** per audio, PDF, presentazioni, immagini e ZIP.
+
+## Mac
+
+1. Apri il file `.dmg` e trascina **RT** sulla cartella **Applicazioni**. Apri RT sempre da **Applicazioni**, non dalla finestra del file scaricato.
+2. Apri RT. Il Mac dice che non può verificare l'app: premi **Fine**, non **Sposta nel Cestino**.
+3. Apri **Impostazioni di Sistema › Privacy e sicurezza** e scorri fino a **Sicurezza**. Accanto alla scritta su RT premi **Apri comunque**, poi conferma con la password del Mac o Touch ID.
+4. Alla domanda successiva premi di nuovo **Apri comunque**.
+
+**Apri comunque** compare solo dopo che hai provato ad aprire RT, e solo per un po'. Se non lo trovi, rifai il passo 2.
+
+RT parte da solo quando accendi il Mac, così le lavorazioni in sospeso ripartono. Per spegnerlo: **Impostazioni › Aspetto e lettura › Avvia RT all'accesso**.
+
+## Primo avvio
+
+RT scarica da solo, uno dopo l'altro, i componenti che gli servono: il motore di trascrizione, il browser per i PDF e il convertitore delle presentazioni. In tutto sono circa 1 GB sul Mac e 1,4 GB su Windows. Intanto puoi usare RT: l'avanzamento è in **Impostazioni › Lavorazione delle lezioni**, riquadro **Componenti di RT**.
+
+Poi parte la configurazione guidata: vedi [Primi passi](/guida/index).
+
+## Aggiornare
+
+Gli aggiornamenti sono in **Impostazioni › Info e aggiornamenti**, sezione **Aggiornamenti**.
+
+RT controlla se c'è una versione nuova quando lo apri, e poi al massimo ogni 6 ore. **Controlla ora** forza il controllo. Quando c'è una novità compare un pallino sull'icona delle **Impostazioni**. RT non scarica e non installa niente senza un tuo clic.
+
+1. Premi **Scarica**. Accanto c'è la dimensione del file. Durante il download puoi continuare a usare RT.
+2. RT controlla che il file sia integro («Verifico il pacchetto…»).
+3. Premi **Installa e riavvia**. RT si chiude e si riapre con la versione nuova.
+
+Prima di installare RT fa un backup leggero: database e testi delle lezioni, senza audio, immagini e PDF. Tiene gli ultimi 5. Se il backup non riesce, l'aggiornamento non parte. Per tornare a quei dati: **Impostazioni › Avanzate › Ripristina pre-aggiornamento** (vedi [Dati e backup](/guida/dati-e-backup)).
+
+**Beta** riceve anche le versioni di prova prima del rilascio stabile. Sotto il titolo della sezione leggi il canale in uso: «Canale: stabile» o «Canale: beta».
+
+## Disinstallare
+
+| Sistema | Come | Cosa resta |
+| --- | --- | --- |
+| Windows | **Impostazioni › App › App installate**, poi **…** accanto a RT › **Disinstalla** | Lezioni e impostazioni in `%LOCALAPPDATA%\RT` |
+| Mac | Trascina RT da **Applicazioni** nel Cestino | Lezioni e impostazioni in `~/Library/Application Support/RT` |
+
+I dati restano: se reinstalli RT, ritrovi tutto. Per cancellarli, elimina a mano quella cartella.
+
+## Se qualcosa non va
+
+- **Windows: non c'è Esegui comunque e il messaggio parla di Smart App Control.** Windows 11 blocca tutti i programmi senza firma. Si spegne da **Sicurezza di Windows › Controllo app e browser › Impostazioni di Smart App Control**. Su molte versioni di Windows, una volta spento non si riaccende senza reinstallare Windows.
+- **«Backup pre-aggiornamento non riuscito… Aggiornamento annullato.»** RT non è riuscito a salvare i dati prima di aggiornarsi. Controlla lo spazio libero sul disco e riprova.
+- **Il download dell'aggiornamento si interrompe.** Premi di nuovo **Scarica**: riprende da dove si era fermato.
+- **Mac: «RT è danneggiato».** È lo stesso blocco della prima apertura, scritto in un altro modo. Vedi sotto.
+
+### Per utenti esperti
+
+Sul Mac, se l'avviso «danneggiato» non sparisce, apri **Terminale**, incolla questa riga e premi Invio:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/RT.app
+```
