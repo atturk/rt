@@ -188,7 +188,7 @@ def _show_window(window, pid: Optional[int] = None) -> None:
             user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
             user.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
             user.SetForegroundWindow.argtypes = [wintypes.HWND]
-            hwnd = user.FindWindowW(None, title)
+            hwnd = user.FindWindowW(None, "RT")
             if hwnd:
                 owner = wintypes.DWORD()
                 user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
