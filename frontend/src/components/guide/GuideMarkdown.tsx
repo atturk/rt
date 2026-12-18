@@ -9,7 +9,15 @@ const imageModules = import.meta.glob('../../../../docs/guida/immagini/*', {
   import: 'default',
 }) as Record<string, string>
 
-function renderInline(text: string): ReactNode[] {
+function rewriteGuideUrl(url: string, basePath: '/guida' | '/aiuto'): string {
+  if (basePath === '/guida') return url
+  if (url === '/guida' || url.startsWith('/guida/') || url.startsWith('/guida#') || url.startsWith('/guida?')) {
+    return `${basePath}${url.slice('/guida'.length)}`
+  }
+  return url
+}
+
+function renderInline(text: string, basePath: '/guida' | '/aiuto' = '/guida'): ReactNode[] {
   // Regex per catturare inline code, link, bold, italic
   const parts: ReactNode[] = []
   let remaining = text
@@ -23,8 +31,8 @@ function renderInline(text: string): ReactNode[] {
       const [full, label, url] = linkMatch
       if (url.startsWith('/') || url.startsWith('#')) {
         parts.push(
-          <Link key={key++} to={url} className="text-accent underline hover:text-foreground">
-            {renderInline(label)}
+          <Link key={key++} to={rewriteGuideUrl(url, basePath)} className="text-accent underline hover:text-foreground">
+            {renderInline(label, basePath)}
           </Link>,
         )
       } else {
@@ -36,7 +44,7 @@ function renderInline(text: string): ReactNode[] {
             rel="noopener noreferrer"
             className="text-accent underline hover:text-foreground"
           >
-            {renderInline(label)}
+            {renderInline(label, basePath)}
           </a>,
         )
       }
@@ -61,7 +69,7 @@ function renderInline(text: string): ReactNode[] {
     const boldMatch = remaining.match(/^\*\*([^*]+)\*\*/)
     if (boldMatch) {
       const [full, boldText] = boldMatch
-      parts.push(<strong key={key++} className="font-semibold">{renderInline(boldText)}</strong>)
+      parts.push(<strong key={key++} className="font-semibold">{renderInline(boldText, basePath)}</strong>)
       remaining = remaining.slice(full.length)
       continue
     }
@@ -70,7 +78,7 @@ function renderInline(text: string): ReactNode[] {
     const italicMatch = remaining.match(/^\*([^*]+)\*/)
     if (italicMatch) {
       const [full, italicText] = italicMatch
-      parts.push(<em key={key++} className="italic">{renderInline(italicText)}</em>)
+      parts.push(<em key={key++} className="italic">{renderInline(italicText, basePath)}</em>)
       remaining = remaining.slice(full.length)
       continue
     }
@@ -101,7 +109,7 @@ interface GuideSectionBlock {
 
 /** Pagina della guida nello stile delle Impostazioni: titolo e introduzione in testa,
  * poi ogni sezione «##» come gruppo con etichetta sopra una card. */
-export function GuideMarkdown({ markdown }: { markdown: string }) {
+export function GuideMarkdown({ markdown, basePath = '/guida' }: { markdown: string; basePath?: '/guida' | '/aiuto' }) {
   const lines = markdown.split(/\r?\n/)
   const intro: ReactNode[] = []
   const sections: GuideSectionBlock[] = []
@@ -123,7 +131,7 @@ export function GuideMarkdown({ markdown }: { markdown: string }) {
       <Tag key={key++} className={listType === 'ul' ? 'my-3 list-disc pl-5' : 'my-3 list-decimal pl-5'}>
         {listItems.map((item, i) => (
           <li key={i} className="my-1">
-            {renderInline(item)}
+            {renderInline(item, basePath)}
           </li>
         ))}
       </Tag>,
@@ -149,7 +157,7 @@ export function GuideMarkdown({ markdown }: { markdown: string }) {
 
     elements.push(
       <blockquote key={key++} className={`my-4 rounded-r-md p-3 ${toneClass}`}>
-        <p className="m-0 leading-relaxed">{renderInline(cleanText)}</p>
+        <p className="m-0 leading-relaxed">{renderInline(cleanText, basePath)}</p>
       </blockquote>,
     )
     blockquoteLines = []
@@ -235,7 +243,7 @@ export function GuideMarkdown({ markdown }: { markdown: string }) {
     // Headings
     if (trimmed.startsWith('# ')) {
       flushList()
-      pageTitle = renderInline(trimmed.slice(2).trim())
+      pageTitle = renderInline(trimmed.slice(2).trim(), basePath)
       continue
     }
 
@@ -253,7 +261,7 @@ export function GuideMarkdown({ markdown }: { markdown: string }) {
       const title = trimmed.slice(4).trim()
       elements.push(
         <h3 key={key++} className="mt-5 mb-2 text-body font-semibold text-foreground">
-          {renderInline(title)}
+          {renderInline(title, basePath)}
         </h3>,
       )
       continue
@@ -284,7 +292,7 @@ export function GuideMarkdown({ markdown }: { markdown: string }) {
     flushList()
     elements.push(
       <p key={key++} className="my-3 leading-relaxed text-foreground">
-        {renderInline(trimmed)}
+        {renderInline(trimmed, basePath)}
       </p>,
     )
   }
@@ -313,7 +321,7 @@ export function GuideMarkdown({ markdown }: { markdown: string }) {
           >
             <h2 id={headingId} className="group flex items-center gap-2 px-1 text-body font-semibold text-foreground">
               <a href={`#${section.anchor}`} className="hover:underline">
-                {renderInline(section.title)}
+                {renderInline(section.title, basePath)}
               </a>
               <a
                 href={`#${section.anchor}`}

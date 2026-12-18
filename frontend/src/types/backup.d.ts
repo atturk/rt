@@ -54,6 +54,7 @@ declare global {
         mostra_esportazione?: () => Promise<void> | void
         riavvia_dopo_importazione?: () => Promise<void> | void
         apri_aggiornamento?: () => Promise<void> | void
+        apri_guida?: (percorso?: string) => Promise<{ ok?: boolean; errore?: string }>
         badge?: (count: number) => Promise<void> | void
         notifica?: (titolo: string, testo: string, percorso?: string | null) => Promise<void> | void
         file_in_attesa?: () => Promise<OpenedFileItem[]> | OpenedFileItem[]

@@ -1,5 +1,11 @@
 # Novità di RT
 
+## 4.3.13b5 — 2026-12-18
+
+### Novità
+
+- **Guida in una finestra a parte**: sul computer la Guida si apre in una piccola finestra separata, così puoi leggerla mentre usi RT. Se è già aperta, viene portata davanti sulla pagina chiesta (da Impostazioni, F1 o menu Aiuto).
+
 ## 4.3.13b4 — 2026-12-17
 
 ### Novità

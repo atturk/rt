@@ -47,6 +47,7 @@ export { SupportSettingsPage } from '@/components/settings/support'
 import { PageBody, PageHeader } from '@/components/shell/PageHeader'
 import { Alert } from '@/components/ui/alert'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
+import { openGuide } from '@/lib/guide'
 import { useIsPhone } from '@/lib/phone'
 import { cn } from '@/lib/utils'
 import { SettingsDisclosure, SettingsGroup, SettingsPage, SettingsRow } from '@/components/settings/ui'
@@ -84,6 +85,7 @@ function WithSettings({ children }: { children: (settings: Settings) => ReactNod
 
 export function SettingsLayout() {
   const returnAddress = useReturnAddress()
+  const navigate = useNavigate()
   const phone = useIsPhone()
   const { pathname, hash } = useLocation()
   const index = pathname === '/impostazioni'
@@ -133,6 +135,11 @@ export function SettingsLayout() {
           })}
           <Link
             to="/guida"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+              e.preventDefault()
+              openGuide('', navigate)
+            }}
             className={cn(
               'flex items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-body text-foreground/80 transition-colors hover:bg-muted/60 hover:text-foreground',
               phone ? 'border-b py-3' : '',
