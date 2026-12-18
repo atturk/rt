@@ -123,10 +123,23 @@ export function GuideMarkdown({ markdown, basePath = '/guida' }: { markdown: str
   let listItems: string[] = []
   let listStart = 1
   let tableLines: string[] = []
+  let paragraphLines: string[] = []
   let blockquoteLines: string[] = []
   let key = 0
 
+  // Righe consecutive di testo = un solo paragrafo, come nel Markdown standard (e nel sito).
+  const flushParagraph = () => {
+    if (paragraphLines.length === 0) return
+    elements.push(
+      <p key={key++} className="my-3 leading-relaxed text-foreground">
+        {renderInline(paragraphLines.join(' '), basePath)}
+      </p>,
+    )
+    paragraphLines = []
+  }
+
   const flushList = () => {
+    flushParagraph()
     if (!listType || listItems.length === 0) return
     const Tag = listType
     elements.push(
@@ -332,12 +345,12 @@ export function GuideMarkdown({ markdown, basePath = '/guida' }: { markdown: str
     }
 
     // Regular paragraph
-    flushList()
-    elements.push(
-      <p key={key++} className="my-3 leading-relaxed text-foreground">
-        {renderInline(trimmed, basePath)}
-      </p>,
-    )
+    // Riga che continua la voce di elenco precedente (senza riga vuota in mezzo)
+    if (listType && listItems.length > 0) {
+      listItems[listItems.length - 1] += ' ' + trimmed
+      continue
+    }
+    paragraphLines.push(trimmed)
   }
 
   flushList()

@@ -36,3 +36,13 @@ describe('GuideMarkdown', () => {
     expect(lists[1].getAttribute('start')).toBe('2')
   })
 })
+
+describe('GuideMarkdown, paragrafi', () => {
+  it('unisce le righe consecutive in un paragrafo e le continuazioni nella voce di elenco', () => {
+    const { container } = render(<MemoryRouter><GuideMarkdown markdown={'Prima riga\nseconda riga.\n\n- voce\n  che continua\n\nAltro.'} /></MemoryRouter>)
+    const ps = Array.from(container.querySelectorAll('p')).map((p) => p.textContent)
+    expect(ps).toContain('Prima riga seconda riga.')
+    expect(ps).toContain('Altro.')
+    expect(container.querySelector('li')?.textContent).toBe('voce che continua')
+  })
+})
