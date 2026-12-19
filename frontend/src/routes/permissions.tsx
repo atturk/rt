@@ -148,7 +148,7 @@ export function PermissionsPage() {
               <>
                 <PermissionRow
                   name="Microfono"
-                  purpose="Registra le note vocali e le risposte a voce durante il ripasso."
+                  purpose="Registra le risposte a voce durante il ripasso e la dettatura nella Chat dello Studio."
                   whenAsked="al primo avvio di una registrazione vocale."
                   status={micStatus ?? status.microfono}
                   action={
@@ -227,7 +227,7 @@ export function PermissionsPage() {
               <>
                 <PermissionRow
                   name="Microfono"
-                  purpose="Registra le note vocali e le risposte a voce durante il ripasso."
+                  purpose="Registra le risposte a voce durante il ripasso e la dettatura nella Chat dello Studio."
                   whenAsked="dalle impostazioni sulla privacy di Windows per le app desktop."
                   action={
                     <Button variant="outline" size="sm" onClick={() => void openSettings('microfono')}>

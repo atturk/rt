@@ -29,6 +29,7 @@ export function useRecallTypes(lessonId?: number | null, materia?: string) {
 // Contratto 4.2.5b2: alla fusione si passa a schema.d.ts
 export type RecallQuestion = Schemas['RecallQuestion'] & { precedente?: boolean }
 export type RecallAnswerRecord = Schemas['RecallAnswerRecord']
+export type RecallRoundRecord = Schemas['RecallRoundRecord']
 export type Vote = 'up' | 'down' | 'lightning'
 
 export const recallKeys = {
@@ -208,7 +209,7 @@ export function useGenerateForUnits(id: number) {
 
 /** Quiz: risultato subito. Risposta aperta: job di valutazione (202). */
 export function useAnswer(id: number) {
-  return useRecallMutation(id, async (vars: { questionId: string; choice?: number; answer?: string; dontKnow?: boolean; isFollowup?: boolean; skipFollowup?: boolean; mock?: boolean }) => {
+  return useRecallMutation(id, async (vars: { questionId: string; choice?: number; answer?: string; dontKnow?: boolean; isFollowup?: boolean; skipFollowup?: boolean; round?: number; mock?: boolean }) => {
     const res = await api.POST('/api/v1/lessons/{lesson_id}/recall/answer', {
       params: path(id),
       body: {
@@ -219,6 +220,7 @@ export function useAnswer(id: number) {
         mock: vars.mock ?? false,
         is_followup: vars.isFollowup ?? false,
         skip_followup: vars.skipFollowup ?? false,
+        ...(vars.round !== undefined ? { round: vars.round } : {}),
       },
     })
     const data = await unwrap(Promise.resolve(res))
@@ -227,15 +229,24 @@ export function useAnswer(id: number) {
 }
 
 export function useAnswerVoice(id: number) {
-  return useRecallMutation(id, (vars: { questionId: string; audio: Blob; isFollowup?: boolean; mock?: boolean }) =>
+  return useRecallMutation(id, (vars: { questionId: string; audio: Blob; isFollowup?: boolean; round?: number; mock?: boolean }) =>
     unwrap(
       api.POST('/api/v1/lessons/{lesson_id}/recall/answer-voice', {
         params: path(id),
-        body: { question_id: vars.questionId, audio: '', mock: vars.mock ?? false, is_followup: vars.isFollowup ?? false },
-        bodySerializer: () => formData({ question_id: vars.questionId, audio: vars.audio, is_followup: String(vars.isFollowup ?? false), mock: String(vars.mock ?? false) }),
+        body: { question_id: vars.questionId, audio: '', mock: vars.mock ?? false, is_followup: vars.isFollowup ?? false, round: vars.round ?? null },
+        bodySerializer: () => formData({ question_id: vars.questionId, audio: vars.audio, is_followup: String(vars.isFollowup ?? false), round: vars.round, mock: String(vars.mock ?? false) }),
       }),
     ),
   )
+}
+
+export function usePointsOpened(id: number) {
+  return useMutation({
+    mutationFn: (questionId: string) =>
+      unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/questions/{question_id}/points-opened', {
+        params: { path: { lesson_id: id, question_id: questionId } },
+      })),
+  })
 }
 
 export function useVote(id: number) {

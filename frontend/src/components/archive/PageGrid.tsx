@@ -1,4 +1,5 @@
 import { EyeOff } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { thumbUrl, type ArchivePage } from '@/api/archive'
 import { cn } from '@/lib/utils'
 import { clampAspectRatio, color } from './grouping'
@@ -10,6 +11,7 @@ export function PageGrid({
   selected,
   aspectRatio,
   onFirstPageRatio,
+  focusPage,
   onSelect,
 }: {
   sha: string
@@ -18,9 +20,21 @@ export function PageGrid({
   selected: number[]
   aspectRatio: number
   onFirstPageRatio: (ratio: number) => void
+  /** Pagina da portare al centro della griglia (seq cambia a ogni richiesta). */
+  focusPage?: { page: number; seq: number } | null
   onSelect: (pageNumber: number, shiftKey: boolean, additiveKey: boolean) => void
 }) {
   const firstPage = pages[0]?.numero
+  const grid = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!focusPage) return
+    const target = grid.current?.querySelector<HTMLElement>(`[data-page="${focusPage.page}"]`)
+    const container = grid.current
+    if (!target || !container) return
+    // Centra la pagina nella griglia; il pannello la porta in vista a parte.
+    container.scrollTop =
+      target.offsetTop - (container.clientHeight - target.offsetHeight) / 2
+  }, [focusPage])
   const gridCols =
     aspectRatio > 1
       ? 'grid-cols-[repeat(auto-fill,minmax(150px,1fr))]'
@@ -28,12 +42,17 @@ export function PageGrid({
 
   return (
     <div
-      className={cn('grid max-h-[440px] gap-3 overflow-auto p-1', gridCols)}
+      ref={grid}
+      className={cn(
+        'relative grid max-h-[min(70vh,640px)] gap-3 overflow-auto rounded-lg border p-2',
+        gridCols,
+      )}
       aria-label="Pagine"
     >
       {pages.map((p) => (
         <button
           key={p.numero}
+          data-page={p.numero}
           type="button"
           aria-label={`Pagina ${p.numero}`}
           aria-pressed={selected.includes(p.numero)}
@@ -41,6 +60,7 @@ export function PageGrid({
           className={cn(
             'relative rounded-lg border p-1 text-left outline-offset-2',
             selected.includes(p.numero) && 'outline-2 outline-link',
+            focusPage?.page === p.numero && 'border-warning',
             p.ignorata && 'border-dashed opacity-45',
           )}
         >

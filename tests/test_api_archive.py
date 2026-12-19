@@ -320,3 +320,26 @@ def test_inspect_upload_docx_preview_and_non_text_none(api_client, tmp_path, mon
     long_path = tmp_path / 'lungo.docx'
     long_doc.save(long_path)
     assert len(inspect_upload(str(long_path), 'lungo.docx')['anteprima']) == 20000
+
+
+def test_audio_without_transcript_gets_duration_and_is_playable(api_client, archive_lesson, tmp_path):
+    import wave
+    path = tmp_path / 'lezione.wav'
+    with wave.open(str(path), 'wb') as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(8000)
+        out.writeframes(b'\0\0' * 8000 * 90)
+    meta = archive.register_file(str(path), nome='lezione.wav', tipo='audio')
+    sha = meta['impronta']
+    assert archive.load_meta(sha)['durata_s'] is None
+    row = next(r for r in api_client.get('/api/v1/archive').json() if r['impronta'] == sha)
+    assert row['durata_s'] == pytest.approx(90, abs=1)
+    assert archive.load_meta(sha)['durata_s'] == pytest.approx(90, abs=1)
+    response = api_client.get(f'/api/v1/archive/{sha}/audio', headers={'Range': 'bytes=0-9'})
+    assert response.status_code == 206 and len(response.content) == 10
+
+
+def test_audio_route_rejects_non_audio(api_client, archive_lesson):
+    lid, directory, source, root = archive_lesson
+    assert api_client.get(f'/api/v1/archive/{source.impronta}/audio').status_code == 404

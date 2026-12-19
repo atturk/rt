@@ -118,7 +118,7 @@ export function JobLive({ jobId, compact = false }: { jobId: string; compact?: b
           Serve la tua approvazione: devi {decisionLabel(j.decision)}.{' '}
           {link && (
             <Link to={link} className="font-semibold underline">
-              {j.decision?.kind === 'outline_approval' ? 'Rivedi la scaletta' : j.decision?.kind === 'science_issue' ? 'Apri la revisione' : 'Apri la lezione'}
+              {j.decision?.kind === 'outline_approval' ? 'Rivedi la scaletta' : j.decision?.kind === 'science_issue' ? 'Apri la Verifica' : 'Apri la lezione'}
             </Link>
           )}
         </Alert>
@@ -153,7 +153,7 @@ export function JobLive({ jobId, compact = false }: { jobId: string; compact?: b
           {closed.message}.{' '}
           {closed.link && (
             <Link to={closed.link} className="font-semibold underline">
-              {closed.kind === 'outline_approval' ? 'Apri la scaletta' : closed.kind === 'science_issue' ? 'Apri la revisione' : 'Apri la lezione'}
+              {closed.kind === 'outline_approval' ? 'Apri la scaletta' : closed.kind === 'science_issue' ? 'Apri la Verifica' : 'Apri la lezione'}
             </Link>
           )}
         </Alert>
@@ -180,10 +180,10 @@ export function JobLive({ jobId, compact = false }: { jobId: string; compact?: b
           Il job finisce qui e il lavoro fatto resta.{' '}
           {j.decision?.kind === 'outline_approval'
             ? 'La scaletta resta da approvare nella schermata Scaletta.'
-            : 'Le issue restano da valutare nella schermata Revisione.'}
+            : 'Le segnalazioni restano da valutare nel pannello Verifica.'}
         </p>
         <p className="mt-2 text-muted-foreground">
-          Quando avrai deciso la pipeline non riparte da sola: avvia tu le fasi successive dalla lezione. Annullare il job,
+          Quando avrai deciso la lavorazione non riparte da sola: avvia tu le fasi successive dalla lezione. Annullare il job,
           invece, lo segna come annullato.
         </p>
         {close.isError && <Alert tone="danger" className="mt-3">{errorMessage(close.error)}</Alert>}

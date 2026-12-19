@@ -1,0 +1,16 @@
+name: Proposta
+description: Un'idea per una funzione nuova o per migliorarne una
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Che problema risolve
+      description: Cosa stai cercando di fare e cosa oggi ti rallenta o manca.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Come la immagini
+      description: Facoltativo. Dove starebbe nell'app e come funzionerebbe.

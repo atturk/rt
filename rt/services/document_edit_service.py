@@ -36,8 +36,6 @@ from typing import Any, Dict, List, Optional, Tuple
 from rt.core.lesson_paths import lesson_path
 
 TIMECODE_RE = re.compile(r"^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$")
-MACRO_RE = re.compile(r"^##\s+(\S+?)\.\s+(.+?)\s*$")
-UNIT_RE = re.compile(r"^###\s+(\S+)\s+(.+?)\s*$")
 # Solo i titoli numerati come li scrive RT ("## 2. …", "### 2.1 …") sono sezioni e unità: dentro
 # un'unità un titolo senza numero ("### Approfondimento", "## Nota") è testo dell'unità.
 NUMBERED_MACRO_RE = re.compile(r"^##\s+\d+\.\s")
@@ -45,6 +43,33 @@ NUMBERED_UNIT_RE = re.compile(r"^###\s+\d+(?:\.\d+)+\.?\s")
 IMAGE_LINE_RE = re.compile(r"^!\[([^\]]*)\]\(([^)\s]+)\)\s*$")
 IMAGE_REF_RE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)\)")
 LOCAL_IMAGE_PREFIX = "assets/images/"
+
+
+def _parse_macro_heading(line: str) -> Optional[Tuple[str, str]]:
+    """Estrae (numero, titolo) da '## <numero>. <titolo>' in tempo lineare."""
+    if not line.startswith("## "):
+        return None
+    rest = line[3:].strip()
+    if not rest:
+        return None
+    dot_space = re.search(r"\.\s", rest)
+    if not dot_space:
+        return None
+    ident = rest[:dot_space.start()]
+    if not ident or any(ch.isspace() for ch in ident):
+        return None
+    title = rest[dot_space.end():].strip()
+    return (ident, title) if title else None
+
+
+def _parse_unit_heading(line: str) -> Optional[Tuple[str, str]]:
+    """Estrae (numero, titolo) da '### <numero> <titolo>' in tempo lineare."""
+    if not line.startswith("### "):
+        return None
+    parts = line[4:].strip().split(None, 1)
+    if len(parts) != 2 or not parts[0] or not parts[1]:
+        return None
+    return parts[0], parts[1]
 
 
 class DocumentEditError(ValueError):
@@ -108,19 +133,19 @@ def _parse_structure(markdown: str) -> Tuple[List[_Macro], List[Dict[str, Any]]]
             unit.content_lines.append((n, line))
             continue
         if line.startswith("## "):
-            m = MACRO_RE.match(line)
-            if not m:
+            parsed = _parse_macro_heading(line)
+            if not parsed:
                 errors.append({"line": n, "message": "Titolo di sezione non riconosciuto: scrivi '## <numero>. <titolo>'."})
                 continue
-            macros.append(_Macro(m.group(1), m.group(2), n))
+            macros.append(_Macro(parsed[0], parsed[1], n))
             unit = None
             continue
         if line.startswith("### "):
-            m = UNIT_RE.match(line)
-            if not m or not macros:
+            parsed = _parse_unit_heading(line)
+            if not parsed or not macros:
                 errors.append({"line": n, "message": "Titolo di unità non riconosciuto: scrivi '### <numero> <titolo>' dentro una sezione."})
                 continue
-            unit = _Unit(m.group(1), m.group(2), n)
+            unit = _Unit(parsed[0], parsed[1], n)
             macros[-1].units.append(unit)
             continue
         if unit is not None:

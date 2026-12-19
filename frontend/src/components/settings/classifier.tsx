@@ -21,6 +21,7 @@ const jobs: [string, string, string, boolean][] = [
   ['drift', 'Deriva dal trascritto', 'Segnala contenuto assente dal trascritto', true],
   ['enrichment', 'Arricchimento', 'Valuta infografiche e visualizzazioni', false],
   ['images', 'Immagini', 'Assegna le immagini alle unità', false],
+  ['recall_coverage', 'Copertura dei punti (domande vaste)', 'Verifica quali punti ha toccato lo studente', false],
 ]
 export function ClassifierSettingsSection() {
   const query = useQuery({ queryKey: ['classifier-settings'], queryFn: () => unwrap(api.GET('/api/v1/settings/classifier')) })
@@ -140,9 +141,9 @@ function ClassifierForm({ initial }: { initial: Config }) {
               onChange={e => update(name, { mode: e.target.value as Job['mode'] }, true)}
             >
               <option value="off">Spento</option>
-              <option value="manual">Manuale</option>
+              {name !== 'recall_coverage' && <option value="manual">Manuale</option>}
               {observe && <option value="observe">In osservazione</option>}
-              {name !== 'images' && <option value="pipeline">In pipeline</option>}
+              {name !== 'images' && <option value="pipeline">Nella lavorazione</option>}
             </Select>
             {name === 'images' && (draft.jobs?.images?.mode ?? 'off') !== 'off' && (
               <>

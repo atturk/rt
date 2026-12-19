@@ -30,6 +30,59 @@ def test_quiz_and_vasta_checks():
     assert question_issue({**q, 'correct_index': 4}) == 'indice'
     assert question_issue({**q, 'options': ['Risposta corretta molto lunga e riconoscibile che spiega tutta la fisiologia renale', 'B', 'C', 'D']}) == 'corretta troppo lunga'
     assert question_issue({'type': 'vasta', 'question_text': 'Descrivi il ruolo di ADH', 'pregenerated_material': ''}) == 'scaletta vuota'
+    assert question_issue({'type': 'vasta', 'question_text': 'Descrivi il ruolo di ADH', 'pregenerated_material': 'Scaletta'}) == 'punti'
+    assert question_issue({
+        'type': 'vasta', 'question_text': 'Descrivi il ruolo di ADH',
+        'punti': ['Punto uno', 'Punto due', 'Punto tre'],
+        'pregenerated_material': 'Scaletta',
+    }) is None
+
+
+def test_vasta_punti_validation_and_outline_leak():
+    from pydantic import ValidationError
+    from rt.core.models import GeneratedRecallQuestion
+    from rt.pipeline.recall_checks import outline_leak
+
+    # Vasta senza punti -> errore
+    with pytest.raises(ValidationError):
+        GeneratedRecallQuestion(
+            type='vasta', question_text='Discuti le risposte adattive.',
+            punti=None, pregenerated_material='Scaletta estesa',
+        )
+    # Punti con frase-risposta > 90 caratteri -> errore
+    with pytest.raises(ValidationError):
+        GeneratedRecallQuestion(
+            type='vasta', question_text='Discuti le risposte adattive.',
+            punti=['Ipertrofia', 'Atrofia', 'X' * 91], pregenerated_material='Scaletta estesa',
+        )
+    # Punti duplicati (casefold) -> errore
+    with pytest.raises(ValidationError):
+        GeneratedRecallQuestion(
+            type='vasta', question_text='Discuti le risposte adattive.',
+            punti=['Steatosi', 'steatosi', 'Atrofia'], pregenerated_material='Scaletta estesa',
+        )
+    # Altri tipi con punti -> errore
+    with pytest.raises(ValidationError):
+        GeneratedRecallQuestion(
+            type='mirata', question_text='Cos\'è la steatosi?', punti=['A', 'B', 'C'],
+        )
+
+    real_examples = [
+        "Discuti le risposte adattive della cellula, con particolare riferimento a ipertrofia, iperplasia e atrofia.",
+        "Descrivi la rete di meccanismi patogenetici che si attivano a seguito di un insulto ischemico, analizzando il ruolo della deplezione di ATP, la disfunzione ionica e lo stress ossidativo.",
+        "Spiega l'infiammazione acuta, approfondendo i mediatori vasoattivi, il reclutamento leucocitario, la fagocitosi, il danno tissutale e la risoluzione.",
+    ]
+    truncated_examples = [
+        "Discuti le risposte adattive della cellula.",
+        "Descrivi la rete di meccanismi patogenetici che si attivano a seguito di un insulto ischemico.",
+        "Spiega l'infiammazione acuta.",
+    ]
+    for full in real_examples:
+        assert outline_leak(full) is True
+    for clean in truncated_examples:
+        assert outline_leak(clean) is False
+    assert outline_leak("Discuti iperplasia, ipertrofia, atrofia, metaplasia e displasia.") is True
+    assert outline_leak("Confronta apoptosi, necrosi e autofagia.") is False
 
 
 def test_near_duplicates_are_unit_local_and_preserve_changed_clinical_values():

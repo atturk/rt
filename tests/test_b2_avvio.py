@@ -578,7 +578,7 @@ def test_d_desktop_api_azioni_avanzate_contract(fake_env, monkeypatch):
     monkeypatch.setattr(window, "_restore_pre_update", lambda w, b: called.append(("restore", b)))
     monkeypatch.setattr(window, "_check_permissions", lambda w, b: called.append(("perms", b)))
     monkeypatch.setattr(window, "_copy_token", lambda w: called.append(("copy", w)))
-    monkeypatch.setattr(window, "_regenerate_token", lambda w, b: called.append(("regen", b)))
+    monkeypatch.setattr(window, "_disconnect_other_devices", lambda w, b: called.append(("disconnect", b)))
     monkeypatch.setattr(window, "_open_in_browser", lambda b: called.append(("browser", b)))
     monkeypatch.setattr(window, "_quit_rt", lambda w, b: called.append(("quit", b)))
 
@@ -587,7 +587,7 @@ def test_d_desktop_api_azioni_avanzate_contract(fake_env, monkeypatch):
 
     assert [c[0] for c in called] == [
         "open", "open", "maint", "export", "import", "restore",
-        "maint", "perms", "copy", "regen", "browser", "quit",
+        "maint", "perms", "copy", "disconnect", "browser", "quit",
     ]
     assert api.azione_avanzata("inesistente")["ok"] is False
     headless_api = window.DesktopApi(None, base_url="http://127.0.0.1:8765")

@@ -512,6 +512,15 @@ class CredentialTest(BaseModel):
 
 # ---------------------------------------------------------------- recall
 
+class RecallRoundRecord(BaseModel):
+    answer_text: str
+    is_voice: bool = False
+    dont_know: bool = False
+    covered: List[int] = Field(default_factory=list)
+    errors: List[str] = Field(default_factory=list)
+    at: str
+
+
 class RecallSavedEvaluation(BaseModel):
     answer_text: str
     evaluation: str
@@ -527,6 +536,12 @@ class RecallSavedEvaluation(BaseModel):
     followup_correttezza: Optional[int] = None
     followup_completezza: Optional[int] = None
     followup_attinenza: Optional[int] = None
+    rounds: List[RecallRoundRecord] = Field(default_factory=list)
+    points_covered: List[int] = Field(default_factory=list)
+    points_unknown: List[int] = Field(default_factory=list)
+    points_opened_before_answer: bool = False
+    grade: Optional[int] = None
+    errors: List[str] = Field(default_factory=list)
 
 
 class RecallQuestion(BaseModel):
@@ -541,6 +556,8 @@ class RecallQuestion(BaseModel):
     unit_ids: List[str]
     question_text: str
     options: Optional[List[str]] = None
+    punti: Optional[List[str]] = None
+    lesson_title: Optional[str] = None
     discard_reasons: List[str] = Field(default_factory=list)
     comment: Optional[str] = None
     status: str
@@ -556,6 +573,7 @@ class RecallQuestionDetail(RecallQuestion):
     vote: Optional[str] = Field(None, description="up | down | lightning")
     esito: Optional[Literal["corretta", "sbagliata"]] = Field(None, description="Esito calcolato dell'ultima risposta (null = mai risposta)")
     punteggi: Optional[Dict[str, int]] = Field(None, description="Punteggi dell'ultima valutazione (correttezza, completezza, attinenza)")
+    grade: Optional[int] = Field(None, description="Voto in trentesimi (31 = 30 e lode)")
 
 
 class RecallQuestionList(BaseModel):
@@ -674,6 +692,11 @@ class RecallAnswerRecord(BaseModel):
     followup_correttezza: Optional[int] = None
     followup_completezza: Optional[int] = None
     followup_attinenza: Optional[int] = None
+    rounds: List[RecallRoundRecord] = Field(default_factory=list)
+    points_covered: List[int] = Field(default_factory=list)
+    points_unknown: List[int] = Field(default_factory=list)
+    points_opened_before_answer: bool = False
+    grade: Optional[int] = None
 
 
 class RecallHistory(BaseModel):
@@ -699,6 +722,7 @@ class RecallAnswer(BaseModel):
     mock: bool = False
     is_followup: bool = False
     skip_followup: bool = False
+    round: Optional[int] = Field(None, ge=1, le=3, description="Giro per domanda vasta con punti (1..3)")
 
 
 class QuizResult(BaseModel):
@@ -737,6 +761,7 @@ class RecallQuestionEdit(BaseModel):
     correct_index: Optional[int] = Field(None, ge=0, le=3, description="Solo quiz")
     explanation: Optional[str] = Field(None, max_length=10000,
                                        description="Commento dell'IA: tipi con soluzione pregenerata")
+    punti: Optional[List[str]] = Field(None, description="Solo vasta: 3-7 argomenti da toccare")
 
 
 class RecallQuestionStatusIn(BaseModel):
@@ -822,6 +847,7 @@ class SubjectRecallState(SubjectRecall):
 
 class SubjectQuestion(BaseModel):
     lesson_id: int
+    lesson_title: Optional[str] = None
     question: RecallQuestion
 
 

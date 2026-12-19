@@ -5,15 +5,17 @@
 /** Scarica un file esportato dall'API usando fetch autenticato (stessa sessione). */
 export async function fetchExport(
   url: string,
-  options?: string | { fallbackName?: string; signal?: AbortSignal },
+  options?: string | { fallbackName?: string; signal?: AbortSignal; onResponse?: (response: Response) => void },
 ): Promise<File> {
   const fallbackName = typeof options === 'string' ? options : options?.fallbackName
   const signal = typeof options === 'object' ? options?.signal : undefined
+  const onResponse = typeof options === 'object' ? options?.onResponse : undefined
   const response = await fetch(url, { credentials: 'same-origin', signal })
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null
     throw new Error(body?.error?.message ?? `Export non riuscito (${response.status})`)
   }
+  onResponse?.(response)
   const disposition = response.headers.get('content-disposition') ?? ''
   let filename = ''
   const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(disposition)

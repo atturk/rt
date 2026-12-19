@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Modulo Bug e feedback
+    url: https://tally.so/r/OQAMpk
+    about: Il modo più rapido per chi usa RT. Dall'app (Impostazioni › Bug e feedback) puoi allegare i registri.
+  - name: Domande nel gruppo Telegram
+    url: https://t.me/+6isfKTAFLc9jMGI0
+    about: Dubbi sull'uso, consigli e novità.
+  - name: Guida di RT
+    url: https://atturk.github.io/rt/guida/
+    about: Prima di segnalare, guarda la pagina «Problemi».

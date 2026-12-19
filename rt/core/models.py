@@ -4,6 +4,7 @@ Schemi dati Pydantic per il workflow accademico RT.
 Tutti i contratti tra codice deterministico, LLM e ledger umano sono definiti qui.
 """
 
+import re
 from typing import List, Optional, Dict, Any, Literal
 from enum import Enum
 from datetime import datetime
@@ -275,6 +276,9 @@ class RecallQuestion(BaseModel):
     question_text: str
     options: Optional[List[str]] = None  # only quiz, exactly 4
     correct_index: Optional[int] = None  # only quiz
+    punti: Optional[List[str]] = None  # only vasta: 3-7 argomenti da toccare
+    original_question_text: Optional[str] = None
+    vasta_split_failed: bool = False
     pregenerated_material: Optional[str] = None
     content_fingerprint: Optional[str] = None
     generation_version: Optional[str] = None
@@ -293,12 +297,33 @@ class RecallQuestion(BaseModel):
     da_verificare: bool = False
     created_at: str = Field(default_factory=lambda: datetime.now().isoformat())
 
+
+def validate_vasta_punti(punti: Optional[List[str]]) -> List[str]:
+    """Valida i punti da toccare di una domanda vasta (3-7 voci brevi, distinte, 2-90 caratteri)."""
+    if not isinstance(punti, list) or not (3 <= len(punti) <= 7):
+        raise ValueError("Vasta: punti obbligatori (da 3 a 7)")
+    cleaned = [str(p).strip() for p in punti]
+    if any(not (2 <= len(p) <= 90) for p in cleaned):
+        raise ValueError("Vasta: ogni punto deve avere tra 2 e 90 caratteri")
+    unique, seen = [], set()
+    for point in cleaned:
+        # Stesso argomento scritto due volte (maiuscole, articoli, punteggiatura): si tiene il primo.
+        key = frozenset(w for w in re.findall(r"[^\W\d_]{3,}", point.casefold())) or point.casefold()
+        if key not in seen:
+            seen.add(key)
+            unique.append(point)
+    if len(unique) < 3:
+        raise ValueError("Vasta: punti duplicati")
+    return unique
+
+
 class GeneratedRecallQuestion(BaseModel):
     """Contratto rigoroso dell'LLM, distinto dalle banche storiche."""
     type: RecallQuestionType
     question_text: str = Field(min_length=1)
     options: Optional[List[str]] = None
     correct_index: Optional[int] = Field(default=None, strict=True)
+    punti: Optional[List[str]] = None
     pregenerated_material: Optional[str] = None
 
     @model_validator(mode="after")
@@ -315,13 +340,19 @@ class GeneratedRecallQuestion(BaseModel):
                 raise ValueError("Quiz: indice o lunghezza della domanda non valido")
             if not (self.pregenerated_material or "").strip():
                 raise ValueError("Quiz: spiegazione obbligatoria")
+            if self.punti is not None:
+                raise ValueError("Solo le domande vaste hanno i punti")
         else:
             if self.options is not None or self.correct_index is not None:
                 raise ValueError("Le domande aperte non hanno opzioni o indice")
             if self.type == RecallQuestionType.MIRATA and self.pregenerated_material is not None:
                 raise ValueError("Le mirate non hanno materiale pregenerato")
-            if self.type == RecallQuestionType.VASTA and not (self.pregenerated_material or "").strip():
-                raise ValueError("Vasta: scaletta obbligatoria")
+            if self.type == RecallQuestionType.VASTA:
+                if not (self.pregenerated_material or "").strip():
+                    raise ValueError("Vasta: scaletta obbligatoria")
+                self.punti = validate_vasta_punti(self.punti)
+            elif self.punti is not None:
+                raise ValueError("Solo le domande vaste hanno i punti")
         return self
 
 
@@ -335,6 +366,8 @@ class GeneratedMirata(GeneratedRecallQuestion):
 
 class GeneratedVasta(GeneratedRecallQuestion):
     type: Literal[RecallQuestionType.VASTA]
+    punti: List[str]
+    pregenerated_material: str
 
 
 def _first_questions(items):
@@ -453,6 +486,15 @@ class RecallEvaluation(str):
         return result
 
 
+class RecallRound(BaseModel):
+    answer_text: str
+    is_voice: bool = False
+    dont_know: bool = False
+    covered: List[int] = Field(default_factory=list)
+    errors: List[str] = Field(default_factory=list)
+    at: str = Field(default_factory=lambda: datetime.now().isoformat())
+
+
 class RecallAnswer(BaseModel):
     attempt_id: str = Field(default_factory=lambda: uuid4().hex[:12])
     question_id: str
@@ -477,6 +519,11 @@ class RecallAnswer(BaseModel):
     followup_correttezza: Optional[int] = None
     followup_completezza: Optional[int] = None
     followup_attinenza: Optional[int] = None
+    rounds: List[RecallRound] = Field(default_factory=list)
+    points_covered: List[int] = Field(default_factory=list)
+    points_unknown: List[int] = Field(default_factory=list)
+    points_opened_before_answer: bool = False
+    grade: Optional[int] = None
 
 class RecallBank(BaseModel):
     schema_version: str = "1.0"

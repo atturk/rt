@@ -1,7 +1,7 @@
 import { useReturnAddress } from '@/lib/returnAddress'
-import { useQueryClient } from '@tanstack/react-query'
 import {
   BookOpen,
+  Bug,
   CalendarDays,
   ChevronRight,
   CircleHelp,
@@ -18,11 +18,12 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 
-import { api, errorMessage } from '@/api/client'
-import { useLogout } from '@/api/hooks'
+import { api, errorMessage, unwrap } from '@/api/client'
+import { useLessons, useLogout } from '@/api/hooks'
 import { useSettings, useSystemInfo, type Settings } from '@/api/settings'
 import { DeviceAccessSection } from '@/components/settings/device-access'
 import { ComponentsSection } from '@/components/settings/components'
@@ -42,11 +43,15 @@ import { SubjectsCalendarSection } from '@/components/settings/subjects'
 import { EditorShortcutsSection } from '@/components/settings/shortcuts'
 import { SetupWizard } from '@/components/settings/wizard'
 import { CloudSection } from '@/components/settings/cloud'
+export { FeedbackSettingsPage } from '@/components/settings/feedback'
+export { SupportSettingsPage } from '@/components/settings/support'
 import { PageBody, PageHeader } from '@/components/shell/PageHeader'
 import { Alert } from '@/components/ui/alert'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
+import { openGuide } from '@/lib/guide'
 import { useIsPhone } from '@/lib/phone'
 import { cn } from '@/lib/utils'
+import { isDesktopApp } from '@/lib/zoom'
 import { SettingsDisclosure, SettingsGroup, SettingsPage, SettingsRow } from '@/components/settings/ui'
 import { SETUP_PATH } from './setupGate'
 
@@ -82,14 +87,16 @@ function WithSettings({ children }: { children: (settings: Settings) => ReactNod
 
 export function SettingsLayout() {
   const returnAddress = useReturnAddress()
+  const navigate = useNavigate()
   const phone = useIsPhone()
   const { pathname, hash } = useLocation()
   const index = pathname === '/impostazioni'
   const targets: Record<string, string> = { telegram: 'telegram', cartella: 'info-aggiornamenti', 'job-paralleli': 'lavorazione', trascrizione: 'lavorazione', componenti: 'lavorazione', presentazioni: 'lavorazione', preferenze: 'aspetto' }
   if (index && targets[hash.slice(1)]) return <SettingsRedirect section={targets[hash.slice(1)]} />
   const isSupport = pathname === '/impostazioni/supporta'
+  const isFeedback = pathname === '/impostazioni/feedback'
   const current = SETTINGS_SECTIONS.find(s => pathname === `/impostazioni/${s.path}`) ?? SETTINGS_SECTIONS[0]
-  const sectionLabel = isSupport ? 'Supporta RT' : current.label
+  const sectionLabel = isSupport ? 'Supporta RT' : isFeedback ? 'Bug e feedback' : current.label
   return <>
     <PageHeader title={phone && !index ? sectionLabel : 'Impostazioni'} back={phone && !index ? { to: '/impostazioni', label: 'Impostazioni' } : { to: returnAddress, label: 'Indietro' }} />
     <PageBody className="md:px-5">
@@ -130,6 +137,11 @@ export function SettingsLayout() {
           })}
           <Link
             to="/guida"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+              e.preventDefault()
+              openGuide('', navigate)
+            }}
             className={cn(
               'flex items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-body text-foreground/80 transition-colors hover:bg-muted/60 hover:text-foreground',
               phone ? 'border-b py-3' : '',
@@ -144,22 +156,51 @@ export function SettingsLayout() {
             </span>
             {phone && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
           </Link>
+          <FeedbackNavLink phone={phone} />
           <SupportButton />
         </nav>}
         {(!phone || !index) && <div className="min-w-0 flex-1">
-          {!phone && isSupport && <h2 className="mb-4 text-heading font-semibold">{sectionLabel}</h2>}<Outlet />
+          <Outlet />
         </div>}
       </div>
     </PageBody>
   </>
 }
 
-/** «Supporta RT» sotto Guida, solo se c'è un URL per le donazioni: apre la pagina interna
- * (/impostazioni/supporta) dove si trova il collegamento a Ko-fi. Blu fisso con testo bianco:
- * contrasto uguale in tema chiaro e scuro. */
+function FeedbackNavLink({ phone }: { phone: boolean }) {
+  const info = useSystemInfo().data
+  if (!info?.feedback_bug_url && !info?.feedback_feature_url) return null
+  return (
+    <NavLink
+      to="/impostazioni/feedback"
+      data-testid="link-bug-feedback"
+      className={({ isActive }) =>
+        cn(
+          'flex items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-body transition-colors',
+          phone ? 'border-b py-3' : '',
+          isActive
+            ? 'bg-muted font-medium text-foreground'
+            : 'text-foreground/80 hover:bg-muted/60 hover:text-foreground',
+        )
+      }
+    >
+      <span className="flex min-w-0 items-center gap-2.5">
+        <Bug className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="min-w-0">
+          Bug e feedback
+          {phone && <span className="mt-1 block text-meta font-normal text-muted-foreground">Segnala un problema o un&apos;idea</span>}
+        </span>
+      </span>
+      {phone && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+    </NavLink>
+  )
+}
+
+/** «Supporta RT» sotto Guida, nascosto solo se mancano tutti gli URL (donazioni, Telegram e Discord).
+ * Apre la pagina interna (/impostazioni/supporta). Blu fisso con testo bianco: contrasto uguale in tema chiaro e scuro. */
 function SupportButton() {
-  const url = useSystemInfo().data?.donazioni_url
-  if (!url) return null
+  const info = useSystemInfo().data
+  if (!info?.donazioni_url && !info?.community_discord_url) return null
   return <NavLink to="/impostazioni/supporta" data-testid="link-sostieni-rt"
     className={({ isActive }) => cn(
       'mt-4 flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2.5 text-body font-semibold text-white shadow-sm hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-300',
@@ -168,65 +209,6 @@ function SupportButton() {
     <Heart className="size-4 shrink-0 fill-current" aria-hidden />
     Supporta RT
   </NavLink>
-}
-
-export function SupportSettingsPage() {
-  const queryClient = useQueryClient()
-  const url = useSystemInfo().data?.donazioni_url ?? ''
-  const [thanked, setThanked] = useState(false)
-  const sendEvent = (event: 'donated' | 'already_donated') => {
-    queryClient.setQueryData(['support-prompt'], (old: { visible?: boolean; url?: string } | undefined) => ({
-      url: old?.url ?? url,
-      visible: false,
-    }))
-    void api.POST('/api/v1/system/support-prompt', { body: { event } }).catch(() => {})
-  }
-  const handleDonateClick = () => sendEvent('donated')
-  const handleAlreadyDonated = () => {
-    sendEvent('already_donated')
-    setThanked(true)
-  }
-  return (
-    <section className="max-w-[52ch] space-y-4">
-      <div className="flex size-11 items-center justify-center rounded-[11px] bg-blue-600 text-white shadow-sm" aria-hidden>
-        <Heart className="size-[22px] fill-current" />
-      </div>
-      <h3 className="text-heading font-semibold">RT è fatto da uno studente, per gli studenti</h3>
-      <p className="text-body text-foreground">
-        RT è gratuito e senza abbonamenti: usi le tue chiavi e paghi solo quello che consumi dal provider. Lo sviluppo va avanti grazie alle donazioni.
-      </p>
-      <p className="text-body text-foreground">
-        Se RT ti fa risparmiare tempo, una donazione aiuta a tenerlo vivo.
-      </p>
-      {url && (
-        <div className="space-y-2 pt-2">
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={handleDonateClick}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-body font-semibold text-white shadow-sm hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-          >
-            <Heart className="size-4 shrink-0 fill-current" aria-hidden />
-            Dona con Ko-fi
-          </a>
-          <p className="text-meta text-muted-foreground">Si apre nel browser: carta o PayPal.</p>
-          {thanked ? (
-            <p className="pt-2 text-meta text-muted-foreground" role="status" data-testid="support-thanks">Grazie!</p>
-          ) : (
-            <button
-              type="button"
-              onClick={handleAlreadyDonated}
-              data-testid="support-already-donated"
-              className="pt-2 text-meta text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-            >
-              Ho già donato
-            </button>
-          )}
-        </div>
-      )}
-    </section>
-  )
 }
 
 /** Sulla pagina Lavorazione senza #: se manca il componente del motore (pallino acceso), porta
@@ -352,28 +334,64 @@ export function TelegramSettingsPage() {
   )
 }
 export function DeviceSettingsPage() { return <DeviceAccessSection /> }
+/** Ricrea la lezione di esempio; spento se una lezione con il suo titolo c'è già. */
+const SAMPLE_LESSON_TITLE = 'Introduzione a RT'
+function SampleLessonRow() {
+  const lessons = useLessons()
+  const client = useQueryClient()
+  const navigate = useNavigate()
+  const create = useMutation({
+    mutationFn: () => unwrap(api.POST('/api/v1/lessons/sample')),
+    onSuccess: (res) => {
+      void client.invalidateQueries({ queryKey: ['lessons'] })
+      void navigate(`/lezioni/${res.lesson_id}`)
+    },
+  })
+  const exists = (Array.isArray(lessons.data) ? lessons.data : []).some((l) => l.titolo?.trim() === SAMPLE_LESSON_TITLE)
+  const unavailable = lessons.isLoading ? 'Controllo le lezioni…' : exists ? 'c\'è già una lezione «Introduzione a RT»' : null
+  return (
+    <SettingsRow
+      label="Lezione di esempio"
+      description={create.isError ? <span className="text-danger">{errorMessage(create.error)}</span> : 'Una lezione già elaborata per provare RT, gratis.'}
+      compactControl
+      testId="settings-sample-lesson"
+      control={<IconButton label="Crea la lezione di esempio" icon={Sparkles} unavailable={unavailable} disabled={create.isPending} onClick={() => create.mutate()} />}
+    />
+  )
+}
 function InfoActions() {
   const logout = useLogout()
   const navigate = useNavigate()
+  const desktopApp = isDesktopApp()
   return (
-    <SettingsGroup title="Sessione e configurazione">
+    <SettingsGroup title="Configurazione">
       <SettingsRow
         label="Configurazione guidata"
         description="Rivedi connessioni, modelli e Telegram passo passo."
         compactControl
         control={<IconLink to={SETUP_PATH} label="Configurazione guidata" icon={Wand2} />}
       />
-      <SettingsRow
-        label="Esci dall'account"
-        compactControl
-        control={<IconButton label="Esci" icon={LogOut} disabled={logout.isPending} onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })} />}
-      />
+      <SampleLessonRow />
+      {!desktopApp && (
+        <SettingsRow
+          label="Scollega questo dispositivo"
+          compactControl
+          control={
+            <IconButton
+              label="Scollega questo dispositivo"
+              icon={LogOut}
+              disabled={logout.isPending}
+              onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })}
+            />
+          }
+        />
+      )}
     </SettingsGroup>
   )
 }
 export function InfoSettingsPage() {
   return (
-    <SettingsPage title="Info e aggiornamenti" description="Versione di RT, aggiornamenti, novità, spazio su disco e sessione.">
+    <SettingsPage title="Info e aggiornamenti" description="Versione di RT, aggiornamenti, novità e spazio su disco.">
       <InfoSection />
       <InfoActions />
       <ScrollToHash />
@@ -382,7 +400,7 @@ export function InfoSettingsPage() {
 }
 export function AvanzateSettingsPage() {
   return (
-    <SettingsPage title="Avanzate" description="Cartelle dati, backup, diagnostica, token locali e chiusura di RT.">
+    <SettingsPage title="Avanzate" description="Cartelle dati, backup, diagnostica, accesso locale e chiusura di RT.">
       <AvanzateSection />
       <ScrollToHash />
     </SettingsPage>

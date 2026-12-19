@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 
 import type { CalendarMissingLessons, CalendarToRecoverItem } from '@/api/calendar'
-import { STATE_LABELS, formatCost, lessonTitle, type Lesson } from './format'
+import { lessonTitle, type Lesson } from './format'
 import { dayLabel, groupLessons, monthLabel, sortLessons, type LessonGroup } from './lessonView'
 import { usePreference } from './preferences'
 
@@ -392,26 +392,6 @@ export function formatDuration(seconds: number | null | undefined): string {
   const minutes = Math.round(seconds / 60)
   if (minutes < 60) return `${Math.max(1, minutes)} min`
   return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`
-}
-
-/** Righe del popup Info: tutto ciò che sulla riga è eliso. */
-export function lessonInfo(lesson: Lesson, running: boolean, now = new Date()): [string, string][] {
-  const state = lesson.state ? (STATE_LABELS[lesson.state] ?? lesson.state).toLocaleLowerCase('it') : null
-  const status = [
-    running ? 'in corso' : state,
-    lesson.pending_issues > 0 ? `${lesson.pending_issues} da verificare` : null,
-    lesson.error ? `errore: ${lesson.error}` : null,
-  ].filter(Boolean).join(' · ')
-  return [
-    ['Materia', lesson.is_sample ? 'Esempio' : (lesson.materia ? subjectName(lesson.materia) : '—')],
-    ['Docente', lesson.is_sample ? '—' : (lesson.docente?.trim() || '—')],
-    ['Data', longDate(lesson.data, now)],
-    ['Durata', formatDuration(lesson.duration_seconds)],
-    ['Unità', lesson.unit_count != null ? String(lesson.unit_count) : '—'],
-    ['Domande', `${lesson.recall_questions} nel pool · ${lesson.recall_pending} da fare`],
-    ['Costo', formatCost(lesson.cost_usd)],
-    ['Stato', status || '—'],
-  ]
 }
 
 /** Perché il Markdown di alcune lezioni selezionate non si scarica (il download in blocco usa solo i documenti finali). */

@@ -282,7 +282,7 @@ export function CacheSection() {
       <ConfirmDialog open={confirmCompact} title="Alleggerisci l’audio delle lezioni" confirmLabel="Alleggerisci"
         confirmDisabled={compact.isPending} onCancel={() => setConfirmCompact(false)} onConfirm={() => compact.mutate()}>
         <p>
-          Convertire in AAC (.m4a) i file WAV e FLAC delle fonti, convertire le immagini PNG in WebP e rimuovere gli audio uniti o grezzi non più utilizzati?
+          Convertire in AAC (.m4a) i file WAV e FLAC delle fonti, convertire le immagini PNG in WebP e rimuovere gli audio uniti o grezzi non più utilizzati? Gli originali WAV e FLAC vengono cancellati.
           {liberabili > 0 && <> Si stima di liberare circa <strong>{cacheSize(liberabili)}</strong>.</>}
         </p>
         {compact.isError && <Alert tone="danger" className="mt-3">{errorMessage(compact.error)}</Alert>}

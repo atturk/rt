@@ -77,9 +77,9 @@ describe('JobsPanel', () => {
       }),
     ])
     const row = item('j1')
-    expect(within(row).getByText('Revisione 2.1')).toBeInTheDocument()
+    expect(within(row).getByText('Verifica 2.1')).toBeInTheDocument()
     expect(within(row).getByText('in corso')).toBeInTheDocument()
-    expect(within(row).getByTestId('job-progress-label')).toHaveTextContent('Revisione · 8/31 · 2.1 Il nefrone')
+    expect(within(row).getByTestId('job-progress-label')).toHaveTextContent('Verifica · 8/31 · 2.1 Il nefrone')
     expect(within(row).getByLabelText('Avanzamento')).toHaveAttribute('max', '31')
     fireEvent.click(within(row).getByRole('button', { name: 'Annulla' }))
     expect(state.cancel).toHaveBeenCalledWith('j1')

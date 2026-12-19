@@ -94,7 +94,7 @@ describe('NewLessonDialog', () => {
       "Dopo l'importazione: trascrizione, scaletta e rielaborazione",
     )
     expect(screen.getByRole('button', { name: 'Solo trascrizione' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Revisione' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Verifica' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Arricchimento' })).toBeEnabled()
   })
 
@@ -103,13 +103,13 @@ describe('NewLessonDialog', () => {
     expect(screen.getByRole('button', { name: 'Solo trascrizione' })).toHaveAccessibleDescription('Solo trascrizione: serve una registrazione')
     fireEvent.change(screen.getByLabelText('Audio o pacchetto della lezione'), { target: { files: [new File(['a'], 'lezione.mp3', { type: 'audio/mpeg' })] } })
     const soloBtn = screen.getByRole('button', { name: 'Solo trascrizione' })
-    const reviewBtn = screen.getByRole('button', { name: 'Revisione' })
+    const reviewBtn = screen.getByRole('button', { name: 'Verifica' })
 
     // Attivando Revisione
     fireEvent.click(reviewBtn)
     expect(reviewBtn).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByTestId('pipeline-sentence')).toHaveTextContent(
-      "Dopo l'importazione: trascrizione, scaletta, rielaborazione e revisione",
+      "Dopo l'importazione: trascrizione, scaletta, rielaborazione e verifica",
     )
 
     // Attivando Solo trascrizione: la revisione si disattiva
@@ -124,7 +124,7 @@ describe('NewLessonDialog', () => {
     fireEvent.click(soloBtn)
     expect(soloBtn).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByTestId('pipeline-sentence')).toHaveTextContent(
-      "Dopo l'importazione: trascrizione, scaletta, rielaborazione e revisione",
+      "Dopo l'importazione: trascrizione, scaletta, rielaborazione e verifica",
     )
   })
 
@@ -137,7 +137,7 @@ describe('NewLessonDialog', () => {
     fireEvent.change(screen.getByLabelText('Ora'), { target: { value: '10:30' } })
 
     // Attiva Revisione
-    fireEvent.click(screen.getByRole('button', { name: 'Revisione' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verifica' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Avvia' }))
     expect(mutateCreate).toHaveBeenCalledWith(expect.objectContaining({
@@ -353,8 +353,8 @@ describe('Import nuovo: fonti con il layer delle opzioni', () => {
     choose(pdf('slide.pdf'))
     fireEvent.click(screen.getByRole('button', { name: 'Opzioni slide.pdf' }))
     const layer = screen.getByTestId('source-layer')
-    expect(within(layer).getByText('Contenuto')).toBeInTheDocument()
-    expect(within(layer).getByText('Ruolo')).toBeInTheDocument()
+    expect(within(layer).getByText('Cosa usare')).toBeInTheDocument()
+    expect(within(layer).getByText('Come usarla')).toBeInTheDocument()
     expect(within(layer).getByText('Affidabilità')).toBeInTheDocument()
     expect(within(layer).queryByText('Guida')).toBeNull()
     expect(within(layer).queryByText('Contesto')).toBeNull()

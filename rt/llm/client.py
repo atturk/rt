@@ -1529,10 +1529,18 @@ class LLMClient:
             if not seg_matches:
                 seg_matches = ["seg_000001"]
 
-            src_match = re.search(r"TRASCRIZIONE SORGENTE.*:\s*\n(.*)", prompt, re.DOTALL)
+            src_lines = []
+            prompt_lines = prompt.splitlines()
+            for idx, ln in enumerate(prompt_lines):
+                marker_pos = ln.find("TRASCRIZIONE SORGENTE")
+                if marker_pos != -1:
+                    colon_pos = ln.rfind(":", marker_pos)
+                    if colon_pos != -1 and not ln[colon_pos + 1:].strip():
+                        src_lines = prompt_lines[idx + 1:]
+                        break
             src_snippet = ""
-            if src_match:
-                clean_lines = [re.sub(r"^\[seg_\d+\]\s*", "", l).strip() for l in src_match.group(1).split("\n") if l.strip()]
+            if src_lines:
+                clean_lines = [re.sub(r"^\[seg_\d+\]\s*", "", l).strip() for l in src_lines if l.strip()]
                 if clean_lines:
                     src_snippet = clean_lines[0]
             if not src_snippet:
@@ -1596,11 +1604,13 @@ class LLMClient:
                 qtype = RecallQuestionType.VASTA
                 options = None
                 correct_index = None
+                punti = ["Punto essenziale 1", "Punto essenziale 2", "Punto essenziale 3"]
                 pregenerated = "[MOCK] Scaletta ideale: 1) Punto essenziale; 2) Punto essenziale; 3) Punto essenziale."
             else:
                 qtype = RecallQuestionType.MIRATA
                 options = None
                 correct_index = None
+                punti = None
                 pregenerated = None
 
             return RecallQuestion(  # type: ignore
@@ -1610,6 +1620,7 @@ class LLMClient:
                 question_text="[MOCK] Domanda generata automaticamente per test offline.",
                 options=options,
                 correct_index=correct_index,
+                punti=punti,
                 pregenerated_material=pregenerated,
             )
 

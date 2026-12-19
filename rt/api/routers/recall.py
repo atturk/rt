@@ -89,8 +89,10 @@ def recall_types(_actor: Actor, lesson_id: Optional[int] = Query(None), materia:
 
 
 @router.get("/lessons/{lesson_id}/recall", response_model=schemas.RecallOverview, summary="Domande disponibili per tipo e stato")
-def overview(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
+def overview(lesson_id: int, lesson_dir: LessonDir, actor: Actor):
     from rt.services.recall_service import recall_overview
+    from rt.services.recall_vasta_split import maybe_enqueue_vasta_split
+    maybe_enqueue_vasta_split(lesson_dir, actor=actor)
     return recall_overview(lesson_dir)
 
 
@@ -180,10 +182,21 @@ def edit_question(lesson_id: int, question_id: str, body: schemas.RecallQuestion
     from rt.services.recall_service import question_view
     try:
         question = edit(lesson_dir, question_id, question_text=body.question_text, options=body.options,
-                        correct_index=body.correct_index, explanation=body.explanation)
+                        correct_index=body.correct_index, explanation=body.explanation, punti=body.punti)
     except ValueError as exc:
         raise ApiError(422, "validation_error", str(exc))
     return question_view(question, reveal=True, lesson_dir=lesson_dir)
+
+
+@router.post("/lessons/{lesson_id}/recall/questions/{question_id}/points-opened", response_model=schemas.Message,
+             summary="Registra l'apertura dei punti da toccare prima di rispondere (idempotente)")
+def points_opened(lesson_id: int, question_id: str, lesson_dir: LessonDir, _actor: Actor):
+    from rt.pipeline.recall import record_points_opened
+    try:
+        record_points_opened(lesson_dir, question_id)
+    except ValueError as exc:
+        raise ApiError(404, "question_not_found", str(exc))
+    return {"message": "Punti registrati."}
 
 
 @router.post("/lessons/{lesson_id}/recall/questions/{question_id}/status", response_model=schemas.RecallQuestionDetail,
@@ -270,6 +283,8 @@ def next_question(lesson_id: int, lesson_dir: LessonDir, actor: Actor,
         else None
     )
     with fs.read_snapshot():
+        from rt.services.recall_vasta_split import maybe_enqueue_vasta_split
+        maybe_enqueue_vasta_split(lesson_dir, force_mock=mock, actor=actor)
         cfg = _cfg()
         jev = classifier_jev(cfg, "relevance")
         needs_ctx = bool(
@@ -290,6 +305,19 @@ def next_question(lesson_id: int, lesson_dir: LessonDir, actor: Actor,
             else:
                 _refill_later(lesson_dir, question, mock, actor)
         return {**question_resume_view(lesson_dir, question, actor), "remaining": remaining}
+
+
+def _vasta_round_for_payload(lesson_dir: str, question, explicit_round: Optional[int]) -> Optional[int]:
+    from rt.core.models import RecallQuestionType
+    if question.type != RecallQuestionType.VASTA or not question.punti:
+        return None
+    if explicit_round is not None:
+        return explicit_round
+    from rt.pipeline.recall import current_answers, load_recall_bank
+    bank = load_recall_bank(lesson_dir)
+    cur = current_answers(bank, question)
+    in_progress = next((a for a in reversed(cur) if not a.evaluation), None)
+    return (len(in_progress.rounds) + 1) if in_progress else 1
 
 
 @router.post("/lessons/{lesson_id}/recall/answer", summary="Risponde: quiz subito, risposta scritta con un job di valutazione",
@@ -318,9 +346,12 @@ def answer(lesson_id: int, body: schemas.RecallAnswer, lesson_dir: LessonDir, ac
     answer_text = "[Non lo so]" if body.dont_know else (body.answer or "").strip()
     if not answer_text:
         raise ApiError(422, "validation_error", "Scrivi una risposta.")
-    accepted = enqueue_job("recall_evaluate", lesson_dir,
-                           {"question_id": body.question_id, "answer": answer_text, "mock": body.mock,
-                            "is_followup": body.is_followup}, actor)
+    payload = {"question_id": body.question_id, "answer": answer_text, "mock": body.mock,
+               "is_followup": body.is_followup}
+    round_num = _vasta_round_for_payload(lesson_dir, question, body.round)
+    if round_num is not None:
+        payload["round"] = round_num
+    accepted = enqueue_job("recall_evaluate", lesson_dir, payload, actor)
     return JSONResponse(status_code=202, content=accepted)
 
 
@@ -328,19 +359,23 @@ def answer(lesson_id: int, body: schemas.RecallAnswer, lesson_dir: LessonDir, ac
              summary="Risposta vocale a una domanda aperta: trascrizione e valutazione in un job")
 def answer_voice(lesson_id: int, lesson_dir: LessonDir, actor: Actor,
                  question_id: str = Form(...), audio: UploadFile = File(...), mock: bool = Form(False),
-                 is_followup: bool = Form(False)):
+                 is_followup: bool = Form(False), round: Optional[int] = Form(None)):
     from rt.api.routers.jobs import _save_uploads, _upload_dir, _with_upload_cleanup
     from rt.services.recall_service import find_question
     question = find_question(lesson_dir, question_id)
     if question is None or question.type.value == "quiz":
         raise ApiError(404, "question_not_found", "Domanda aperta inesistente.")
     target = _upload_dir()
+    round_num = _vasta_round_for_payload(lesson_dir, question, round)
 
     def _go():
         path = _save_uploads([audio], VOICE_SUFFIXES, target)[0]
-        return enqueue_job("recall_evaluate", lesson_dir, {"question_id": question_id, "audio_path": path,
-                                                           "mock": mock, "upload_dir": target,
-                                                           "is_followup": is_followup}, actor)
+        payload = {"question_id": question_id, "audio_path": path,
+                   "mock": mock, "upload_dir": target,
+                   "is_followup": is_followup}
+        if round_num is not None:
+            payload["round"] = round_num
+        return enqueue_job("recall_evaluate", lesson_dir, payload, actor)
     return _with_upload_cleanup(target, _go)
 
 
@@ -429,10 +464,13 @@ def subjects(_actor: Actor):
 
 @router.get("/recall/subject", response_model=schemas.SubjectRecallState,
             summary="Lezioni di una materia con il loro pool, sessione per materia in corso e ultimo riepilogo")
-def subject_state(_actor: Actor, materia: str = Query(..., description="Materia, come nelle lezioni, oppure GIORNO:<AAAA-MM-GG> per le lezioni di un giorno, "
+def subject_state(actor: Actor, materia: str = Query(..., description="Materia, come nelle lezioni, oppure GIORNO:<AAAA-MM-GG> per le lezioni di un giorno, "
                                                                  "o LEZIONI:<id>,<id> per una selezione")):
     from rt.services.recall_subject import subject_overview
-    return _subject_call(subject_overview, materia)
+    from rt.services.recall_vasta_split import maybe_enqueue_vasta_split_for_subject
+    res = _subject_call(subject_overview, materia)
+    maybe_enqueue_vasta_split_for_subject(materia, actor=actor)
+    return res
 
 
 @router.post("/recall/subject/next", response_model=schemas.SubjectQuestion,
@@ -443,15 +481,21 @@ def subject_next(actor: Actor, materia: str = Query(...),
                  order: Literal["mescolato", "alternato", "sequenziale", "casuale"] = Query("mescolato"),
                  exclude: Optional[str] = Query(None, description="Domanda appena saltata, come <id lezione>:<id domanda>"),
                  mock: bool = Query(False, description="Rifornimento del pool in mock")):
+    from rt.services.pipeline_service import lesson_title
     from rt.services.recall_service import question_resume_view
     from rt.services.recall_subject import next_subject_question
+    from rt.services.recall_vasta_split import maybe_enqueue_vasta_split_for_subject
     if qtype != "mista" and qtype not in {t['id'] for t in recall_types(actor, lesson_id=None, materia=materia)}:
         raise ApiError(422, "validation_error", "Tipo di domanda non disponibile nella materia.")
+    maybe_enqueue_vasta_split_for_subject(materia, force_mock=mock, actor=actor)
     picked = _subject_call(next_subject_question, materia, qtype, order=order, exclude=exclude)
     if picked is None:
         raise ApiError(404, "no_questions", "Nessuna domanda di questo tipo da porre nelle lezioni della materia: generane altre.")
     _refill_later(picked["lesson_dir"], picked["question"], mock, actor)
-    return {"lesson_id": picked["lesson_id"], "question": question_resume_view(picked["lesson_dir"], picked["question"], actor)}
+    title = lesson_title(picked["lesson_dir"])
+    q_view = question_resume_view(picked["lesson_dir"], picked["question"], actor)
+    q_view["lesson_title"] = title
+    return {"lesson_id": picked["lesson_id"], "lesson_title": title, "question": q_view}
 
 
 @router.post("/recall/subject/end", response_model=schemas.RecallSessionInfo,

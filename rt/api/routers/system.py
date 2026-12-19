@@ -75,6 +75,9 @@ class SystemInfo(BaseModel):
     python_version: str
     platform: str
     donazioni_url: str = Field(default="", description="URL per sostenere RT (donazioni)")
+    community_discord_url: str = Field(default="", description="URL del server Discord della community")
+    feedback_bug_url: str = Field(default="", description="URL del modulo per segnalare un bug")
+    feedback_feature_url: str = Field(default="", description="URL del modulo per proporre una funzione")
 
 
 class CacheUsage(BaseModel):
@@ -137,23 +140,72 @@ def get_system_debug_logs(
     return schemas.DebugLogOut(testo=text, bytes=meta["bytes"], troncato=meta["troncato"])
 
 
+@router.get("/system/logs/debug/download",
+            summary="Scarica i registri di debug e le informazioni di sistema (senza segreti)",
+            response_class=Response,
+            responses={200: {"content": {"text/plain": {}},
+                             "description": "File di testo con registri e informazioni di sistema"}})
+def download_system_debug_logs(
+    _actor: Actor,
+    hours: int = Query(12, ge=1, le=72, description="Numero di ore di registro da includere (1..72)"),
+) -> Response:
+    from datetime import datetime
+    from urllib.parse import quote
+    from rt.services.debug_bundle import SAVE_LOGS_LIMIT, logs_debug_text
+
+    text, _meta = logs_debug_text(hours=hours, include_system_info=True, max_bytes=SAVE_LOGS_LIMIT)
+    filename = datetime.now().astimezone().strftime("rt-registri-%Y%m%d-%H%M.txt")
+    disposition = f"attachment; filename*=UTF-8''{quote(filename)}"
+    return Response(content=text, media_type="text/plain; charset=utf-8", headers={"Content-Disposition": disposition})
+
+
+@router.get("/system/feedback/bundle",
+            summary="Scarica uno zip anonimizzato con registri e informazioni di sistema per le segnalazioni",
+            response_class=Response,
+            responses={200: {"content": {"application/zip": {}},
+                             "description": "Archivio zip con registri anonimizzati e informazioni di sistema"}})
+def download_feedback_bundle(
+    _actor: Actor,
+    hours: int = Query(12, ge=1, le=72, description="Numero di ore di registro da includere (1..72)"),
+) -> Response:
+    from datetime import datetime
+    from urllib.parse import quote
+    from rt.services.debug_bundle import feedback_bundle_zip
+
+    zip_bytes, used_hours = feedback_bundle_zip(hours=hours)
+    filename = datetime.now().astimezone().strftime("rt-segnalazione-%Y%m%d-%H%M.zip")
+    disposition = f"attachment; filename*=UTF-8''{quote(filename)}"
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": disposition,
+            "X-RT-Ore": str(used_hours),
+        },
+    )
+
+
 @router.get("/system/info", response_model=SystemInfo, summary="Versione, canale di aggiornamento e cartelle di RT")
 def system_info(_actor: Actor) -> SystemInfo:
     import platform
-    from rt.core import bundle, paths
+    from rt.core import bundle, donazioni, paths
     from rt.core.config import _default_project_root
-    from rt.core.donazioni import donazioni_app_url
-    from rt.core.version import get_current_version, get_update_channel, is_prerelease
+    from rt.core.feedback import feedback_url
+    from rt.core.app_update import effective_channel
+    from rt.core.version import get_current_version, is_prerelease
     root = _default_project_root()
     version = get_current_version(root)
     build_str = bundle.format_build(bundle.build_info(root))
     return SystemInfo(version=version, prerelease=is_prerelease(version),
                       build=build_str,
-                      update_channel=get_update_channel(),
+                      update_channel=effective_channel(version),
                       install_dir=str(root), data_dir=str(paths.data_dir()), config_dir=str(paths.config_dir(root)),
                       python_version=platform.python_version(),
                       platform=f"{platform.system()} {platform.release()} ({platform.machine()})",
-                      donazioni_url=donazioni_app_url())
+                      donazioni_url=donazioni.donazioni_app_url(),
+                      community_discord_url=donazioni.COMMUNITY_DISCORD_URL.strip(),
+                      feedback_bug_url=feedback_url("bug"),
+                      feedback_feature_url=feedback_url("feature"))
 
 
 class UpdateProgress(BaseModel):
@@ -408,6 +460,21 @@ def delete_session(request: Request, _actor: Actor) -> Response:
     response.delete_cookie(auth.SESSION_COOKIE, path="/", samesite="strict", secure=secure, httponly=True)
     response.delete_cookie(auth.CSRF_COOKIE, path="/", samesite="strict", secure=secure, httponly=False)
     return response
+
+
+class DisconnectOthersResult(BaseModel):
+    scollegati: int = Field(ge=0, description="Numero di altri dispositivi scollegati")
+
+
+@router.post("/auth/sessions/scollega-altri", response_model=DisconnectOthersResult,
+             summary="Scollega gli altri dispositivi (solo da questo computer)",
+             responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}})
+def disconnect_other_sessions(request: Request, _actor: Actor) -> DisconnectOthersResult:
+    from rt.api.readonly_auth import is_local_request
+    if not is_local_request(request):
+        raise ApiError(403, "local_only", "Gli altri dispositivi si possono scollegare solo da questo computer.")
+    removed = auth.drop_other_sessions(request.cookies.get(auth.SESSION_COOKIE))
+    return DisconnectOthersResult(scollegati=removed)
 
 
 class Me(BaseModel):

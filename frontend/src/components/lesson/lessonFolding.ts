@@ -14,7 +14,7 @@ import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
  * - Accanto a ogni titolo (##, ###, ...) una freccia che compare al passaggio del mouse
  *   (sempre visibile su telefono) e chiude o riapre tutto fino al titolo successivo dello stesso livello o superiore.
  * - Una sezione chiusa mostra "…" alla fine del titolo; un clic sul titolo o sulla freccia la riapre.
- * - Scorciatoie: Mod-Alt-[ chiude e Mod-Alt-] riapre la sezione del cursore, Ctrl-Alt-[ chiude tutto e Ctrl-Alt-] riapre tutto.
+ * - Scorciatoie: Mod-Alt-[ chiude e Mod-Alt-] riapre la sezione del cursore, Ctrl-Alt-Shift-[ chiude tutto e Ctrl-Alt-Shift-] riapre tutto.
  * - Riapertura automatica: le sezioni chiuse si riaprono da sole quando il cursore o lo scorrimento
  *   (scrollIntoView) salta a un punto dentro la sezione chiusa (unità, problema, timecode, ricerca).
  * - Il testo salvato non cambia: chiudere una sezione non modifica il Markdown né fa partire il salvataggio.

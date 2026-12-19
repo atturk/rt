@@ -52,7 +52,7 @@ import { SetupIncompleteNotice } from '@/components/settings/SetupIncompleteNoti
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
 import { Modal } from '@/components/ui/modal'
-import { AUDIO_EXTENSIONS, formatBytes } from '@/lib/jobs'
+import { AUDIO_EXTENSIONS, MATERIAL_EXTENSIONS, formatBytes } from '@/lib/jobs'
 import { cancelUpload, enqueueUpload, isUploadActive, useUpload, type UploadSend } from '@/lib/uploadQueue'
 import { usePptxConverterGuard } from '@/components/shell/PptxConverterWarning'
 import { cn } from '@/lib/utils'
@@ -60,8 +60,7 @@ import { cn } from '@/lib/utils'
 const DROP_LABEL = "Trascina l'audio o il pacchetto della lezione, o fai clic"
 const DROP_TEXT = "Trascina qui l'audio della lezione, slide, PDF o foto, oppure un pacchetto .zip. Clic per scegliere."
 
-// Stesso insieme di rt/core/materials.py (MATERIAL_EXTENSIONS): il server rifiuta il resto.
-const MATERIAL_EXTENSIONS = ['.pdf', '.png', '.jpg', '.jpeg', '.heic', '.pptx', '.docx', '.txt', '.md']
+// MATERIAL_EXTENSIONS arriva da @/lib/jobs (stesso insieme di rt/core/materials.py).
 
 function isAudioFile(file: File): boolean {
   const dot = file.name.lastIndexOf('.')
@@ -781,7 +780,7 @@ export function NewLessonDialog({
     'scaletta',
     materialFiles.length > 0 ? 'rielaborazione con i materiali' : 'rielaborazione',
   ]
-  if (!solo && review) steps.push('revisione')
+  if (!solo && review) steps.push('verifica')
   if (!solo && enrichment) steps.push('arricchimento')
   if (!solo && materialFiles.some((file, i) => optionsOf(file, i).estrai !== 'testo')) {
     steps.push('immagini nelle unità')
@@ -1065,14 +1064,14 @@ export function NewLessonDialog({
                         data-testid="source-layer"
                         className="flex flex-wrap items-end gap-2.5 bg-muted/40 px-3 py-2 sm:flex-nowrap sm:gap-3"
                       >
-                        <OptionGroup caption="Contenuto">
+                        <OptionGroup caption="Cosa usare">
                           <ExtractOptions
                             value={estraiShared === 'misto' ? null : estraiShared}
                             unavailable={reasons.extract}
                             onChange={(estrai) => updateMaterials(selectedItems, { estrai })}
                           />
                         </OptionGroup>
-                        <OptionGroup caption="Ruolo">
+                        <OptionGroup caption="Come usarla">
                           <UseOptions
                             value={usoShared}
                             unavailable={reasons.use}
@@ -1318,7 +1317,7 @@ export function NewLessonDialog({
                   </span>
                 )}
                 <p className="text-meta text-muted-foreground">
-                  Lo leggono la scaletta, la rielaborazione e la revisione. Per un singolo file usa la sua nota.
+                  Lo leggono la scaletta, la rielaborazione e la verifica. Per un singolo file usa la sua nota.
                 </p>
               </div>
             </details>
@@ -1346,7 +1345,7 @@ export function NewLessonDialog({
               <ProgressBar value={percent} label="Caricamento" className="h-1.5" />
             )}
             <p className="flex flex-wrap items-center gap-x-2 text-meta text-muted-foreground">
-              <span>Puoi chiudere la finestra: il caricamento continua e lo segui in Job. Tieni aperta la scheda di RT finché non finisce.</span>
+              <span>Puoi chiudere la finestra: il caricamento continua in Lavorazioni. Non chiudere RT finché non è finito.</span>
               <button type="button" className="underline" onClick={() => cancelUpload(upload.id)}>
                 Annulla il caricamento
               </button>
@@ -1450,7 +1449,7 @@ export function NewLessonDialog({
                 onClick={() => setSolo(!solo)}
               />
               <IconButton
-                label="Revisione"
+                label="Verifica"
                 icon={ShieldCheck}
                 aria-pressed={review}
                 active={review && !solo}

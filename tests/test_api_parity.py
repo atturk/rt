@@ -1,6 +1,6 @@
 """
 tests/test_api_parity.py
-RT4-E5: parità CLI ↔ API (tabella di docs/RT4_PARITY.md, dal piano, sezione 9-bis). Per ogni
+RT4-E5: parità CLI ↔ API (tabella di docs/archivio/RT4_PARITY.md, dal piano, sezione 9-bis). Per ogni
 riga la stessa operazione gira via CLI (sottoprocesso 'rt ...', come i golden test) e via API
 (TestClient + worker in processo) su due copie della stessa fixture in mock; poi si
 confrontano file della lezione, stato delle fasi, ledger delle decisioni e costi.

@@ -132,7 +132,7 @@ def test_quiz_limits_and_12_question_cap():
     assert len(res_quiz.questions) == 12
     res_mirata = RecallMirataGenerationResult.model_validate({'questions': [{'type': 'mirata', 'question_text': f'Mirata {i}?'} for i in range(15)]})
     assert len(res_mirata.questions) == 12
-    res_vasta = RecallVastaGenerationResult.model_validate({'questions': [{'type': 'vasta', 'question_text': f'Vasta {i}?', 'pregenerated_material': 'Scaletta'} for i in range(15)]})
+    res_vasta = RecallVastaGenerationResult.model_validate({'questions': [{'type': 'vasta', 'question_text': f'Vasta {i}?', 'punti': ['Punto uno', 'Punto due', 'Punto tre'], 'pregenerated_material': 'Scaletta'} for i in range(15)]})
     assert len(res_vasta.questions) == 12
 
 

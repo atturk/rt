@@ -225,7 +225,7 @@ export function LessonsHeaderActions({
 
 const DOT_CLASSES: Record<LessonStatus, string> = {
   'in-corso': 'bg-muted-foreground animate-[rt-pulse_1.8s_ease-in-out_infinite]',
-  'da-verificare': 'bg-muted-foreground',
+  'da-verificare': 'bg-amber-500',
   errore: 'bg-danger',
   pronta: 'bg-muted-foreground',
   'da-completare': 'border border-muted-foreground bg-transparent',
@@ -511,7 +511,7 @@ export function SelectionBar({ lessons, visibleLessons, onSelectAll, onCancel, o
           unavailable={lessons.length === 0 ? 'nessuna lezione selezionata' : null}
           onClick={() => setDetailsOpen(true)} />
         <IconLink
-          label="Recall sulle lezioni selezionate"
+          label="Ripasso sulle lezioni selezionate"
           icon={Brain}
           side="top"
           to={ready.length ? selectionRecallPath(ready.map((l) => l.id)) : '/'}

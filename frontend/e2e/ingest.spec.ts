@@ -83,7 +83,7 @@ test('importa un audio, segue gli eventi, approva la scaletta e arriva alla revi
   await page.reload()
   await expect(log.locator('[data-event-type=job_resumed]')).toHaveCount(1, { timeout: LONG })
   await expect(jobCard(page)).toHaveAttribute('data-state', 'waiting_for_decision', { timeout: LONG })
-  await expect(page.getByTestId('job-decision')).toContainText('valutare le issue della review')
+  await expect(page.getByTestId('job-decision')).toContainText('valutare le segnalazioni della Verifica')
   await expect(log.locator('li[data-event-type]')).toHaveCount(await eventCount(page, jobId))
   const reviewing = await apiGet<Job>(page.request, `/jobs/${jobId}`)
   expect(reviewing.decision?.kind).toBe('science_issue')
@@ -93,7 +93,7 @@ test('importa un audio, segue gli eventi, approva la scaletta e arriva alla revi
   await page.goto('/job')
   const row = page.locator(`[data-testid=job-row][data-job-id="${jobId}"]`)
   await expect(row).toHaveAttribute('data-state', 'waiting_for_decision')
-  await expect(row).toContainText('valutare le issue della review')
+  await expect(row).toContainText('valutare le segnalazioni della Verifica')
   await expect(page.getByTestId('jobs-indicator')).toContainText(/in attesa di una tua decisione/)
 })
 

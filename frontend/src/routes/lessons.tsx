@@ -19,6 +19,7 @@ import { LessonWaiting } from '@/components/jobs/JobsIndicator'
 import { LessonsHeaderActions, LessonsList, SelectionBar } from '@/components/lessons/LessonsView'
 import { WelcomeBox } from '@/components/lessons/WelcomeBox'
 import { PageHeader } from '@/components/shell/PageHeader'
+import { LESSON_SOURCES_DROP_EVENT } from '@/components/shell/globalFileDropUtils'
 import { useOpenNewLesson } from '@/components/shell/newLesson'
 import { useDismissJob, useJob, useJobs, useOutline } from '@/api/jobs'
 import { useSources } from '@/api/sources'
@@ -358,6 +359,7 @@ export function LessonPage() {
   }, [id])
   const editorActions = useRef<LessonEditorActions | null>(null)
   const [editingDocument, setEditingDocument] = useState(false)
+  const [droppedSourceFiles, setDroppedSourceFiles] = useState<File[]>([])
   const [storedPanel, storePanel] = usePanelView()
   const [params, setParams] = useSearchParams()
   // ?panel=… (link da altre pagine e redirect delle pagine tolte) apre quel pannello
@@ -392,6 +394,18 @@ export function LessonPage() {
     }
     window.addEventListener(OPEN_QUESTIONS_EVENT, handler)
     return () => window.removeEventListener(OPEN_QUESTIONS_EVENT, handler)
+  }, [])
+  const openDetailsForDrop = useRef(setPanel)
+  useEffect(() => { openDetailsForDrop.current = setPanel })
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const files = (e as CustomEvent<{ files?: File[] }>).detail?.files
+      if (!files?.length) return
+      setDroppedSourceFiles(files)
+      openDetailsForDrop.current('dettagli')
+    }
+    window.addEventListener(LESSON_SOURCES_DROP_EVENT, handler)
+    return () => window.removeEventListener(LESSON_SOURCES_DROP_EVENT, handler)
   }, [])
   const lesson = useLesson(id)
   const document = useLessonDocument(id)
@@ -441,7 +455,7 @@ export function LessonPage() {
         back={back}
         actions={<LessonHeaderActions lesson={l} panel={panel} onToggle={toggle} />}
       />
-      <div className={cn('flex-1 px-7 max-md:px-4 md:[@media(hover:hover)]:px-[76px]', panel && 'md:pr-[calc(var(--rt-panel-width)+28px)] max-xl:md:[@media(hover:hover)]:px-7 max-xl:md:[@media(hover:hover)]:pr-[calc(var(--rt-panel-width)+28px)] xl:[@media(hover:hover)]:pr-[calc(var(--rt-panel-width)+76px)]')}>
+      <div data-lesson-drop-zone className={cn('flex-1 px-7 max-md:px-4 md:[@media(hover:hover)]:px-[76px]', panel && 'min-[900px]:pr-[calc(var(--rt-panel-width)+28px)]! max-xl:min-[900px]:[@media(hover:hover)]:pl-7! xl:[@media(hover:hover)]:pr-[calc(var(--rt-panel-width)+76px)]!')}>
         <LessonPageNavigation id={id} panel={panel} title={<>
           <h1 className="mb-2 text-heading font-semibold leading-tight">{lessonTitle(l)}</h1>
           {path && <p className="text-meta text-muted-foreground" data-testid="lesson-path">{path}</p>}
@@ -549,6 +563,8 @@ export function LessonPage() {
           selectionContext={selectionContext}
           onClearSelection={() => setSelectionContext(null)}
           selectedNoteId={selectedNoteId}
+          droppedSourceFiles={droppedSourceFiles}
+          onDroppedSourceFilesConsumed={() => setDroppedSourceFiles([])}
           onSelectNote={(noteId) => {
             const query = new URLSearchParams(params)
             if (noteId) {
@@ -605,7 +621,7 @@ function LessonHeaderActions({ lesson: l, panel, onToggle }: { lesson: Schemas['
       <IconButton label="Domande" icon={Brain} active={panel === 'domande'} aria-expanded={panel === 'domande'} aria-controls={PANEL_ID} onClick={() => onToggle('domande')} />
       <IconLink label="Studio" icon={BookOpen} to={`/studio/lezione/${l.id}`} unavailable={reason(a.recall)} />
       <IconButton label="Arricchimento" icon={Image} active={panel === 'arricchimento'} aria-expanded={panel === 'arricchimento'} aria-controls={PANEL_ID} onClick={() => onToggle('arricchimento')} />
-      <IconButton label="Verifica con LLM" icon={ShieldCheck} active={panel === 'verifica'} aria-expanded={panel === 'verifica'} aria-controls={PANEL_ID} onClick={() => onToggle('verifica')} />
+      <IconButton label="Verifica" icon={ShieldCheck} active={panel === 'verifica'} aria-expanded={panel === 'verifica'} aria-controls={PANEL_ID} onClick={() => onToggle('verifica')} />
       <div className="relative">
         <IconButton
           label={hasDot ? 'Dettagli · fonti nuove' : 'Dettagli'}
@@ -631,6 +647,7 @@ function LessonHeaderActions({ lesson: l, panel, onToggle }: { lesson: Schemas['
           { label: 'Lezione (.rt)', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=zip&scope=all${exportStudy ? '&study=1' : ''}`, 'Preparo la lezione…', 'Lezione pronta (.rt)', 'application/zip'), title: a.export_zip.preview ? PREVIEW_HINT : undefined, unavailable: reason(a.export_zip) },
           { label: 'Solo le fonti (zip)', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=zip&scope=sources`, 'Preparo le fonti…', 'Fonti pronte', 'application/zip') },
           { label: 'Includi lo stato di studio', checked: exportStudy, onSelect: () => setExportStudy(!exportStudy) },
+          { label: 'Debug (senza media)', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=zip&scope=debug`, 'Preparo il pacchetto di debug…', 'Debug pronto', 'application/zip') },
         ]}
       />
     </div>

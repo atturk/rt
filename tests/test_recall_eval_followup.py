@@ -10,7 +10,7 @@ from rt.core.models import (
 )
 from rt.llm.prompts import (
     RecallEvalMirataResult, RecallEvalVastaResult,
-    RECALL_EVAL_MIRATA_SYSTEM_PROMPT, RECALL_EVAL_VASTA_SYSTEM_PROMPT,
+    RECALL_EVAL_MIRATA_SYSTEM_PROMPT, RECALL_EVAL_VASTA_LEGACY_SYSTEM_PROMPT,
     RECALL_EVAL_FOLLOWUP_SYSTEM_PROMPT,
     build_recall_eval_followup_user_prompt
 )
@@ -190,8 +190,8 @@ def test_salta_approfondimento(sample_lesson_dir):
 
 
 def test_prompts_contengono_regole_professore_e_parte_mancante():
-    """Verifica che i system prompt MIRATA, VASTA e FOLLOWUP contengano le regole anti-rivelazione e parte_mancante."""
-    for prompt in (RECALL_EVAL_MIRATA_SYSTEM_PROMPT, RECALL_EVAL_VASTA_SYSTEM_PROMPT):
+    """Verifica che i system prompt MIRATA, VASTA legacy e FOLLOWUP contengano le regole anti-rivelazione e parte_mancante."""
+    for prompt in (RECALL_EVAL_MIRATA_SYSTEM_PROMPT, RECALL_EVAL_VASTA_LEGACY_SYSTEM_PROMPT):
         assert "SENZA nominarlo né descriverlo" in prompt
         assert "professore all'orale" in prompt
         assert "non deve contenere la risposta né le sue parole chiave" in prompt

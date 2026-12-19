@@ -34,7 +34,7 @@ def _find(bank, question_id: str) -> RecallQuestion:
 
 def edit_question(lesson_dir: str, question_id: str, *, question_text: str,
                   options: Optional[List[str]] = None, correct_index: Optional[int] = None,
-                  explanation: Optional[str] = None) -> RecallQuestion:
+                  explanation: Optional[str] = None, punti: Optional[List[str]] = None) -> RecallQuestion:
     """Riscrive la domanda com'è stata corretta a mano e la rimette fra quelle da porre.
 
     Le regole sono quelle del modello (quiz: quattro opzioni distinte, un indice giusto e la
@@ -46,11 +46,16 @@ def edit_question(lesson_dir: str, question_id: str, *, question_text: str,
     with recall_bank_lock(lesson_dir):
         bank = load_recall_bank(lesson_dir)
         question = _find(bank, question_id)
+        resolved_punti = (
+            [p.strip() for p in punti] if punti is not None
+            else (list(question.punti) if question.type == RecallQuestionType.VASTA and question.punti is not None else None)
+        )
         candidate = {
             "type": question.type,
             "question_text": (question_text or "").strip(),
             "options": [o.strip() for o in options] if options is not None else None,
             "correct_index": correct_index,
+            "punti": resolved_punti if question.type == RecallQuestionType.VASTA else None,
             "pregenerated_material": (explanation or "").strip() or None,
         }
         if question.type != RecallQuestionType.QUIZ:
@@ -58,7 +63,15 @@ def edit_question(lesson_dir: str, question_id: str, *, question_text: str,
             candidate["correct_index"] = None
         if not supports_comment(question):
             candidate["pregenerated_material"] = None
-        GeneratedRecallQuestion.model_validate(candidate)  # ValueError: la rifiuta il router
+        if question.type == RecallQuestionType.VASTA and resolved_punti is None:
+            # Vaste storiche con split fallito: restano modificabili senza aggiungere punti.
+            if not candidate["question_text"]:
+                raise ValueError("Domanda vuota")
+            if not (candidate["pregenerated_material"] or "").strip():
+                raise ValueError("Vasta: scaletta obbligatoria")
+        else:
+            validated = GeneratedRecallQuestion.model_validate(candidate)  # ValueError: la rifiuta il router
+            candidate["punti"] = validated.punti
         duplicate = any(q.id != question.id and question_key(q) == question_key(question)
                         and q.question_text.strip().casefold() == candidate["question_text"].casefold()
                         for q in bank.questions)
@@ -68,6 +81,8 @@ def edit_question(lesson_dir: str, question_id: str, *, question_text: str,
         question.question_text = candidate["question_text"]
         question.options = candidate["options"]
         question.correct_index = candidate["correct_index"]
+        if question.type == RecallQuestionType.VASTA:
+            question.punti = candidate["punti"]
         question.pregenerated_material = candidate["pregenerated_material"]
         # Modificata: si rifà da capo, qualunque fosse il suo stato (anche scartata).
         question.status = RecallQuestionStatus.PENDING
@@ -197,6 +212,9 @@ def question_outcome_and_scores(
     punteggi = {k: int(v) for k, v in raw_scores.items() if v is not None} or None
 
     if is_dont_know:
+        return "sbagliata", punteggi
+
+    if answer.grade is not None and answer.grade < 18:
         return "sbagliata", punteggi
 
     if punteggi is not None:

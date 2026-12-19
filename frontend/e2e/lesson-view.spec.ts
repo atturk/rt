@@ -159,7 +159,7 @@ test('Documento con revisione non aggiornata: gli avvisi restano e il documento 
 
 test('intestazione: Domande, Studio, Arricchimento, Verifica, Dettagli ed Esporta sempre nello stesso posto, non disponibili con il motivo', async ({ page }) => {
   await loginViaLink(page)
-  const labels = ['Domande', 'Studio', 'Arricchimento', 'Verifica con LLM', 'Dettagli', 'Esporta']
+  const labels = ['Domande', 'Studio', 'Arricchimento', 'Verifica', 'Dettagli', 'Esporta']
   const actions = page.getByTestId('lesson-actions')
 
   // Lezione senza rielaborazione: le icone ci sono; Recall, Studio e i download non disponibili, con il motivo
@@ -193,7 +193,7 @@ test('intestazione: Domande, Studio, Arricchimento, Verifica, Dettagli ed Esport
   await expect(page.getByTestId('lesson-panel')).toHaveAttribute('data-view', 'dettagli')
   await expect(actions.getByRole('button', { name: 'Dettagli' })).toHaveAttribute('aria-expanded', 'true')
   await expect(page.getByTestId('lesson-details')).toContainText('Stato')
-  await actions.getByRole('button', { name: 'Verifica con LLM' }).click()
+  await actions.getByRole('button', { name: 'Verifica' }).click()
   await expect(page.getByTestId('lesson-panel')).toHaveAttribute('data-view', 'verifica')
   await expect(page.getByTestId('lesson-review-panel')).toContainText('Mai verificata')
   // Il primo Esc chiude il suggerimento del pulsante col focus, il secondo il pannello.
@@ -255,8 +255,8 @@ test('Fasi a icone: conferme delle due riesecuzioni anche sul telefono', async (
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 })
     const phases = panel.getByTestId('phase-panel')
-    await expect(phases.getByRole('button', { name: 'Esegui la pipeline' })).toBeVisible()
-    await expect(phases.getByText('Pipeline completa')).toHaveCount(0)
+    await expect(phases.getByRole('button', { name: 'Fai le fasi mancanti' })).toBeVisible()
+    await expect(phases.getByText('Lavorazione completa')).toHaveCount(0)
     await phases.getByRole('button', { name: 'Riesegui tutte le fasi' }).click()
     const force = page.getByRole('dialog', { name: 'Rifare tutte le fasi?' })
     await expect(force).toBeVisible()

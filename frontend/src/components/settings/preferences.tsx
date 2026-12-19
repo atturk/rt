@@ -7,7 +7,7 @@ import { useCopyFormat } from '@/lib/copyFormat'
 import { usePreference } from '@/lib/preferences'
 import { useSourceDefaults, type SourceDefault, type SourceKind } from '@/lib/sourceDefaults'
 import { ExtractOptions, UseOptions } from '@/components/sources/SourceControls'
-import { useRsvpPrefs, type RsvpPreference } from '@/lib/studyPrefs'
+import { useHighlighterPrefs, useRsvpPrefs, type RsvpPreference } from '@/lib/studyPrefs'
 import { STUDY_FONTS, studyFontAvailable, studyFontStack, useStudyFont, useStudyTextScale, type StudyFont } from '@/lib/studyText'
 import type { ThemePreference } from '@/lib/theme'
 import { clampRate } from '@/lib/playbackRate'
@@ -23,6 +23,7 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
   const [copy, setCopy] = useCopyFormat()
   const [rate, setRate] = usePreference('audio.rate', 1)
   const [playerFollowsUnit, setPlayerFollowsUnit] = usePreference('study.player-follows-unit', true)
+  const [highlighter, setHighlighter] = useHighlighterPrefs()
   const [pdfQr, setPdfQr] = usePreference('pdf.qr-sito', true)
   const [revealSaved, setRevealSaved] = usePreference('file.mostra-salvati', true)
   const [zoom, setZoomState] = useState(getZoom)
@@ -154,6 +155,12 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
         checked={playerFollowsUnit}
         onChange={setPlayerFollowsUnit}
       />
+      <SettingsSwitch
+        id="pref-study-arrows"
+        label="Frecce ← → tra le unità"
+        checked={highlighter.arrows}
+        onChange={arrows => setHighlighter({ ...highlighter, arrows })}
+      />
     </SettingsGroup>
     <StudyStatusesSection settings={settings} />
     <SettingsGroup id="copia" title="Copia" description="Formattazione conservata quando copi dalle lezioni.">
@@ -273,7 +280,7 @@ export function OutlineSettingsSection({ settings }: { settings: Settings }) {
       <SettingsRow
         label="Approvazione della scaletta"
         htmlFor="pref-scaletta-mode"
-        info="Scegli se la pipeline procede subito dopo aver preparato la scaletta, aspetta qualche secondo o attende sempre la tua conferma."
+        info="Scegli se la lavorazione procede subito dopo aver preparato la scaletta, aspetta qualche secondo o attende sempre la tua conferma."
         status={{ status: modeStatus, error: save.error ? 'Salvataggio non riuscito.' : null, retry: () => selectMode(mode) }}
         control={
           <Select id="pref-scaletta-mode" className="w-full @sm:w-64" value={mode} disabled={save.isPending} onChange={e => selectMode(e.target.value as 'auto' | 'timer' | 'manual')}>
@@ -340,8 +347,8 @@ export function SourceDefaultsSection() {
             label: 'Cosa usare',
             columns: [
               { key: 'testo', label: 'Testo' },
-              { key: 'immagini', label: 'Pagina' },
-              { key: 'solo_immagini', label: 'Immagini' },
+              { key: 'immagini', label: 'Testo e immagini' },
+              { key: 'solo_immagini', label: 'Solo immagini' },
             ],
           },
           {

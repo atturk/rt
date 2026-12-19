@@ -18,9 +18,9 @@ function setup(busy: number[] = []) {
 afterEach(() => vi.restoreAllMocks())
 it('quattro icone, avvio senza conferma, revisione e riepilogo senza chiudere', async () => {
   const post = setup()
-  for (const name of ['Includi la revisione scientifica', 'Esegui la pipeline', 'Riesegui tutte le fasi', 'Riesegui tutto da capo']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Includi la revisione scientifica' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Esegui la pipeline' }))
+  for (const name of ['Includi la Verifica', 'Fai le fasi mancanti', 'Riesegui tutte le fasi', 'Riesegui tutto da capo']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Includi la Verifica' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Fai le fasi mancanti' }))
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/lessons/batch/pipeline', { body: { lesson_ids: [1, 2, 3], mode: 'run', with_review: true } }))
   expect(await screen.findByRole('status')).toHaveTextContent('2 avviate · 1 saltata')
   expect(screen.getByTestId('selection-details')).toBeInTheDocument()
@@ -35,10 +35,10 @@ it.each([['Riesegui tutte le fasi', 'Rifare tutte le fasi di 3 lezioni?', 'force
 })
 it('disattiva le azioni solo quando tutte le lezioni sono occupate', async () => {
   setup([1, 2, 3])
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Esegui la pipeline' })).toHaveAttribute('aria-disabled', 'true'))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Fai le fasi mancanti' })).toHaveAttribute('aria-disabled', 'true'))
 })
 it('lascia avviare le lezioni libere in una selezione mista', async () => {
   const post = setup([1, 2])
-  fireEvent.click(screen.getByRole('button', { name: 'Esegui la pipeline' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Fai le fasi mancanti' }))
   await waitFor(() => expect(post).toHaveBeenCalledOnce())
 })

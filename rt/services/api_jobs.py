@@ -24,6 +24,7 @@ REVIEW_PART = "review_part"
 RECALL_BATCH = "recall_batch"
 RECALL_EVALUATE = "recall_evaluate"
 RECALL_REFILL = "recall_refill"
+RECALL_VASTA_SPLIT = "recall_vasta_split"
 OUTLINE_REVISION = "outline_revision"
 CREDENTIAL_TEST = "credential_test"
 IMPORT_LESSON_ZIPS = "import_lesson_zips"
@@ -432,10 +433,19 @@ def recall_evaluate_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
         force_mock=bool(p.get("mock")),
         mark_answered=is_followup,
         is_followup=is_followup,
+        round_num=p.get("round"),
         actor=job.created_by or "system",
     )
     if evaluation is None:
         raise ValueError("Domanda inesistente o a scelta multipla.")
+    vasta_result = getattr(evaluation, "vasta_result", None)
+    if vasta_result is not None:
+        return _done({
+            "question_id": p["question_id"],
+            "answer": answer,
+            "evaluation": str(evaluation),
+            **vasta_result,
+        }, lesson_path=job.lesson_path)
     return _done({
         "question_id": p["question_id"],
         "answer": answer,
@@ -488,6 +498,15 @@ def recall_refill_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
                 progress=recall_progress(ctx),
             )
     return _done(recall_overview(job.lesson_path), lesson_path=job.lesson_path)
+
+
+def recall_vasta_split_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
+    """Converte in background le vaste esistenti senza punti."""
+    from rt.services.recall_vasta_split import split_legacy_vasta
+    p = job.payload or {}
+    with ctx.activate():
+        res = split_legacy_vasta(job.lesson_path, force_mock=bool(p.get("mock")))
+    return _done(res, lesson_path=job.lesson_path)
 
 
 def unit_relevance_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
@@ -776,7 +795,7 @@ for _type, _handler in (
     (UPDATE_LESSON, update_lesson_job),
     ("restore_version", restore_version_job),
     (REWRITE_UNIT, rewrite_unit_job), (REVIEW_UNIT, review_unit_job), (REVIEW_PART, review_part_job), (RECALL_BATCH, recall_batch_job), (RECALL_EVALUATE, recall_evaluate_job),
-    ('recall_regenerate', recall_regenerate_job), ('recall_comment', recall_comment_job), (RECALL_REFILL, recall_refill_job), (UNIT_RELEVANCE, unit_relevance_job),
+    ('recall_regenerate', recall_regenerate_job), ('recall_comment', recall_comment_job), (RECALL_REFILL, recall_refill_job), (RECALL_VASTA_SPLIT, recall_vasta_split_job), (UNIT_RELEVANCE, unit_relevance_job),
     (OUTLINE_REVISION, outline_revision_job), (CREDENTIAL_TEST, credential_test_job),
     (IMPORT_LESSON_ZIPS, import_lesson_zips_job),
     (EXPORT_LESSONS, export_lessons_job), (STUDY_NOTE, study_note_job),

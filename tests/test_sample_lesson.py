@@ -50,10 +50,10 @@ def test_bundled_sample_uses_current_schema_and_quickstart_content():
     outline = Outline.model_validate(_archive_json("outline.json"))
     assert len(outline.macro_sections) == 4
     assert [m.title for m in outline.macro_sections] == [
-        "Cos'è RT",
-        "Creare una lezione",
-        "Verificare e correggere",
-        "Studiare",
+        "Leggere e correggere",
+        "Controllare con la Verifica",
+        "Studiare e ripassare",
+        "Le tue lezioni",
     ]
 
     draft = Draft.model_validate(_archive_json("draft.json"))
@@ -85,8 +85,8 @@ def test_sample_outline_and_document(api_client, rt_db):
     assert sum(len(m["units"]) for m in macros) == 8
     document = api_client.get(f"/api/v1/lessons/{lesson_id}/document")
     assert document.status_code == 200
-    assert "Dalla registrazione al testo" in document.text
-    assert "Stati di studio e calendario" in document.text
+    assert "Cos'è questa lezione" in document.text
+    assert "Mentre RT lavora" in document.text
 
 
 def test_sample_leaves_no_trace_in_subjects_calendar_recall_or_telegram(api_client, rt_db, monkeypatch):
@@ -186,7 +186,7 @@ def test_sample_generation_without_and_with_dummy_screenshot(api_client, rt_db, 
 
 
 def test_sample_lesson_works_offline_without_ai(api_client, rt_db, tmp_path, monkeypatch):
-    """C4: La lezione di esempio si apre in Studio e Ripasso (5 quiz pronti) senza configurazione IA."""
+    """C4: La lezione di esempio si apre in Studio e Ripasso (5 quiz pronti) e la sua segnalazione si decide senza configurazione IA."""
     from rt.core import paths as rt_paths
     from rt.core.config import RTConfig
     from scripts.make_sample_lesson import build_sample_lesson
@@ -206,13 +206,23 @@ def test_sample_lesson_works_offline_without_ai(api_client, rt_db, tmp_path, mon
     overview = api_client.get(f"/api/v1/lessons/{lesson_id}/recall").json()
     assert overview["questions"]["quiz"]["pending"] == 5
 
-    # Tutte e 5 le domande pronte vengono servite e corrette senza IA né code di refill
-    for _ in range(5):
+    def answer_next():
         q = api_client.post(f"/api/v1/lessons/{lesson_id}/recall/next", params={"qtype": "quiz"})
         assert q.status_code == 200, q.text
-        qid = q.json()["id"]
-        ans = api_client.post(f"/api/v1/lessons/{lesson_id}/recall/answer", json={"question_id": qid, "choice": 0})
+        ans = api_client.post(f"/api/v1/lessons/{lesson_id}/recall/answer", json={"question_id": q.json()["id"], "choice": 0})
         assert ans.status_code == 200 and isinstance(ans.json()["correct"], bool)
+        return q.json()
+
+    # Le domande pronte vengono servite e corrette senza IA né code di refill. Quella dell'unità
+    # 2.1 aspetta la segnalazione da decidere (l'esercizio proposto dalla lezione).
+    served = [answer_next() for _ in range(4)]
+    assert "2.1" not in {u for q in served for u in q["unit_ids"]}
+    assert api_client.post(f"/api/v1/lessons/{lesson_id}/recall/next", params={"qtype": "quiz"}).status_code == 404
+    issues = [i["issue"] for i in api_client.get(f"/api/v1/lessons/{lesson_id}/issues").json()["items"]]
+    assert [i["unit_id"] for i in issues] == ["2.1"]
+    res = api_client.post(f"/api/v1/lessons/{lesson_id}/issues/{issues[0]['id']}/decision", json={"decision": "accepted"})
+    assert res.status_code == 200, res.text
+    assert answer_next()["unit_ids"] == ["2.1"]
 
     assert [j for j in api_client.get("/api/v1/jobs").json() if j["type"] != "documents"] == []
 

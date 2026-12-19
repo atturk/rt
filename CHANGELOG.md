@@ -1,5 +1,126 @@
 # Novità di RT
 
+## 4.3.13 — 2026-12-19
+
+Raccoglie le beta da 4.3.13b1 a 4.3.13b8 e le ultime novità: Guida riscritta in una finestra a parte, domande vaste rinnovate, modalità zen migliorata, accesso più semplice dagli altri dispositivi.
+
+### Novità
+
+- **Guida riscritta e in una finestra a parte**: pagine organizzate per schermata, brevi e con i passaggi in ordine, con le icone vere dei pulsanti; sul computer si apre in una piccola finestra separata (da Impostazioni, F1 o menu Aiuto) e le tabelle si aprono nel visualizzatore.
+- **Domande vaste rinnovate**: la domanda è quella d'esame, i punti da toccare stanno in un riquadro a scomparsa; RT mostra i punti mancanti e gli errori, ti fa completare la risposta fino a tre giri e dà un voto in trentesimi con il commento.
+- **Modalità zen migliorata**: stato dell'unità sempre visibile, margini regolabili, sfocatura completa; la finestra si restringe fino a 480 px per affiancarla a un'altra app.
+- **Lettura veloce**: tornando al testo ritrovi l'ultima parola letta, centrata ed evidenziata per un attimo.
+- **Archivio delle fonti nella barra laterale**, con durata e ascolto degli audio, «Continua da pag. N» e pannelli separati; i file trascinati su una lezione diventano sue fonti.
+- **Lezione di esempio rinnovata**: un giro guidato di RT in otto unità, che si può ricreare da Impostazioni › Info e aggiornamenti.
+- **Bug e feedback**: per un bug RT salva un .zip anonimo con i registri e apre il modulo già compilato; per un'idea apre direttamente il modulo. Il supporto è su Discord.
+- **Supporta RT**: il piccolo logo con QR nei PDF che condividi, l'aiuto agli altri studenti su Discord o una donazione con Ko-fi.
+- **«Salva registri»** nelle Avanzate e pacchetto **«Debug (senza media)»** nel menu Esporta della lezione, senza chiavi né token.
+
+### Modifiche
+
+- **Accesso più semplice**: nella finestra dell'app non serve più uscire o inserire token, e se la sessione scade RT rientra da solo; dal telefono si entra inquadrando un nuovo QR. «Rigenera token» diventa «Scollega gli altri dispositivi» e il token per gli script non cambia.
+- **Un nome per ogni cosa**: Verifica, Scaletta, Rielaborazione, Ripasso, Lavorazioni e segnalazioni ovunque nell'app e nella Guida.
+- **Testi più chiari**: tolte le promesse non mantenute, consigli senza comandi da terminale, costi in formato italiano; domande con testo giustificato e titolo della lezione nel ripasso con più lezioni.
+- **Registri più compatti** e con i parametri sensibili oscurati.
+
+### Correzioni
+
+- Tipi di domanda personalizzati visibili anche su una singola unità e modalità mista con pool vuoto; canale degli aggiornamenti corretto in Info; errore visibile su Data e ora non valide; avviso prima di cancellare gli originali WAV e FLAC; link della Guida leggibili in tema chiaro; il pannello laterale non copre più barra, testo e player nelle finestre medie; altre piccole correzioni.
+
+## 4.3.13b8 — 2026-12-19
+
+### Novità
+
+- **Archivio delle fonti**: durata e ascolto degli audio, «Continua da pag. N» e pannelli separati.
+
+### Modifiche
+
+- **Supporto solo su Discord**: tolto il gruppo Telegram; in Bug e feedback c'è il server Discord con il codice QR.
+
+### Correzioni
+
+- **Guida**: i link sono di nuovo ben leggibili in tema chiaro.
+
+## 4.3.13b7 — 2026-12-19
+
+### Novità
+
+- **Archivio delle fonti nella barra laterale**: si apre dalla nuova voce sotto Calendario.
+- **File trascinati sulla lezione**: diventano fonti di quella lezione invece di aprire Nuova lezione.
+
+### Modifiche
+
+- **Un nome per ogni cosa**: Verifica, Scaletta, Rielaborazione, Ripasso, Lavorazioni e segnalazioni ovunque nell'app e nella Guida.
+- **Testi più chiari**: tolte le promesse non mantenute (Telegram manda solo avvisi), consigli senza comandi da terminale, costi in formato italiano.
+
+### Correzioni
+
+- Canale degli aggiornamenti corretto in Info, velo di trascinamento solo per i file accettati, errore visibile su Data e ora non valide, avviso prima di cancellare gli originali WAV e FLAC, pallino «Da verificare» in ambra e altre piccole correzioni.
+
+## 4.3.13b6 — 2026-12-19
+
+### Modifiche
+
+- **Guida riscritta**: pagine organizzate per schermata di RT, più brevi e con i passaggi in ordine; le tabelle si aprono nel visualizzatore.
+
+## 4.3.13b5 — 2026-12-18
+
+### Novità
+
+- **Guida in una finestra a parte**: sul computer la Guida si apre in una piccola finestra separata, così puoi leggerla mentre usi RT. Se è già aperta, viene portata davanti sulla pagina chiesta (da Impostazioni, F1 o menu Aiuto).
+
+## 4.3.13b4 — 2026-12-17
+
+### Novità
+
+- **Stato dell'unità sempre visibile in modalità zen**: l'icona dello stato resta visibile anche quando la barra in alto è nascosta (disattivabile nelle Impostazioni zen).
+- **Margini regolabili in modalità zen**: nelle Impostazioni zen è possibile regolare i margini laterali del testo tra 0% e 35% per lato oppure lasciarli automatici.
+- **Finestra ridimensionabile più stretta**: la finestra di RT può ora essere ristretta fino a 480 px di larghezza (ad esempio per affiancarla a un'altra app), passando automaticamente ai pannelli sovrapposti e alla vista giornaliera del calendario dove lo spazio non basta.
+
+### Correzioni
+
+- **Sfocatura completa in modalità zen e lettura veloce**: lo sfondo sfocato delle finestre copre ora anche il margine sinistro dove la barra laterale è nascosta.
+
+## 4.3.13b3 — 2026-12-15
+
+### Novità
+
+- **Bug e feedback**: nuova voce nelle Impostazioni, sotto Guida. Per un bug RT salva un file .zip anonimo con i registri delle ultime ore (senza chiavi, nomi, titoli delle lezioni, immagini o audio) e apre il modulo di segnalazione già compilato con versione e sistema; per un'idea apre direttamente il modulo.
+- **Supporta RT in tre modi**: lasciare il piccolo logo con QR nei PDF che condividi, aiutare altri studenti nei gruppi Telegram e Discord, oppure donare con Ko-fi.
+
+### Modifiche
+
+- **Guida**: nuove pagine su come segnalare un problema e su come supportare RT; la pagina sulla privacy spiega cosa contiene una segnalazione.
+
+## 4.3.13b2 — 2026-12-14
+
+### Novità
+
+- **Domande vaste rinnovate**: la domanda è quella d'esame, senza scaletta; i punti da toccare stanno in un riquadro a scomparsa. Se la risposta salta qualche punto, RT mostra quali mancano e gli eventuali errori e ti fa completare la risposta (fino a tre giri), poi dà un voto in trentesimi con il commento. Le vaste già generate vengono convertite da sole.
+
+### Modifiche
+
+- **Domande più leggibili**: testo giustificato e, nel ripasso con più lezioni, il titolo della lezione accanto alle unità.
+
+## 4.3.13b1 — 2026-12-10
+
+### Novità
+
+- **«Salva registri» nelle impostazioni Avanzate**: salva in un file le ultime 12 ore dei registri con le informazioni di sistema (versione, canale, stato dei componenti, motore di trascrizione, connessioni e fasi configurate), senza chiavi né token.
+- **Pacchetto «Debug (senza media)» per le lezioni**: dal menu Esporta della lezione puoi scaricare un archivio testuale con metadati, trascrizione, scaletta, unità, documento, stato della pipeline, registri, storico dei job, chiamate LLM, elenco delle fonti (senza contenuto) e domande di recall, con segreti mascherati.
+
+### Modifiche
+
+- **Registri di accesso più compatti**: le raffiche ripetitive sullo stesso percorso vengono riassunte in una sola riga al minuto nei log.
+
+### Correzioni
+
+- **Domande personalizzate e modalità mista**: i tipi di domanda personalizzati compaiono ora anche filtrando o ripassando una singola unità, e la modalità mista permette di generare domande quando il pool è vuoto.
+- **Scrittura atomica nei file di registro**: le aggiunte parallele ai file su database e su disco non si sovrascrivono né perdono righe.
+- **Avanzamento delle immagini in tempo reale**: il monitor mostra l'indice effettivo (`i/N`) durante la descrizione delle immagini.
+- **Parametri sensibili nei registri HTTP**: valori di `code`, `token` e `key` nelle query URL registrate nei log di accesso vengono oscurati.
+- **Avvio più leggero dell'interfaccia web**: migliorato il caricamento iniziale del bundle separando i dialoghi secondari.
+
 ## 4.3.12 — 2026-12-09
 
 Raccoglie le beta da 4.3.12b1 a 4.3.12b6 e le ultime novità: domande ripensate, Archivio e nuova lezione rifatti, connessioni più ordinate.

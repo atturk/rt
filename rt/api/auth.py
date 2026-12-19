@@ -147,6 +147,24 @@ def drop_session(session_id: str) -> None:
             repo.set(SESSIONS_KEY, sessions)
 
 
+def drop_other_sessions(keep_session_id: Optional[str]) -> int:
+    """Rimuove le altre sessioni attive tenendo solo keep_session_id (se presente).
+    Restituisce quante sessioni attive sono state tolte; il token API non cambia."""
+    from rt.db.repositories import SettingRepository
+    from rt.db.session import session_scope
+    now = _now()
+    keep_hash = _hash(keep_session_id, "") if keep_session_id else None
+    with session_scope(_db()) as session:
+        repo = SettingRepository(session)
+        raw = repo.get(SESSIONS_KEY) or {}
+        active = {k: v for k, v in raw.items() if datetime.fromisoformat(v) > now}
+        kept = {keep_hash: active[keep_hash]} if keep_hash and keep_hash in active else {}
+        removed = len(active) - len(kept)
+        if kept != raw:
+            repo.set(SESSIONS_KEY, kept)
+    return removed
+
+
 def create_login_code(db=None, ttl_seconds: int = LOGIN_CODE_SECONDS) -> str:
     """Codice monouso per aprire una sessione dal browser (GET /login?code=...)."""
     from rt.db.repositories import SettingRepository

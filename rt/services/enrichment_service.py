@@ -514,11 +514,32 @@ def generate(lesson_dir, element_id, *, mock=False, ctx=None):
     return {"element_id": element_id}
 
 
+_ENRICHMENT_START_RE = None
+_ENRICHMENT_END = "<!-- rt-enrichment:end -->"
+
+
 def strip_generated(markdown):
     import re
-    # Preserve line numbers for editor diagnostics.
-    return re.sub(r"<!-- rt-enrichment:start:[a-f0-9]+ -->.*?<!-- rt-enrichment:end -->",
-                  lambda m: "\n" * m[0].count("\n"), markdown, flags=re.S)
+    global _ENRICHMENT_START_RE
+    if _ENRICHMENT_START_RE is None:
+        _ENRICHMENT_START_RE = re.compile(r"<!-- rt-enrichment:start:[a-f0-9]+ -->")
+    # Preserve line numbers for editor diagnostics (lineare: nessuna regex polinomiale).
+    out = []
+    pos = 0
+    while True:
+        m = _ENRICHMENT_START_RE.search(markdown, pos)
+        if m is None:
+            out.append(markdown[pos:])
+            break
+        end_idx = markdown.find(_ENRICHMENT_END, m.end())
+        if end_idx == -1:
+            out.append(markdown[pos:])
+            break
+        block_end = end_idx + len(_ENRICHMENT_END)
+        out.append(markdown[pos:m.start()])
+        out.append("\n" * markdown.count("\n", m.start(), block_end))
+        pos = block_end
+    return "".join(out)
 
 
 def document_blocks(lesson_dir):

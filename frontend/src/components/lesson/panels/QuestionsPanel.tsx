@@ -115,7 +115,11 @@ export function QuestionsPanel({
     () =>
       new Set(
         (issuesQuery.data?.items ?? [])
-          .filter((item) => !item.decision || item.needs_reconfirmation)
+          .filter(
+            (item) =>
+              (!item.decision || item.needs_reconfirmation) &&
+              !String((item.issue as { type?: string })?.type ?? '').startsWith('ERR_ASR'),
+          )
           .map((item) => String((item.issue as { unit_id?: string })?.unit_id || ''))
           .filter(Boolean),
       ),
@@ -678,7 +682,7 @@ export function QuestionsPanel({
                 (classification.stale || !classification.prediction),
             }
           })}
-          rule={unitsData?.custom ? 'Scelta personalizzata' : 'Al recaller vanno le unità rilevanti'}
+          rule={unitsData?.custom ? 'Scelta personalizzata' : 'Alle domande vanno le unità rilevanti'}
           onSelect={() => setUnitModalOpen(true)}
           onClassifier={onSwitchToClassifier}
           classifierEnabled={!!relevance.data && relevance.data.mode !== 'disabled'}
@@ -686,7 +690,7 @@ export function QuestionsPanel({
         />
       )}
 
-      <Modal open={unitModalOpen} onClose={() => setUnitModalOpen(false)} title="Unità per il recaller">
+      <Modal open={unitModalOpen} onClose={() => setUnitModalOpen(false)} title="Unità per le domande">
         <div className="mt-3 flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-meta text-muted-foreground">
             <span>
@@ -717,7 +721,7 @@ export function QuestionsPanel({
 
           <ul
             className="flex max-h-72 flex-col gap-1 divide-y divide-border/50 overflow-y-auto"
-            aria-label="Elenco unità per il recaller"
+            aria-label="Elenco unità per le domande"
           >
             {(unitsData?.units ?? []).map((u) => {
               const isChecked = u.selected

@@ -43,7 +43,7 @@ test('percorso completo: dall\'audio al documento con le immagini, con ricarica 
   await dialog.getByLabel('Audio o pacchetto della lezione').setInputFiles(uniqueAudio(AUDIO))
   await dialog.getByLabel(/^Data/).fill('2026-09-25')
   await dialog.getByLabel('Materia').fill('EMBRIOLOGIA')
-  const review = dialog.getByRole('button', { name: 'Revisione' })
+  const review = dialog.getByRole('button', { name: 'Verifica', exact: true })
   if ((await review.getAttribute('aria-pressed')) !== 'true') await review.click()
   await startNewLesson(page, dialog)
   await expect(page).toHaveURL(/\/lezioni\/\d+$/, { timeout: LONG })

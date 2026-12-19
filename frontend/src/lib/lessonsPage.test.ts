@@ -1,6 +1,6 @@
 import type { Lesson } from './format'
 import {
-  categoryPinLabel, filterMissingLessons, formatDuration, groupLabel, markdownExportNote, lessonInfo, lessonStatus, lessonSubtitle, lessonsGroups, parseCategoryPins, parseLessonsPrefs, parseSearchPin, sameSearchPin, selectionDetails, shortDate, sortSelection, subjectName,
+  categoryPinLabel, filterMissingLessons, formatDuration, groupLabel, markdownExportNote, lessonStatus, lessonSubtitle, lessonsGroups, parseCategoryPins, parseLessonsPrefs, parseSearchPin, sameSearchPin, selectionDetails, shortDate, sortSelection, subjectName,
 } from './lessonsPage'
 
 const lesson = (id: number, extra: Partial<Lesson> = {}) =>
@@ -214,18 +214,6 @@ describe('stato e Info', () => {
     expect(lessonStatus(lesson(1), false)).toBe('pronta')
     expect(lessonStatus(lesson(1, { phases: { build: 'MISSING' } }), false)).toBe('da-completare')
   })
-  it('Info: tutti i campi elisi dalla riga', () => {
-    expect(Object.fromEntries(lessonInfo(lesson(1, { pending_issues: 2 }), false, NOW))).toEqual({
-      Materia: 'Fisiologia',
-      Docente: 'Rossi',
-      Data: 'venerdì 2 ottobre',
-      Durata: '52 min',
-      Unità: '9',
-      Domande: '38 nel pool · 14 da fare',
-      Costo: '$0.42',
-      Stato: 'completata · 2 da verificare',
-    })
-  })
 })
 
 it('preferenze salvate e preferenze illeggibili', () => {
@@ -397,7 +385,6 @@ describe('lezione di esempio', () => {
   it('mostra Esempio al posto della materia, nasconde docente e non entra nelle statistiche materie/docenti', () => {
     const sample = lesson(99, { is_sample: true, materia: '', docente: 'Team RT', titolo: 'Introduzione a RT' })
     expect(lessonSubtitle(sample, 'data', NOW)).toBe('Esempio · 9 unità · 38 domande')
-    expect(lessonInfo(sample, false, NOW).slice(0, 2)).toEqual([['Materia', 'Esempio'], ['Docente', '—']])
     const details = selectionDetails([sample, lesson(1)])
     expect(details.subjects).toEqual([{ name: 'Fisiologia', count: 1 }])
     expect(details.teachers).toEqual([{ name: 'Rossi', count: 1 }])

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -527,6 +527,142 @@ it('stato dell’unità accanto al titolo in zen: icona, clic e S cambiano stato
   ))
   expect(screen.getByTestId('zen-notice')).toBeInTheDocument()
   await waitFor(() => expect(zenStatusBtn).toHaveAttribute('aria-label', 'Stato: appresa'))
+})
+
+it('con barra zen chiusa zen-status è visibile fuori dalla barra, cliccabile, si aggiorna con S e non apre la barra su touch', async () => {
+  localStorage.clear()
+  unitsState[0].status = 'da-imparare'
+  const put = vi.spyOn(apiClient, 'PUT').mockImplementation(async (path: string, opts?: any) => {
+    if (path === '/api/v1/lessons/{lesson_id}/study/units/{unit_id}') {
+      const unitId = opts?.params?.path?.unit_id
+      const target = unitsState.find(u => u.id === unitId)
+      if (target && opts?.body?.status) target.status = opts.body.status
+    }
+    return { data: {}, response: new Response() } as never
+  })
+  renderStudy()
+  fireEvent.keyDown(window, { key: 'z' })
+
+  const bar = screen.getByTestId('zen-bar')
+  expect(bar).not.toHaveAttribute('data-open')
+  const zenStatus = screen.getByTestId('zen-status')
+  expect(bar).not.toContainElement(zenStatus)
+  expect(zenStatus).toBeVisible()
+  expect(zenStatus).toHaveClass('rt-zen-status', 'bg-background/80')
+  expect(zenStatus).toHaveAttribute('aria-label', 'Stato: da imparare')
+
+  // Cliccabile a barra chiusa e aggiornato con S
+  try {
+    fireEvent.click(zenStatus)
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(zenStatus).toHaveAttribute('aria-label', 'Stato: in apprendimento'))
+    fireEvent.keyDown(window, { key: 's' })
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(zenStatus).toHaveAttribute('aria-label', 'Stato: appresa'))
+  } finally {
+    put.mockRestore()
+  }
+
+  // Su touch (hover: none), toccare zen-status non apre la barra
+  const origMatchMedia = window.matchMedia
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: query === '(hover: none)',
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })) as unknown as typeof window.matchMedia
+  try {
+    const touchOnStatus = new Event('pointerdown', { bubbles: true }) as PointerEvent
+    Object.defineProperty(touchOnStatus, 'pointerType', { value: 'touch' })
+    Object.defineProperty(touchOnStatus, 'clientY', { value: 20 })
+    zenStatus.dispatchEvent(touchOnStatus)
+    expect(bar).not.toHaveAttribute('data-open')
+  } finally {
+    window.matchMedia = origMatchMedia
+  }
+
+  // Con preferenza spenta l'icona resta dentro la barra (non fissata fuori)
+  cleanup()
+  localStorage.setItem('rt-pref:study.rsvp', JSON.stringify({ zenStatusPinned: false }))
+  renderStudy()
+  fireEvent.keyDown(window, { key: 'z' })
+  const closedBar = screen.getByTestId('zen-bar')
+  const insideStatus = screen.getByTestId('zen-status')
+  expect(closedBar).toContainElement(insideStatus)
+  expect(insideStatus).not.toHaveClass('rt-zen-status')
+  localStorage.clear()
+})
+
+it('slider Margini nelle impostazioni zen: salva rt-device:zen-margins, aggiorna la colonna in zen e non tocca la lettura normale', () => {
+  localStorage.clear()
+  renderStudy()
+
+  const column = screen.getByTestId('study-reading-column')
+  const textWrapper = column.parentElement!
+  expect(column).toHaveClass('max-w-(--reading-width)')
+  expect(column.style.maxWidth).toBe('')
+  expect(textWrapper.style.paddingInline).toBe('')
+
+  // Entra in zen e apri Impostazioni zen
+  fireEvent.keyDown(window, { key: 'z' })
+  fireEvent.click(screen.getByRole('button', { name: 'Impostazioni zen' }))
+
+  const slider = screen.getByLabelText('Margini') as HTMLInputElement
+  expect(slider.min).toBe('-1')
+  expect(slider.max).toBe('35')
+  expect(slider.step).toBe('1')
+  expect(slider.value).toBe('-1')
+  expect(screen.getByTestId('zen-margins-value')).toHaveTextContent('Automatici')
+
+  // Imposta margini a 20%
+  fireEvent.change(slider, { target: { value: '20' } })
+  expect(screen.getByTestId('zen-margins-value')).toHaveTextContent('20%')
+  expect(localStorage.getItem('rt-device:zen-margins')).toBe('20')
+  expect(column).toHaveStyle({ maxWidth: 'none' })
+  expect(column).toHaveClass('max-w-none')
+  expect(textWrapper.style.paddingInline).toBe('max(28px, 20vw)')
+
+  // Torna in lettura normale: nessun effetto sui margini
+  fireEvent.click(screen.getByRole('button', { name: 'Chiudi' }))
+  fireEvent.keyDown(window, { key: 'z' })
+  expect(screen.getByTestId('study')).not.toHaveAttribute('data-zen')
+  expect(column.style.maxWidth).toBe('')
+  expect(column).toHaveClass('max-w-(--reading-width)')
+  expect(textWrapper.style.paddingInline).toBe('')
+
+  // Ritorna in zen e rimetti Automatici
+  fireEvent.keyDown(window, { key: 'z' })
+  fireEvent.click(screen.getByRole('button', { name: 'Impostazioni zen' }))
+  fireEvent.change(screen.getByLabelText('Margini'), { target: { value: '-1' } })
+  expect(screen.getByTestId('zen-margins-value')).toHaveTextContent('Automatici')
+  expect(localStorage.getItem('rt-device:zen-margins')).toBeNull()
+  expect(column.style.maxWidth).toBe('')
+  localStorage.clear()
+})
+
+it('interruttore Stato dell’unità sempre visibile nelle impostazioni zen: acceso di default, aggiorna study.rsvp e sposta l’icona', () => {
+  localStorage.clear()
+  renderStudy()
+  fireEvent.keyDown(window, { key: 'z' })
+  fireEvent.click(screen.getByRole('button', { name: 'Impostazioni zen' }))
+
+  const sw = screen.getByRole('switch', { name: "Stato dell'unità sempre visibile" })
+  expect(sw).toHaveAttribute('aria-checked', 'true')
+  const bar = screen.getByTestId('zen-bar')
+  expect(bar).not.toContainElement(screen.getByTestId('zen-status'))
+
+  // Spegne l'interruttore: preferenza salvata e icona spostata dentro la barra
+  fireEvent.click(sw)
+  expect(sw).toHaveAttribute('aria-checked', 'false')
+  expect(JSON.parse(localStorage.getItem('rt-pref:study.rsvp')!)).toMatchObject({ zenStatusPinned: false })
+  expect(bar).toContainElement(screen.getByTestId('zen-status'))
+
+  // Riaccende l'interruttore: icona di nuovo fissata fuori dalla barra
+  fireEvent.click(sw)
+  expect(sw).toHaveAttribute('aria-checked', 'true')
+  expect(JSON.parse(localStorage.getItem('rt-pref:study.rsvp')!)).toMatchObject({ zenStatusPinned: true })
+  expect(bar).not.toContainElement(screen.getByTestId('zen-status'))
+  localStorage.clear()
 })
 
 it('D apre le domande dell’unità anche in zen', () => {

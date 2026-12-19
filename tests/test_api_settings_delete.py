@@ -74,8 +74,8 @@ def test_delete_connection_in_use_is_409_with_the_settings_that_use_it(api_clien
     assert res.status_code == 409
     err = res.json()["error"]
     assert err["code"] == "connection_in_use"
-    assert err["details"]["usages"] == ["Review (primaria)"]
-    assert "Review" in err["message"]
+    assert err["details"]["usages"] == ["Verifica (primaria)"]
+    assert "Verifica" in err["message"]
     assert "Studio" in [c["name"] for c in api_client.get("/api/v1/settings").json()["connections"]]
 
 
@@ -145,7 +145,8 @@ def test_delete_secret_from_store_like_cli_unset(api_client, ws, tmp_path, monke
 
 def test_system_info(api_client, ws, monkeypatch, tmp_path):
     from rt.core import version
-    monkeypatch.setattr(version, "get_update_channel", lambda: "beta")
+    from rt.core import app_update
+    monkeypatch.setattr(app_update, "effective_channel", lambda current: "beta")
     res = api_client.get("/api/v1/system/info")
     assert res.status_code == 200
     data = res.json()
@@ -183,7 +184,7 @@ def test_delete_connection_model_404_409_and_conditional_pricing(api_client, api
     res = api_client.delete("/api/v1/settings/connections/OR1/models/anthropic/claude-sonnet")
     assert res.status_code == 409
     assert res.json()["error"]["code"] == "model_in_use"
-    assert res.json()["error"]["details"]["usages"] == ["Review (primaria)"]
+    assert res.json()["error"]["details"]["usages"] == ["Verifica (primaria)"]
 
     # 409 se usato dal classificatore con quella credenziale e modello
     data = _general()
@@ -273,10 +274,10 @@ def test_add_and_delete_connection_key_env_store_and_409(api_client, ws, tmp_pat
         res_in_use = api_client.delete("/api/v1/settings/connections/Studio/credentials/web_studio_1")
         assert res_in_use.status_code == 409
         assert res_in_use.json()["error"]["code"] == "credential_in_use"
-        assert res_in_use.json()["error"]["details"]["usages"] == ["Outline (primaria)", "Classificatore"]
+        assert res_in_use.json()["error"]["details"]["usages"] == ["Scaletta (primaria)", "Classificatore"]
         res_in_use_2 = api_client.delete("/api/v1/settings/connections/Studio/credentials/web_studio_2")
         assert res_in_use_2.status_code == 409
-        assert res_in_use_2.json()["error"]["details"]["usages"] == ["Outline (primaria)"]
+        assert res_in_use_2.json()["error"]["details"]["usages"] == ["Scaletta (primaria)"]
     finally:
         sec._reset_for_tests()
 

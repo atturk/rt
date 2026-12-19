@@ -115,12 +115,12 @@ test('l’elenco resta per unità dopo il ricaricamento e conserva l’ordine', 
   await expect(panel.getByRole('button', { name: 'Per unità', exact: true })).toHaveCount(0)
   await expect(panel.getByTestId('review-issue-group').first()).toBeVisible()
   const previous = (await apiGet<Record<string, unknown>>(page.request, '/preferences'))['review.order'] ?? 'cronologico'
-  await panel.getByRole('button', { name: 'Ordine delle issue' }).click()
+  await panel.getByRole('button', { name: 'Ordine delle segnalazioni' }).click()
   const order = previous === 'gravita' ? 'cronologico' : 'gravita'
   await expect.poll(async () => (await apiGet<Record<string, unknown>>(page.request, '/preferences'))['review.order']).toBe(order)
   await page.reload()
   await expect(panel.getByTestId('review-issue-group').first()).toBeVisible()
-  await panel.getByRole('button', { name: 'Ordine delle issue' }).hover()
+  await panel.getByRole('button', { name: 'Ordine delle segnalazioni' }).hover()
   await expect(page.getByRole('tooltip')).toContainText(order === 'gravita' ? 'Gravità' : 'Cronologico')
 })
 
@@ -174,8 +174,8 @@ test('dall’elenco unico verifica il testo cambiato e aggiorna la riga', async 
   expect((await request).postDataJSON()).toMatchObject({ type: 'run_phase', phase: 'review', unit: unit.unit_id })
   try { await expect(row).toContainText(/In coda|In corso/) } finally { release() }
   await expect.poll(async () => (await apiGet<{ unit_id: string; state: string }[]>(page.request, `/lessons/${lesson.id}/review/units`)).find(item => item.unit_id === unit.unit_id)?.state, { timeout: 120_000 }).toMatch(/^(ok|issues)$/)
-  await expect(row).toContainText(/Senza problemi|Con issue/)
-  await expect(row.locator('svg[aria-label="Senza problemi"], svg[aria-label="Con issue"]')).toHaveClass(/text-success|text-warning/)
+  await expect(row).toContainText(/Senza problemi|Con segnalazioni/)
+  await expect(row.locator('svg[aria-label="Senza problemi"], svg[aria-label="Con segnalazioni"]')).toHaveClass(/text-success|text-warning/)
 })
 
 

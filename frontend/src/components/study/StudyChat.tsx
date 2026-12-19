@@ -40,7 +40,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { IconButton } from '@/components/ui/icon-button'
 import { renderDelimitedMath } from '@/lib/math'
-import { useIsPhone } from '@/lib/phone'
+import { useIsNarrow, useIsPhone } from '@/lib/phone'
 import { recordingFormat } from '@/lib/recording'
 import { cn } from '@/lib/utils'
 import { ChatSparkIcon } from './ChatSparkIcon'
@@ -97,6 +97,7 @@ type PendingAttachment = {
 
 export function StudyChat({ lessonId, unitId, onClose, onToast }: StudyChatProps) {
   const isPhone = useIsPhone()
+  const isNarrow = useIsNarrow()
   const chatQuery = useStudyChat(lessonId)
   const sendMutation = useSendStudyChat(lessonId)
   const clearMutation = useClearStudyChat(lessonId)
@@ -391,7 +392,9 @@ export function StudyChat({ lessonId, unitId, onClose, onToast }: StudyChatProps
         'flex flex-col bg-background',
         isPhone
           ? 'fixed inset-0 z-60 h-dvh w-full'
-          : 'w-[380px] shrink-0 border-l border-border/80 md:sticky md:top-[53px] md:h-[calc(100dvh-53px)]',
+          : isNarrow
+            ? 'fixed bottom-0 right-0 top-[53px] z-40 w-[min(380px,calc(100vw-var(--rail-width)))] border-l border-border/80 shadow-panel'
+            : 'w-[380px] shrink-0 border-l border-border/80 md:sticky md:top-[53px] md:h-[calc(100dvh-53px)]',
       )}
     >
       {/* Intestazione */}

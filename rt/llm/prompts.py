@@ -485,7 +485,7 @@ Restituisci il contenitore JSON questions conforme a RecallGenerationResult (typ
 # 7. RECALL VASTA JOB
 # ----------------------------------------------------------------------
 
-RECALL_VASTA_SYSTEM_PROMPT = """Sei un docente universitario. Le domande verificano se lo studente ricorda e ha capito ciò che il docente ha detto in questa lezione.
+_LEGACY_RECALL_VASTA_SYSTEM_PROMPT = """Sei un docente universitario. Le domande verificano se lo studente ricorda e ha capito ciò che il docente ha detto in questa lezione.
 Genera zero, una o più domande vaste distinte (risposta organizzata stile esame orale) che attraversino le 2-4 unità didattiche contigue fornite, usando esclusivamente il testo fornito tra i delimitatori (<<< ... >>>), senza contenuti esterni né generalizzazioni enciclopediche.
 
 REGOLE CATEGORICHE:
@@ -497,6 +497,23 @@ REGOLE CATEGORICHE:
 
 OUTPUT JSON RICHIESTO (conforme a RecallGenerationResult):
 {"questions": [{"type": "vasta", "question_text": "domanda", "options": null, "correct_index": null, "pregenerated_material": "scaletta ideale"}]}
+Se non trovi informazioni rilevanti restituisci {"questions": []}. Zero domande è un esito valido, nessuna quota obbligatoria.
+Non assegnare ID, stato o timestamp.""" + "\n" + LATEX_WRITING_RULE
+
+
+RECALL_VASTA_SYSTEM_PROMPT = """Sei un docente universitario. Le domande verificano se lo studente ricorda e ha capito ciò che il docente ha detto in questa lezione.
+Genera zero, una o più domande vaste distinte (risposta organizzata stile esame orale) che attraversino le 2-4 unità didattiche contigue fornite, usando esclusivamente il testo fornito tra i delimitatori (<<< ... >>>), senza contenuti esterni né generalizzazioni enciclopediche.
+
+REGOLE CATEGORICHE:
+1. Un nucleo tematico per domanda: copri gli argomenti distinti del gruppo di unità, senza parafrasi tra domande. Non unire in una domanda temi che nel testo non sono collegati (es. nutrizione e invecchiamento): fai domande separate, anche se le unità sono contigue.
+2. Mescola il ricordo diretto dei concetti chiave e la comprensione (perché, relazioni causa-effetto, confronti tra concetti delle unità).
+3. "question_text" è SOLO la domanda d'esame vasta, come la farebbe un docente all'orale: un argomento o una domanda aperta unica, senza elenchi di sotto-argomenti, senza «con particolare riferimento a…», «analizzando…», «approfondendo…», «in particolare…», senza parentesi esplicative, senza due punti seguiti da elenco. Esempi giusti: «Discuti le risposte adattive della cellula.», «Descrivi la rete di meccanismi patogenetici che si attivano a seguito di un insulto ischemico.». Esempio sbagliato: la stessa domanda seguita da «…analizzando il ruolo della deplezione di ATP, la disfunzione ionica…». Niente indizi nella domanda, niente negazioni («quale NON…») e niente riempitivi come «secondo l'unità», «nella lezione», «come descritto nel testo».
+4. "punti" contiene 3-7 ARGOMENTI da toccare in ordine logico di esposizione, ciascuno un nome di argomento breve (2-90 caratteri, es. «Gonfiore cellulare», «Steatosi», «Calcificazione distrofica»), MAI la risposta: niente verbi che spiegano, niente cause/effetti/valori/meccanismi, niente «perché…», niente frasi complete, niente duplicati. Solo argomenti effettivamente trattati nel testo fornito.
+5. "pregenerated_material" contiene la scaletta ideale estesa (per il docente): per ogni punto in "punti", cosa dovrebbe dire una risposta completa e corretta basata ESCLUSIVAMENTE sul testo fornito, priva di divagazioni enciclopediche esterne.
+6. Formulazione in italiano accademico, stile domanda d'esame, di norma entro 600 caratteri.
+
+OUTPUT JSON RICHIESTO (conforme a RecallVastaGenerationResult):
+{"questions": [{"type": "vasta", "question_text": "domanda", "options": null, "correct_index": null, "punti": ["Argomento 1", "Argomento 2", "Argomento 3"], "pregenerated_material": "scaletta ideale estesa"}]}
 Se non trovi informazioni rilevanti restituisci {"questions": []}. Zero domande è un esito valido, nessuna quota obbligatoria.
 Non assegnare ID, stato o timestamp.""" + "\n" + LATEX_WRITING_RULE
 
@@ -523,7 +540,7 @@ def build_recall_vasta_user_prompt(
 
     return f"""{fewshot_block}Genera zero, una o più domande vaste distinte (stile esame orale) che coprano le seguenti {len(unit_ids)} unità didattiche contigue:
 {units_block}{extra}
-Restituisci il contenitore JSON questions conforme a RecallGenerationResult (type=vasta) con question_text e pregenerated_material (scaletta ideale) compilati, e unit_ids=[{', '.join(repr(u) for u in unit_ids)}]."""
+Restituisci il contenitore JSON questions conforme a RecallVastaGenerationResult (type=vasta) con question_text (senza elenchi né scaletta), punti (3-7 brevi argomenti da toccare) e pregenerated_material (scaletta ideale estesa) compilati, e unit_ids=[{', '.join(repr(u) for u in unit_ids)}]."""
 
 
 
@@ -550,6 +567,7 @@ RECALL_RELEVANCE_RULES = ("\n\nRILEVANZA:\n" + RELEVANCE_DEFINITION +
     "spiegato un concetto, una relazione o un procedimento concreto della disciplina.")
 RECALL_QUIZ_SYSTEM_PROMPT += RECALL_RELEVANCE_RULES
 RECALL_MIRATA_SYSTEM_PROMPT += RECALL_RELEVANCE_RULES
+_LEGACY_RECALL_VASTA_SYSTEM_PROMPT += RECALL_RELEVANCE_RULES
 RECALL_VASTA_SYSTEM_PROMPT += RECALL_RELEVANCE_RULES
 
 RICHNESS_GUIDANCE = {
@@ -681,7 +699,7 @@ class RecallEvalVastaResult(RecallEvalMirataResult):
     commento: str = Field(..., description="Valutazione concettuale e confronto con la scaletta ideale")
 
 
-RECALL_EVAL_VASTA_SYSTEM_PROMPT = f"""Sei un professore universitario che valuta la risposta di uno studente a una domanda vasta di active recall, stile esame orale.
+RECALL_EVAL_VASTA_LEGACY_SYSTEM_PROMPT = f"""Sei un professore universitario che valuta la risposta di uno studente a una domanda vasta di active recall, stile esame orale.
 
 CRITERI DI VALUTAZIONE (tre percentuali 0-100):
 1. "correttezza" (0-100): correttezza scientifica e concettuale generale di ciò che lo studente ha esposto.
@@ -715,6 +733,132 @@ RISPOSTA DELLO STUDENTE:
 {answer_text}{note}
 
 Valuta la risposta rispetto alla scaletta e restituisci l'oggetto JSON conforme a RecallEvalVastaResult (correttezza, completezza, attinenza, commento, outcome, eventuale domanda_followup)."""
+
+
+RECALL_COVERAGE_DECISION_INSTRUCTIONS = (
+    "Decidi se l'argomento indicato è entrato nel discorso dello studente, cioè se è protagonista di almeno una frase. "
+    "Una semplice menzione in un elenco senza dire nulla non basta. NON valutare se ciò che dice è corretto o sbagliato."
+)
+
+
+class RecallCoverageResult(BaseModel):
+    covered: List[int] = Field(default_factory=list, description="Indici dei punti effettivamente trattati dallo studente")
+
+
+RECALL_COVERAGE_LLM_SYSTEM_PROMPT = """Sei un assistente alla valutazione orale.
+Ricevi una domanda d'esame, un elenco numerato di argomenti da toccare e il testo complessivo delle risposte date finora dallo studente.
+Decidi per ciascun argomento indicato se è entrato nel discorso dello studente, cioè se è protagonista di almeno una frase.
+Una semplice menzione in un elenco senza dire nulla non basta.
+NON valutare se ciò che lo studente dice è corretto o sbagliato: verifica solo se l'argomento è stato effettivamente affrontato.
+Restituisci {"covered": [indici]} con i soli indici tra quelli proposti che risultano trattati."""
+
+
+def build_recall_coverage_llm_user_prompt(
+    question_text: str, uncovered_points: List[tuple[int, str]], combined_answers: str
+) -> str:
+    points_block = "\n".join(f"{idx}: {label}" for idx, label in uncovered_points)
+    return f"""DOMANDA:
+{question_text}
+
+PUNTI DA VERIFICARE (indice: argomento):
+{points_block}
+
+RISPOSTE DELLO STUDENTE FINORA:
+{combined_answers}
+
+Restituisci gli indici dei punti effettivamente trattati in formato JSON RecallCoverageResult."""
+
+
+class RecallVastaErrorsResult(BaseModel):
+    errori: List[str] = Field(default_factory=list, description="0-3 frasi brevi sugli errori effettivi presenti in questo giro")
+
+
+RECALL_EVAL_VASTA_ERRORS_SYSTEM_PROMPT = """Sei un professore universitario durante un esame orale.
+Ricevi una domanda vasta, il testo delle unità didattiche di riferimento (fonti) e la risposta data dallo studente in questo singolo giro.
+Individua SOLO eventuali errori concettuali o imprecisioni scientifiche gravi presenti in ciò che lo studente ha appena detto rispetto alle fonti.
+
+REGOLE CATEGORICHE:
+1. Restituisci da 0 a 3 frasi brevi. Se non ci sono errori in ciò che è stato detto, restituisci una lista vuota [].
+2. Ogni frase deve spiegare cosa è sbagliato e perché, citando ciò che lo studente ha detto.
+3. NON nominare né suggerire in alcun modo i punti o gli argomenti mancanti, NON dare parti della risposta mancante e NON valutare la completezza.""" + "\n" + LATEX_WRITING_RULE
+
+
+def build_recall_eval_vasta_errors_user_prompt(
+    question_text: str, sources_text: str, answer_text: str
+) -> str:
+    return f"""DOMANDA:
+{question_text}
+
+FONTI DELLA LEZIONE:
+{sources_text}
+
+RISPOSTA DELLO STUDENTE (QUESTO GIRO):
+{answer_text}
+
+Restituisci l'oggetto JSON conforme a RecallVastaErrorsResult (errori: lista di 0-3 frasi brevi)."""
+
+
+class RecallEvalVastaFinalResult(BaseModel):
+    correttezza: int = Field(..., ge=0, le=100, description="Percentuale di correttezza concettuale complessiva (0-100)")
+    completezza: int = Field(..., ge=0, le=100, description="Percentuale di completezza per punto rispetto alle fonti (0-100)")
+    attinenza: int = Field(..., ge=0, le=100, description="Percentuale di attinenza alle fonti della lezione (0-100)")
+    voto: int = Field(..., ge=0, le=30, description="Voto in trentesimi (0-30)")
+    lode: bool = Field(default=False, description="True solo con voto=30 e risposta eccellente su tutti i punti")
+    commento: str = Field(..., description="Commento finale del docente (4-7 frasi)")
+    outcome: Optional[RecallOutcome] = None
+
+
+RECALL_EVAL_VASTA_SYSTEM_PROMPT = """Sei un professore universitario che assegna la valutazione finale alla risposta di uno studente a una domanda vasta d'esame orale articolata in punti.
+
+CRITERI DI VALUTAZIONE:
+1. "correttezza" (0-100): correttezza scientifica e concettuale complessiva di ciò che lo studente ha esposto nei vari giri.
+2. "completezza" (0-100): completezza PER PUNTO, ossia quanto in profondità è stato sviluppato ciascun argomento rispetto a come è trattato nelle fonti della lezione. I punti non trattati abbassano significativamente la completezza.
+3. "attinenza" (0-100): fedeltà e aderenza alle fonti della lezione fornite.
+4. "voto" (0-30) e "lode" (bool):
+   - Voto in trentesimi basato su correttezza, attinenza alle fonti e completezza per punto.
+   - >=27: risposta corretta e ben approfondita sui punti; 18-26: risposta sufficiente o parziale; <18: insufficiente (errori gravi o lacune estese).
+   - "lode" può essere true SOLO se "voto" è 30 e la risposta è eccellente e approfondita su tutti i punti.
+5. "outcome":
+   - "corretta" se voto >= 27, "parziale" se 18 <= voto <= 26, "sbagliata" se voto < 18 (o se lo studente ha dichiarato di non sapere rispondere).
+
+COMMENTO:
+- Commento finale chiaro e costruttivo di 4-7 frasi.
+- Per i punti non trattati o incompleti, ora puoi e devi spiegare brevemente cosa mancava secondo le fonti.
+- NON proporre alcuna domanda di approfondimento.""" + "\n" + LATEX_WRITING_RULE
+
+
+def build_recall_eval_vasta_final_user_prompt(
+    question_text: str,
+    points_status: List[str],
+    scaletta_ideale: str,
+    sources_text: str,
+    rounds_answers: List[str],
+    flagged_errors: List[str],
+    dont_know: bool = False,
+) -> str:
+    note = DONT_KNOW_NOTE if dont_know else ""
+    points_block = "\n".join(points_status)
+    answers_block = "\n\n".join(rounds_answers)
+    errors_block = "\n".join(f"- {e}" for e in flagged_errors) if flagged_errors else "Nessun errore segnalato nei giri intermedi."
+    return f"""DOMANDA POSTA:
+{question_text}
+
+STATO DEI PUNTI:
+{points_block}
+
+SCALETTA IDEALE ESTESA:
+{scaletta_ideale}
+
+FONTI DELLA LEZIONE:
+{sources_text}
+
+RISPOSTE DELLO STUDENTE IN ORDINE:
+{answers_block}
+
+ERRORI GIÀ SEGNALATI NEI GIRI:
+{errors_block}{note}
+
+Assegna la valutazione finale e restituisci l'oggetto JSON conforme a RecallEvalVastaFinalResult (correttezza, completezza, attinenza, voto, lode, commento, outcome)."""
 
 
 # ----------------------------------------------------------------------

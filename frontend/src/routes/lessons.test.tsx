@@ -128,7 +128,7 @@ describe('pagina Lezioni', () => {
     expect(within(bar).getByRole('button', { name: 'Esporta PDF' })).not.toHaveAttribute('aria-disabled')
     expect(within(bar).getByRole('button', { name: 'Esporta lezioni (.rt)' })).not.toHaveAttribute('aria-disabled')
     // Recall sulla selezione: solo le lezioni con la rielaborazione
-    expect(within(bar).getByRole('link', { name: 'Recall sulle lezioni selezionate' })).toHaveAttribute('href', '/recall/selezione/1')
+    expect(within(bar).getByRole('link', { name: 'Ripasso sulle lezioni selezionate' })).toHaveAttribute('href', '/recall/selezione/1')
 
     fireEvent.click(within(row(2)).getByRole('checkbox'))
     expect(within(today).getByRole('checkbox', { name: /^Seleziona il gruppo/ })).toHaveProperty('indeterminate', true)

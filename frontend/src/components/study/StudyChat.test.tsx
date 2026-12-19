@@ -201,4 +201,23 @@ describe('StudyChat', () => {
     }))
     expect(await screen.findByTestId('chat-msg-assistant-5')).toBeInTheDocument()
   })
+
+  it('fra 768 e 899 px la chat si apre come pannello sovrapposto fisso invece che affiancato', async () => {
+    vi.spyOn(studyChatApi, 'list').mockResolvedValue([])
+    const original = window.matchMedia
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query.includes('899.98px'),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia
+    try {
+      render(<StudyChat lessonId={10} unitId="1.1" onClose={vi.fn()} />, { wrapper: wrapper() })
+      const panel = await screen.findByTestId('study-chat-panel')
+      expect(panel.className).toContain('fixed')
+      expect(panel.className).toContain('z-40')
+    } finally {
+      window.matchMedia = original
+    }
+  })
 })

@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test'
 import { test, apiGet, authHeaders, loginViaLink, openLessonDetails } from './support'
 
 // Pagina della lezione del design 4.2 (schermate 02 e 02b): barra audio con la velocità a valori
-// fissi e menu contestuale del documento (Copia, Leggi da qui, Genera, Domande, Verifica).
+// fissi e menu contestuale del documento (Copia, Genera, Domande, Verifica).
 
 type Lesson = { id: number; materia: string }
 type Enrichment = { elements: { id: string; kind: string; request?: string; selection?: string; context_unit_ids?: string[] }[] }
@@ -48,7 +48,7 @@ test('barra audio: play e velocità 1× → 1,25× → 1,5× → 1,75× → 2× 
   await expect(player.getByRole('button', { name: 'Riproduci' })).toBeVisible()
 })
 
-test('menu contestuale: Copia, Leggi da qui in arrivo, Genera col regista e Verifica questa parte', async ({ page, context }) => {
+test('menu contestuale: Copia, Genera col regista e Verifica questa parte', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await loginViaLink(page)
   const id = await lessonId(page, 'CHIRURGIA')
@@ -70,16 +70,11 @@ test('menu contestuale: Copia, Leggi da qui in arrivo, Genera col regista e Veri
   await heading.click({ button: 'right' })
   const menu = page.getByRole('menu', { name: 'Azioni sul testo' })
   await expect(menu).toBeVisible()
-  await expect(menu.getByRole('menuitem')).toHaveText(['Copia', 'Leggi da quiIn arrivo', 'Genera', `Domande sull'unità ${unit}`, 'Verifica questa parte'])
+  await expect(menu.getByRole('menuitem')).toHaveText(['Copia', 'Genera', `Domande sull'unità ${unit}`, 'Verifica questa parte'])
   await expect(menu.getByRole('menuitem', { name: 'Verifica questa parte' })).not.toHaveAttribute('aria-disabled') // sul titolo si usa il testo dell’unità
   await expect(page.getByTestId('document-menu-part')).toHaveCount(0)
   await expect(menu.getByRole('menuitem', { name: 'Copia' })).toBeFocused()
-  const later = menu.getByRole('menuitem', { name: 'Leggi da qui' })
-  await expect(later).toHaveAttribute('aria-disabled', 'true')
-  await later.hover()
-  await expect(page.getByRole('tooltip')).toContainText('In arrivo')
   // Le frecce scorrono le voci; Esc chiude.
-  await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: 'Genera' })).toBeFocused()
   await page.keyboard.press('Escape')

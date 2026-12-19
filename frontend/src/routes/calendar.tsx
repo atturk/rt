@@ -36,7 +36,7 @@ import {
   type CalendarEventView,
 } from '@/api/calendar'
 import { IconButton } from '@/components/ui/icon-button'
-import { useIsPhone } from '@/lib/phone'
+import { useIsNarrow, useIsPhone } from '@/lib/phone'
 import {
   AddEventPopup,
   DayMenuPopup,
@@ -94,6 +94,7 @@ export function CalendarPage() {
   const requestedEvent = search.get('evento')
   const periodStart = useSetPeriodStart()
   const isPhone = useIsPhone()
+  const narrowWeek = useIsNarrow()
   const hover = useSyncExternalStore(subscribeHover, hoverSnapshot, () => true)
   const [currentDate, setCurrentDate] = useState(() => requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : getTodayIso())
   const [desktopView, setDesktopView] = useState<'week' | 'day' | 'year'>(() => {
@@ -149,13 +150,13 @@ export function CalendarPage() {
   }, [requestedDate])
   useEffect(() => {
     if (!requestedEvent || !weekQuery.data) return
-    const prefix = isPhone ? 'calendar-mobile-event-' : 'calendar-event-'
+    const prefix = isPhone || narrowWeek || desktopView === 'day' ? 'calendar-mobile-event-' : 'calendar-event-'
     const element = document.querySelector(`[data-testid="${prefix}${CSS.escape(requestedEvent)}"]`)
     element?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     element?.classList.add('rt-media-flash')
     const timer = setTimeout(() => element?.classList.remove('rt-media-flash'), 2400)
     return () => { clearTimeout(timer); element?.classList.remove('rt-media-flash') }
-  }, [requestedEvent, requestedDate, weekQuery.data, isPhone])
+  }, [requestedEvent, requestedDate, weekQuery.data, isPhone, narrowWeek, desktopView])
   const templateQuery = useCalendarTemplate()
   const createTpl = useCreateTemplateEntry()
   const deleteTpl = useDeleteTemplateEntry()
@@ -183,7 +184,7 @@ export function CalendarPage() {
     0,
     days.findIndex((d) => d.date === currentDate),
   )
-  const dayMode = isPhone || desktopView === 'day'
+  const dayMode = isPhone || desktopView === 'day' || (narrowWeek && desktopView === 'week')
 
   function closeAllPopups() {
     setJumpAnchor(null)
@@ -394,18 +395,20 @@ export function CalendarPage() {
         {/* Selettore vista Settimana / Giorno su desktop */}
         {!isPhone && (
           <div className="ml-2 flex items-center gap-0.5 rounded-lg bg-muted p-0.5">
-            <IconButton
-              label="Settimana"
-              icon={Columns2}
-              side="bottom"
-              active={desktopView === 'week'}
-              onClick={() => setView('week')}
-            />
+            {!narrowWeek && (
+              <IconButton
+                label="Settimana"
+                icon={Columns2}
+                side="bottom"
+                active={desktopView === 'week'}
+                onClick={() => setView('week')}
+              />
+            )}
             <IconButton
               label="Giorno"
               icon={Rows3}
               side="bottom"
-              active={desktopView === 'day'}
+              active={dayMode}
               onClick={() => setView('day')}
             />
             <IconButton label="Anno" icon={LayoutGrid} active={annual} onClick={() => { setView('year'); setSelectedWeeks([]) }} />
@@ -435,7 +438,7 @@ export function CalendarPage() {
           </div>
         )}
 
-        {week && !isPhone && desktopView === 'week' && (
+        {week && !dayMode && !annual && (
           <CalendarWeekGrid
             days={days}
             editing={gridEditing}
@@ -463,7 +466,7 @@ export function CalendarPage() {
           />
         )}
 
-        {week && (isPhone || desktopView === 'day') && (
+        {week && dayMode && !annual && (
           <CalendarDayList
             days={days}
             selectedDayIndex={selectedDayIndex}

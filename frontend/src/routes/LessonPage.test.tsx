@@ -64,6 +64,10 @@ it('la preferenza sul server controlla lo stato di studio nell esportazione ZIP'
 
   fireEvent.click(screen.getByRole('menuitem', { name: 'Lezione (.rt)' }))
   expect(globalThis.fetch).toHaveBeenCalledWith('/api/v1/lessons/1/export?format=zip&scope=all', expect.anything())
+
+  fireEvent.click(screen.getByRole('button', { name: 'Esporta' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Debug (senza media)' }))
+  expect(globalThis.fetch).toHaveBeenCalledWith('/api/v1/lessons/1/export?format=zip&scope=debug', expect.anything())
 })
 
 it('PDF: se il browser per la stampa manca mostra il motivo invece di scaricare un file', async () => {
@@ -82,7 +86,7 @@ it('mostra i metadati sotto il titolo e le azioni del wireframe Main', () => {
   expect(screen.getByTestId('lesson-meta')).toHaveTextContent('9 unità · 1 h 20 min')
   expect(document.querySelector('header')).not.toHaveTextContent('Fisiologia')
   const actions = within(screen.getByTestId('lesson-actions'))
-  expect(actions.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Domande', 'Studio', 'Arricchimento', 'Verifica con LLM', 'Dettagli', 'Esporta'])
+  expect(actions.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Domande', 'Studio', 'Arricchimento', 'Verifica', 'Dettagli', 'Esporta'])
   fireEvent.click(actions.getByRole('button', { name: 'Domande' }))
   expect(screen.getByRole('complementary', { name: 'Domande' })).toBeInTheDocument()
   fireEvent.click(actions.getByRole('button', { name: 'Arricchimento' }))

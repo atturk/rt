@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronUp, Copy, Download, Loader2, MessageSquare, MoreHorizontal, Pencil, Play, RotateCcw, RotateCw, ListRestart, ScrollText, ShieldCheck, ShieldAlert, Trash2, Tags } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Copy, Download, Info, Loader2, MessageSquare, MoreHorizontal, Pencil, Play, RotateCcw, RotateCw, ListRestart, ScrollText, ShieldCheck, ShieldAlert, Trash2, Tags } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useClassifier } from '@/api/classifier'
 import { useStudyNotes } from '@/api/studyNotes'
@@ -34,9 +34,10 @@ import { useMenuPosition } from '@/lib/useMenuPosition'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { Tooltip } from '@/components/ui/tooltip'
 import { PHASE_LABELS, PHASE_ORDER, STATE_LABELS, formatCost, formatDateTime, phaseTone } from '@/lib/format'
 import { copyFromRequest } from '@/lib/copyText'
-import { formatBytes } from '@/lib/jobs'
+import { JOB_STATE_LABELS, formatBytes } from '@/lib/jobs'
 import { formatDuration } from '@/lib/lessonsPage'
 import { lessonTopics, topicsAndKeywordsText } from '@/lib/lessonTopics'
 import { CostPanel } from '../CostPanel'
@@ -138,23 +139,44 @@ function formatDataOra(data: string, ora: string): string {
   return ora ? `${dateFormatted} · ${ora}` : dateFormatted
 }
 
-function parseDataOra(input: string): { data?: string; ora?: string } {
+function parseDataOra(input: string): { data?: string; ora?: string; invalid?: boolean } {
   const trimmed = input.trim()
   if (!trimmed) return {}
   const match = trimmed.match(/^(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2})(?:\s*[·\s]\s*(\d{1,2}:\d{2}))?$/)
-  if (!match) return {}
+  if (!match) return { invalid: true }
   const rawDate = match[1]
   const rawTime = match[2]
-  let data: string | undefined
+  let year: number
+  let month: number
+  let day: number
   if (rawDate.includes('/')) {
     const [d, m, y] = rawDate.split('/')
-    data = `${y.padStart(4, '20')}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`
+    day = Number(d)
+    month = Number(m)
+    year = Number(y)
   } else {
-    data = rawDate
+    const [y, m, d] = rawDate.split('-')
+    year = Number(y)
+    month = Number(m)
+    day = Number(d)
   }
+  const check = new Date(year, month - 1, day)
+  if (
+    month < 1 || month > 12 ||
+    day < 1 || day > 31 ||
+    check.getFullYear() !== year ||
+    check.getMonth() !== month - 1 ||
+    check.getDate() !== day
+  ) {
+    return { invalid: true }
+  }
+  const data = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
   let ora: string | undefined
   if (rawTime) {
     const [h, m] = rawTime.split(':')
+    const hour = Number(h)
+    const minute = Number(m)
+    if (hour > 23 || minute > 59) return { invalid: true }
     ora = `${h.padStart(2, '0')}:${m.padStart(2, '0')}`
   } else {
     ora = ''
@@ -166,10 +188,14 @@ export function DetailsPanel({
   lesson: l,
   sections,
   editingDocument = false,
+  droppedFiles,
+  onDroppedFilesConsumed,
 }: {
   lesson: Schemas['LessonDetail']
   sections: Section[]
   editingDocument: boolean
+  droppedFiles?: File[]
+  onDroppedFilesConsumed?: () => void
 }) {
   const navigate = useNavigate()
   const deleteInputId = useId()
@@ -179,6 +205,7 @@ export function DetailsPanel({
   const [title, setTitle] = useState(l.titolo || '')
   const [materia, setMateria] = useState(l.materia || '')
   const [dataOra, setDataOra] = useState(formatDataOra(l.data, l.ora))
+  const [dataOraError, setDataOraError] = useState<string | null>(null)
   const [docente, setDocente] = useState(l.docente || '')
   const [editingComment, setEditingComment] = useState(false)
   const [commentDraft, setCommentDraft] = useState(l.commento_ia || '')
@@ -194,6 +221,7 @@ export function DetailsPanel({
     setTitle(l.titolo || '')
     setMateria(l.materia || '')
     setDataOra(formatDataOra(l.data, l.ora))
+    setDataOraError(null)
     setDocente(l.docente || '')
     setEditingComment(false)
     setCommentDraft(l.commento_ia || '')
@@ -215,6 +243,11 @@ export function DetailsPanel({
 
   const saveMetadata = (overrides?: Partial<Schemas['LessonMetadataUpdate']>) => {
     const parsed = parseDataOra(dataOra)
+    if (parsed.invalid) {
+      setDataOraError('Usa gg/mm/aaaa · hh:mm')
+      return
+    }
+    setDataOraError(null)
     const payload: Schemas['LessonMetadataUpdate'] = {
       titolo: title.trim() || l.titolo,
       materia: materia.trim() || l.materia,
@@ -408,14 +441,18 @@ export function DetailsPanel({
   const jobSummary = runningJob
     ? `In corso: ${PHASE_LABELS[runningJob.payload?.phase as string] ?? (runningJob.type === 'documents' ? 'Aggiornamento documento' : runningJob.type)}`
     : lastFinishedJob
-      ? `Nessun job in corso. L'ultimo: ${PHASE_LABELS[lastFinishedJob.payload?.phase as string] ?? (lastFinishedJob.type === 'documents' ? 'Aggiornamento documento' : lastFinishedJob.type)} (${lastFinishedJob.state})`
+      ? `Nessun job in corso. L'ultimo: ${PHASE_LABELS[lastFinishedJob.payload?.phase as string] ?? (lastFinishedJob.type === 'documents' ? 'Aggiornamento documento' : lastFinishedJob.type)} (${JOB_STATE_LABELS[lastFinishedJob.state] ?? lastFinishedJob.state})`
       : 'Nessun job registrato.'
 
   return (
     <div className="flex flex-col gap-4 text-body" data-testid="details-panel">
       <LessonUpdateBar lessonId={l.id} inPanel />
       {/* Sezione Fonti e Versioni */}
-      <SourcesSection lessonId={l.id} />
+      <SourcesSection
+        lessonId={l.id}
+        droppedFiles={droppedFiles}
+        onDroppedFilesConsumed={onDroppedFilesConsumed}
+      />
       <hr className="border-border" />
 
       {/* Campi metadati */}
@@ -464,12 +501,22 @@ export function DetailsPanel({
             id="details-datetime"
             value={dataOra}
             disabled={busy}
-            onChange={(e) => setDataOra(e.target.value)}
+            aria-invalid={dataOraError ? true : undefined}
+            aria-describedby={dataOraError ? 'details-datetime-error' : undefined}
+            onChange={(e) => {
+              setDataOra(e.target.value)
+              if (dataOraError) setDataOraError(null)
+            }}
             onBlur={() => saveMetadata()}
             onKeyDown={(e) => {
               if (e.key === 'Enter') saveMetadata()
             }}
           />
+          {dataOraError && (
+            <p id="details-datetime-error" role="alert" className="text-meta text-danger">
+              {dataOraError}
+            </p>
+          )}
         </div>
         <div className="col-span-2 flex flex-col gap-1">
           <label htmlFor="details-teacher" className="text-meta text-muted-foreground">
@@ -492,7 +539,21 @@ export function DetailsPanel({
 
       <div className="flex flex-col gap-1" data-testid="lesson-comment-section">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-meta text-muted-foreground">Commento per l'IA</span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-meta text-muted-foreground">Commento per l'IA</span>
+            <Tooltip content="Vale dalla prossima rigenerazione di scaletta, rielaborazione o verifica.">
+              {(trigger) => (
+                <button
+                  type="button"
+                  {...trigger}
+                  aria-label="Informazioni sul commento per l'IA"
+                  className="inline-flex size-4 shrink-0 cursor-default items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  <Info className="size-3.5" aria-hidden />
+                </button>
+              )}
+            </Tooltip>
+          </div>
           {!editingComment && (
             <IconButton
               icon={Pencil}
@@ -520,9 +581,6 @@ export function DetailsPanel({
                 {commentDraft.length}/4000
               </span>
             )}
-            <p className="text-meta text-muted-foreground">
-              Vale dalla prossima rigenerazione di scaletta, rielaborazione o revisione.
-            </p>
             <div className="flex justify-end gap-2">
               <Button
                 type="button"
@@ -682,9 +740,9 @@ export function DetailsPanel({
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-meta font-semibold uppercase tracking-wider text-muted-foreground">Fasi</h3>
           <div className="flex items-center gap-0.5 rounded-lg bg-muted p-0.5">
-            <IconButton label="Includi la revisione scientifica" icon={ShieldCheck} active={withReview} aria-pressed={withReview}
+            <IconButton label="Includi la Verifica" icon={ShieldCheck} active={withReview} aria-pressed={withReview}
               unavailable={busy ? 'Lavorazione in corso' : null} onClick={() => setWithReview(!withReview)} />
-            <IconButton label="Esegui la pipeline" hint="Solo le fasi da fare" icon={Play}
+            <IconButton label="Fai le fasi mancanti" hint="Solo le fasi da fare" icon={Play}
               unavailable={busy ? 'Lavorazione in corso' : null} onClick={() => start({ type: 'run_pipeline' })} />
             <IconButton label="Riesegui tutte le fasi" hint="Anche quelle già fatte" icon={RotateCw}
               unavailable={busy ? 'Lavorazione in corso' : null} onClick={() => setConfirmPipeline('force')} />
@@ -727,7 +785,7 @@ export function DetailsPanel({
             if (p.phase === 'outline' && p.status === 'VALID') statusLabel = 'approvata'
             if (p.phase === 'rewrite' && p.status === 'VALID') statusLabel = `${sections.length} unità`
             if (p.phase === 'review') {
-              if (l.pending_issues > 0) statusLabel = `${l.pending_issues} issue da decidere`
+              if (l.pending_issues > 0) statusLabel = `${l.pending_issues} segnalazioni da decidere`
               else if (p.status === 'VALID') statusLabel = 'completata'
             }
             if (p.phase === 'build') {
@@ -916,15 +974,15 @@ export function DetailsPanel({
             className="flex items-center gap-1.5 self-start text-meta text-foreground hover:underline"
             onClick={() => setShowRestorePrompt(true)}
           >
-            <RotateCcw className="size-3.5" /> Ripristina la versione della pipeline…
+            <RotateCcw className="size-3.5" /> Ripristina la versione di RT…
           </button>
         )}
 
         {showRestorePrompt && (
           <Card className="flex flex-col gap-2.5 p-3">
-            <p className="text-body font-semibold">Ripristinare la versione della pipeline?</p>
+            <p className="text-body font-semibold">Ripristinare la versione di RT?</p>
             <p className="text-meta text-muted-foreground">
-              Testo, titoli, timecode e immagini tornano come li ha scritti la pipeline; le decisioni della revisione
+              Testo, titoli, timecode e immagini tornano come li ha scritti RT; le decisioni della Verifica
               restano.
             </p>
             <div className="rounded-md bg-muted p-2 text-meta">

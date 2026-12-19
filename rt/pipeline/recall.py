@@ -14,7 +14,16 @@ import time
 from datetime import datetime
 from typing import Callable, Dict, List, Optional
 
-from rt.core.models import RecallBank, RecallQuestion, RecallQuestionStatus, RecallQuestionType, RecallAnswer, RecallOutcome, RecallEvaluation
+from rt.core.models import (
+    RecallAnswer,
+    RecallBank,
+    RecallEvaluation,
+    RecallOutcome,
+    RecallQuestion,
+    RecallQuestionStatus,
+    RecallQuestionType,
+    RecallRound,
+)
 from rt.pipeline.ledger import load_resolved_draft
 from rt.llm.client import LLMClient
 from rt.services.prompt_settings import effective_system
@@ -269,9 +278,7 @@ def current_answers(bank: RecallBank, question: RecallQuestion) -> list[RecallAn
     return [a for a in answers if a.answered_at >= question.asked_at]
 
 def on_unit(question: RecallQuestion, unit_id: str) -> bool:
-    """Quiz e mirate nelle unità citate; personalizzate sull’ultima subunità; vaste escluse."""
-    if question.type == RecallQuestionType.PERSONALIZZATA:
-        return question.unit_ids[-1] == unit_id
+    """Quiz, mirate e personalizzate nelle unità citate; vaste escluse."""
     return question.type != RecallQuestionType.VASTA and unit_id in question.unit_ids
 
 
@@ -285,6 +292,8 @@ def _repair_question_texts(question: RecallQuestion) -> RecallQuestion:
         question.pregenerated_material = repair_llm_text(question.pregenerated_material)
     if question.options:
         question.options = [repair_llm_text(opt) for opt in question.options]
+    if question.punti:
+        question.punti = [repair_llm_text(p) for p in question.punti]
     return question
 
 
@@ -443,6 +452,27 @@ def skip_recall_question(lesson_dir: str, question_id: str) -> None:
                     q.status = RecallQuestionStatus.PENDING
                     save_recall_bank(bank, lesson_dir)
                 return
+
+
+def record_points_opened(lesson_dir: str, question_id: str) -> bool:
+    """Registra che lo studente ha aperto i punti da toccare prima di rispondere (idempotente)."""
+    with recall_bank_lock(lesson_dir):
+        bank = load_recall_bank(lesson_dir)
+        question = next((q for q in bank.questions if q.id == question_id), None)
+        if question is None:
+            raise ValueError(f"Domanda '{question_id}' non trovata.")
+        cur = current_answers(bank, question)
+        if any(a.rounds or a.answer_text.strip() for a in cur):
+            return False
+        target = cur[-1] if cur else None
+        if target is not None and target.points_opened_before_answer:
+            return True
+        if target is None:
+            target = RecallAnswer(question_id=question_id, answer_text="", is_voice=False)
+            bank.answers.append(target)
+        target.points_opened_before_answer = True
+        save_recall_bank(bank, lesson_dir)
+        return True
 
 
 def record_recall_vote(lesson_dir: str, question_id: str, vote: str, reasons=None, comment=None) -> None:
@@ -857,6 +887,7 @@ def generate_recall_batch(
                         data.update(options=["Opzione A (corretta)", "Opzione B", "Opzione C", "Opzione D"],
                                     correct_index=0, pregenerated_material="La A è corretta; B, C e D sono errate.")
                     elif qtype == RecallQuestionType.VASTA:
+                        data["punti"] = ["Concetto fondamentale", "Meccanismo principale", "Collegamenti clinici"]
                         data["pregenerated_material"] = "Scaletta ideale: 1) Punto essenziale; 2) Collegamento."
                     batch.append(data)
                 generated = response_model.model_validate({"questions": batch}).questions
@@ -1012,7 +1043,412 @@ def format_followup_scores(c1: Optional[int], comp1: Optional[int], att1: Option
     return ", ".join(parts)
 
 
-def evaluate_recall_answer(lesson_dir: str, question_id: str, answer_text: str, force_mock: bool = False, is_followup: bool = False) -> RecallEvaluation:
+def _call_with_retry(call, attempts: int = 2, pause: float = 2.0):
+    """Un secondo tentativo per gli errori momentanei del servizio (es. 503)."""
+    from rt.llm.cancel import RunCancelled
+    for attempt in range(attempts):
+        try:
+            return call()
+        except RunCancelled:
+            raise
+        except Exception:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(pause)
+
+
+def _check_vasta_coverage(
+    question: RecallQuestion,
+    combined_answers: str,
+    uncovered_indices: List[int],
+    lesson_dir: str,
+    force_mock: bool,
+) -> set[int]:
+    if not uncovered_indices:
+        return set()
+    import re
+    from rt.core.config import classifier_job
+    from rt.llm import jev_client
+    from rt.llm.cancel import RunCancelled
+    from rt.llm.prompts import RecallCoverageResult, build_recall_coverage_llm_user_prompt
+    from rt.pipeline.recall_checks import COMMON
+    from rt.services.prompt_settings import prompt_text
+
+    cfg = load_config()
+    punti = question.punti or []
+    if force_mock or cfg.mock_llm:
+        ans_low = combined_answers.casefold()
+        ans_tokens = set(re.findall(r"[^\W_]{2,}", ans_low))
+        matched: set[int] = set()
+        for i in uncovered_indices:
+            label = punti[i].casefold()
+            if label in ans_low:
+                matched.add(i)
+                continue
+            pt_tokens = [w for w in re.findall(r"[^\W_]{3,}", label) if w not in COMMON]
+            if not pt_tokens:
+                pt_tokens = re.findall(r"[^\W_]{2,}", label)
+            if pt_tokens and set(pt_tokens) & ans_tokens:
+                matched.add(i)
+        return matched
+
+    job_cfg = classifier_job(cfg, "recall_coverage")
+    if job_cfg.mode != "off" and jev_client.classifier_job_available(job_cfg)[0]:
+        state = f"DOMANDA:\n{question.question_text}\n\nRISPOSTE DELLO STUDENTE FINORA:\n{combined_answers}"
+        instructions = prompt_text("decision_recall_coverage")
+        jev_questions = {
+            f"punto_{i}": jev_client.JevChoiceQuestion(
+                instructions=instructions,
+                criteria={
+                    "toccato": f"L'argomento «{punti[i]}» è protagonista di almeno una frase dello studente.",
+                    "non_toccato": f"L'argomento «{punti[i]}» non è stato trattato o è solo nominato in un elenco senza dire nulla.",
+                },
+            )
+            for i in uncovered_indices
+        }
+        threshold = job_cfg.threshold if job_cfg.threshold is not None else 0.8
+        try:
+            resp = jev_client.call_jev(
+                state,
+                jev_questions,
+                job_name="recall_coverage",
+                unit_id=", ".join(question.unit_ids),
+                lesson_dir=lesson_dir,
+                model=job_cfg.model,
+                credential=job_cfg.credential,
+                base_url=job_cfg.base_url,
+                timeout_seconds=job_cfg.timeout_seconds,
+            )
+            covered: set[int] = set()
+            for i in uncovered_indices:
+                ans = resp.answers.get(f"punto_{i}")
+                if (
+                    ans is not None
+                    and ans.type == "choice"
+                    and ans.choice == "toccato"
+                    and ans.confidence >= threshold
+                ):
+                    covered.add(i)
+            return covered
+        except RunCancelled:
+            raise
+        except Exception as exc:
+            _LOG.warning("Classificatore recall_coverage non disponibile (%s), ripiego sul modello normale", exc)
+
+    res = _call_with_retry(lambda: LLMClient(force_mock=False, interactive=True).call_structured(
+        prompt=build_recall_coverage_llm_user_prompt(
+            question.question_text,
+            [(i, punti[i]) for i in uncovered_indices],
+            combined_answers,
+        ),
+        system_prompt=effective_system("recall_coverage_llm"),
+        response_model=RecallCoverageResult,
+        job_name="recall",
+        unit_id=", ".join(question.unit_ids),
+        lesson_dir=lesson_dir,
+    ))
+    valid = set(uncovered_indices)
+    return {i for i in (res.covered or []) if i in valid}
+
+
+def _check_vasta_errors(
+    question: RecallQuestion,
+    answer_text: str,
+    lesson_dir: str,
+    force_mock: bool,
+) -> List[str]:
+    from rt.llm.cancel import RunCancelled
+    from rt.llm.prompts import RecallVastaErrorsResult, build_recall_eval_vasta_errors_user_prompt
+    from rt.services.recall_service import format_unit_reference
+
+    cfg = load_config()
+    if force_mock or cfg.mock_llm:
+        return []
+    sources = format_unit_reference(lesson_dir, question)
+    try:
+        res = _call_with_retry(lambda: LLMClient(force_mock=False, interactive=True).call_structured(
+            prompt=build_recall_eval_vasta_errors_user_prompt(question.question_text, sources, answer_text),
+            system_prompt=effective_system("recall_eval_vasta_errori"),
+            response_model=RecallVastaErrorsResult,
+            job_name="recall",
+            unit_id=", ".join(question.unit_ids),
+            lesson_dir=lesson_dir,
+        ))
+    except RunCancelled:
+        raise
+    except Exception as exc:
+        # Gli errori del giro sono un aiuto: se il servizio non risponde il giro prosegue senza.
+        _LOG.warning("Controllo errori della vasta non riuscito: %s", exc)
+        return []
+    return [repair_llm_text(err).strip() for err in (res.errori or []) if str(err).strip()][:3]
+
+
+def evaluate_vasta_round(
+    lesson_dir: str,
+    question_id: str,
+    answer_text: str,
+    *,
+    is_voice: bool = False,
+    force_mock: bool = False,
+    round_num: Optional[int] = None,
+) -> RecallEvaluation:
+    """Valuta un giro di risposta (1..3) su una domanda vasta con punti."""
+    from concurrent.futures import ThreadPoolExecutor
+    from contextvars import copy_context
+    from rt.llm.cancel import RunCancelled, raise_if_cancelled
+    from rt.llm.prompts import RecallEvalVastaFinalResult, build_recall_eval_vasta_final_user_prompt
+    from rt.services.recall_service import format_unit_reference
+
+    bank = load_recall_bank(lesson_dir)
+    question = next((q for q in bank.questions if q.id == question_id), None)
+    if question is None or question.type != RecallQuestionType.VASTA or not question.punti:
+        raise ValueError(f"Domanda vasta con punti '{question_id}' non trovata.")
+
+    cur = current_answers(bank, question)
+    prior_ans = next((a for a in reversed(cur) if not a.evaluation), None)
+    prior_rounds = list(prior_ans.rounds) if prior_ans else []
+    prior_covered = list(prior_ans.points_covered) if prior_ans else []
+    effective_round = round_num if round_num is not None else (len(prior_rounds) + 1)
+    effective_round = max(1, effective_round)
+
+    punti = list(question.punti)
+    total_points = len(punti)
+    already_covered = set(prior_covered)
+    uncovered_indices = [i for i in range(total_points) if i not in already_covered]
+    is_dont_know = answer_text.strip() == "[Non lo so]"
+
+    prior_texts = [r.answer_text for r in prior_rounds if not r.dont_know and r.answer_text.strip()]
+    combined_answers = "\n\n".join(prior_texts + ([] if is_dont_know else [answer_text]))
+
+    if is_dont_know:
+        covered_set: set[int] = set()
+        errors: List[str] = []
+    else:
+        raise_if_cancelled()
+        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="rt-vasta-round") as pool:
+            cov_fut = pool.submit(
+                copy_context().run,
+                _check_vasta_coverage,
+                question,
+                combined_answers,
+                uncovered_indices,
+                lesson_dir,
+                force_mock,
+            )
+            err_fut = pool.submit(
+                copy_context().run,
+                _check_vasta_errors,
+                question,
+                answer_text,
+                lesson_dir,
+                force_mock,
+            )
+            try:
+                covered_set = cov_fut.result()
+                errors = err_fut.result()
+            except RunCancelled:
+                cov_fut.cancel()
+                err_fut.cancel()
+                raise
+
+    newly_covered = sorted(i for i in uncovered_indices if i in covered_set)
+    all_covered = sorted(already_covered | set(newly_covered))
+    missing = [i for i in range(total_points) if i not in all_covered]
+    round_entry = RecallRound(
+        answer_text=answer_text,
+        is_voice=is_voice,
+        dont_know=is_dont_know,
+        covered=newly_covered,
+        errors=errors,
+    )
+    rounds = [*prior_rounds, round_entry]
+    is_final = (len(missing) == 0) or (effective_round >= 3) or is_dont_know
+
+    if not is_final:
+        ev = RecallEvaluation("", outcome=None)
+        ev.vasta_result = {
+            "state": "incompleta",
+            "covered": all_covered,
+            "missing": missing,
+            "unknown": [],
+            "errors": errors,
+            "round": effective_round,
+            "max_rounds": 3,
+            "grade": None,
+            "lode": False,
+            "correttezza": None,
+            "completezza": None,
+            "attinenza": None,
+            "commento": None,
+            "outcome": None,
+        }
+        ev.vasta_round_entry = round_entry
+        ev.vasta_is_final = False
+        ev.vasta_all_covered = all_covered
+        ev.vasta_points_unknown = []
+        ev.vasta_grade = None
+        return ev
+
+    points_unknown = list(missing)
+    covered_at: Dict[int, int] = {}
+    for idx_r, r in enumerate(rounds, start=1):
+        for pt_idx in r.covered:
+            if pt_idx not in covered_at:
+                covered_at[pt_idx] = idx_r
+    points_status = [
+        (
+            f"{i + 1}. {punti[i]} — toccato al giro {covered_at[i]}"
+            if i in covered_at
+            else f"{i + 1}. {punti[i]} — non trattato"
+        )
+        for i in range(total_points)
+    ]
+    rounds_answers = [f"Giro {idx_r}: {r.answer_text}" for idx_r, r in enumerate(rounds, start=1)]
+    flagged_errors = [err for r in rounds for err in r.errors]
+    round1_dont_know = effective_round == 1 and is_dont_know
+
+    cfg = load_config()
+    if force_mock or cfg.mock_llm:
+        if round1_dont_know:
+            voto = 0
+            lode = False
+            correttezza = 0
+            completezza = 0
+            attinenza = 0
+            outcome: RecallOutcome = "sbagliata"
+            commento = "[MOCK] Spiegazione automatica completa per risposta non nota."
+        else:
+            ratio = len(all_covered) / max(1, total_points)
+            voto = 28 if len(all_covered) == total_points else max(12, round(15 + 12 * ratio))
+            lode = False
+            correttezza = 90 if len(all_covered) == total_points else 75
+            completezza = round(100 * ratio)
+            attinenza = 90 if len(all_covered) == total_points else 80
+            outcome = "corretta" if voto >= 27 else "parziale" if voto >= 18 else "sbagliata"
+            commento = (
+                "[MOCK] Ottima esposizione completa di tutti i punti."
+                if len(all_covered) == total_points
+                else "[MOCK] Esposizione parziale; alcuni punti non sono stati trattati."
+            )
+    else:
+        sources = format_unit_reference(lesson_dir, question)
+        final_prompt = build_recall_eval_vasta_final_user_prompt(
+            question_text=question.question_text,
+            points_status=points_status,
+            scaletta_ideale=question.pregenerated_material or "",
+            sources_text=sources,
+            rounds_answers=rounds_answers,
+            flagged_errors=flagged_errors,
+            dont_know=round1_dont_know,
+        )
+        client = LLMClient(force_mock=False, interactive=True)
+        res: RecallEvalVastaFinalResult = client.call_structured(
+            prompt=final_prompt,
+            system_prompt=effective_system("recall_eval_vasta"),
+            response_model=RecallEvalVastaFinalResult,
+            job_name="recall",
+            unit_id=", ".join(question.unit_ids),
+            lesson_dir=lesson_dir,
+        )
+        if round1_dont_know:
+            voto = 0
+            lode = False
+            correttezza = 0
+            completezza = 0
+            attinenza = 0
+            outcome = "sbagliata"
+        else:
+            voto = max(0, min(30, int(res.voto)))
+            lode = bool(res.lode and voto == 30)
+            correttezza = max(0, min(100, int(res.correttezza)))
+            completezza = max(0, min(100, int(res.completezza)))
+            attinenza = max(0, min(100, int(res.attinenza)))
+            outcome = res.outcome or ("corretta" if voto >= 27 else "parziale" if voto >= 18 else "sbagliata")
+        commento = repair_llm_text(res.commento).strip() or "Valutazione completata."
+
+    grade = 31 if (lode and voto == 30) else voto
+    ev = RecallEvaluation(
+        commento,
+        outcome=outcome,
+        correttezza=correttezza,
+        completezza=completezza,
+        attinenza=attinenza,
+        domanda_followup=None,
+    )
+    ev.vasta_result = {
+        "state": "finale",
+        "covered": all_covered,
+        "missing": missing,
+        "unknown": points_unknown,
+        "errors": errors,
+        "round": effective_round,
+        "max_rounds": 3,
+        "grade": grade,
+        "lode": lode,
+        "correttezza": correttezza,
+        "completezza": completezza,
+        "attinenza": attinenza,
+        "commento": commento,
+        "outcome": outcome,
+    }
+    ev.vasta_round_entry = round_entry
+    ev.vasta_is_final = True
+    ev.vasta_all_covered = all_covered
+    ev.vasta_points_unknown = points_unknown
+    ev.vasta_grade = grade
+    return ev
+
+
+def record_vasta_round(
+    lesson_dir: str,
+    question_id: str,
+    evaluation: RecallEvaluation,
+    *,
+    is_voice: bool = False,
+    mark_answered: bool = True,
+) -> RecallAnswer:
+    """Salva o aggiorna l'unica RecallAnswer per un colloquio vasta a punti."""
+    with recall_bank_lock(lesson_dir):
+        bank = load_recall_bank(lesson_dir)
+        question = next((q for q in bank.questions if q.id == question_id), None)
+        cur = current_answers(bank, question) if question is not None else [a for a in bank.answers if a.question_id == question_id]
+        target = next((a for a in reversed(cur) if not a.evaluation), None)
+        if target is None:
+            target = RecallAnswer(question_id=question_id, answer_text="", is_voice=is_voice)
+            bank.answers.append(target)
+
+        round_entry: RecallRound = getattr(evaluation, "vasta_round_entry")
+        is_final: bool = bool(getattr(evaluation, "vasta_is_final", False))
+        all_covered: List[int] = list(getattr(evaluation, "vasta_all_covered", []))
+        points_unknown: List[int] = list(getattr(evaluation, "vasta_points_unknown", []))
+        grade: Optional[int] = getattr(evaluation, "vasta_grade", None)
+
+        target.rounds.append(round_entry)
+        target.points_covered = all_covered
+        target.is_voice = target.is_voice or is_voice
+        non_dk = [r.answer_text for r in target.rounds if not r.dont_know and r.answer_text.strip()]
+        target.answer_text = "\n\n".join(non_dk) if non_dk else "[Non lo so]"
+        target.dont_know = all(r.dont_know for r in target.rounds)
+        target.answered_at = datetime.now().isoformat()
+
+        if is_final:
+            target.points_unknown = points_unknown
+            target.grade = grade
+            target.evaluation = repair_llm_text(str(evaluation))
+            target.outcome = evaluation.outcome
+            target.correttezza = evaluation.correttezza
+            target.completezza = evaluation.completezza
+            target.attinenza = evaluation.attinenza
+            target.domanda_followup = None
+            target.parte_mancante = None
+            if question and mark_answered and question.status != RecallQuestionStatus.DISCARDED:
+                question.status = RecallQuestionStatus.ANSWERED
+
+        save_recall_bank(bank, lesson_dir)
+        return target
+
+
+def evaluate_recall_answer(lesson_dir: str, question_id: str, answer_text: str, force_mock: bool = False, is_followup: bool = False, round_num: Optional[int] = None) -> RecallEvaluation:
     """Valuta con l'LLM la risposta a una domanda mirata o vasta e ritorna il testo di valutazione pronto da mostrare.
 
     Mirata/vasta: commento del docente con correttezza, completezza, attinenza e eventuale approfondimento.
@@ -1035,6 +1471,9 @@ def evaluate_recall_answer(lesson_dir: str, question_id: str, answer_text: str, 
 
     if question.type not in (RecallQuestionType.MIRATA, RecallQuestionType.VASTA):
         raise ValueError(f"evaluate_recall_answer() non gestisce il tipo '{question.type}' (i quiz usano pregenerated_material, nessuna chiamata LLM).")
+
+    if question.type == RecallQuestionType.VASTA and question.punti and not is_followup:
+        return evaluate_vasta_round(lesson_dir, question_id, answer_text, force_mock=force_mock, round_num=round_num)
 
     from rt.core.models import RecallEvaluation
     is_dont_know = answer_text.strip() == "[Non lo so]"
@@ -1206,7 +1645,7 @@ def evaluate_recall_answer(lesson_dir: str, question_id: str, answer_text: str, 
         )
         res_v: "RecallEvalVastaResult" = checked_evaluation(client, dont_know=is_dont_know,
             prompt=user_prompt,
-            system_prompt=effective_system("recall_eval_vasta"),
+            system_prompt=effective_system("recall_eval_vasta_legacy"),
             response_model=RecallEvalVastaResult,
             job_name="recall",
             unit_id=", ".join(question.unit_ids),

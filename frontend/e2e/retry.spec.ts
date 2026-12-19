@@ -78,7 +78,7 @@ test('un job fallito si riprova: il nuovo job riparte dalla fase fallita e compl
   expect(completed).toMatchObject({ outline: true, rewrite: true, review: false, build: false })
   const log = page.getByRole('log', { name: 'Eventi del job' })
   await expect(log).toContainText('Rielaborazione: già aggiornata')
-  await expect(log).toContainText('Revisione: completata')
+  await expect(log).toContainText('Verifica: completata')
 
   // Dopo la ricarica tutto viene dall'API: collegamenti in entrambe le direzioni.
   await page.reload()

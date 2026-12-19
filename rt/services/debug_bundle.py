@@ -5,11 +5,15 @@ istanza RT (endpoint "Copia log" e "Copia registri", più collect_diagnostic_tex
 """
 from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
+import getpass
+import io
+import ipaddress
 import json
 import os
 import platform
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
+import zipfile
 
 from rt.core import paths
 from rt.core.lesson_paths import lesson_path
@@ -17,6 +21,9 @@ from rt.storage import fs
 
 LESSON_LIMIT = 2 * 1024 * 1024  # 2 MiB UTF-8
 LOGS_LIMIT = 1024 * 1024        # 1 MiB UTF-8
+SAVE_LOGS_LIMIT = 5 * 1024 * 1024  # 5 MiB UTF-8 per il salvataggio su file
+FEEDBACK_ZIP_LIMIT = 9 * 1024 * 1024  # 9 MiB zip compresso (limite gratuito Tally 10 MB)
+FEEDBACK_MIN_MAX_BYTES = 256 * 1024   # 256 KiB minimo nel taglio progressivo
 MAX_READ_BYTES = 20 * 1024 * 1024
 DEFAULT_TAIL_LINES = 200
 MIN_KEPT_LINES = 50
@@ -51,7 +58,13 @@ _RE_JSON_FIELD = re.compile(
     r'(?i)"(api[_-]?key|authorization|token|secret|password)"\s*:\s*"[^"]{6,}"'
 )
 _RE_HEADER = re.compile(
-    r"(?i)(x-api-key|x-goog-api-key|authorization)\s*:\s*\S+"
+    r"(?i)(x-api-key|x-goog-api-key|authorization)\s*:\s*(?:Bearer\s+|Basic\s+|Token\s+)?\S+"
+)
+_RE_EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_RE_IPV4 = re.compile(
+    r"(?<![A-Za-z0-9_.])"
+    r"((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})"
+    r"(?!(?:\.\d|[A-Za-z0-9_]))"
 )
 
 _RE_LOG_TIMESTAMP = re.compile(
@@ -87,6 +100,187 @@ def mask_secrets(text: str) -> str:
     return sanitized
 
 
+def _home_variants() -> List[str]:
+    candidates: List[str] = []
+    for raw in (os.path.expanduser("~"), os.environ.get("HOME"), os.environ.get("USERPROFILE")):
+        if not raw or raw == "~":
+            continue
+        forms = [raw]
+        if os.path.isabs(raw):
+            forms.append(os.path.realpath(raw))
+        for candidate in forms:
+            cleaned = candidate.rstrip("/\\")
+            if len(cleaned) < 3:
+                continue
+            candidates.append(cleaned)
+            if "\\" in cleaned:
+                candidates.append(cleaned.replace("\\", "/"))
+                candidates.append(cleaned.replace("\\", "\\\\"))
+            elif "/" in cleaned and len(cleaned) > 2 and cleaned[1] == ":":
+                candidates.append(cleaned.replace("/", "\\"))
+                candidates.append(cleaned.replace("/", "\\\\"))
+    return sorted(set(candidates), key=len, reverse=True)
+
+
+def _collect_db_anonymization_map() -> Dict[str, str]:
+    mapping: Dict[str, str] = {}
+    try:
+        from sqlalchemy import select
+        from rt.db.engine import get_database
+        from rt.db.models import (
+            CalendarOverride,
+            CalendarTemplateEntry,
+            Lesson,
+            Subject,
+            SubjectTeacher,
+        )
+        from rt.db.session import read_scope
+
+        db = get_database()
+        if db is None:
+            return {}
+
+        lessons: List[Tuple[int, str, str]] = []
+        subjects_set: set[str] = set()
+        teachers_set: set[str] = set()
+
+        with read_scope(db) as session:
+            for lid, titolo, folder_name, materia, docente in session.execute(
+                select(Lesson.id, Lesson.titolo, Lesson.folder_name, Lesson.materia, Lesson.docente)
+            ).all():
+                lessons.append((int(lid), (titolo or "").strip(), (folder_name or "").strip()))
+                if materia and materia.strip():
+                    subjects_set.add(materia.strip())
+                if docente and docente.strip():
+                    teachers_set.add(docente.strip())
+
+            for (nome,) in session.execute(select(Subject.nome)).all():
+                if nome and nome.strip():
+                    subjects_set.add(nome.strip())
+
+            for materia, nome in session.execute(select(SubjectTeacher.materia, SubjectTeacher.nome)).all():
+                if materia and materia.strip():
+                    subjects_set.add(materia.strip())
+                if nome and nome.strip():
+                    teachers_set.add(nome.strip())
+
+            for materia, docente in session.execute(
+                select(CalendarTemplateEntry.materia, CalendarTemplateEntry.docente)
+            ).all():
+                if materia and materia.strip():
+                    subjects_set.add(materia.strip())
+                if docente and docente.strip():
+                    teachers_set.add(docente.strip())
+
+            for materia, docente in session.execute(
+                select(CalendarOverride.materia, CalendarOverride.docente)
+            ).all():
+                if materia and materia.strip():
+                    subjects_set.add(materia.strip())
+                if docente and docente.strip():
+                    teachers_set.add(docente.strip())
+
+        for idx, nome in enumerate(sorted(s for s in teachers_set if len(s) >= 4), start=1):
+            mapping[nome] = f"docente-{idx}"
+        for idx, nome in enumerate(sorted(s for s in subjects_set if len(s) >= 4), start=1):
+            mapping[nome] = f"materia-{idx}"
+        for lid, titolo, folder_name in lessons:
+            placeholder = f"lezione-{lid}"
+            if len(titolo) >= 4:
+                mapping[titolo] = placeholder
+            if len(folder_name) >= 4:
+                mapping[folder_name] = placeholder
+    except Exception:
+        return {}
+    return mapping
+
+
+def _replace_non_loopback_ip(match: re.Match[str]) -> str:
+    ip_str = match.group(1)
+    try:
+        if ipaddress.IPv4Address(ip_str).is_loopback:
+            return ip_str
+    except ValueError:
+        return ip_str
+    return "[ip]"
+
+
+def _build_anonymizer() -> Callable[[str], str]:
+    home_variants = _home_variants()
+    home_re = (
+        re.compile("(?:" + "|".join(re.escape(h) for h in home_variants) + r")(?![A-Za-z0-9_.-])")
+        if home_variants
+        else None
+    )
+
+    db_map = _collect_db_anonymization_map()
+    if db_map:
+        ordered_keys = sorted(db_map.keys(), key=len, reverse=True)
+        db_re = re.compile("|".join(re.escape(k) for k in ordered_keys))
+    else:
+        db_re = None
+
+    try:
+        username = (getpass.getuser() or "").strip()
+    except Exception:
+        username = ""
+    user_re = (
+        re.compile(rf"(?<!\w){re.escape(username)}(?!\w)")
+        if len(username) >= 3
+        else None
+    )
+
+    try:
+        node = (platform.node() or "").strip()
+    except Exception:
+        node = ""
+    full_node = node if len(node) >= 3 and node.lower() not in ("localhost", "127.0.0.1") else ""
+    short_node = node.split(".", 1)[0].strip() if "." in node else ""
+    if len(short_node) < 3 or short_node.lower() in ("localhost", "127.0.0.1"):
+        short_node = ""
+    full_node_re = re.compile(rf"(?<!\w){re.escape(full_node)}(?!\w)") if full_node else None
+    short_node_re = (
+        re.compile(rf"(?<!\w){re.escape(short_node)}(?!\w)")
+        if short_node and short_node != full_node
+        else None
+    )
+
+    def _apply(text: str) -> str:
+        if not text:
+            return text
+        try:
+            out = text
+            if home_re is not None:
+                out = home_re.sub("~", out)
+            if db_re is not None:
+                out = db_re.sub(lambda m: db_map[m.group(0)], out)
+            if full_node_re is not None and "." in full_node:
+                out = full_node_re.sub("computer", out)
+            if user_re is not None:
+                out = user_re.sub("utente", out)
+            if full_node_re is not None and "." not in full_node:
+                out = full_node_re.sub("computer", out)
+            if short_node_re is not None:
+                out = short_node_re.sub("computer", out)
+            out = _RE_EMAIL.sub("[email]", out)
+            out = _RE_IPV4.sub(_replace_non_loopback_ip, out)
+            return out
+        except Exception:
+            return text
+
+    return _apply
+
+
+def anonymize_text(text: str) -> str:
+    """Anonimizza un testo già mascherato rimuovendo percorsi, nomi utente/host, lezioni, email e IP."""
+    if not text:
+        return text
+    try:
+        return _build_anonymizer()(text)
+    except Exception:
+        return text
+
+
 def _local_timezone_label(local_now: datetime) -> str:
     offset = local_now.utcoffset()
     if offset is not None:
@@ -100,6 +294,23 @@ def _local_timezone_label(local_now: datetime) -> str:
     if tz_name and tz_name != offset_str:
         return f"{tz_name} ({offset_str})"
     return offset_str
+
+
+def _abbreviate_home(path_str: str) -> str:
+    """Sostituisce il prefisso della home utente con '~' nei percorsi di sistema."""
+    if not path_str:
+        return path_str
+    raw_home = os.path.expanduser("~")
+    real_home = os.path.realpath(raw_home)
+    real_path = os.path.realpath(path_str)
+    for base_path, base_home in ((path_str, raw_home), (real_path, real_home)):
+        if not base_home:
+            continue
+        if base_path == base_home:
+            return "~"
+        if base_path.startswith(base_home + os.sep):
+            return "~" + base_path[len(base_home):]
+    return path_str
 
 
 def rt_header() -> List[str]:
@@ -117,6 +328,87 @@ def rt_header() -> List[str]:
         f"Generato: {local_now.isoformat(timespec='seconds')}",
         f"Fuso orario: {_local_timezone_label(local_now)}",
     ]
+
+
+def system_info_lines() -> List[str]:
+    """Intestazione estesa con canale, componenti, STT, connessioni (senza chiavi) e fasi."""
+    from pathlib import Path
+
+    root = paths.project_root()
+    try:
+        from rt.core.version import get_current_version, get_update_channel
+        version = get_current_version(root)
+        channel = get_update_channel()
+    except Exception:
+        version, channel = "?", "?"
+
+    local_now = datetime.now().astimezone()
+    lines: List[str] = [
+        f"RT {version} (canale {channel}) · {platform.system()} {platform.release()} ({platform.machine()})",
+        f"Cartella dati: {_abbreviate_home(paths.data_dir())}",
+        f"Generato: {local_now.isoformat(timespec='seconds')}",
+        f"Fuso orario: {_local_timezone_label(local_now)}",
+    ]
+
+    lines.append("Componenti:")
+    try:
+        from rt.core import components
+        for comp in components.list_components():
+            cid = comp.get("id") or "?"
+            name = comp.get("name") or cid
+            state = comp.get("state") or "?"
+            in_use = comp.get("in_use")
+            detail = f" ({in_use})" if in_use else ""
+            err = f" — {comp['error']}" if state == "error" and comp.get("error") else ""
+            lines.append(f"  - {name} [{cid}]: {state}{detail}{err}")
+    except Exception as exc:
+        lines.append(f"  - (non disponibile: {type(exc).__name__})")
+
+    lines.append("Motore di trascrizione:")
+    try:
+        from rt.core.config import load_config
+        from rt.services.settings_service import transcription_engines
+        cfg = load_config()
+        stt_cfg = cfg.transcription
+        engines = transcription_engines(stt_cfg)
+        configured = "custom" if getattr(stt_cfg, "engine", "local") == "custom" else "local"
+        eff = engines.get("effective_engine") or "-"
+        model_info = f", modello={stt_cfg.model}" if configured == "custom" and getattr(stt_cfg, "model", "") else ""
+        lines.append(
+            f"  - configurato={configured}, effettivo={eff}{model_info}"
+            f" (macparakeet={engines.get('macparakeet_installed')}, parakeet={engines.get('parakeet_model_ready')})"
+        )
+    except Exception as exc:
+        lines.append(f"  - (non disponibile: {type(exc).__name__})")
+
+    lines.append("Connessioni configurate:")
+    connections: List[Dict[str, Any]] = []
+    try:
+        from rt.services.connections_service import list_connections
+        connections = list_connections(Path(root))
+        if not connections:
+            lines.append("  - nessuna connessione configurata")
+        for conn in connections:
+            provider = conn.get("provider") or "?"
+            models = conn.get("models") or []
+            models_str = ", ".join(str(m) for m in models) if models else "(nessun modello)"
+            lines.append(f"  - provider={provider} · modelli: {models_str}")
+    except Exception as exc:
+        lines.append(f"  - (non disponibile: {type(exc).__name__})")
+
+    lines.append("Fasi configurate:")
+    try:
+        from rt.services.connections_service import PHASES, phase_selection
+        conn_by_name = {c.get("name"): c for c in connections if c.get("name")}
+        for job, label in PHASES:
+            conn_name, model = phase_selection(Path(root), job, connections)
+            provider = (conn_by_name.get(conn_name) or {}).get("provider") if conn_name else None
+            route_desc = f"{provider or '-'} / {model or '-'}"
+            lines.append(f"  - {label} ({job}): {route_desc}")
+    except Exception as exc:
+        lines.append(f"  - (non disponibile: {type(exc).__name__})")
+
+    return lines
 
 
 def _utf8_bytes(text: str) -> int:
@@ -239,10 +531,13 @@ def _job_matches_lesson(job: Any, folder_name: str, lesson_id: Optional[int]) ->
     return False
 
 
-def _collect_jobs_section(
+def collect_lesson_jobs_data(
     lesson_dir: str,
     lesson_id: Optional[int] = None,
-) -> Tuple[str, List[str], List[Dict[str, Any]]]:
+    *,
+    event_limit: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    """Restituisce lo storico dei job e dei rispettivi eventi per una lezione."""
     from sqlalchemy import select
     from rt.db.engine import get_database
     from rt.db.models import Job, JobEvent, Lesson
@@ -251,14 +546,12 @@ def _collect_jobs_section(
 
     db = get_database()
     if db is None:
-        return "(database non disponibile)", [], []
+        return []
 
     norm_dir = normalize_lesson_path(lesson_dir)
     candidates = list({lesson_dir, norm_dir})
     folder_name = os.path.basename(lesson_dir.rstrip("/\\"))
-    lines: List[str] = []
-    job_ids: List[str] = []
-    non_succeeded: List[Dict[str, Any]] = []
+    out: List[Dict[str, Any]] = []
 
     with read_scope(db) as session:
         direct_jobs = session.scalars(
@@ -290,51 +583,154 @@ def _collect_jobs_section(
             reverse=True,
         )[:30]
 
-        if not jobs:
-            return "(nessun job registrato)", [], []
         for job in jobs:
-            job_ids.append(job.id)
-            if job.state != "succeeded":
-                non_succeeded.append({
-                    "id8": job.id[:8],
-                    "type": job.type,
-                    "state": job.state,
-                    "error": job.error,
-                })
-            lines.append(
-                f"- {job.id[:8]} | {job.type} | {job.state} "
-                f"| tentativi {job.attempts}/{job.max_attempts} "
-                f"| creato={_format_dt(job.created_at)} "
-                f"| avviato={_format_dt(job.started_at)} "
-                f"| finito={_format_dt(job.finished_at)}"
-            )
-            if job.error:
-                lines.append(f"  errore: {job.error}")
-            non_progress = list(reversed(session.scalars(
-                select(JobEvent)
-                .where(JobEvent.job_id == job.id, JobEvent.type != "phase_progress")
-                .order_by(JobEvent.id.desc())
-                .limit(15)
-            ).all()))
-            last_progress = session.scalars(
-                select(JobEvent)
-                .where(JobEvent.job_id == job.id, JobEvent.type == "phase_progress")
-                .order_by(JobEvent.id.desc())
-                .limit(1)
-            ).first()
-            events = list(non_progress)
-            if last_progress is not None:
-                events.append(last_progress)
-            events.sort(key=lambda ev: ev.id)
-            for ev in events:
-                payload = ev.payload if isinstance(ev.payload, dict) else {}
-                brief = payload.get("message")
-                if not brief and payload:
-                    brief = json.dumps(payload, ensure_ascii=False)
-                if brief and len(str(brief)) > 200:
-                    brief = str(brief)[:200] + "…"
-                suffix = f": {brief}" if brief else ""
-                lines.append(f"  [{_format_dt(ev.created_at)}] {ev.type}{suffix}")
+            if event_limit is not None:
+                non_progress = list(reversed(session.scalars(
+                    select(JobEvent)
+                    .where(JobEvent.job_id == job.id, JobEvent.type != "phase_progress")
+                    .order_by(JobEvent.id.desc())
+                    .limit(event_limit)
+                ).all()))
+                last_progress = session.scalars(
+                    select(JobEvent)
+                    .where(JobEvent.job_id == job.id, JobEvent.type == "phase_progress")
+                    .order_by(JobEvent.id.desc())
+                    .limit(1)
+                ).first()
+                events = list(non_progress)
+                if last_progress is not None:
+                    events.append(last_progress)
+                events.sort(key=lambda ev: ev.id)
+            else:
+                events = list(session.scalars(
+                    select(JobEvent)
+                    .where(JobEvent.job_id == job.id)
+                    .order_by(JobEvent.id.asc())
+                ).all())
+
+            out.append({
+                "id": job.id,
+                "type": job.type,
+                "state": job.state,
+                "attempts": job.attempts,
+                "max_attempts": job.max_attempts,
+                "error": job.error,
+                "progress": job.progress,
+                "result": job.result,
+                "created_at": _format_dt(job.created_at),
+                "started_at": _format_dt(job.started_at),
+                "finished_at": _format_dt(job.finished_at),
+                "events": [
+                    {
+                        "id": ev.id,
+                        "type": ev.type,
+                        "payload": ev.payload if isinstance(ev.payload, dict) else {},
+                        "created_at": _format_dt(ev.created_at),
+                    }
+                    for ev in events
+                ],
+            })
+    return out
+
+
+def collect_lesson_llm_calls(
+    lesson_dir: str,
+    lesson_id: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    """Restituisce le righe llm_calls della lezione ordinate per id."""
+    from sqlalchemy import select
+    from rt.db.engine import get_database
+    from rt.db.models import Lesson, LlmCall
+    from rt.db.repositories import normalize_lesson_path
+    from rt.db.session import read_scope
+
+    db = get_database()
+    if db is None:
+        return []
+
+    norm_dir = normalize_lesson_path(lesson_dir)
+    candidates = list({lesson_dir, norm_dir})
+    with read_scope(db) as session:
+        lid = lesson_id
+        if lid is None:
+            row = session.scalars(select(Lesson).where(Lesson.path.in_(candidates))).first()
+            lid = row.id if row is not None else None
+        if lid is None:
+            return []
+        rows = session.scalars(
+            select(LlmCall)
+            .where(LlmCall.lesson_id == lid)
+            .order_by(LlmCall.id.asc())
+        ).all()
+        return [
+            {
+                "id": row.id,
+                "lesson_id": row.lesson_id,
+                "execution_id": row.execution_id,
+                "request_id": row.request_id,
+                "job": row.job,
+                "unit_id": row.unit_id,
+                "route_role": row.route_role,
+                "provider": row.provider,
+                "model": row.model,
+                "cached_input_tokens": row.cached_input_tokens,
+                "input_tokens": row.input_tokens,
+                "output_tokens": row.output_tokens,
+                "reasoning_tokens": row.reasoning_tokens,
+                "total_tokens": row.total_tokens,
+                "estimated_cost": row.estimated_cost,
+                "status": row.status,
+                "failure_class": row.failure_class,
+                "timestamp": row.timestamp,
+                "payload": row.payload,
+            }
+            for row in rows
+        ]
+
+
+def _collect_jobs_section(
+    lesson_dir: str,
+    lesson_id: Optional[int] = None,
+) -> Tuple[str, List[str], List[Dict[str, Any]]]:
+    from rt.db.engine import get_database
+
+    if get_database() is None:
+        return "(database non disponibile)", [], []
+
+    jobs = collect_lesson_jobs_data(lesson_dir, lesson_id, event_limit=15)
+    if not jobs:
+        return "(nessun job registrato)", [], []
+
+    lines: List[str] = []
+    job_ids: List[str] = []
+    non_succeeded: List[Dict[str, Any]] = []
+    for job in jobs:
+        job_ids.append(job["id"])
+        if job["state"] != "succeeded":
+            non_succeeded.append({
+                "id8": job["id"][:8],
+                "type": job["type"],
+                "state": job["state"],
+                "error": job["error"],
+            })
+        lines.append(
+            f"- {job['id'][:8]} | {job['type']} | {job['state']} "
+            f"| tentativi {job['attempts']}/{job['max_attempts']} "
+            f"| creato={job['created_at']} "
+            f"| avviato={job['started_at']} "
+            f"| finito={job['finished_at']}"
+        )
+        if job["error"]:
+            lines.append(f"  errore: {job['error']}")
+        for ev in job["events"]:
+            payload = ev["payload"]
+            brief = payload.get("message")
+            if not brief and payload:
+                brief = json.dumps(payload, ensure_ascii=False)
+            if brief and len(str(brief)) > 200:
+                brief = str(brief)[:200] + "…"
+            suffix = f": {brief}" if brief else ""
+            lines.append(f"  [{ev['created_at']}] {ev['type']}{suffix}")
     return "\n".join(lines), job_ids, non_succeeded
 
 
@@ -1102,14 +1498,27 @@ def _assemble_logs_text(
     return "\n\n".join(sections)
 
 
-def logs_debug_text(hours: int = 12) -> Tuple[str, Dict[str, Any]]:
-    """Raccoglie i log di RT delle ultime `hours` ore rispettando il tetto di 1 MiB."""
+def logs_debug_text(
+    hours: int = 12,
+    *,
+    include_system_info: bool = False,
+    max_bytes: int = LOGS_LIMIT,
+    anonymize: bool = False,
+) -> Tuple[str, Dict[str, Any]]:
+    """Raccoglie i log di RT delle ultime `hours` ore rispettando `max_bytes` (1 MiB di default, 5 MiB per file)."""
     now = datetime.now()
-    header_block = mask_secrets("\n".join(rt_header()))
+    anonymizer = _build_anonymizer() if anonymize else None
+
+    def _sanitize(value: str) -> str:
+        masked = mask_secrets(value)
+        return anonymizer(masked) if anonymizer is not None else masked
+
+    header_lines = system_info_lines() if include_system_info else rt_header()
+    header_block = _sanitize("\n".join(header_lines))
     files = _collect_log_files()
 
     if not files:
-        text = mask_secrets(f"{header_block}\n\n(nessun file di registro trovato)")
+        text = _sanitize(f"{header_block}\n\n(nessun file di registro trovato)")
         return text, {"bytes": _utf8_bytes(text), "troncato": False}
 
     raw_selected: List[Tuple[str, int, List[str], str, Optional[str]]] = []
@@ -1123,6 +1532,8 @@ def logs_debug_text(hours: int = 12) -> Tuple[str, Dict[str, Any]]:
         [(name, kept) for name, _total, kept, _mode, not_mod in raw_selected if not not_mod],
         hours,
     )
+    if anonymizer is not None:
+        summary_block = anonymizer(summary_block)
 
     entries: List[Dict[str, Any]] = []
     for name, total, kept, mode, not_modified_since in raw_selected:
@@ -1139,16 +1550,16 @@ def logs_debug_text(hours: int = 12) -> Tuple[str, Dict[str, Any]]:
             continue
 
         denoised = _denoise_log_lines(kept, is_api_log=(name == "api.log"))
-        # Il risultato non supera LOGS_LIMIT: inutile mascherare più di 2× quel volume per file.
-        budget, start = 2 * LOGS_LIMIT, len(denoised)
+        # Il risultato non supera max_bytes: inutile mascherare più di 2× quel volume per file.
+        budget, start = 2 * max_bytes, len(denoised)
         while start > 0 and budget > 0:
             start -= 1
             budget -= _utf8_bytes(denoised[start]) + 1
         capped = start > 0
         if capped:
             denoised = denoised[start:]
-        # Maschera prima di misurare
-        masked_text = mask_secrets("\n".join(denoised))
+        # Maschera (e anonimizza, se richiesto) prima di misurare
+        masked_text = _sanitize("\n".join(denoised))
         masked_lines = masked_text.split("\n") if denoised else []
         min_keep = min(MIN_KEPT_LINES, len(masked_lines))
         entries.append({
@@ -1161,16 +1572,16 @@ def logs_debug_text(hours: int = 12) -> Tuple[str, Dict[str, Any]]:
             "reduced": capped,
         })
 
-    text = mask_secrets(_assemble_logs_text(header_block, summary_block, entries))
+    text = _sanitize(_assemble_logs_text(header_block, summary_block, entries))
     total_bytes = _utf8_bytes(text)
-    if total_bytes <= LOGS_LIMIT:
+    if total_bytes <= max_bytes:
         return text, {"bytes": total_bytes, "troncato": False}
 
     # Riduci dalla testa del file più grande (in byte), tenendo almeno min_keep (50) righe per file:
     # così i registri piccoli (es. worker.log) restano interi e paga chi ha scritto di più (di solito api.log).
     sizes = [sum(_utf8_bytes(ln) + 1 for ln in e["lines"]) for e in entries]
     current = total_bytes
-    while current > LOGS_LIMIT:
+    while current > max_bytes:
         candidates = [i for i, e in enumerate(entries) if len(e["lines"]) > e["min_keep"]]
         if not candidates:
             break
@@ -1182,7 +1593,61 @@ def logs_debug_text(hours: int = 12) -> Tuple[str, Dict[str, Any]]:
         if not entry["reduced"]:
             entry["reduced"] = True
             current += len(", ridotto")
-    text = _assemble_logs_text(header_block, summary_block, entries)
+    text = _sanitize(_assemble_logs_text(header_block, summary_block, entries))
 
     troncato = any(entry["reduced"] for entry in entries)
     return text, {"bytes": _utf8_bytes(text), "troncato": troncato}
+
+
+def _zip_registri(text: str) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("registri.txt", text.encode("utf-8"))
+    return buf.getvalue()
+
+
+def feedback_bundle_zip(hours: int = 12) -> Tuple[bytes, int]:
+    """Costruisce lo zip anonimizzato per le segnalazioni restando sotto FEEDBACK_ZIP_LIMIT."""
+    hour_candidates: List[int] = []
+    for h in (hours, 12, 6, 3, 1):
+        if h <= hours and h not in hour_candidates:
+            hour_candidates.append(h)
+    if not hour_candidates:
+        hour_candidates = [1]
+
+    def _build(h: int, max_b: int) -> Tuple[str, bytes]:
+        body, _meta = logs_debug_text(
+            hours=h,
+            include_system_info=True,
+            max_bytes=max_b,
+            anonymize=True,
+        )
+        text = f"Registri delle ultime {h} ore\n{body}"
+        return text, _zip_registri(text)
+
+    last_hours = hour_candidates[-1]
+    last_text = ""
+    last_zip = b""
+    for h in hour_candidates:
+        last_hours = h
+        last_text, last_zip = _build(h, SAVE_LOGS_LIMIT)
+        if len(last_zip) <= FEEDBACK_ZIP_LIMIT:
+            return last_zip, h
+
+    max_b = SAVE_LOGS_LIMIT // 2
+    while max_b >= FEEDBACK_MIN_MAX_BYTES:
+        last_text, last_zip = _build(last_hours, max_b)
+        if len(last_zip) <= FEEDBACK_ZIP_LIMIT:
+            return last_zip, last_hours
+        if max_b == FEEDBACK_MIN_MAX_BYTES:
+            break
+        max_b = max(FEEDBACK_MIN_MAX_BYTES, max_b // 2)
+
+    header_line = f"Registri delle ultime {last_hours} ore"
+    body_only = last_text[len(header_line) + 1:] if last_text.startswith(header_line + "\n") else last_text
+    while len(last_zip) > FEEDBACK_ZIP_LIMIT and body_only:
+        excess = max(1024, len(last_zip) - FEEDBACK_ZIP_LIMIT)
+        body_only = _truncate_from_head(body_only, excess)
+        last_zip = _zip_registri(f"{header_line}\n{body_only}")
+
+    return last_zip, last_hours

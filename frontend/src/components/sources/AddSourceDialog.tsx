@@ -29,7 +29,7 @@ export function AddSourceDialog({
   submitLabel = 'Aggiungi',
 }: {
   file?: File
-  source?: { impronta: string; nome: string; pagine_totali?: number | null }
+  source?: { impronta: string; nome: string; pagine_totali?: number | null; tipo?: 'audio' | 'appunti' | 'materiale' }
   initial?: SourceOptions
   hasSources: boolean
   /** Con una registrazione la guida è l'audio. */
@@ -54,7 +54,8 @@ export function AddSourceDialog({
   const reasons = sourceReasons({ name, options: { estrai }, hasAudio, isGuide })
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const hasPages = /\.(pdf|pptx|docx|txt)$/i.test(name)
+  const isNonMaterial = source?.tipo === 'audio' || source?.tipo === 'appunti'
+  const hasPages = !isNonMaterial && /\.(pdf|pptx|docx|txt)$/i.test(name)
   const [pageText, setPageText] = useState<string | null>(
     Array.isArray(initial?.pagine) ? compressPages(initial.pagine) : (initial?.pagine ?? null),
   )
@@ -100,7 +101,11 @@ export function AddSourceDialog({
       const trimmedNota = nota.trim()
       const hadInitialNota = Boolean(initial?.nota?.trim())
       const notaPatch = trimmedNota ? { nota: trimmedNota } : hadInitialNota ? { nota: '' } : {}
-      await onSubmit({ pagine: hasPages ? pagine : null, estrai, uso: estrai === 'solo_immagini' ? 'contesto' : uso, affidabilita, ...notaPatch })
+      await onSubmit(
+        isNonMaterial
+          ? { affidabilita, ...notaPatch }
+          : { pagine: hasPages ? pagine : null, estrai, uso: estrai === 'solo_immagini' ? 'contesto' : uso, affidabilita, ...notaPatch },
+      )
     } catch (error) {
       setProblem(errorMessage(error))
     } finally {
@@ -108,7 +113,7 @@ export function AddSourceDialog({
     }
   }
   return (
-    <Modal open title="Aggiungi fonte" onClose={onClose}>
+    <Modal open title={source ? 'Modifica fonte' : 'Aggiungi fonte'} onClose={onClose}>
       <div className="mt-4 flex flex-col gap-4">
         <div className="flex items-center gap-2">
           <SourceFileIcon name={name} className="size-4" />
@@ -172,12 +177,16 @@ export function AddSourceDialog({
           </div>
         )}
         <div className="flex flex-wrap items-end gap-3">
-          <OptionGroup caption="Contenuto">
-            <ExtractOptions value={estrai} onChange={setEstrai} unavailable={reasons.extract} />
-          </OptionGroup>
-          <OptionGroup caption="Ruolo">
-            <UseOptions value={uso} onChange={setUso} unavailable={reasons.use} off={reasons.off} />
-          </OptionGroup>
+          {!isNonMaterial && (
+            <>
+              <OptionGroup caption="Cosa usare">
+                <ExtractOptions value={estrai} onChange={setEstrai} unavailable={reasons.extract} />
+              </OptionGroup>
+              <OptionGroup caption="Come usarla">
+                <UseOptions value={uso} onChange={setUso} unavailable={reasons.use} off={reasons.off} />
+              </OptionGroup>
+            </>
+          )}
           <OptionGroup caption="Affidabilità">
             <ReliabilityOptions value={affidabilita} onChange={setAffidabilita} />
           </OptionGroup>

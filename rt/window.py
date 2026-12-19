@@ -5,6 +5,7 @@ pywebview viene caricato solo nell'app installata, mai per 'rt web'.
 import atexit
 import ctypes
 import importlib
+import inspect
 import json
 import os
 import re
@@ -134,7 +135,7 @@ def _send_window_signal(action: str, pid: Optional[int] = None, timeout: float =
         return False
 
 
-def _bring_to_front_windows(window) -> None:
+def _bring_to_front_windows(window, title: str = "RT") -> None:
     """Su Windows (riapertura dopo --after-update) porta la finestra davanti alle altre."""
     if sys.platform != "win32":
         return
@@ -158,7 +159,7 @@ def _bring_to_front_windows(window) -> None:
         user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
         user.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
         user.SetForegroundWindow.argtypes = [wintypes.HWND]
-        hwnd = user.FindWindowW(None, "RT")
+        hwnd = user.FindWindowW(None, title)
         if hwnd:
             owner = wintypes.DWORD()
             user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
@@ -366,11 +367,120 @@ _window_start_time = 0.0
 _announced_tokens = set()
 _announce_lock = threading.Lock()  # file_in_attesa e il watcher non consegnano due volte lo stesso file
 _programmatic_close = False
+_guide_window = None
+_guide_lock = threading.Lock()
+_GUIDE_PATH_RE = re.compile(r"\A(?:\?cerca=1|[a-z0-9-]+(?:#[a-z0-9-]+)?)?\Z")
+
+
+def _validate_guide_path(percorso: str) -> bool:
+    return isinstance(percorso, str) and bool(_GUIDE_PATH_RE.match(percorso))
+
+
+def _guide_route_to_percorso(route: str) -> str:
+    """Converte una rotta /guida del menu Aiuto nel percorso accettato da apri_guida."""
+    if not isinstance(route, str):
+        return ""
+    clean = route.strip()
+    if clean in ("/guida", "/guida/"):
+        return ""
+    if clean.startswith("/guida/?"):
+        return clean[len("/guida/"):]
+    if clean.startswith("/guida?"):
+        return clean[len("/guida"):]
+    if clean.startswith("/guida#"):
+        return "index" + clean[len("/guida"):]
+    if clean.startswith("/guida/"):
+        return clean[len("/guida/"):]
+    return clean
+
+
+def _guide_window_position(main_window, webview_mod, guide_width: int = 460) -> dict:
+    """Posiziona la guida accanto al bordo destro della finestra principale se c'è spazio sullo schermo."""
+    if main_window is None:
+        return {}
+    wx = getattr(main_window, "x", None)
+    wy = getattr(main_window, "y", None)
+    ww = getattr(main_window, "width", None)
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (wx, wy, ww)):
+        return {}
+    screens = getattr(webview_mod, "screens", None)
+    if not isinstance(screens, (list, tuple)) or not screens:
+        return {}
+    target_x = int(wx) + int(ww) + 12
+    target_y = int(wy)
+    mid_x = int(wx) + int(ww) / 2
+    mid_y = int(wy) + 50
+    chosen = None
+    for scr in screens:
+        sw = getattr(scr, "width", None)
+        sh = getattr(scr, "height", None)
+        if not isinstance(sw, (int, float)) or isinstance(sw, bool):
+            continue
+        sx = getattr(scr, "x", 0)
+        sy = getattr(scr, "y", 0)
+        sx = int(sx) if isinstance(sx, (int, float)) and not isinstance(sx, bool) else 0
+        sy = int(sy) if isinstance(sy, (int, float)) and not isinstance(sy, bool) else 0
+        sh_val = int(sh) if isinstance(sh, (int, float)) and not isinstance(sh, bool) else None
+        if sx <= mid_x < sx + sw and (sh_val is None or sy <= mid_y < sy + sh_val):
+            chosen = (sx, sy, int(sw))
+            break
+    if chosen is None:
+        scr = screens[0]
+        sw = getattr(scr, "width", None)
+        if not isinstance(sw, (int, float)) or isinstance(sw, bool):
+            return {}
+        sx = getattr(scr, "x", 0)
+        sy = getattr(scr, "y", 0)
+        sx = int(sx) if isinstance(sx, (int, float)) and not isinstance(sx, bool) else 0
+        sy = int(sy) if isinstance(sy, (int, float)) and not isinstance(sy, bool) else 0
+        chosen = (sx, sy, int(sw))
+    sx, sy, sw = chosen
+    if target_x + guide_width <= sx + sw:
+        return {"x": target_x, "y": max(sy, target_y)}
+    return {}
+
+
+def _show_guide_window(guide_win) -> None:
+    if sys.platform == "win32":
+        threading.Thread(
+            target=_bring_to_front_windows,
+            args=(guide_win,),
+            kwargs={"title": "Guida di RT"},
+            name="rt-guide-front",
+            daemon=True,
+        ).start()
+        return
+    fn = getattr(guide_win, "show", None)
+    if callable(fn):
+        try:
+            fn()
+        except Exception:
+            pass
+
+
+def _clear_guide_window(win) -> None:
+    global _guide_window
+    with _guide_lock:
+        if _guide_window is win:
+            _guide_window = None
+
+
+def _destroy_guide_window() -> None:
+    global _guide_window
+    with _guide_lock:
+        guide_win = _guide_window
+        _guide_window = None
+    if guide_win is not None:
+        try:
+            guide_win.destroy()
+        except Exception:
+            pass
 
 
 def _destroy_window(window) -> None:
     global _programmatic_close
     _programmatic_close = True
+    _destroy_guide_window()
     window.destroy()
 
 
@@ -497,7 +607,7 @@ ADVANCED_ACTIONS = (
     "diagnostica",
     "controlla_permessi",
     "copia_token",
-    "rigenera_token",
+    "scollega_dispositivi",
     "apri_nel_browser",
     "esci",
 )
@@ -525,15 +635,19 @@ class DesktopApi:
         _import_collection(self._window, self._base_url, chosen=path)
         return {"ok": True}
 
+    def _resolved_base_url(self) -> str:
+        base = self._base_url
+        if not base and hasattr(self._window, "get_current_url"):
+            curr = self._window.get_current_url()
+            if isinstance(curr, str) and "://" in curr:
+                parts = curr.split("/", 3)
+                base = f"{parts[0]}//{parts[2]}"
+        return base.rstrip("/") if isinstance(base, str) else ""
+
     def apri_aggiornamento(self):
         if not self._window:
             return None
-        base = self._base_url
-        if not base and hasattr(self._window, "get_current_url"):
-            curr = self._window.get_current_url() or ""
-            if "://" in curr:
-                parts = curr.split("/", 3)
-                base = f"{parts[0]}//{parts[2]}"
+        base = self._resolved_base_url()
         if hasattr(self._window, "show"):
             try:
                 self._window.show()
@@ -541,6 +655,45 @@ class DesktopApi:
                 pass
         _navigate_to(self._window, base, f"{INFO_PATH}#aggiornamenti")
         return self._window
+
+    def apri_guida(self, percorso: str = "") -> dict:
+        """Apre la guida in una finestra separata, o la porta in primo piano sulla pagina chiesta."""
+        global _guide_window
+        if not _validate_guide_path(percorso):
+            return {"errore": "Percorso della guida non valido."}
+        base = self._resolved_base_url()
+        target_route = f"/aiuto/{percorso}"
+        with _guide_lock:
+            existing = _guide_window
+            if existing is None:
+                if not base:
+                    return {"errore": "Indirizzo locale non ancora disponibile."}
+                import webview
+                kwargs = {
+                    "width": 460,
+                    "height": 720,
+                    "min_size": (360, 400),
+                    "text_select": True,
+                    "zoomable": True,
+                    "js_api": self,
+                }
+                kwargs.update(_guide_window_position(self._window, webview, guide_width=460))
+                if sys.platform == "win32":
+                    ico_path = os.path.join(paths.project_root(), "rt.ico")
+                    if os.path.isfile(ico_path):
+                        try:
+                            if "icon" in inspect.signature(webview.create_window).parameters:
+                                kwargs["icon"] = ico_path
+                        except (ValueError, TypeError):
+                            pass
+                win = webview.create_window("Guida di RT", f"{base}{target_route}", **kwargs)
+                if hasattr(win, "events") and hasattr(win.events, "closed"):
+                    win.events.closed += lambda: _clear_guide_window(win)
+                _guide_window = win
+                return {"ok": True}
+        _navigate_to(existing, base, target_route)
+        _show_guide_window(existing)
+        return {"ok": True}
 
     def badge(self, count: int) -> None:
         from rt import window_signals
@@ -892,6 +1045,15 @@ class DesktopApi:
 
         return {"ok": True, "factor": factor}
 
+    def nuovo_accesso(self) -> dict:
+        """Crea un codice monouso per il rientro automatico nella finestra dell'app."""
+        try:
+            from rt.api import auth
+            return {"login_code": auth.create_login_code()}
+        except Exception as exc:
+            _log(f"Nuovo accesso non creato: {exc}")
+            return {"errore": str(exc)}
+
     def azioni_avanzate(self) -> list[str]:
         """Nomi delle azioni avanzate disponibili su questo sistema (contratto Impostazioni)."""
         return [
@@ -907,7 +1069,7 @@ class DesktopApi:
             return {"ok": False, "messaggio": "Controllo permessi non disponibile su questo sistema."}
         window_required = {
             "backup", "esporta_tutto", "importa", "ripristina_pre_aggiornamento",
-            "diagnostica", "controlla_permessi", "copia_token", "rigenera_token", "esci",
+            "diagnostica", "controlla_permessi", "copia_token", "scollega_dispositivi", "esci",
         }
         if nome in window_required and not self._window:
             return {"ok": False, "messaggio": "Finestra non disponibile."}
@@ -922,7 +1084,7 @@ class DesktopApi:
                 "diagnostica": lambda: _maintenance(self._window, "doctor"),
                 "controlla_permessi": lambda: _check_permissions(self._window, self._base_url),
                 "copia_token": lambda: _copy_token(self._window),
-                "rigenera_token": lambda: _regenerate_token(self._window, self._base_url),
+                "scollega_dispositivi": lambda: _disconnect_other_devices(self._window, self._base_url),
                 "apri_nel_browser": lambda: _open_in_browser(self._base_url),
                 "esci": lambda: _quit_rt(self._window, self._base_url),
             }
@@ -1449,8 +1611,8 @@ def _copy_token(window):
     token = auth.saved_token()
     if not token:
         msg = ("Il token attuale non è salvato, quindi non posso copiarlo (è stato creato da "
-               "una versione precedente di RT o senza portachiavi). Usa Rigenera token: "
-               "quello nuovo viene copiato negli appunti.")
+               "una versione precedente di RT o senza portachiavi). Esegui 'rt api --reset-token' "
+               "nel Terminale per generarne uno nuovo.")
         if _is_ui_action():
             return {"ok": False, "errore": msg}
         _notice(window, msg)
@@ -1468,34 +1630,27 @@ def _copy_token(window):
     _notice(window, "Token copiato negli appunti.")
 
 
-def _regenerate_token(window, base_url: str):
+def _disconnect_other_devices(window, base_url: str):
     from rt.api import auth
     via_ui = _is_ui_action()
     if not via_ui and not window.create_confirmation_dialog(
-            "Rigenera token", "Il token attuale smette di funzionare: script, Swagger e browser "
-            "collegati dovranno usare quello nuovo. Continuare?"):
+            "Scollega gli altri dispositivi",
+            "Telefoni e browser collegati dovranno inquadrare un nuovo QR. Continuare?"):
         return
     try:
-        token = auth.reset_token()
+        removed = auth.drop_other_sessions(None)
     except Exception as exc:
-        _log(f"Token non rigenerato: {exc}")
+        _log(f"Altri dispositivi non scollegati: {exc}")
         if via_ui:
-            return {"ok": False, "errore": f"Non riesco a rigenerare il token: {exc}"}
-        _notice(window, f"Non riesco a rigenerare il token: {exc}")
+            return {"ok": False, "errore": f"Non riesco a scollegare gli altri dispositivi: {exc}"}
+        _notice(window, f"Non riesco a scollegare gli altri dispositivi: {exc}")
         return
-    try:
-        _copy_to_clipboard(token)
-        copied = True
-    except Exception as exc:
-        _log(f"Token nuovo non copiato: {exc}")
-        copied = False
-    msg = ("Token nuovo copiato negli appunti." if copied else
-           "Token rigenerato, ma non riesco a copiarlo negli appunti: riprova con Copia token.")
+    msg = "Altri dispositivi scollegati." if removed else "Nessun altro dispositivo collegato."
     if via_ui:
         return {"ok": True, "messaggio": msg, "login_code": auth.create_login_code()}
     _notice(window, msg)
-    # Il reset chiude anche la sessione di questa finestra: la riapre con un link monouso.
-    window.load_url(f"{base_url}/login?code={auth.create_login_code()}")
+    # La sessione di questa finestra non è leggibile dal processo nativo: si riapre con un link monouso.
+    window.load_url(f"{base_url}/login?code={auth.create_login_code()}&app=1")
 
 
 def _guide_slugify(text: str) -> str:
@@ -1515,18 +1670,25 @@ def _navigate_to(window, base_url: str, route: str) -> None:
     window.load_url(f"{base_url}{route}")
 
 
-def _open_guide(window, base_url: str, route: str):
-    """Apre la guida navigando dentro l'app, senza ricaricare la pagina: così «Indietro»
-    della guida riporta alla pagina da cui si è entrati. Ricarica solo se l'app non risponde."""
-    _navigate_to(window, base_url, route)
+def _open_guide(window, base_url: str, route: str, api=None) -> dict:
+    """Apre la guida nella finestra dedicata, convertendo le rotte /guida del menu Aiuto."""
+    percorso = _guide_route_to_percorso(route)
+    target_api = api
+    if target_api is None:
+        js_api = getattr(window, "js_api", None)
+        if isinstance(js_api, DesktopApi):
+            target_api = js_api
+        else:
+            target_api = DesktopApi(window, base_url=base_url)
+    return target_api.apri_guida(percorso)
 
 
-def _build_guide_menu(window, base_url: str):
+def _build_guide_menu(window, base_url: str, api=None):
     from webview.menu import Menu, MenuAction
     import yaml
 
     items = [
-        MenuAction("Cerca nella guida…", lambda: _open_guide(window, base_url, "/guida?cerca=1"))
+        MenuAction("Cerca nella guida…", lambda: _open_guide(window, base_url, "/guida?cerca=1", api=api))
     ]
 
     guide_dir = os.path.join(paths.project_root(), "docs", "guida")
@@ -1546,7 +1708,9 @@ def _build_guide_menu(window, base_url: str):
             pass
 
     if not file_order and os.path.isdir(guide_dir):
-        file_order = sorted([f[:-3] for f in os.listdir(guide_dir) if f.endswith(".md") and f != "COME-MODIFICARE.md"])
+        file_order = sorted(
+            [f[:-3] for f in os.listdir(guide_dir) if f.endswith(".md") and f not in ("COME-MODIFICARE.md", "STILE.md")]
+        )
 
     for slug in file_order:
         md_path = os.path.join(guide_dir, f"{slug}.md")
@@ -1572,14 +1736,14 @@ def _build_guide_menu(window, base_url: str):
         for sec_title, anchor in sections:
             route = f"/guida/{slug}#{anchor}" if slug != "index" else f"/guida#{anchor}"
             def make_handler(target_route):
-                return lambda: _open_guide(window, base_url, target_route)
+                return lambda: _open_guide(window, base_url, target_route, api=api)
             page_actions.append(MenuAction(sec_title, make_handler(route)))
 
         if page_actions:
             items.append(Menu(page_title, page_actions))
         else:
             route = f"/guida/{slug}" if slug != "index" else "/guida"
-            items.append(MenuAction(page_title, lambda r=route: _open_guide(window, base_url, r)))
+            items.append(MenuAction(page_title, lambda r=route: _open_guide(window, base_url, r, api=api)))
 
     return Menu("Aiuto", items)
 
@@ -1625,7 +1789,7 @@ def _menu(window, base_url: str, api=None):
         MenuSeparator(),
         Menu("Autenticazione", [
             MenuAction("Copia token", lambda: _copy_token(window)),
-            MenuAction("Rigenera token…", lambda: _regenerate_token(window, _base())),
+            MenuAction("Scollega gli altri dispositivi…", lambda: _disconnect_other_devices(window, _base())),
         ]),
         MenuAction("Apri nel browser", browser),
         MenuAction("Ricarica", lambda: window.load_url(window.get_current_url() or _base())),
@@ -1637,7 +1801,7 @@ def _menu(window, base_url: str, api=None):
         MenuAction("Esci da RT", quit_rt),
     ])
     return [Menu("__app__" if sys.platform == "darwin" else "RT", actions),
-            _build_guide_menu(window, _base())]
+            _build_guide_menu(window, _base(), api=api)]
 
 
 def about_options(info: dict, versions: dict | None = None) -> dict:
@@ -2049,7 +2213,7 @@ def _run_window(
         if prepare_fn is None:
             from rt.api import auth
             url = f"{base_url}/login?code={auth.create_login_code()}&app=1"
-            window = webview.create_window("RT", url, width=1280, height=820, min_size=(900, 600),
+            window = webview.create_window("RT", url, width=1280, height=820, min_size=(480, 500),
                                            text_select=True, zoomable=True, js_api=api)
         else:
             show_details = _is_shift_pressed() if shift_pressed is None else bool(shift_pressed)
@@ -2059,7 +2223,7 @@ def _run_window(
                 show_details=show_details,
                 initial_phase=initial_phase,
             )
-            window = webview.create_window("RT", html=splash_html, width=1280, height=820, min_size=(900, 600),
+            window = webview.create_window("RT", html=splash_html, width=1280, height=820, min_size=(480, 500),
                                            text_select=True, zoomable=True, js_api=api)
         api._window = window
         from rt import window_reveal
@@ -2141,6 +2305,7 @@ def _run_window(
 
         def closing():
             if _programmatic_close:
+                _destroy_guide_window()
                 return True
             if sys.platform == "win32":
                 try:
@@ -2150,7 +2315,10 @@ def _run_window(
                         return False
                 except Exception:
                     pass
-            return _allow_quit_close(window, api._base_url or (base_url or ""))
+            allow = _allow_quit_close(window, api._base_url or (base_url or ""))
+            if allow:
+                _destroy_guide_window()
+            return allow
 
         window.events.loaded += loaded
         window.events.initialized += initialized
@@ -2276,6 +2444,7 @@ def _run_window(
             webbrowser.open(f"{fallback_base.rstrip('/')}/login?code={auth.create_login_code()}")
         return 0
     finally:
+        _destroy_guide_window()
         stop_watcher.set()
         wake_watcher.set()
         if cleanup_signal is not None:

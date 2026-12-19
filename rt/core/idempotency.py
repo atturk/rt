@@ -540,7 +540,7 @@ def _check_phase_status_impl(
             jev = classifier_jev(read_config(), "relevance")
             generic = ("Classificazione di rilevanza delle unità modificata dopo la revisione scientifica"
                        if jev.relevance_model and jev.relevance_mode == "active"
-                       else "draft.json o segments.json modificati dopo la revisione scientifica")
+                       else "Il testo è cambiato dopo la Verifica: rifalla per controllarlo.")
             return PhaseStatus.STALE, stale_reason(lesson_dir, "review", current_rec, generic)
 
         # Controllo hash artefatto se parziale
