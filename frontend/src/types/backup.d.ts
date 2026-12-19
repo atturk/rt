@@ -62,6 +62,7 @@ declare global {
         azioni_avanzate?: () => Promise<string[]> | string[]
         azione_avanzata?: (nome: string) => Promise<DesktopActionResult> | DesktopActionResult
         conferma_azione?: (azione: string, percorso: string) => Promise<DesktopActionResult> | DesktopActionResult
+        nuovo_accesso?: () => Promise<{ login_code?: string; errore?: string }> | { login_code?: string; errore?: string }
       }
     }
   }

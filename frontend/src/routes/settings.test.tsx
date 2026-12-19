@@ -219,4 +219,25 @@ describe('Le otto sezioni', () => {
       delete window.pywebview
     }
   })
+  it('Info e aggiornamenti: gruppo Configurazione senza scollega nell’app desktop, con «Scollega questo dispositivo» fuori dall’app', async () => {
+    sessionStorage.clear()
+    delete window.pywebview
+    realSettings('/impostazioni/info-aggiornamenti')
+    const configGroup = await screen.findByRole('region', { name: 'Configurazione' })
+    expect(configGroup).toBeVisible()
+    expect(within(configGroup).getByRole('button', { name: 'Scollega questo dispositivo' })).toBeVisible()
+    expect(screen.queryByText("Esci dall'account")).toBeNull()
+
+    cleanup()
+    window.pywebview = { api: { salva_copia_backup: vi.fn() } }
+    try {
+      realSettings('/impostazioni/info-aggiornamenti')
+      const desktopConfigGroup = await screen.findByRole('region', { name: 'Configurazione' })
+      expect(desktopConfigGroup).toBeVisible()
+      expect(within(desktopConfigGroup).queryByRole('button', { name: 'Scollega questo dispositivo' })).toBeNull()
+      expect(within(desktopConfigGroup).queryByText('Scollega questo dispositivo')).toBeNull()
+    } finally {
+      delete window.pywebview
+    }
+  })
 })

@@ -298,6 +298,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/sessions/scollega-altri": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scollega gli altri dispositivi (solo da questo computer) */
+        post: operations["disconnect_other_sessions_api_v1_auth_sessions_scollega_altri_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/calendar/day": {
         parameters: {
             query?: never;
@@ -6323,6 +6340,14 @@ export interface components {
              */
             names: string[];
         };
+        /** DisconnectOthersResult */
+        DisconnectOthersResult: {
+            /**
+             * Scollegati
+             * @description Numero di altri dispositivi scollegati
+             */
+            scollegati: number;
+        };
         /** DocumentEditCheck */
         DocumentEditCheck: {
             /**
@@ -11788,6 +11813,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    disconnect_other_sessions_api_v1_auth_sessions_scollega_altri_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisconnectOthersResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
             };
         };
     };

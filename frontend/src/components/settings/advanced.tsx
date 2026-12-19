@@ -9,6 +9,7 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { copyFromRequest } from '@/lib/copyText'
+import { isLoopback } from '@/lib/deviceLogin'
 import { fetchExport } from '@/lib/fileExport'
 import { exportLessonsMultiple, trackFileExport } from '@/lib/fileStatus'
 import { formatBytes } from '@/lib/jobs'
@@ -89,16 +90,16 @@ const DESKTOP_ACTIONS: DesktopActionSpec[] = [
     group: 'accesso',
     label: 'Copia token',
     buttonLabel: 'Copia',
-    description: 'Copia il codice di accesso locale per browser o altri dispositivi.',
+    description: 'Per script e strumenti per sviluppatori.',
   },
   {
-    id: 'rigenera_token',
+    id: 'scollega_dispositivi',
     group: 'accesso',
-    label: 'Rigenera token',
-    buttonLabel: 'Rigenera',
-    description: 'Genera un nuovo codice di accesso invalidando quello precedente.',
-    confirmTitle: 'Rigenerare il token locale?',
-    confirmBody: 'I browser o dispositivi già collegati dovranno accedere di nuovo con il nuovo token.',
+    label: 'Scollega gli altri dispositivi',
+    buttonLabel: 'Scollega',
+    description: 'Disconnette telefoni e browser collegati senza cambiare il token.',
+    confirmTitle: 'Scollegare gli altri dispositivi?',
+    confirmBody: 'Telefoni e browser collegati dovranno inquadrare un nuovo QR.',
   },
   {
     id: 'apri_nel_browser',
@@ -166,12 +167,35 @@ function useDesktopAdvancedBridge() {
   return { hasBridge, actions }
 }
 
+async function runDisconnectOthers(
+  setBusy: (busy: boolean) => void,
+  onNotice: (message: string | null) => void,
+  onError: (message: string | null) => void,
+) {
+  setBusy(true)
+  onError(null)
+  onNotice(null)
+  try {
+    const data = await unwrap(api.POST('/api/v1/auth/sessions/scollega-altri'))
+    onNotice(
+      data.scollegati === 0
+        ? 'Nessun altro dispositivo collegato.'
+        : `Dispositivi scollegati: ${data.scollegati}.`,
+    )
+  } catch (err) {
+    onError(errorMessage(err))
+  } finally {
+    setBusy(false)
+  }
+}
+
 /**
  * Sezione Impostazioni -> Avanzate: sostituisce il vecchio menu nativo RT su macOS/Windows
  * e in browser espone soltanto le azioni realmente disponibili via API.
  */
 export function AvanzateSection() {
   const { hasBridge, actions } = useDesktopAdvancedBridge()
+  const onThisComputer = typeof window !== 'undefined' && isLoopback(window.location.origin)
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [copiedToken, setCopiedToken] = useState(false)
   const [diagnostics, setDiagnostics] = useState<DiagnosticsReport | null>(null)
@@ -278,11 +302,11 @@ export function AvanzateSection() {
       {hasBridge ? (
         <>
           {DESKTOP_GROUPS.map((group) => {
-            const visible = DESKTOP_ACTIONS.filter(
-              (item) =>
-                item.group === group.key &&
-                (!actions || actions.has(item.id) || item.id === 'apri_nel_browser'),
-            )
+            const visible = DESKTOP_ACTIONS.filter((item) => {
+              if (item.group !== group.key) return false
+              if (item.id === 'scollega_dispositivi' && !onThisComputer) return false
+              return !actions || actions.has(item.id) || item.id === 'apri_nel_browser'
+            })
             if (visible.length === 0 && group.key !== 'dati') return null
             const showCopyLogsAtEnd =
               group.key === 'dati' && !visible.some((item) => item.id === 'mostra_registri')
@@ -374,7 +398,16 @@ export function AvanzateSection() {
             onConfirm={() => {
               const target = pendingConfirm
               setPendingConfirm(null)
-              if (target) void runDesktopAction(target.id)
+              if (!target) return
+              if (target.id === 'scollega_dispositivi') {
+                void runDisconnectOthers(
+                  (busy) => setBusyAction(busy ? 'scollega_dispositivi' : null),
+                  setNotice,
+                  setError,
+                )
+              } else {
+                void runDesktopAction(target.id)
+              }
             }}
           >
             {pendingConfirm?.confirmBody}
@@ -529,11 +562,14 @@ function BrowserAdvancedActions({
   onNotice: (message: string | null) => void
   onError: (message: string | null) => void
 }) {
+  const onThisComputer = typeof window !== 'undefined' && isLoopback(window.location.origin)
   const lessons = useLessons()
   const readyIds = (lessons.data ?? []).filter((l) => l.phases.rewrite === 'VALID').map((l) => l.id)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [importing, setImporting] = useState(false)
   const [importJobId, setImportJobId] = useState<string | null>(null)
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false)
+  const [disconnecting, setDisconnecting] = useState(false)
   const [confirmQuit, setConfirmQuit] = useState(false)
   const [quitting, setQuitting] = useState(false)
 
@@ -640,6 +676,27 @@ function BrowserAdvancedActions({
         </p>
       )}
 
+      {onThisComputer && (
+        <SettingsGroup title="Accesso">
+          <SettingsRow
+            label="Scollega gli altri dispositivi"
+            description="Disconnette telefoni e browser collegati senza cambiare il token."
+            compactControl
+            control={
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={disconnecting}
+                data-testid="advanced-action-scollega_dispositivi"
+                onClick={() => setConfirmDisconnect(true)}
+              >
+                {disconnecting ? 'Attendi…' : 'Scollega'}
+              </Button>
+            }
+          />
+        </SettingsGroup>
+      )}
+
       <SettingsGroup title="Applicazione">
         <SettingsRow
           label="Chiudi RT"
@@ -658,6 +715,20 @@ function BrowserAdvancedActions({
           }
         />
       </SettingsGroup>
+
+      <ConfirmDialog
+        open={confirmDisconnect}
+        title="Scollegare gli altri dispositivi?"
+        confirmLabel="Scollega"
+        confirmDisabled={disconnecting}
+        onCancel={() => setConfirmDisconnect(false)}
+        onConfirm={() => {
+          setConfirmDisconnect(false)
+          void runDisconnectOthers(setDisconnecting, onNotice, onError)
+        }}
+      >
+        Telefoni e browser collegati dovranno inquadrare un nuovo QR.
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={confirmQuit}

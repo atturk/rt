@@ -50,6 +50,7 @@ import { IconButton, IconLink } from '@/components/ui/icon-button'
 import { openGuide } from '@/lib/guide'
 import { useIsPhone } from '@/lib/phone'
 import { cn } from '@/lib/utils'
+import { isDesktopApp } from '@/lib/zoom'
 import { SettingsDisclosure, SettingsGroup, SettingsPage, SettingsRow } from '@/components/settings/ui'
 import { SETUP_PATH } from './setupGate'
 
@@ -335,25 +336,35 @@ export function DeviceSettingsPage() { return <DeviceAccessSection /> }
 function InfoActions() {
   const logout = useLogout()
   const navigate = useNavigate()
+  const desktopApp = isDesktopApp()
   return (
-    <SettingsGroup title="Sessione e configurazione">
+    <SettingsGroup title="Configurazione">
       <SettingsRow
         label="Configurazione guidata"
         description="Rivedi connessioni, modelli e Telegram passo passo."
         compactControl
         control={<IconLink to={SETUP_PATH} label="Configurazione guidata" icon={Wand2} />}
       />
-      <SettingsRow
-        label="Esci dall'account"
-        compactControl
-        control={<IconButton label="Esci" icon={LogOut} disabled={logout.isPending} onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })} />}
-      />
+      {!desktopApp && (
+        <SettingsRow
+          label="Scollega questo dispositivo"
+          compactControl
+          control={
+            <IconButton
+              label="Scollega questo dispositivo"
+              icon={LogOut}
+              disabled={logout.isPending}
+              onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })}
+            />
+          }
+        />
+      )}
     </SettingsGroup>
   )
 }
 export function InfoSettingsPage() {
   return (
-    <SettingsPage title="Info e aggiornamenti" description="Versione di RT, aggiornamenti, novità, spazio su disco e sessione.">
+    <SettingsPage title="Info e aggiornamenti" description="Versione di RT, aggiornamenti, novità e spazio su disco.">
       <InfoSection />
       <InfoActions />
       <ScrollToHash />
@@ -362,7 +373,7 @@ export function InfoSettingsPage() {
 }
 export function AvanzateSettingsPage() {
   return (
-    <SettingsPage title="Avanzate" description="Cartelle dati, backup, diagnostica, token locali e chiusura di RT.">
+    <SettingsPage title="Avanzate" description="Cartelle dati, backup, diagnostica, accesso locale e chiusura di RT.">
       <AvanzateSection />
       <ScrollToHash />
     </SettingsPage>

@@ -55,7 +55,7 @@ def test_u1_azione_avanzata_nessun_modale_nativo(isolated_rt_env, tmp_path, monk
     window = FakeWindow()
     monkeypatch.setattr(win_mod, "_notice", lambda w, msg: notice_calls.append(msg))
     monkeypatch.setattr("rt.api.auth.saved_token", lambda: "tok-12345")
-    monkeypatch.setattr("rt.api.auth.reset_token", lambda: "tok-new-99")
+    monkeypatch.setattr("rt.api.auth.drop_other_sessions", lambda keep: 2)
     monkeypatch.setattr("rt.api.auth.create_login_code", lambda: "code-abc")
     monkeypatch.setattr(win_mod, "_copy_to_clipboard", lambda text: True)
 
@@ -64,10 +64,10 @@ def test_u1_azione_avanzata_nessun_modale_nativo(isolated_rt_env, tmp_path, monk
     res_copy = api.azione_avanzata("copia_token")
     assert res_copy == {"ok": True, "copiato": True}
 
-    res_regen = api.azione_avanzata("rigenera_token")
-    assert res_regen["ok"] is True
-    assert res_regen["login_code"] == "code-abc"
-    assert "Token nuovo" in res_regen["messaggio"]
+    res_disc = api.azione_avanzata("scollega_dispositivi")
+    assert res_disc["ok"] is True
+    assert res_disc["login_code"] == "code-abc"
+    assert "Altri dispositivi scollegati" in res_disc["messaggio"]
 
     monkeypatch.setattr(win_mod, "_chosen_file", lambda w, save=False: str(tmp_path / "export-test.zip"))
     monkeypatch.setattr("rt.db.engine.require_database", lambda: object())

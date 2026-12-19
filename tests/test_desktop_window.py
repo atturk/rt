@@ -1045,35 +1045,48 @@ def test_invalid_import_never_stops_services(data, webview, monkeypatch):
     assert 'ZIP non valido' in fake.evaluate_js.call_args.args[0]
 
 
-def test_auth_menu_copies_and_regenerates_token(monkeypatch, webview):
+def test_auth_menu_copies_token_and_disconnects_others(monkeypatch, webview):
     monkeypatch.setattr(sys, "platform", "linux")
     win = webview.create_window.return_value
     menu = window._menu(win, "http://127.0.0.1:8765")[0].items
     section = next(x for x in menu if getattr(x, "title", None) == "Autenticazione")
-    copy, regenerate = section.items
-    assert [copy.title, regenerate.title] == ["Copia token", "Rigenera token…"]
+    copy, disconnect = section.items
+    assert [copy.title, disconnect.title] == ["Copia token", "Scollega gli altri dispositivi…"]
     copied, notices = [], []
     monkeypatch.setattr(window, "_copy_to_clipboard", copied.append)
     monkeypatch.setattr(window, "_notice", lambda w, message: notices.append(message))
 
     monkeypatch.setattr(auth, "saved_token", lambda: None)
     copy.function()
-    assert copied == [] and "Rigenera token" in notices[-1]
+    assert copied == [] and "rt api --reset-token" in notices[-1]
     monkeypatch.setattr(auth, "saved_token", lambda: "attuale")
     copy.function()
     assert copied == ["attuale"] and notices[-1] == "Token copiato negli appunti."
 
-    reset = Mock(return_value="nuovo")
-    monkeypatch.setattr(auth, "reset_token", reset)
+    drop_others = Mock(return_value=2)
+    monkeypatch.setattr(auth, "drop_other_sessions", drop_others)
     monkeypatch.setattr(auth, "create_login_code", lambda: "monouso")
     win.create_confirmation_dialog.return_value = False
-    regenerate.function()
-    reset.assert_not_called()
+    disconnect.function()
+    drop_others.assert_not_called()
     win.create_confirmation_dialog.return_value = True
-    regenerate.function()
-    assert copied[-1] == "nuovo" and notices[-1] == "Token nuovo copiato negli appunti."
-    # La sessione della finestra è chiusa dal reset: si riapre con un link monouso.
-    win.load_url.assert_called_with("http://127.0.0.1:8765/login?code=monouso")
+    disconnect.function()
+    drop_others.assert_called_once_with(None)
+    assert notices[-1] == "Altri dispositivi scollegati."
+    win.load_url.assert_called_with("http://127.0.0.1:8765/login?code=monouso&app=1")
+
+
+def test_desktop_api_nuovo_accesso(monkeypatch):
+    api = window.DesktopApi(Mock(), base_url="http://127.0.0.1:8765")
+    monkeypatch.setattr(auth, "create_login_code", lambda: "codice-auto")
+    assert api.nuovo_accesso() == {"login_code": "codice-auto"}
+
+    def boom():
+        raise RuntimeError("db chiuso")
+
+    monkeypatch.setattr(auth, "create_login_code", boom)
+    res = api.nuovo_accesso()
+    assert "errore" in res and "db chiuso" in res["errore"]
 
 
 def test_condividi_native(monkeypatch):

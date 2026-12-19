@@ -607,7 +607,7 @@ ADVANCED_ACTIONS = (
     "diagnostica",
     "controlla_permessi",
     "copia_token",
-    "rigenera_token",
+    "scollega_dispositivi",
     "apri_nel_browser",
     "esci",
 )
@@ -1045,6 +1045,15 @@ class DesktopApi:
 
         return {"ok": True, "factor": factor}
 
+    def nuovo_accesso(self) -> dict:
+        """Crea un codice monouso per il rientro automatico nella finestra dell'app."""
+        try:
+            from rt.api import auth
+            return {"login_code": auth.create_login_code()}
+        except Exception as exc:
+            _log(f"Nuovo accesso non creato: {exc}")
+            return {"errore": str(exc)}
+
     def azioni_avanzate(self) -> list[str]:
         """Nomi delle azioni avanzate disponibili su questo sistema (contratto Impostazioni)."""
         return [
@@ -1060,7 +1069,7 @@ class DesktopApi:
             return {"ok": False, "messaggio": "Controllo permessi non disponibile su questo sistema."}
         window_required = {
             "backup", "esporta_tutto", "importa", "ripristina_pre_aggiornamento",
-            "diagnostica", "controlla_permessi", "copia_token", "rigenera_token", "esci",
+            "diagnostica", "controlla_permessi", "copia_token", "scollega_dispositivi", "esci",
         }
         if nome in window_required and not self._window:
             return {"ok": False, "messaggio": "Finestra non disponibile."}
@@ -1075,7 +1084,7 @@ class DesktopApi:
                 "diagnostica": lambda: _maintenance(self._window, "doctor"),
                 "controlla_permessi": lambda: _check_permissions(self._window, self._base_url),
                 "copia_token": lambda: _copy_token(self._window),
-                "rigenera_token": lambda: _regenerate_token(self._window, self._base_url),
+                "scollega_dispositivi": lambda: _disconnect_other_devices(self._window, self._base_url),
                 "apri_nel_browser": lambda: _open_in_browser(self._base_url),
                 "esci": lambda: _quit_rt(self._window, self._base_url),
             }
@@ -1602,8 +1611,8 @@ def _copy_token(window):
     token = auth.saved_token()
     if not token:
         msg = ("Il token attuale non è salvato, quindi non posso copiarlo (è stato creato da "
-               "una versione precedente di RT o senza portachiavi). Usa Rigenera token: "
-               "quello nuovo viene copiato negli appunti.")
+               "una versione precedente di RT o senza portachiavi). Esegui 'rt api --reset-token' "
+               "nel Terminale per generarne uno nuovo.")
         if _is_ui_action():
             return {"ok": False, "errore": msg}
         _notice(window, msg)
@@ -1621,34 +1630,27 @@ def _copy_token(window):
     _notice(window, "Token copiato negli appunti.")
 
 
-def _regenerate_token(window, base_url: str):
+def _disconnect_other_devices(window, base_url: str):
     from rt.api import auth
     via_ui = _is_ui_action()
     if not via_ui and not window.create_confirmation_dialog(
-            "Rigenera token", "Il token attuale smette di funzionare: script, Swagger e browser "
-            "collegati dovranno usare quello nuovo. Continuare?"):
+            "Scollega gli altri dispositivi",
+            "Telefoni e browser collegati dovranno inquadrare un nuovo QR. Continuare?"):
         return
     try:
-        token = auth.reset_token()
+        removed = auth.drop_other_sessions(None)
     except Exception as exc:
-        _log(f"Token non rigenerato: {exc}")
+        _log(f"Altri dispositivi non scollegati: {exc}")
         if via_ui:
-            return {"ok": False, "errore": f"Non riesco a rigenerare il token: {exc}"}
-        _notice(window, f"Non riesco a rigenerare il token: {exc}")
+            return {"ok": False, "errore": f"Non riesco a scollegare gli altri dispositivi: {exc}"}
+        _notice(window, f"Non riesco a scollegare gli altri dispositivi: {exc}")
         return
-    try:
-        _copy_to_clipboard(token)
-        copied = True
-    except Exception as exc:
-        _log(f"Token nuovo non copiato: {exc}")
-        copied = False
-    msg = ("Token nuovo copiato negli appunti." if copied else
-           "Token rigenerato, ma non riesco a copiarlo negli appunti: riprova con Copia token.")
+    msg = "Altri dispositivi scollegati." if removed else "Nessun altro dispositivo collegato."
     if via_ui:
         return {"ok": True, "messaggio": msg, "login_code": auth.create_login_code()}
     _notice(window, msg)
-    # Il reset chiude anche la sessione di questa finestra: la riapre con un link monouso.
-    window.load_url(f"{base_url}/login?code={auth.create_login_code()}")
+    # La sessione di questa finestra non è leggibile dal processo nativo: si riapre con un link monouso.
+    window.load_url(f"{base_url}/login?code={auth.create_login_code()}&app=1")
 
 
 def _guide_slugify(text: str) -> str:
@@ -1787,7 +1789,7 @@ def _menu(window, base_url: str, api=None):
         MenuSeparator(),
         Menu("Autenticazione", [
             MenuAction("Copia token", lambda: _copy_token(window)),
-            MenuAction("Rigenera token…", lambda: _regenerate_token(window, _base())),
+            MenuAction("Scollega gli altri dispositivi…", lambda: _disconnect_other_devices(window, _base())),
         ]),
         MenuAction("Apri nel browser", browser),
         MenuAction("Ricarica", lambda: window.load_url(window.get_current_url() or _base())),
