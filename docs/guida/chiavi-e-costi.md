@@ -56,7 +56,7 @@ Il costo vero, dopo:
 
 I costi veri sono in dollari, come li conteggiano i servizi.
 
-Un esempio misurato: 81 lezioni di un semestre, 104 ore di audio, sono costate 4,26 $ in tutto, circa 0,04 $ per ora di audio. Il totale comprende ogni chiamata all'IA: fasi, domande, arricchimento e Chat dello Studio. Il costo dipende dai modelli che scegli.
+Un esempio misurato, con un uso tipico per un semestre: 81 lezioni, 104 ore di audio, 4,26 $ in tutto, circa 0,04 $ per ora di audio. Il totale comprende ogni chiamata all'IA: fasi, domande, arricchimento e Chat dello Studio. La sola rielaborazione di un'ora di lezione costa di solito meno. Il costo dipende dai modelli che scegli.
 
 ## Spendere meno
 
