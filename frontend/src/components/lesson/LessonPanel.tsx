@@ -77,6 +77,8 @@ export function LessonPanel({
   onClearSelection,
   selectedNoteId,
   onSelectNote,
+  droppedSourceFiles,
+  onDroppedSourceFilesConsumed,
 }: {
   view: PanelView
   lesson: Schemas['LessonDetail']
@@ -89,6 +91,8 @@ export function LessonPanel({
   onClearSelection?: () => void
   selectedNoteId?: number | null
   onSelectNote?: (noteId: number | null) => void
+  droppedSourceFiles?: File[]
+  onDroppedSourceFilesConsumed?: () => void
 }) {
   const [panelWidths, setPanelWidths] = useState<Record<ResizablePanelView, number>>(() => ({
     arricchimento: getInitialPanelWidth(RESIZABLE_STORAGE_KEYS.arricchimento),
@@ -238,7 +242,15 @@ export function LessonPanel({
           <IconButton label="Chiudi il pannello" icon={X} onClick={onClose} className="-mr-2" />
         </div>
         <div key={view} className="rt-panel-body-switch flex flex-col flex-1">
-          {view === 'dettagli' && <DetailsPanel lesson={lesson} sections={sections} editingDocument={editingDocument} />}
+          {view === 'dettagli' && (
+            <DetailsPanel
+              lesson={lesson}
+              sections={sections}
+              editingDocument={editingDocument}
+              droppedFiles={droppedSourceFiles}
+              onDroppedFilesConsumed={onDroppedSourceFilesConsumed}
+            />
+          )}
           {view === 'verifica' && <ReviewPanel lesson={lesson} beforeAction={beforeReviewAction} />}
           {view === 'domande' && (
             <QuestionsPanel

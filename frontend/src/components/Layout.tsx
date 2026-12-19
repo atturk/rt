@@ -14,6 +14,7 @@ import { useOpenedFiles } from '@/lib/useOpenedFiles'
 import { PageBody } from '@/components/shell/PageHeader'
 import { NewLessonContext, type NewLessonOptions } from '@/components/shell/newLesson'
 import { GlobalFileDrop } from '@/components/shell/GlobalFileDrop'
+import { fileExtension } from '@/components/shell/globalFileDropUtils'
 import { useConverters } from '@/api/converters'
 import { Alert } from '@/components/ui/alert'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
@@ -167,6 +168,35 @@ export function Layout() {
   useLiveUpdates(me.isSuccess)
   useDesktopJobSignals()
   const { error: openedFileError, clearError: clearOpenedFileError } = useOpenedFiles(openNewLesson)
+  const [dropError, setDropError] = useState<string | null>(null)
+  const handleGlobalDrop = useCallback(async (files: File[]) => {
+    setDropError(null)
+    const lessonFiles: File[] = []
+    for (const file of files) {
+      const ext = fileExtension(file)
+      if (ext === '.rtdb') {
+        setDropError('Per importare una collezione .rtdb, fai doppio clic sul file oppure usa Impostazioni > Avanzate > Importa.')
+      } else if (ext === '.rtcal') {
+        try {
+          const text = await file.text()
+          const data: unknown = JSON.parse(text)
+          if (!data || typeof data !== 'object' || Array.isArray(data)) {
+            throw new Error('File non valido')
+          }
+          navigate('/impostazioni/materie-calendario', {
+            state: { importCalendarFile: { name: file.name, data: data as Record<string, unknown> } },
+          })
+        } catch {
+          setDropError(`Impossibile leggere l'orario da ${file.name}.`)
+        }
+      } else {
+        lessonFiles.push(file)
+      }
+    }
+    if (lessonFiles.length > 0) {
+      openNewLesson({ initialFiles: lessonFiles })
+    }
+  }, [navigate, openNewLesson])
 
   if (me.isError && me.error instanceof ApiError && me.error.status === 401) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />
@@ -236,18 +266,18 @@ export function Layout() {
       {/* Non lazy: il velo deve rispondere anche al primo trascinamento subito dopo l'avvio. */}
       <GlobalFileDrop
         disabled={!!newLessonOptions}
-        onDropFiles={(files) => openNewLesson({ initialFiles: files })}
+        onDropFiles={(files) => { void handleGlobalDrop(files) }}
       />
       <Suspense fallback={null}><ImageViewer /></Suspense>
       <Suspense fallback={null}><BackupDialog /></Suspense>
       <Suspense fallback={null}><FileStatusBar /></Suspense>
-      {openedFileError && (
+      {(openedFileError || dropError) && (
         <div className="fixed bottom-4 right-4 z-50 max-w-md">
           <Alert tone="danger" className="flex items-center justify-between gap-2">
-            <span>{openedFileError}</span>
+            <span>{openedFileError || dropError}</span>
             <button
               type="button"
-              onClick={clearOpenedFileError}
+              onClick={() => { clearOpenedFileError(); setDropError(null) }}
               className="text-xs underline hover:no-underline"
             >
               Chiudi

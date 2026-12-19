@@ -52,7 +52,7 @@ import { SetupIncompleteNotice } from '@/components/settings/SetupIncompleteNoti
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
 import { Modal } from '@/components/ui/modal'
-import { AUDIO_EXTENSIONS, formatBytes } from '@/lib/jobs'
+import { AUDIO_EXTENSIONS, MATERIAL_EXTENSIONS, formatBytes } from '@/lib/jobs'
 import { cancelUpload, enqueueUpload, isUploadActive, useUpload, type UploadSend } from '@/lib/uploadQueue'
 import { usePptxConverterGuard } from '@/components/shell/PptxConverterWarning'
 import { cn } from '@/lib/utils'
@@ -60,8 +60,7 @@ import { cn } from '@/lib/utils'
 const DROP_LABEL = "Trascina l'audio o il pacchetto della lezione, o fai clic"
 const DROP_TEXT = "Trascina qui l'audio della lezione, slide, PDF o foto, oppure un pacchetto .zip. Clic per scegliere."
 
-// Stesso insieme di rt/core/materials.py (MATERIAL_EXTENSIONS): il server rifiuta il resto.
-const MATERIAL_EXTENSIONS = ['.pdf', '.png', '.jpg', '.jpeg', '.heic', '.pptx', '.docx', '.txt', '.md']
+// MATERIAL_EXTENSIONS arriva da @/lib/jobs (stesso insieme di rt/core/materials.py).
 
 function isAudioFile(file: File): boolean {
   const dot = file.name.lastIndexOf('.')

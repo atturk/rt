@@ -2,7 +2,7 @@ import { AddSourceDialog } from '@/components/sources/AddSourceDialog'
 import { NotaControl } from '@/components/sources/SourceControls'
 import { compressPages, type SourceOptions } from '@/api/archive'
 import { ImageInfoModal, type ImageInfoTarget } from '@/components/images/ImageInfoModal'
-import { useState, useRef, type DragEvent, type KeyboardEvent } from 'react'
+import { useEffect, useState, useRef, type DragEvent, type KeyboardEvent } from 'react'
 import {
   ChevronDown,
   FileText,
@@ -43,7 +43,8 @@ import { LinkMenuButton } from '@/components/ui/menu'
 import { Modal } from '@/components/ui/modal'
 import { Tooltip } from '@/components/ui/tooltip'
 import { MergeAudioToggle } from '@/components/lessons/MergeAudioToggle'
-import { formatBytes } from '@/lib/jobs'
+import { AUDIO_EXTENSIONS, MATERIAL_EXTENSIONS, formatBytes } from '@/lib/jobs'
+import { fileExtension } from '@/components/shell/globalFileDropUtils'
 import { formatSourceSize, formatVersionDate } from '@/lib/sourcesFormat'
 import { cn } from '@/lib/utils'
 import { useIsPhone } from '@/lib/phone'
@@ -98,7 +99,15 @@ function photoCaption(nome: string): string {
   return stem.length > 12 ? `${stem.slice(0, 11)}…` : stem
 }
 
-export function SourcesSection({ lessonId }: { lessonId: number }) {
+export function SourcesSection({
+  lessonId,
+  droppedFiles,
+  onDroppedFilesConsumed,
+}: {
+  lessonId: number
+  droppedFiles?: File[]
+  onDroppedFilesConsumed?: () => void
+}) {
   const phone = useIsPhone()
   const [pendingMaterials, setPendingMaterials] = useState<File[]>([])
   const [editingSource, setEditingSource] = useState<SourceItem | null>(null)
@@ -161,10 +170,8 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
   }
 
   // Upload handlers
-  const handleAudioSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? [])
+  const processAudioFiles = async (files: File[]) => {
     if (!files.length) return
-    if (audioInputRef.current) audioInputRef.current.value = ''
     if (files.length === 1) {
       setActionError(null)
       try {
@@ -177,6 +184,18 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
     }
     setPendingAudios(files)
     setUnisciAudio(true)
+  }
+
+  const processMaterialFiles = (files: File[]) => {
+    if (!files.length) return
+    guardPptxFiles(files, () => setPendingMaterials((prev) => [...prev, ...files]))
+  }
+
+  const handleAudioSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? [])
+    if (!files.length) return
+    if (audioInputRef.current) audioInputRef.current.value = ''
+    await processAudioFiles(files)
   }
 
   const handleUploadPendingAudios = async () => {
@@ -197,9 +216,17 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
   const handleMaterialsSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? [])
     if (materialsInputRef.current) materialsInputRef.current.value = ''
-    if (!files.length) return
-    guardPptxFiles(files, () => setPendingMaterials(files))
+    processMaterialFiles(files)
   }
+
+  useEffect(() => {
+    if (!droppedFiles || droppedFiles.length === 0) return
+    const audios = droppedFiles.filter((f) => AUDIO_EXTENSIONS.includes(fileExtension(f)))
+    const materials = droppedFiles.filter((f) => MATERIAL_EXTENSIONS.includes(fileExtension(f)))
+    onDroppedFilesConsumed?.()
+    if (audios.length > 0) void processAudioFiles(audios)
+    if (materials.length > 0) processMaterialFiles(materials)
+  }, [droppedFiles]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveMaterial = async (options: SourceOptions) => {
     if (editingSource) {
@@ -441,7 +468,7 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
           ref={audioInputRef}
           type="file"
           multiple
-          accept=".mp3,.m4a,.wav,.ogg,.aac,.flac,audio/*"
+          accept={[...AUDIO_EXTENSIONS, 'audio/*'].join(',')}
           className="hidden"
           onChange={handleAudioSelected}
         />
@@ -449,7 +476,7 @@ export function SourcesSection({ lessonId }: { lessonId: number }) {
           ref={materialsInputRef}
           type="file"
           multiple
-          accept=".pdf,.png,.jpg,.jpeg,.heic,.pptx,.docx,.txt,.md"
+          accept={MATERIAL_EXTENSIONS.join(',')}
           className="hidden"
           onChange={handleMaterialsSelected}
         />

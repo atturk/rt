@@ -138,23 +138,44 @@ function formatDataOra(data: string, ora: string): string {
   return ora ? `${dateFormatted} · ${ora}` : dateFormatted
 }
 
-function parseDataOra(input: string): { data?: string; ora?: string } {
+function parseDataOra(input: string): { data?: string; ora?: string; invalid?: boolean } {
   const trimmed = input.trim()
   if (!trimmed) return {}
   const match = trimmed.match(/^(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2})(?:\s*[·\s]\s*(\d{1,2}:\d{2}))?$/)
-  if (!match) return {}
+  if (!match) return { invalid: true }
   const rawDate = match[1]
   const rawTime = match[2]
-  let data: string | undefined
+  let year: number
+  let month: number
+  let day: number
   if (rawDate.includes('/')) {
     const [d, m, y] = rawDate.split('/')
-    data = `${y.padStart(4, '20')}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`
+    day = Number(d)
+    month = Number(m)
+    year = Number(y)
   } else {
-    data = rawDate
+    const [y, m, d] = rawDate.split('-')
+    year = Number(y)
+    month = Number(m)
+    day = Number(d)
   }
+  const check = new Date(year, month - 1, day)
+  if (
+    month < 1 || month > 12 ||
+    day < 1 || day > 31 ||
+    check.getFullYear() !== year ||
+    check.getMonth() !== month - 1 ||
+    check.getDate() !== day
+  ) {
+    return { invalid: true }
+  }
+  const data = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
   let ora: string | undefined
   if (rawTime) {
     const [h, m] = rawTime.split(':')
+    const hour = Number(h)
+    const minute = Number(m)
+    if (hour > 23 || minute > 59) return { invalid: true }
     ora = `${h.padStart(2, '0')}:${m.padStart(2, '0')}`
   } else {
     ora = ''
@@ -166,10 +187,14 @@ export function DetailsPanel({
   lesson: l,
   sections,
   editingDocument = false,
+  droppedFiles,
+  onDroppedFilesConsumed,
 }: {
   lesson: Schemas['LessonDetail']
   sections: Section[]
   editingDocument: boolean
+  droppedFiles?: File[]
+  onDroppedFilesConsumed?: () => void
 }) {
   const navigate = useNavigate()
   const deleteInputId = useId()
@@ -179,6 +204,7 @@ export function DetailsPanel({
   const [title, setTitle] = useState(l.titolo || '')
   const [materia, setMateria] = useState(l.materia || '')
   const [dataOra, setDataOra] = useState(formatDataOra(l.data, l.ora))
+  const [dataOraError, setDataOraError] = useState<string | null>(null)
   const [docente, setDocente] = useState(l.docente || '')
   const [editingComment, setEditingComment] = useState(false)
   const [commentDraft, setCommentDraft] = useState(l.commento_ia || '')
@@ -194,6 +220,7 @@ export function DetailsPanel({
     setTitle(l.titolo || '')
     setMateria(l.materia || '')
     setDataOra(formatDataOra(l.data, l.ora))
+    setDataOraError(null)
     setDocente(l.docente || '')
     setEditingComment(false)
     setCommentDraft(l.commento_ia || '')
@@ -215,6 +242,11 @@ export function DetailsPanel({
 
   const saveMetadata = (overrides?: Partial<Schemas['LessonMetadataUpdate']>) => {
     const parsed = parseDataOra(dataOra)
+    if (parsed.invalid) {
+      setDataOraError('Usa gg/mm/aaaa · hh:mm')
+      return
+    }
+    setDataOraError(null)
     const payload: Schemas['LessonMetadataUpdate'] = {
       titolo: title.trim() || l.titolo,
       materia: materia.trim() || l.materia,
@@ -415,7 +447,11 @@ export function DetailsPanel({
     <div className="flex flex-col gap-4 text-body" data-testid="details-panel">
       <LessonUpdateBar lessonId={l.id} inPanel />
       {/* Sezione Fonti e Versioni */}
-      <SourcesSection lessonId={l.id} />
+      <SourcesSection
+        lessonId={l.id}
+        droppedFiles={droppedFiles}
+        onDroppedFilesConsumed={onDroppedFilesConsumed}
+      />
       <hr className="border-border" />
 
       {/* Campi metadati */}
@@ -464,12 +500,22 @@ export function DetailsPanel({
             id="details-datetime"
             value={dataOra}
             disabled={busy}
-            onChange={(e) => setDataOra(e.target.value)}
+            aria-invalid={dataOraError ? true : undefined}
+            aria-describedby={dataOraError ? 'details-datetime-error' : undefined}
+            onChange={(e) => {
+              setDataOra(e.target.value)
+              if (dataOraError) setDataOraError(null)
+            }}
             onBlur={() => saveMetadata()}
             onKeyDown={(e) => {
               if (e.key === 'Enter') saveMetadata()
             }}
           />
+          {dataOraError && (
+            <p id="details-datetime-error" role="alert" className="text-meta text-danger">
+              {dataOraError}
+            </p>
+          )}
         </div>
         <div className="col-span-2 flex flex-col gap-1">
           <label htmlFor="details-teacher" className="text-meta text-muted-foreground">

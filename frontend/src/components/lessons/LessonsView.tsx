@@ -225,7 +225,7 @@ export function LessonsHeaderActions({
 
 const DOT_CLASSES: Record<LessonStatus, string> = {
   'in-corso': 'bg-muted-foreground animate-[rt-pulse_1.8s_ease-in-out_infinite]',
-  'da-verificare': 'bg-muted-foreground',
+  'da-verificare': 'bg-amber-500',
   errore: 'bg-danger',
   pronta: 'bg-muted-foreground',
   'da-completare': 'border border-muted-foreground bg-transparent',

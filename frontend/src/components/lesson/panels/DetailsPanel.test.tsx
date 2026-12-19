@@ -467,3 +467,18 @@ it('mostra LessonUpdateBar con inPanel in cima al pannello Dettagli prima di Sou
   expect(bar).toHaveAttribute('data-in-panel', 'true')
   expect(bar.compareDocumentPosition(sources) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
+
+it('mostra errore sotto Data e ora per formato non valido e non salva', () => {
+  render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
+  const input = screen.getByLabelText('Data e ora')
+  fireEvent.change(input, { target: { value: '99/99/2026' } })
+  fireEvent.blur(input)
+  expect(screen.getByRole('alert')).toHaveTextContent('Usa gg/mm/aaaa · hh:mm')
+  expect(input).toHaveAttribute('aria-invalid', 'true')
+  expect(mutateMetadata).not.toHaveBeenCalled()
+
+  fireEvent.change(input, { target: { value: '03/10/2026 · 14:30' } })
+  expect(screen.queryByRole('alert')).toBeNull()
+  fireEvent.blur(input)
+  expect(mutateMetadata).toHaveBeenCalledWith(expect.objectContaining({ data: '2026-10-03', ora: '14:30' }))
+})

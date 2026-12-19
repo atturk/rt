@@ -257,6 +257,9 @@ export function progressPercent(progress: Job['progress']): number | null {
 
 export const AUDIO_EXTENSIONS = ['.m4a', '.mp3', '.wav', '.aac', '.flac', '.ogg', '.m4b', '.wma']
 
+/** Stesso insieme di rt/core/materials.py (MATERIAL_EXTENSIONS): il server rifiuta il resto. */
+export const MATERIAL_EXTENSIONS = ['.pdf', '.png', '.jpg', '.jpeg', '.heic', '.pptx', '.docx', '.txt', '.md']
+
 /** Controllo prima dell'upload: l'API rifiuta comunque (415/413) con un messaggio suo. */
 export function audioFileProblem(files: { name: string; size: number }[]): string | null {
   if (files.length === 0) return 'Scegli almeno un file audio.'

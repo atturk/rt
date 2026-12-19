@@ -711,7 +711,7 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
         )}
         {effectiveMainModel && estimate.data?.cost_eur != null && (
           <p className="text-meta text-muted-foreground" data-testid="wizard-cost-estimate">
-            Costo stimato per una lezione di 2 ore: <strong className="font-semibold text-foreground">{estimate.data.formatted}</strong>
+            Costo stimato per una lezione di 90 minuti: <strong className="font-semibold text-foreground">{estimate.data.formatted}</strong>
           </p>
         )}
       </div>

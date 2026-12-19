@@ -3,10 +3,13 @@ import { Upload } from 'lucide-react'
 import {
   ENRICHMENT_MEDIA_DRAG_EVENT,
   ENRICHMENT_MEDIA_DROP_EVENT,
+  LESSON_SOURCES_DROP_EVENT,
   hasAcceptedDrag,
   isAcceptedFile,
   isEnrichmentPanelOpen,
   isExcludedTarget,
+  isLessonDropZoneActive,
+  isLessonSourceFile,
   isMediaFile,
   isMediaOnlyDrag,
 } from './globalFileDropUtils'
@@ -95,6 +98,12 @@ export function GlobalFileDrop({
       if (!e.dataTransfer || !hasAcceptedDrag(e.dataTransfer)) return
       const files = all.filter(isAcceptedFile)
       if (files.length === 0) return
+
+      // Sulla pagina di una lezione (fuori dall'editor), audio e materiali si aggiungono come fonti.
+      if (isLessonDropZoneActive() && files.every(isLessonSourceFile)) {
+        window.dispatchEvent(new CustomEvent(LESSON_SOURCES_DROP_EVENT, { detail: { files } }))
+        return
+      }
 
       onDropFiles(files)
     }

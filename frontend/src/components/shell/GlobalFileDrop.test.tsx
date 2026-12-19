@@ -208,4 +208,37 @@ describe('GlobalFileDrop (UI3)', () => {
       window.innerWidth = originalWidth
     }
   })
+
+  it('accetta .m4b e .heic, rifiuta .opus e .webp, e su pagina lezione instrada audio/materiali come fonti', () => {
+    const onDrop = vi.fn()
+    const sourceDrop = vi.fn()
+    window.addEventListener('rt-lesson-sources-drop', sourceDrop)
+
+    const { unmount } = render(<GlobalFileDrop onDropFiles={onDrop} />)
+    for (const name of ['a.opus', 'b.webp']) {
+      fireEvent.dragEnter(window, { dataTransfer: { types: ['Files'], files: [new File(['x'], name)] } })
+      expect(screen.queryByTestId('global-drop-veil')).not.toBeInTheDocument()
+    }
+    const m4b = new File(['x'], 'lezione.m4b')
+    fireEvent.dragEnter(window, { dataTransfer: { types: ['Files'], files: [m4b] } })
+    expect(screen.getByTestId('global-drop-veil')).toBeInTheDocument()
+    fireEvent.drop(window, { dataTransfer: { types: ['Files'], files: [m4b] } })
+    expect(onDrop).toHaveBeenCalledWith([m4b])
+    unmount()
+
+    onDrop.mockClear()
+    const heic = new File(['x'], 'foto.heic')
+    render(
+      <div data-lesson-drop-zone>
+        <div data-testid="sources-section" />
+        <GlobalFileDrop onDropFiles={onDrop} />
+      </div>,
+    )
+    fireEvent.dragEnter(screen.getByTestId('sources-section'), { dataTransfer: { types: ['Files'], files: [heic] } })
+    expect(screen.getByTestId('global-drop-veil')).toBeInTheDocument()
+    fireEvent.drop(screen.getByTestId('sources-section'), { dataTransfer: { types: ['Files'], files: [heic] } })
+    expect(onDrop).not.toHaveBeenCalled()
+    expect(sourceDrop).toHaveBeenCalledWith(expect.objectContaining({ detail: { files: [heic] } }))
+    window.removeEventListener('rt-lesson-sources-drop', sourceDrop)
+  })
 })

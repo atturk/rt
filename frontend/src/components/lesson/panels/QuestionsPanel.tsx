@@ -115,7 +115,11 @@ export function QuestionsPanel({
     () =>
       new Set(
         (issuesQuery.data?.items ?? [])
-          .filter((item) => !item.decision || item.needs_reconfirmation)
+          .filter(
+            (item) =>
+              (!item.decision || item.needs_reconfirmation) &&
+              !String((item.issue as { type?: string })?.type ?? '').startsWith('ERR_ASR'),
+          )
           .map((item) => String((item.issue as { unit_id?: string })?.unit_id || ''))
           .filter(Boolean),
       ),

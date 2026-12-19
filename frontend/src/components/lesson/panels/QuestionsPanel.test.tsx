@@ -800,4 +800,20 @@ describe('QuestionsPanel', () => {
       mockMultiUnitQuestion = false
     }
   })
+
+  it('ignora le segnalazioni ERR_ASR* nel conteggio da porre', () => {
+    mockIssuesItems = [
+      { issue: { unit_id: '1.2', type: 'ERR_ASR_ST' }, decision: null, needs_reconfirmation: false },
+      { issue: { unit_id: '1.2', type: 'ERR_ASR_LLM' }, decision: null, needs_reconfirmation: false },
+    ]
+    const { unmount } = renderPanel()
+    expect(screen.getByTestId('questions-panel')).toHaveTextContent('2 domande da porre')
+    unmount()
+
+    mockIssuesItems = [
+      { issue: { unit_id: '1.2', type: 'ERR_CONCETTUALE' }, decision: null, needs_reconfirmation: false },
+    ]
+    renderPanel()
+    expect(screen.getByTestId('questions-panel')).toHaveTextContent('1 domanda da porre')
+  })
 })

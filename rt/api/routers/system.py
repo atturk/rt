@@ -192,13 +192,14 @@ def system_info(_actor: Actor) -> SystemInfo:
     from rt.core import bundle, donazioni, paths
     from rt.core.config import _default_project_root
     from rt.core.feedback import feedback_url
-    from rt.core.version import get_current_version, get_update_channel, is_prerelease
+    from rt.core.app_update import effective_channel
+    from rt.core.version import get_current_version, is_prerelease
     root = _default_project_root()
     version = get_current_version(root)
     build_str = bundle.format_build(bundle.build_info(root))
     return SystemInfo(version=version, prerelease=is_prerelease(version),
                       build=build_str,
-                      update_channel=get_update_channel(),
+                      update_channel=effective_channel(version),
                       install_dir=str(root), data_dir=str(paths.data_dir()), config_dir=str(paths.config_dir(root)),
                       python_version=platform.python_version(),
                       platform=f"{platform.system()} {platform.release()} ({platform.machine()})",
