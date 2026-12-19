@@ -78,7 +78,7 @@ Personalizzabili, tranne Annulla, Ripeti e Cerca.
 | Home | Ricomincia l'unità |
 | ⌥← / ⌥→ | Unità precedente o successiva |
 | S | Stato successivo dell'unità |
-| L oppure Esc | Torna allo Studio (Esc chiude prima le impostazioni, se aperte) |
+| L oppure Esc | Torna allo Studio sull'ultima parola letta (Esc chiude prima le impostazioni, se aperte) |
 
 ## Ripasso
 
