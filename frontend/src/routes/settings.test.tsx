@@ -220,3 +220,40 @@ describe('Le otto sezioni', () => {
     }
   })
 })
+
+describe('Info e aggiornamenti: lezione di esempio', () => {
+  function renderInfo(lessons: object[]) {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    vi.spyOn(api, 'GET').mockImplementation(((path: string) => Promise.resolve({
+      data: path === '/api/v1/settings' ? testSettings : path === '/api/v1/lessons' ? lessons
+        : path === '/api/v1/system/cache' ? { audio: { entries: 0, bytes: 0 }, waveform: { entries: 0, bytes: 0 }, total: { entries: 0, bytes: 0 } } : {},
+      response: new Response('{}', { status: 200 }),
+    })) as never)
+    const post = vi.spyOn(api, 'POST').mockResolvedValue({
+      data: { lesson_id: 7, materia: 'ESEMPIO', titolo: 'Introduzione a RT' },
+      error: undefined,
+      response: new Response('{}', { status: 201 }),
+    } as never)
+    const settings = areas.flatMap(a => a.routes).filter(r => r.path === 'impostazioni')
+    function Location() { return <output data-testid="location">{useLocation().pathname}</output> }
+    const router = createMemoryRouter([{ element: <><Location /><Outlet /></>, children: [...settings, { path: '/lezioni/:id', element: <p>Lezione</p> }] }], { initialEntries: ['/impostazioni/info'] })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
+    return post
+  }
+  it('crea la lezione e la apre', async () => {
+    const post = renderInfo([{ id: 1, titolo: 'Termodinamica' }])
+    const button = await screen.findByRole('button', { name: 'Crea la lezione di esempio' })
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+    await userEvent.click(button)
+    expect(post).toHaveBeenCalledWith('/api/v1/lessons/sample')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/lezioni/7'))
+  })
+  it('spento se una lezione si chiama già «Introduzione a RT»', async () => {
+    const post = renderInfo([{ id: 3, titolo: 'Introduzione a RT' }])
+    const button = await screen.findByRole('button', { name: 'Crea la lezione di esempio' })
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+    await userEvent.click(button)
+    expect(post).not.toHaveBeenCalled()
+  })
+})

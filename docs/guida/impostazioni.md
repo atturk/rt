@@ -151,6 +151,7 @@ Telefono, tablet, un altro computer e agenti: vedi [Altri dispositivi](/guida/al
 - **Novità**: cosa è cambiato in ogni versione.
 - **Spazio e cache**: **Svuota la cache** cancella audio e forme d'onda temporanei, che RT ricrea quando servono. **Alleggerisci l'audio delle lezioni** converte WAV e FLAC in AAC (.m4a) e i PNG in WebP, e cancella gli audio uniti o grezzi non più usati.
 - **Configurazione guidata**: riapre la configurazione passo passo (connessioni, modelli, Telegram).
+- **Lezione di esempio**: crea di nuovo **Introduzione a RT**, se l'hai eliminata, e la apre. È spento finché c'è una lezione con quel titolo.
 
 > [!WARNING]
 > **Alleggerisci l'audio delle lezioni** sostituisce i file originali: un WAV convertito non torna WAV. Se ti servono gli originali, fai prima un backup.

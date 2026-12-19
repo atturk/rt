@@ -18,11 +18,12 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 
-import { errorMessage } from '@/api/client'
-import { useLogout } from '@/api/hooks'
+import { api, errorMessage, unwrap } from '@/api/client'
+import { useLessons, useLogout } from '@/api/hooks'
 import { useSettings, useSystemInfo, type Settings } from '@/api/settings'
 import { DeviceAccessSection } from '@/components/settings/device-access'
 import { ComponentsSection } from '@/components/settings/components'
@@ -332,6 +333,31 @@ export function TelegramSettingsPage() {
   )
 }
 export function DeviceSettingsPage() { return <DeviceAccessSection /> }
+/** Ricrea la lezione di esempio; spento se una lezione con il suo titolo c'è già. */
+const SAMPLE_LESSON_TITLE = 'Introduzione a RT'
+function SampleLessonRow() {
+  const lessons = useLessons()
+  const client = useQueryClient()
+  const navigate = useNavigate()
+  const create = useMutation({
+    mutationFn: () => unwrap(api.POST('/api/v1/lessons/sample')),
+    onSuccess: (res) => {
+      void client.invalidateQueries({ queryKey: ['lessons'] })
+      void navigate(`/lezioni/${res.lesson_id}`)
+    },
+  })
+  const exists = (Array.isArray(lessons.data) ? lessons.data : []).some((l) => l.titolo?.trim() === SAMPLE_LESSON_TITLE)
+  const unavailable = lessons.isLoading ? 'Controllo le lezioni…' : exists ? 'C\'è già: si chiama «Introduzione a RT»' : null
+  return (
+    <SettingsRow
+      label="Lezione di esempio"
+      description={create.isError ? <span className="text-danger">{errorMessage(create.error)}</span> : 'Una lezione già elaborata per provare RT, gratis.'}
+      compactControl
+      testId="settings-sample-lesson"
+      control={<IconButton label="Crea la lezione di esempio" icon={Sparkles} unavailable={unavailable} disabled={create.isPending} onClick={() => create.mutate()} />}
+    />
+  )
+}
 function InfoActions() {
   const logout = useLogout()
   const navigate = useNavigate()
@@ -343,6 +369,7 @@ function InfoActions() {
         compactControl
         control={<IconLink to={SETUP_PATH} label="Configurazione guidata" icon={Wand2} />}
       />
+      <SampleLessonRow />
       <SettingsRow
         label="Esci dall'account"
         compactControl
