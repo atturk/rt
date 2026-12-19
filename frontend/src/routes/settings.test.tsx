@@ -109,7 +109,6 @@ describe('Le otto sezioni', () => {
   it('Supporta RT: senza donazioni_url ma con URL community il bottone resta visibile e mostra solo schede A e B', async () => {
     realSettings('/impostazioni/aspetto', false, {
       donazioni_url: '',
-      community_telegram_url: 'https://t.me/+6isfKTAFLc9jMGI0',
       community_discord_url: 'https://discord.gg/caqnzNyXnE',
     })
     const nav = await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })

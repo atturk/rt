@@ -246,7 +246,6 @@ it('Info mostra la riga Build quando l’API la fornisce e non la mostra quando 
     python_version: '3.12.3',
     platform: 'Darwin 24.1.0 (arm64)',
     donazioni_url: '',
-    community_telegram_url: '',
     community_discord_url: '',
     feedback_bug_url: '',
     feedback_feature_url: '',

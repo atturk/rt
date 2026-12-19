@@ -3,8 +3,7 @@
 # Pagina Ko-fi: il sito la apre nel pannello sopra la pagina (iframe con hidefeed/embed).
 DONAZIONI_URL = "https://ko-fi.com/attilio_o"
 
-# Gruppi pubblici della community per aiutare altri studenti.
-COMMUNITY_TELEGRAM_URL = "https://t.me/+6isfKTAFLc9jMGI0"
+# Server Discord pubblico della community per aiutare altri studenti.
 COMMUNITY_DISCORD_URL = "https://discord.gg/caqnzNyXnE"
 
 

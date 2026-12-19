@@ -149,7 +149,7 @@ kbd { font: 12px var(--mono); padding: 1px 6px; border: 1px solid var(--border);
 .chiave-card b { font-size: 22px; letter-spacing: -.02em; }
 .chiave-card .t > span { color: var(--mute); font-size: 15px; }
 .chiave-card .fr { font-size: 22px; color: var(--acc); }
-.aiuto { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+.aiuto { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 18px; }
 .aiuto a { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 12px; color: var(--fg); text-decoration: none; transition: border-color .2s; }
 .aiuto a:hover { border-color: var(--fg); }
 .aiuto b { font-size: 15px; }
@@ -162,8 +162,9 @@ kbd { font: 12px var(--mono); padding: 1px 6px; border: 1px solid var(--border);
 @media (hover: hover) and (pointer: fine) and (min-width: 761px) {
   .aiuto .tg { grid-template-columns: minmax(0, 1fr) auto; column-gap: 18px; align-content: center; padding: 14px 14px 14px 18px; }
   .aiuto .tg > :not(.qr) { grid-column: 1; }
-  .aiuto .tg small { display: block; align-self: end; }
-  .aiuto .tg .qr { display: block; grid-column: 2; grid-row: 1 / span 3; }
+  .aiuto .tg b { align-self: end; }
+  .aiuto .tg small { display: block; align-self: start; margin-top: 4px; }
+  .aiuto .tg .qr { display: block; grid-column: 2; grid-row: 1 / span 2; }
   .aiuto .tg[data-segnaposto] .qr, .aiuto .tg[data-segnaposto] small { display: none; }
 }
 /* Segnaposto ancora da riempire: visibili finché manca il link o l'immagine */
@@ -171,7 +172,6 @@ a[data-segnaposto] { position: relative; outline: 1.5px dashed #d08a2e; outline-
 a[data-segnaposto]::after { content: "segnaposto"; position: absolute; right: 10px; top: -10px; font: 600 10px var(--mono); padding: 2px 6px; border-radius: 6px; background: #d08a2e; color: #fff; }
 @media (max-width: 760px) {
   .lista li { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 18px; }
-  .aiuto { grid-template-columns: minmax(0, 1fr); }
   .poi .chiave-card { grid-template-columns: 40px minmax(0, 1fr); padding: 20px; }
   .chiave-card .k { width: 40px; height: 40px; } .chiave-card .fr { display: none; } .chiave-card b { font-size: 19px; }
 }

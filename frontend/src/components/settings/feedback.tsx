@@ -2,6 +2,7 @@ import { ArrowLeft, Bug, Lightbulb } from 'lucide-react'
 import { useState } from 'react'
 
 import { errorMessage } from '@/api/client'
+import discordQr from '@/assets/discord-qr.webp'
 import { useSystemInfo } from '@/api/settings'
 import { SettingsGroup, SettingsPage } from '@/components/settings/ui'
 import { Alert } from '@/components/ui/alert'
@@ -23,6 +24,7 @@ export function FeedbackSettingsPage() {
   const info = useSystemInfo().data
   const bugUrl = info?.feedback_bug_url ?? ''
   const featureUrl = info?.feedback_feature_url ?? ''
+  const discordUrl = info?.community_discord_url ?? ''
 
   const [mode, setMode] = useState<'choice' | 'bug'>('choice')
   const [saving, setSaving] = useState(false)
@@ -96,6 +98,21 @@ export function FeedbackSettingsPage() {
                 <Lightbulb className="size-5" />
               </span>
               <span className="text-body font-medium text-foreground">Proponi una funzione</span>
+            </a>
+          )}
+          {discordUrl && (
+            <a
+              href={discordUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="feedback-discord"
+              className="flex items-center justify-between gap-4 rounded-lg border bg-card p-4 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:col-span-2"
+            >
+              <span className="flex flex-col gap-1">
+                <span className="text-body font-medium text-foreground">Server Discord</span>
+                <span className="text-meta text-muted-foreground">Clicca o inquadra il codice con il telefono.</span>
+              </span>
+              <img src={discordQr} alt="Codice QR per entrare nel server Discord dal telefono" width={96} height={96} className="size-24 shrink-0 rounded-md" />
             </a>
           )}
         </div>

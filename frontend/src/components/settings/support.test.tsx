@@ -7,7 +7,6 @@ import { api } from '@/api/client'
 import { PREFERENCES_KEY } from '@/lib/preferences'
 import { SupportSettingsPage } from './support'
 
-const TELEGRAM_URL = 'https://t.me/+6isfKTAFLc9jMGI0'
 const DISCORD_URL = 'https://discord.gg/caqnzNyXnE'
 const DONAZIONI_URL = 'https://ko-fi.com/example/donate'
 
@@ -15,12 +14,10 @@ let client: QueryClient
 
 function renderSupport({
   donazioniUrl = DONAZIONI_URL,
-  telegramUrl = TELEGRAM_URL,
   discordUrl = DISCORD_URL,
   preferences = {},
 }: {
   donazioniUrl?: string
-  telegramUrl?: string
   discordUrl?: string
   preferences?: Record<string, unknown>
 } = {}) {
@@ -39,7 +36,6 @@ function renderSupport({
           python_version: '3.12.3',
           platform: 'Darwin 24.1.0 (arm64)',
           donazioni_url: donazioniUrl,
-          community_telegram_url: telegramUrl,
           community_discord_url: discordUrl,
           feedback_bug_url: '',
           feedback_feature_url: '',
@@ -92,10 +88,7 @@ describe('SupportSettingsPage', () => {
     expect(share.compareDocumentPosition(community) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(community.compareDocumentPosition(donate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    const telegram = screen.getByTestId('support-telegram')
-    expect(telegram).toHaveAttribute('href', TELEGRAM_URL)
-    expect(telegram).toHaveAttribute('target', '_blank')
-    expect(telegram).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(screen.queryByTestId('support-telegram')).toBeNull()
 
     const discord = screen.getByTestId('support-discord')
     expect(discord).toHaveAttribute('href', DISCORD_URL)
@@ -138,20 +131,11 @@ describe('SupportSettingsPage', () => {
     expect(screen.queryByTestId('support-donate')).toBeNull()
   })
 
-  it('senza URL community nasconde la scheda B; con un solo URL mostra solo quel pulsante', async () => {
-    renderSupport({ telegramUrl: '', discordUrl: '' })
+  it('senza URL Discord nasconde la scheda B', async () => {
+    renderSupport({ discordUrl: '' })
     expect(await screen.findByTestId('support-share')).toBeInTheDocument()
     expect(await screen.findByTestId('support-donate')).toBeInTheDocument()
     expect(screen.queryByTestId('support-community')).toBeNull()
-
-    cleanup()
-    client.clear()
-    vi.restoreAllMocks()
-
-    renderSupport({ telegramUrl: TELEGRAM_URL, discordUrl: '' })
-    expect(await screen.findByTestId('support-community')).toBeInTheDocument()
-    expect(screen.getByTestId('support-telegram')).toBeInTheDocument()
-    expect(screen.queryByTestId('support-discord')).toBeNull()
   })
 
   it('scheda C: Ko-fi invia donated e «Ho già donato» invia already_donated mostrando Grazie!', async () => {

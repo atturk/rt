@@ -188,7 +188,7 @@ Cosa contiene il file e chi lo riceve: [Privacy](/guida/privacy#segnalazioni-di-
 Il pulsante blu in fondo alla barra delle Impostazioni.
 
 - **Condividi i file fatti con RT**: lascia il logo «Rielaborato con RT» nella prima pagina dei PDF.
-- **Aiuta altri studenti**: i gruppi Telegram e Discord, dove gli utenti si rispondono a vicenda. Sono pubblici: non incollare chiavi, token o registri. Per i registri usa [Bug e feedback](#bug-e-feedback).
+- **Aiuta altri studenti**: il server Discord, dove gli utenti si rispondono a vicenda. È pubblico: non incollare chiavi, token o registri. Per i registri usa [Bug e feedback](#bug-e-feedback).
 - **Dona con Ko-fi**: apre Ko-fi nel browser (carta o PayPal). **Ho già donato** ferma il promemoria per 182 giorni.
 
 Il promemoria è un pulsante **Supporta RT** nella barra laterale. Compare dopo 20 giorni d'uso. Un clic apre questa pagina e lo nasconde per altri 20 giorni d'uso; un clic lungo lo nasconde per 30.
