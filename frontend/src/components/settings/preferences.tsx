@@ -7,7 +7,7 @@ import { useCopyFormat } from '@/lib/copyFormat'
 import { usePreference } from '@/lib/preferences'
 import { useSourceDefaults, type SourceDefault, type SourceKind } from '@/lib/sourceDefaults'
 import { ExtractOptions, UseOptions } from '@/components/sources/SourceControls'
-import { useRsvpPrefs, type RsvpPreference } from '@/lib/studyPrefs'
+import { useHighlighterPrefs, useRsvpPrefs, type RsvpPreference } from '@/lib/studyPrefs'
 import { STUDY_FONTS, studyFontAvailable, studyFontStack, useStudyFont, useStudyTextScale, type StudyFont } from '@/lib/studyText'
 import type { ThemePreference } from '@/lib/theme'
 import { clampRate } from '@/lib/playbackRate'
@@ -23,6 +23,7 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
   const [copy, setCopy] = useCopyFormat()
   const [rate, setRate] = usePreference('audio.rate', 1)
   const [playerFollowsUnit, setPlayerFollowsUnit] = usePreference('study.player-follows-unit', true)
+  const [highlighter, setHighlighter] = useHighlighterPrefs()
   const [pdfQr, setPdfQr] = usePreference('pdf.qr-sito', true)
   const [revealSaved, setRevealSaved] = usePreference('file.mostra-salvati', true)
   const [zoom, setZoomState] = useState(getZoom)
@@ -153,6 +154,12 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
         label="Il player segue l'unità"
         checked={playerFollowsUnit}
         onChange={setPlayerFollowsUnit}
+      />
+      <SettingsSwitch
+        id="pref-study-arrows"
+        label="Frecce ← → tra le unità"
+        checked={highlighter.arrows}
+        onChange={arrows => setHighlighter({ ...highlighter, arrows })}
       />
     </SettingsGroup>
     <StudyStatusesSection settings={settings} />

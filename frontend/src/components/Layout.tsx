@@ -1,7 +1,7 @@
 import { clearLastClosedLessonId } from '@/lib/lastClosedLesson'
 import { openGuide } from '@/lib/guide'
 import { GuideReturnContext, ReturnAddressContext, rememberGuideReturn, rememberReturnAddress, useReturnAddress } from '@/lib/returnAddress'
-import { Activity, BookOpen, Calendar, Plus, Settings, type LucideIcon } from 'lucide-react'
+import { Activity, Archive, BookOpen, Calendar, Plus, Settings, type LucideIcon } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Navigate, Outlet, useLocation, useMatches, useNavigate } from 'react-router'
 
@@ -51,6 +51,12 @@ const CALENDAR: Section = {
   label: 'Calendario',
   icon: Calendar,
   match: (path) => /^\/calendario(\/|$)/.test(path),
+}
+const ARCHIVE: Section = {
+  to: '/archivio',
+  label: 'Archivio delle fonti',
+  icon: Archive,
+  match: (path) => /^\/archivio(\/|$)/.test(path),
 }
 const JOBS: Section = { to: '/job', label: 'Lavorazioni', icon: Activity, match: (path) => /^\/(job|importa)(\/|$)/.test(path), badge: 'jobs' }
 const SETTINGS: Section = { to: '/impostazioni', label: 'Impostazioni', icon: Settings, match: (path) => /^\/(impostazioni|bot)(\/|$)/.test(path), badge: 'settings' }
@@ -237,6 +243,7 @@ export function Layout() {
           <div className="h-2" aria-hidden />
           <NavItem section={LESSONS} path={path} side="right" variant="rail" />
           <NavItem section={CALENDAR} path={path} side="right" variant="rail" />
+          <NavItem section={ARCHIVE} path={path} side="right" variant="rail" />
           <div className="flex-1" aria-hidden />
           <Suspense fallback={null}><SupportRailButton /></Suspense>
           <NavItem section={JOBS} path={path} side="right" variant="rail" />

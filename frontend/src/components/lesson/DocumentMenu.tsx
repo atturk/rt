@@ -1,4 +1,4 @@
-import { BarChart3, Brain, Copy, Image, LayoutGrid, Play, SendHorizontal, ShieldCheck, Sparkles, X, type LucideIcon } from 'lucide-react'
+import { BarChart3, Brain, Copy, Image, LayoutGrid, SendHorizontal, ShieldCheck, Sparkles, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
@@ -138,7 +138,6 @@ export function DocumentMenu({ lessonId, unitIds, ready, locate, beforeReview, r
           onClose={() => setMenu(null)}
           items={[
             { label: 'Copia', icon: Copy, onSelect: () => void copy(menu.text) },
-            { label: 'Leggi da qui', icon: Play, unavailable: 'In arrivo' },
             { label: 'Genera', icon: Sparkles, unavailable: unavailable(menu), onSelect: () => setGenerate(menu) },
             {
               label: menu.units.length > 1 ? `Domande sulle unità ${menu.units[0]}–${menu.units.at(-1)}` : `Domande sull'unità ${menu.units[0] ?? ''}`,

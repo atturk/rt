@@ -121,7 +121,6 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const [lessonIndex, setLessonIndex] = useState(0)
   const [unitIndex, setUnitIndex] = useState(0)
   const [phase, setPhase] = useState<'lettura' | 'domande'>(onlyUnits ? 'domande' : 'lettura')
-  const [rereading, setRereading] = useState(false)
   const [indexOpen, setIndexOpen] = useState(false)
   const [finished, setFinished] = useState(false)
   const lesson = lessons[lessonIndex] ?? null
@@ -212,10 +211,10 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   }
 
   useEffect(() => {
-    if (!unit || finished || (phase !== 'lettura' && !rereading)) return
+    if (!unit || finished || phase !== 'lettura') return
     const timer = window.setTimeout(() => markRead(unit.id), 3000)
     return () => window.clearTimeout(timer)
-  }, [lesson?.id, unit?.id, phase, rereading, finished, markRead]) // oxlint-disable-line react-hooks/exhaustive-deps
+  }, [lesson?.id, unit?.id, phase, finished, markRead]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   const goToUnit = (idx: number) => {
     anchor.current = null
@@ -224,7 +223,6 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     lessonJump.close()
     setUnitIndex(idx)
     setPhase('lettura')
-    setRereading(false)
     window.scrollTo?.({ top: 0 })
   }
 
@@ -233,7 +231,6 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     readingScroll.current = 0
     setZenMinHeight(0)
     lessonJump.close()
-    setRereading(false)
     if (units && unitIndex + 1 < units.length) {
       setUnitIndex(unitIndex + 1)
       setPhase(onlyUnits ? 'domande' : 'lettura')
@@ -321,7 +318,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     setPhase('domande')
   }
   useLayoutEffect(() => {
-    if (phase !== 'lettura' && !rereading) return
+    if (phase !== 'lettura') return
     const restore = () => {
       const saved = anchor.current
       if (saved?.node.isConnected) window.scrollBy?.(0, saved.node.getBoundingClientRect().top - saved.top)
@@ -330,7 +327,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     restore()
     const frame = requestAnimationFrame(restore)
     return () => cancelAnimationFrame(frame)
-  }, [zenActive, phase, rereading])
+  }, [zenActive, phase])
   const [notice, setNotice] = useState<{
     kind: 'status' | 'pen' | 'eraser' | 'unit'
     label: string
@@ -382,11 +379,11 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     return () => clearTimeout(timer)
   }, [speedReading, readerMounted])
   useEffect(() => {
-    setZenLayout({ active: zenActive && (phase === 'lettura' || rereading), tint: rsvpPrefs.irlen })
+    setZenLayout({ active: zenActive && phase === 'lettura', tint: rsvpPrefs.irlen })
     return () => setZenLayout({ active: false, tint: null })
-  }, [zenActive, phase, rereading, rsvpPrefs.irlen, setZenLayout])
+  }, [zenActive, phase, rsvpPrefs.irlen, setZenLayout])
   const highlights = useStudyHighlighter({
-    root: phase === 'lettura' || rereading ? textRoot : null, lessonId: lesson?.id ?? 0, unitId: unit?.id ?? '',
+    root: phase === 'lettura' ? textRoot : null, lessonId: lesson?.id ?? 0, unitId: unit?.id ?? '',
     mode: hlMode, color: highlighterPrefs.color,
   })
   const arrows = highlighterPrefs.arrows
@@ -495,7 +492,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
 
   // Tasti ← / → per cambiare unità nella sola fase di lettura (disattivabili da study.highlighter.arrows)
   useEffect(() => {
-    if ((phase !== 'lettura' && !rereading) || speedReading) return
+    if (phase !== 'lettura' || speedReading) return
     const prevCmd = editorCommands.find(c => c.id === 'study-prev-unit')
     const nextCmd = editorCommands.find(c => c.id === 'study-next-unit')
     const copyMdCmd = editorCommands.find(c => c.id === 'study-copy-unit-markdown')
@@ -634,7 +631,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
         if (zenActive) setNotice({ kind: key === 'g' ? 'eraser' : 'pen', off: next === null, color,
           label: key === 'g' ? next ? 'Gomma attiva' : 'Gomma spenta' : next ? `Evidenziatore ${HIGHLIGHT_COLORS[color]}` : 'Evidenziatore spento' })
       } else if (key === 'c') {
-        if (!zenActive && !speedReading && (phase === 'lettura' || rereading)) {
+        if (!zenActive && !speedReading && phase === 'lettura') {
           e.preventDefault()
           setChatOpen((v) => !v)
         }
@@ -665,13 +662,13 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [phase, rereading, unitIndex, units, lessonIndex, lessons.length, speedReading, arrows, live?.status, hlMode, highlighterPrefs, zenActive, zenSettings, indexOpen, detailsOpen, textRoot, openReader, textScale, showScaleNotice, audioPlayerOpen, audioRef, currentTime, seek, shortcutPrefs]) // oxlint-disable-line react-hooks/exhaustive-deps
+  }, [phase, unitIndex, units, lessonIndex, lessons.length, speedReading, arrows, live?.status, hlMode, highlighterPrefs, zenActive, zenSettings, indexOpen, detailsOpen, textRoot, openReader, textScale, showScaleNotice, audioPlayerOpen, audioRef, currentTime, seek, shortcutPrefs]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   // Gestione swipe touch fra le unità nella fase di lettura (F1)
   const swipeStartRef = useRef<{ x: number; y: number; time: number; id: number } | null>(null)
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (phase !== 'lettura' || rereading || speedReading || !arrows) return
+    if (phase !== 'lettura' || speedReading || !arrows) return
     if (e.pointerType !== 'touch') return
     if (e.clientX <= 25) return
     if (window.getSelection()?.toString()) return
@@ -755,7 +752,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     )
   }
   const hasAudio = Boolean(loaded?.has_audio)
-  const reading = phase === 'lettura' || rereading
+  const reading = phase === 'lettura'
 
   const titleButton = (
     <Tooltip content="Dettagli della lezione">{(trigger) => <button
@@ -1009,11 +1006,6 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
               )}
             </>
           }
-          footer={
-            rereading ? (
-              <Button className="w-full max-w-(--reading-width) justify-center" onClick={() => setRereading(false)}>Torna alle domande</Button>
-            ) : undefined
-          }
         >
           {status.isError && <Alert tone="danger">{errorMessage(status.error)}</Alert>}
           {read.isError && <Alert tone="danger">{errorMessage(read.error)}</Alert>}
@@ -1048,7 +1040,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
                 </div>
               )}
       {phase === 'domande' && (
-        <div hidden={rereading}>
+        <div>
           {/* Ripasso dell'unità appena letta: la sessione di ripasso vera e propria, con
               "non lo so", voto, commento, chip per tipo e ritorno allo studio (4.2.2b3). */}
           <LightweightSession
