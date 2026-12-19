@@ -28,8 +28,8 @@
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/sito/img/lezione-scuro.webp">
-  <img src="docs/sito/img/lezione-chiaro.webp" width="100%" alt="Una lezione aperta in RT: titolo, unità numerate con il minuto dell'audio e testo rielaborato">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/lezione-scuro.webp">
+  <img src="docs/readme/lezione-chiaro.webp" width="100%" alt="La lezione d'esempio aperta in RT: titolo, unità numerate con il minuto dell'audio e testo rielaborato">
 </picture>
 
 </div>
