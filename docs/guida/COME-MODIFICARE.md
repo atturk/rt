@@ -70,3 +70,15 @@ Per i dettagli completi, consulta la [guida all'installazione](/guida/installazi
 ```
 
 Il formato è `[testo visibile](/guida/<pagina>#<ancora>)` oppure `[testo visibile](/guida/<pagina>)`.
+
+## 6. Icone dei pulsanti
+
+Per mostrare l'icona di un pulsante dell'app scrivi `:icona-<nome>:` prima del suo nome, per esempio:
+
+```markdown
+| :icona-brain: **Domande** | Il pannello delle domande della lezione |
+```
+
+`<nome>` è il nome dell'icona lucide usata nel codice del pulsante, in minuscolo con i trattini: `icon={Brain}` → `brain`, `icon={ShieldCheck}` → `shield-check`, `icon={Trash2}` → `trash-2`. Prendilo dal codice, non a occhio. Con `-piena` ottieni l'icona riempita (come il triangolo di **Avvia**: `play-piena`).
+
+Poi, da `frontend/`, esegui `npm run icone-guida`: crea i file in `docs/guida/icone/`. Un test controlla che ogni icona usata esista e sia identica a quella di lucide-react. L'icona prende il colore del testo, quindi va bene in tema chiaro e scuro, nell'app e sul sito.

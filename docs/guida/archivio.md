@@ -51,9 +51,9 @@ Il file diventa una fonte della lezione: il testo della lezione cambia solo quan
 | --- | --- |
 | **Usa come media** | Copia le pagine come immagini nella lezione che scegli. Non diventano una fonte della lezione. |
 | **Ignora** / **Non ignorare** | Le pagine ignorate restano nell'archivio ma non entrano nelle lezioni. Si può annullare. |
-| **⋯ › Informazioni** | Dati dell'immagine di una pagina. |
-| **⋯ › Ritaglia** | Ritaglia una pagina. |
-| **⋯ › Elimina per sempre** | Toglie le pagine e le loro immagini dall'archivio. Non si può annullare. |
+| :icona-ellipsis: › :icona-info: **Informazioni** | Dati dell'immagine di una pagina. |
+| :icona-ellipsis: › :icona-crop: **Ritaglia** | Ritaglia una pagina. |
+| :icona-ellipsis: › :icona-trash-2: **Elimina per sempre** | Toglie le pagine e le loro immagini dall'archivio. Non si può annullare. |
 
 **Informazioni** e **Ritaglia** funzionano su una pagina alla volta.
 

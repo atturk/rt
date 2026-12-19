@@ -20,12 +20,12 @@ In alto leggi quante segnalazioni restano da decidere e quante unità sono verif
 
 | Pulsante | Cosa fa |
 | --- | --- |
-| **Verifica** (scudo pieno) | Verifica solo le unità mai verificate, cambiate o fallite. Il numero dice quante sono. |
-| **Ordine delle segnalazioni** | Alterna **Cronologico** e **Gravità**. La scelta resta. |
-| **Mostra decise** | Mostra anche le segnalazioni già decise, per cambiare idea. |
-| **Accetta tutte le correzioni da decidere** | Accetta in un colpo le correzioni pronte. Chiede conferma. |
-| **Annulla l'ultima decisione** | Annulla l'ultima scelta; dopo Accetta tutte le annulla tutte. |
-| **⋯** | **Riesegui tutta la lezione** (dopo una verifica completa) e **Esegui senza classificatore**. |
+| :icona-shield-check: **Verifica** | Verifica solo le unità mai verificate, cambiate o fallite. Il numero dice quante sono. |
+| :icona-clock: :icona-triangle-alert: **Ordine delle segnalazioni** | Alterna **Cronologico** e **Gravità**. La scelta resta. |
+| :icona-eye: **Mostra decise** | Mostra anche le segnalazioni già decise, per cambiare idea. |
+| :icona-check-check: **Accetta tutte le correzioni da decidere** | Accetta in un colpo le correzioni pronte. Chiede conferma. |
+| :icona-undo-2: **Annulla l'ultima decisione** | Annulla l'ultima scelta; dopo Accetta tutte le annulla tutte. |
+| :icona-ellipsis: **Azioni della verifica** | **Riesegui tutta la lezione** (dopo una verifica completa) e **Esegui senza classificatore**. |
 
 **Accetta tutte** lascia da decidere a mano gli avvisi di paragrafo, i testi cambiati e i soli suggerimenti.
 

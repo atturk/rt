@@ -90,3 +90,7 @@
 @media screen and (min-width: 76.25em) { .md-nav--primary > .md-nav__title { display: none; } }
 /* Logo chiaro sul tema scuro, come nel sito */
 [data-md-color-scheme="slate"] .md-logo img { filter: invert(1) hue-rotate(180deg); }
+
+/* Icone dell'app nelle tabelle (:icona-nome: → SVG lucide, colore del testo). */
+.md-typeset .rt-icona { display: inline-block; width: 1.15em; height: 1.15em; margin-right: .25em; vertical-align: -.2em; }
+.md-typeset .rt-icona svg { width: 100%; height: 100%; stroke-width: 1.7; }

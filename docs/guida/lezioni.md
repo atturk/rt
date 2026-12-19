@@ -6,12 +6,12 @@ L'elenco di tutte le tue lezioni. È la prima pagina di RT; ci torni con l'icona
 
 | Elemento | Cosa fa |
 | --- | --- |
-| **Per data** | Raggruppa per giorno. Secondo clic: **Per mese**. Terzo clic: nessun gruppo. |
-| **Per materia**, **Per docente** | Raggruppa per materia o per docente. Un secondo clic toglie i gruppi. |
-| **Ordina** | Dalla più recente, Dalla meno recente, (Ri)create di recente, Per titolo, Studiate di recente, Più avanti nello studio, Più indietro nello studio. |
-| Puntina | **Fissa la ricerca**: RT riapplica il testo cercato a ogni apertura. È spenta finché non cerchi qualcosa. |
+| :icona-calendar: :icona-calendar-range: **Per data** | Raggruppa per giorno. Secondo clic: **Per mese**. Terzo clic: nessun gruppo. |
+| :icona-tag: :icona-user: **Per materia**, **Per docente** | Raggruppa per materia o per docente. Un secondo clic toglie i gruppi. |
+| :icona-list-filter: **Ordina** | Dalla più recente, Dalla meno recente, (Ri)create di recente, Per titolo, Studiate di recente, Più avanti nello studio, Più indietro nello studio. |
+| :icona-pin: **Fissa la ricerca** | RT riapplica il testo cercato a ogni apertura. È spenta finché non cerchi qualcosa. |
 | **Cerca** | Premi **/** per andarci da qualunque punto della pagina. |
-| **Seleziona** | Mostra le caselle per scegliere più lezioni. |
+| :icona-square-check: **Seleziona** | Mostra le caselle per scegliere più lezioni. |
 
 Sul telefono **Raggruppa** e **Ordina** sono due icone: ogni tocco passa alla scelta successiva. La ricerca si apre con la lente.
 
@@ -53,13 +53,13 @@ Premi **Seleziona**. La casella sul titolo di un gruppo seleziona tutto il grupp
 
 | Icona | Cosa fa |
 | --- | --- |
-| **Seleziona tutto** | Seleziona le lezioni visibili: con una ricerca attiva, solo quelle trovate. |
-| **Dettagli della selezione** | Totali e lavorazioni in blocco (sotto). |
-| **Ripasso sulle lezioni selezionate** | Una sessione di [ripasso](/guida/ripasso) sulle lezioni già rielaborate. |
-| **Esporta PDF** | Un PDF con le lezioni che hanno il documento finale. Le altre restano fuori. |
-| **Esporta lezioni (.rt)** | Un pacchetto da reimportare su un altro computer. **Includi lo stato di studio** porta con sé anche gli stati delle unità. |
-| **Elimina le lezioni selezionate** | Chiede di scrivere **confermo**. |
-| **Annulla** | Chiude la selezione. |
+| :icona-square-check: **Seleziona tutto** | Seleziona le lezioni visibili: con una ricerca attiva, solo quelle trovate. |
+| :icona-info: **Dettagli della selezione** | Totali e lavorazioni in blocco (sotto). |
+| :icona-brain: **Ripasso sulle lezioni selezionate** | Una sessione di [ripasso](/guida/ripasso) sulle lezioni già rielaborate. |
+| :icona-file-text: **Esporta PDF** | Un PDF con le lezioni che hanno il documento finale. Le altre restano fuori. |
+| :icona-archive: **Esporta lezioni (.rt)** | Un pacchetto da reimportare su un altro computer. **Includi lo stato di studio** porta con sé anche gli stati delle unità. |
+| :icona-trash-2: **Elimina le lezioni selezionate** | Chiede di scrivere **confermo**. |
+| :icona-x: **Annulla** | Chiude la selezione. |
 
 > [!WARNING]
 > **Elimina** cancella le lezioni e tutti i loro file, audio compreso. Non si annulla. Se ti servono ancora, prima esportale in .rt.
@@ -72,10 +72,10 @@ Le quattro icone in alto rilanciano le lezioni selezionate:
 
 | Icona | Cosa rifà | Costo |
 | --- | --- | --- |
-| **Includi la Verifica** | Aggiunge la [Verifica](/guida/verifica) a ciò che scegli dopo. | Sì |
-| **Fai le fasi mancanti** | Solo le fasi che mancano. | Solo per le fasi mancanti |
-| **Riesegui tutte le fasi** | Scaletta e rielaborazione, anche se già fatte. | Sì |
-| **Riesegui tutto da capo** | Anche trascrizione e lettura dei documenti. È lenta. | Sì |
+| :icona-shield-check: **Includi la Verifica** | Aggiunge la [Verifica](/guida/verifica) a ciò che scegli dopo. | Sì |
+| :icona-play: **Fai le fasi mancanti** | Solo le fasi che mancano. | Solo per le fasi mancanti |
+| :icona-rotate-cw: **Riesegui tutte le fasi** | Scaletta e rielaborazione, anche se già fatte. | Sì |
+| :icona-list-restart: **Riesegui tutto da capo** | Anche trascrizione e lettura dei documenti. È lenta. | Sì |
 
 Le versioni precedenti del testo restano in **Versioni**. Dopo il clic leggi «N avviate · N saltate»; passa il mouse per sapere perché una lezione è stata saltata. L'avanzamento si segue in [Lavorazioni](/guida/lavorazioni).
 

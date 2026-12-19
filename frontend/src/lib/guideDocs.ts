@@ -95,7 +95,8 @@ function parseMarkdownDocument(slug: string, raw: string): GuidePage {
     }
 
     if (currentSectionTitle) {
-      currentSectionLines.push(trimmed)
+      // Le icone «:icona-nome:» non sono testo: fuori dalla ricerca e dagli estratti.
+      currentSectionLines.push(trimmed.replace(/:icona-[a-z0-9-]+:\s*/g, ''))
     }
   }
 
