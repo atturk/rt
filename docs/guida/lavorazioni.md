@@ -30,7 +30,7 @@ Clic sul nome del job. **Tutti i job** (←) torna all'elenco. In alto trovi la 
 | **Riprova** | Job fallito | Crea un job nuovo che riparte dalla fase fallita. Le unità già fatte non si rifanno. |
 | **Chiudi** | Job fallito | Toglie l'avviso di errore dall'elenco delle lezioni. Il job resta qui. |
 | **Chiudi e decidi dopo** | Scaletta o revisione da approvare | Chiude il job e tiene il lavoro fatto. La decisione resta da prendere nella lezione. |
-| **Cambia i dati** (matita) | Esiste già una lezione con la stessa data, materia e ora | Riapre [Nuova lezione](/guida/nuova-lezione) con gli stessi file, per cambiare data, ora o materia. |
+| :icona-pencil-line: **Cambia i dati** | Esiste già una lezione con la stessa data, materia e ora | Riapre [Nuova lezione](/guida/nuova-lezione) con gli stessi file, per cambiare data, ora o materia. |
 | **Configura** | Manca un modello | Apre le impostazioni dei modelli, o la configurazione guidata se non l'hai finita. |
 
 Dopo **Riprova**, il job vecchio mostra «Hai già riprovato questo job» con il link al nuovo, e il nuovo ha il link **Tentativo precedente**.

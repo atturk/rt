@@ -8,12 +8,12 @@ Qui leggi, ascolti e correggi una lezione. Ci arrivi con un clic su una lezione 
 
 | Icona | Cosa apre |
 | --- | --- |
-| **Domande** | Il pannello delle domande della lezione ([Domande](/guida/domande)) |
-| **Studio** | Lo Studio di questa lezione ([Studio](/guida/studio)); grigia finché la lezione non è pronta |
-| **Arricchimento** | Grafici, infografiche e immagini della lezione ([Arricchimento](/guida/arricchimento)) |
-| **Verifica** | Il controllo del testo sulle fonti ([Verifica](/guida/verifica)) |
-| **Dettagli** | Fonti, dati della lezione, fasi e costi ([Dettagli](/guida/dettagli)) |
-| **Esporta** | Il menu per salvare la lezione in un file |
+| :icona-brain: **Domande** | Il pannello delle domande della lezione ([Domande](/guida/domande)) |
+| :icona-book-open: **Studio** | Lo Studio di questa lezione ([Studio](/guida/studio)); grigia finché la lezione non è pronta |
+| :icona-image: **Arricchimento** | Grafici, infografiche e immagini della lezione ([Arricchimento](/guida/arricchimento)) |
+| :icona-shield-check: **Verifica** | Il controllo del testo sulle fonti ([Verifica](/guida/verifica)) |
+| :icona-info: **Dettagli** | Fonti, dati della lezione, fasi e costi ([Dettagli](/guida/dettagli)) |
+| :icona-download: **Esporta** | Il menu per salvare la lezione in un file |
 
 Un pallino arancione su **Dettagli** vuol dire che ci sono fonti non ancora usate, oppure che hai cambiato l'ordine o la fonte principale.
 

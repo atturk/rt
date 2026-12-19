@@ -89,10 +89,10 @@ I pulsanti sopra le fasi:
 
 | Pulsante | Cosa rifà |
 | --- | --- |
-| **Includi la Verifica** | Interruttore: aggiunge la Verifica ai pulsanti che seguono |
-| **Fai le fasi mancanti** | Solo le fasi da fare |
-| **Riesegui tutte le fasi** | Anche quelle già fatte |
-| **Riesegui tutto da capo** | Anche trascrizione e lettura dei documenti, che richiedono tempo |
+| :icona-shield-check: **Includi la Verifica** | Interruttore: aggiunge la Verifica ai pulsanti che seguono |
+| :icona-play: **Fai le fasi mancanti** | Solo le fasi da fare |
+| :icona-rotate-cw: **Riesegui tutte le fasi** | Anche quelle già fatte |
+| :icona-list-restart: **Riesegui tutto da capo** | Anche trascrizione e lettura dei documenti, che richiedono tempo |
 
 Scaletta e rielaborazione rifatte costano di nuovo. Le versioni precedenti restano in **Versioni**.
 

@@ -6,12 +6,12 @@ L'orario settimanale delle tue lezioni, dal lunedì al venerdì. Lo apri con **C
 
 | Pulsante | Cosa fa |
 | --- | --- |
-| **‹ ›** | Settimana precedente o successiva. In vista **Giorno** si sposta di un giorno, in vista **Anno** di un anno. |
-| **Oggi** | Torna alla settimana di oggi. |
-| **Vai alla settimana** | Apre l'anno accademico (settembre-agosto) settimana per settimana. Clic su una settimana per aprirla. |
-| **Riepilogo della settimana** (i) | Ore, ore registrate, ore da saltare e quante ore sono diverse dalla settimana tipo. |
-| **Modifica orario** (matita) | Apre i modi di modifica (vedi sotto). |
-| **Settimana**, **Giorno**, **Anno** | Le tre viste. Con la finestra stretta resta solo **Giorno**. |
+| :icona-chevron-left: :icona-chevron-right: **Settimana precedente**, **Settimana successiva** | Settimana precedente o successiva. In vista **Giorno** si sposta di un giorno, in vista **Anno** di un anno. |
+| :icona-calendar: **Oggi** | Torna alla settimana di oggi. |
+| :icona-calendar-search: **Vai alla settimana** | Apre l'anno accademico (settembre-agosto) settimana per settimana. Clic su una settimana per aprirla. |
+| :icona-info: **Riepilogo della settimana** | Ore, ore registrate, ore da saltare e quante ore sono diverse dalla settimana tipo. |
+| :icona-pencil: **Modifica orario** | Apre i modi di modifica (vedi sotto). |
+| :icona-columns-2: :icona-rows-3: :icona-layout-grid: **Settimana**, **Giorno**, **Anno** | Le tre viste. Con la finestra stretta resta solo **Giorno**. |
 
 In **Vai alla settimana** il colore più intenso vuol dire più ore; una barretta a sinistra segna dove l'orario cambia.
 
@@ -25,11 +25,11 @@ Premi **Modifica orario**: la matita si apre in una fila di pulsanti. Da sinistr
 
 | Pulsante | Cosa fa |
 | --- | --- |
-| **Copia lo stampo di questa settimana** | Vedi [Copiare una settimana](#copiare-una-settimana). |
-| **Incolla lo stampo della settimana N** | Come sopra. |
-| **Modifica la settimana tipo in un intervallo di settimane** | La modifica vale solo nelle settimane che scegli. |
-| **Modifica la settimana tipo, da questa settimana in poi** | Vale da questa settimana in avanti. Le settimane passate restano come erano. |
-| **Modifica solo questa settimana** | Vale solo per la settimana che vedi. La settimana tipo non cambia. |
+| :icona-copy: **Copia lo stampo di questa settimana** | Vedi [Copiare una settimana](#copiare-una-settimana). |
+| :icona-clipboard-paste: **Incolla lo stampo della settimana N** | Come sopra. |
+| :icona-calendar-days: **Modifica la settimana tipo in un intervallo di settimane** | La modifica vale solo nelle settimane che scegli. |
+| :icona-calendar-sync: **Modifica la settimana tipo, da questa settimana in poi** | Vale da questa settimana in avanti. Le settimane passate restano come erano. |
+| :icona-calendar-range: **Modifica solo questa settimana** | Vale solo per la settimana che vedi. La settimana tipo non cambia. |
 
 Premi **Fatto** (✓) quando hai finito.
 

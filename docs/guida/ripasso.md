@@ -62,10 +62,10 @@ Dopo 3 risposte, o con **Non lo so**, la domanda si chiude. Il voto va da 18 a 3
 
 | Pulsante | Cosa succede |
 | --- | --- |
-| 👍 **Buona domanda** | RT ne tiene conto per le prossime domande della materia |
-| 👎 **Domanda da scartare** | Non te la ripropone; i motivi sono facoltativi |
-| **Commenta** | Scrivi cosa non va: il modello riscrive la domanda (una chiamata) |
-| **Salta** | Solo prima di rispondere: la domanda torna fra quelle da porre, ma non subito |
+| :icona-thumbs-up: **Buona domanda** | RT ne tiene conto per le prossime domande della materia |
+| :icona-thumbs-down: **Domanda da scartare** | Non te la ripropone; i motivi sono facoltativi |
+| :icona-message-square: **Commenta** | Scrivi cosa non va: il modello riscrive la domanda (una chiamata) |
+| :icona-skip-forward: **Salta** | Solo prima di rispondere: la domanda torna fra quelle da porre, ma non subito |
 | **Termina** | Chiude la sessione e torna alla lezione |
 | **Prossima** / **Fine** | Compare dopo l'esito; **Fine** sull'ultima domanda |
 
