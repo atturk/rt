@@ -1,5 +1,7 @@
 """Consultazione dell'archivio e delle lezioni che ne usano i file."""
+import logging
 import os
+import subprocess
 
 from rt.core import archive
 from rt.core.sources import load_sources
@@ -174,10 +176,39 @@ def _entry_version(sha):
         return 0
 
 
+def _audio_duration(meta):
+    """Durata dell'audio: quella della trascrizione o, se manca, letta una volta dal file e salvata."""
+    if meta.get('tipo') != 'audio' or meta.get('durata_s') or meta.get('durata_ignota'):
+        return meta.get('durata_s')
+    from rt.core.media_tools import audio_duration
+    sha = meta['impronta']
+    try:
+        duration = audio_duration(archive.original_path(sha))
+    except (OSError, subprocess.TimeoutExpired):
+        return None  # file o ffmpeg mancanti: si riprova alla prossima lettura
+    except (ValueError, subprocess.SubprocessError):
+        logging.getLogger(__name__).warning('Durata audio non leggibile: %s', sha[:12])
+        archive.save_meta(sha, {'durata_ignota': True})
+        return None
+    archive.save_meta(sha, {'durata_s': duration})
+    return duration
+
+
+def audio_file(sha):
+    from rt.services.audio_service import playable_audio
+    from rt.services.errors import NotFound
+    meta = require_entry(sha)
+    path = archive.original_path(meta['impronta'])
+    if meta['tipo'] != 'audio' or not os.path.isfile(path):
+        raise NotFound('archive_audio_not_found', 'Audio non disponibile.')
+    return playable_audio(path)
+
+
 def row(meta, usages=None, index=None):
     if usages is None:
         usages = index.get(meta['impronta'], []) if index is not None else archive_usages(meta['impronta'])
-    return {**{key: meta.get(key) for key in ('impronta', 'nome', 'tipo', 'pagine_totali', 'durata_s', 'dimensione')},
+    return {**{key: meta.get(key) for key in ('impronta', 'nome', 'tipo', 'pagine_totali', 'dimensione')},
+        'durata_s': _audio_duration(meta),
         'aggiunto_il': meta.get('aggiunto_il') or '',
         'materie': sorted({u['materia'] for u in usages if u['materia']}),
         'usi': len(usages),

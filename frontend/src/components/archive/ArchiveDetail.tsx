@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import {
   archiveFilesApi,
+  audioUrl,
   compressPages,
   defaultExtraction,
   pageImageUrl,
@@ -31,6 +32,7 @@ import { formatBytes } from '@/lib/jobs'
 import { cn } from '@/lib/utils'
 import { AddPanel } from './AddPanel'
 import {
+  audioMinutes,
   clampAspectRatio,
   color,
   displayName,
@@ -124,6 +126,25 @@ export function ArchiveDetailPanel({
   const [pending, setPending] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [firstPageRatio, setFirstPageRatio] = useState<number | null>(null)
+  // «Continua da pag. N»: il pannello propone l'intervallo da N e la vista si porta su N.
+  const [continuing, setContinuing] = useState(initialAdd === 'source')
+  const [focusPage, setFocusPage] = useState<{ page: number; seq: number } | null>(null)
+  const pagesView = useRef<HTMLDivElement>(null)
+  const [revealSeq, setRevealSeq] = useState(0)
+  useEffect(() => {
+    // Porta in vista griglia o pagina singola dentro il pannello (sotto il modulo «Aggiungi»).
+    if (revealSeq) pagesView.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [revealSeq])
+  const continueFrom = Number(query.data?.da_continuare?.split('–')[0]) || null
+  const openedToContinue = useRef(initialAdd === 'source')
+  useEffect(() => {
+    // Arrivando da «Continua» nell'elenco, la griglia si centra sulla prima pagina da usare.
+    if (openedToContinue.current && continueFrom) {
+      openedToContinue.current = false
+      setFocusPage({ page: continueFrom, seq: 1 })
+      setRevealSeq((n) => n + 1)
+    }
+  }, [continueFrom])
 
   const numbers = useMemo(() => detail?.pagine.map((p) => p.numero) ?? [], [detail])
   const current = numbers.includes(pageNumber) ? pageNumber : numbers[0]
@@ -187,7 +208,7 @@ export function ArchiveDetailPanel({
   const typeLabel = fileTypeLabel(detail, isLandscape)
   const countOrDuration =
     detail.tipo === 'audio'
-      ? `${Math.round((detail.durata_s ?? 0) / 60)} min`
+      ? audioMinutes(detail.durata_s)
       : plural(detail.pagine_totali ?? 0, 'pagina', 'pagine')
   const subtitleParts = [
     typeLabel,
@@ -209,6 +230,11 @@ export function ArchiveDetailPanel({
     }
   }
   const nextPage = detail.da_continuare?.split('–')[0]
+  const showPage = (page: number) => {
+    if (single) setPageNumber(page)
+    else setFocusPage((prev) => ({ page, seq: (prev?.seq ?? 0) + 1 }))
+    setRevealSeq((n) => n + 1)
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -243,7 +269,12 @@ export function ArchiveDetailPanel({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={() => setAdd(add === 'source' ? null : 'source')}>
+        <Button
+          onClick={() => {
+            setContinuing(false)
+            setAdd(add === 'source' ? null : 'source')
+          }}
+        >
           Aggiungi a una lezione…
         </Button>
         {detail.da_continuare && nextPage && (
@@ -252,6 +283,8 @@ export function ArchiveDetailPanel({
             onClick={() => {
               setSelected([])
               setAdd('source')
+              setContinuing(true)
+              showPage(Number(nextPage))
             }}
           >
             Continua da pag. {nextPage}
@@ -268,11 +301,14 @@ export function ArchiveDetailPanel({
           pagineTotali={detail.pagine_totali}
           daContinuare={detail.da_continuare}
           materie={detail.materie}
-          selected={chosen}
+          selected={continuing && add === 'source' ? [] : chosen}
           origin={origin}
           mode={add}
           pending={pending}
-          onClose={() => setAdd(null)}
+          onClose={() => {
+            setAdd(null)
+            setContinuing(false)
+          }}
           onAdd={(lessonId, pages, uso) =>
             act(
               () =>
@@ -285,9 +321,22 @@ export function ArchiveDetailPanel({
                       uso,
                       defaultExtraction(detail.nome),
                     ),
-              () => setAdd(null),
+              () => {
+                setAdd(null)
+                setContinuing(false)
+              },
             )
           }
+        />
+      )}
+
+      {detail.tipo === 'audio' && (
+        <audio
+          controls
+          preload="none"
+          src={audioUrl(sha)}
+          aria-label={`Ascolta ${shownName}`}
+          className="w-full"
         />
       )}
 
@@ -402,7 +451,9 @@ export function ArchiveDetailPanel({
                     aria-pressed={single}
                     onClick={() => {
                       setSingle(true)
-                      setPageNumber(selected[0] ?? current)
+                      setPageNumber(
+                        selected[0] ?? (continuing && nextPage ? Number(nextPage) : current),
+                      )
                     }}
                     className={cn(
                       'cursor-pointer rounded-md px-2.5 py-1 text-meta font-medium transition-colors',
@@ -435,57 +486,62 @@ export function ArchiveDetailPanel({
                 )}
               </div>
 
-              {cropping && current ? (
-                <MediaCropView
-                  image={{
-                    alt_text: detail.nome,
-                    slide_title: '',
-                    name: detail.nome,
-                    url: pageImageUrl(sha, current, detail.versione || query.dataUpdatedAt),
-                    source: `archive:${sha}:${current}`,
-                    source_name: detail.nome,
-                    page: current,
-                    in_assets: false,
-                    units: [],
-                    in_document: false,
-                    macro_ids: [],
-                    descritta: true,
-                    unplaced: false,
-                    text_excerpt: '',
-                  }}
-                  onClose={() => setCropping(false)}
-                  isPending={pending}
-                  onSave={(rect, replace) =>
-                    run(
-                      () => archiveFilesApi.crop(sha, current, rect, replace),
-                      () => setCropping(false),
-                    )
-                  }
-                />
-              ) : single ? (
-                <div className="flex max-h-[400px] justify-center overflow-auto rounded-lg bg-muted/30">
-                  <img
-                    className="max-h-[390px] max-w-full object-contain"
-                    src={pageImageUrl(sha, current, detail.versione || query.dataUpdatedAt)}
-                    alt={`Pagina ${current}`}
+              <div ref={pagesView} className="scroll-my-2">
+                {cropping && current ? (
+                  <MediaCropView
+                    image={{
+                      alt_text: detail.nome,
+                      slide_title: '',
+                      name: detail.nome,
+                      url: pageImageUrl(sha, current, detail.versione || query.dataUpdatedAt),
+                      source: `archive:${sha}:${current}`,
+                      source_name: detail.nome,
+                      page: current,
+                      in_assets: false,
+                      units: [],
+                      in_document: false,
+                      macro_ids: [],
+                      descritta: true,
+                      unplaced: false,
+                      text_excerpt: '',
+                    }}
+                    onClose={() => setCropping(false)}
+                    isPending={pending}
+                    onSave={(rect, replace) =>
+                      run(
+                        () => archiveFilesApi.crop(sha, current, rect, replace),
+                        () => setCropping(false),
+                      )
+                    }
                   />
-                </div>
-              ) : (
-                <PageGrid
-                  sha={sha}
-                  version={detail.versione}
-                  pages={detail.pagine}
-                  selected={selected}
-                  aspectRatio={firstPageRatio ?? 4 / 3}
-                  onFirstPageRatio={setFirstPageRatio}
-                  onSelect={(pageNum, shift, additive) => {
-                    setSelected(
-                      selectPage(selected, pageNum, numbers, anchor.current, shift, additive),
-                    )
-                    anchor.current = pageNum
-                  }}
-                />
-              )}
+                ) : single ? (
+                  <div className="flex max-h-[min(70vh,640px)] justify-center overflow-auto rounded-lg border bg-muted/30 p-2">
+                    <img
+                      className="max-h-[calc(min(70vh,640px)-1rem)] max-w-full object-contain"
+                      src={pageImageUrl(sha, current, detail.versione || query.dataUpdatedAt)}
+                      alt={`Pagina ${current}`}
+                    />
+                  </div>
+                ) : (
+                  <PageGrid
+                    sha={sha}
+                    version={detail.versione}
+                    pages={detail.pagine}
+                    selected={selected}
+                    aspectRatio={firstPageRatio ?? 4 / 3}
+                    onFirstPageRatio={setFirstPageRatio}
+                    focusPage={focusPage}
+                    onSelect={(pageNum, shift, additive) => {
+                      setContinuing(false)
+                      setSelected(
+                        selectPage(selected, pageNum, numbers, anchor.current, shift, additive),
+                      )
+                      anchor.current = pageNum
+                    }}
+                  />
+                )}
+
+              </div>
 
               {!cropping && chosen.length > 0 && (
                 <div className="flex justify-center">

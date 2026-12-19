@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/jobs'
 import { cn } from '@/lib/utils'
 import {
+  audioMinutes,
   color,
   displayName,
   formatLongDayMonth,
@@ -71,7 +72,7 @@ function CoverThumb({
 
 function fileMetaText(file: ArchiveRow): string {
   if (file.tipo === 'audio') {
-    return `${Math.round((file.durata_s ?? 0) / 60)} min`
+    return audioMinutes(file.durata_s) ?? formatBytes(file.dimensione)
   }
   return `${plural(file.pagine_totali ?? 0, 'pagina', 'pagine')} · ${formatBytes(file.dimensione)}`
 }

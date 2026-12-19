@@ -70,6 +70,11 @@ export function clampAspectRatio(width: number, height: number): number {
   return Math.min(MAX_RATIO, Math.max(MIN_RATIO, width / height))
 }
 
+/** Minuti di un audio; null se la durata non è nota (mai «0 min»). */
+export function audioMinutes(seconds: number | null | undefined): string | null {
+  return seconds ? `${Math.max(1, Math.round(seconds / 60))} min` : null
+}
+
 export function plural(n: number, singular: string, pluralForm: string): string {
   return `${n} ${n === 1 ? singular : pluralForm}`
 }
