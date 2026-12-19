@@ -143,7 +143,7 @@ def _vision_error_text(model_name: Optional[str]) -> str:
     label = model_name or "selezionato"
     return (
         f"Il modello {label} non legge le immagini. "
-        "Scegline uno con visione in Impostazioni → Modelli → Chat dello Studio, oppure invia solo il testo."
+        "Scegline uno con visione in Impostazioni > Modelli e connessioni > Chat dello Studio, oppure invia solo il testo."
     )
 
 

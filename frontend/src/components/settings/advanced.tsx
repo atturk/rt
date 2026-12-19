@@ -59,7 +59,7 @@ const DESKTOP_ACTIONS: DesktopActionSpec[] = [
     group: 'dati',
     label: 'Importa archivio o backup',
     buttonLabel: 'Importa',
-    description: 'Ripristina un backup di RT o importa archivi di lezioni.',
+    description: 'Sostituisce lezioni e impostazioni con una collezione .rtdb.',
   },
   {
     id: 'ripristina_pre_aggiornamento',
@@ -82,7 +82,7 @@ const DESKTOP_ACTIONS: DesktopActionSpec[] = [
     group: 'assistenza',
     label: 'Controlla permessi',
     buttonLabel: 'Controlla',
-    description: 'Verifica i permessi di sistema per microfono e accesso ai file.',
+    description: 'Verifica i permessi di sistema per microfono (risposte a voce e dettatura nella Chat) e accesso ai file.',
   },
   {
     id: 'copia_token',

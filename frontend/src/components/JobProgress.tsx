@@ -68,7 +68,7 @@ export function JobProgress({
         </div>
       )}
       {state === 'queued' && workers.data?.length === 0 && (
-        <Alert tone="warning">Nessun worker attivo: il job parte quando RT viene riavviato con la web.</Alert>
+        <Alert tone="warning">Nessun worker attivo: esci da RT e riaprilo per farli ripartire.</Alert>
       )}
     </div>
   )

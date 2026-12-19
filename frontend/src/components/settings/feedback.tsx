@@ -126,7 +126,7 @@ export function FeedbackSettingsPage() {
           <SettingsGroup>
             <div className="flex flex-col items-start gap-3 px-4 py-3.5">
               <p className="text-body text-foreground">
-                1. RT crea un file .zip con i registri delle ultime ore. È completamente anonimo: niente chiavi, nomi, titoli delle lezioni, immagini o audio.
+                1. RT crea un file .zip con i registri delle ultime ore. Toglie chiavi, nomi, titoli delle lezioni, immagini e audio.
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 <Button

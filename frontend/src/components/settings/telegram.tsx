@@ -1,4 +1,4 @@
-import { ArrowLeft, Bell, Eye, EyeOff, Link2, MessageSquareText, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, Bell, Eye, EyeOff, Link2, Send, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
@@ -179,20 +179,11 @@ export function TelegramConnectScreen({ settings, embedded = false }: { settings
         </p>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex items-start gap-3 rounded-lg border bg-muted/20 p-3.5">
-          <Bell className="mt-0.5 size-5 shrink-0 text-primary-foreground" aria-hidden />
-          <div className="flex flex-col gap-0.5">
-            <strong className="text-body font-medium text-foreground">Avvisi sul telefono</strong>
-            <span className="text-meta text-muted-foreground">Ti avvisa quando una lezione è pronta o se qualcosa si blocca.</span>
-          </div>
-        </div>
-        <div className="flex items-start gap-3 rounded-lg border bg-muted/20 p-3.5">
-          <MessageSquareText className="mt-0.5 size-5 shrink-0 text-primary-foreground" aria-hidden />
-          <div className="flex flex-col gap-0.5">
-            <strong className="text-body font-medium text-foreground">Ripasso con domande</strong>
-            <span className="text-meta text-muted-foreground">Ricevi le domande di ripasso delle tue lezioni e rispondi in chat.</span>
-          </div>
+      <div className="flex items-start gap-3 rounded-lg border bg-muted/20 p-3.5">
+        <Bell className="mt-0.5 size-5 shrink-0 text-primary-foreground" aria-hidden />
+        <div className="flex flex-col gap-0.5">
+          <strong className="text-body font-medium text-foreground">Avvisi sul telefono</strong>
+          <span className="text-meta text-muted-foreground">Ricevi gli avvisi di RT sul telefono: ti avvisa quando una lezione è pronta o se qualcosa si blocca.</span>
         </div>
       </div>
 

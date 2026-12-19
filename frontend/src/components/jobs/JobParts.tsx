@@ -43,7 +43,7 @@ export function WorkerWarning() {
   return (
     <Alert tone="warning" data-testid="worker-warning" className="flex items-start gap-2">
       <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-      <span>Nessun worker attivo: i job restano in coda finché RT non viene riavviato con la web.</span>
+      <span>Nessun worker attivo: esci da RT e riaprilo per farli ripartire.</span>
     </Alert>
   )
 }

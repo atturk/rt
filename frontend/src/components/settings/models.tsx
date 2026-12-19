@@ -1646,7 +1646,7 @@ export function CredentialTestOutcome({ status }: { status: CredentialTestStatus
   if (status.kind === 'pending') {
     return (
       <p role="status" className="text-meta text-muted-foreground">
-        {status.workerAvailable ? 'Prova in corso…' : 'Nessun worker attivo: la prova resta in coda finché RT non viene riavviato con la web.'}
+        {status.workerAvailable ? 'Prova in corso…' : 'Nessun worker attivo: esci da RT e riaprilo per farla ripartire.'}
       </p>
     )
   }

@@ -984,7 +984,7 @@ function ProntoStep({ settings, onComplete }: { settings: Settings; onComplete: 
             <span className="text-body font-medium text-foreground">Usi Telegram?</span>
             <Badge>FACOLTATIVO</Badge>
           </div>
-          <p className="text-meta text-muted-foreground">Ricevi avvisi e domande di ripasso sul telefono.</p>
+          <p className="text-meta text-muted-foreground">Ricevi gli avvisi di RT sul telefono.</p>
         </div>
         <Link
           to="/impostazioni/telegram/collega"

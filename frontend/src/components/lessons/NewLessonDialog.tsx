@@ -1345,7 +1345,7 @@ export function NewLessonDialog({
               <ProgressBar value={percent} label="Caricamento" className="h-1.5" />
             )}
             <p className="flex flex-wrap items-center gap-x-2 text-meta text-muted-foreground">
-              <span>Puoi chiudere la finestra: il caricamento continua e lo segui in Job. Tieni aperta la scheda di RT finché non finisce.</span>
+              <span>Puoi chiudere la finestra: il caricamento continua in Lavorazioni. Non chiudere RT finché non è finito.</span>
               <button type="button" className="underline" onClick={() => cancelUpload(upload.id)}>
                 Annulla il caricamento
               </button>
