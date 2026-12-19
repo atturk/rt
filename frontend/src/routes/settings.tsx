@@ -347,7 +347,7 @@ function SampleLessonRow() {
     },
   })
   const exists = (Array.isArray(lessons.data) ? lessons.data : []).some((l) => l.titolo?.trim() === SAMPLE_LESSON_TITLE)
-  const unavailable = lessons.isLoading ? 'Controllo le lezioni…' : exists ? 'C\'è già: si chiama «Introduzione a RT»' : null
+  const unavailable = lessons.isLoading ? 'Controllo le lezioni…' : exists ? 'c\'è già una lezione «Introduzione a RT»' : null
   return (
     <SettingsRow
       label="Lezione di esempio"
