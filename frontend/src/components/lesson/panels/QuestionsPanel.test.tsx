@@ -561,14 +561,14 @@ describe('QuestionsPanel', () => {
     const onSwitchToClassifier = vi.fn()
     renderPanel({ lessonId: 1, onSwitchToClassifier })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Al recaller vanno le unità rilevanti' }))
-    expect(screen.getByRole('dialog', { name: 'Unità per il recaller' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Alle domande vanno le unità rilevanti' }))
+    expect(screen.getByRole('dialog', { name: 'Unità per le domande' })).toBeInTheDocument()
 
-    const checkboxes = within(screen.getByRole('dialog', { name: 'Unità per il recaller' })).getAllByRole('checkbox')
+    const checkboxes = within(screen.getByRole('dialog', { name: 'Unità per le domande' })).getAllByRole('checkbox')
     fireEvent.click(checkboxes[2])
     expect(mockSelectUnitsMutate).toHaveBeenCalledWith(['1.1', '1.2', '1.3', '2.1'])
 
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Unità per il recaller' })).getByRole('button', { name: 'Tutte' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Unità per le domande' })).getByRole('button', { name: 'Tutte' }))
     expect(mockSelectUnitsMutate).toHaveBeenCalledWith(['1.1', '1.2', '1.3', '2.1'])
 
     fireEvent.click(screen.getByRole('button', { name: 'Fine' }))
@@ -612,7 +612,7 @@ describe('QuestionsPanel', () => {
   it('il footer Domande usa la striscia al posto delle righe di testo', () => {
     renderPanel()
     expect(screen.getByTestId('unit-strip-recaller')).toHaveTextContent('3/4')
-    expect(screen.queryByText(/^Unità per il recaller:/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Unità per le domande:/)).not.toBeInTheDocument()
     expect(screen.queryByText(/^Classificatore:/)).not.toBeInTheDocument()
   })
 

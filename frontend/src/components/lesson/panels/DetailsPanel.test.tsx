@@ -235,10 +235,10 @@ describe('DetailsPanel', () => {
       </MemoryRouter>,
     )
 
-    const restoreBtn = screen.getByRole('button', { name: /Ripristina la versione della pipeline/i })
+    const restoreBtn = screen.getByRole('button', { name: /Ripristina la versione di RT/i })
     fireEvent.click(restoreBtn)
 
-    expect(screen.getByText(/Ripristinare la versione della pipeline\?/i)).toBeInTheDocument()
+    expect(screen.getByText(/Ripristinare la versione di RT\?/i)).toBeInTheDocument()
     expect(screen.getByText(/Modificate a mano: 3 unità/i)).toBeInTheDocument()
 
     const confirmBtn = screen.getByRole('button', { name: /^Ripristina$/i })
@@ -290,9 +290,9 @@ it('Play esegue solo le fasi necessarie e l’interruttore della revisione vale 
   render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
   expect(screen.queryByText('Pipeline completa')).toBeNull()
   expect(screen.queryByText('con la revisione')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Includi la revisione scientifica' }))
-  expect(screen.getByRole('button', { name: 'Includi la revisione scientifica' })).toHaveAttribute('aria-pressed', 'true')
-  fireEvent.click(screen.getByRole('button', { name: 'Esegui la pipeline' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Includi la Verifica' }))
+  expect(screen.getByRole('button', { name: 'Includi la Verifica' })).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(screen.getByRole('button', { name: 'Fai le fasi mancanti' }))
   expect(mutateRun).toHaveBeenCalledWith(expect.objectContaining({ type: 'run_pipeline', force: false, with_review: true }), expect.anything())
 })
 
@@ -307,7 +307,7 @@ it('la pipeline forzata parte soltanto dopo la conferma e usa force', () => {
 
 it('da capo chiede conferma e passa rilettura fonti e revisione al job esistente', () => {
   render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
-  fireEvent.click(screen.getByRole('button', { name: 'Includi la revisione scientifica' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Includi la Verifica' }))
   fireEvent.click(screen.getByRole('button', { name: 'Riesegui tutto da capo' }))
   expect(sourceState.mutate).not.toHaveBeenCalled()
   expect(screen.getByRole('dialog', { name: 'Rieseguire tutto da capo?' })).toHaveTextContent('note di studio')
@@ -320,7 +320,7 @@ it('da capo chiede conferma e passa rilettura fonti e revisione al job esistente
 
 it('tutte le azioni sono indisponibili durante la modifica del documento', () => {
   render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument /></MemoryRouter>)
-  for (const label of ['Includi la revisione scientifica', 'Esegui la pipeline', 'Riesegui tutte le fasi', 'Riesegui tutto da capo']) {
+  for (const label of ['Includi la Verifica', 'Fai le fasi mancanti', 'Riesegui tutte le fasi', 'Riesegui tutto da capo']) {
     const button = screen.getByRole('button', { name: label })
     expect(button).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(button)
@@ -365,7 +365,7 @@ it.each([true, false])('la validazione %s sta sulla fase e apre dettagli richiud
 it('le azioni restano indisponibili finché il job da capo non termina', () => {
   sourceState.running = true
   render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
-  for (const label of ['Includi la revisione scientifica', 'Esegui la pipeline', 'Riesegui tutte le fasi', 'Riesegui tutto da capo']) {
+  for (const label of ['Includi la Verifica', 'Fai le fasi mancanti', 'Riesegui tutte le fasi', 'Riesegui tutto da capo']) {
     expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-disabled', 'true')
   }
 })
@@ -385,7 +385,7 @@ it("mostra il commento per l'IA, consente modifica, annullamento e salvataggio v
   expect(within(section).getByText('Nessuno')).toBeInTheDocument()
 
   fireEvent.click(screen.getByRole('button', { name: "Modifica commento per l'IA" }))
-  expect(screen.getByText('Vale dalla prossima rigenerazione di scaletta, rielaborazione o revisione.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: "Informazioni sul commento per l'IA" })).toBeInTheDocument()
   const textarea = screen.getByLabelText("Commento per l'IA")
   fireEvent.change(textarea, { target: { value: 'Usa tono discorsivo' } })
   fireEvent.click(screen.getByRole('button', { name: 'Annulla' }))

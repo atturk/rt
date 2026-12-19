@@ -52,7 +52,7 @@ const CALENDAR: Section = {
   icon: Calendar,
   match: (path) => /^\/calendario(\/|$)/.test(path),
 }
-const JOBS: Section = { to: '/job', label: 'Job in corso', icon: Activity, match: (path) => /^\/(job|importa)(\/|$)/.test(path), badge: 'jobs' }
+const JOBS: Section = { to: '/job', label: 'Lavorazioni', icon: Activity, match: (path) => /^\/(job|importa)(\/|$)/.test(path), badge: 'jobs' }
 const SETTINGS: Section = { to: '/impostazioni', label: 'Impostazioni', icon: Settings, match: (path) => /^\/(impostazioni|bot)(\/|$)/.test(path), badge: 'settings' }
 
 function SettingsBadge() {

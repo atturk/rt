@@ -230,6 +230,14 @@ export function SourcesSection({
 
   const saveMaterial = async (options: SourceOptions) => {
     if (editingSource) {
+      if (editingSource.tipo !== 'materiale') {
+        const patch: Partial<SourceOptions> = { affidabilita: options.affidabilita ?? 'normale' }
+        if ('nota' in options) patch.nota = options.nota ?? ''
+        await sourcesApi.patchSource(lessonId, editingSource.id, patch)
+        setEditingSource(null)
+        await sourcesQuery.refetch()
+        return
+      }
       const initialPages = editingSource.pagine ? compressPages(editingSource.pagine) : null
       const nextPages = options.pagine
         ? (Array.isArray(options.pagine) ? compressPages(options.pagine) : options.pagine)
@@ -804,23 +812,14 @@ export function SourcesSection({
                     </Tooltip>
                   )}
 
-                  {s.tipo === 'materiale' ? (
-                    <LinkMenuButton
-                      icon={MoreHorizontal}
-                      label={`Opzioni ${s.nome}`}
-                      items={[
-                        { label: 'Modifica', icon: Pencil, onSelect: () => setEditingSource(s) },
-                        { label: "Nota per l'IA", icon: StickyNote, onSelect: () => { setEditingNoteSourceId(s.id); setNoteDraft(s.nota ?? '') } },
-                      ]}
-                    />
-                  ) : (
-                    <IconButton
-                      icon={StickyNote}
-                      label={`Nota per l'IA ${s.nome}`}
-                      className={cn(!s.nota && 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100')}
-                      onClick={() => { setEditingNoteSourceId(s.id); setNoteDraft(s.nota ?? '') }}
-                    />
-                  )}
+                  <LinkMenuButton
+                    icon={MoreHorizontal}
+                    label={`Opzioni ${s.nome}`}
+                    items={[
+                      { label: 'Modifica', icon: Pencil, onSelect: () => setEditingSource(s) },
+                      { label: "Nota per l'IA", icon: StickyNote, onSelect: () => { setEditingNoteSourceId(s.id); setNoteDraft(s.nota ?? '') } },
+                    ]}
+                  />
                   {/* Misura */}
                   {!phone && sizeText && (
                     <span className="shrink-0 whitespace-nowrap text-meta text-muted-foreground tabular-nums">{sizeText}</span>

@@ -16,19 +16,19 @@ export const JOB_TYPE_LABELS: Record<string, string> = {
   study_note: 'Nota di studio',
   recall_comment: 'Commento alla risposta',
   restore_version: 'Ripristino di una versione',
-  recall_regenerate: 'Nuova domanda di recall',
+  recall_regenerate: 'Nuova domanda di ripasso',
   archive_backfill: 'Archivio delle fonti',
   documents: 'Aggiornamento documento',
   review_part: 'Verifica di una selezione',
-  run_pipeline: 'Pipeline completa',
+  run_pipeline: 'Lavorazione completa',
   ingest_audio: 'Importazione audio',
   run_phase: 'Fase singola',
   rewrite_unit: 'Rielaborazione di una unità',
   outline_revision: 'Revisione della scaletta',
   add_images: 'Immagini',
   describe_images: 'Descrizione delle immagini',
-  recall_generate: 'Domande di recall',
-  recall_batch: 'Domande di recall',
+  recall_generate: 'Domande di ripasso',
+  recall_batch: 'Domande di ripasso',
   recall_rules_update: 'Aggiorna regole dai voti',
   recall_refill: 'Rifornimento domande',
   recall_vasta_split: 'Conversione domande vaste',
@@ -58,7 +58,7 @@ export const JOB_STATE_LABELS: Record<string, string> = {
   queued: 'In coda',
   running: 'In esecuzione',
   waiting_for_decision: 'Serve la tua decisione',
-  waiting_for_provider: 'In attesa del provider',
+  waiting_for_provider: 'In attesa del fornitore',
   succeeded: 'Completato',
   failed: 'Fallito',
   cancelled: 'Annullato',
@@ -98,7 +98,7 @@ export function jobTypeLabel(job: Pick<Job, 'type' | 'payload'>): string {
 
 const DECISION_LABELS: Record<string, string> = {
   outline_approval: 'approvare la scaletta',
-  science_issue: 'valutare le issue della review',
+  science_issue: 'valutare le segnalazioni della Verifica',
   setup_metadata: 'completare i dati della lezione',
 }
 
@@ -154,18 +154,18 @@ export function describeEvent(event: Pick<JobEvent, 'type' | 'payload'>): { text
         return {
           text: p.batch_fallback
             ? String(p.reason ?? 'Lotto batch non riuscito: ripresa in modalità sincrona')
-            : 'Risposte dal provider ricevute: la pipeline riparte',
+            : 'Risposte dal fornitore ricevute: la lavorazione riparte',
           tone: p.batch_fallback ? 'warning' : 'success',
         }
       }
-      return { text: 'Decisione presa: la pipeline riparte', tone: 'success' }
+      return { text: 'Decisione presa: la lavorazione riparte', tone: 'success' }
     case 'job_cancel_requested':
       return { text: 'Annullamento richiesto', tone: 'warning' }
     case 'job_waiting':
       return { text: 'In attesa di una tua decisione', tone: 'warning' }
     case 'job_waiting_provider': {
       const reqs = p.requests ? ` (${p.requests} richieste${p.provider ? ` · ${p.provider}` : ''})` : ''
-      return { text: `In attesa del provider${reqs}`, tone: 'neutral' }
+      return { text: `In attesa del fornitore${reqs}`, tone: 'neutral' }
     }
     case 'job_finished': {
       if (p.closed) return { text: String(p.message ?? 'Chiuso'), tone: 'success' }

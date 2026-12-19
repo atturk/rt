@@ -16,7 +16,7 @@ type Section = Schemas['DocumentSection']
 
 const TITLES: Record<PanelView, string> = {
   dettagli: 'Dettagli',
-  verifica: 'Verifica con LLM',
+  verifica: 'Verifica',
   domande: 'Domande',
   classificatore: 'Classificatore',
   arricchimento: 'Arricchimento',

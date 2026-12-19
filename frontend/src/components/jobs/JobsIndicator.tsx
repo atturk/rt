@@ -15,7 +15,7 @@ export function LessonWaiting({ lessonId, className }: { lessonId: number; class
   if (!waiting) return null
   return (
     <Alert tone="warning" data-testid="lesson-waiting" className={className}>
-      <strong>Serve la tua approvazione:</strong> la pipeline è ferma finché non decidi (devi {decisionLabel(waiting.decision)}).{' '}
+      <strong>Serve la tua approvazione:</strong> la lavorazione è ferma finché non decidi (devi {decisionLabel(waiting.decision)}).{' '}
       <Link to={decisionLink(waiting) ?? `/job/${waiting.id}`} className="font-semibold underline">
         {waiting.decision?.kind === 'outline_approval' ? 'Rivedi la scaletta' : 'Vai alla decisione'}
       </Link>

@@ -511,7 +511,7 @@ export function SelectionBar({ lessons, visibleLessons, onSelectAll, onCancel, o
           unavailable={lessons.length === 0 ? 'nessuna lezione selezionata' : null}
           onClick={() => setDetailsOpen(true)} />
         <IconLink
-          label="Recall sulle lezioni selezionate"
+          label="Ripasso sulle lezioni selezionate"
           icon={Brain}
           side="top"
           to={ready.length ? selectionRecallPath(ready.map((l) => l.id)) : '/'}

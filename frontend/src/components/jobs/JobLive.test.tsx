@@ -63,11 +63,11 @@ describe('JobLive', () => {
       { id: 2, type: 'notice', payload: { message: 'Quota quasi finita', level: 'warning' }, created_at: '2026-09-20T10:00:01Z' },
     ]
     renderJob({ state: 'running', progress: { phase: 'review', current: 8, total: 32, unit_id: '2.1' } })
-    expect(screen.getByTestId('phase-progress-title')).toHaveTextContent('Revisione · unità 8 di 32')
+    expect(screen.getByTestId('phase-progress-title')).toHaveTextContent('Verifica · unità 8 di 32')
     expect(screen.getByRole('progressbar', { name: 'Avanzamento totale' })).toHaveAttribute('aria-valuenow', '25')
     expect(screen.getByText('2.1')).toBeInTheDocument()
     const log = screen.getByRole('log', { name: 'Eventi del job' })
-    expect(log).toHaveTextContent('Revisione: avviata (4/5)')
+    expect(log).toHaveTextContent('Verifica: avviata (4/5)')
     expect(log).toHaveTextContent('Quota quasi finita')
     expect(screen.getByTestId('stream-status')).toHaveTextContent('Eventi dal vivo')
     expect(screen.getByRole('link', { name: /Il rene/ })).toHaveAttribute('href', '/lezioni/3')
@@ -100,12 +100,12 @@ describe('JobLive', () => {
 
   it('in attesa del provider mostra stato con orologio e messaggio informativo sulle 24 ore', () => {
     renderJob({ state: 'waiting_for_provider' })
-    expect(screen.getByText('In attesa del provider')).toBeInTheDocument()
+    expect(screen.getByText('In attesa del fornitore')).toBeInTheDocument()
     expect(screen.getByTestId('job-waiting-provider')).toHaveTextContent('Le risposte arrivano entro 24 ore, a costo ridotto. RT le riceve anche con la finestra chiusa.')
     expect(screen.getByRole('button', { name: 'Annulla job' })).toBeInTheDocument()
     cleanup()
     render(<MemoryRouter><PhaseProgress jobId="j1" /></MemoryRouter>)
-    expect(screen.getByTestId('phase-progress-title')).toHaveTextContent('In attesa del provider')
+    expect(screen.getByTestId('phase-progress-title')).toHaveTextContent('In attesa del fornitore')
     expect(screen.getByTestId('phase-waiting-provider')).toHaveTextContent('Le risposte arrivano entro 24 ore, a costo ridotto.')
   })
 

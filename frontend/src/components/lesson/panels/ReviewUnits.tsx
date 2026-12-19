@@ -9,7 +9,7 @@ import { MathText } from '@/components/MathText'
 import { issueOf, type IssueItem } from '../reviewIssues'
 
 export type ReviewUnit = Schemas['ReviewUnit']
-const labels: Record<ReviewUnit['state'], string> = { ok: 'Senza problemi', issues: 'Con issue', changed: 'Testo cambiato', never: 'Mai verificata', excluded: 'Esclusa dal classificatore', failed: 'Verifica fallita' }
+const labels: Record<ReviewUnit['state'], string> = { ok: 'Senza problemi', issues: 'Con segnalazioni', changed: 'Testo cambiato', never: 'Mai verificata', excluded: 'Esclusa dal classificatore', failed: 'Verifica fallita' }
 const icon = { ok: Check, issues: CircleAlert, changed: CircleDashed, never: Circle, excluded: Circle, failed: CircleAlert }
 export function ReviewUnits({ units, busy, running, queued, missing, selectedUnit, items, onVerify, onReverify, onBypass, onClassifier, renderIssues }: {
   units: ReviewUnit[]; busy: boolean; running: string[]; queued: string[]; missing: string[]; selectedUnit?: string | null; items: IssueItem[]
@@ -34,7 +34,7 @@ export function ReviewUnits({ units, busy, running, queued, missing, selectedUni
             <span className="block truncate text-body"><b className="mr-2 tabular-nums">{unit.unit_id}</b><MathText text={unit.title ?? ''} /></span>
             <span className="block text-meta text-muted-foreground">{verifying ? 'In corso' : waiting ? 'In coda' : labels[unit.state]}</span>
           </button>
-          <span className="inline-flex gap-1" role="group" aria-label={`${pending.length} issue da decidere`}>{pending.map(item => <span key={issueOf(item).id} role="img" aria-label={`Gravità ${({ high: 'alta', medium: 'media', low: 'bassa' } as Record<string, string>)[issueOf(item).severity] ?? issueOf(item).severity}`} className={cn('size-1.5 rounded-full', issueOf(item).severity === 'high' ? 'bg-danger' : issueOf(item).severity === 'medium' ? 'bg-warning' : 'bg-muted-foreground')} />)}</span>
+          <span className="inline-flex gap-1" role="group" aria-label={`${pending.length} segnalazioni da decidere`}>{pending.map(item => <span key={issueOf(item).id} role="img" aria-label={`Gravità ${({ high: 'alta', medium: 'media', low: 'bassa' } as Record<string, string>)[issueOf(item).severity] ?? issueOf(item).severity}`} className={cn('size-1.5 rounded-full', issueOf(item).severity === 'high' ? 'bg-danger' : issueOf(item).severity === 'medium' ? 'bg-warning' : 'bg-muted-foreground')} />)}</span>
           {unit.state === 'excluded' && <IconButton label="Apri il Classificatore" icon={Tags} onClick={onClassifier} />}
           <div className="flex items-center gap-1 md:opacity-0 md:group-hover/review-unit:opacity-100 md:group-focus-within/review-unit:opacity-100">
             {unit.state !== 'excluded' && <IconButton label={`Verifica l'unità ${unit.unit_id}`} icon={ShieldCheck} unavailable={unavailable ? 'Unità non ritrovata' : busy || verifying || waiting ? 'Lavorazione in corso' : !needsReview ? 'Unità già verificata' : !unit.unit_id ? 'Unità non ritrovata' : null} onClick={() => onVerify(unit.unit_id)} />}

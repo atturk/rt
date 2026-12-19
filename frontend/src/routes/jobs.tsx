@@ -43,7 +43,7 @@ export function JobsPage() {
 
   return (
     <>
-    <PageHeader title="Job in corso" back={{ to: returnAddress, label: 'Indietro' }} />
+    <PageHeader title="Lavorazioni" back={{ to: returnAddress, label: 'Indietro' }} />
     <PageBody>
     <section className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end gap-3">

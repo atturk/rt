@@ -273,7 +273,7 @@ export function OutlineSettingsSection({ settings }: { settings: Settings }) {
       <SettingsRow
         label="Approvazione della scaletta"
         htmlFor="pref-scaletta-mode"
-        info="Scegli se la pipeline procede subito dopo aver preparato la scaletta, aspetta qualche secondo o attende sempre la tua conferma."
+        info="Scegli se la lavorazione procede subito dopo aver preparato la scaletta, aspetta qualche secondo o attende sempre la tua conferma."
         status={{ status: modeStatus, error: save.error ? 'Salvataggio non riuscito.' : null, retry: () => selectMode(mode) }}
         control={
           <Select id="pref-scaletta-mode" className="w-full @sm:w-64" value={mode} disabled={save.isPending} onChange={e => selectMode(e.target.value as 'auto' | 'timer' | 'manual')}>
@@ -340,8 +340,8 @@ export function SourceDefaultsSection() {
             label: 'Cosa usare',
             columns: [
               { key: 'testo', label: 'Testo' },
-              { key: 'immagini', label: 'Pagina' },
-              { key: 'solo_immagini', label: 'Immagini' },
+              { key: 'immagini', label: 'Testo e immagini' },
+              { key: 'solo_immagini', label: 'Solo immagini' },
             ],
           },
           {

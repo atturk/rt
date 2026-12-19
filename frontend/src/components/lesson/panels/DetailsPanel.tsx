@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronUp, Copy, Download, Loader2, MessageSquare, MoreHorizontal, Pencil, Play, RotateCcw, RotateCw, ListRestart, ScrollText, ShieldCheck, ShieldAlert, Trash2, Tags } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Copy, Download, Info, Loader2, MessageSquare, MoreHorizontal, Pencil, Play, RotateCcw, RotateCw, ListRestart, ScrollText, ShieldCheck, ShieldAlert, Trash2, Tags } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useClassifier } from '@/api/classifier'
 import { useStudyNotes } from '@/api/studyNotes'
@@ -34,9 +34,10 @@ import { useMenuPosition } from '@/lib/useMenuPosition'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { Tooltip } from '@/components/ui/tooltip'
 import { PHASE_LABELS, PHASE_ORDER, STATE_LABELS, formatCost, formatDateTime, phaseTone } from '@/lib/format'
 import { copyFromRequest } from '@/lib/copyText'
-import { formatBytes } from '@/lib/jobs'
+import { JOB_STATE_LABELS, formatBytes } from '@/lib/jobs'
 import { formatDuration } from '@/lib/lessonsPage'
 import { lessonTopics, topicsAndKeywordsText } from '@/lib/lessonTopics'
 import { CostPanel } from '../CostPanel'
@@ -440,7 +441,7 @@ export function DetailsPanel({
   const jobSummary = runningJob
     ? `In corso: ${PHASE_LABELS[runningJob.payload?.phase as string] ?? (runningJob.type === 'documents' ? 'Aggiornamento documento' : runningJob.type)}`
     : lastFinishedJob
-      ? `Nessun job in corso. L'ultimo: ${PHASE_LABELS[lastFinishedJob.payload?.phase as string] ?? (lastFinishedJob.type === 'documents' ? 'Aggiornamento documento' : lastFinishedJob.type)} (${lastFinishedJob.state})`
+      ? `Nessun job in corso. L'ultimo: ${PHASE_LABELS[lastFinishedJob.payload?.phase as string] ?? (lastFinishedJob.type === 'documents' ? 'Aggiornamento documento' : lastFinishedJob.type)} (${JOB_STATE_LABELS[lastFinishedJob.state] ?? lastFinishedJob.state})`
       : 'Nessun job registrato.'
 
   return (
@@ -538,7 +539,21 @@ export function DetailsPanel({
 
       <div className="flex flex-col gap-1" data-testid="lesson-comment-section">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-meta text-muted-foreground">Commento per l'IA</span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-meta text-muted-foreground">Commento per l'IA</span>
+            <Tooltip content="Vale dalla prossima rigenerazione di scaletta, rielaborazione o verifica.">
+              {(trigger) => (
+                <button
+                  type="button"
+                  {...trigger}
+                  aria-label="Informazioni sul commento per l'IA"
+                  className="inline-flex size-4 shrink-0 cursor-default items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  <Info className="size-3.5" aria-hidden />
+                </button>
+              )}
+            </Tooltip>
+          </div>
           {!editingComment && (
             <IconButton
               icon={Pencil}
@@ -566,9 +581,6 @@ export function DetailsPanel({
                 {commentDraft.length}/4000
               </span>
             )}
-            <p className="text-meta text-muted-foreground">
-              Vale dalla prossima rigenerazione di scaletta, rielaborazione o revisione.
-            </p>
             <div className="flex justify-end gap-2">
               <Button
                 type="button"
@@ -728,9 +740,9 @@ export function DetailsPanel({
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-meta font-semibold uppercase tracking-wider text-muted-foreground">Fasi</h3>
           <div className="flex items-center gap-0.5 rounded-lg bg-muted p-0.5">
-            <IconButton label="Includi la revisione scientifica" icon={ShieldCheck} active={withReview} aria-pressed={withReview}
+            <IconButton label="Includi la Verifica" icon={ShieldCheck} active={withReview} aria-pressed={withReview}
               unavailable={busy ? 'Lavorazione in corso' : null} onClick={() => setWithReview(!withReview)} />
-            <IconButton label="Esegui la pipeline" hint="Solo le fasi da fare" icon={Play}
+            <IconButton label="Fai le fasi mancanti" hint="Solo le fasi da fare" icon={Play}
               unavailable={busy ? 'Lavorazione in corso' : null} onClick={() => start({ type: 'run_pipeline' })} />
             <IconButton label="Riesegui tutte le fasi" hint="Anche quelle già fatte" icon={RotateCw}
               unavailable={busy ? 'Lavorazione in corso' : null} onClick={() => setConfirmPipeline('force')} />
@@ -773,7 +785,7 @@ export function DetailsPanel({
             if (p.phase === 'outline' && p.status === 'VALID') statusLabel = 'approvata'
             if (p.phase === 'rewrite' && p.status === 'VALID') statusLabel = `${sections.length} unità`
             if (p.phase === 'review') {
-              if (l.pending_issues > 0) statusLabel = `${l.pending_issues} issue da decidere`
+              if (l.pending_issues > 0) statusLabel = `${l.pending_issues} segnalazioni da decidere`
               else if (p.status === 'VALID') statusLabel = 'completata'
             }
             if (p.phase === 'build') {
@@ -962,15 +974,15 @@ export function DetailsPanel({
             className="flex items-center gap-1.5 self-start text-meta text-foreground hover:underline"
             onClick={() => setShowRestorePrompt(true)}
           >
-            <RotateCcw className="size-3.5" /> Ripristina la versione della pipeline…
+            <RotateCcw className="size-3.5" /> Ripristina la versione di RT…
           </button>
         )}
 
         {showRestorePrompt && (
           <Card className="flex flex-col gap-2.5 p-3">
-            <p className="text-body font-semibold">Ripristinare la versione della pipeline?</p>
+            <p className="text-body font-semibold">Ripristinare la versione di RT?</p>
             <p className="text-meta text-muted-foreground">
-              Testo, titoli, timecode e immagini tornano come li ha scritti la pipeline; le decisioni della revisione
+              Testo, titoli, timecode e immagini tornano come li ha scritti RT; le decisioni della Verifica
               restano.
             </p>
             <div className="rounded-md bg-muted p-2 text-meta">

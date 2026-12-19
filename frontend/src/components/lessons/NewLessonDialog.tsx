@@ -780,7 +780,7 @@ export function NewLessonDialog({
     'scaletta',
     materialFiles.length > 0 ? 'rielaborazione con i materiali' : 'rielaborazione',
   ]
-  if (!solo && review) steps.push('revisione')
+  if (!solo && review) steps.push('verifica')
   if (!solo && enrichment) steps.push('arricchimento')
   if (!solo && materialFiles.some((file, i) => optionsOf(file, i).estrai !== 'testo')) {
     steps.push('immagini nelle unità')
@@ -1064,14 +1064,14 @@ export function NewLessonDialog({
                         data-testid="source-layer"
                         className="flex flex-wrap items-end gap-2.5 bg-muted/40 px-3 py-2 sm:flex-nowrap sm:gap-3"
                       >
-                        <OptionGroup caption="Contenuto">
+                        <OptionGroup caption="Cosa usare">
                           <ExtractOptions
                             value={estraiShared === 'misto' ? null : estraiShared}
                             unavailable={reasons.extract}
                             onChange={(estrai) => updateMaterials(selectedItems, { estrai })}
                           />
                         </OptionGroup>
-                        <OptionGroup caption="Ruolo">
+                        <OptionGroup caption="Come usarla">
                           <UseOptions
                             value={usoShared}
                             unavailable={reasons.use}
@@ -1317,7 +1317,7 @@ export function NewLessonDialog({
                   </span>
                 )}
                 <p className="text-meta text-muted-foreground">
-                  Lo leggono la scaletta, la rielaborazione e la revisione. Per un singolo file usa la sua nota.
+                  Lo leggono la scaletta, la rielaborazione e la verifica. Per un singolo file usa la sua nota.
                 </p>
               </div>
             </details>
@@ -1449,7 +1449,7 @@ export function NewLessonDialog({
                 onClick={() => setSolo(!solo)}
               />
               <IconButton
-                label="Revisione"
+                label="Verifica"
                 icon={ShieldCheck}
                 aria-pressed={review}
                 active={review && !solo}

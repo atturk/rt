@@ -793,7 +793,7 @@ export function LightweightSession({
             </>
           ) : (
             <>
-              Recall · <strong className="font-semibold text-foreground">{title}</strong>
+              Ripasso · <strong className="font-semibold text-foreground">{title}</strong>
             </>
           )
         }

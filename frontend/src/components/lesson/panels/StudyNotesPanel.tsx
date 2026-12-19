@@ -178,7 +178,7 @@ export function StudyNotesPanel({
                 {!isApplied && activeNote.anchor_state !== 'trovata' && ' · non applicabile'}
               </span>
               {!isApplied && (
-                <Tooltip content="Applica la correzione al testo (come ✓ nella Verifica con LLM)">
+                <Tooltip content="Applica la correzione al testo (come ✓ nella Verifica)">
                   {(trigger) => (
                     <Button
                       {...trigger}

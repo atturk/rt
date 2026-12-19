@@ -288,7 +288,7 @@ const PHASE_HINTS: Record<string, string> = {
   enrichment_writer: 'Prepara idee e prompt JSON da una singola subunità, senza generare contenuti.',
   enrichment_visualizer: 'Genera HTML/SVG/JavaScript autonomo per grafici, matrici, diagrammi e simulazioni.',
   enrichment_image: 'Generatore di immagini tramite Images API. Usa un modello con output immagine su OpenRouter o OpenAI-compatible.',
-  study_chat: 'Risponde alle domande nella chat dello Studio. Se non scelto, usa il modello della Revisione.',
+  study_chat: 'Risponde alle domande nella chat dello Studio. Se non scelto, usa il modello della Verifica.',
 }
 
 // ------------------------------------------------------------------ modelli per fase
@@ -434,7 +434,7 @@ function PhaseRow({ phase, connections }: { phase: Phase; connections: Connectio
             </span>
           ) : isStudyChat ? (
             <span className="text-meta text-muted-foreground" data-testid="phase-saved">
-              Come la Revisione
+              Come la Verifica
             </span>
           ) : (
             <Badge tone="warning" className="w-fit">
@@ -451,7 +451,7 @@ function PhaseRow({ phase, connections }: { phase: Phase; connections: Connectio
             value={connection}
             onChange={(e) => handleConnectionChange(e.target.value)}
           >
-            <option value="">{isStudyChat ? 'Come la Revisione' : 'Scegli…'}</option>
+            <option value="">{isStudyChat ? 'Come la Verifica' : 'Scegli…'}</option>
             {connections.map((c) => (
               <option key={c.name} value={c.name}>
                 {c.name}

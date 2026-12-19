@@ -6,10 +6,10 @@ export const PHASE_LABELS: Record<string, string> = {
   prepare: 'Preparazione',
   outline: 'Scaletta',
   rewrite: 'Rielaborazione',
-  review: 'Revisione',
+  review: 'Verifica',
   build: 'Documento',
   // Fase dei job che generano domande (eventi phase_progress di recall_generate/batch/refill)
-  recall: 'Domande di recall',
+  recall: 'Domande di ripasso',
 }
 export const PHASE_ORDER = ['prepare', 'outline', 'rewrite', 'review', 'build']
 
@@ -19,7 +19,7 @@ export const STATE_LABELS: Record<string, string> = {
   preparato: 'Preparata',
   outline_validata: 'Scaletta validata',
   draft_validato: 'Bozza validata',
-  revisione_completata: 'Revisione completata',
+  revisione_completata: 'Verifica completata',
   in_attesa_revisione_umana: 'Da rivedere',
   pronto_per_build: 'Pronta per il documento',
   in_lavorazione: 'In lavorazione',

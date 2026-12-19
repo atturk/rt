@@ -289,7 +289,7 @@ const NOTIFY_EVENTS: { key: string; label: string; example: string }[] = [
   {
     key: 'verifica_pronta',
     label: 'La verifica è completata',
-    example: '🔎 Verifica completata\n📘 Biochimica — Lipidi\n3 issue da decidere in RT',
+    example: '🔎 Verifica completata\n📘 Biochimica — Lipidi\n3 segnalazioni da decidere in RT',
   },
   {
     key: 'scaletta_da_approvare',
@@ -298,7 +298,7 @@ const NOTIFY_EVENTS: { key: string; label: string; example: string }[] = [
   },
   {
     key: 'issue_da_decidere',
-    label: 'Ci sono issue da decidere',
+    label: 'Ci sono segnalazioni da decidere',
     example: '🔎 Issue da decidere (3)\n📘 Biochimica — Lipidi\nDecidile in RT: dopo la lezione si completa da sola.',
   },
   {

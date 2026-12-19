@@ -183,7 +183,7 @@ export function JobLive({ jobId, compact = false }: { jobId: string; compact?: b
             : 'Le issue restano da valutare nella schermata Revisione.'}
         </p>
         <p className="mt-2 text-muted-foreground">
-          Quando avrai deciso la pipeline non riparte da sola: avvia tu le fasi successive dalla lezione. Annullare il job,
+          Quando avrai deciso la lavorazione non riparte da sola: avvia tu le fasi successive dalla lezione. Annullare il job,
           invece, lo segna come annullato.
         </p>
         {close.isError && <Alert tone="danger" className="mt-3">{errorMessage(close.error)}</Alert>}

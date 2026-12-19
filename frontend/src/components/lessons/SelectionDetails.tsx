@@ -38,9 +38,9 @@ export function SelectionDetails({ lessons, open, onClose }: { lessons: Lesson[]
   const busy = lessons.length > 0 && lessons.every(lesson => activeJobs.some(job => job.lesson_id === lesson.id && job.type !== 'documents' && isActiveJob(job.state)))
   const unavailable = busy || batch.isPending ? 'Lavorazione in corso' : null
   const actions = <div className="flex items-center gap-0.5 rounded-lg bg-muted p-0.5">
-    <IconButton label="Includi la revisione scientifica" icon={ShieldCheck} active={withReview} aria-pressed={withReview}
+    <IconButton label="Includi la Verifica" icon={ShieldCheck} active={withReview} aria-pressed={withReview}
       unavailable={unavailable} onClick={() => setWithReview(!withReview)} />
-    <IconButton label="Esegui la pipeline" hint="Solo le fasi da fare" icon={Play}
+    <IconButton label="Fai le fasi mancanti" hint="Solo le fasi da fare" icon={Play}
       unavailable={unavailable} onClick={() => batch.mutate('run')} />
     <IconButton label="Riesegui tutte le fasi" hint="Anche quelle già fatte" icon={RotateCw}
       unavailable={unavailable} onClick={() => setConfirm('force')} />
@@ -58,7 +58,7 @@ export function SelectionDetails({ lessons, open, onClose }: { lessons: Lesson[]
   ]
   return <Modal open={open} onClose={onClose} title={lessons.length === 1 ? '1 lezione selezionata' : `${lessons.length} lezioni selezionate`}
     actions={actions} className="w-[min(680px,calc(100vw-32px))]" testId="selection-details">
-    {batch.data && <Tooltip content={batch.data.skipped.map(item => `${item.lesson_id}: ${item.motivo}`).join(' · ') || 'Pipeline avviate'}>
+    {batch.data && <Tooltip content={batch.data.skipped.map(item => `${item.lesson_id}: ${item.motivo}`).join(' · ') || 'Lavorazioni avviate'}>
       {trigger => <p {...trigger} role="status" tabIndex={0} className="mt-3 text-meta">
         {batch.data.queued.length} avviate{batch.data.skipped.length > 0 ? ` · ${batch.data.skipped.length} ${batch.data.skipped.length === 1 ? 'saltata' : 'saltate'}` : ''}
       </p>}

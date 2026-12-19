@@ -30,7 +30,7 @@ describe('describeEvent', () => {
     expect(describeEvent(event(5, 'job_finished', { state: 'failed', error: 'boom' }))).toEqual({ text: 'Fallito: boom', tone: 'danger' })
     expect(describeEvent(event(6, 'job_finished', { state: 'succeeded' })).tone).toBe('success')
     expect(describeEvent(event(7, 'job_waiting_provider', { requests: 12, provider: 'openrouter' }))).toEqual({
-      text: 'In attesa del provider (12 richieste · openrouter)',
+      text: 'In attesa del fornitore (12 richieste · openrouter)',
       tone: 'neutral',
     })
     expect(describeEvent(event(8, 'job_resumed', { source: 'provider', batch_fallback: true, reason: 'Lotto scaduto' }))).toEqual({
@@ -86,8 +86,8 @@ describe('etichette dei job', () => {
   })
 
   it('nomina la fase dei job run_phase e porta alla decisione giusta', () => {
-    expect(jobTypeLabel({ type: 'run_phase', payload: { phase: 'review' } })).toBe('Fase: Revisione')
-    expect(jobTypeLabel({ type: 'run_pipeline', payload: {} })).toBe('Pipeline completa')
+    expect(jobTypeLabel({ type: 'run_phase', payload: { phase: 'review' } })).toBe('Fase: Verifica')
+    expect(jobTypeLabel({ type: 'run_pipeline', payload: {} })).toBe('Lavorazione completa')
     expect(decisionLink({ lesson_id: 7, decision: { kind: 'outline_approval' } })).toBe('/lezioni/7')
     expect(decisionLink({ lesson_id: 7, decision: { kind: 'science_issue' } })).toBe('/lezioni/7/revisione')
     expect(decisionLink({ lesson_id: null, decision: null })).toBeNull()
@@ -109,8 +109,8 @@ describe('etichette dei job', () => {
 describe('avanzamento delle fasi a unità (RT4-FA1)', () => {
   it('mostra fase e unità sul totale dai dati strutturati', () => {
     const progress = { phase: 'review', current: 8, total: 31, message: 'testo libero ignorato', unit_id: '4.1', unit_title: 'Glicolisi', failed: 0 }
-    expect(progressTitle(progress)).toBe('Revisione · 8/31')
-    expect(progressLabel(progress)).toEqual({ phase: 'Revisione', count: '8/31', detail: '4.1 Glicolisi' })
+    expect(progressTitle(progress)).toBe('Verifica · 8/31')
+    expect(progressLabel(progress)).toEqual({ phase: 'Verifica', count: '8/31', detail: '4.1 Glicolisi' })
   })
   it('segnala le unità non riuscite e ricade sul messaggio senza unità', () => {
     expect(progressLabel({ phase: 'rewrite', current: 3, total: 9, unit_id: '1.3', failed: 2 }).detail).toBe('1.3 · 2 unità non riuscite')
@@ -126,7 +126,7 @@ describe('avanzamento delle fasi a unità (RT4-FA1)', () => {
   })
   it('una fase finita parziale è un avviso con le unità completate', () => {
     const e = event(9, 'phase_completed', { phase: 'review', partial: true, result: { completed_units: 30, expected_units: 31 } })
-    expect(describeEvent(e)).toEqual({ text: 'Revisione: parziale (30/31 unità)', tone: 'warning' })
+    expect(describeEvent(e)).toEqual({ text: 'Verifica: parziale (30/31 unità)', tone: 'warning' })
     expect(describeEvent(event(10, 'job_queued', { retry_of: 'abc' })).text).toBe('In coda (nuovo tentativo di un job fallito)')
   })
 })
