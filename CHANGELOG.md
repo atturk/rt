@@ -1,5 +1,19 @@
 # Novità di RT
 
+## 4.3.13b8 — 2026-12-19
+
+### Novità
+
+- **Archivio delle fonti**: durata e ascolto degli audio, «Continua da pag. N» e pannelli separati.
+
+### Modifiche
+
+- **Supporto solo su Discord**: tolto il gruppo Telegram; in Bug e feedback c'è il server Discord con il codice QR.
+
+### Correzioni
+
+- **Guida**: i link sono di nuovo ben leggibili in tema chiaro.
+
 ## 4.3.13b7 — 2026-12-19
 
 ### Novità
