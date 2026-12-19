@@ -2,7 +2,7 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, field_validator
 
 from rt.api.deps import Actor
@@ -169,6 +169,13 @@ def page_thumb(sha: str, n: int, _actor: Actor, v: int | str | None = None):
             'X-Content-Type-Options': 'nosniff',
         },
     )
+
+
+@router.get('/archive/{sha}/audio', summary="Audio dell'archivio (supporta Range)",
+            response_class=FileResponse, responses={200: {'content': {'audio/*': {}}}, 206: {'description': 'Contenuto parziale'}})
+def audio(sha: str, _actor: Actor):
+    from rt.api.routers.lessons import _AudioFileResponse
+    return _AudioFileResponse(archive_service.audio_file(sha))
 
 
 @router.get('/archive/{sha}/pages/{n}/info', response_model=ImageInfo)
