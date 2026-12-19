@@ -61,5 +61,3 @@ La trascrizione usa [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakee
 ## Contatti
 
 Domande o segnalazioni sulla privacy: usa **Impostazioni › Bug e feedback** oppure apri una segnalazione (issue) su GitHub nel repository di RT.
-
-*This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.*

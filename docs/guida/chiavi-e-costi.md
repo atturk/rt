@@ -56,6 +56,8 @@ Il costo vero, dopo:
 
 I costi veri sono in dollari, come li conteggiano i servizi, per esempio «0,12 $».
 
+Un esempio misurato, con un uso tipico per un semestre: 81 lezioni, 104 ore di audio, 4,26 $ in tutto, circa 0,04 $ per ora di audio. Il totale comprende ogni chiamata all'IA: fasi, domande, arricchimento e Chat dello Studio. La sola rielaborazione di un'ora di lezione costa di solito meno. Il costo dipende dai modelli che scegli.
+
 ## Spendere meno
 
 - **Modelli batch.** Su OpenRouter e Google alcuni modelli hanno anche la versione batch: nell'elenco dei modelli di una fase c'è scritto «batch (−50%, risposte entro 24 h)». Costano la metà, ma le risposte arrivano più tardi. RT deve restare acceso in background: **Impostazioni › Aspetto e lettura › Chiudendo la finestra con la X**.
