@@ -12,7 +12,7 @@ Trascina il bordo sinistro per allargarlo; doppio clic sul bordo lo riporta stre
 
 In alto leggi quante domande restano da porre e quando hai fatto l'ultimo ripasso. La barra colorata divide le domande per tipo.
 
-Il conto «da porre» non include le domande delle unità con correzioni ancora da decidere nella [Verifica con LLM](/guida/verifica): il Ripasso non le pone finché non decidi.
+Il conto «da porre» non include le domande delle unità con correzioni ancora da decidere nel pannello [Verifica](/guida/verifica): il Ripasso non le pone finché non decidi.
 
 - **Ripassa** apre la sessione su questa lezione.
 - **Risposte** (icona orologio) apre lo storico delle tue risposte. Compare dopo la prima risposta.
@@ -25,7 +25,7 @@ Apri il riquadro e scegli:
 2. **Su cosa.** **Tutta la lezione** (icona libro) usa le unità della striscia in fondo al pannello. **Scegli le unità** (icona lista) ti fa scegliere: clic sulle tacche della striscia, oppure sul contatore «N/M» per l'elenco diviso per sezioni.
 3. **Direttive (facoltative)**: un'indicazione per il modello, per esempio «solo sulle formule».
 
-Poi premi **Genera** (scintille). Ogni generazione è una chiamata al modello della fase **Recall** e ha un costo.
+Poi premi **Genera** (scintille). Ogni generazione è una chiamata al modello della fase **Domande** e ha un costo.
 
 Un tipo personalizzato spento con il suggerimento «Nessuna unità» non ha unità adatte in questa lezione.
 
@@ -61,7 +61,7 @@ La soglia è 85% e si cambia in **Impostazioni › Domande**, alla voce **Soglia
 
 Clic sul testo della domanda per leggerla tutta; nelle domande vaste compaiono anche i punti da toccare.
 
-Il menu **⋯** della riga ha **Modifica**, **Segna come posta** (o **Segna da porre**) ed **Elimina**.
+Il menu **⋯** della riga ha **Modifica**, **Segna come posta** (o **Segna da porre**) ed **Elimina**. **Segna come posta** la chiude come se avessi risposto: il Ripasso non la ripropone.
 
 ## Selezionare più domande
 

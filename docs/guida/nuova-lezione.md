@@ -37,12 +37,12 @@ Con un audio, aggiungi slide, PDF, foto o appunti con **+ Materiali**. Poi il **
 
 Un clic su una miniatura apre le sue opzioni. Maiuscolo-clic e Cmd/Ctrl-clic ne selezionano più di una, Cmd/Ctrl+A tutte. Esc deseleziona. Le opzioni scelte valgono per tutti i file selezionati.
 
-![Opzioni di un materiale: Contenuto, Ruolo, Affidabilità ed Elimina fonte](immagini/nuova-lezione-opzioni-fonte.webp)
+![Opzioni di un materiale: Cosa usare, Come usarla, Affidabilità ed Elimina fonte](immagini/nuova-lezione-opzioni-fonte.webp)
 
 | Gruppo | Icone, da sinistra | Cosa cambia |
 | --- | --- | --- |
-| **Contenuto** | Testo · Testo e immagini · Solo immagini | Cosa RT legge dal file. Con «Solo immagini» il file non dà testo, solo figure. Word, TXT e MD sono sempre solo testo. |
-| **Ruolo** | Guida · Contesto · Integra | **Guida**: il testo su cui RT costruisce la scaletta. **Contesto**: RT lo consulta per completare e correggere. **Integra**: entra nella scaletta e può aggiungere unità che nell'audio non ci sono. |
+| **Cosa usare** | Testo · Testo e immagini · Solo immagini | Cosa RT legge dal file. Con «Solo immagini» il file non dà testo, solo figure. Word, TXT e MD sono sempre solo testo. |
+| **Come usarla** | Guida · Contesto · Integra | **Guida**: il testo su cui RT costruisce la scaletta. **Contesto**: RT lo consulta per completare e correggere. **Integra**: entra nella scaletta e può aggiungere unità che nell'audio non ci sono. |
 | **Affidabilità** | alta · normale · bassa | Come la [Verifica](/guida/verifica) pesa il file rispetto all'audio. Dettagli in [Dettagli e fonti](/guida/dettagli). |
 
 Con una registrazione la guida è sempre l'audio. Senza audio c'è sempre un materiale guida: RT sceglie per primo un testo, poi un PDF o un PPTX. Per cambiarlo, seleziona un altro file e premi **Guida**.
@@ -91,14 +91,14 @@ La frase sopra i pulsanti riassume cosa farà RT, per esempio «Dopo l'importazi
 | --- | --- |
 | **Avvia** (triangolo) | Carica i file e avvia la lavorazione. |
 | **Solo trascrizione** | Si ferma dopo la trascrizione: niente scaletta né rielaborazione. Serve un audio. |
-| **Revisione** | Alla fine fa anche la [Verifica con LLM](/guida/verifica). |
+| **Verifica** | Alla fine fa anche la [Verifica](/guida/verifica). |
 | **Arricchimento** | Alla fine fa anche l'[Arricchimento](/guida/arricchimento). |
 
-Revisione e Arricchimento usano l'IA e hanno un costo: vedi [Chiavi e costi](/guida/chiavi-e-costi). Puoi farli anche dopo, dalla pagina della lezione.
+Verifica e Arricchimento usano l'IA e hanno un costo: vedi [Chiavi e costi](/guida/chiavi-e-costi). Puoi farli anche dopo, dalla pagina della lezione.
 
 Se il motore di trascrizione non è ancora scaricato, la finestra lo dice: la lezione parte appena il motore è pronto. L'avanzamento è in **Impostazioni › Lavorazione delle lezioni › Componenti**.
 
-Durante il caricamento puoi chiudere la finestra: il caricamento continua in [Job in corso](/guida/lavorazioni). Non chiudere RT finché non è finito. Finito il caricamento si apre la pagina della lezione, con l'avanzamento.
+Durante il caricamento puoi chiudere la finestra: il caricamento continua in [Lavorazioni](/guida/lavorazioni). Non chiudere RT finché non è finito. Finito il caricamento si apre la pagina della lezione, con l'avanzamento.
 
 ## Importare .rt e .zip
 
@@ -123,4 +123,3 @@ Prima di rimpiazzare RT propone **Scarica la copia e rimpiazza**: salva la tua l
 - **«Nessun convertitore per le slide».** Il convertitore delle presentazioni non c'è: con **Continua comunque** RT usa solo il testo delle slide. Per avere anche le immagini, esporta la presentazione in PDF.
 - **«Il convertitore delle slide si sta scaricando».** Premi **Continua**: la lezione aspetta il convertitore e poi trasforma le slide in immagini.
 - **File troppo grandi (limite 2048 MB).** Dividi l'audio in più file e caricali insieme come parti.
-- **Trascino un file sulla finestra e non succede niente.** Alcuni formati accettati qui (m4b, heic) vanno trascinati dentro questa finestra, non sulla finestra di RT.

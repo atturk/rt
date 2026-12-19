@@ -34,7 +34,8 @@ Sotto il titolo compare solo ciò che il gruppo non dice già: data, materia, do
 | Pulsa | Lavorazione in corso. |
 | Rosso | L'ultima lavorazione è fallita. |
 | Vuoto | Manca il documento finale. |
-| Pieno grigio | Pronta, oppure con segnalazioni della Verifica ancora da decidere. |
+| Pieno grigio | Pronta. |
+| Pieno ambra | Da verificare: segnalazioni della Verifica ancora da decidere. |
 
 «⚠ errore» sotto il titolo vuol dire che l'ultima lavorazione è fallita: passa il mouse per leggere il motivo. Sparisce quando chiudi l'errore nella pagina della lezione.
 
@@ -54,7 +55,7 @@ Premi **Seleziona**. La casella sul titolo di un gruppo seleziona tutto il grupp
 | --- | --- |
 | **Seleziona tutto** | Seleziona le lezioni visibili: con una ricerca attiva, solo quelle trovate. |
 | **Dettagli della selezione** | Totali e lavorazioni in blocco (sotto). |
-| **Recall sulle lezioni selezionate** | Una sessione di [ripasso](/guida/ripasso) sulle lezioni già rielaborate. |
+| **Ripasso sulle lezioni selezionate** | Una sessione di [ripasso](/guida/ripasso) sulle lezioni già rielaborate. |
 | **Esporta PDF** | Un PDF con le lezioni che hanno il documento finale. Le altre restano fuori. |
 | **Esporta lezioni (.rt)** | Un pacchetto da reimportare su un altro computer. **Includi lo stato di studio** porta con sé anche gli stati delle unità. |
 | **Elimina le lezioni selezionate** | Chiede di scrivere **confermo**. |
@@ -71,12 +72,12 @@ Le quattro icone in alto rilanciano le lezioni selezionate:
 
 | Icona | Cosa rifà | Costo |
 | --- | --- | --- |
-| **Includi la revisione scientifica** | Aggiunge la [Verifica](/guida/verifica) a ciò che scegli dopo. | Sì |
-| **Esegui la pipeline** | Solo le fasi che mancano. | Solo per le fasi mancanti |
+| **Includi la Verifica** | Aggiunge la [Verifica](/guida/verifica) a ciò che scegli dopo. | Sì |
+| **Fai le fasi mancanti** | Solo le fasi che mancano. | Solo per le fasi mancanti |
 | **Riesegui tutte le fasi** | Scaletta e rielaborazione, anche se già fatte. | Sì |
 | **Riesegui tutto da capo** | Anche trascrizione e lettura dei documenti. È lenta. | Sì |
 
-Le versioni precedenti del testo restano in **Versioni**. Dopo il clic leggi «N avviate · N saltate»; passa il mouse per sapere perché una lezione è stata saltata. L'avanzamento si segue in [Job in corso](/guida/lavorazioni).
+Le versioni precedenti del testo restano in **Versioni**. Dopo il clic leggi «N avviate · N saltate»; passa il mouse per sapere perché una lezione è stata saltata. L'avanzamento si segue in [Lavorazioni](/guida/lavorazioni).
 
 ## Importare lezioni
 
@@ -86,5 +87,4 @@ Non c'è un pulsante Importa. Trascina i file .rt o .zip sulla finestra, oppure 
 
 - **L'elenco non si carica.** Compare un messaggio rosso: premi **Riprova**. Se si ripete, guarda [Problemi](/guida/problemi).
 - **Una lezione non compare.** Controlla il campo **Cerca** e la puntina in alto: una ricerca fissata resta attiva anche dopo aver riaperto RT.
-- **Il pallino è grigio ma la lezione ha segnalazioni.** Pronta e da verificare hanno lo stesso pallino. Lo stato esatto è in **Dettagli della selezione** o nel pannello [Verifica](/guida/verifica) della lezione.
 - **Esporta PDF è grigio.** Nessuna lezione selezionata ha il documento finale.

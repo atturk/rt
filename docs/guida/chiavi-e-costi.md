@@ -47,22 +47,22 @@ In **Impostazioni › Modelli e connessioni › Connessioni** apri una connessio
 
 Prima di elaborare, RT mostra una stima: «Costo stimato con i modelli attuali: circa X € a lezione (stima)». La vedi in **Modelli per fase**, nella configurazione guidata e nella schermata di benvenuto.
 
-È un ordine di grandezza. RT la calcola su una lezione di 90 minuti con il solo modello della fase **Rewrite**, quindi non conta le altre fasi né le lezioni più lunghe. Se RT non conosce il prezzo del modello, scrive «stima non disponibile».
+È un ordine di grandezza. RT la calcola su una lezione di 90 minuti con il solo modello della fase **Rielaborazione**, quindi non conta le altre fasi né le lezioni più lunghe. Se RT non conosce il prezzo del modello, scrive «stima non disponibile».
 
 Il costo vero, dopo:
 
 - **Una lezione:** pannello **Dettagli**, riga **Costo**. Con **dettaglio**, la tabella **Costi** divide la spesa per **Fase**, con il numero di **Chiamate**.
 - **Più lezioni:** selezionale nell'elenco. Il riquadro **Costo** mostra il totale e la spesa per ora di audio.
 
-I costi veri sono in dollari, come li conteggiano i servizi.
+I costi veri sono in dollari, come li conteggiano i servizi, per esempio «0,12 $».
 
 ## Spendere meno
 
 - **Modelli batch.** Su OpenRouter e Google alcuni modelli hanno anche la versione batch: nell'elenco dei modelli di una fase c'è scritto «batch (−50%, risposte entro 24 h)». Costano la metà, ma le risposte arrivano più tardi. RT deve restare acceso in background: **Impostazioni › Aspetto e lettura › Chiudendo la finestra con la X**.
-- **Un modello per fase.** In **Modelli per fase** puoi tenere un modello più capace per **Rewrite** e uno più economico per le altre fasi. Il **Prova** di ogni fase fa una chiamata minima per controllare che il modello risponda.
+- **Un modello per fase.** In **Modelli per fase** puoi tenere un modello più capace per **Rielaborazione** e uno più economico per le altre fasi. Il **Prova** di ogni fase fa una chiamata minima per controllare che il modello risponda.
 
 ## Se qualcosa non va
 
-- **«Mancano ancora la chiave e i modelli».** Manca una chiave, oppure una tra **Outline**, **Rewrite** e **Review** è senza modello. Premi **Completa la configurazione**.
+- **«Mancano ancora la chiave e i modelli».** Manca una chiave, oppure una tra **Scaletta**, **Rielaborazione** e **Verifica** è senza modello. Premi **Completa la configurazione**.
 - **Prova chiave non riesce.** La chiave è sbagliata, il credito è finito oppure il servizio non risponde. Controlla il credito sul sito del servizio, poi usa **Sostituisci chiave** se serve.
 - **La stima dice «stima non disponibile».** RT non conosce il prezzo del modello. Inserisci i prezzi in **Modelli e costi** della connessione, oppure ignorala: il costo vero compare comunque in **Dettagli**.

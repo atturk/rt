@@ -73,6 +73,7 @@ Il ripristino riporta i dati, non la versione del programma: per tornare a una v
 
 ## Se qualcosa non va
 
+- **Trascino un `.rtdb` nella finestra e RT mostra un avviso.** Una collezione non si apre trascinandola: fai doppio clic sul file oppure usa **Impostazioni › Avanzate › Importa**.
 - **«Per importare una collezione usa un file creato con «Esporta tutto»».** Hai scelto un `.rt` o un `.zip` di lezioni: importalo da **Nuova lezione**.
 - **«Un trasferimento è già in corso».** Aspetta che finisca il backup, l'esportazione o l'importazione in corso.
 - **«Nessun backup trovato prima di un aggiornamento».** RT non ha ancora fatto aggiornamenti su questo computer.

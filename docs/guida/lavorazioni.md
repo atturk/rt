@@ -1,6 +1,6 @@
-# Job in corso
+# Lavorazioni
 
-Ogni lavoro che RT fa per te è un **job**: lavorare una lezione nuova, aggiornarla, generare domande, esportare. La pagina **Job in corso** li elenca tutti. La apri dalla voce con l'icona dell'attività nella barra laterale, sopra le Impostazioni.
+Ogni lavoro che RT fa per te è una lavorazione: lavorare una lezione nuova, aggiornarla, generare domande, esportare. La pagina **Lavorazioni** le elenca tutte. La apri dalla voce con l'icona dell'attività nella barra laterale, sopra le Impostazioni.
 
 ## Il numero sulla barra laterale
 
@@ -10,7 +10,7 @@ Un secondo clic sulla voce ti riporta alla pagina da cui eri partito.
 
 ## Elenco
 
-- **Stato** filtra l'elenco: **In coda**, **In esecuzione**, **Serve la tua decisione**, **In attesa del provider**, **Completato**, **Fallito**, **Annullato**.
+- **Stato** filtra l'elenco: **In coda**, **In esecuzione**, **Serve la tua decisione**, **In attesa del fornitore**, **Completato**, **Fallito**, **Annullato**.
 - Se arrivi dal link di una lezione vedi solo i suoi job. **Mostra tutti** toglie il filtro.
 - Ogni riga mostra il tipo di job, la lezione (o **Nuova lezione**), data e ora, e lo stato. I job attivi hanno la barra delle fasi.
 
@@ -42,12 +42,12 @@ Un job in **Serve la tua decisione** è fermo finché non decidi. Il riquadro di
 | Il job chiede di | Link |
 | --- | --- |
 | approvare la scaletta | **Rivedi la scaletta** |
-| valutare le issue della review | **Apri la revisione** |
+| valutare le segnalazioni della Verifica | **Apri la Verifica** |
 | completare i dati della lezione | **Apri la lezione** |
 
 Dopo **Chiudi e decidi dopo** la lavorazione non riparte da sola: quando hai deciso, avvia tu le fasi successive dalla lezione.
 
-## In attesa del provider
+## In attesa del fornitore
 
 Succede con i modelli in modalità batch: le risposte arrivano entro 24 ore e costano meno. RT le riceve anche con la finestra chiusa, se lavora in background. Lo scegli in **Impostazioni › Aspetto e lettura › Chiudendo la finestra con la X**.
 

@@ -11,7 +11,7 @@ Qui leggi, ascolti e correggi una lezione. Ci arrivi con un clic su una lezione 
 | **Domande** | Il pannello delle domande della lezione ([Domande](/guida/domande)) |
 | **Studio** | Lo Studio di questa lezione ([Studio](/guida/studio)); grigia finché la lezione non è pronta |
 | **Arricchimento** | Grafici, infografiche e immagini della lezione ([Arricchimento](/guida/arricchimento)) |
-| **Verifica con LLM** | Il controllo del testo sulle fonti ([Verifica](/guida/verifica)) |
+| **Verifica** | Il controllo del testo sulle fonti ([Verifica](/guida/verifica)) |
 | **Dettagli** | Fonti, dati della lezione, fasi e costi ([Dettagli](/guida/dettagli)) |
 | **Esporta** | Il menu per salvare la lezione in un file |
 
@@ -120,6 +120,6 @@ Se hai una lavorazione in corso, aspetta che finisca: il testo è bloccato.
 
 - **«Modifiche non compatibili con RT: non le salvo.»** Hai toccato sezioni o unità. **Altre info** mostra le righe con il problema; **Ripristina** torna all'ultimo salvataggio; **Scarica e ripristina** salva prima il testo in un file .md.
 - **Non riesco a scrivere nel testo.** C'è il lucchetto: aspetta la fine della lavorazione.
-- **Trascino un file sulla pagina e si apre Nuova lezione.** Trascinare file nella finestra crea una lezione nuova. Per aggiungerli a questa lezione usa **Dettagli › Fonti › +**.
+- **Trascino un file sulla pagina e si apre Aggiungi fonte.** Audio e materiali trascinati sulla pagina di una lezione diventano fonti di questa lezione. Per una lezione nuova trascinali sull'elenco delle lezioni o usa **Nuova lezione**.
 - **Il PDF non parte.** Il messaggio dice se il browser per il PDF si sta scaricando o se il download è fermo. Riprendilo in **Impostazioni › Lavorazione delle lezioni › Componenti**.
 - **«Il browser non riesce a riprodurre questo audio.»** Il formato del file non si apre nella finestra di RT. Vedi [Problemi](/guida/problemi).

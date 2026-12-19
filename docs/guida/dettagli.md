@@ -23,20 +23,20 @@ Una fonte aggiunta non cambia subito il testo: ha il pallino **Non ancora usata*
 - **Stellina piena**: la fonte principale, quella che guida la scaletta. Con una registrazione è sempre l'audio. La stellina vuota, al passaggio del mouse, rende principale un'altra fonte.
 - **Scudo**: affidabilità alta o bassa. Con affidabilità normale non c'è.
 - **Maniglia** sulle registrazioni: trascinala, o usa **↑ ↓**, per cambiare l'ordine delle parti.
-- **…** sui materiali: **Modifica** e **Nota per l'IA**. Sugli altri tipi c'è solo **Nota per l'IA**.
+- **…**: **Modifica** e **Nota per l'IA**. Sulle registrazioni e sugli appunti **Modifica** cambia solo l'affidabilità.
 - **×**: toglie la fonte.
 
 Da 3 foto in su RT le raccoglie nel gruppo **Foto**, con le miniature.
 
 ### Le opzioni di un materiale
 
-Le scegli quando aggiungi un materiale e con **Modifica**.
+Le scegli quando aggiungi un materiale e con **Modifica** (la finestra si chiama **Modifica fonte**).
 
 | Opzione | Scelte |
 | --- | --- |
 | **Pagine** | Tutte, oppure da una pagina all'altra. Se il file è già nell'archivio, vedi quali pagine hai già usato |
-| **Contenuto** | Testo · Testo e immagini · Solo immagini. Word, TXT e MD hanno solo testo |
-| **Ruolo** | Guida: la fonte principale · Contesto: arricchisce la principale · Integra: può aggiungere unità |
+| **Cosa usare** | Testo · Testo e immagini · Solo immagini. Word, TXT e MD hanno solo testo |
+| **Come usarla** | Guida: la fonte principale · Contesto: arricchisce la principale · Integra: può aggiungere unità |
 | **Affidabilità** | Alta · Normale · Bassa |
 | **Nota per l'IA** | Un'avvertenza su quel file, per esempio «la slide 12 ha un errore di segno» |
 
@@ -58,9 +58,9 @@ Ogni aggiornamento delle fonti lascia una versione: data, tipo (+ Estendi, ↻ R
 
 **Titolo**, **Materia**, **Data e ora** e **Docente** si salvano quando esci dal campo o premi Invio.
 
-Scrivi **Data e ora** così: `18/12/2026 · 10:30`. Una data scritta in un altro modo non viene salvata.
+Scrivi **Data e ora** così: `18/12/2026 · 10:30`. Se la scrivi in un altro modo, RT non la salva e sotto il campo compare «Usa gg/mm/aaaa · hh:mm».
 
-**Commento per l'IA**: un'indicazione per tutta la lezione, fino a 4000 caratteri. Vale dalla prossima volta che rifai scaletta, rielaborazione o revisione.
+**Commento per l'IA**: un'indicazione per tutta la lezione, fino a 4000 caratteri. Vale dalla prossima volta che rifai scaletta, rielaborazione o verifica.
 
 ## Riepilogo
 
@@ -80,7 +80,7 @@ Una lezione passa per cinque fasi:
 | **Preparazione** | Trascrive l'audio e legge i materiali |
 | **Scaletta** | Divide la lezione in sezioni e unità |
 | **Rielaborazione** | Scrive il testo di ogni unità |
-| **Revisione** | La Verifica con LLM: confronta il testo con le fonti |
+| **Verifica** | Confronta il testo con le fonti |
 | **Documento** | Prepara il documento che esporti |
 
 Il pallino è verde se la fase è a posto, giallo se è parziale o va aggiornata, rosso se non è valida, grigio se non è ancora fatta.
@@ -89,8 +89,8 @@ I pulsanti sopra le fasi:
 
 | Pulsante | Cosa rifà |
 | --- | --- |
-| **Includi la revisione scientifica** | Interruttore: aggiunge la Revisione ai pulsanti che seguono |
-| **Esegui la pipeline** | Solo le fasi da fare |
+| **Includi la Verifica** | Interruttore: aggiunge la Verifica ai pulsanti che seguono |
+| **Fai le fasi mancanti** | Solo le fasi da fare |
 | **Riesegui tutte le fasi** | Anche quelle già fatte |
 | **Riesegui tutto da capo** | Anche trascrizione e lettura dei documenti, che richiedono tempo |
 
@@ -110,7 +110,7 @@ L'ultima lavorazione della lezione. **ultimi 5** apre l'elenco, con **Annulla** 
 
 ## Ripristinare la versione di RT
 
-**Ripristina la versione della pipeline…** compare quando hai modificato il testo a mano. Testo, titoli, timecode e immagini tornano come li aveva scritti RT; le decisioni della Verifica restano. **Scarica e ripristina** salva prima il tuo testo in un file .md.
+**Ripristina la versione di RT…** compare quando hai modificato il testo a mano. Testo, titoli, timecode e immagini tornano come li aveva scritti RT; le decisioni della Verifica restano. **Scarica e ripristina** salva prima il tuo testo in un file .md.
 
 ## Eliminare la lezione
 
@@ -131,6 +131,5 @@ Usa **Ricostruisci** se le slide cambiano l'ordine degli argomenti della lezione
 
 - **I pulsanti delle fasi sono grigi con «Termina la modifica del documento».** Esci dal testo con **Esc** e aspetta qualche secondo.
 - **Ho cambiato la data ma non è cambiata.** Il formato non era `gg/mm/aaaa · hh:mm`.
-- **Trascino un file su Fonti e non succede niente.** Usa **+**.
 - **«Il testo della lezione contiene ancora questa parte».** Togliere una fonte già usata richiede **Ricostruisci**.
 - **Di una presentazione .pptx RT legge solo il testo.** Per vedere le slide come immagini serve un convertitore: il **Convertitore delle presentazioni** in **Impostazioni › Lavorazione delle lezioni › Componenti**, oppure PowerPoint o Keynote.

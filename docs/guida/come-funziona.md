@@ -1,7 +1,7 @@
 # Come RT lavora una lezione
 
 Cosa succede dopo **Avvia** in **Nuova lezione**, cosa arriva al fornitore di IA e cosa paghi.
-L'avanzamento si segue in **Job in corso** e nel pannello **Dettagli** della lezione.
+L'avanzamento si segue in **Lavorazioni** e nel pannello **Dettagli** della lezione.
 
 ## Le fasi
 
@@ -11,7 +11,7 @@ L'avanzamento si segue in **Job in corso** e nel pannello **Dettagli** della lez
 | **Preparazione** | Divide la trascrizione in segmenti con il tempo dell'audio | Sul computer |
 | **Scaletta** | Raggruppa la trascrizione in unità con un titolo | Fornitore di IA |
 | **Rielaborazione** | Scrive il testo di ogni unità dalla trascrizione e dai materiali | Fornitore di IA |
-| **Revisione** | Cerca errori nel testo rielaborato. Solo se è acceso in **Nuova lezione** | Fornitore di IA |
+| **Verifica** | Cerca errori nel testo rielaborato. Solo se è acceso in **Nuova lezione** | Fornitore di IA |
 | **Arricchimento** | Propone visualizzazioni e immagini. Solo se è acceso in **Nuova lezione** | Fornitore di IA |
 | **Documento** | Monta il documento finale con le immagini dei materiali | Sul computer |
 
@@ -22,7 +22,7 @@ Le domande per il ripasso non fanno parte della lavorazione: si generano dal pan
 ## Quando RT aspetta te
 
 - **Scaletta.** Dipende da **Impostazioni › Lavorazione delle lezioni › Approvazione della scaletta**: **Procedi da sola** (predefinito), **Attendi qualche secondo** oppure **Aspetta sempre me**.
-- **Revisione.** Se trova errori, la lezione si ferma su «Serve la tua decisione». Il documento finale arriva dopo che hai deciso ogni segnalazione in [Verifica con LLM](/guida/verifica).
+- **Verifica.** Se trova errori, la lezione si ferma su «Serve la tua decisione». Il documento finale arriva dopo che hai deciso ogni segnalazione nel pannello [Verifica](/guida/verifica).
 
 ## Se una fase si interrompe
 
@@ -42,7 +42,7 @@ Se una o più unità non riescono, la lezione si ferma prima delle fasi successi
 | Trascrizione con il motore di RT | Niente: l'audio resta sul computer |
 | Trascrizione con un server personalizzato | L'audio |
 | Scaletta e Rielaborazione | Il testo della trascrizione e dei materiali, le descrizioni delle immagini, il commento per l'IA |
-| Revisione | Il testo rielaborato e i materiali; a volte l'immagine di una pagina, quando serve a confrontarla |
+| Verifica | Il testo rielaborato e i materiali; a volte l'immagine di una pagina, quando serve a confrontarla |
 | Descrizione delle immagini | Le immagini di slide, PDF e foto |
 | Posizione delle immagini nel testo | Il testo delle unità e le immagini delle pagine |
 | Domande, Chat dello Studio, correzione delle risposte | Il testo delle unità e quello che scrivi tu |

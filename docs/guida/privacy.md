@@ -13,7 +13,7 @@ RT è un programma che gira sul tuo computer. Non ha un account, non ha un serve
 
 RT si collega a servizi esterni solo per quello che chiedi tu:
 
-- **Il fornitore di modelli che scegli** (per esempio OpenRouter, Google AI Studio, DeepSeek), con la tua chiave. Riceve i testi da elaborare: trascrizione, appunti, testo delle slide e dei materiali, le tue domande nella Chat dello Studio. Riceve anche immagini: slide e foto da descrivere, e pagine dei materiali quando servono alla Revisione o a collocare le immagini nel testo. Cosa ne fa lo decidono le sue condizioni: leggile prima di scegliere. Il dettaglio fase per fase è in [Come RT lavora una lezione](/guida/come-funziona).
+- **Il fornitore di modelli che scegli** (per esempio OpenRouter, Google AI Studio, DeepSeek), con la tua chiave. Riceve i testi da elaborare: trascrizione, appunti, testo delle slide e dei materiali, le tue domande nella Chat dello Studio. Riceve anche immagini: slide e foto da descrivere, e pagine dei materiali quando servono alla Verifica o a collocare le immagini nel testo. Cosa ne fa lo decidono le sue condizioni: leggile prima di scegliere. Il dettaglio fase per fase è in [Come RT lavora una lezione](/guida/come-funziona).
 - **Il server di trascrizione personalizzato**, solo se lo scegli al posto del motore di RT. In quel caso riceve l'audio.
 - **Telegram**, solo se colleghi il bot in **Impostazioni › Telegram**. Riceve gli avvisi che RT manda, con il titolo della lezione.
 - **GitHub**, per controllare e scaricare gli aggiornamenti e la guida pubblica. GitHub vede l'indirizzo IP, come per ogni download.
@@ -60,6 +60,6 @@ La trascrizione usa [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakee
 
 ## Contatti
 
-Domande o segnalazioni sulla privacy: usa **Impostazioni › Bug e feedback** oppure apri una issue su GitHub nel repository di RT.
+Domande o segnalazioni sulla privacy: usa **Impostazioni › Bug e feedback** oppure apri una segnalazione (issue) su GitHub nel repository di RT.
 
 *This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.*

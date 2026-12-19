@@ -28,7 +28,7 @@ La lezione d'esempio non compare nella ricerca, nell'elenco delle materie e nel 
 2. Aggiungi l'audio e, se li hai, slide, PDF o foto della lavagna. Tutti i campi sono spiegati in [Nuova lezione](/guida/nuova-lezione).
 3. Premi **Avvia**.
 
-RT trascrive l'audio sul computer, poi manda il testo al servizio di IA che hai scelto. Nell'elenco delle lezioni la lezione resta **In corso** finché lavora. Il dettaglio delle fasi è in **Job in corso**, l'icona in basso a sinistra.
+RT trascrive l'audio sul computer, poi manda il testo al servizio di IA che hai scelto. Nell'elenco delle lezioni la lezione resta **In corso** finché lavora. Il dettaglio delle fasi è in **Lavorazioni**, l'icona in basso a sinistra.
 
 Quando è **Pronta** o **Da verificare**:
 

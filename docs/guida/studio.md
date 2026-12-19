@@ -62,7 +62,7 @@ Aprendo lo Studio, RT salta le unità **Appresa** e **Ignorata**. Le frecce inve
 - Il cestino in alto cancella tutta la chat della lezione.
 
 > [!NOTE]
-> Ogni messaggio è una richiesta al fornitore e si paga. Il modello si sceglie in **Impostazioni › Modelli e connessioni**, alla riga **Chat dello Studio**. Se non lo scegli, RT usa quello della Revisione.
+> Ogni messaggio è una richiesta al fornitore e si paga. Il modello si sceglie in **Impostazioni › Modelli e connessioni**, alla riga **Chat dello Studio**. Se non lo scegli, RT usa quello della Verifica.
 
 La chat non si apre in modalità zen né nella lettura veloce.
 
@@ -102,6 +102,7 @@ Due tasti copiano l'unità aperta: **⌥⌘C** il testo in Markdown, **⌘K** le
 - **L'icona Studio è grigia.** La lezione non è ancora rielaborata. Segui l'avanzamento in **Lavorazioni**.
 - **Lo Studio non parte dalla prima unità.** Quelle prima sono **Appresa** o **Ignorata**. Torna indietro con **←** o da **Unità N di M**.
 - **Le frecce spostano l'audio invece dell'unità.** Il player è aperto: chiudilo con **P** o usa **⌥←** e **⌥→**.
+- **Le frecce non cambiano unità.** Riaccendile in **Impostazioni › Aspetto e lettura › Testo dello Studio › Frecce ← → tra le unità**.
 - **C non apre la chat.** Sei in modalità zen o nella lettura veloce: esci prima.
 - **«Il modello … non legge le immagini».** Per **Chat dello Studio** scegli un modello che legge le immagini, oppure manda solo testo.
 - **«Microfono non consentito».** Apri **Impostazioni › Avanzate › Controlla permessi** e dai a RT il permesso del microfono.

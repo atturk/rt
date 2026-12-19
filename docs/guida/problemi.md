@@ -5,7 +5,7 @@ I problemi di una sola schermata sono in fondo alla sua pagina.
 
 ## Messaggi del servizio di IA
 
-Compaiono nella lezione, in **Job in corso** e nei pannelli. Dopo l'uscita premi **Riprova**: le unità già completate restano salvate e RT rifà solo quelle mancanti.
+Compaiono nella lezione, in **Lavorazioni** e nei pannelli. Dopo l'uscita premi **Riprova**: le unità già completate restano salvate e RT rifà solo quelle mancanti.
 
 | Messaggio | Cosa fare |
 | --- | --- |

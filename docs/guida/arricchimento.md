@@ -65,15 +65,15 @@ Se in Impostazioni un modello decisionale assegna già le immagini, **Descrivi**
 - **Genera** crea l'elemento. Compare fra i media con fonte «Arricchimento» e nel testo, dentro la sua unità.
 - **Ignora** la nasconde. **Mostra le N idee ignorate** e poi **Ripristina** la riportano.
 
-Per chiedere un elemento su un punto preciso seleziona il testo, tasto destro › **Genera**, scegli **Grafico (visualizer)**, **Infografica** o **Immagine IA** e scrivi cosa vuoi vedere. L'elemento si prepara in questo pannello.
+Per chiedere un elemento su un punto preciso seleziona il testo, tasto destro › **Genera**, scegli **Visualizzazione**, **Infografica** o **Immagine IA** e scrivi cosa vuoi vedere. L'elemento si prepara in questo pannello.
 
 L'analisi automatica parte dopo la lezione se in **Nuova lezione** era acceso **Arricchimento**.
 
-Analisi e generazione usano i modelli **Arricchitore**, **Visualizzazioni HTML** e **Generazione immagini IA** di **Impostazioni › Modelli e connessioni**. Ogni elemento generato ha un costo.
+Analisi e generazione usano i modelli **Arricchitore**, **Visualizzazione** e **Generazione immagini IA** di **Impostazioni › Modelli e connessioni**. Ogni elemento generato ha un costo.
 
 ## Classificatore
 
-Il Classificatore è un modello decisionale che dà a ogni unità alcune etichette: se è didattica, che tipo di domanda le si addice, se la verifica può saltarla. Si apre dal pulsante **Classificatore** nel pannello [Dettagli](/guida/dettagli), dall'icona a etichetta in fondo al pannello [Domande](/guida/domande#unita-per-le-domande) oppure da **Apri il Classificatore** su un'unità esclusa nella [Verifica con LLM](/guida/verifica).
+Il Classificatore è un modello decisionale che dà a ogni unità alcune etichette: se è didattica, che tipo di domanda le si addice, se la verifica può saltarla. Si apre dal pulsante **Classificatore** nel pannello [Dettagli](/guida/dettagli), dall'icona a etichetta in fondo al pannello [Domande](/guida/domande#unita-per-le-domande) oppure da **Apri il Classificatore** su un'unità esclusa nella [Verifica](/guida/verifica).
 
 ### Le righe
 
@@ -110,5 +110,6 @@ Con il pannello aperto, nel testo le unità escluse sono attenuate e hanno l'eti
 - **Un'immagine finisce nell'unità sbagliata.** Trascinala dal testo al pannello, poi nel punto giusto. Oppure sceglila e usa **Inserisci al cursore**.
 - **Elimina dalla lezione è spento.** L'immagine è una pagina di una fonte: si toglie con la fonte, in Dettagli.
 - **«Formato non supportato».** Il file non è un PDF né una foto. Converti le presentazioni in PDF, oppure aggiungile come fonte da Dettagli.
-- **Analizza la lezione non propone niente o dà errore.** Serve il Classificatore **Arricchimento** acceso in Impostazioni, con un modello decisionale. Se è acceso, il modello non ha trovato unità adatte.
+- **Analizza la lezione è grigio.** Il Classificatore **Arricchimento** è spento: accendilo in **Impostazioni › Lavorazione**, con un modello decisionale.
+- **Analizza la lezione non propone niente.** Il modello non ha trovato unità adatte.
 - **Un'unità utile è esclusa da Verifica e Domande.** Correggi la sua etichetta **Rilevanza** nel Classificatore.

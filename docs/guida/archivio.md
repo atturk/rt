@@ -1,6 +1,6 @@
 # Archivio
 
-Tutti i file entrati in RT con le lezioni: PDF, slide, foto, audio e testi. Ogni file è salvato una volta sola, anche se lo usano più lezioni. Lo apri dal pulsante **Archivio** in cima al pannello **Arricchimento** di una lezione.
+Tutti i file entrati in RT con le lezioni: PDF, slide, foto, audio e testi. Ogni file è salvato una volta sola, anche se lo usano più lezioni. Lo apri dalla voce **Archivio delle fonti** nella barra laterale, oppure dal pulsante **Archivio** in cima al pannello **Arricchimento** di una lezione, già filtrato su quella lezione.
 
 La lezione d'esempio non compare nell'archivio.
 
@@ -68,7 +68,6 @@ In un gruppo di foto, seleziona le foto e premi **Elimina**: le foto usate da un
 
 ## Se qualcosa non va
 
-- **Non trovi l'Archivio nella barra laterale.** Non c'è: aprilo da una lezione, pannello **Arricchimento** › **Archivio**.
 - **Un file che cerchi non compare.** Controlla il menu delle materie: parte dalla materia della lezione da cui sei arrivato. Scegli **Tutte le materie**.
 - **Elimina file è grigio.** Il file è usato da almeno una lezione.
 - **Un PDF non è in Da continuare.** Le lezioni usano già fino all'ultima pagina, oppure almeno una lo usa intero, senza intervallo.

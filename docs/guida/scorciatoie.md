@@ -42,7 +42,7 @@ Personalizzabili, tranne Annulla, Ripeti e Cerca.
 | ⌘] / ⌘[ | Aumenta / Riduci rientro |
 | ⌘D | Elimina paragrafo |
 | ⌥⌘[ / ⌥⌘] | Chiudi / Riapri sezione |
-| ⌃⌥[ / ⌃⌥] | Chiudi tutto / Riapri tutto |
+| ⌃⌥⇧[ / ⌃⌥⇧] | Chiudi tutto / Riapri tutto |
 
 **Elenco puntato** e **Elenco numerato** non hanno un tasto di base: puoi assegnarlo tu.
 

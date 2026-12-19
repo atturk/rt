@@ -8,7 +8,7 @@ Una domanda alla volta sulle tue lezioni: rispondi, il modello corregge, passi a
 | --- | --- | --- |
 | Pannello **Domande** della lezione | **Ripassa** | Tutte quelle da porre della lezione |
 | Pannello **Domande**, dopo una selezione | **Ripassa solo queste** | Solo quelle scelte |
-| Elenco delle lezioni, dopo una selezione | **Recall sulle lezioni selezionate** | Quelle di tutte le lezioni scelte |
+| Elenco delle lezioni, dopo una selezione | **Ripasso sulle lezioni selezionate** | Quelle di tutte le lezioni scelte |
 | Studio | **Domande su questa unità** (tasto `D`) | Solo quelle dell'unità che stai leggendo |
 
 ## Barra in alto
@@ -25,7 +25,7 @@ Sopra ogni domanda trovi tipo, unità e numero della domanda; nel ripasso di pi�
 
 - Quelle delle unità con avvisi ancora da decidere in **Verifica**. Quando finiscono le altre, RT mostra quante ne aspettano e il link **Apri Verifica**.
 - Quelle delle unità che nello Studio hai segnato **Ignorata**.
-- Quelle delle unità escluse in **Unità per il recaller** (pannello **Domande**).
+- Quelle delle unità escluse in **Unità per le domande** (pannello **Domande**).
 
 ## Rispondere a un quiz
 

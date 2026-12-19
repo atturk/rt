@@ -109,13 +109,13 @@ Per ogni fase scegli connessione e modello. **Prova** fa una chiamata minima per
 
 | Fase | Cosa fa |
 | --- | --- |
-| **Outline** | La scaletta. |
-| **Rewrite** | La rielaborazione delle unità. |
-| **Review** | La verifica degli errori scientifici. |
-| **Recall** | Le domande del ripasso. |
+| **Scaletta** | La scaletta. |
+| **Rielaborazione** | La rielaborazione delle unità. |
+| **Verifica** | La verifica degli errori scientifici. |
+| **Domande** | Le domande del ripasso. |
 | **Descrizione immagine** | Legge slide e immagini. Serve un modello che veda le immagini. |
-| **Arricchitore**, **Visualizzazioni HTML**, **Generazione immagini IA** | L'[arricchimento](/guida/arricchimento). |
-| **Chat dello Studio** | La chat dello Studio. Se non la scegli, usa il modello della Review. |
+| **Arricchitore**, **Visualizzazione**, **Generazione immagini IA** | L'[arricchimento](/guida/arricchimento). |
+| **Chat dello Studio** | La chat dello Studio. Se non la scegli, usa il modello della Verifica. |
 
 Alcuni modelli compaiono anche come «batch (−50%, risposte entro 24 h)»: costano la metà, ma la risposta può arrivare dopo ore. Con il batch, lascia RT in background.
 
@@ -138,7 +138,7 @@ Per usare RT non serve toccarle. Un prompt modificato si riporta all'originale c
 4. Scrivi un messaggio qualsiasi al tuo bot, poi premi **Collega**.
 
 Se RT non trova il messaggio, scrivi di nuovo al bot e riprova, oppure usa **Inserisci l'ID a mano**.
-In **Ricevi una notifica quando…** scegli gli eventi. Il ripasso via Telegram è in [Ripasso](/guida/ripasso).
+In **Ricevi una notifica quando…** scegli gli eventi. Telegram manda solo avvisi: il ripasso si fa nell'app.
 
 ## Accesso da altri dispositivi
 
@@ -195,7 +195,7 @@ Il promemoria è un pulsante **Supporta RT** nella barra laterale. Compare dopo 
 
 ## Se qualcosa non va
 
-- **«Mancano ancora la chiave e i modelli» non sparisce.** Servono una connessione con una chiave salvata e connessione e modello per **Outline**, **Rewrite** e **Review** in **Modelli per fase**.
+- **«Mancano ancora la chiave e i modelli» non sparisce.** Servono una connessione con una chiave salvata e connessione e modello per **Scaletta**, **Rielaborazione** e **Verifica** in **Modelli per fase**.
 - **Prova fallisce sulla Descrizione immagine.** Il modello scelto non legge le immagini: scegline uno con Vision.
 - **Un componente resta In download o dà errore.** Premi **Pausa** e **Riprendi**, oppure **Riprova**. Il download riparte da dove era arrivato.
 - **Non riesco a togliere una materia.** Ha ancora lezioni, oppure è usata nell'orario: cambiala nelle ore del [Calendario](/guida/calendario).
