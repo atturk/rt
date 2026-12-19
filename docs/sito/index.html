@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>RT · Ambiente di Studio</title>
 <meta name="description" content="RT trasforma la registrazione della lezione in un testo ordinato, verificato e integrato con il materiale del docente e pronto da ripassare. Gratis e open source, per macOS e Windows.">
-<meta property="og:title" content="RT · 75 minuti di lezione, 10 di lettura">
+<meta property="og:title" content="RT · 120 minuti di lezione, 10 di lettura">
 <meta property="og:description" content="Dalla registrazione della lezione a un testo ordinato, verificato e pronto da ripassare. Gratis e open source.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://atturk.github.io/rt/">
@@ -1137,7 +1137,7 @@ a { color: inherit; }
         </div>
       </div>
     <div class="wrap l-griglia">
-      <h1 id="titolo" class="g-t"><span class="r"><b>75 minuti di lezione.</b></span><span class="r"><span>10 di lettura.</span></span></h1>
+      <h1 id="titolo" class="g-t"><span class="r"><b>120 minuti di lezione.</b></span><span class="r"><span>10 di lettura.</span></span></h1>
       <p class="sotto g-s">RT trasforma la registrazione della lezione in un testo ordinato, verificato e integrato con il materiale del docente e pronto da ripassare.</p>
       <div class="g-v sc-posto" id="scPosto" aria-hidden="true"></div>
       <div class="cta g-c">
@@ -1154,13 +1154,13 @@ a { color: inherit; }
       <h2 id="lezione-titolo">Da ore di lezione a poche pagine da studiare.</h2>
       <p class="intro">Una lezione registrata è piena di ripetizioni, pause e momenti fuori tema. RT li toglie e ti restituisce solo il contenuto, in ordine. E se un passaggio non ti è chiaro, lo riascolti dal punto esatto in cui il prof l'ha spiegato.</p>
 
-      <figure class="ld" id="ld" aria-label="Animazione: 75 minuti di registrazione. 25 minuti di ripetizioni, pause e fuori tema vengono tolti. I 50 minuti di lezione diventano 3 unità di testo, che si uniscono in un documento.">
+      <figure class="ld" id="ld" aria-label="Animazione: 120 minuti di registrazione. 40 minuti di ripetizioni, pause e fuori tema vengono tolti. Gli 80 minuti di lezione diventano 3 unità di testo, che si uniscono in un documento.">
         <div class="ld-stage" id="stage" aria-hidden="true">
-          <div class="ld-file"><header><span id="ldNome">lezione-12.mp3</span><span id="ldInfo">75′</span></header></div>
+          <div class="ld-file"><header><span id="ldNome">lezione-12.mp3</span><span id="ldInfo">120′</span></header></div>
           <div class="ld-track-box" id="box">
             <div class="testina"></div>
             <div class="ld-track" id="ldTrack"></div>
-            <div class="righello"><span style="left:0">0′</span><span style="left:20%">15′</span><span style="left:40%">30′</span><span style="left:60%">45′</span><span style="left:80%">60′</span><span style="left:100%">75′</span></div>
+            <div class="righello"><span style="left:0">0′</span><span style="left:25%">30′</span><span style="left:50%">60′</span><span style="left:75%">90′</span><span style="left:100%">120′</span></div>
           </div>
           <article class="doc" id="doc">
             <div class="doc-testa"><strong>Lezione 12 · Trasformata di Laplace</strong><span>3 unità</span></div>
@@ -1168,9 +1168,9 @@ a { color: inherit; }
           </article>
           <div class="scanl" id="scanl"></div>
           <div class="scheda" data-n="0"><header><b>01</b><em class="tt">Definizione</em><span>00:40</span></header><i></i><i class="c"></i></div>
-          <div class="scheda" data-n="1"><header><b>02</b><em class="tt">Proprietà</em><span>19:20</span></header><i></i><i class="c"></i></div>
-          <div class="scheda" data-n="2"><header><b>03</b><em class="tt">Antitrasformata</em><span>41:05</span></header><i></i><i class="c"></i></div>
-          <div class="ld-play" id="ldPlay"><span class="pb"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg></span><div class="pw" id="ldPw"></div><span class="pt"><b id="ldPt">19:20</b><span class="tot"> / 75:00</span></span></div>
+          <div class="scheda" data-n="1"><header><b>02</b><em class="tt">Proprietà</em><span>43:10</span></header><i></i><i class="c"></i></div>
+          <div class="scheda" data-n="2"><header><b>03</b><em class="tt">Antitrasformata</em><span>77:25</span></header><i></i><i class="c"></i></div>
+          <div class="ld-play" id="ldPlay"><span class="pb"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg></span><div class="pw" id="ldPw"></div><span class="pt"><b id="ldPt">43:10</b><span class="tot"> / 120:00</span></span></div>
           <svg class="ld-cur" id="ldCur" viewBox="0 0 24 24"><path d="M4 2l15 9-6.5 1.5L16 20l-3 1.5-3.5-7.5L4 18z"/></svg>
         </div>
       </figure>
@@ -1805,7 +1805,7 @@ a { color: inherit; }
   var ld = document.getElementById('ld'), stage = document.getElementById('stage'), track = document.getElementById('ldTrack');
   var doc = document.getElementById('doc'), linea = document.getElementById('scanl');
   var schede = document.querySelectorAll('.scheda'), slot = doc.querySelectorAll('.slot');
-  var SEG = [['l', 17], ['x', 10, 'ripetizioni'], ['l', 16], ['x', 5, 'pause'], ['l', 17], ['x', 10, 'fuori tema']];
+  var SEG = [['l', 27], ['x', 16, 'ripetizioni'], ['l', 26], ['x', 8, 'pause'], ['l', 27], ['x', 16, 'fuori tema']];
   var timers = [], raf = 0, visibile = false, inCorso = false;
 
   function impagina() {
@@ -1824,7 +1824,7 @@ a { color: inherit; }
       var d = document.createElement('div');
       d.className = 'seg ' + s[0];
       d.style.setProperty('--g', s[1]);
-      var n = Math.max(3, Math.round(largh * s[1] / 75 / 7));
+      var n = Math.max(3, Math.round(largh * s[1] / 120 / 7));
       for (var k = 0; k < n; k++) {
         var i = document.createElement('i');
         var amp = s[2] === 'pause' ? 0.08 + r() * 0.1 : 0.25 + 0.75 * Math.abs(Math.sin(k * 0.7 + s[1]) * (0.5 + r() * 0.5));
@@ -1882,7 +1882,7 @@ a { color: inherit; }
   function stop() { timers.forEach(clearTimeout); timers = []; cancelAnimationFrame(raf); inCorso = false; }
   var ldNome = document.getElementById('ldNome'), ldInfo = document.getElementById('ldInfo');
   function nomeFile(testo, subito) { // il file audio diventa la lezione
-    function metti() { ldNome.textContent = testo ? 'Lezione 12 · Trasformata di Laplace' : 'lezione-12.mp3'; ldInfo.textContent = testo ? '3 unità' : '75′'; ldNome.style.opacity = ldInfo.style.opacity = 1; }
+    function metti() { ldNome.textContent = testo ? 'Lezione 12 · Trasformata di Laplace' : 'lezione-12.mp3'; ldInfo.textContent = testo ? '3 unità' : '120′'; ldNome.style.opacity = ldInfo.style.opacity = 1; }
     if (subito) return metti();
     ldNome.style.opacity = ldInfo.style.opacity = 0; setTimeout(metti, 260);
   }
@@ -1916,17 +1916,17 @@ a { color: inherit; }
     ldCur.style.transition = 'none'; ldCur.style.left = (W - 30) + 'px'; ldCur.style.top = (r.y + r.h + 60) + 'px'; void ldCur.offsetWidth; ldCur.style.transition = '';
     ldCur.classList.add('su'); ldCur.style.left = (r.x + r.w * 0.55) + 'px'; ldCur.style.top = (r.y + r.h * 0.5) + 'px';
   }
-  function suona() { // il player compare sotto le unità e parte da 19:20
+  function suona() { // il player compare sotto le unità e parte da 43:10
     var fondo = 0; schede.forEach(function (c) { var r = rel(c); fondo = Math.max(fondo, r.y + r.h); });
     if (ld.classList.contains('d')) { var rd = rel(doc); fondo = Math.max(fondo, rd.y + rd.h); } // su mobile il player va sotto il documento, non sopra il bordo
     var W = stage.clientWidth, w = Math.min(560, W - 24);
     ldPlay.style.left = (W - w) / 2 + 'px'; ldPlay.style.width = w + 'px'; ldPlay.style.top = (fondo + 18) + 'px';
     ld.classList.add('ascolta');
-    var s0 = 19 * 60 + 20, t0 = performance.now();
+    var s0 = 43 * 60 + 10, t0 = performance.now();
     (function passo(now) {
       var q = (now - t0) / 1000, sec = s0 + Math.floor(q);
       ldPt.textContent = Math.floor(sec / 60) + ':' + ('0' + sec % 60).slice(-2);
-      var p = Math.min(barre.length, Math.floor(barre.length * (0.257 + q * 0.012)));
+      var p = Math.min(barre.length, Math.floor(barre.length * (0.36 + q * 0.012)));
       barre.forEach(function (b, k) { b.classList.toggle('on', k < p); });
       if (ld.classList.contains('ascolta')) raf = requestAnimationFrame(passo);
     })(t0);

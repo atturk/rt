@@ -67,7 +67,7 @@ Non usare `tailscale funnel`: renderebbe RT pubblico su Internet.
 ## Cosa si fa dalla web
 
 La web è l'interfaccia completa di RT (nel terminale restano i comandi); la tabella di parità, con i test che lo
-verificano, è in [RT4_PARITY.md](RT4_PARITY.md). Tutto quello che salvi vive nel backend (DB e
+verificano, è in [RT4_PARITY.md](archivio/RT4_PARITY.md). Tutto quello che salvi vive nel backend (DB e
 cartella `media/`) e resta dopo la ricarica della pagina.
 
 - **Dashboard:** lezioni raggruppate per materia con filtri, stato delle fasi, issue da

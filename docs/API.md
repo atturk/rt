@@ -174,7 +174,7 @@ le mette nella prima macro-sezione): lo usa il server dei test end-to-end della 
 
 ## Parità con la CLI (RT4-E5)
 
-`docs/RT4_PARITY.md` riporta la tabella del piano con lo stato di ogni riga.
+`docs/archivio/RT4_PARITY.md` riporta la tabella del piano con lo stato di ogni riga.
 `tests/test_api_parity.py` esegue ogni processo via CLI e via API su due copie della stessa
 lezione in mock e confronta file, fasi, ledger e costi; `tests/test_api_persistence.py`
 rilegge ogni scrittura da un processo nuovo.

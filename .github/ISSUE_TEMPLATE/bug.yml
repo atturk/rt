@@ -1,0 +1,35 @@
+name: Bug
+description: Qualcosa in RT non funziona come dovrebbe
+labels: [bug]
+body:
+  - type: input
+    id: versione
+    attributes:
+      label: Versione di RT
+      description: In Impostazioni › Info.
+      placeholder: 4.3.13
+    validations:
+      required: true
+  - type: dropdown
+    id: sistema
+    attributes:
+      label: Sistema
+      options:
+        - macOS
+        - Windows
+        - Altro (da sorgente o Docker)
+    validations:
+      required: true
+  - type: textarea
+    id: cosa
+    attributes:
+      label: Cosa succede
+      description: Cosa hai fatto, cosa ti aspettavi e cosa è successo invece. Se puoi, aggiungi uno screenshot.
+    validations:
+      required: true
+  - type: textarea
+    id: registri
+    attributes:
+      label: Registri
+      description: Facoltativo. Impostazioni › Avanzate › Copia registri, oppure «Copia log» nei Dettagli della lezione. Controlla che non ci siano dati che non vuoi rendere pubblici.
+      render: text
