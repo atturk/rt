@@ -130,6 +130,7 @@ export type ArchiveDetail = ArchiveRow & {
 }
 export const thumbUrl = (sha: string, n: number, versione = 0) =>
   `/api/v1/archive/${sha}/pages/${n}/thumb.webp?v=${versione}`
+export const audioUrl = (sha: string) => `/api/v1/archive/${sha}/audio`
 export const pageImageUrl = (sha: string, n: number, versione = 0) =>
   `/api/v1/archive/${sha}/pages/${n}.png?v=${versione}`
 export const archiveFilesApi = {
