@@ -350,7 +350,7 @@ def test_cli_jobs_close_like_the_api(queue, tmp_path, capsys):
     queue.finish(waiting, "w", JobState.WAITING_FOR_DECISION, result={"status": "waiting_for_decision"},
                  decision={"kind": "science_issue", "payload": {}})
     main(["jobs", "close", waiting[:10]])
-    assert "le issue restano da valutare nella schermata Revisione" in capsys.readouterr().out
+    assert "le segnalazioni restano da valutare nel pannello Verifica" in capsys.readouterr().out
     job = queue.get(waiting)
     assert job.state == "succeeded" and job.result["closed"]["kind"] == "science_issue"
     assert job.result["status"] == "waiting_for_decision"

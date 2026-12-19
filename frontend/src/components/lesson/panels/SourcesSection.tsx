@@ -224,7 +224,9 @@ export function SourcesSection({
     const audios = droppedFiles.filter((f) => AUDIO_EXTENSIONS.includes(fileExtension(f)))
     const materials = droppedFiles.filter((f) => MATERIAL_EXTENSIONS.includes(fileExtension(f)))
     onDroppedFilesConsumed?.()
+    // oxlint-disable-next-line react/set-state-in-effect
     if (audios.length > 0) void processAudioFiles(audios)
+    // oxlint-disable-next-line react/set-state-in-effect
     if (materials.length > 0) processMaterialFiles(materials)
   }, [droppedFiles]) // eslint-disable-line react-hooks/exhaustive-deps
 

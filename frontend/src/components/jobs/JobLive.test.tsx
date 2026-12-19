@@ -148,7 +148,7 @@ describe('JobLive', () => {
   it('un job fermo sulle issue si chiude (con conferma) senza annullarlo', () => {
     renderJob({ state: 'waiting_for_decision', decision: { kind: 'science_issue' } })
     fireEvent.click(screen.getByRole('button', { name: 'Chiudi e decidi dopo' }))
-    expect(screen.getByText(/Le issue restano da valutare nella schermata Revisione/)).toBeInTheDocument()
+    expect(screen.getByText(/Le segnalazioni restano da valutare nel pannello Verifica/)).toBeInTheDocument()
     expect(state.close).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Chiudi il job' }))
     expect(state.close.mock.calls[0][0]).toBe('j1')
@@ -162,9 +162,9 @@ describe('JobLive', () => {
   })
 
   it('un job chiuso dice dove decidere invece di "Job completato"', () => {
-    renderJob({ state: 'succeeded', result: { closed: { kind: 'science_issue', message: 'Chiuso: le issue restano da valutare nella schermata Revisione' } } })
-    expect(screen.getByTestId('job-closed')).toHaveTextContent('Chiuso: le issue restano da valutare nella schermata Revisione')
-    expect(screen.getByRole('link', { name: 'Apri la revisione' })).toHaveAttribute('href', '/lezioni/3/revisione')
+    renderJob({ state: 'succeeded', result: { closed: { kind: 'science_issue', message: 'Chiuso: le segnalazioni restano da valutare nel pannello Verifica' } } })
+    expect(screen.getByTestId('job-closed')).toHaveTextContent('Chiuso: le segnalazioni restano da valutare nel pannello Verifica')
+    expect(screen.getByRole('link', { name: 'Apri la Verifica' })).toHaveAttribute('href', '/lezioni/3/revisione')
     expect(screen.queryByText(/Job completato/)).toBeNull()
   })
 })

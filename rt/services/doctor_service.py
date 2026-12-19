@@ -36,7 +36,7 @@ def check_python() -> Check:
     v = sys.version_info
     if v < (3, 11):
         return Check("Python", FAIL, f"Python {v.major}.{v.minor}: serve 3.11 o successivo.",
-                     "Aggiorna o reinstalla RT da Impostazioni > Info > Controlla aggiornamenti.")
+                     "Aggiorna o reinstalla RT da Impostazioni › Info › Controlla aggiornamenti.")
     venv = os.path.join(paths.project_root(), ".venv")
     if os.path.realpath(sys.prefix) != os.path.realpath(venv) and os.path.isdir(venv):
         return Check("Python", WARN, f"Python {v.major}.{v.minor} fuori dall'ambiente di RT ({sys.prefix}).",
@@ -49,7 +49,7 @@ def check_ffmpeg() -> Check:
     if ffmpeg_path():
         return Check("ffmpeg", OK, "installato")
     return Check("ffmpeg", FAIL, "non trovato: serve per audio e trascrizione.",
-                 "Installalo da Impostazioni > Componenti.")
+                 "Reinstalla RT: ffmpeg è incluso nell'app.")
 
 
 def check_transcription() -> Check:
@@ -92,7 +92,7 @@ def check_data_dir() -> Check:
     active = paths.active_data_dir()
     if not active:
         return Check("Cartella dati", WARN, "installazione con la disposizione 3.x (config nella cartella di RT).",
-                     f"Aggiorna RT da Impostazioni > Info > Controlla aggiornamenti: sposta tutto nella cartella dati di RT ({paths.default_data_dir()}), con copia di sicurezza.")
+                     f"Aggiorna RT da Impostazioni › Info › Controlla aggiornamenti: sposta tutto nella cartella dati di RT ({paths.default_data_dir()}), con copia di sicurezza.")
     if not os.access(active, os.W_OK):
         return Check("Cartella dati", FAIL, f"{active} non è scrivibile.", f"Controlla i permessi di {active}.")
     free = shutil.disk_usage(active).free
@@ -120,15 +120,15 @@ def check_database() -> Check:
     shown = sqlite_file(url) or url.split("@")[-1]
     if sqlite_file(url) and not os.path.isfile(sqlite_file(url)):
         return Check("Database", WARN, f"non ancora creato: {shown}.",
-                     "Esci da RT e riaprilo (oppure reinstalla l'app da Impostazioni > Info > Controlla aggiornamenti).")
+                     "Esci da RT e riaprilo (oppure reinstalla l'app da Impostazioni › Info › Controlla aggiornamenti).")
     db = get_database()
     if db is None:
         return Check("Database", FAIL, f"non si apre: {shown}.",
-                     "Esci da RT e riaprilo; se il problema resta, ripristina un backup da Impostazioni > Avanzate > Importa.")
+                     "Esci da RT e riaprilo; se il problema resta, ripristina un backup da Impostazioni › Avanzate › Importa.")
     rev, head = current_revision(db.engine), head_revision()
     if rev != head:
         return Check("Database", FAIL, f"revisione {rev}, attesa {head}.",
-                     "Esci da RT e riaprilo per aggiornare il database (oppure controlla Impostazioni > Info > Controlla aggiornamenti).")
+                     "Esci da RT e riaprilo per aggiornare il database (oppure controlla Impostazioni › Info › Controlla aggiornamenti).")
     return Check("Database", OK, f"{shown} (revisione {rev})")
 
 
@@ -142,7 +142,7 @@ def check_media() -> Check:
     problems = verify_media(db, fs.media_dir(db))
     if problems:
         return Check("Media", FAIL, f"{len(problems)} file referenziati mancano (es. {problems[0]}).",
-                     "Ripristinali da un backup con Impostazioni > Avanzate > Importa.")
+                     "Ripristinali da un backup con Impostazioni › Avanzate › Importa.")
     return Check("Media", OK, fs.media_dir(db))
 
 
@@ -158,7 +158,7 @@ def check_folder_lessons() -> Check:
     if pending:
         return Check("Lezioni a cartelle", WARN,
                      f"{len(pending)} lezioni nel vecchio formato a cartelle, non visibili nella web app.",
-                     "Esci da RT e riaprilo per convertirle (crea prima un backup), oppure ripristina un backup da Impostazioni > Avanzate > Importa.")
+                     "Esci da RT e riaprilo per convertirle (crea prima un backup), oppure ripristina un backup da Impostazioni › Avanzate › Importa.")
     return Check("Lezioni a cartelle", OK, "nessuna lezione da convertire")
 
 
@@ -201,7 +201,7 @@ def check_secrets() -> Check:
     store = default_store_path()
     if not store.is_file():
         return Check("Segreti", WARN, "archivio cifrato assente: le chiavi API restano in chiaro in .env.",
-                     "Esci da RT e riaprilo, oppure reinserisci le chiavi in Impostazioni > Avanzate.")
+                     "Esci da RT e riaprilo, oppure reinserisci le chiavi in Impostazioni › Avanzate.")
     key = resolve_master_key()
     if not key:
         return Check(
@@ -213,7 +213,7 @@ def check_secrets() -> Check:
     EncryptedFileSecretStore(store, master_key=key).get_all()  # solleva se la chiave è sbagliata
     if env_needs_migration(paths.env_file(), os.path.join(paths.config_dir(), "general.yaml")):
         return Check("Segreti", WARN, "ci sono ancora chiavi in chiaro in .env.",
-                     "Esci da RT e riaprilo per spostarle nell'archivio cifrato (oppure controlla Impostazioni > Avanzate).")
+                     "Esci da RT e riaprilo per spostarle nell'archivio cifrato (oppure controlla Impostazioni › Avanzate).")
     return Check("Segreti", OK, f"archivio cifrato {store}, chiave master disponibile")
 
 
@@ -223,7 +223,7 @@ def check_spa() -> Check:
     if found:
         return Check("Web app", OK, found)
     return Check("Web app", FAIL, "interfaccia web non installata.",
-                 "Aggiorna RT da Impostazioni > Info > Controlla aggiornamenti.")
+                 "Aggiorna RT da Impostazioni › Info › Controlla aggiornamenti.")
 
 
 def check_services() -> List[Check]:
@@ -236,7 +236,7 @@ def check_services() -> List[Check]:
             st = sm.status(name)
             label = f"Servizio {name}"
             if not st.installed:
-                out.append(Check(label, WARN, "non installato", "Reinstalla l'app da Impostazioni > Info > Controlla aggiornamenti."))
+                out.append(Check(label, WARN, "non installato", "Reinstalla l'app da Impostazioni › Info › Controlla aggiornamenti."))
             elif st.running:
                 out.append(Check(label, OK, f"attivo (pid {st.pid})" if st.pid else "attivo"))
             else:
@@ -245,7 +245,7 @@ def check_services() -> List[Check]:
         for path in sm.legacy_agents():
             out.append(Check("Vecchio bot Telegram", WARN, f"servizio ancora installato: {path} "
                              "(il bot non esiste più: Telegram manda solo notifiche).",
-                             "Reinstalla o aggiorna RT da Impostazioni > Info > Controlla aggiornamenti per rimuoverlo."))
+                             "Reinstalla o aggiorna RT da Impostazioni › Info › Controlla aggiornamenti per rimuoverlo."))
     if api_up:
         out.append(Check("Porta", OK, f"RT risponde su http://127.0.0.1:{port}"))
     elif sm.port_busy(port):

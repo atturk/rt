@@ -255,7 +255,7 @@ export function BackupDialog() {
                 Copia salvata in <span className="font-mono text-xs break-all">{state.percorso}</span>
               </p>
               <p className="text-xs text-muted-foreground">
-                Si ripristina con Impostazioni &gt; Avanzate &gt; Importa.
+                Si ripristina con Impostazioni › Avanzate › Importa.
               </p>
             </div>
             <div className="flex justify-end pt-2">

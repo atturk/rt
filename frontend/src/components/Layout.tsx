@@ -181,7 +181,7 @@ export function Layout() {
     for (const file of files) {
       const ext = fileExtension(file)
       if (ext === '.rtdb') {
-        setDropError('Per importare una collezione .rtdb, fai doppio clic sul file oppure usa Impostazioni > Avanzate > Importa.')
+        setDropError('Per importare una collezione .rtdb, fai doppio clic sul file oppure usa Impostazioni › Avanzate › Importa.')
       } else if (ext === '.rtcal') {
         try {
           const text = await file.text()

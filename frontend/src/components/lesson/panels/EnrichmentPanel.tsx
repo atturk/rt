@@ -995,7 +995,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
             icon={Sparkles}
             className="size-7"
             disabled={analyze.isPending || enrichmentOff}
-            unavailable={enrichmentOff ? 'Accendi il Classificatore Arricchimento in Impostazioni > Lavorazione' : null}
+            unavailable={enrichmentOff ? 'Accendi il Classificatore Arricchimento in Impostazioni › Lavorazione' : null}
             onClick={() => analyze.mutate()}
           />
         </div>

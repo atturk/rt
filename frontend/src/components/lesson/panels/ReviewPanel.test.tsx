@@ -254,7 +254,7 @@ it('raggruppa per unità: cronologico e poi gravità', () => {
   state.units = [unit('1.1', 'issues', 1), unit('1.2', 'issues', 1)]
   state.items = [{ ...issue, issue: { ...issue.issue, severity: 'low' } }, { ...issue, issue: { ...issue.issue, id: 'b', unit_id: '1.2' } }]
   mount()
-  fireEvent.click(screen.getByRole('button', { name: 'Apri le issue dell’unità 1.2' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Apri le segnalazioni dell’unità 1.2' }))
   expect(screen.getAllByTestId('review-issue-group').map(el => el.closest('[data-unit]')?.getAttribute('data-unit'))).toEqual(['1.1', '1.2'])
   fireEvent.click(screen.getByRole('button', { name: 'Ordine delle segnalazioni' }))
   expect(screen.getAllByTestId('review-issue-group').map(el => el.closest('[data-unit]')?.getAttribute('data-unit'))).toEqual(['1.2', '1.1'])
@@ -280,9 +280,9 @@ it('le issue si aprono e si chiudono nella propria unità', () => {
   state.units = [unit('1.1', 'issues', 1)]
   mount()
   expect(screen.getByRole('list', { name: 'Issue dell’unità 1.1' })).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Chiudi le issue dell’unità 1.1' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Chiudi le segnalazioni dell’unità 1.1' }))
   expect(screen.queryByRole('list', { name: 'Issue dell’unità 1.1' })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Apri le issue dell’unità 1.1' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Apri le segnalazioni dell’unità 1.1' }))
   expect(screen.getByRole('list', { name: 'Issue dell’unità 1.1' })).toBeInTheDocument()
 })
 it('claim_changed mostra l’errore nella card e passa a Testo cambiato', async () => {

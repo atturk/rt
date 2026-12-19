@@ -5,7 +5,7 @@ import { formatCost } from '@/lib/format'
 const JOB_NAMES: Record<string, string> = {
   outline: 'Scaletta',
   rewrite: 'Rielaborazione',
-  review: 'Revisione',
+  review: 'Verifica',
   recall: 'Recall',
   image_description: 'Descrizione immagini',
   image_unit_judge: 'Posizione immagini',

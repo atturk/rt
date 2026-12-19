@@ -143,7 +143,7 @@ function ClassifierForm({ initial }: { initial: Config }) {
               <option value="off">Spento</option>
               {name !== 'recall_coverage' && <option value="manual">Manuale</option>}
               {observe && <option value="observe">In osservazione</option>}
-              {name !== 'images' && <option value="pipeline">In pipeline</option>}
+              {name !== 'images' && <option value="pipeline">Nella lavorazione</option>}
             </Select>
             {name === 'images' && (draft.jobs?.images?.mode ?? 'off') !== 'off' && (
               <>

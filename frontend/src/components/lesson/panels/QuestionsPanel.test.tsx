@@ -680,7 +680,7 @@ describe('QuestionsPanel', () => {
       const genBox = screen.getByTestId('questions-generate')
       const fb401 = within(genBox).getByTestId('questions-generate-feedback')
       expect(fb401).toHaveTextContent('Chiave API scaduta o non valida')
-      expect(within(fb401).getByRole('link', { name: 'Impostazioni > Modelli e connessioni' })).toHaveAttribute(
+      expect(within(fb401).getByRole('link', { name: 'Impostazioni › Modelli e connessioni' })).toHaveAttribute(
         'href',
         '/impostazioni/modelli-connessioni',
       )

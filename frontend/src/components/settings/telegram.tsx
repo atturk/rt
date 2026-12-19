@@ -299,7 +299,7 @@ const NOTIFY_EVENTS: { key: string; label: string; example: string }[] = [
   {
     key: 'issue_da_decidere',
     label: 'Ci sono segnalazioni da decidere',
-    example: '🔎 Issue da decidere (3)\n📘 Biochimica — Lipidi\nDecidile in RT: dopo la lezione si completa da sola.',
+    example: '🔎 Segnalazioni da decidere (3)\n📘 Biochimica — Lipidi\nDecidile in RT: dopo la lezione si completa da sola.',
   },
   {
     key: 'errore',
@@ -436,7 +436,7 @@ const KIND_LABEL: Record<string, string> = {
   lezione_pronta: 'Lezione pronta',
   verifica_pronta: 'Verifica completata',
   scaletta_da_approvare: 'Scaletta da approvare',
-  issue_da_decidere: 'Issue da decidere',
+  issue_da_decidere: 'Segnalazioni da decidere',
   decisione: 'Decisione',
   errore: 'Errore',
   prova: 'Prova',

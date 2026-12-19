@@ -334,7 +334,7 @@ def test_close_job_waiting_for_review_keeps_issues_for_later(api_client, lesson,
     closed = res.json()
     assert closed["state"] == "succeeded" and closed["decision"] is None
     assert closed["result"]["closed"] == {
-        "kind": "science_issue", "message": "Chiuso: le issue restano da valutare nella schermata Revisione"}
+        "kind": "science_issue", "message": "Chiuso: le segnalazioni restano da valutare nel pannello Verifica"}
     assert closed["result"]["phase_results"]  # il risultato delle fasi fatte resta
     events = api_client.get(f"/api/v1/jobs/{run_id}/events/list").json()
     assert events[-1]["type"] == "job_finished" and events[-1]["payload"]["closed"] is True
