@@ -60,11 +60,11 @@ test('le pagine tolte portano a Lezioni o al pannello della lezione', async ({ p
   await expect(page).toHaveURL(new RegExp(`/lezioni/${lesson.id}$`))
 })
 
-test('barra a icone: Nuova lezione, Lezioni, Calendario, Job in corso con il badge, Impostazioni', async ({ page }) => {
+test('barra a icone: Nuova lezione, Lezioni, Calendario, Lavorazioni con il badge, Impostazioni', async ({ page }) => {
   await loginViaLink(page)
   const nav = page.getByRole('navigation', { name: 'Navigazione' })
   await expect(nav.getByRole('button', { name: 'Nuova lezione' })).toBeVisible()
-  await expect(nav.getByRole('link')).toHaveCount(4)
+  await expect(nav.getByRole('link')).toHaveCount(5)
   // Ogni icona ha un nome accessibile uguale al suo tooltip.
   const lessons = nav.getByRole('link', { name: 'Lezioni' })
   await lessons.hover()
@@ -75,11 +75,11 @@ test('barra a icone: Nuova lezione, Lezioni, Calendario, Job in corso con il bad
   await calendar.hover()
   await expect(page.getByRole('tooltip', { name: 'Calendario' })).toBeVisible()
 
-  const job = nav.getByRole('link', { name: 'Job in corso' })
+  const job = nav.getByRole('link', { name: 'Lavorazioni' })
   await expect(job.getByTestId('jobs-indicator')).toHaveCount(1)
   await job.click()
   await expect(page).toHaveURL(/\/job$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Job in corso' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Lavorazioni' })).toBeVisible()
   await expect(job).toHaveAttribute('aria-current', 'page')
 
   // Da tastiera: Tab arriva alle voci, Invio le apre.
@@ -99,7 +99,7 @@ test('telefono: quattro schede in basso, niente barra a sinistra', async ({ page
   expect(box.y + box.height).toBeCloseTo(844, 0)
   // Bersagli da 44 px sul telefono.
   for (const link of await tabs.getByRole('link').all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  await tabs.getByRole('link', { name: 'Job in corso' }).click()
+  await tabs.getByRole('link', { name: 'Lavorazioni' }).click()
   await expect(page).toHaveURL(/\/job$/)
   // Nessuno scorrimento orizzontale.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
@@ -123,9 +123,9 @@ test('Impostazioni e Job tornano all’indirizzo completo anche col secondo clic
       } else await nav.getByRole('link', { name: 'Impostazioni', exact: true }).click()
       await expect(page).toHaveURL(new URL(address, page.url()).href)
       await expect(page.locator('[data-testid=lesson-panel][data-view=verifica]')).toBeVisible()
-      await nav.getByRole('link', { name: 'Job in corso', exact: true }).click()
+      await nav.getByRole('link', { name: 'Lavorazioni', exact: true }).click()
       if (method === 'freccia') await page.getByRole('link', { name: 'Indietro', exact: true }).click()
-      else await nav.getByRole('link', { name: 'Job in corso', exact: true }).click()
+      else await nav.getByRole('link', { name: 'Lavorazioni', exact: true }).click()
       await expect(page).toHaveURL(new URL(address, page.url()).href)
     }
   }
