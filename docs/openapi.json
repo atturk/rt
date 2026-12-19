@@ -13948,12 +13948,6 @@
             "title": "Community Discord Url",
             "type": "string"
           },
-          "community_telegram_url": {
-            "default": "",
-            "description": "URL del gruppo Telegram della community",
-            "title": "Community Telegram Url",
-            "type": "string"
-          },
           "config_dir": {
             "description": "Cartella config/ in uso",
             "title": "Config Dir",

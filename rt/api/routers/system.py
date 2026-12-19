@@ -75,7 +75,6 @@ class SystemInfo(BaseModel):
     python_version: str
     platform: str
     donazioni_url: str = Field(default="", description="URL per sostenere RT (donazioni)")
-    community_telegram_url: str = Field(default="", description="URL del gruppo Telegram della community")
     community_discord_url: str = Field(default="", description="URL del server Discord della community")
     feedback_bug_url: str = Field(default="", description="URL del modulo per segnalare un bug")
     feedback_feature_url: str = Field(default="", description="URL del modulo per proporre una funzione")
@@ -204,7 +203,6 @@ def system_info(_actor: Actor) -> SystemInfo:
                       python_version=platform.python_version(),
                       platform=f"{platform.system()} {platform.release()} ({platform.machine()})",
                       donazioni_url=donazioni.donazioni_app_url(),
-                      community_telegram_url=donazioni.COMMUNITY_TELEGRAM_URL.strip(),
                       community_discord_url=donazioni.COMMUNITY_DISCORD_URL.strip(),
                       feedback_bug_url=feedback_url("bug"),
                       feedback_feature_url=feedback_url("feature"))

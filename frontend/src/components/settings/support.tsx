@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Heart, MessagesSquare, Send, Share2, Users, type LucideIcon } from 'lucide-react'
+import { Heart, MessagesSquare, Share2, Users, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 
 import { api } from '@/api/client'
@@ -62,7 +62,6 @@ export function SupportSettingsPage() {
   const queryClient = useQueryClient()
   const info = useSystemInfo().data
   const donazioniUrl = info?.donazioni_url ?? ''
-  const telegramUrl = info?.community_telegram_url ?? ''
   const discordUrl = info?.community_discord_url ?? ''
 
   const [pdfQr, setPdfQr] = usePreference('pdf.qr-sito', true)
@@ -116,40 +115,24 @@ export function SupportSettingsPage() {
             }
           />
 
-          {(telegramUrl || discordUrl) && (
+          {discordUrl && (
             <SupportCard
               testId="support-community"
               icon={Users}
               title="Aiuta altri studenti"
-              info="Nei gruppi Telegram e Discord di RT gli utenti si aiutano a vicenda: configurazione, chiavi, dubbi sull'uso. Basta entrare e rispondere quando sai la risposta."
+              info="Nel server Discord di RT gli utenti si aiutano a vicenda: configurazione, chiavi, dubbi sull'uso. Basta entrare e rispondere quando sai la risposta."
               description="Rispondi alle domande di chi usa RT."
               actions={
-                <div className="flex flex-wrap items-center gap-2">
-                  {telegramUrl && (
-                    <a
-                      href={telegramUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-testid="support-telegram"
-                      className={buttonVariants({ variant: 'outline', size: 'sm' })}
-                    >
-                      <Send aria-hidden />
-                      Telegram
-                    </a>
-                  )}
-                  {discordUrl && (
-                    <a
-                      href={discordUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-testid="support-discord"
-                      className={buttonVariants({ variant: 'outline', size: 'sm' })}
-                    >
-                      <MessagesSquare aria-hidden />
-                      Discord
-                    </a>
-                  )}
-                </div>
+                <a
+                  href={discordUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="support-discord"
+                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                >
+                  <MessagesSquare aria-hidden />
+                  Discord
+                </a>
               }
             />
           )}

@@ -24,15 +24,13 @@ def test_system_info_community_urls(api_client, monkeypatch):
     res = api_client.get("/api/v1/system/info")
     assert res.status_code == 200
     data = res.json()
-    assert data["community_telegram_url"] == donazioni.COMMUNITY_TELEGRAM_URL
+    assert "community_telegram_url" not in data
     assert data["community_discord_url"] == donazioni.COMMUNITY_DISCORD_URL
 
-    monkeypatch.setattr(donazioni, "COMMUNITY_TELEGRAM_URL", "")
     monkeypatch.setattr(donazioni, "COMMUNITY_DISCORD_URL", "   ")
     res_empty = api_client.get("/api/v1/system/info")
     assert res_empty.status_code == 200
     data_empty = res_empty.json()
-    assert data_empty["community_telegram_url"] == ""
     assert data_empty["community_discord_url"] == ""
 
 

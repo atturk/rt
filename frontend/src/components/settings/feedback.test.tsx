@@ -24,7 +24,9 @@ vi.mock('@/lib/fileStatus', () => ({
 const BUG_URL = 'https://tally.so/r/OQAMpk?scelta=Segnalare%20un%20Bug&versione=4.3.13b2'
 const FEATURE_URL = 'https://tally.so/r/OQAMpk?scelta=Feature%20Request&versione=4.3.13b2'
 
-function renderFeedback(bugUrl = BUG_URL, featureUrl = FEATURE_URL) {
+const DISCORD_URL = 'https://discord.gg/caqnzNyXnE'
+
+function renderFeedback(bugUrl = BUG_URL, featureUrl = FEATURE_URL, discordUrl = DISCORD_URL) {
   vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
     if (path === '/api/v1/system/info') {
       return Promise.resolve({
@@ -40,6 +42,7 @@ function renderFeedback(bugUrl = BUG_URL, featureUrl = FEATURE_URL) {
           donazioni_url: '',
           feedback_bug_url: bugUrl,
           feedback_feature_url: featureUrl,
+          community_discord_url: discordUrl,
         },
         error: undefined,
         response: new Response('{}', { status: 200 }),
@@ -134,6 +137,21 @@ describe('FeedbackSettingsPage', () => {
 
     await user.click(screen.getByTestId('feedback-back'))
     expect(await screen.findByTestId('feedback-choose-bug')).toBeInTheDocument()
+  })
+
+  it('mostra il server Discord con link e QR, e lo nasconde senza URL', async () => {
+    renderFeedback()
+    const discord = await screen.findByTestId('feedback-discord')
+    expect(discord).toHaveAttribute('href', DISCORD_URL)
+    expect(discord).toHaveAttribute('target', '_blank')
+    expect(discord).toHaveTextContent('Clicca o inquadra il codice con il telefono.')
+    expect(screen.getByRole('img', { name: 'Codice QR per entrare nel server Discord dal telefono' })).toBeInTheDocument()
+
+    cleanup()
+    vi.restoreAllMocks()
+    renderFeedback(BUG_URL, FEATURE_URL, '')
+    expect(await screen.findByTestId('feedback-choose-bug')).toBeInTheDocument()
+    expect(screen.queryByTestId('feedback-discord')).toBeNull()
   })
 
   it('non mostra nulla se entrambi gli URL sono vuoti', async () => {
