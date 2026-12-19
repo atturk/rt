@@ -145,7 +145,8 @@ def test_delete_secret_from_store_like_cli_unset(api_client, ws, tmp_path, monke
 
 def test_system_info(api_client, ws, monkeypatch, tmp_path):
     from rt.core import version
-    monkeypatch.setattr(version, "get_update_channel", lambda: "beta")
+    from rt.core import app_update
+    monkeypatch.setattr(app_update, "effective_channel", lambda current: "beta")
     res = api_client.get("/api/v1/system/info")
     assert res.status_code == 200
     data = res.json()

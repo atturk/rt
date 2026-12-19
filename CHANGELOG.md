@@ -1,5 +1,32 @@
 # Novità di RT
 
+## 4.3.13 — 2026-12-19
+
+Raccoglie le beta da 4.3.13b1 a 4.3.13b8 e le ultime novità: Guida riscritta in una finestra a parte, domande vaste rinnovate, modalità zen migliorata, accesso più semplice dagli altri dispositivi.
+
+### Novità
+
+- **Guida riscritta e in una finestra a parte**: pagine organizzate per schermata, brevi e con i passaggi in ordine, con le icone vere dei pulsanti; sul computer si apre in una piccola finestra separata (da Impostazioni, F1 o menu Aiuto) e le tabelle si aprono nel visualizzatore.
+- **Domande vaste rinnovate**: la domanda è quella d'esame, i punti da toccare stanno in un riquadro a scomparsa; RT mostra i punti mancanti e gli errori, ti fa completare la risposta fino a tre giri e dà un voto in trentesimi con il commento.
+- **Modalità zen migliorata**: stato dell'unità sempre visibile, margini regolabili, sfocatura completa; la finestra si restringe fino a 480 px per affiancarla a un'altra app.
+- **Lettura veloce**: tornando al testo ritrovi l'ultima parola letta, centrata ed evidenziata per un attimo.
+- **Archivio delle fonti nella barra laterale**, con durata e ascolto degli audio, «Continua da pag. N» e pannelli separati; i file trascinati su una lezione diventano sue fonti.
+- **Lezione di esempio rinnovata**: un giro guidato di RT in otto unità, che si può ricreare da Impostazioni › Info e aggiornamenti.
+- **Bug e feedback**: per un bug RT salva un .zip anonimo con i registri e apre il modulo già compilato; per un'idea apre direttamente il modulo. Il supporto è su Discord.
+- **Supporta RT**: il piccolo logo con QR nei PDF che condividi, l'aiuto agli altri studenti su Discord o una donazione con Ko-fi.
+- **«Salva registri»** nelle Avanzate e pacchetto **«Debug (senza media)»** nel menu Esporta della lezione, senza chiavi né token.
+
+### Modifiche
+
+- **Accesso più semplice**: nella finestra dell'app non serve più uscire o inserire token, e se la sessione scade RT rientra da solo; dal telefono si entra inquadrando un nuovo QR. «Rigenera token» diventa «Scollega gli altri dispositivi» e il token per gli script non cambia.
+- **Un nome per ogni cosa**: Verifica, Scaletta, Rielaborazione, Ripasso, Lavorazioni e segnalazioni ovunque nell'app e nella Guida.
+- **Testi più chiari**: tolte le promesse non mantenute, consigli senza comandi da terminale, costi in formato italiano; domande con testo giustificato e titolo della lezione nel ripasso con più lezioni.
+- **Registri più compatti** e con i parametri sensibili oscurati.
+
+### Correzioni
+
+- Tipi di domanda personalizzati visibili anche su una singola unità e modalità mista con pool vuoto; canale degli aggiornamenti corretto in Info; errore visibile su Data e ora non valide; avviso prima di cancellare gli originali WAV e FLAC; link della Guida leggibili in tema chiaro; il pannello laterale non copre più barra, testo e player nelle finestre medie; altre piccole correzioni.
+
 ## 4.3.13b8 — 2026-12-19
 
 ### Novità
