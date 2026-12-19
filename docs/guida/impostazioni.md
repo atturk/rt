@@ -152,6 +152,7 @@ Telefono, tablet, un altro computer e agenti: vedi [Altri dispositivi](/guida/al
 - **Spazio e cache**: **Svuota la cache** cancella audio e forme d'onda temporanei, che RT ricrea quando servono. **Alleggerisci l'audio delle lezioni** converte WAV e FLAC in AAC (.m4a) e i PNG in WebP, e cancella gli audio uniti o grezzi non più usati.
 - **Configurazione guidata**: riapre la configurazione passo passo (connessioni, modelli, Telegram).
 - **Lezione di esempio**: crea di nuovo **Introduzione a RT**, se l'hai eliminata, e la apre. È spento finché c'è una lezione con quel titolo.
+- **Scollega questo dispositivo** (solo da telefono, tablet o un altro browser): toglie l'accesso a quel dispositivo. Per rientrare inquadra un nuovo QR dal computer. Nell'app sul computer questa voce non c'è.
 
 > [!WARNING]
 > **Alleggerisci l'audio delle lezioni** sostituisce i file originali: un WAV convertito non torna WAV. Se ti servono gli originali, fai prima un backup.
@@ -164,13 +165,14 @@ Nell'app sul computer:
 | --- | --- |
 | **Dati e backup** | Apri cartella dati, Mostra registri, Backup completo, Esporta tutto, Importa archivio o backup, Ripristina pre-aggiornamento. Vedi [Dati e backup](/guida/dati-e-backup). |
 | **Assistenza** | Diagnostica, Controlla permessi, **Copia registri** e **Salva registri** (ultime 12 ore, senza chiavi né token). |
-| **Accesso e finestra** | Copia token, Rigenera token, Apri nel browser. |
+| **Accesso e finestra** | Copia token, Scollega gli altri dispositivi, Apri nel browser. |
 | **Applicazione** | Chiudi RT. |
 
 Dal browser o dal telefono restano solo **Esporta tutto**, **Importa archivi di lezioni**, i registri e **Chiudi RT** (solo dal computer su cui gira RT).
 
 - **Apri nel browser** è spento finché non attivi l'accesso dalla rete in **Accesso da altri dispositivi**.
-- **Rigenera token**: i browser e i dispositivi già collegati devono entrare di nuovo.
+- **Copia token** serve solo a script e strumenti per sviluppatori.
+- **Scollega gli altri dispositivi**: telefoni, tablet e browser collegati escono e per rientrare devono inquadrare un nuovo QR. Il computer resta collegato e il token non cambia.
 
 > [!WARNING]
 > **Ripristina pre-aggiornamento** sostituisce i dati attuali con quelli salvati prima dell'ultimo aggiornamento. Quello che hai fatto dopo si perde.

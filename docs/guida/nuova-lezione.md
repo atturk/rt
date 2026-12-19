@@ -89,10 +89,10 @@ La frase sopra i pulsanti riassume cosa farà RT, per esempio «Dopo l'importazi
 
 | Pulsante | Cosa fa |
 | --- | --- |
-| **Avvia** (triangolo) | Carica i file e avvia la lavorazione. |
-| **Solo trascrizione** | Si ferma dopo la trascrizione: niente scaletta né rielaborazione. Serve un audio. |
-| **Verifica** | Alla fine fa anche la [Verifica](/guida/verifica). |
-| **Arricchimento** | Alla fine fa anche l'[Arricchimento](/guida/arricchimento). |
+| :icona-play-piena: **Avvia** | Carica i file e avvia la lavorazione. |
+| :icona-file-text: **Solo trascrizione** | Si ferma dopo la trascrizione: niente scaletta né rielaborazione. Serve un audio. |
+| :icona-shield-check: **Verifica** | Alla fine fa anche la [Verifica](/guida/verifica). |
+| :icona-image: **Arricchimento** | Alla fine fa anche l'[Arricchimento](/guida/arricchimento). |
 
 Verifica e Arricchimento usano l'IA e hanno un costo: vedi [Chiavi e costi](/guida/chiavi-e-costi). Puoi farli anche dopo, dalla pagina della lezione.
 

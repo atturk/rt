@@ -16,6 +16,13 @@ Entrambe le strade finiscono con un QR da inquadrare con la fotocamera del telef
 Il link del QR funziona una volta sola e scade dopo 5 minuti: se scade, premi **Crea un nuovo QR**.
 Dopo l'accesso il dispositivo resta collegato per 30 giorni.
 
+## Scollegare un dispositivo
+
+- Dal dispositivo: **Impostazioni › Info e aggiornamenti › Scollega questo dispositivo**.
+- Dal computer, tutti insieme: **Impostazioni › Avanzate › Scollega gli altri dispositivi**.
+
+In entrambi i casi lezioni e impostazioni restano dove sono. Per rientrare inquadra un nuovo QR.
+
 ## Stessa rete Wi‑Fi (senza Tailscale)
 
 1. Collega computer e telefono alla stessa rete.
@@ -55,6 +62,7 @@ Per collegare un programma a mano bastano la chiave (**Copia**) e l'**URL specif
 ## Se qualcosa non va
 
 - **Il QR non apre RT.** Il link è già stato usato o sono passati 5 minuti: premi **Crea un nuovo QR**.
+- **Il telefono mostra la pagina di accesso di RT.** Sono passati 30 giorni o il dispositivo è stato scollegato: crea un nuovo QR sul computer e inquadralo. **Ho un token** serve solo a script e sviluppatori.
 - **«Si abilita dal computer su cui gira RT».** Stai guardando le Impostazioni da un altro dispositivo: la rete locale si accende solo dal computer.
 - **«Non trovo l'indirizzo di questo computer nella rete».** Il computer non è collegato a una Wi‑Fi o a una rete: collegalo e riprova.
 - **«Esci da RT e riaprilo, poi abilita di nuovo la rete locale».** Il riavvio automatico non è riuscito: fai come dice il messaggio.

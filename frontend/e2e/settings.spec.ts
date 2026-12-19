@@ -185,7 +185,7 @@ test('Info contiene la cartella dati, il wizard e l’uscita; Accesso contiene i
   const settings = await apiGet<{ data_dir: string }>(page.request, '/settings')
   await expect(info).toContainText(settings.data_dir)
   await expect(page.getByRole('link', { name: 'Configurazione guidata' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Esci', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Scollega questo dispositivo', exact: true })).toBeVisible()
   await page.goto('/impostazioni/accesso')
   await page.getByLabel("Indirizzo di RT per l'altro dispositivo", { exact: true }).fill('https://mac.tail1234.ts.net')
   await page.getByRole('button', { name: 'Crea QR di accesso' }).click()

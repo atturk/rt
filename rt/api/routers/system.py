@@ -462,6 +462,21 @@ def delete_session(request: Request, _actor: Actor) -> Response:
     return response
 
 
+class DisconnectOthersResult(BaseModel):
+    scollegati: int = Field(ge=0, description="Numero di altri dispositivi scollegati")
+
+
+@router.post("/auth/sessions/scollega-altri", response_model=DisconnectOthersResult,
+             summary="Scollega gli altri dispositivi (solo da questo computer)",
+             responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}})
+def disconnect_other_sessions(request: Request, _actor: Actor) -> DisconnectOthersResult:
+    from rt.api.readonly_auth import is_local_request
+    if not is_local_request(request):
+        raise ApiError(403, "local_only", "Gli altri dispositivi si possono scollegare solo da questo computer.")
+    removed = auth.drop_other_sessions(request.cookies.get(auth.SESSION_COOKIE))
+    return DisconnectOthersResult(scollegati=removed)
+
+
 class Me(BaseModel):
     actor: str
 

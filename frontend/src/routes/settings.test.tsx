@@ -170,7 +170,8 @@ describe('Le otto sezioni', () => {
     expect(feedbackLink.compareDocumentPosition(supportLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     await userEvent.click(feedbackLink)
-    expect(screen.getByTestId('location')).toHaveTextContent('/impostazioni/feedback')
+    // La sezione si carica a parte: sotto carico la navigazione arriva dopo il clic.
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/impostazioni/feedback'))
     expect(feedbackLink).toHaveAttribute('aria-current', 'page')
     expect(await screen.findByTestId('feedback-choose-feature')).toHaveAttribute('href', featureUrl)
   })
@@ -215,6 +216,27 @@ describe('Le otto sezioni', () => {
       await userEvent.click(within(nav).getByRole('link', { name: /^Guida/ }))
       expect(apriGuida).toHaveBeenCalledWith('')
       expect(screen.getByTestId('location')).toHaveTextContent('/impostazioni/aspetto')
+    } finally {
+      delete window.pywebview
+    }
+  })
+  it('Info e aggiornamenti: gruppo Configurazione senza scollega nell’app desktop, con «Scollega questo dispositivo» fuori dall’app', async () => {
+    sessionStorage.clear()
+    delete window.pywebview
+    realSettings('/impostazioni/info-aggiornamenti')
+    const configGroup = await screen.findByRole('region', { name: 'Configurazione' })
+    expect(configGroup).toBeVisible()
+    expect(within(configGroup).getByRole('button', { name: 'Scollega questo dispositivo' })).toBeVisible()
+    expect(screen.queryByText("Esci dall'account")).toBeNull()
+
+    cleanup()
+    window.pywebview = { api: { salva_copia_backup: vi.fn() } }
+    try {
+      realSettings('/impostazioni/info-aggiornamenti')
+      const desktopConfigGroup = await screen.findByRole('region', { name: 'Configurazione' })
+      expect(desktopConfigGroup).toBeVisible()
+      expect(within(desktopConfigGroup).queryByRole('button', { name: 'Scollega questo dispositivo' })).toBeNull()
+      expect(within(desktopConfigGroup).queryByText('Scollega questo dispositivo')).toBeNull()
     } finally {
       delete window.pywebview
     }

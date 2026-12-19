@@ -70,7 +70,7 @@ describe('AvanzateSection', () => {
       'diagnostica',
       'controlla_permessi',
       'copia_token',
-      'rigenera_token',
+      'scollega_dispositivi',
       'apri_nel_browser',
       'esci',
     ])
@@ -92,7 +92,26 @@ describe('AvanzateSection', () => {
     expect(screen.getByTestId('advanced-action-diagnostica')).toBeInTheDocument()
     expect(screen.getByTestId('advanced-action-controlla_permessi')).toBeInTheDocument()
     expect(screen.getByTestId('advanced-action-copia_token')).toBeInTheDocument()
+    expect(screen.getByText('Per script e strumenti per sviluppatori.')).toBeInTheDocument()
+    expect(screen.getByTestId('advanced-action-scollega_dispositivi')).toBeInTheDocument()
+    expect(screen.queryByTestId('advanced-action-rigenera_token')).toBeNull()
     expect(screen.getByTestId('advanced-action-apri_nel_browser')).toBeInTheDocument()
+
+    // Scollega gli altri dispositivi chiama l'endpoint API (non il bridge) dopo la conferma
+    const postSpy = vi.spyOn(api, 'POST')
+      .mockResolvedValueOnce({ data: { scollegati: 2 }, response: new Response(null, { status: 200 }) } as never)
+      .mockResolvedValueOnce({ data: { scollegati: 0 }, response: new Response(null, { status: 200 }) } as never)
+    await user.click(screen.getByTestId('advanced-action-scollega_dispositivi'))
+    const disconnectDialog = screen.getByRole('dialog', { name: 'Scollegare gli altri dispositivi?' })
+    expect(disconnectDialog).toHaveTextContent('Telefoni e browser collegati dovranno inquadrare un nuovo QR.')
+    await user.click(within(disconnectDialog).getByRole('button', { name: 'Scollega' }))
+    await waitFor(() => expect(postSpy).toHaveBeenCalledWith('/api/v1/auth/sessions/scollega-altri'))
+    expect(azioneMock).not.toHaveBeenCalledWith('scollega_dispositivi')
+    expect(await screen.findByText('Dispositivi scollegati: 2.')).toBeInTheDocument()
+
+    await user.click(screen.getByTestId('advanced-action-scollega_dispositivi'))
+    await user.click(within(screen.getByRole('dialog', { name: 'Scollegare gli altri dispositivi?' })).getByRole('button', { name: 'Scollega' }))
+    expect(await screen.findByText('Nessun altro dispositivo collegato.')).toBeInTheDocument()
 
     await user.click(screen.getByTestId('advanced-action-diagnostica'))
     await waitFor(() => expect(azioneMock).toHaveBeenCalledWith('diagnostica'))
@@ -166,7 +185,9 @@ describe('AvanzateSection', () => {
 
   it('in browser nasconde le azioni solo desktop e usa gli endpoint API per esporta/importa/esci', async () => {
     const user = userEvent.setup()
-    const postSpy = vi.spyOn(api, 'POST').mockResolvedValue({ data: undefined, response: new Response(null, { status: 204 }) } as never)
+    const postSpy = vi.spyOn(api, 'POST')
+      .mockResolvedValueOnce({ data: { scollegati: 1 }, response: new Response(null, { status: 200 }) } as never)
+      .mockResolvedValueOnce({ data: undefined, response: new Response(null, { status: 204 }) } as never)
     mockSendLessonZips.mockResolvedValue({ job_id: 'imp-1' })
 
     renderAvanzate()
@@ -178,6 +199,12 @@ describe('AvanzateSection', () => {
     expect(screen.queryByTestId('advanced-action-controlla_permessi')).toBeNull()
     expect(screen.queryByTestId('advanced-action-copia_token')).toBeNull()
     expect(screen.queryByTestId('advanced-action-apri_nel_browser')).toBeNull()
+    expect(screen.getByTestId('advanced-action-scollega_dispositivi')).toBeInTheDocument()
+
+    await user.click(screen.getByTestId('advanced-action-scollega_dispositivi'))
+    await user.click(within(screen.getByRole('dialog', { name: 'Scollegare gli altri dispositivi?' })).getByRole('button', { name: 'Scollega' }))
+    await waitFor(() => expect(postSpy).toHaveBeenCalledWith('/api/v1/auth/sessions/scollega-altri'))
+    expect(await screen.findByText('Dispositivi scollegati: 1.')).toBeInTheDocument()
 
     await user.click(screen.getByTestId('advanced-action-esporta_tutto'))
     expect(mockExportLessonsMultiple).toHaveBeenCalledWith({ ids: [1], format: 'zip', name: 'Tutte le lezioni' })
@@ -191,6 +218,17 @@ describe('AvanzateSection', () => {
     await user.click(screen.getByTestId('advanced-action-esci'))
     await user.click(screen.getByRole('dialog', { name: 'Chiudere RT?' }).querySelector('button:last-child') as HTMLElement)
     await waitFor(() => expect(postSpy).toHaveBeenCalledWith('/api/v1/system/quit'))
+  })
+
+  it('fuori dal computer locale nasconde scollega_dispositivi', () => {
+    const origLocation = window.location
+    vi.stubGlobal('location', { ...origLocation, origin: 'https://rt.tailnet.ts.net' })
+    try {
+      renderAvanzate()
+      expect(screen.queryByTestId('advanced-action-scollega_dispositivi')).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('mostra Copia registri anche senza pywebview e copia i log dall endpoint', async () => {

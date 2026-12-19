@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import { createSound } from './rsvpSound'
 import {
   MAX_WPM, MIN_WPM, adaptWord, type DisplayWord, findWordIndexAt, fitFormula, type FitFormulaResult, focusIndex, graveWord, formatRemaining, isFullStop, nextSentence, previousSentence, readUnitWords,
-  remainingSeconds, surroundingEntries, wordDelay,
+  remainingSeconds, surroundingEntries, wordDelay, type Word,
 } from './rsvp'
 
 const RING = 2 * Math.PI * 50
@@ -25,7 +25,7 @@ const STEPS = [1, 3, 5, 10]
 /** Lettura veloce integrata nello Studio: conserva suoni, tasti e preferenze. */
 export function SpeedReader({
   source, active, context, settings, onSettingsChange, settingsButton, blocked, onTintChange, onClose,
-  onUnit, canPrevUnit, canNextUnit, autoStart, onStatus, startAt,
+  onUnit, canPrevUnit, canNextUnit, autoStart, onStatus, startAt, onWord,
 }: {
   source: Element; active: boolean; context: boolean; settings: boolean; onSettingsChange: (open: boolean) => void
   settingsButton: RefObject<HTMLElement | null>; blocked: boolean
@@ -37,6 +37,8 @@ export function SpeedReader({
   autoStart?: boolean
   onStatus?: () => void
   startAt?: { node: Node; offset: number }
+  /** Parola mostrata ora: lo Studio ci torna quando si esce dalla lettura veloce. */
+  onWord?: (word: Word | undefined) => void
 }) {
   const [saved, save] = useRsvpPrefs()
   const [prefs, setPrefs] = useState<RsvpPreference>(saved)
@@ -47,6 +49,7 @@ export function SpeedReader({
     return () => observer.disconnect()
   }, [source])
   const [index, setIndex] = useState(() => findWordIndexAt(words, startAt))
+  useEffect(() => { if (active) onWord?.(words[index]) }, [active, words, index, onWord])
   const [pieceIndex, setPieceIndex] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [formulaScale, setFormulaScale] = useState(1)

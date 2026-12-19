@@ -45,4 +45,16 @@ describe('GuideMarkdown, paragrafi', () => {
     expect(ps).toContain('Altro.')
     expect(container.querySelector('li')?.textContent).toBe('voce che continua')
   })
+
+  it('mostra l’icona dell’app al posto di :icona-nome: e lascia i due punti normali', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <GuideMarkdown markdown={'## Barra\n\n| Icona | Cosa |\n| --- | --- |\n| :icona-brain: **Domande** | Ore 10:30 |\n'} />
+      </MemoryRouter>,
+    )
+    const icon = screen.getByTestId('guida-icona-brain')
+    expect(icon.querySelector('svg.lucide-brain')).not.toBeNull()
+    expect(container.textContent).not.toContain(':icona-')
+    expect(container.textContent).toContain('Ore 10:30')
+  })
 })

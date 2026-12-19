@@ -7,7 +7,8 @@ type Lesson = { id: number; materia: string; titolo: string; folder_name: string
 test('senza sessione la SPA porta alla pagina di accesso', async ({ page }) => {
   await page.goto('/')
   await expect(page).toHaveURL(/\/login$/)
-  await expect(page.getByLabel('Token API')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Ho un token' })).toBeVisible()
+  await expect(page.getByLabel('Token')).toHaveCount(0)
 })
 
 test('il link monouso apre la sessione, che resta dopo la ricarica', async ({ page }) => {
@@ -22,16 +23,17 @@ test('il link monouso apre la sessione, che resta dopo la ricarica', async ({ pa
   const other = await page.context().browser()!.newPage()
   await other.goto(link)
   await expect(other).toHaveURL(/\/login\?error=link$/)
-  await expect(other.getByText('Il link di accesso è scaduto o è già stato usato')).toBeVisible()
+  await expect(other.getByText('Il QR è scaduto o è già stato usato')).toBeVisible()
   await other.close()
 })
 
 test('accesso di ripiego con il token', async ({ page }) => {
   await page.goto('/login')
-  await page.getByLabel('Token API').fill('sbagliato')
+  await page.getByRole('button', { name: 'Ho un token' }).click()
+  await page.getByLabel('Token').fill('sbagliato')
   await page.getByRole('button', { name: 'Accedi' }).click()
   await expect(page.getByRole('alert')).toContainText('Token non valido')
-  await page.getByLabel('Token API').fill(serverState().token)
+  await page.getByLabel('Token').fill(serverState().token)
   await page.getByRole('button', { name: 'Accedi' }).click()
   await expect(page).toHaveURL(/\/$/)
   await page.reload()
@@ -93,10 +95,10 @@ test('il tema scuro, nelle Impostazioni, resta dopo la ricarica', async ({ page 
   await expect(page.locator('html')).not.toHaveClass(/dark/)
 })
 
-test('esci chiude la sessione anche sul backend', async ({ page }) => {
+test('scollega chiude la sessione anche sul backend', async ({ page }) => {
   await loginViaLink(page)
   await page.goto('/impostazioni/info-aggiornamenti')
-  await page.getByRole('button', { name: 'Esci' }).click()
+  await page.getByRole('button', { name: 'Scollega questo dispositivo' }).click()
   await expect(page).toHaveURL(/\/login$/)
   await page.goto('/')
   await expect(page).toHaveURL(/\/login$/)

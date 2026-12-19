@@ -23,7 +23,8 @@ RT si collega a servizi esterni solo per quello che chiedi tu:
 
 ## Altri dispositivi e agenti
 
-- L'accesso da telefono, tablet o altro computer usa un QR con un link che entra una sola volta e vale 5 minuti: mostralo solo a dispositivi tuoi.
+- L'accesso da telefono, tablet o altro computer usa un QR con un link che entra una sola volta e vale 5 minuti: mostralo solo a dispositivi tuoi. Il dispositivo resta collegato 30 giorni; **Impostazioni › Avanzate › Scollega gli altri dispositivi** li scollega tutti subito.
+- RT non ha account. Anche sul computer le richieste a RT devono avere un accesso valido: un sito aperto nel browser non può leggere le lezioni né usare le tue chiavi.
 - **Stessa rete Wi‑Fi**: quando la abiliti, ogni dispositivo di quella rete può entrare con il link, e la connessione non è cifrata. Usala solo su reti private (casa, hotspot del telefono), non in università, biblioteche o bar. Si spegne da sola quando esci da RT o cambi rete.
 - **Tailscale**: la connessione passa dalla tua rete Tailscale, cifrata. Tailscale è un servizio esterno con le sue condizioni.
 - L'API di sola lettura per gli agenti risponde solo sul computer stesso (127.0.0.1) e non può modificare niente. Un agente che la usa vede le tue lezioni: dagliela solo se ti fidi dell'agente e del fornitore di modelli che usa.

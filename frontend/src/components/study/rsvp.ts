@@ -340,3 +340,19 @@ export function adaptWord(word: Word, sourceIndex: number, width: number, measur
   const pieces = word.math ? [word.text] : split(word.text)
   return pieces.map((text, i) => ({ ...word, text, sourceIndex, lastPiece: i === pieces.length - 1, scale: word.math ? 1 : fit(text) }))
 }
+
+/** Range sulla parola della lettura veloce nel testo dello Studio (formula: tutto l'elemento). */
+export function wordRange(word: Word | undefined): Range | null {
+  const node = word?.node
+  if (!word || !node?.isConnected) return null
+  const range = document.createRange()
+  if (node.nodeType === Node.TEXT_NODE) {
+    const length = node.textContent?.length ?? 0
+    const start = Math.min(word.offset ?? 0, length)
+    range.setStart(node, start)
+    range.setEnd(node, Math.min(start + word.text.length, length))
+  } else {
+    range.selectNode(node)
+  }
+  return range
+}

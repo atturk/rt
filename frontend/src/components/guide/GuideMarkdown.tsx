@@ -9,6 +9,17 @@ const imageModules = import.meta.glob('../../../../docs/guida/immagini/*', {
   import: 'default',
 }) as Record<string, string>
 
+// Icone dell'app nelle pagine: «:icona-<nome>:» → docs/guida/icone/<nome>.svg, generate da
+// lucide-react con scripts/icone-guida.mjs (stesso componente usato nei pulsanti dell'app).
+const iconModules = import.meta.glob('../../../../docs/guida/icone/*.svg', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+}) as Record<string, string>
+const guideIcons = new Map(
+  Object.entries(iconModules).map(([path, svg]) => [path.replace(/^.*\/(.+)\.svg$/, '$1'), svg]),
+)
+
 function rewriteGuideUrl(url: string, basePath: '/guida' | '/aiuto'): string {
   if (basePath === '/guida') return url
   if (url === '/guida' || url.startsWith('/guida/') || url.startsWith('/guida#') || url.startsWith('/guida?')) {
@@ -52,7 +63,26 @@ function renderInline(text: string, basePath: '/guida' | '/aiuto' = '/guida'): R
       continue
     }
 
-    // 2. Inline code `code`
+    // 2. Icona dell'app :icona-nome:
+    const iconMatch = remaining.match(/^:icona-([a-z0-9]+(?:-[a-z0-9]+)*):/)
+    if (iconMatch) {
+      const svg = guideIcons.get(iconMatch[1])
+      if (svg) {
+        parts.push(
+          <span
+            key={key++}
+            data-testid={`guida-icona-${iconMatch[1]}`}
+            className="mr-1 inline-block size-[1.15em] align-[-0.2em] text-foreground [&_svg]:size-full [&_svg]:stroke-[1.7]"
+            // SVG del repository (docs/guida/icone), non testo dell'utente.
+            dangerouslySetInnerHTML={{ __html: svg }}
+          />,
+        )
+      }
+      remaining = remaining.slice(iconMatch[0].length)
+      continue
+    }
+
+    // 3. Inline code `code`
     const codeMatch = remaining.match(/^`([^`]+)`/)
     if (codeMatch) {
       const [full, codeText] = codeMatch
@@ -65,7 +95,7 @@ function renderInline(text: string, basePath: '/guida' | '/aiuto' = '/guida'): R
       continue
     }
 
-    // 3. Bold **bold**
+    // 4. Bold **bold**
     const boldMatch = remaining.match(/^\*\*([^*]+)\*\*/)
     if (boldMatch) {
       const [full, boldText] = boldMatch
@@ -74,7 +104,7 @@ function renderInline(text: string, basePath: '/guida' | '/aiuto' = '/guida'): R
       continue
     }
 
-    // 4. Italic *italic*
+    // 5. Italic *italic*
     const italicMatch = remaining.match(/^\*([^*]+)\*/)
     if (italicMatch) {
       const [full, italicText] = italicMatch
@@ -83,8 +113,8 @@ function renderInline(text: string, basePath: '/guida' | '/aiuto' = '/guida'): R
       continue
     }
 
-    // Testo normale fino al prossimo carattere speciale [ ` *
-    const nextSpecial = remaining.search(/[[`*]/)
+    // Testo normale fino al prossimo carattere speciale [ ` * :
+    const nextSpecial = remaining.search(/[[`*:]/)
     if (nextSpecial === -1) {
       parts.push(remaining)
       break
@@ -99,6 +129,20 @@ function renderInline(text: string, basePath: '/guida' | '/aiuto' = '/guida'): R
   }
 
   return parts
+}
+
+// Icone in testa a una cella: restano a sinistra e il nome va a capo accanto, non sotto.
+const LEADING_ICONS = /^((?::icona-[a-z0-9]+(?:-[a-z0-9]+)*:\s*(?:›\s*)?)+)(.*)$/
+
+function renderCell(text: string, basePath: '/guida' | '/aiuto'): ReactNode {
+  const m = text.match(LEADING_ICONS)
+  if (!m || !m[2].trim()) return renderInline(text, basePath)
+  return (
+    <span className="flex items-start">
+      <span className="shrink-0 whitespace-nowrap">{renderInline(m[1].trim(), basePath)}</span>
+      <span className="min-w-0">{renderInline(m[2].trim(), basePath)}</span>
+    </span>
+  )
 }
 
 interface GuideSectionBlock {
@@ -175,7 +219,7 @@ export function GuideMarkdown({ markdown, basePath = '/guida' }: { markdown: str
           <tbody>
             {body.map((r, i) => (
               <tr key={i} className="border-b last:border-b-0 align-top">
-                {r.map((c, j) => <td key={j} className="px-3 py-2">{renderInline(c, basePath)}</td>)}
+                {r.map((c, j) => <td key={j} className="px-3 py-2">{renderCell(c, basePath)}</td>)}
               </tr>
             ))}
           </tbody>

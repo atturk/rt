@@ -164,3 +164,44 @@ def test_session_cookie_secure_behind_tailscale_serve(rt_db, api_token):
     res_http = loopback.post("/api/v1/auth/session", json={"token": api_token})
     assert res_http.status_code == 200
     assert all("Secure" not in c for c in res_http.headers.get_list("set-cookie"))
+
+
+def test_drop_other_sessions_keeps_current_and_token(rt_db, api_token):
+    from rt.api import auth
+
+    app = create_app()
+    current = TestClient(app, client=("127.0.0.1", 50001))
+    other1 = TestClient(app, client=("127.0.0.1", 50002))
+    other2 = TestClient(app, client=("100.64.0.10", 50003))
+
+    r_cur = current.post("/api/v1/auth/session", json={"token": api_token})
+    csrf = r_cur.json()["csrf_token"]
+    assert other1.post("/api/v1/auth/session", json={"token": api_token}).status_code == 200
+    assert other2.post("/api/v1/auth/session", json={"token": api_token}).status_code == 200
+
+    # Da remoto: 403 local_only, le sessioni non cambiano
+    remote_res = other2.post("/api/v1/auth/sessions/scollega-altri",
+                             headers={"Authorization": f"Bearer {api_token}"})
+    assert remote_res.status_code == 403
+    assert remote_res.json()["error"]["code"] == "local_only"
+    assert other1.get("/api/v1/auth/me").status_code == 200
+
+    # Da locale: scollega le altre 2, tiene la corrente e lascia invariato il token
+    local_res = current.post("/api/v1/auth/sessions/scollega-altri",
+                             headers={"X-CSRF-Token": csrf})
+    assert local_res.status_code == 200
+    assert local_res.json() == {"scollegati": 2}
+    assert current.get("/api/v1/auth/me").status_code == 200
+    assert other1.get("/api/v1/auth/me").status_code == 401
+    assert other2.get("/api/v1/auth/me").status_code == 401
+    assert current.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {api_token}"}).status_code == 200
+
+    # Ripetuto senza altre sessioni: 0
+    again = current.post("/api/v1/auth/sessions/scollega-altri",
+                         headers={"X-CSRF-Token": csrf})
+    assert again.status_code == 200 and again.json() == {"scollegati": 0}
+
+    # Funzione diretta con keep_session_id=None rimuove anche l'ultima sessione attiva
+    assert auth.drop_other_sessions(None) == 1
+    assert current.get("/api/v1/auth/me").status_code == 401
+    assert auth.verify_token(api_token) is True

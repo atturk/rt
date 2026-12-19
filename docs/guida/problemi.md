@@ -33,6 +33,7 @@ Il modello di ogni fase si cambia in **Impostazioni › Modelli e connessioni �
 - **La schermata di avvio resta ferma.** La prima apertura dopo l'installazione richiede circa un minuto. Premi **Dettagli** per vedere a che punto è.
 - **La schermata di avvio mostra un errore.** Premi **Copia diagnostica** e incolla il testo in una segnalazione (vedi sotto).
 - **Il Mac non apre RT o dice che è danneggiato.** Vedi [Installazione](/guida/installazione).
+- **La finestra di RT mostra la pagina di accesso.** Di solito RT rientra da solo. Se resta lì, chiudi RT e riaprilo (su Windows: **Esci da RT** dall'icona vicino all'orologio). Lezioni e impostazioni non si perdono.
 
 ## Strumenti in Impostazioni › Avanzate
 

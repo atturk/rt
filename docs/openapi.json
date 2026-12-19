@@ -5128,6 +5128,21 @@
         "title": "DescribeImagesRequest",
         "type": "object"
       },
+      "DisconnectOthersResult": {
+        "properties": {
+          "scollegati": {
+            "description": "Numero di altri dispositivi scollegati",
+            "minimum": 0.0,
+            "title": "Scollegati",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scollegati"
+        ],
+        "title": "DisconnectOthersResult",
+        "type": "object"
+      },
       "DocumentEditCheck": {
         "properties": {
           "errors": {
@@ -16716,6 +16731,52 @@
           }
         },
         "summary": "Apre una sessione con cookie (per la SPA)",
+        "tags": [
+          "sistema"
+        ]
+      }
+    },
+    "/api/v1/auth/sessions/scollega-altri": {
+      "post": {
+        "operationId": "disconnect_other_sessions_api_v1_auth_sessions_scollega_altri_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisconnectOthersResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Scollega gli altri dispositivi (solo da questo computer)",
         "tags": [
           "sistema"
         ]

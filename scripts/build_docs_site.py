@@ -77,6 +77,24 @@ def separa_elenchi(testo: str) -> str:
     return "\n".join(out)
 
 
+_ICONA = re.compile(r":icona-([a-z0-9]+(?:-[a-z0-9]+)*):")
+
+
+def inserisci_icone(testo: str, cartella_icone: str) -> str:
+    """Sostituisce «:icona-<nome>:» con l'SVG di docs/guida/icone/<nome>.svg (le icone
+    lucide dell'app, generate da frontend/scripts/icone-guida.mjs), dentro <span class="rt-icona">."""
+
+    def svg(m: re.Match) -> str:
+        nome = m.group(1)
+        percorso = os.path.join(cartella_icone, f"{nome}.svg")
+        if not os.path.isfile(percorso):
+            raise FileNotFoundError(f"Icona della guida mancante: icone/{nome}.svg (npm run icone-guida)")
+        with open(percorso, encoding="utf-8") as f:
+            return f'<span class="rt-icona">{f.read().strip()}</span>'
+
+    return _ICONA.sub(svg, testo)
+
+
 def prepare_site_docs(target_dir: str = "site_docs", update_mkdocs: bool = True) -> None:
     """Copia in target_dir le pagine della guida elencate in indice.yml e le immagini;
     con update_mkdocs aggiorna la nav di mkdocs.yml."""
@@ -91,7 +109,7 @@ def prepare_site_docs(target_dir: str = "site_docs", update_mkdocs: bool = True)
         with open(src_md, "r", encoding="utf-8") as f:
             testo = f.read()
         with open(os.path.join(target_dir, f"{slug}.md"), "w", encoding="utf-8") as f:
-            f.write(separa_elenchi(testo))
+            f.write(inserisci_icone(separa_elenchi(testo), os.path.join(guida_src, "icone")))
         title = slug
         with open(src_md, "r", encoding="utf-8") as f:
             for line in f:

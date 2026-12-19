@@ -46,13 +46,13 @@ Con almeno un'immagine scelta compare una barra.
 
 | Pulsante | Cosa fa |
 | --- | --- |
-| **Informazioni** | Titolo, descrizione e testo letto nell'immagine. Solo con un'immagine. |
-| **Descrivi** | Fa descrivere le immagini al modello della fase **Descrizione immagine**. |
-| **Posiziona** | RT sceglie l'unità e mette lì le immagini. |
-| **Inserisci al cursore** | Mette le immagini dove hai cliccato nel testo. |
-| **Ritaglia** | Ritaglia una pagina: **Sostituisci la pagina con il ritaglio** oppure **Salva come nuova immagine**. |
-| **Togli dal testo** | Le toglie dal testo; restano nei media. |
-| **Elimina dalla lezione** | Le toglie dal testo e dalla lezione, dopo conferma. |
+| :icona-info: **Informazioni** | Titolo, descrizione e testo letto nell'immagine. Solo con un'immagine. |
+| :icona-scan-eye: **Descrivi** | Fa descrivere le immagini al modello della fase **Descrizione immagine**. |
+| :icona-wand-sparkles: **Posiziona** | RT sceglie l'unità e mette lì le immagini. |
+| :icona-arrow-down-to-line: **Inserisci al cursore** | Mette le immagini dove hai cliccato nel testo. |
+| :icona-crop: **Ritaglia** | Ritaglia una pagina: **Sostituisci la pagina con il ritaglio** oppure **Salva come nuova immagine**. |
+| :icona-image-minus: **Togli dal testo** | Le toglie dal testo; restano nei media. |
+| :icona-trash-2: **Elimina dalla lezione** | Le toglie dal testo e dalla lezione, dopo conferma. |
 
 Le pagine delle fonti non si eliminano da qui: si tolgono eliminando la fonte in [Dettagli](/guida/dettagli).
 
