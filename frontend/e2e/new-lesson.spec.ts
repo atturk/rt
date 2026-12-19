@@ -114,17 +114,19 @@ test('più audio: la lista mostra l’ordine e lo si cambia con le frecce sulla 
 test('trascinamento su tutta la pagina: velo Rilascia per importare e apertura popup (UI3)', async ({ page }) => {
   await loginViaLink(page)
 
-  // 1. Simula dragenter con un file audio accettato
-  await page.evaluate(() => {
-    const dt = new DataTransfer()
-    const file = new File(['fake audio'], 'lezione.mp3', { type: 'audio/mpeg' })
-    dt.items.add(file)
-    window.dispatchEvent(new DragEvent('dragenter', { dataTransfer: dt, cancelable: true }))
-    window.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, cancelable: true }))
-  })
-
+  // 1. Simula dragenter con un file audio accettato. Subito dopo il login il Layout (e con lui
+  // l'ascoltatore del velo) può non essere ancora montato: l'evento si ripete finché il velo appare.
   const veil = page.getByTestId('global-drop-veil')
-  await expect(veil).toBeVisible()
+  await expect(async () => {
+    await page.evaluate(() => {
+      const dt = new DataTransfer()
+      const file = new File(['fake audio'], 'lezione.mp3', { type: 'audio/mpeg' })
+      dt.items.add(file)
+      window.dispatchEvent(new DragEvent('dragenter', { dataTransfer: dt, cancelable: true }))
+      window.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, cancelable: true }))
+    })
+    await expect(veil).toBeVisible({ timeout: 500 })
+  }).toPass({ timeout: 10_000 })
   await expect(veil).toContainText('Rilascia per importare')
 
   // 2. Simula drop sulla finestra

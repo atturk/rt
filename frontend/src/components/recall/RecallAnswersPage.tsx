@@ -7,7 +7,7 @@ import type { Schemas } from '@/api/client'
 import { MathText } from '@/components/MathText'
 import { IconButton } from '@/components/ui/icon-button'
 import { cn } from '@/lib/utils'
-import { cleanComment } from '@/lib/recall'
+import { cleanComment, formatVastaGrade } from '@/lib/recall'
 
 type OutcomeFilter = 'tutte' | 'sbagliata' | 'parziale' | 'corretta'
 
@@ -183,6 +183,16 @@ export function RecallAnswersPage() {
                             )}
                           </div>
                           <div className="flex shrink-0 items-center gap-2.5">
+                            {typeof ans.grade === 'number' && (
+                              <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-semibold" data-testid="answer-grade">
+                                {formatVastaGrade(ans.grade)}
+                              </span>
+                            )}
+                            {(ans.rounds?.length ?? 0) > 0 && (
+                              <span className="text-xs text-muted-foreground" data-testid="answer-rounds-count">
+                                {ans.rounds!.length} {ans.rounds!.length === 1 ? 'giro' : 'giri'}
+                              </span>
+                            )}
                             <span
                               className={cn(
                                 'text-xs font-medium',
@@ -271,6 +281,26 @@ export function RecallAnswersPage() {
                                 )}
                               />
                             </div>
+                            {(ans.rounds?.length ?? 0) > 0 && (
+                              <div className="mt-2.5 flex flex-col gap-1.5 border-t border-border/40 pt-2 text-xs" data-testid="answer-rounds-list">
+                                {ans.rounds!.map((r, rIdx) => (
+                                  <div key={rIdx} className="rounded border border-border/50 bg-background/60 p-2">
+                                    <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                                      <span className="font-semibold">Giro {rIdx + 1}</span>
+                                      {r.is_voice && <Mic className="size-3" aria-hidden />}
+                                    </div>
+                                    <p className="mt-0.5">
+                                      {r.dont_know ? <span className="italic text-muted-foreground">Non lo so</span> : <MathText text={r.answer_text} />}
+                                    </p>
+                                    {(r.errors?.length ?? 0) > 0 && (
+                                      <ul className="mt-1 list-inside list-disc text-warning">
+                                        {r.errors!.map((err, eIdx) => <li key={eIdx}>{err}</li>)}
+                                      </ul>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                             {ans.followup_question && (
                               <div className="mt-2.5 border-t border-border/40 pt-2 text-xs" data-testid="answer-followup-recap">
                                 <p className="font-semibold text-muted-foreground">Approfondimento:</p>

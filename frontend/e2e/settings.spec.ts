@@ -20,8 +20,9 @@ test('undici sezioni (con Guida e Avanzate): desktop a due colonne, telefono con
   await loginViaLink(page)
   await page.goto('/impostazioni')
   const nav = page.getByRole('navigation', { name: 'Sezioni delle impostazioni' })
-  // undici sezioni (10 + Guida); «Supporta RT» è un link esterno sotto Guida, non una sezione
-  await expect(nav.locator('a:not([data-testid="link-sostieni-rt"])')).toHaveCount(11)
+  // undici sezioni (10 + Guida); «Bug e feedback» e «Supporta RT» sono pagine sotto Guida, non sezioni
+  await expect(nav.locator('a:not([data-testid="link-sostieni-rt"]):not([data-testid="link-bug-feedback"])')).toHaveCount(11)
+  await expect(nav.getByTestId('link-bug-feedback')).toHaveCount(1)
   await expect(nav.getByTestId('link-sostieni-rt')).toHaveCount(1)
   await expect(page.getByRole('radiogroup', { name: 'Tema' })).toBeVisible()
   const navBox = (await nav.boundingBox())!
@@ -184,7 +185,7 @@ test('Info contiene la cartella dati, il wizard e l’uscita; Accesso contiene i
   const settings = await apiGet<{ data_dir: string }>(page.request, '/settings')
   await expect(info).toContainText(settings.data_dir)
   await expect(page.getByRole('link', { name: 'Configurazione guidata' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Esci', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Scollega questo dispositivo', exact: true })).toBeVisible()
   await page.goto('/impostazioni/accesso')
   await page.getByLabel("Indirizzo di RT per l'altro dispositivo", { exact: true }).fill('https://mac.tail1234.ts.net')
   await page.getByRole('button', { name: 'Crea QR di accesso' }).click()

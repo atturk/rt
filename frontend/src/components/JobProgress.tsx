@@ -10,7 +10,7 @@ const STATE_TEXT: Record<string, string> = {
   queued: 'In coda',
   running: 'In corso',
   waiting_for_decision: 'In attesa di una decisione',
-  waiting_for_provider: 'In attesa del provider',
+  waiting_for_provider: 'In attesa del fornitore',
   succeeded: 'Completato',
   failed: 'Fallito',
   cancelled: 'Annullato',
@@ -68,7 +68,7 @@ export function JobProgress({
         </div>
       )}
       {state === 'queued' && workers.data?.length === 0 && (
-        <Alert tone="warning">Nessun worker attivo: il job parte quando RT viene riavviato con la web.</Alert>
+        <Alert tone="warning">Nessun worker attivo: esci da RT e riaprilo per farli ripartire.</Alert>
       )}
     </div>
   )

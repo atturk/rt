@@ -68,7 +68,7 @@ TERMINAL_STATES = frozenset({JobState.SUCCEEDED.value, JobState.FAILED.value, Jo
 
 # Job in attesa che si possono chiudere (close_waiting): la decisione ha una sua schermata.
 CLOSE_MESSAGES = {
-    "science_issue": "Chiuso: le issue restano da valutare nella schermata Revisione",
+    "science_issue": "Chiuso: le segnalazioni restano da valutare nel pannello Verifica",
     "outline_approval": "Chiuso: la scaletta resta da approvare nella schermata Scaletta",
 }
 
@@ -83,6 +83,7 @@ SHARED_LESSON_JOB_TYPES = frozenset({
     "recall_evaluate",
     "recall_comment",
     "recall_regenerate",
+    "recall_vasta_split",
 })
 
 

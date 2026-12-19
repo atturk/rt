@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RSVP_DEFAULT, type RsvpPreference } from '@/lib/studyPrefs'
 import { SpeedReader } from './SpeedReader'
+import { wordRange } from './rsvp'
 
 let mockPrefs: RsvpPreference = { ...RSVP_DEFAULT, sound: false }
 const mockSave = vi.fn((next: RsvpPreference) => {
@@ -213,3 +214,18 @@ describe('conto alla rovescia e rumore con dissolvenza (4.3.3b3 piano 7)', () =>
   })
 })
 
+
+it('comunica la parola mostrata allo Studio, che sa ritrovarla nel testo', () => {
+  const source = document.createElement('div')
+  source.innerHTML = '<p>Prima seconda. Terza quarta.</p>'
+  document.body.append(source)
+  const onWord = vi.fn()
+  render(<SpeedReader source={source} active context={false} settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} onWord={onWord} />)
+  expect(onWord).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'Prima' }))
+  fireEvent.keyDown(window, { key: 'ArrowRight' })
+  const word = onWord.mock.lastCall![0]
+  expect(word.text).toBe('Terza')
+  expect(wordRange(word)!.toString()).toBe('Terza')
+  source.remove()
+  expect(wordRange(word)).toBeNull()
+})

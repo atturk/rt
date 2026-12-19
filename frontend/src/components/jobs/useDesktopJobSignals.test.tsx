@@ -91,7 +91,7 @@ describe('useDesktopJobSignals', () => {
       expect(notificaMock).toHaveBeenCalledTimes(1)
     })
     expect(notificaMock).toHaveBeenCalledWith(
-      'Pipeline completa',
+      'Lavorazione completa',
       'La cellula: finito',
       '/lezioni/1',
     )

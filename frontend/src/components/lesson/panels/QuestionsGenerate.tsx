@@ -47,7 +47,7 @@ function GenerationFeedbackRow({ feedback }: { feedback: RecallGenerationFeedbac
           to="/impostazioni/modelli-connessioni"
           className="font-medium underline underline-offset-2 hover:no-underline"
         >
-          Impostazioni &gt; Modelli e connessioni
+          Impostazioni › Modelli e connessioni
         </Link>
       </p>
     )

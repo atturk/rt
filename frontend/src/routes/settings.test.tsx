@@ -106,6 +106,18 @@ describe('Le otto sezioni', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/impostazioni/supporta')
     expect(link).toHaveAttribute('aria-current', 'page')
   })
+  it('Supporta RT: senza donazioni_url ma con URL community il bottone resta visibile e mostra solo schede A e B', async () => {
+    realSettings('/impostazioni/aspetto', false, {
+      donazioni_url: '',
+      community_discord_url: 'https://discord.gg/caqnzNyXnE',
+    })
+    const nav = await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })
+    const link = await within(nav).findByRole('link', { name: 'Supporta RT' })
+    await userEvent.click(link)
+    expect(await screen.findByTestId('support-share')).toBeVisible()
+    expect(await screen.findByTestId('support-community')).toBeVisible()
+    expect(screen.queryByTestId('support-donate')).toBeNull()
+  })
   it('Supporta RT pagina: bottone Dona con Ko-fi ha href, target=_blank e registra donated al clic', async () => {
     const postSpy = vi.spyOn(api, 'POST').mockResolvedValue({
       data: { visible: false, url: 'https://ko-fi.com/example/donate' },
@@ -129,6 +141,39 @@ describe('Le otto sezioni', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Ho già donato' }))
     expect(postSpy).toHaveBeenCalledWith('/api/v1/system/support-prompt', { body: { event: 'already_donated' } })
     expect(screen.getByTestId('support-thanks')).toHaveTextContent('Grazie!')
+  })
+  it('Bug e feedback: voce subito dopo Guida e prima di Supporta RT, porta a /impostazioni/feedback, nascosta se vuoto', async () => {
+    realSettings('/impostazioni/aspetto', false, {
+      donazioni_url: 'https://ko-fi.com/example',
+      feedback_bug_url: '',
+      feedback_feature_url: '',
+    })
+    await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })
+    expect(screen.queryByTestId('link-bug-feedback')).toBeNull()
+    cleanup(); vi.restoreAllMocks()
+
+    const bugUrl = 'https://tally.so/r/OQAMpk?scelta=Segnalare%20un%20Bug'
+    const featureUrl = 'https://tally.so/r/OQAMpk?scelta=Feature%20Request'
+    realSettings('/impostazioni/aspetto', false, {
+      donazioni_url: 'https://ko-fi.com/example',
+      feedback_bug_url: bugUrl,
+      feedback_feature_url: featureUrl,
+    })
+    const nav = await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })
+    const guideLink = within(nav).getByRole('link', { name: /^Guida/ })
+    const feedbackLink = await within(nav).findByTestId('link-bug-feedback')
+    const supportLink = await within(nav).findByTestId('link-sostieni-rt')
+
+    expect(feedbackLink).toHaveAttribute('href', '/impostazioni/feedback')
+    expect(feedbackLink).toHaveTextContent('Bug e feedback')
+    expect(guideLink.compareDocumentPosition(feedbackLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(feedbackLink.compareDocumentPosition(supportLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    await userEvent.click(feedbackLink)
+    // La sezione si carica a parte: sotto carico la navigazione arriva dopo il clic.
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/impostazioni/feedback'))
+    expect(feedbackLink).toHaveAttribute('aria-current', 'page')
+    expect(await screen.findByTestId('feedback-choose-feature')).toHaveAttribute('href', featureUrl)
   })
   it('telefono: elenco, pagina della sezione e freccia indietro', async () => {
     realSettings('/impostazioni', true)
@@ -161,5 +206,76 @@ describe('Le otto sezioni', () => {
   it('tutte le destinazioni hanno una route', () => {
     const routes = areas.flatMap(a => a.routes).find(r => r.path === 'impostazioni')!.children!
     expect(SETTINGS_SECTIONS.every(s => routes.some(r => r.path === s.path))).toBe(true)
+  })
+  it('Guida nella barra delle impostazioni chiama apri_guida con pywebview e naviga a /guida nel browser', async () => {
+    realSettings('/impostazioni/aspetto')
+    const nav = await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })
+    const apriGuida = vi.fn().mockResolvedValue({ ok: true })
+    window.pywebview = { api: { salva_copia_backup: vi.fn(), apri_guida: apriGuida } }
+    try {
+      await userEvent.click(within(nav).getByRole('link', { name: /^Guida/ }))
+      expect(apriGuida).toHaveBeenCalledWith('')
+      expect(screen.getByTestId('location')).toHaveTextContent('/impostazioni/aspetto')
+    } finally {
+      delete window.pywebview
+    }
+  })
+  it('Info e aggiornamenti: gruppo Configurazione senza scollega nell’app desktop, con «Scollega questo dispositivo» fuori dall’app', async () => {
+    sessionStorage.clear()
+    delete window.pywebview
+    realSettings('/impostazioni/info-aggiornamenti')
+    const configGroup = await screen.findByRole('region', { name: 'Configurazione' })
+    expect(configGroup).toBeVisible()
+    expect(within(configGroup).getByRole('button', { name: 'Scollega questo dispositivo' })).toBeVisible()
+    expect(screen.queryByText("Esci dall'account")).toBeNull()
+
+    cleanup()
+    window.pywebview = { api: { salva_copia_backup: vi.fn() } }
+    try {
+      realSettings('/impostazioni/info-aggiornamenti')
+      const desktopConfigGroup = await screen.findByRole('region', { name: 'Configurazione' })
+      expect(desktopConfigGroup).toBeVisible()
+      expect(within(desktopConfigGroup).queryByRole('button', { name: 'Scollega questo dispositivo' })).toBeNull()
+      expect(within(desktopConfigGroup).queryByText('Scollega questo dispositivo')).toBeNull()
+    } finally {
+      delete window.pywebview
+    }
+  })
+})
+
+describe('Info e aggiornamenti: lezione di esempio', () => {
+  function renderInfo(lessons: object[]) {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    vi.spyOn(api, 'GET').mockImplementation(((path: string) => Promise.resolve({
+      data: path === '/api/v1/settings' ? testSettings : path === '/api/v1/lessons' ? lessons
+        : path === '/api/v1/system/cache' ? { audio: { entries: 0, bytes: 0 }, waveform: { entries: 0, bytes: 0 }, total: { entries: 0, bytes: 0 } } : {},
+      response: new Response('{}', { status: 200 }),
+    })) as never)
+    const post = vi.spyOn(api, 'POST').mockResolvedValue({
+      data: { lesson_id: 7, materia: 'ESEMPIO', titolo: 'Introduzione a RT' },
+      error: undefined,
+      response: new Response('{}', { status: 201 }),
+    } as never)
+    const settings = areas.flatMap(a => a.routes).filter(r => r.path === 'impostazioni')
+    function Location() { return <output data-testid="location">{useLocation().pathname}</output> }
+    const router = createMemoryRouter([{ element: <><Location /><Outlet /></>, children: [...settings, { path: '/lezioni/:id', element: <p>Lezione</p> }] }], { initialEntries: ['/impostazioni/info'] })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
+    return post
+  }
+  it('crea la lezione e la apre', async () => {
+    const post = renderInfo([{ id: 1, titolo: 'Termodinamica' }])
+    const button = await screen.findByRole('button', { name: 'Crea la lezione di esempio' })
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+    await userEvent.click(button)
+    expect(post).toHaveBeenCalledWith('/api/v1/lessons/sample')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/lezioni/7'))
+  })
+  it('spento se una lezione si chiama già «Introduzione a RT»', async () => {
+    const post = renderInfo([{ id: 3, titolo: 'Introduzione a RT' }])
+    const button = await screen.findByRole('button', { name: 'Crea la lezione di esempio' })
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+    await userEvent.click(button)
+    expect(post).not.toHaveBeenCalled()
   })
 })

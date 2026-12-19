@@ -56,7 +56,7 @@ describe('phaseProgress', () => {
 
   it('job di un’altra fase (domande di recall): una fase sola, percentuale senza "fase N di M"', () => {
     const p = phaseProgress({ type: 'recall_generate', state: 'running', payload: {}, progress: { phase: 'recall', current: 1, total: 4 } })
-    expect(p).toMatchObject({ phase: 'Domande di recall', detail: '1 di 4', step: 1, steps: 1, overall: 0.25 })
+    expect(p).toMatchObject({ phase: 'Domande di ripasso', detail: '1 di 4', step: 1, steps: 1, overall: 0.25 })
     expect(progressSummary(p)).toBe('25%')
   })
 

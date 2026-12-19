@@ -1,26 +1,13 @@
-const ACCEPTED_EXTENSIONS = new Set([
-  '.mp3',
-  '.m4a',
-  '.wav',
-  '.aac',
-  '.ogg',
-  '.flac',
-  '.wma',
-  '.opus',
-  '.pdf',
-  '.pptx',
-  '.docx',
-  '.txt',
-  '.md',
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.webp',
-  '.zip',
+import { AUDIO_EXTENSIONS, MATERIAL_EXTENSIONS } from '@/lib/jobs'
+
+export const ACCEPTED_EXTENSIONS = new Set([
+  ...AUDIO_EXTENSIONS,
+  ...MATERIAL_EXTENSIONS,
   '.rt',
-  '.rtdb',
-  '.rtcal',
+  '.zip',
 ])
+
+export const OPENED_ONLY_EXTENSIONS = new Set(['.rtdb', '.rtcal'])
 
 export const MEDIA_EXTENSIONS = new Set([
   '.pdf',
@@ -34,6 +21,26 @@ export const MEDIA_EXTENSIONS = new Set([
 
 export const ENRICHMENT_MEDIA_DRAG_EVENT = 'rt-enrichment-media-drag'
 export const ENRICHMENT_MEDIA_DROP_EVENT = 'rt-enrichment-media-drop'
+export const LESSON_SOURCES_DROP_EVENT = 'rt-lesson-sources-drop'
+
+export function fileExtension(file: File): string {
+  const dot = file.name.lastIndexOf('.')
+  return dot !== -1 ? file.name.slice(dot).toLowerCase() : ''
+}
+
+export function isLessonSourceFile(file: File): boolean {
+  const ext = fileExtension(file)
+  return AUDIO_EXTENSIONS.includes(ext) || MATERIAL_EXTENSIONS.includes(ext)
+}
+
+export function isOpenedOnlyFile(file: File): boolean {
+  return OPENED_ONLY_EXTENSIONS.has(fileExtension(file))
+}
+
+export function isLessonDropZoneActive(): boolean {
+  if (typeof document === 'undefined') return false
+  return !!document.querySelector('[data-lesson-drop-zone]')
+}
 
 export function isMediaFile(file: File): boolean {
   const dot = file.name.lastIndexOf('.')
@@ -50,10 +57,8 @@ export function isEnrichmentPanelOpen(): boolean {
 }
 
 export function isAcceptedFile(file: File): boolean {
-  const dot = file.name.lastIndexOf('.')
-  if (dot === -1) return false
-  const ext = file.name.slice(dot).toLowerCase()
-  return ACCEPTED_EXTENSIONS.has(ext)
+  const ext = fileExtension(file)
+  return ACCEPTED_EXTENSIONS.has(ext) || OPENED_ONLY_EXTENSIONS.has(ext)
 }
 
 export function isMediaOnlyDrag(dt: DataTransfer): boolean {
@@ -111,7 +116,7 @@ export function hasAcceptedDrag(dt: DataTransfer): boolean {
         const isImage =
           t.startsWith('image/png') ||
           t.startsWith('image/jpeg') ||
-          t.startsWith('image/webp')
+          t.startsWith('image/heic')
         const isDoc =
           t === 'application/pdf' ||
           t.includes('wordprocessingml') ||
@@ -132,6 +137,6 @@ export function hasAcceptedDrag(dt: DataTransfer): boolean {
 export function isExcludedTarget(target: EventTarget | null): boolean {
   if (!target || !(target instanceof Element)) return false
   return !!target.closest(
-    '[data-file-drop-target], .cm-editor, .cm-content, [data-panel="dettagli"], [data-testid="lesson-details"], [data-testid="sources-section"], [data-testid="drop-zone"], [data-testid="chosen-files"]',
+    '[data-file-drop-target], .cm-editor, .cm-content, [data-testid="drop-zone"], [data-testid="chosen-files"]',
   )
 }

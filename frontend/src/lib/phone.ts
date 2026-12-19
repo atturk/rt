@@ -1,17 +1,21 @@
 import { useSyncExternalStore } from 'react'
 
 /** Stesso limite di Tailwind (max-md): sotto i 768 px è il layout del telefono. */
-const QUERY = '(max-width: 767.98px)'
+const PHONE_QUERY = '(max-width: 767.98px)'
+/** Sotto i 900 px i pannelli laterali passano in sovrimpressione e il calendario usa la vista giorno. */
+const NARROW_QUERY = '(max-width: 899.98px)'
 
-function subscribe(onChange: () => void) {
-  if (typeof window === 'undefined' || !window.matchMedia) return () => undefined
-  const media = window.matchMedia(QUERY)
-  media.addEventListener('change', onChange)
-  return () => media.removeEventListener('change', onChange)
-}
-
-function snapshot() {
-  return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(QUERY).matches
+function useMediaQuery(query: string): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      if (typeof window === 'undefined' || !window.matchMedia) return () => undefined
+      const media = window.matchMedia(query)
+      media.addEventListener('change', onChange)
+      return () => media.removeEventListener('change', onChange)
+    },
+    () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(query).matches,
+    () => false,
+  )
 }
 
 /**
@@ -20,5 +24,10 @@ function snapshot() {
  * ripetono nel DOM.
  */
 export function useIsPhone(): boolean {
-  return useSyncExternalStore(subscribe, snapshot, () => false)
+  return useMediaQuery(PHONE_QUERY)
+}
+
+/** true sotto i 900 px: finestra stretta in cui i pannelli affiancati e la griglia settimanale non ci stanno. */
+export function useIsNarrow(): boolean {
+  return useMediaQuery(NARROW_QUERY)
 }

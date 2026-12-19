@@ -1,9 +1,8 @@
 """
 rt.core.app_update
-Aggiornamento dell'app installata (RT.app, setup per Windows) dalle release STABILI di
-GitHub: si scarica il nuovo installer della release più recente, si verifica con SHA256SUMS
-e lo si installa sopra l'app. Le beta non arrivano mai da qui: chi vuole provarle scarica
-l'installer a mano dalla pagina delle release.
+Aggiornamento dell'app installata (RT.app, setup per Windows) dalle release di GitHub
+(stabili, oppure anche beta quando l'interruttore Beta è acceso in Info): si scarica il nuovo
+installer della release più recente, si verifica con SHA256SUMS e lo si installa sopra l'app.
 
 - Windows: il setup parte in modalità silenziosa, chiude RT, sostituisce i file e lo riavvia.
 - macOS: il .dmg si monta, la nuova RT.app si copia accanto a quella in uso e un processo

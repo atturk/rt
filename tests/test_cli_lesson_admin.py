@@ -1,6 +1,6 @@
 """
 tests/test_cli_lesson_admin.py
-Parità CLI ↔ web per eliminazione e import ZIP delle lezioni (docs/RT4_PARITY.md): 'rt delete'
+Parità CLI ↔ web per eliminazione e import ZIP delle lezioni (docs/archivio/RT4_PARITY.md): 'rt delete'
 e 'rt import' chiamano gli stessi servizi di DELETE /lessons/{id} e POST /lessons/import-zip.
 """
 import os

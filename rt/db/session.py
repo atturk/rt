@@ -58,6 +58,11 @@ def read_scope(db: Database) -> Iterator[Session]:
         session.close()
 
 
+def in_session(db: Database) -> bool:
+    """True se il thread corrente ha già una transazione aperta su db."""
+    return bool(_stack(db))
+
+
 @contextmanager
 def joined_scope(db: Database) -> Iterator[Session]:
     """La sessione aperta in questo thread per questo DB, altrimenti una nuova session_scope."""

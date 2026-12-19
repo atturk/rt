@@ -9,7 +9,26 @@ const imageModules = import.meta.glob('../../../../docs/guida/immagini/*', {
   import: 'default',
 }) as Record<string, string>
 
-function renderInline(text: string): ReactNode[] {
+// Icone dell'app nelle pagine: «:icona-<nome>:» → docs/guida/icone/<nome>.svg, generate da
+// lucide-react con scripts/icone-guida.mjs (stesso componente usato nei pulsanti dell'app).
+const iconModules = import.meta.glob('../../../../docs/guida/icone/*.svg', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+}) as Record<string, string>
+const guideIcons = new Map(
+  Object.entries(iconModules).map(([path, svg]) => [path.replace(/^.*\/(.+)\.svg$/, '$1'), svg]),
+)
+
+function rewriteGuideUrl(url: string, basePath: '/guida' | '/aiuto'): string {
+  if (basePath === '/guida') return url
+  if (url === '/guida' || url.startsWith('/guida/') || url.startsWith('/guida#') || url.startsWith('/guida?')) {
+    return `${basePath}${url.slice('/guida'.length)}`
+  }
+  return url
+}
+
+function renderInline(text: string, basePath: '/guida' | '/aiuto' = '/guida'): ReactNode[] {
   // Regex per catturare inline code, link, bold, italic
   const parts: ReactNode[] = []
   let remaining = text
@@ -23,8 +42,8 @@ function renderInline(text: string): ReactNode[] {
       const [full, label, url] = linkMatch
       if (url.startsWith('/') || url.startsWith('#')) {
         parts.push(
-          <Link key={key++} to={url} className="text-accent underline hover:text-foreground">
-            {renderInline(label)}
+          <Link key={key++} to={rewriteGuideUrl(url, basePath)} className="text-link underline hover:text-foreground">
+            {renderInline(label, basePath)}
           </Link>,
         )
       } else {
@@ -34,9 +53,9 @@ function renderInline(text: string): ReactNode[] {
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-accent underline hover:text-foreground"
+            className="text-link underline hover:text-foreground"
           >
-            {renderInline(label)}
+            {renderInline(label, basePath)}
           </a>,
         )
       }
@@ -44,7 +63,26 @@ function renderInline(text: string): ReactNode[] {
       continue
     }
 
-    // 2. Inline code `code`
+    // 2. Icona dell'app :icona-nome:
+    const iconMatch = remaining.match(/^:icona-([a-z0-9]+(?:-[a-z0-9]+)*):/)
+    if (iconMatch) {
+      const svg = guideIcons.get(iconMatch[1])
+      if (svg) {
+        parts.push(
+          <span
+            key={key++}
+            data-testid={`guida-icona-${iconMatch[1]}`}
+            className="mr-1 inline-block size-[1.15em] align-[-0.2em] text-foreground [&_svg]:size-full [&_svg]:stroke-[1.7]"
+            // SVG del repository (docs/guida/icone), non testo dell'utente.
+            dangerouslySetInnerHTML={{ __html: svg }}
+          />,
+        )
+      }
+      remaining = remaining.slice(iconMatch[0].length)
+      continue
+    }
+
+    // 3. Inline code `code`
     const codeMatch = remaining.match(/^`([^`]+)`/)
     if (codeMatch) {
       const [full, codeText] = codeMatch
@@ -57,26 +95,26 @@ function renderInline(text: string): ReactNode[] {
       continue
     }
 
-    // 3. Bold **bold**
+    // 4. Bold **bold**
     const boldMatch = remaining.match(/^\*\*([^*]+)\*\*/)
     if (boldMatch) {
       const [full, boldText] = boldMatch
-      parts.push(<strong key={key++} className="font-semibold">{renderInline(boldText)}</strong>)
+      parts.push(<strong key={key++} className="font-semibold">{renderInline(boldText, basePath)}</strong>)
       remaining = remaining.slice(full.length)
       continue
     }
 
-    // 4. Italic *italic*
+    // 5. Italic *italic*
     const italicMatch = remaining.match(/^\*([^*]+)\*/)
     if (italicMatch) {
       const [full, italicText] = italicMatch
-      parts.push(<em key={key++} className="italic">{renderInline(italicText)}</em>)
+      parts.push(<em key={key++} className="italic">{renderInline(italicText, basePath)}</em>)
       remaining = remaining.slice(full.length)
       continue
     }
 
-    // Testo normale fino al prossimo carattere speciale [ ` *
-    const nextSpecial = remaining.search(/[[`*]/)
+    // Testo normale fino al prossimo carattere speciale [ ` * :
+    const nextSpecial = remaining.search(/[[`*:]/)
     if (nextSpecial === -1) {
       parts.push(remaining)
       break
@@ -93,6 +131,20 @@ function renderInline(text: string): ReactNode[] {
   return parts
 }
 
+// Icone in testa a una cella: restano a sinistra e il nome va a capo accanto, non sotto.
+const LEADING_ICONS = /^((?::icona-[a-z0-9]+(?:-[a-z0-9]+)*:\s*(?:›\s*)?)+)(.*)$/
+
+function renderCell(text: string, basePath: '/guida' | '/aiuto'): ReactNode {
+  const m = text.match(LEADING_ICONS)
+  if (!m || !m[2].trim()) return renderInline(text, basePath)
+  return (
+    <span className="flex items-start">
+      <span className="shrink-0 whitespace-nowrap">{renderInline(m[1].trim(), basePath)}</span>
+      <span className="min-w-0">{renderInline(m[2].trim(), basePath)}</span>
+    </span>
+  )
+}
+
 interface GuideSectionBlock {
   title: string
   anchor: string
@@ -101,7 +153,7 @@ interface GuideSectionBlock {
 
 /** Pagina della guida nello stile delle Impostazioni: titolo e introduzione in testa,
  * poi ogni sezione «##» come gruppo con etichetta sopra una card. */
-export function GuideMarkdown({ markdown }: { markdown: string }) {
+export function GuideMarkdown({ markdown, basePath = '/guida' }: { markdown: string; basePath?: '/guida' | '/aiuto' }) {
   const lines = markdown.split(/\r?\n/)
   const intro: ReactNode[] = []
   const sections: GuideSectionBlock[] = []
@@ -113,23 +165,67 @@ export function GuideMarkdown({ markdown }: { markdown: string }) {
   let codeBlockLines: string[] = []
   let listType: 'ul' | 'ol' | null = null
   let listItems: string[] = []
+  let listStart = 1
+  let tableLines: string[] = []
+  let paragraphLines: string[] = []
   let blockquoteLines: string[] = []
   let key = 0
 
+  // Righe consecutive di testo = un solo paragrafo, come nel Markdown standard (e nel sito).
+  const flushParagraph = () => {
+    if (paragraphLines.length === 0) return
+    elements.push(
+      <p key={key++} className="my-3 leading-relaxed text-foreground">
+        {renderInline(paragraphLines.join(' '), basePath)}
+      </p>,
+    )
+    paragraphLines = []
+  }
+
   const flushList = () => {
+    flushParagraph()
     if (!listType || listItems.length === 0) return
     const Tag = listType
     elements.push(
-      <Tag key={key++} className={listType === 'ul' ? 'my-3 list-disc pl-5' : 'my-3 list-decimal pl-5'}>
+      <Tag key={key++} start={listType === 'ol' && listStart !== 1 ? listStart : undefined} className={listType === 'ul' ? 'my-3 list-disc pl-5' : 'my-3 list-decimal pl-5'}>
         {listItems.map((item, i) => (
           <li key={i} className="my-1">
-            {renderInline(item)}
+            {renderInline(item, basePath)}
           </li>
         ))}
       </Tag>,
     )
     listType = null
     listItems = []
+  }
+
+  // Tabella Markdown: riga di intestazione, riga «| --- |», poi le righe dei dati.
+  const splitRow = (row: string) => row.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim())
+  const flushTable = () => {
+    if (tableLines.length === 0) return
+    const rows = tableLines.map(splitRow)
+    tableLines = []
+    const hasHeader = rows.length > 1 && rows[1].every((c) => /^:?-{2,}:?$/.test(c))
+    const head = hasHeader ? rows[0] : null
+    const body = hasHeader ? rows.slice(2) : rows
+    elements.push(
+      <div key={key++} className="my-4 overflow-x-auto rounded-lg border">
+        <table className="w-full border-collapse text-left text-body">
+          {head && (
+            <thead className="bg-muted/40">
+              <tr>{head.map((c, i) => <th key={i} className="border-b px-3 py-2 font-semibold">{renderInline(c, basePath)}</th>)}</tr>
+            </thead>
+          )}
+          <tbody>
+            {body.map((r, i) => (
+              <tr key={i} className="border-b last:border-b-0 align-top">
+                {r.map((c, j) => <td key={j} className="px-3 py-2">{renderCell(c, basePath)}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>,
+    )
   }
 
   const flushBlockquote = () => {
@@ -149,7 +245,7 @@ export function GuideMarkdown({ markdown }: { markdown: string }) {
 
     elements.push(
       <blockquote key={key++} className={`my-4 rounded-r-md p-3 ${toneClass}`}>
-        <p className="m-0 leading-relaxed">{renderInline(cleanText)}</p>
+        <p className="m-0 leading-relaxed">{renderInline(cleanText, basePath)}</p>
       </blockquote>,
     )
     blockquoteLines = []
@@ -175,6 +271,7 @@ export function GuideMarkdown({ markdown }: { markdown: string }) {
       } else {
         flushList()
         flushBlockquote()
+        flushTable()
         inCodeBlock = true
       }
       continue
@@ -183,6 +280,16 @@ export function GuideMarkdown({ markdown }: { markdown: string }) {
     if (inCodeBlock) {
       codeBlockLines.push(line)
       continue
+    }
+
+    // Table
+    if (trimmed.startsWith('|')) {
+      flushList()
+      flushBlockquote()
+      tableLines.push(trimmed)
+      continue
+    } else if (tableLines.length > 0) {
+      flushTable()
     }
 
     // Blockquote
@@ -235,7 +342,7 @@ export function GuideMarkdown({ markdown }: { markdown: string }) {
     // Headings
     if (trimmed.startsWith('# ')) {
       flushList()
-      pageTitle = renderInline(trimmed.slice(2).trim())
+      pageTitle = renderInline(trimmed.slice(2).trim(), basePath)
       continue
     }
 
@@ -253,7 +360,7 @@ export function GuideMarkdown({ markdown }: { markdown: string }) {
       const title = trimmed.slice(4).trim()
       elements.push(
         <h3 key={key++} className="mt-5 mb-2 text-body font-semibold text-foreground">
-          {renderInline(title)}
+          {renderInline(title, basePath)}
         </h3>,
       )
       continue
@@ -275,22 +382,24 @@ export function GuideMarkdown({ markdown }: { markdown: string }) {
       if (listType !== 'ol') {
         flushList()
         listType = 'ol'
+        listStart = Number(olMatch[1]) || 1
       }
       listItems.push(olMatch[2].trim())
       continue
     }
 
     // Regular paragraph
-    flushList()
-    elements.push(
-      <p key={key++} className="my-3 leading-relaxed text-foreground">
-        {renderInline(trimmed)}
-      </p>,
-    )
+    // Riga che continua la voce di elenco precedente (senza riga vuota in mezzo)
+    if (listType && listItems.length > 0) {
+      listItems[listItems.length - 1] += ' ' + trimmed
+      continue
+    }
+    paragraphLines.push(trimmed)
   }
 
   flushList()
   flushBlockquote()
+  flushTable()
 
   // Margini interni: niente spazio sopra il primo blocco e sotto l'ultimo di ogni card.
   const flow = '[&>*:first-child]:mt-0 [&>*:last-child]:mb-0'
@@ -313,7 +422,7 @@ export function GuideMarkdown({ markdown }: { markdown: string }) {
           >
             <h2 id={headingId} className="group flex items-center gap-2 px-1 text-body font-semibold text-foreground">
               <a href={`#${section.anchor}`} className="hover:underline">
-                {renderInline(section.title)}
+                {renderInline(section.title, basePath)}
               </a>
               <a
                 href={`#${section.anchor}`}

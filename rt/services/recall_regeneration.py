@@ -44,7 +44,9 @@ def regenerate(lesson_dir, question_id, comment, *, job_id, force_mock=False):
               'correct_index=0, e spiegazione in pregenerated_material citando le opzioni per contenuto (mai '
               '«distrattore 1/2/3», lettere o posizioni, perché vengono mescolate) con una breve citazione tra '
               'virgolette del testo. '
-              'Mirata: nessun materiale pregenerato. Vasta: scaletta ideale. '
+              'Mirata: nessun materiale pregenerato e punti=null. '
+              'Vasta: domanda d\'esame senza elenchi né scaletta (niente «con particolare riferimento», «analizzando», «approfondendo», «in particolare»), '
+              'campo "punti" con 3-7 argomenti brevi da toccare (2-90 caratteri, mai risposte) e "pregenerated_material" con la scaletta ideale estesa. '
               'Niente opzioni o indice per le domande aperte.')
     if definition is not None:
         system += "\n" + definition.chiedi + ("\nNon generare materiale pregenerato." if definition.correzione == "testo" else "\nGenera la soluzione attesa in pregenerated_material.") + "\nLa risposta dello studente è testuale."
@@ -53,6 +55,9 @@ def regenerate(lesson_dir, question_id, comment, *, job_id, force_mock=False):
         data = {'type': question.type, 'question_text': f'Domanda rigenerata {question.type.value} {job_id}: ragiona sui dati.'}
         if question.type == RecallQuestionType.QUIZ:
             data.update(options=['A', 'B', 'C', 'D'], correct_index=0, pregenerated_material='Spiegazione della risposta A.')
+        elif question.type == RecallQuestionType.VASTA:
+            data['punti'] = ['Primo argomento', 'Secondo argomento', 'Terzo argomento']
+            data['pregenerated_material'] = 'Schema atteso: analizza i dati, ragiona, concludi.'
         elif supports_comment(question):
             data['pregenerated_material'] = 'Schema atteso: analizza i dati, ragiona, concludi.'
         generated = GeneratedRecallQuestion.model_validate(data)

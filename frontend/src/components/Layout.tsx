@@ -1,20 +1,21 @@
 import { clearLastClosedLessonId } from '@/lib/lastClosedLesson'
+import { openGuide } from '@/lib/guide'
 import { GuideReturnContext, ReturnAddressContext, rememberGuideReturn, rememberReturnAddress, useReturnAddress } from '@/lib/returnAddress'
-import { Activity, BookOpen, Calendar, Plus, Settings, type LucideIcon } from 'lucide-react'
+import { Activity, Archive, BookOpen, Calendar, Plus, Settings, type LucideIcon } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Navigate, Outlet, useLocation, useMatches, useNavigate } from 'react-router'
 
 import { ApiError } from '@/api/client'
 import { useMe } from '@/api/hooks'
 import { useLiveUpdates } from '@/api/liveUpdates'
-import { JobsNavBadge } from '@/components/jobs/JobsIndicator'
+import { JobsNavBadge } from '@/components/jobs/JobsNavBadge'
 import { useDesktopJobSignals } from '@/components/jobs/useDesktopJobSignals'
 import { useOpenedFiles } from '@/lib/useOpenedFiles'
 import { PageBody } from '@/components/shell/PageHeader'
 import { NewLessonContext, type NewLessonOptions } from '@/components/shell/newLesson'
 import { GlobalFileDrop } from '@/components/shell/GlobalFileDrop'
+import { fileExtension } from '@/components/shell/globalFileDropUtils'
 import { useConverters } from '@/api/converters'
-import { ImageViewer } from '@/components/images/ImageViewer'
 import { Alert } from '@/components/ui/alert'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
 import { useIsPhone } from '@/lib/phone'
@@ -34,6 +35,7 @@ const BackupDialog = lazy(() => import('@/components/shell/BackupDialog').then((
 
 // Il popup si scarica quando lo si apre: non serve per mostrare la prima pagina.
 const NewLessonDialog = lazy(() => import('@/components/lessons/NewLessonDialog').then((m) => ({ default: m.NewLessonDialog })))
+const ImageViewer = lazy(() => import('@/components/images/ImageViewer').then((m) => ({ default: m.ImageViewer })))
 
 type Section = { to: string; label: string; icon: LucideIcon; match: (path: string) => boolean; badge?: 'jobs' | 'settings' }
 
@@ -50,7 +52,13 @@ const CALENDAR: Section = {
   icon: Calendar,
   match: (path) => /^\/calendario(\/|$)/.test(path),
 }
-const JOBS: Section = { to: '/job', label: 'Job in corso', icon: Activity, match: (path) => /^\/(job|importa)(\/|$)/.test(path), badge: 'jobs' }
+const ARCHIVE: Section = {
+  to: '/archivio',
+  label: 'Archivio delle fonti',
+  icon: Archive,
+  match: (path) => /^\/archivio(\/|$)/.test(path),
+}
+const JOBS: Section = { to: '/job', label: 'Lavorazioni', icon: Activity, match: (path) => /^\/(job|importa)(\/|$)/.test(path), badge: 'jobs' }
 const SETTINGS: Section = { to: '/impostazioni', label: 'Impostazioni', icon: Settings, match: (path) => /^\/(impostazioni|bot)(\/|$)/.test(path), badge: 'settings' }
 
 function SettingsBadge() {
@@ -150,7 +158,7 @@ export function Layout() {
         ((e.metaKey || e.ctrlKey) && (e.key === '?' || (e.shiftKey && e.key === '/')))
       ) {
         e.preventDefault()
-        navigate('/guida')
+        openGuide('', navigate)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
@@ -166,6 +174,35 @@ export function Layout() {
   useLiveUpdates(me.isSuccess)
   useDesktopJobSignals()
   const { error: openedFileError, clearError: clearOpenedFileError } = useOpenedFiles(openNewLesson)
+  const [dropError, setDropError] = useState<string | null>(null)
+  const handleGlobalDrop = useCallback(async (files: File[]) => {
+    setDropError(null)
+    const lessonFiles: File[] = []
+    for (const file of files) {
+      const ext = fileExtension(file)
+      if (ext === '.rtdb') {
+        setDropError('Per importare una collezione .rtdb, fai doppio clic sul file oppure usa Impostazioni › Avanzate › Importa.')
+      } else if (ext === '.rtcal') {
+        try {
+          const text = await file.text()
+          const data: unknown = JSON.parse(text)
+          if (!data || typeof data !== 'object' || Array.isArray(data)) {
+            throw new Error('File non valido')
+          }
+          navigate('/impostazioni/materie-calendario', {
+            state: { importCalendarFile: { name: file.name, data: data as Record<string, unknown> } },
+          })
+        } catch {
+          setDropError(`Impossibile leggere l'orario da ${file.name}.`)
+        }
+      } else {
+        lessonFiles.push(file)
+      }
+    }
+    if (lessonFiles.length > 0) {
+      openNewLesson({ initialFiles: lessonFiles })
+    }
+  }, [navigate, openNewLesson])
 
   if (me.isError && me.error instanceof ApiError && me.error.status === 401) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />
@@ -206,6 +243,7 @@ export function Layout() {
           <div className="h-2" aria-hidden />
           <NavItem section={LESSONS} path={path} side="right" variant="rail" />
           <NavItem section={CALENDAR} path={path} side="right" variant="rail" />
+          <NavItem section={ARCHIVE} path={path} side="right" variant="rail" />
           <div className="flex-1" aria-hidden />
           <Suspense fallback={null}><SupportRailButton /></Suspense>
           <NavItem section={JOBS} path={path} side="right" variant="rail" />
@@ -232,20 +270,21 @@ export function Layout() {
           ))}
         </nav>}
       </div>
+      {/* Non lazy: il velo deve rispondere anche al primo trascinamento subito dopo l'avvio. */}
       <GlobalFileDrop
         disabled={!!newLessonOptions}
-        onDropFiles={(files) => openNewLesson({ initialFiles: files })}
+        onDropFiles={(files) => { void handleGlobalDrop(files) }}
       />
-      <ImageViewer />
+      <Suspense fallback={null}><ImageViewer /></Suspense>
       <Suspense fallback={null}><BackupDialog /></Suspense>
       <Suspense fallback={null}><FileStatusBar /></Suspense>
-      {openedFileError && (
+      {(openedFileError || dropError) && (
         <div className="fixed bottom-4 right-4 z-50 max-w-md">
           <Alert tone="danger" className="flex items-center justify-between gap-2">
-            <span>{openedFileError}</span>
+            <span>{openedFileError || dropError}</span>
             <button
               type="button"
-              onClick={clearOpenedFileError}
+              onClick={() => { clearOpenedFileError(); setDropError(null) }}
               className="text-xs underline hover:no-underline"
             >
               Chiudi

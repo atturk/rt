@@ -1,4 +1,4 @@
-import { BarChart3, Brain, Copy, Image, LayoutGrid, Play, SendHorizontal, ShieldCheck, Sparkles, X, type LucideIcon } from 'lucide-react'
+import { BarChart3, Brain, Copy, Image, LayoutGrid, SendHorizontal, ShieldCheck, Sparkles, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
@@ -138,7 +138,6 @@ export function DocumentMenu({ lessonId, unitIds, ready, locate, beforeReview, r
           onClose={() => setMenu(null)}
           items={[
             { label: 'Copia', icon: Copy, onSelect: () => void copy(menu.text) },
-            { label: 'Leggi da qui', icon: Play, unavailable: 'In arrivo' },
             { label: 'Genera', icon: Sparkles, unavailable: unavailable(menu), onSelect: () => setGenerate(menu) },
             {
               label: menu.units.length > 1 ? `Domande sulle unità ${menu.units[0]}–${menu.units.at(-1)}` : `Domande sull'unità ${menu.units[0] ?? ''}`,
@@ -175,7 +174,7 @@ function PartReviewNotice({ lessonId, jobId, unit, failure, onClose }: { lessonI
   }
   return <Card role="status" data-testid="part-review-notice" className="fixed inset-x-3 bottom-4 z-40 mx-auto flex max-w-xl items-center gap-2 px-3 py-2 text-meta shadow-panel">
     <ShieldCheck className="size-4 shrink-0" aria-hidden />
-    <span className="flex-1">{job.data?.state === 'cancelled' ? 'Verifica annullata' : finished ? `${count} issue trovate` : 'Verifica in corso…'}
+    <span className="flex-1">{job.data?.state === 'cancelled' ? 'Verifica annullata' : finished ? `${count} segnalazioni trovate` : 'Verifica in corso…'}
       {finished && job.data?.state === 'succeeded' && <> · <Link to={`/lezioni/${lessonId}?panel=verifica&review_unit=${encodeURIComponent(unit)}`} className="font-semibold text-link hover:underline">Apri Verifica</Link></>}
     </span>
     <IconButton label="Chiudi l’avviso di verifica" icon={X} onClick={onClose} />
@@ -284,7 +283,7 @@ function ContextMenu({ at, items, onClose }: { at: Point; items: MenuItem[]; onC
 }
 
 const KINDS: { kind: GenerateKind; label: string; icon: LucideIcon; placeholder: string }[] = [
-  { kind: 'visualization', label: 'Grafico (visualizer)', icon: BarChart3, placeholder: 'Che tipo di elemento grafico vuoi vedere?' },
+  { kind: 'visualization', label: 'Visualizzazione', icon: BarChart3, placeholder: 'Che tipo di elemento grafico vuoi vedere?' },
   { kind: 'infographic', label: 'Infografica', icon: LayoutGrid, placeholder: 'Quale infografica vuoi vedere?' },
   { kind: 'image', label: 'Immagine IA', icon: Image, placeholder: 'Quale immagine vuoi vedere?' },
 ]

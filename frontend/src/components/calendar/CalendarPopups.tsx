@@ -496,7 +496,7 @@ export function WeekInfoPopup({
 
       <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
         <span className="text-muted-foreground">Ore</span>
-        <b className="font-mono">{summary.hours_total}</b>
+        <b className="font-mono">{String(summary.hours_total).replace('.', ',')}</b>
 
         <span className="text-muted-foreground">Registrate</span>
         <b className="font-mono">{summary.recorded_count}</b>

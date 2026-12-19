@@ -22,13 +22,13 @@ from rt.services.settings_service import (_atomic_yaml, _read_yaml, credential_n
 
 
 PHASES = (
-    ("outline", "Outline"),
-    ("rewrite", "Rewrite"),
-    ("review", "Review"),
-    ("recall", "Recall"),
+    ("outline", "Scaletta"),
+    ("rewrite", "Rielaborazione"),
+    ("review", "Verifica"),
+    ("recall", "Domande"),
     ("image_description", "Descrizione immagine"),
     ("enrichment_writer", "Arricchitore"),
-    ("enrichment_visualizer", "Visualizzazioni HTML"),
+    ("enrichment_visualizer", "Visualizzazione"),
     ("enrichment_image", "Generazione immagini IA"),
     ("study_chat", "Chat dello Studio"),
 )

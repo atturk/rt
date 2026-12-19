@@ -43,7 +43,7 @@ export function JobsPage() {
 
   return (
     <>
-    <PageHeader title="Job in corso" back={{ to: returnAddress, label: 'Indietro' }} />
+    <PageHeader title="Lavorazioni" back={{ to: returnAddress, label: 'Indietro' }} />
     <PageBody>
     <section className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end gap-3">
@@ -108,7 +108,7 @@ export function JobPage() {
   const jobId = useParams().jobId ?? ''
   return (
     <>
-      <PageHeader title="Dettaglio del job" back={{ to: '/job', label: 'Tutti i job' }} />
+      <PageHeader title="Dettaglio della lavorazione" back={{ to: '/job', label: 'Tutte le lavorazioni' }} />
       <PageBody>
         <section className="flex flex-col gap-4">
           <WorkerWarning />

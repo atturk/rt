@@ -13,6 +13,7 @@ from rt.services.debug_bundle import (
     LESSON_LIMIT,
     LOGS_LIMIT,
     REDUCED_NOTICE,
+    SAVE_LOGS_LIMIT,
     lesson_debug_text,
     logs_debug_text,
     mask_secrets,
@@ -244,9 +245,24 @@ def test_debug_endpoints(fake_rt_env, api_client, tmp_path, monkeypatch):
     assert api_client.get("/api/v1/system/logs/debug", params={"hours": 73}).status_code == 422
     assert api_client.get("/api/v1/readonly/system/logs/debug").status_code == 404
 
+    res_dl = api_client.get("/api/v1/system/logs/debug/download", params={"hours": 12})
+    assert res_dl.status_code == 200
+    assert res_dl.headers["content-type"].startswith("text/plain")
+    disp = res_dl.headers.get("content-disposition", "")
+    import re as _re
+    assert _re.search(r"attachment; filename\*=UTF-8''rt-registri-\d{8}-\d{4}\.txt$", disp), disp
+    assert "Componenti:" in res_dl.text
+    assert "Motore di trascrizione:" in res_dl.text
+    assert "Connessioni configurate:" in res_dl.text
+    assert "Fasi configurate:" in res_dl.text
+    assert "supersecret123" not in res_dl.text
+    assert "code=[REDACTED]" in res_dl.text
+    assert api_client.get("/api/v1/readonly/system/logs/debug/download").status_code == 404
+
     api_client.headers.pop("Authorization", None)
     assert api_client.get(f"/api/v1/lessons/{lesson_id}/debug-log").status_code == 401
     assert api_client.get("/api/v1/system/logs/debug").status_code == 401
+    assert api_client.get("/api/v1/system/logs/debug/download").status_code == 401
 
 
 def test_logs_debug_text_old_unstamped_noise_polling_and_summary(fake_rt_env):
@@ -492,3 +508,266 @@ def test_lesson_debug_text_reduction_drops_judge_before_main(fake_rt_env, tmp_pa
     assert meta["bytes"] <= LESSON_LIMIT
     assert "REWRITE_PRESERVATO" in text
     assert '"id": 0,' not in text  # le righe judge più vecchie vengono tolte per prime
+
+
+def test_save_logs_bundle_includes_system_header_abbreviates_home_and_5mb_cap(tmp_path, monkeypatch):
+    home_dir = tmp_path / "utente_test"
+    data_dir = home_dir / "Library" / "Application Support" / "RT"
+    config_dir = data_dir / "config"
+    logs_dir = data_dir / "logs"
+    logs_dir.mkdir(parents=True)
+    config_dir.mkdir(parents=True)
+
+    monkeypatch.setenv("HOME", str(home_dir))
+    monkeypatch.setenv("USERPROFILE", str(home_dir))
+    monkeypatch.setenv("RT_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("RT_FAKE_SECRET_ENV", "super-secret-api-key-test-999")
+
+    import yaml
+    (config_dir / "general.yaml").write_text(
+        yaml.safe_dump({
+            "credentials": [{"name": "openrouter_key", "provider": "openrouter", "env_var": "RT_FAKE_SECRET_ENV"}],
+            "connections": [{
+                "name": "ConnTest",
+                "provider": "openrouter",
+                "credentials": ["openrouter_key"],
+                "models": ["google/gemini-2.5-pro", "openai/gpt-5"],
+            }],
+        }),
+        encoding="utf-8",
+    )
+    (config_dir / "rewrite.yaml").write_text(
+        yaml.safe_dump({
+            "primary": {
+                "provider": "openrouter",
+                "credential": "openrouter_key",
+                "model": "google/gemini-2.5-pro",
+            }
+        }),
+        encoding="utf-8",
+    )
+    from rt.llm.credentials import GLOBAL_CREDENTIALS
+    monkeypatch.setattr(
+        GLOBAL_CREDENTIALS,
+        "sanitize_secrets",
+        lambda t: t.replace("super-secret-api-key-test-999", "***"),
+    )
+
+    now = datetime.now()
+    ts = (now - timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+    # ~1.5 MB di log: oltre 1 MB (LOGS_LIMIT) ma ampiamente dentro 5 MB (SAVE_LOGS_LIMIT)
+    payload = "L" * 800
+    log_lines = [f"{ts} riga {i:04d} {payload}" for i in range(1800)]
+    log_lines.append(f"{ts} errore token 123456789:ABCdefGHIjklMNOpqrsTUVwxyz0123456789 super-secret-api-key-test-999")
+    (logs_dir / "api.log").write_text("\n".join(log_lines), encoding="utf-8")
+
+    text, meta = logs_debug_text(hours=12, include_system_info=True, max_bytes=SAVE_LOGS_LIMIT)
+    assert meta["troncato"] is False
+    assert LOGS_LIMIT < meta["bytes"] <= SAVE_LOGS_LIMIT
+    assert f"Cartella dati: ~{os.sep}Library{os.sep}Application Support{os.sep}RT" in text
+    assert "(canale " in text
+    assert "Componenti:" in text
+    assert "Motore di trascrizione:" in text
+    assert "Connessioni configurate:" in text
+    assert "provider=openrouter" in text
+    assert "google/gemini-2.5-pro" in text
+    assert "Fasi configurate:" in text
+    assert "Rielaborazione (rewrite): openrouter / google/gemini-2.5-pro" in text
+    assert "openrouter_key" not in text
+    assert "super-secret-api-key-test-999" not in text
+    assert "123456789:ABCdefGHIjklMNOpqrsTUVwxyz0123456789" not in text
+    assert "[REDACTED_TELEGRAM]" in text
+
+    # Verifica rispetto del tetto 5 MB quando i log lo superano
+    huge_payload = "H" * 2000
+    huge_lines = [f"{ts} huge-{i:04d} {huge_payload}" for i in range(3000)]  # > 6 MB
+    (logs_dir / "api.log").write_text("\n".join(huge_lines), encoding="utf-8")
+    capped_text, capped_meta = logs_debug_text(hours=12, include_system_info=True, max_bytes=SAVE_LOGS_LIMIT)
+    assert capped_meta["troncato"] is True
+    assert capped_meta["bytes"] <= SAVE_LOGS_LIMIT
+    assert len(capped_text.encode("utf-8")) <= SAVE_LOGS_LIMIT
+
+
+def test_lesson_debug_zip_excludes_media_and_source_contents_and_masks_secrets(
+    fake_rt_env, tmp_path, monkeypatch, rt_db, api_client
+):
+    import io
+    import zipfile
+    from rt.core.sources import Source, _save as save_sources
+    from rt.db.models import Job, JobEvent, LlmCall
+    from rt.db.repositories import normalize_lesson_path
+    from rt.db.session import session_scope
+    from rt.llm.credentials import GLOBAL_CREDENTIALS
+    from rt.services.lesson_service import ensure_indexed
+    from tests.api_support import run_mock_pipeline
+
+    monkeypatch.setattr(
+        GLOBAL_CREDENTIALS,
+        "sanitize_secrets",
+        lambda t: t.replace("CUSTOM_SECRET_VALUE_888", "***"),
+    )
+
+    root = isolated_workspace(tmp_path, monkeypatch)
+    lesson_dir = make_lesson(root, name="[2026-12-02] BIOCHIMICA - Lipidi e Membrane")
+    assert not run_mock_pipeline(lesson_dir).error
+    lid = ensure_indexed([lesson_dir])[os.path.realpath(lesson_dir)]
+
+    # Aggiunge media (audio, immagine, PDF) e una fonte testuale: nessuna di queste può entrare nello zip
+    with fs.open(os.path.join(lesson_dir, "audio.m4a"), "wb") as f:
+        f.write(b"AUDIO_BINARY_SENTINEL")
+    fs.makedirs(os.path.join(lesson_dir, "assets", "images"), exist_ok=True)
+    with fs.open(os.path.join(lesson_dir, "assets", "images", "slide.jpg"), "wb") as f:
+        f.write(b"JPG_BINARY_SENTINEL")
+    with fs.open(os.path.join(lesson_dir, "slides.pdf"), "wb") as f:
+        f.write(b"%PDF-1.4 PDF_BINARY_SENTINEL")
+    with fs.open(os.path.join(lesson_dir, "appunti_sorgente.txt"), "w", encoding="utf-8") as f:
+        f.write("CONTENUTO_FONTE_SEGRETO_NON_ESPORTARE")
+
+    save_sources(
+        lesson_dir,
+        [
+            Source(
+                id="src_1",
+                tipo="audio",
+                file="audio.m4a",
+                impronta="sha-audio",
+                aggiunta_il="2026-12-02T09:00:00Z",
+                ordine=1,
+            ),
+            Source(
+                id="src_2",
+                tipo="materiale",
+                file="slides.pdf",
+                impronta="sha-pdf",
+                aggiunta_il="2026-12-02T09:01:00Z",
+                ordine=2,
+                pagine=[1, 2, 5],
+            ),
+            Source(
+                id="src_3",
+                tipo="appunti",
+                file="appunti_sorgente.txt",
+                impronta="sha-txt",
+                aggiunta_il="2026-12-02T09:02:00Z",
+                ordine=3,
+            ),
+        ],
+    )
+
+    # Aggiunge segreti in llm_debug.log, Job, JobEvent e LlmCall nel DB, più pipeline_version e recall
+    with fs.open(lesson_path(lesson_dir, "pipeline_version.json"), "w", encoding="utf-8") as f:
+        f.write(json.dumps({"version": 1}))
+    with fs.open(lesson_path(lesson_dir, "recall_questions.json"), "w", encoding="utf-8") as f:
+        f.write(json.dumps({
+            "version": 1,
+            "questions": [{"id": "q1", "unit_ids": ["1.1"], "type": "quiz", "prompt": "Domanda?", "status": "pending"}],
+        }))
+    with fs.open(lesson_path(lesson_dir, "llm_debug.log"), "w", encoding="utf-8") as f:
+        f.write(
+            json.dumps({
+                "job": "rewrite",
+                "status": "error",
+                "error": "Authorization: Bearer bearer_secret_12345 e CUSTOM_SECRET_VALUE_888",
+            })
+            + "\n"
+        )
+
+    job_id = "dddd8b00-0000-0000-0000-000000000001"
+    with session_scope(rt_db) as s:
+        s.add(
+            Job(
+                id=job_id,
+                type="run_pipeline",
+                state="failed",
+                lesson_path=normalize_lesson_path(lesson_dir),
+                error="Errore 123456789:ABCdefGHIjklMNOpqrsTUVwxyz0123456789 CUSTOM_SECRET_VALUE_888",
+                attempts=1,
+                max_attempts=3,
+            )
+        )
+        s.add(
+            JobEvent(
+                job_id=job_id,
+                type="phase_failed",
+                payload={"message": "Fallito con ?api_key=secretquery999"},
+            )
+        )
+        s.add(
+            LlmCall(
+                lesson_id=lid,
+                execution_id="exec-1",
+                job="rewrite",
+                provider="openrouter",
+                model="google/gemini-2.5-pro",
+                input_tokens=100,
+                output_tokens=50,
+                total_tokens=150,
+                status="error",
+                timestamp="2026-12-02T10:00:00",
+                payload={"api_key": "jsonsecretvalue999"},
+            )
+        )
+
+    resp = api_client.get(f"/api/v1/lessons/{lid}/export", params={"format": "zip", "scope": "debug"})
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("application/zip")
+    disp = resp.headers.get("content-disposition", "")
+    assert disp.endswith("-debug.zip")
+    assert "Lezione%20Accademica%20Rielaborata-debug.zip" in disp
+
+    media_exts = {
+        ".m4a", ".mp3", ".wav", ".aac", ".flac", ".ogg", ".opus", ".mp4", ".mov",
+        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".pdf", ".pptx", ".zip",
+    }
+    with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
+        names = zf.namelist()
+        assert names
+        for name in names:
+            assert os.path.splitext(name)[1].lower() not in media_exts, name
+
+        joined_all = ""
+        for name in names:
+            raw_bytes = zf.read(name)
+            assert b"AUDIO_BINARY_SENTINEL" not in raw_bytes
+            assert b"JPG_BINARY_SENTINEL" not in raw_bytes
+            assert b"PDF_BINARY_SENTINEL" not in raw_bytes
+            text_val = raw_bytes.decode("utf-8")
+            assert "CONTENUTO_FONTE_SEGRETO_NON_ESPORTARE" not in text_val
+            assert "CUSTOM_SECRET_VALUE_888" not in text_val
+            assert "bearer_secret_12345" not in text_val
+            assert "123456789:ABCdefGHIjklMNOpqrsTUVwxyz0123456789" not in text_val
+            assert "secretquery999" not in text_val
+            assert "jsonsecretvalue999" not in text_val
+            joined_all += f"\n--- {name} ---\n{text_val}"
+
+        # Verifica file chiave presenti nel pacchetto debug
+        assert any(n.endswith("/LEGGIMI.txt") for n in names)
+        assert any(n.endswith("/info.yaml") for n in names)
+        assert any(n.endswith("/outline.json") for n in names)
+        assert any(n.endswith("/draft.json") for n in names)
+        assert any(n.endswith("/pipeline_version.json") for n in names)
+        assert any(n.endswith("/recall_questions.json") for n in names)
+        assert any(n.endswith("/llm_debug.log") for n in names)
+        assert any(n.endswith("/debug/phase_statuses.json") for n in names)
+        assert any(n.endswith("/debug/sources_metadata.json") for n in names)
+        assert any(n.endswith("/debug/jobs.json") for n in names)
+        assert any(n.endswith("/debug/llm_calls.jsonl") for n in names)
+        assert any(n.endswith("/debug/worker.log") for n in names)
+        assert not any("/history/" in n for n in names)
+
+        sources_entry = next(n for n in names if n.endswith("/debug/sources_metadata.json"))
+        sources_json = json.loads(zf.read(sources_entry).decode("utf-8"))
+        pdf_meta = next(item for item in sources_json if item["name"] == "slides.pdf")
+        assert pdf_meta["tipo"] == "materiale"
+        assert pdf_meta["hash"] == "sha-pdf"
+        assert pdf_meta["pagine"] == [1, 2, 5]
+        assert pdf_meta["size_bytes"] == len(b"%PDF-1.4 PDF_BINARY_SENTINEL")
+
+        jobs_entry = next(n for n in names if n.endswith("/debug/jobs.json"))
+        jobs_json = json.loads(zf.read(jobs_entry).decode("utf-8"))
+        assert any(j["id"] == job_id and "[REDACTED_TELEGRAM]" in (j["error"] or "") for j in jobs_json)
+
+        llm_calls_entry = next(n for n in names if n.endswith("/debug/llm_calls.jsonl"))
+        llm_calls_text = zf.read(llm_calls_entry).decode("utf-8")
+        assert '"model": "google/gemini-2.5-pro"' in llm_calls_text
+        assert "[REDACTED]" in llm_calls_text

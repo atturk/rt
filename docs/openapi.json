@@ -968,6 +968,17 @@
           "question_id": {
             "title": "Question Id",
             "type": "string"
+          },
+          "round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round"
           }
         },
         "required": [
@@ -5115,6 +5126,21 @@
           "names"
         ],
         "title": "DescribeImagesRequest",
+        "type": "object"
+      },
+      "DisconnectOthersResult": {
+        "properties": {
+          "scollegati": {
+            "description": "Numero di altri dispositivi scollegati",
+            "minimum": 0.0,
+            "title": "Scollegati",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scollegati"
+        ],
+        "title": "DisconnectOthersResult",
         "type": "object"
       },
       "DocumentEditCheck": {
@@ -9782,6 +9808,20 @@
             "title": "Question Id",
             "type": "string"
           },
+          "round": {
+            "anyOf": [
+              {
+                "maximum": 3.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Giro per domanda vasta con punti (1..3)",
+            "title": "Round"
+          },
           "skip_followup": {
             "default": false,
             "title": "Skip Followup",
@@ -9946,6 +9986,17 @@
             ],
             "title": "Followup Question"
           },
+          "grade": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade"
+          },
           "is_voice": {
             "default": false,
             "title": "Is Voice",
@@ -9978,9 +10029,35 @@
             ],
             "title": "Parte Mancante"
           },
+          "points_covered": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Points Covered",
+            "type": "array"
+          },
+          "points_opened_before_answer": {
+            "default": false,
+            "title": "Points Opened Before Answer",
+            "type": "boolean"
+          },
+          "points_unknown": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Points Unknown",
+            "type": "array"
+          },
           "question_id": {
             "title": "Question Id",
             "type": "string"
+          },
+          "rounds": {
+            "items": {
+              "$ref": "#/components/schemas/RecallRoundRecord"
+            },
+            "title": "Rounds",
+            "type": "array"
           },
           "vote": {
             "anyOf": [
@@ -10267,6 +10344,17 @@
             "title": "Id",
             "type": "string"
           },
+          "lesson_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson Title"
+          },
           "options": {
             "anyOf": [
               {
@@ -10300,6 +10388,20 @@
           "precedente": {
             "title": "Precedente",
             "type": "boolean"
+          },
+          "punti": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Punti"
           },
           "question_text": {
             "title": "Question Text",
@@ -10518,9 +10620,32 @@
             ],
             "title": "Explanation"
           },
+          "grade": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Voto in trentesimi (31 = 30 e lode)",
+            "title": "Grade"
+          },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "lesson_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson Title"
           },
           "options": {
             "anyOf": [
@@ -10570,6 +10695,20 @@
             ],
             "description": "Punteggi dell'ultima valutazione (correttezza, completezza, attinenza)",
             "title": "Punteggi"
+          },
+          "punti": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Punti"
           },
           "question_text": {
             "title": "Question Text",
@@ -10681,6 +10820,21 @@
             ],
             "description": "Solo quiz: quattro alternative",
             "title": "Options"
+          },
+          "punti": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo vasta: 3-7 argomenti da toccare",
+            "title": "Punti"
           },
           "question_text": {
             "maxLength": 2000,
@@ -10826,6 +10980,48 @@
           "restored"
         ],
         "title": "RecallRestored",
+        "type": "object"
+      },
+      "RecallRoundRecord": {
+        "properties": {
+          "answer_text": {
+            "title": "Answer Text",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "covered": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Covered",
+            "type": "array"
+          },
+          "dont_know": {
+            "default": false,
+            "title": "Dont Know",
+            "type": "boolean"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "is_voice": {
+            "default": false,
+            "title": "Is Voice",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "answer_text",
+          "at"
+        ],
+        "title": "RecallRoundRecord",
         "type": "object"
       },
       "RecallRuleEdit": {
@@ -11005,6 +11201,13 @@
             ],
             "title": "Domanda Followup"
           },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
           "evaluation": {
             "title": "Evaluation",
             "type": "string"
@@ -11075,6 +11278,17 @@
             ],
             "title": "Followup Question"
           },
+          "grade": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade"
+          },
           "outcome": {
             "anyOf": [
               {
@@ -11101,6 +11315,32 @@
               }
             ],
             "title": "Parte Mancante"
+          },
+          "points_covered": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Points Covered",
+            "type": "array"
+          },
+          "points_opened_before_answer": {
+            "default": false,
+            "title": "Points Opened Before Answer",
+            "type": "boolean"
+          },
+          "points_unknown": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Points Unknown",
+            "type": "array"
+          },
+          "rounds": {
+            "items": {
+              "$ref": "#/components/schemas/RecallRoundRecord"
+            },
+            "title": "Rounds",
+            "type": "array"
           }
         },
         "required": [
@@ -13529,6 +13769,17 @@
             "title": "Lesson Id",
             "type": "integer"
           },
+          "lesson_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson Title"
+          },
           "question": {
             "$ref": "#/components/schemas/RecallQuestion"
           }
@@ -13706,6 +13957,12 @@
             "description": "Informazioni di build per l'app (build N · commit · data)",
             "title": "Build"
           },
+          "community_discord_url": {
+            "default": "",
+            "description": "URL del server Discord della community",
+            "title": "Community Discord Url",
+            "type": "string"
+          },
           "config_dir": {
             "description": "Cartella config/ in uso",
             "title": "Config Dir",
@@ -13720,6 +13977,18 @@
             "default": "",
             "description": "URL per sostenere RT (donazioni)",
             "title": "Donazioni Url",
+            "type": "string"
+          },
+          "feedback_bug_url": {
+            "default": "",
+            "description": "URL del modulo per segnalare un bug",
+            "title": "Feedback Bug Url",
+            "type": "string"
+          },
+          "feedback_feature_url": {
+            "default": "",
+            "description": "URL del modulo per proporre una funzione",
+            "title": "Feedback Feature Url",
             "type": "string"
           },
           "install_dir": {
@@ -15650,6 +15919,92 @@
         ]
       }
     },
+    "/api/v1/archive/{sha}/audio": {
+      "get": {
+        "operationId": "audio_api_v1_archive__sha__audio_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sha",
+            "required": true,
+            "schema": {
+              "title": "Sha",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "audio/*": {}
+            },
+            "description": "Successful Response"
+          },
+          "206": {
+            "description": "Contenuto parziale"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Audio dell'archivio (supporta Range)",
+        "tags": [
+          "archivio"
+        ]
+      }
+    },
     "/api/v1/archive/{sha}/ignored": {
       "put": {
         "operationId": "ignored_api_v1_archive__sha__ignored_put",
@@ -16376,6 +16731,52 @@
           }
         },
         "summary": "Apre una sessione con cookie (per la SPA)",
+        "tags": [
+          "sistema"
+        ]
+      }
+    },
+    "/api/v1/auth/sessions/scollega-altri": {
+      "post": {
+        "operationId": "disconnect_other_sessions_api_v1_auth_sessions_scollega_altri_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisconnectOthersResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Scollega gli altri dispositivi (solo da questo computer)",
         "tags": [
           "sistema"
         ]
@@ -24168,17 +24569,18 @@
             }
           },
           {
-            "description": "final: Markdown finale, errori concettuali e immagini richiamate; all: tutti i file della lezione, audio compreso; sources: solo le fonti (audio della lezione in m4a, PDF e altri file)",
+            "description": "final: Markdown finale, errori concettuali e immagini richiamate; all: tutti i file della lezione, audio compreso; sources: solo le fonti (audio della lezione in m4a, PDF e altri file); debug: pacchetto testuale di diagnostica senza file media",
             "in": "query",
             "name": "scope",
             "required": false,
             "schema": {
               "default": "final",
-              "description": "final: Markdown finale, errori concettuali e immagini richiamate; all: tutti i file della lezione, audio compreso; sources: solo le fonti (audio della lezione in m4a, PDF e altri file)",
+              "description": "final: Markdown finale, errori concettuali e immagini richiamate; all: tutti i file della lezione, audio compreso; sources: solo le fonti (audio della lezione in m4a, PDF e altri file); debug: pacchetto testuale di diagnostica senza file media",
               "enum": [
                 "final",
                 "all",
-                "sources"
+                "sources",
+                "debug"
               ],
               "title": "Scope",
               "type": "string"
@@ -28071,6 +28473,104 @@
           }
         ],
         "summary": "Corregge a mano testo, alternative e commento dell'IA; la domanda torna fra quelle da porre",
+        "tags": [
+          "recall"
+        ]
+      }
+    },
+    "/api/v1/lessons/{lesson_id}/recall/questions/{question_id}/points-opened": {
+      "post": {
+        "operationId": "points_opened_api_v1_lessons__lesson_id__recall_questions__question_id__points_opened_post",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "title": "Question Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Registra l'apertura dei punti da toccare prima di rispondere (idempotente)",
         "tags": [
           "recall"
         ]
@@ -38627,6 +39127,54 @@
         ]
       }
     },
+    "/api/v1/system/feedback/bundle": {
+      "get": {
+        "operationId": "download_feedback_bundle_api_v1_system_feedback_bundle_get",
+        "parameters": [
+          {
+            "description": "Numero di ore di registro da includere (1..72)",
+            "in": "query",
+            "name": "hours",
+            "required": false,
+            "schema": {
+              "default": 12,
+              "description": "Numero di ore di registro da includere (1..72)",
+              "maximum": 72,
+              "minimum": 1,
+              "title": "Hours",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {}
+            },
+            "description": "Archivio zip con registri anonimizzati e informazioni di sistema"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Scarica uno zip anonimizzato con registri e informazioni di sistema per le segnalazioni",
+        "tags": [
+          "sistema"
+        ]
+      }
+    },
     "/api/v1/system/folders": {
       "get": {
         "operationId": "list_folders_api_v1_system_folders_get",
@@ -38884,6 +39432,54 @@
           }
         ],
         "summary": "Raccoglie i registri di RT delle ultime ore per il debug (senza segreti)",
+        "tags": [
+          "sistema"
+        ]
+      }
+    },
+    "/api/v1/system/logs/debug/download": {
+      "get": {
+        "operationId": "download_system_debug_logs_api_v1_system_logs_debug_download_get",
+        "parameters": [
+          {
+            "description": "Numero di ore di registro da includere (1..72)",
+            "in": "query",
+            "name": "hours",
+            "required": false,
+            "schema": {
+              "default": 12,
+              "description": "Numero di ore di registro da includere (1..72)",
+              "maximum": 72,
+              "minimum": 1,
+              "title": "Hours",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {}
+            },
+            "description": "File di testo con registri e informazioni di sistema"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Scarica i registri di debug e le informazioni di sistema (senza segreti)",
         "tags": [
           "sistema"
         ]

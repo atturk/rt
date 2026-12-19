@@ -45,3 +45,9 @@ export function cleanComment(text?: string, hasScores?: boolean): string {
   if (!hasScores) return text
   return text.replace(/^(?:(?:Correttezza|Completezza|Attinenza):\s*\d+%\s*\n*)+/i, '').trim()
 }
+
+export function formatVastaGrade(grade: number): string {
+  if (grade === 31) return '30 e lode'
+  if (grade < 18) return 'Insufficiente'
+  return `${grade}/30`
+}

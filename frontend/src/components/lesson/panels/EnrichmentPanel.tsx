@@ -83,6 +83,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const [hideDescribeHint, setHideDescribeHint] = usePreference<boolean>('images.describe-hint', false)
   const classifier = useQuery({ queryKey: ['classifier-settings'], queryFn: () => unwrap(api.GET('/api/v1/settings/classifier')), staleTime: 60_000 })
   const decisionReader = classifier.data?.images_reader === 'decision' && (classifier.data.jobs?.images?.mode ?? 'manual') !== 'off'
+  const enrichmentOff = classifier.data?.jobs?.enrichment?.mode === 'off'
   const lessonQuery = useLesson(id)
   const hasRewrite = lessonQuery.data ? (lessonQuery.data.phases ? lessonQuery.data.phases.rewrite === 'VALID' : true) : false
   const addImages = useAddImages(id)
@@ -993,7 +994,8 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
             label="Analizza la lezione"
             icon={Sparkles}
             className="size-7"
-            disabled={analyze.isPending}
+            disabled={analyze.isPending || enrichmentOff}
+            unavailable={enrichmentOff ? 'Accendi il Classificatore Arricchimento in Impostazioni › Lavorazione' : null}
             onClick={() => analyze.mutate()}
           />
         </div>

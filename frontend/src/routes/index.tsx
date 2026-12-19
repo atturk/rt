@@ -141,6 +141,7 @@ const settingsArea: Area = {
         { path: 'accesso', Component: page(settings, (m) => m.DeviceSettingsPage) },
         { path: 'info-aggiornamenti', Component: page(settings, (m) => m.InfoSettingsPage) },
         { path: 'avanzate', Component: page(settings, (m) => m.AvanzateSettingsPage) },
+        { path: 'feedback', Component: page(settings, (m) => m.FeedbackSettingsPage) },
         { path: 'supporta', Component: page(settings, (m) => m.SupportSettingsPage) },
         { path: 'guida', element: <Navigate to="/guida" replace /> },
         ...Object.entries(SETTINGS_REDIRECTS).map(([path, section]) => ({ path, element: <SettingsLegacyRedirect section={section} /> })),
@@ -171,6 +172,7 @@ const permissionsArea: Area = {
 export const areas: Area[] = [lessonsArea, calendarArea, studyArea, jobsArea, reviewsArea, reviewArea, recallArea, imagesArea, settingsArea, guideArea, permissionsArea]
 
 const LoginPage = page(() => import('./auth'), (m) => m.LoginPage)
+const GuideWindowPage = page(guide, (m) => m.GuideWindowPage)
 
 export const routes: RouteObject[] = [
   {
@@ -179,6 +181,24 @@ export const routes: RouteObject[] = [
     element: (
       <Suspense fallback={<p className="p-8 text-sm text-muted-foreground">Carico…</p>}>
         <LoginPage />
+      </Suspense>
+    ),
+  },
+  {
+    path: '/aiuto',
+    errorElement: <RouteError />,
+    element: (
+      <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Carico…</p>}>
+        <GuideWindowPage />
+      </Suspense>
+    ),
+  },
+  {
+    path: '/aiuto/:pagina',
+    errorElement: <RouteError />,
+    element: (
+      <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Carico…</p>}>
+        <GuideWindowPage />
       </Suspense>
     ),
   },

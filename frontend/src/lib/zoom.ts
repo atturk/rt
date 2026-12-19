@@ -98,6 +98,15 @@ export function zoomed(px: number): number {
   return z > 0 ? px / z : px
 }
 
+export function isDesktopApp(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return 'pywebview' in window || sessionStorage.getItem('rt-app') === '1'
+  } catch {
+    return false
+  }
+}
+
 export function isAppWindow(): boolean {
   if (typeof window === 'undefined') return false
   try {
@@ -107,7 +116,7 @@ export function isAppWindow(): boolean {
       return true
     }
     // La finestra dell'app (pywebview) espone window.pywebview; il redirect di /login perde ?app=1.
-    return sessionStorage.getItem('rt-app') === '1' || 'pywebview' in window
+    return isDesktopApp()
   } catch {
     return false
   }

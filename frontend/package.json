@@ -12,7 +12,8 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "typecheck": "tsc -b",
-    "check:bundle": "node scripts/check-bundle-size.mjs"
+    "check:bundle": "node scripts/check-bundle-size.mjs",
+    "icone-guida": "node scripts/icone-guida.mjs"
   },
   "dependencies": {
     "@atomic-editor/editor": "^0.6.2",

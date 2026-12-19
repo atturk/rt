@@ -127,6 +127,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/archive/{sha}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Audio dell'archivio (supporta Range) */
+        get: operations["audio_api_v1_archive__sha__audio_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/archive/{sha}/ignored": {
         parameters: {
             query?: never;
@@ -276,6 +293,23 @@ export interface paths {
         post: operations["create_session_api_v1_auth_session_post"];
         /** Chiude la sessione della SPA */
         delete: operations["delete_session_api_v1_auth_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sessions/scollega-altri": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scollega gli altri dispositivi (solo da questo computer) */
+        post: operations["disconnect_other_sessions_api_v1_auth_sessions_scollega_altri_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2227,6 +2261,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lessons/{lesson_id}/recall/questions/{question_id}/points-opened": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Registra l'apertura dei punti da toccare prima di rispondere (idempotente) */
+        post: operations["points_opened_api_v1_lessons__lesson_id__recall_questions__question_id__points_opened_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lessons/{lesson_id}/recall/questions/{question_id}/status": {
         parameters: {
             query?: never;
@@ -3945,6 +3996,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/feedback/bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scarica uno zip anonimizzato con registri e informazioni di sistema per le segnalazioni */
+        get: operations["download_feedback_bundle_api_v1_system_feedback_bundle_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/folders": {
         parameters: {
             query?: never;
@@ -4006,6 +4074,23 @@ export interface paths {
         };
         /** Raccoglie i registri di RT delle ultime ore per il debug (senza segreti) */
         get: operations["get_system_debug_logs_api_v1_system_logs_debug_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/logs/debug/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scarica i registri di debug e le informazioni di sistema (senza segreti) */
+        get: operations["download_system_debug_logs_api_v1_system_logs_debug_download_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4569,6 +4654,8 @@ export interface components {
             mock: boolean;
             /** Question Id */
             question_id: string;
+            /** Round */
+            round?: number | null;
         };
         /** Body_create_lesson_api_v1_lessons_post */
         Body_create_lesson_api_v1_lessons_post: {
@@ -6252,6 +6339,14 @@ export interface components {
              * @description Nomi o identificativi delle immagini da descrivere
              */
             names: string[];
+        };
+        /** DisconnectOthersResult */
+        DisconnectOthersResult: {
+            /**
+             * Scollegati
+             * @description Numero di altri dispositivi scollegati
+             */
+            scollegati: number;
         };
         /** DocumentEditCheck */
         DocumentEditCheck: {
@@ -8454,6 +8549,11 @@ export interface components {
             /** Question Id */
             question_id: string;
             /**
+             * Round
+             * @description Giro per domanda vasta con punti (1..3)
+             */
+            round?: number | null;
+            /**
              * Skip Followup
              * @default false
              */
@@ -8499,6 +8599,8 @@ export interface components {
             followup_is_voice: boolean;
             /** Followup Question */
             followup_question?: string | null;
+            /** Grade */
+            grade?: number | null;
             /**
              * Is Voice
              * @default false
@@ -8508,8 +8610,19 @@ export interface components {
             outcome?: ("corretta" | "parziale" | "sbagliata") | null;
             /** Parte Mancante */
             parte_mancante?: string | null;
+            /** Points Covered */
+            points_covered?: number[];
+            /**
+             * Points Opened Before Answer
+             * @default false
+             */
+            points_opened_before_answer: boolean;
+            /** Points Unknown */
+            points_unknown?: number[];
             /** Question Id */
             question_id: string;
+            /** Rounds */
+            rounds?: components["schemas"]["RecallRoundRecord"][];
             /**
              * Vote
              * @description up | down | lightning
@@ -8616,12 +8729,16 @@ export interface components {
             explanation?: string | null;
             /** Id */
             id: string;
+            /** Lesson Title */
+            lesson_title?: string | null;
             /** Options */
             options?: string[] | null;
             /** Outcome */
             outcome?: ("corretta" | "parziale" | "sbagliata") | null;
             /** Precedente */
             precedente?: boolean;
+            /** Punti */
+            punti?: string[] | null;
             /** Question Text */
             question_text: string;
             /**
@@ -8683,8 +8800,15 @@ export interface components {
             evaluation_job_id?: string | null;
             /** Explanation */
             explanation?: string | null;
+            /**
+             * Grade
+             * @description Voto in trentesimi (31 = 30 e lode)
+             */
+            grade?: number | null;
             /** Id */
             id: string;
+            /** Lesson Title */
+            lesson_title?: string | null;
             /** Options */
             options?: string[] | null;
             /** Outcome */
@@ -8698,6 +8822,8 @@ export interface components {
             punteggi?: {
                 [key: string]: number;
             } | null;
+            /** Punti */
+            punti?: string[] | null;
             /** Question Text */
             question_text: string;
             /**
@@ -8738,6 +8864,11 @@ export interface components {
              * @description Solo quiz: quattro alternative
              */
             options?: string[] | null;
+            /**
+             * Punti
+             * @description Solo vasta: 3-7 argomenti da toccare
+             */
+            punti?: string[] | null;
             /** Question Text */
             question_text: string;
         };
@@ -8812,6 +8943,27 @@ export interface components {
              */
             restored: number;
         };
+        /** RecallRoundRecord */
+        RecallRoundRecord: {
+            /** Answer Text */
+            answer_text: string;
+            /** At */
+            at: string;
+            /** Covered */
+            covered?: number[];
+            /**
+             * Dont Know
+             * @default false
+             */
+            dont_know: boolean;
+            /** Errors */
+            errors?: string[];
+            /**
+             * Is Voice
+             * @default false
+             */
+            is_voice: boolean;
+        };
         /** RecallRuleEdit */
         RecallRuleEdit: {
             /** Rules */
@@ -8883,6 +9035,8 @@ export interface components {
             correttezza?: number | null;
             /** Domanda Followup */
             domanda_followup?: string | null;
+            /** Errors */
+            errors?: string[];
             /** Evaluation */
             evaluation: string;
             /** Followup Answer */
@@ -8897,10 +9051,23 @@ export interface components {
             followup_evaluation?: string | null;
             /** Followup Question */
             followup_question?: string | null;
+            /** Grade */
+            grade?: number | null;
             /** Outcome */
             outcome?: ("corretta" | "parziale" | "sbagliata") | null;
             /** Parte Mancante */
             parte_mancante?: string | null;
+            /** Points Covered */
+            points_covered?: number[];
+            /**
+             * Points Opened Before Answer
+             * @default false
+             */
+            points_opened_before_answer: boolean;
+            /** Points Unknown */
+            points_unknown?: number[];
+            /** Rounds */
+            rounds?: components["schemas"]["RecallRoundRecord"][];
         };
         /** RecallSessionInfo */
         RecallSessionInfo: {
@@ -9837,6 +10004,8 @@ export interface components {
         SubjectQuestion: {
             /** Lesson Id */
             lesson_id: number;
+            /** Lesson Title */
+            lesson_title?: string | null;
             question: components["schemas"]["RecallQuestion"];
         };
         /** SubjectRecall */
@@ -9906,6 +10075,12 @@ export interface components {
              */
             build?: string | null;
             /**
+             * Community Discord Url
+             * @description URL del server Discord della community
+             * @default
+             */
+            community_discord_url: string;
+            /**
              * Config Dir
              * @description Cartella config/ in uso
              */
@@ -9921,6 +10096,18 @@ export interface components {
              * @default
              */
             donazioni_url: string;
+            /**
+             * Feedback Bug Url
+             * @description URL del modulo per segnalare un bug
+             * @default
+             */
+            feedback_bug_url: string;
+            /**
+             * Feedback Feature Url
+             * @description URL del modulo per proporre una funzione
+             * @default
+             */
+            feedback_feature_url: string;
             /**
              * Install Dir
              * @description Cartella del codice di RT
@@ -11024,6 +11211,80 @@ export interface operations {
             };
         };
     };
+    audio_api_v1_archive__sha__audio_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sha: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/*": unknown;
+                };
+            };
+            /** @description Contenuto parziale */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     ignored_api_v1_archive__sha__ignored_put: {
         parameters: {
             query?: never;
@@ -11552,6 +11813,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    disconnect_other_sessions_api_v1_auth_sessions_scollega_altri_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisconnectOthersResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
             };
         };
     };
@@ -17354,8 +17653,8 @@ export interface operations {
             query?: {
                 /** @description markdown: solo il documento finale; zip: archivio con i file scelti da scope; pdf: documento finale in PDF */
                 format?: "markdown" | "zip" | "pdf";
-                /** @description final: Markdown finale, errori concettuali e immagini richiamate; all: tutti i file della lezione, audio compreso; sources: solo le fonti (audio della lezione in m4a, PDF e altri file) */
-                scope?: "final" | "all" | "sources";
+                /** @description final: Markdown finale, errori concettuali e immagini richiamate; all: tutti i file della lezione, audio compreso; sources: solo le fonti (audio della lezione in m4a, PDF e altri file); debug: pacchetto testuale di diagnostica senza file media */
+                scope?: "final" | "all" | "sources" | "debug";
                 /** @description Include lo stato di studio nello ZIP completo */
                 study?: boolean;
             };
@@ -20081,6 +20380,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecallQuestionDetail"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    points_opened_api_v1_lessons__lesson_id__recall_questions__question_id__points_opened_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
                 };
             };
             /** @description Autenticazione mancante o non valida */
@@ -27998,6 +28366,38 @@ export interface operations {
             };
         };
     };
+    download_feedback_bundle_api_v1_system_feedback_bundle_get: {
+        parameters: {
+            query?: {
+                /** @description Numero di ore di registro da includere (1..72) */
+                hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archivio zip con registri anonimizzati e informazioni di sistema */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_folders_api_v1_system_folders_get: {
         parameters: {
             query?: {
@@ -28175,6 +28575,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DebugLogOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_system_debug_logs_api_v1_system_logs_debug_download_get: {
+        parameters: {
+            query?: {
+                /** @description Numero di ore di registro da includere (1..72) */
+                hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File di testo con registri e informazioni di sistema */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": unknown;
                 };
             };
             /** @description Validation Error */

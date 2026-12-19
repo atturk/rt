@@ -25,11 +25,11 @@ test('Verifica questa parte: selezione, job in mock, avviso visibile e pannello 
   expect(payload.parts[0].anchor.quote).toBe(selected)
   const notice = page.getByTestId('part-review-notice')
   await expect(notice).toBeVisible()
-  await expect(notice).toContainText(/\d+ issue trovate/, { timeout: 30_000 })
+  await expect(notice).toContainText(/\d+ segnalazioni trovate/, { timeout: 30_000 })
   const issues = await apiGet<{ items: { issue: { origin: string; unit_id: string } }[] }>(page.request, `/lessons/${lesson.id}/issues?status=all`)
   expect(issues.items.length).toBeGreaterThan(0)
   expect(issues.items.every(item => item.issue.origin === 'parte' && item.issue.unit_id === '1.1')).toBe(true)
-  await expect(notice).toContainText(`${issues.items.length} issue trovate`)
+  await expect(notice).toContainText(`${issues.items.length} segnalazioni trovate`)
   const viewport = page.viewportSize()!
   const box = (await notice.boundingBox())!
   expect(box.y + box.height).toBeLessThanOrEqual(viewport.height)

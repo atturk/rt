@@ -312,7 +312,7 @@ describe('registro dei comandi e keymap personale', () => {
     expect(Object.fromEntries(editorCommands.filter(c => c.personalizzabile !== false && c.predefinita).map(c => [c.id, c.predefinita]))).toEqual({
       bold: 'Mod-b', italic: 'Mod-i', strike: 'Mod-Shift-x', code: 'Mod-Shift-c', highlight: 'Mod-Shift-h', link: 'Mod-k',
       checkbox: 'Mod-Enter', indent: 'Mod-]', unindent: 'Mod-[', 'delete-paragraph': 'Mod-d',
-      fold: 'Mod-Alt-[', unfold: 'Mod-Alt-]', 'fold-all': 'Ctrl-Alt-[', 'unfold-all': 'Ctrl-Alt-]',
+      fold: 'Mod-Alt-[', unfold: 'Mod-Alt-]', 'fold-all': 'Ctrl-Alt-Shift-[', 'unfold-all': 'Ctrl-Alt-Shift-]',
       'study-prev-unit': 'Alt-ArrowLeft', 'study-next-unit': 'Alt-ArrowRight',
       'study-copy-unit-markdown': 'Mod-Alt-c',
       'study-copy-unit-keywords': 'Mod-k',

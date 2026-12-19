@@ -31,7 +31,7 @@ it('salva prima di accodare e mostra conteggio e link in basso', async () => {
   await waitFor(() => expect(run).toHaveBeenCalled())
   expect(flush).toHaveBeenCalledOnce()
   expect(screen.getByTestId('part-review-notice')).toHaveClass('fixed', 'bottom-4')
-  expect(screen.getByTestId('part-review-notice')).toHaveTextContent('3 issue trovate')
+  expect(screen.getByTestId('part-review-notice')).toHaveTextContent('3 segnalazioni trovate')
   expect(screen.getByRole('link', { name: 'Apri Verifica' })).toHaveAttribute('href', '/lezioni/1?panel=verifica&review_unit=1.2')
   fireEvent.click(screen.getByRole('button', { name: 'Chiudi l’avviso di verifica' }))
   expect(screen.queryByTestId('part-review-notice')).not.toBeInTheDocument()

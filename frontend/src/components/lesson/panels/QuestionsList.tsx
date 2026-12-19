@@ -421,6 +421,11 @@ export function QuestionsList({
               <MathText text={q.question_text} />
             </span>
           </button>
+          {expanded && q.type === 'vasta' && (q.punti?.length ?? 0) > 0 && (
+            <ol className="mt-1.5 list-inside list-decimal space-y-0.5 text-meta text-muted-foreground" data-testid="question-punti-list">
+              {q.punti!.map((p, i) => <li key={i}>{p}</li>)}
+            </ol>
+          )}
           {scores && (
             <p className="mt-0.5 text-meta text-muted-foreground" data-testid="question-scores">
               {scores}
@@ -527,6 +532,11 @@ export function QuestionsList({
                         </Tooltip>
                       )}
                     </div>
+                    {expanded && q.type === 'vasta' && (q.punti?.length ?? 0) > 0 && (
+                      <ol className="mt-1.5 list-inside list-decimal space-y-0.5 text-meta text-muted-foreground" data-testid="question-punti-list">
+                        {q.punti!.map((p, i) => <li key={i}>{p}</li>)}
+                      </ol>
+                    )}
                   </td>
                   <td className="px-2 py-2 align-top">
                     <span className="block truncate font-medium text-foreground">{typeText}</span>

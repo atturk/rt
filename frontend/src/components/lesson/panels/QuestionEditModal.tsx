@@ -1,5 +1,5 @@
 import { typeLabel, questionTypeId } from '@/lib/recall'
-import { Sparkles } from 'lucide-react'
+import { Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { errorMessage, type Schemas } from '@/api/client'
@@ -65,6 +65,7 @@ function EditForm({ lessonId, question, onClose }: {
   const [jobId, setJobId] = useState<string | null>(null)
   const job = useJobStatus(jobId)
   const isQuiz = question.type === 'quiz'
+  const isVasta = question.type === 'vasta'
   const hasComment = TYPES_WITH_COMMENT.includes(question.type) || (question.type === 'personalizzata' && question.explanation != null)
 
   const [text, setText] = useState(question.question_text)
@@ -73,6 +74,7 @@ function EditForm({ lessonId, question, onClose }: {
     return [0, 1, 2, 3].map((i) => given[i] ?? '')
   })
   const [correct, setCorrect] = useState<number>(question.correct_index ?? 0)
+  const [punti, setPunti] = useState<string[] | null>(() => (question.punti ? [...question.punti] : null))
   const [comment, setComment] = useState(question.explanation ?? '')
 
   // Il job restituisce la domanda col commento riscritto: si legge da lì, senza aspettare il refetch.
@@ -80,8 +82,18 @@ function EditForm({ lessonId, question, onClose }: {
   const commentValue = regenerated?.explanation ?? comment
   const regenerating = jobId !== null && !jobFinished(job.data)
 
+  const cleanedPunti = punti ? punti.map((p) => p.trim()) : null
+  const puntiValid =
+    !isVasta ||
+    cleanedPunti === null ||
+    (cleanedPunti.length >= 3 &&
+      cleanedPunti.length <= 7 &&
+      cleanedPunti.every((p) => p.length >= 2 && p.length <= 90) &&
+      new Set(cleanedPunti.map((p) => p.toLowerCase())).size === cleanedPunti.length)
+
   const canSave = text.trim().length > 0
     && (!isQuiz || (options.every((o) => o.trim()) && new Set(options.map((o) => o.trim().toLowerCase())).size === 4))
+    && puntiValid
     && (!hasComment || commentValue.trim().length > 0)
 
   const save = () => {
@@ -92,6 +104,7 @@ function EditForm({ lessonId, question, onClose }: {
         options: isQuiz ? options.map((o) => o.trim()) : null,
         correct_index: isQuiz ? correct : null,
         explanation: hasComment ? commentValue.trim() : null,
+        ...(isVasta && cleanedPunti !== null ? { punti: cleanedPunti } : {}),
       },
     }, { onSuccess: onClose })
   }
@@ -134,6 +147,67 @@ function EditForm({ lessonId, question, onClose }: {
             ))}
           </div>
         </fieldset>
+      )}
+
+      {isVasta && punti !== null && (
+        <fieldset>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <legend className="text-meta text-muted-foreground">Punti da toccare (3-7)</legend>
+            {punti.length < 7 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setPunti([...punti, ''])}
+                data-testid="question-edit-add-point"
+              >
+                <Plus className="mr-1 size-3.5" aria-hidden />
+                Aggiungi punto
+              </Button>
+            )}
+          </div>
+          <div className="flex flex-col gap-1.5">
+            {punti.map((pt, i) => (
+              <div key={i} className="flex items-center gap-1.5">
+                <span className="w-5 shrink-0 text-right text-meta text-muted-foreground">{i + 1}.</span>
+                <Input
+                  value={pt}
+                  aria-label={`Punto ${i + 1}`}
+                  maxLength={90}
+                  onChange={(e) => setPunti(punti.map((p, j) => (j === i ? e.target.value : p)))}
+                  className="h-8 flex-1"
+                />
+                {punti.length > 3 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Rimuovi punto ${i + 1}`}
+                    onClick={() => setPunti(punti.filter((_, j) => j !== i))}
+                    className="px-2 text-muted-foreground hover:text-danger"
+                  >
+                    <Trash2 className="size-3.5" aria-hidden />
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      {isVasta && punti === null && (
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setPunti(['', '', ''])}
+            data-testid="question-edit-init-points"
+          >
+            <Plus className="mr-1.5 size-3.5" aria-hidden />
+            Aggiungi punti da toccare
+          </Button>
+        </div>
       )}
 
       {hasComment && (

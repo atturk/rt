@@ -343,3 +343,23 @@ def test_migrate_storage_skips_a_lesson_being_worked_on(folder_lesson, rt_db):
         report = migrate_storage(root)
     assert report.migrated == [] and "in lavorazione" in report.errors[0]
     assert os.path.isdir(lesson_dir) and not fs.is_db_lesson(lesson_dir)
+
+
+def test_parallel_append_on_db_storage_preserves_every_line(db_lesson, rt_db):
+    from concurrent.futures import ThreadPoolExecutor
+
+    log_path = lesson_path(db_lesson, "llm_debug.log")
+
+    def worker(tid: int) -> None:
+        for i in range(10):
+            with fs.open(log_path, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"thread": tid, "seq": i}) + "\n")
+
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        list(pool.map(worker, range(20)))
+
+    with fs.open(log_path, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    assert len(lines) == 200
+    seen = {(item["thread"], item["seq"]) for item in (json.loads(line) for line in lines)}
+    assert len(seen) == 200

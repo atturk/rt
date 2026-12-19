@@ -254,9 +254,9 @@ it('raggruppa per unità: cronologico e poi gravità', () => {
   state.units = [unit('1.1', 'issues', 1), unit('1.2', 'issues', 1)]
   state.items = [{ ...issue, issue: { ...issue.issue, severity: 'low' } }, { ...issue, issue: { ...issue.issue, id: 'b', unit_id: '1.2' } }]
   mount()
-  fireEvent.click(screen.getByRole('button', { name: 'Apri le issue dell’unità 1.2' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Apri le segnalazioni dell’unità 1.2' }))
   expect(screen.getAllByTestId('review-issue-group').map(el => el.closest('[data-unit]')?.getAttribute('data-unit'))).toEqual(['1.1', '1.2'])
-  fireEvent.click(screen.getByRole('button', { name: 'Ordine delle issue' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Ordine delle segnalazioni' }))
   expect(screen.getAllByTestId('review-issue-group').map(el => el.closest('[data-unit]')?.getAttribute('data-unit'))).toEqual(['1.2', '1.1'])
 })
 it('la ri-verifica di una unità parte subito e forza solo quella', async () => {
@@ -280,9 +280,9 @@ it('le issue si aprono e si chiudono nella propria unità', () => {
   state.units = [unit('1.1', 'issues', 1)]
   mount()
   expect(screen.getByRole('list', { name: 'Issue dell’unità 1.1' })).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Chiudi le issue dell’unità 1.1' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Chiudi le segnalazioni dell’unità 1.1' }))
   expect(screen.queryByRole('list', { name: 'Issue dell’unità 1.1' })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Apri le issue dell’unità 1.1' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Apri le segnalazioni dell’unità 1.1' }))
   expect(screen.getByRole('list', { name: 'Issue dell’unità 1.1' })).toBeInTheDocument()
 })
 it('claim_changed mostra l’errore nella card e passa a Testo cambiato', async () => {
@@ -455,7 +455,7 @@ it('durante la verifica decide e annulla su una unità finita, mentre le altre s
   state.jobs = [{ id: 'j', type: 'run_phase', state: 'running', payload: { phase: 'review' }, attempts: 0, cancel_requested: false, dismissed: false, progress: { phase: 'review', pending_units: ['1.2', '1.3'], running_units: ['1.2'] } } as Schemas['Job']]
   mount()
   const rows = screen.getByRole('list', { name: 'Unità della verifica' })
-  expect(rows.querySelector('[data-unit="1.1"]')).toHaveTextContent('Con issue')
+  expect(rows.querySelector('[data-unit="1.1"]')).toHaveTextContent('Con segnalazioni')
   expect(rows.querySelector('[data-unit="1.2"]')).toHaveTextContent('In corso')
   expect(rows.querySelector('[data-unit="1.3"]')).toHaveTextContent('In coda')
   expect(screen.getByRole('button', { name: 'Accetta la correzione' })).toBeEnabled()
@@ -561,7 +561,7 @@ it('il bypass globale lascia fuori le escluse anche dalla coda', async () => {
 
 it('l’icona dell’ordine passa da orologio a gravità col pulsante', () => {
   mount()
-  const button = screen.getByRole('button', { name: 'Ordine delle issue' })
+  const button = screen.getByRole('button', { name: 'Ordine delle segnalazioni' })
   expect(button.querySelector('svg')).toHaveClass('lucide-clock')
   fireEvent.click(button)
   expect(button.querySelector('svg')).toHaveClass('lucide-triangle-alert')

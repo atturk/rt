@@ -102,7 +102,7 @@ sostituisci l'host con `localhost:5173`.
 - **Playwright per ogni schermata** (`e2e/`): contro l'API vera servita da
   `scripts/e2e_server.py` (lezioni di prova, worker con `--mock`, Bot API di Telegram finta, niente finestra di Finder per la scelta cartella, microfono finto di Chromium nei test vocali), con ricarica della pagina
   dopo ogni modifica e verifica rileggendo dall'API. Aggiorna la colonna "SPA (F7)" di
-  `docs/RT4_PARITY.md` per le righe coperte.
+  `docs/archivio/RT4_PARITY.md` per le righe coperte.
 - **Accessibilità controllata con axe** (`e2e/a11y.spec.ts`): ogni pagina nuova va aggiunta
   all'elenco del test, che la controlla nei due temi con le regole WCAG 2 A/AA.
 

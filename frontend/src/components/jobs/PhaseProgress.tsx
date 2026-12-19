@@ -50,7 +50,7 @@ function headline(job: Job, phase: string | null, detail: string | null): string
     case 'waiting_for_decision':
       return `In attesa · devi ${decisionLabel(job.decision)}`
     case 'waiting_for_provider':
-      return 'In attesa del provider'
+      return 'In attesa del fornitore'
     case 'failed':
       return `Errore${job.error_message || job.error ? ` · ${job.error_message || job.error}` : ''}`
     case 'cancelled':

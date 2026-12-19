@@ -41,6 +41,18 @@ ENGLISH_MARKERS = set("the of which what is are and with for this that how why d
 WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
 NUMBER = re.compile(r"(?<![\w])[-+]?\d+(?:[.,]\d+)?")
 PLACEHOLDER = re.compile(r"\[\s*\.\.\.\s*\]|\bXXX\b|\blorem\b|^\s*Domanda\s+\d+\s*:", re.I)
+_OUTLINE_LEAK_PHRASES = re.compile(
+    r"\b(?:con\s+particolare\s+riferimento|analizzando|approfondendo|in\s+particolare)\b",
+    re.I,
+)
+_OUTLINE_LEAK_LIST = re.compile(r"(?:[^,]+,\s*){3,}[^,]+?\s+e\s+\S+", re.I)
+
+
+def outline_leak(text: str) -> bool:
+    """Rileva se il testo della domanda anticipa la scaletta (frasi guida o elenchi lunghi)."""
+    if not text:
+        return False
+    return bool(_OUTLINE_LEAK_PHRASES.search(text) or _OUTLINE_LEAK_LIST.search(text))
 
 
 def words(text):
@@ -76,8 +88,16 @@ def question_issue(question, unit_text='', previous=(), *, variant=False):
     if grams and max(grams.values()) >= MAX_NGRAM_REPEATS:
         return 'ripetizione'
     material = data.get('pregenerated_material') or ''
-    if data.get('type') == 'vasta' and not material.strip():
-        return 'scaletta vuota'
+    if data.get('type') == 'vasta':
+        if not material.strip():
+            return 'scaletta vuota'
+        if outline_leak(text):
+            return 'scaletta nella domanda'
+        from rt.core.models import validate_vasta_punti
+        try:
+            validate_vasta_punti(data.get('punti'))
+        except ValueError:
+            return 'punti'
     if data.get('type') == 'quiz':
         options = data.get('options') or []
         normalized = [s.strip().casefold() for s in options]

@@ -20,7 +20,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('mostra Chat dello Studio con opzione Come la Revisione', () => {
+it('mostra Chat dello Studio con opzione Come la Verifica', () => {
   const settings = {
     ...testSettings,
     phases: [
@@ -34,7 +34,7 @@ it('mostra Chat dello Studio con opzione Come la Revisione', () => {
     </QueryClientProvider>,
   )
   const chatRow = screen.getByRole('form', { name: 'Fase Chat dello Studio' })
-  expect(chatRow).toHaveTextContent('Come la Revisione')
+  expect(chatRow).toHaveTextContent('Come la Verifica')
   expect(chatRow).not.toHaveTextContent('Non assegnato')
 })
 

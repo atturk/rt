@@ -124,6 +124,7 @@ _JOB_ROUTE_MESSAGES: Dict[str, tuple[str, str]] = {
     "recall_batch": ("recall", "Per generare nuove domande serve un servizio di IA."),
     "recall_refill": ("recall", "Per generare nuove domande serve un servizio di IA."),
     "recall_regenerate": ("recall", "Per generare nuove domande serve un servizio di IA."),
+    "recall_vasta_split": ("recall", "Per aggiornare le domande vaste serve un servizio di IA."),
     "recall_evaluate": ("recall", "Per valutare le risposte aperte serve un servizio di IA."),
     "recall_comment": ("recall", "Per rigenerare il commento serve un servizio di IA."),
     "recall_rules_update": ("recall", "Per aggiornare le regole delle domande serve un servizio di IA."),

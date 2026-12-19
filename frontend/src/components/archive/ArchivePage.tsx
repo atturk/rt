@@ -163,7 +163,8 @@ export function ArchivePage() {
   const showDetailPane = Boolean(sha || effectiveCluster)
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-background p-5" data-testid="archive-page">
+    // Da tablet in su la pagina è alta quanto la finestra: elenco e dettaglio scorrono ciascuno per conto suo.
+    <div className="flex min-h-0 flex-1 flex-col bg-background p-5 md:h-dvh md:max-h-dvh" data-testid="archive-page">
       <header className="mb-5 flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <IconButton
@@ -322,7 +323,7 @@ export function ArchivePage() {
             />
             <aside
               style={{ width, maxWidth: '100%' }}
-              className="min-w-0 shrink-0 rounded-xl border bg-card p-4"
+              className="min-w-0 shrink-0 rounded-xl border bg-card p-4 md:overflow-y-auto md:overscroll-contain"
             >
               {effectiveCluster ? (
                 <PhotoClusterView

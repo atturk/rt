@@ -45,11 +45,16 @@ export function resolveQuestionEsito(q: RecallQuestionDetail): 'corretta' | 'sba
 }
 
 export function formatScores(q: RecallQuestionDetail): string | null {
-  if (q.type === 'quiz' || !q.punteggi) return null
+  if (q.type === 'quiz') return null
   const parts: string[] = []
-  if (typeof q.punteggi.correttezza === 'number') parts.push(`Correttezza ${q.punteggi.correttezza}`)
-  if (typeof q.punteggi.completezza === 'number') parts.push(`Completezza ${q.punteggi.completezza}`)
-  if (typeof q.punteggi.attinenza === 'number') parts.push(`Attinenza ${q.punteggi.attinenza}`)
+  if (typeof q.grade === 'number') {
+    parts.push(q.grade === 31 ? '30 e lode' : q.grade < 18 ? 'Insufficiente' : `${q.grade}/30`)
+  }
+  if (q.punteggi) {
+    if (typeof q.punteggi.correttezza === 'number') parts.push(`Correttezza ${q.punteggi.correttezza}`)
+    if (typeof q.punteggi.completezza === 'number') parts.push(`Completezza ${q.punteggi.completezza}`)
+    if (typeof q.punteggi.attinenza === 'number') parts.push(`Attinenza ${q.punteggi.attinenza}`)
+  }
   return parts.length > 0 ? parts.join(' · ') : null
 }
 
