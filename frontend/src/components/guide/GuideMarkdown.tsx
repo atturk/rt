@@ -31,7 +31,7 @@ function renderInline(text: string, basePath: '/guida' | '/aiuto' = '/guida'): R
       const [full, label, url] = linkMatch
       if (url.startsWith('/') || url.startsWith('#')) {
         parts.push(
-          <Link key={key++} to={rewriteGuideUrl(url, basePath)} className="text-accent underline hover:text-foreground">
+          <Link key={key++} to={rewriteGuideUrl(url, basePath)} className="text-link underline hover:text-foreground">
             {renderInline(label, basePath)}
           </Link>,
         )
@@ -42,7 +42,7 @@ function renderInline(text: string, basePath: '/guida' | '/aiuto' = '/guida'): R
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-accent underline hover:text-foreground"
+            className="text-link underline hover:text-foreground"
           >
             {renderInline(label, basePath)}
           </a>,
