@@ -170,7 +170,8 @@ describe('Le otto sezioni', () => {
     expect(feedbackLink.compareDocumentPosition(supportLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     await userEvent.click(feedbackLink)
-    expect(screen.getByTestId('location')).toHaveTextContent('/impostazioni/feedback')
+    // La sezione si carica a parte: sotto carico la navigazione arriva dopo il clic.
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/impostazioni/feedback'))
     expect(feedbackLink).toHaveAttribute('aria-current', 'page')
     expect(await screen.findByTestId('feedback-choose-feature')).toHaveAttribute('href', featureUrl)
   })

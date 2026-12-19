@@ -74,7 +74,7 @@ La chat non si apre in modalità zen né nella lettura veloce.
 
 **L** mostra il testo una parola alla volta al centro dello schermo. Parte dalla parola che hai selezionato, altrimenti dall'inizio dell'unità. Il player audio si mette in pausa.
 
-**Spazio** avvia e ferma, **←** e **→** saltano di una frase, **↑** e **↓** cambiano la velocità (da 100 a 900 parole al minuto). **L** o **Esc** tornano allo Studio. Gli altri tasti sono in [Scorciatoie](/guida/scorciatoie#lettura-veloce).
+**Spazio** avvia e ferma, **←** e **→** saltano di una frase, **↑** e **↓** cambiano la velocità (da 100 a 900 parole al minuto). **L** o **Esc** tornano allo Studio, anche senza fermare: il testo si sposta sull'ultima parola letta, al centro dello schermo, e la evidenzia per un attimo. Gli altri tasti sono in [Scorciatoie](/guida/scorciatoie#lettura-veloce).
 
 **Contesto** mostra il paragrafo intorno alla parola. Le **Impostazioni della lettura veloce** (icona dei cursori) regolano pause, formule, lettera di fuoco, font per dislessia, sfondo Irlen, suono, rumore di fondo e conto alla rovescia. Il conto alla rovescia (3 secondi di base) parte all'avvio e dopo una pausa di più di 5 secondi.
 
