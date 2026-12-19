@@ -572,7 +572,7 @@ def test_save_logs_bundle_includes_system_header_abbreviates_home_and_5mb_cap(tm
     assert "provider=openrouter" in text
     assert "google/gemini-2.5-pro" in text
     assert "Fasi configurate:" in text
-    assert "Rewrite (rewrite): openrouter / google/gemini-2.5-pro" in text
+    assert "Rielaborazione (rewrite): openrouter / google/gemini-2.5-pro" in text
     assert "openrouter_key" not in text
     assert "super-secret-api-key-test-999" not in text
     assert "123456789:ABCdefGHIjklMNOpqrsTUVwxyz0123456789" not in text
