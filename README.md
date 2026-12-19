@@ -15,8 +15,6 @@
   &nbsp;·&nbsp;
   <a href="https://tally.so/r/OQAMpk">Bug e idee</a>
   &nbsp;·&nbsp;
-  <a href="https://t.me/+6isfKTAFLc9jMGI0">Telegram</a>
-  &nbsp;·&nbsp;
   <a href="https://discord.gg/caqnzNyXnE">Discord</a>
 </p>
 
@@ -146,7 +144,7 @@ Altro, elencato in [`docs/`](docs/README.md): [`docs/API.md`](docs/API.md) e [`d
 ## Segnalazioni e contributi
 
 - **Bug e idee**: dall'app, **Impostazioni › Bug e feedback**, che può allegare i registri con i dati personali tolti. Oppure il [modulo](https://tally.so/r/OQAMpk) o una [issue](https://github.com/atturk/rt/issues).
-- **Domande**: il gruppo [Telegram](https://t.me/+6isfKTAFLc9jMGI0) o il server [Discord](https://discord.gg/caqnzNyXnE).
+- **Domande**: il server [Discord](https://discord.gg/caqnzNyXnE).
 - **Codice**: le pull request vanno sul branch beta in corso, con le loro righe nel [CHANGELOG](CHANGELOG.md). Dettagli in [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Vulnerabilità**: in privato, come spiega [SECURITY.md](SECURITY.md).
 
