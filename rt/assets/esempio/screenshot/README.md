@@ -1,18 +1,11 @@
-# Screenshot per la lezione di esempio
+# Schermate della lezione di esempio
 
-Questa cartella contiene gli screenshot WebP (consigliato < 150 KB ciascuno) che `scripts/make_sample_lesson.py` incorpora automaticamente nelle corrispondenti unità della lezione di esempio.
+`scripts/make_sample_lesson.py` allega `<unità>.webp` all'unità con lo stesso numero. Se un file manca, l'unità resta senza immagine.
 
-Se un file non è presente al momento della generazione, l'unità viene creata normalmente senza immagine.
+Poche schermate: solo ciò che dalla lezione non si vede (la lezione stessa la prova chi legge). Ognuna sotto 150 KB, tema chiaro, deviceScaleFactor 2. Il testo alternativo è in `SCREENSHOT_ALT` nello script.
 
-## File attesi
-
-| File | Unità | Cosa deve mostrare |
+| File | Unità | Cosa mostra |
 | --- | --- | --- |
-| `1.1.webp` | 1.1 Dalla registrazione al testo | Vista panoramica della pagina di una lezione già completata con il testo rielaborato. |
-| `1.2.webp` | 1.2 Come leggere una lezione | Documento della lezione con l'indice delle sezioni a sinistra, il timecode cliccabile sopra un'unità e il lettore audio attivo. |
-| `2.1.webp` | 2.1 Cosa caricare | Finestra «Nuova lezione» con il riquadro per caricare audio/trascrizione, i materiali facoltativi (slide, PDF, foto) e il selettore dello slot dal calendario. |
-| `2.2.webp` | 2.2 Mentre RT lavora | Barra di avanzamento delle fasi durante l'elaborazione della lezione e riquadro del costo stimato prima dell'avvio. |
-| `3.1.webp` | 3.1 La scheda Verifica | Pannello laterale «Verifica» aperto con un avviso, la citazione evidenziata, la correzione proposta e i pulsanti Accetta / Modifica / Ignora. |
-| `3.2.webp` | 3.2 Modificare il testo | Modalità di modifica diretta del documento Markdown con pulsante Annulla e opzione per rigenerare una singola unità. |
-| `4.1.webp` | 4.1 Mettimi alla prova | Pannello/pagina «Domande» con una domanda di ripasso attiva, opzioni o risposta aperta e valutazione/commento mostrati. |
-| `4.2.webp` | 4.2 Stati di studio e calendario | Modalità Studio o elenco lezioni con gli stati di studio e l'anello di avanzamento, oppure la vista Calendario settimanale con le materie. |
+| `4.1.webp` | 4.1 La prima lezione vera | **Nuova lezione** con un audio, una slide, materia, docente, data e ora (senza avvisi di configurazione) |
+
+Come rifarle: server e2e locale (`scripts/e2e_server.py`) e Playwright con Chromium avviato con `--lang=it-IT` e `LANG=it_IT.UTF-8`, altrimenti data e ora escono in formato americano.

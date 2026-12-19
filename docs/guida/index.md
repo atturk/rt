@@ -20,7 +20,7 @@ Sotto i passi c'è sempre il riquadro **Trascrizione**: RT scarica da solo il pr
 
 **Prova la lezione di esempio** (nel passo **Pronto** o nella schermata di benvenuto) apre **Introduzione a RT**: una lezione già elaborata, con 8 unità e 5 domande. Non costa niente e funziona anche senza chiave.
 
-La lezione d'esempio non compare nella ricerca, nell'elenco delle materie e nel calendario. Quando non ti serve più, eliminala come ogni altra lezione.
+La lezione d'esempio non compare nella ricerca, nell'elenco delle materie e nel calendario. Quando non ti serve più, eliminala come ogni altra lezione. Per riaverla: **Impostazioni › Info e aggiornamenti › Lezione di esempio**.
 
 ## Prima lezione vera
 

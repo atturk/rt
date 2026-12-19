@@ -38,196 +38,216 @@ titolo: Introduzione a RT
 ---
 
 *00:00*
-Benvenuti in RT. Carichi la registrazione della lezione e i materiali del docente, e RT trascrive, divide in unità e rielabora tutto in un testo ordinato.
+Questa è una lezione di esempio, già pronta: non costa niente e serve a provare RT. Una lezione vera parte dall'audio, che RT trascrive sul computer.
 
 *00:25*
-Quando leggi una lezione hai l'indice a sinistra, le unità con il loro timecode e puoi cliccare su un timecode per ascoltare l'audio da quel punto preciso.
+Il testo si legge e si corregge nello stesso posto: fai clic su una parola e riscrivila. Il timecode sotto ogni titolo dice il minuto dell'audio.
 
 *00:50*
-Per creare una lezione carichi la registrazione audio insieme alle slide, ai PDF o alle foto della lavagna, che sono sempre facoltativi.
+Per trascrivere, RT usa il motore sul computer e al servizio di IA manda solo il testo. La Verifica confronta il testo con il trascritto e con le fonti.
 
 *01:15*
-Mentre RT lavora segui la barra di avanzamento, puoi chiudere la finestra senza perdere nulla, vedi il costo stimato prima di partire e ricevi un avviso a fine lavoro.
+Finché un'unità ha segnalazioni da decidere, il Ripasso non pone le sue domande. La Verifica ha un costo, una chiamata per unità.
 
 *01:40*
-Nella scheda Verifica trovi il confronto con le fonti del docente e gli avvisi da accettare o ignorare con un clic.
+Nello Studio leggi un'unità alla volta e con il tasto S cambi il suo stato: da imparare, in apprendimento, appresa, ignorata.
 
 *02:05*
-Puoi modificare il testo direttamente nella lezione, usare Annulla per tornare indietro oppure rigenerare una singola unità.
+Nel pannello Domande premi Ripassa e rispondi ai quiz uno alla volta. Le domande aperte le corregge il modello.
 
 *02:30*
-Con Mettimi alla prova ti eserciti con domande di ripasso a risposta multipla o aperta e leggi subito il commento sulle risposte.
+Per una lezione nuova premi il più in cima alla barra laterale, aggiungi l'audio e i materiali e premi Avvia.
 
 *02:55*
-Infine puoi segnare gli stati di studio di ogni unità, organizzare l'orario nel calendario delle lezioni e attivare Telegram in modo facoltativo.
+Mentre RT lavora segui le fasi in Lavorazioni. Puoi chiudere la finestra: RT continua in background.
 """
 
 # (macro, titolo macro, unità, titolo unità, testo rielaborato — 80-150 parole per unità)
+# Ogni unità dice cosa provare dentro questa lezione, con i nomi esatti dei pulsanti (docs/guida/).
 UNITS = [
     (
         "1",
-        "Cos'è RT",
+        "Leggere e correggere",
         "1.1",
-        "Dalla registrazione al testo",
-        "RT trasforma le registrazioni delle tue lezioni universitarie in appunti ordinati, fedeli e pronti per lo studio. "
-        "Quando crei una lezione, carichi il file audio e gli eventuali materiali usati dal docente durante la spiegazione. "
-        "Da lì il programma lavora in più passaggi automatici: prima trascrive l'audio in testo, poi divide la spiegazione "
-        "in sezioni e unità logiche con titoli chiari, infine riscrive ogni unità in modo leggibile senza perdere concetti, "
-        "definizioni o formule. Alla fine confronta ciò che hai letto o registrato con le fonti fornite, segnalandoti "
-        "eventuali imprecisioni. Così non devi riascoltare ore di audio per ricostruire un singolo passaggio: hai già un "
-        "documento completo, organizzato per argomenti e collegato minuto per minuto alla voce del docente.",
+        "Cos'è questa lezione",
+        "Questa è una lezione di esempio, già elaborata. Non costa niente e funziona anche senza chiave. "
+        "Ogni unità ti dice cosa provare: fallo mentre leggi.\n\n"
+        "Una lezione vera nasce così. Dai a RT l'audio della lezione e, se li hai, slide, PDF o foto della lavagna. "
+        "RT trascrive l'audio sul computer e divide il testo in sezioni e unità: la **scaletta**. "
+        "Poi riscrive ogni unità in modo leggibile, la confronta con le fonti nella **Verifica** "
+        "e prepara le domande per il ripasso.\n\n"
+        "Quando non ti serve più, eliminala come ogni altra lezione. "
+        "Per riaverla: **Impostazioni › Info e aggiornamenti › Lezione di esempio**.",
     ),
     (
         "1",
-        "Cos'è RT",
+        "Leggere e correggere",
         "1.2",
-        "Come leggere una lezione",
-        "Quando apri una lezione trovi a sinistra l'indice delle sezioni e delle unità, utile per saltare subito al punto "
-        "che ti interessa. Al centro scorre il testo rielaborato, diviso in blocchi ordinati con il relativo timecode all'inizio "
-        "di ciascuna unità. Se un passaggio non ti è chiaro o vuoi risentire le parole esatte del docente, ti basta fare clic "
-        "sul timecode per avviare la riproduzione dell'audio proprio da quel minuto, senza dover cercare a mano nella barra "
-        "temporale. In alto trovi i pulsanti per aprire i pannelli laterali dedicati a verifica, domande, fonti e dettagli, "
-        "mentre puoi scaricare in qualsiasi momento il testo completo in Markdown, in PDF oppure come archivio completo della lezione.",
+        "Correggere il testo",
+        "Leggi e correggi nello stesso posto. Prova adesso: fai clic su questa parola, **prova**, e riscrivila. "
+        "Dopo un secondo, in alto a destra compare **Salvato nella bozza**. **Esc** torna alla lettura.\n\n"
+        "Puoi riscrivere titoli e testo. Non aggiungere, togliere o spostare sezioni e unità: "
+        "sono legate all'audio e allo Studio.\n\n"
+        "Sotto il titolo di ogni unità c'è il timecode, il minuto della registrazione in cui comincia. "
+        "In una lezione con l'audio un clic lo fa partire da lì, e in basso compare la barra dell'audio. "
+        "Questa lezione non ha audio: il clic non fa niente.\n\n"
+        "La freccia accanto ai titoli chiude e riapre la sezione.",
     ),
     (
         "2",
-        "Creare una lezione",
+        "Controllare con la Verifica",
         "2.1",
-        "Cosa caricare",
-        "Per iniziare una nuova lezione fai clic su «Nuova lezione» nella schermata principale. L'unico elemento indispensabile "
-        "è la registrazione audio della spiegazione oppure un trascritto già pronto, ma puoi aggiungere subito anche slide in PDF, "
-        "dispense, appunti o foto della lavagna. Tutti i materiali aggiuntivi sono facoltativi: se li alleghi, RT li usa per "
-        "arricchire i passaggi poco chiari della voce, inserire formule corrette, collocare le immagini nei punti giusti e "
-        "controllare eventuali errori concettuali. Se invece non li hai al momento, puoi creare comunque la lezione e aggiungere "
-        "fonti o foto in un secondo momento dalla scheda Fonti. Puoi anche collegare data, materia, docente e ora scegliendo dal calendario.",
+        "Una segnalazione da decidere",
+        "La frase che segue è sbagliata apposta, finché non accetti la correzione.\n\n"
+        "Per trascrivere, RT manda l'audio della lezione al servizio di IA.\n\n"
+        "Apri **Verifica**, l'icona a scudo nella barra in alto. Trovi una segnalazione **Errore concettuale** "
+        "su questa unità, con la **Correzione proposta** e il motivo. "
+        "Con il pannello aperto la frase è evidenziata anche nel testo.\n\n"
+        "Scegli:\n\n"
+        "- **Accetta la correzione** (✓): la frase cambia.\n"
+        "- **Mantieni il testo attuale** (✗): la frase resta com'è e la segnalazione si chiude.\n\n"
+        "Dopo la scelta, in basso compare per qualche secondo **Annulla**, se cambi idea.",
     ),
     (
         "2",
-        "Creare una lezione",
+        "Controllare con la Verifica",
         "2.2",
-        "Mentre RT lavora",
-        "Prima di avviare l'elaborazione, RT ti mostra il costo stimato calcolato sui modelli configurati nelle impostazioni, "
-        "così sai sempre quanto spenderai prima di partire. Dopo l'avvio compare una barra di avanzamento che indica la fase "
-        "in corso tra preparazione, scaletta, rielaborazione, verifica e documento finale. Il lavoro prosegue in background "
-        "sul servizio locale: puoi chiudere la finestra o cambiare scheda senza interrompere nulla. Quando la lezione è pronta "
-        "o richiede una tua scelta, ricevi un avviso nell'app e, se lo hai attivato, anche una notifica su Telegram. Se usi "
-        "la modalità di approvazione della scaletta, puoi controllare i titoli delle unità prima che RT inizi a riscrivere il testo.",
+        "Perché decidere tutto",
+        "Finché un'unità ha segnalazioni da decidere, il Ripasso non pone le sue domande. "
+        "Nel pannello **Domande** quelle domande hanno un puntino arancione. "
+        "Qui succede alla domanda dell'unità precedente: decidi la segnalazione e torna fra quelle da porre.\n\n"
+        "In una lezione vera la Verifica parte da sola dopo la rielaborazione, se in **Nuova lezione** "
+        "era acceso **Verifica**. Puoi farla anche dopo, con il pulsante **Verifica** del pannello. "
+        "Oppure su un pezzo di testo: selezionalo, tasto destro › **Verifica questa parte**.\n\n"
+        "Ogni unità verificata è una chiamata al modello e ha un costo. "
+        "Con molte segnalazioni, **Accetta tutte le correzioni da decidere** le accetta in un colpo.",
     ),
     (
         "3",
-        "Verificare e correggere",
+        "Studiare e ripassare",
         "3.1",
-        "La scheda Verifica",
-        "La scheda Verifica confronta il testo riscritto con le slide, le dispense e i materiali del docente caricati nella "
-        "lezione, oltre che con la trascrizione originale. Quando trova una possibile incongruenza, una formula incompleta o "
-        "una frase poco chiara nell'audio, crea un avviso ordinato per unità e gravità. Ogni avviso mostra la citazione originale, "
-        "la spiegazione del dubbio e una correzione proposta pronta da applicare. Puoi decidere con un clic se accettare il "
-        "suggerimento, modificare a mano il testo proposto oppure ignorare la segnalazione se la tua formulazione va già bene. "
-        "In alto vedi quante segnalazioni restano da decidere prima che la lezione risulti verificata e pronta per l'esportazione.",
+        "Studiare un'unità alla volta",
+        "Apri lo **Studio** con l'icona del libro nella barra in alto. Leggi un'unità alla volta e segni a che punto sei.\n\n"
+        "Prova questi tasti:\n\n"
+        "- **S** cambia lo stato dell'unità: **Da imparare**, **In apprendimento**, **Appresa**, **Ignorata**.\n"
+        "- **Z** apre la modalità zen: resta solo il testo.\n"
+        "- **L** mostra il testo una parola alla volta.\n"
+        "- **D** apre le domande dell'unità.\n\n"
+        "In **Strumenti** trovi evidenziatore e gomma. "
+        "Quando riapri lo Studio, RT salta le unità **Appresa** e **Ignorata**. "
+        "Nell'elenco delle lezioni l'anello accanto alla lezione mostra quanto hai studiato.",
     ),
     (
         "3",
-        "Verificare e correggere",
+        "Studiare e ripassare",
         "3.2",
-        "Modificare il testo",
-        "Se vuoi rifinire un passaggio, correggere un titolo o aggiungere una precisazione personale, puoi aprire la modifica "
-        "diretta direttamente dal documento della lezione. Modifichi il testo Markdown con anteprima immediata e puoi salvare "
-        "la nuova versione della bozza senza dover rilanciare tutta la pipeline. Se cambi idea, il pulsante Annulla ti permette "
-        "di tornare indietro, mentre nella cronologia delle versioni puoi confrontare e recuperare stati precedenti della lezione. "
-        "Se invece un'intera unità non ti soddisfa per stile o completezza, puoi rigenerare solo quella unità chiedendo un nuovo "
-        "passaggio mirato all'assistente, lasciando intatto tutto il resto del documento e risparmiando tempo e risorse.",
+        "Ripassare con le domande",
+        "Apri **Domande**, l'icona a cervello, la prima nella barra in alto. "
+        "Questa lezione ha cinque quiz. Premi **Ripassa**: arriva una domanda alla volta.\n\n"
+        "Nei quiz il clic su un'alternativa è già la risposta, e RT mostra subito quella giusta. "
+        "Nelle domande aperte scrivi o rispondi a voce, e il modello corregge: per quelle serve la chiave.\n\n"
+        "In basso, **Salta** rimanda la domanda e **Termina** chiude la sessione.\n\n"
+        "Nelle tue lezioni RT genera le domande con l'IA. Dal pannello ne generi altre, le correggi "
+        "e scegli quali ripassare. Per ripassare più lezioni insieme, selezionale nell'elenco "
+        "e premi **Ripasso sulle lezioni selezionate**.",
     ),
     (
         "4",
-        "Studiare",
+        "Le tue lezioni",
         "4.1",
-        "Mettimi alla prova",
-        "Nella scheda Domande puoi allenarti con il ripasso attivo basato sulle unità della lezione. RT genera un insieme di "
-        "domande a scelta multipla, domande mirate su singoli concetti e domande vaste per collegare più parti della spiegazione. "
-        "Quando rispondi a un quiz vedi subito se la risposta è corretta e leggi il commento che spiega perché; nelle domande "
-        "aperte puoi scrivere la tua risposta oppure registrarla a voce e ricevere una valutazione dettagliata su correttezza e "
-        "completezza. Se una domanda non ti convince, puoi votarla o scartarla indicando il motivo, così il sistema migliora nel "
-        "tempo. Le risposte restano salvate nello storico e puoi ripassare anche un'intera materia alla volta.",
+        "La prima lezione vera",
+        "Premi **+** in cima alla barra laterale: si apre **Nuova lezione**. "
+        "La graffetta accanto al timecode mostra com'è fatta: un clic apre la miniatura, un clic sulla miniatura la ingrandisce.\n\n"
+        "1. Trascina l'audio nel riquadro, o fai clic per sceglierlo. I video non vanno: estrai prima l'audio.\n"
+        "2. Con **+ Materiali** aggiungi slide, PDF, foto della lavagna o appunti. Sono facoltativi.\n"
+        "3. Controlla materia, docente, data e ora. Se hai un orario in **Calendario**, RT sceglie l'ora da solo.\n"
+        "4. Premi **Avvia**.\n\n"
+        "Puoi anche trascinare i file sulla finestra di RT: **Nuova lezione** si apre da sola.\n\n"
+        "Per le lezioni nuove servono una chiave e un modello. "
+        "Se mancano, riapri **Impostazioni › Info e aggiornamenti › Configurazione guidata**.",
     ),
     (
         "4",
-        "Studiare",
+        "Le tue lezioni",
         "4.2",
-        "Stati di studio e calendario",
-        "Mentre leggi in modalità Studio puoi segnare lo stato di ogni unità: «Da imparare», «In apprendimento», «Appreso» "
-        "oppure «Ignorata» per le parti organizzative che non servono all'esame. L'anello di avanzamento nella pagina Lezioni "
-        "si aggiorna in tempo reale per mostrarti a colpo d'occhio quanto hai già studiato. Nella sezione Calendario puoi "
-        "impostare l'orario settimanale delle tue materie: RT collega automaticamente le lezioni registrate agli slot del giorno "
-        "e ti avvisa se mancano ore da recuperare. Infine, nelle impostazioni puoi collegare in modo facoltativo un bot Telegram "
-        "personale per ricevere notifiche a fine elaborazione o fare ripasso rapido direttamente dal telefono.",
+        "Mentre RT lavora",
+        "Nell'elenco la lezione resta **In corso** finché RT lavora. "
+        "Le fasi sono trascrizione, scaletta, rielaborazione, verifica e documento. "
+        "Le segui in **Lavorazioni**, l'icona sopra le Impostazioni nella barra laterale.\n\n"
+        "Puoi chiudere la finestra: RT continua in background. "
+        "L'icona resta nella barra dei menu, o accanto all'orologio su Windows.\n\n"
+        "Quando la lezione è **Pronta** o **Da verificare**, rifai quello che hai provato qui: "
+        "leggi, decidi le segnalazioni, studia, ripassa.\n\n"
+        "Quanto hai speso lo vedi in **Dettagli**, alla voce **Costo**. "
+        "**Esporta** salva la lezione in Markdown, PDF o .rt. Per il resto c'è la **Guida**.",
     ),
 ]
 
+# Testo alternativo delle schermate in rt/assets/esempio/screenshot/<unità>.webp
+SCREENSHOT_ALT = {
+    "4.1": "La finestra Nuova lezione con un audio, una slide, materia, docente, data e ora",
+}
+
 TOPICS = [
-    "Da audio a testo",
-    "Lettura e timecode",
-    "Creazione lezione",
-    "Verifica e modifica",
-    "Ripasso attivo e calendario",
+    "Leggere e correggere",
+    "Verifica e segnalazioni",
+    "Studio e stati delle unità",
+    "Ripasso con le domande",
+    "Nuova lezione e Lavorazioni",
 ]
 
 ISSUE = {
-    "unit": "3.1",
-    "citazione": "con le slide, le dispense e i materiali del docente",
-    "sostituzione": "con le slide, le dispense, gli appunti e i materiali del docente",
-    "motivazione": "Esempio di avviso in Verifica: RT confronta il testo rielaborato anche con eventuali appunti aggiunti alle fonti.",
+    "unit": "2.1",
+    "citazione": "Per trascrivere, RT manda l'audio della lezione al servizio di IA.",
+    "sostituzione": "Per trascrivere, RT usa il motore sul computer: al servizio di IA manda solo il testo.",
+    "motivazione": "Nel trascritto l'audio si trascrive sul computer e al servizio di IA arriva solo il testo.",
 }
 
 QUESTIONS = {
     "1.2": (
-        "Cosa succede quando fai clic sul timecode all'inizio di un'unità?",
+        "Come correggi una parola nel testo di una lezione?",
         [
-            "Si apre il pannello per modificare il titolo",
-            "Parte la riproduzione dell'audio da quel minuto preciso",
-            "Viene esportato il documento in PDF",
-            "L'unità viene segnata come ignorata",
+            "Esporti in Markdown, correggi e reimporti",
+            "Fai clic sulla parola e la riscrivi: RT salva da solo",
+            "Apri le Impostazioni e cerchi la parola",
+            "Non si può: il testo è di sola lettura",
         ],
         1,
     ),
     "2.1": (
-        "Quale file è indispensabile per creare una nuova lezione in RT?",
+        "Dove viene trascritto l'audio di una lezione?",
         [
-            "Una registrazione audio oppure un trascritto già pronto",
-            "Le slide PDF della lezione",
-            "L'orario settimanale del calendario",
-            "Una foto della lavagna",
-        ],
-        0,
-    ),
-    "2.2": (
-        "Cosa puoi fare mentre la barra di avanzamento mostra che RT sta elaborando la lezione?",
-        [
-            "Devi lasciare la pagina aperta fino alla fine",
-            "Devi riavviare la pipeline a ogni fase",
-            "Puoi chiudere la finestra senza interrompere il lavoro in background",
-            "Non puoi vedere il costo stimato finché non finisce",
+            "Sul servizio di IA che hai scelto",
+            "Su un server di RT",
+            "Sul tuo computer",
+            "Sul telefono",
         ],
         2,
     ),
-    "3.1": (
-        "A cosa serve la scheda Verifica dentro una lezione?",
+    "2.2": (
+        "Cosa succede alle domande di un'unità con segnalazioni ancora da decidere?",
         [
-            "A cambiare la materia della lezione",
-            "A confrontare il testo con le fonti e applicare o ignorare gli avvisi",
-            "A registrare una risposta vocale di ripasso",
-            "A impostare le lezioni settimanali nel calendario",
+            "Vengono cancellate",
+            "Il Ripasso non le pone finché non decidi",
+            "Il Ripasso le pone per prime",
+            "Diventano domande aperte",
         ],
         1,
     ),
-    "4.1": (
-        "Come valuta «Mettimi alla prova» le risposte alle domande aperte?",
-        [
-            "Assegna un punteggio casuale se superi dieci parole",
-            "Confronta soltanto l'esattezza ortografica",
-            "Le lascia sempre senza commento",
-            "Valuta correttezza e completezza della risposta scritta o registrata a voce",
-        ],
+    "3.1": (
+        "Nello Studio, quale tasto cambia lo stato dell'unità?",
+        ["Z", "L", "D", "S"],
         3,
+    ),
+    "4.1": (
+        "Come apri la finestra Nuova lezione?",
+        [
+            "Con il + in cima alla barra laterale",
+            "Da Impostazioni › Avanzate",
+            "Con un doppio clic sul titolo di una lezione",
+            "Dal Calendario soltanto",
+        ],
+        0,
     ),
 }
 
@@ -264,7 +284,7 @@ def _scripted_response(original):
         if name == "ReviewFindingList":
             match = re.search(r"UNITÀ:\s*([0-9.]+)", prompt)
             if match and match.group(1) == ISSUE["unit"] and ISSUE["citazione"] in prompt:
-                return response_model(issues=[{"tipo": "concettuale", "gravita": "bassa",
+                return response_model(issues=[{"tipo": "concettuale", "gravita": "media",
                                                "citazione": ISSUE["citazione"],
                                                "motivazione": ISSUE["motivazione"],
                                                "sostituzione": ISSUE["sostituzione"]}])
@@ -328,7 +348,7 @@ def _attach_screenshots(lesson_dir: str, screenshot_dir: Optional[str]) -> None:
             "filename": rel_path,
             "source": f"sample:{uid}",
             "slide_title": utitle,
-            "alt_text": f"Schermata di RT: {utitle}",
+            "alt_text": SCREENSHOT_ALT.get(uid, f"Schermata di RT: {utitle}"),
             "summary_keywords": [utitle],
         }
         placement_units[uid] = [img_hash]
@@ -365,7 +385,10 @@ def build_sample_lesson(output_path: str, screenshot_dir: Optional[str] = DEFAUL
             mock.patch("rt.llm.jev_client.call_jev", side_effect=JevError("disabilitato nella generazione esempio")),
             mock.patch("rt.security.secrets.keyring_get_master_key", return_value=None),
         ):
-            options = PipelineOptions(mock=True, with_review=True, auto_accept=True, rename=False)
+            # La lezione si fa senza Verifica: le domande nascono prima della segnalazione (il recall
+            # salta le unità con segnalazioni aperte). Poi la Verifica, senza auto_accept: la
+            # segnalazione dell'unità ISSUE resta da decidere, è l'esercizio proposto dalla lezione.
+            options = PipelineOptions(mock=True, with_review=False, rename=False)
             result = run_pipeline([lesson_dir], options, RunContext())
             if result.error:
                 raise RuntimeError(f"Pipeline della lezione di esempio fallita: {result.error}")
@@ -375,6 +398,10 @@ def build_sample_lesson(output_path: str, screenshot_dir: Optional[str] = DEFAUL
                 _rewrite_questions(os.path.join(lesson_dir, "_state", "recall_questions.json"))
             except Exception as exc:  # noqa: BLE001 - le domande sono un di più
                 print(f"⚠️  Domande di esempio non generate: {exc}")
+            from rt.pipeline.build import run_build
+            from rt.pipeline.review import run_review
+            run_review(lesson_dir, force_mock=True)
+            run_build(lesson_dir, force=True, rename_folder=False)
 
         _attach_screenshots(lesson_dir, screenshot_dir)
 
