@@ -1,5 +1,21 @@
 # Novità di RT
 
+## 4.3.13b7 — 2026-12-19
+
+### Novità
+
+- **Archivio delle fonti nella barra laterale**: si apre dalla nuova voce sotto Calendario.
+- **File trascinati sulla lezione**: diventano fonti di quella lezione invece di aprire Nuova lezione.
+
+### Modifiche
+
+- **Un nome per ogni cosa**: Verifica, Scaletta, Rielaborazione, Ripasso, Lavorazioni e segnalazioni ovunque nell'app e nella Guida.
+- **Testi più chiari**: tolte le promesse non mantenute (Telegram manda solo avvisi), consigli senza comandi da terminale, costi in formato italiano.
+
+### Correzioni
+
+- Canale degli aggiornamenti corretto in Info, velo di trascinamento solo per i file accettati, errore visibile su Data e ora non valide, avviso prima di cancellare gli originali WAV e FLAC, pallino «Da verificare» in ambra e altre piccole correzioni.
+
 ## 4.3.13b6 — 2026-12-19
 
 ### Modifiche
