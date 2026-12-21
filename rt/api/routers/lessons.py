@@ -230,7 +230,9 @@ def acquire_document_lease(lesson_id: int, lesson_dir: LessonDir, _actor: Actor,
 @router.delete("/lessons/{lesson_id}/document/lease", status_code=204)
 def release_document_lease(lesson_id: int, lesson_dir: LessonDir, _actor: Actor, token: str):
     from rt.services.document_edit_lease import release
-    release(lesson_id, token)
+    from rt.services.documents_service import flush_pending_documents
+    if release(lesson_id, token):
+        flush_pending_documents(lesson_dir)
 
 
 @router.put("/lessons/{lesson_id}/document/draft", response_model=schemas.DocumentEditResult,
@@ -532,8 +534,11 @@ async def export_lesson(
 ):
     from urllib.parse import quote
     from starlette.concurrency import run_in_threadpool
+    from rt.services.documents_service import flush_pending_documents
     from rt.storage.export import ExportError, export_zip_to_tempfile, final_markdown, zip_name
     try:
+        if format in ("markdown", "pdf") or (format == "zip" and scope in ("final", "all")):
+            await run_in_threadpool(lambda: flush_pending_documents(lesson_dir, only_if_final_exists=True))
         # Zip e anteprima leggono e comprimono file anche grandi: fuori dal ciclo degli eventi,
         # altrimenti tutta l'API (eventi live, altre pagine) resta ferma finché non finiscono.
         if format == "markdown":

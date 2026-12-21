@@ -67,7 +67,7 @@ Dopo l'aggiornamento, **Annulla aggiornamento** torna alla versione di prima. La
 
 Leggi e modifichi nello stesso posto: fai clic e scrivi. **Esc** torna alla lettura.
 
-RT salva da solo dopo un secondo di pausa: in alto a destra vedi **Salvo…** e poi **Salvato nella bozza**. Il documento che esporti si aggiorna da solo dopo.
+RT salva da solo dopo un secondo di pausa: nella barra in alto il pallino diventa una rotellina e poi una spunta quando il testo è salvato; passandoci sopra si legge lo stato. Il documento che esporti si aggiorna da solo dopo.
 
 Il lucchetto **Sola lettura** vuol dire che una lavorazione è in corso: il testo si sblocca alla fine. Mentre modifichi, invece, le fasi della lezione aspettano.
 
@@ -112,7 +112,7 @@ Si apre un pannello per volta. Lo chiudi con la **×**, con **Esc** o premendo d
 ## Correggere una parola nel testo
 
 1. Fai clic sulla parola e correggila.
-2. Aspetta **Salvato nella bozza**.
+2. Aspetta la spunta nella barra in alto (passandoci sopra compare **Salvato**).
 
 Se hai una lavorazione in corso, aspetta che finisca: il testo è bloccato.
 

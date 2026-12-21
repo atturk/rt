@@ -316,9 +316,10 @@ def test_cancel_queued_job(api_client, lesson):
     assert api_client.get("/api/v1/jobs/nope").status_code == 404
 
 
-def test_close_job_waiting_for_review_keeps_issues_for_later(api_client, lesson, worker):
+def test_close_job_waiting_for_review_keeps_issues_for_later(api_client, lesson, worker, monkeypatch):
     """Una pipeline ferma sulle issue della review si chiude senza perdere nulla: il job finisce
     con il messaggio, le issue restano da valutare in Revisione e deciderle non la fa ripartire."""
+    monkeypatch.setattr("rt.services.documents_service.DEBOUNCE_SECONDS", 0)
     lesson_id, _ = lesson
     run_id = api_client.post(f"/api/v1/lessons/{lesson_id}/jobs",
                              json={"mock": True, "rename": False, "with_review": True}).json()["job_id"]

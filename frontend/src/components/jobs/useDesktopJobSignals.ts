@@ -11,11 +11,12 @@ import { isAppWindow } from '@/lib/zoom'
 export type Job = Schemas['Job']
 
 export function computeJobsBadgeCount(
-  jobs: { state: string }[] | undefined,
+  jobs: { state: string; type?: string }[] | undefined,
   uploads: UploadItem[],
 ): number {
-  const active = (jobs ?? []).filter((j) => isActive(j.state)).length
-  const waiting = (jobs ?? []).filter((j) => j.state === 'waiting_for_decision').length
+  const visible = (jobs ?? []).filter((j) => j.type !== 'documents' || j.state === 'failed')
+  const active = visible.filter((j) => isActive(j.state)).length
+  const waiting = visible.filter((j) => j.state === 'waiting_for_decision').length
   const uploading = uploads.filter(isUploadActive).length
   return active + waiting + uploading
 }

@@ -12,8 +12,9 @@ export function JobsNavBadge() {
   const jobs = useJobs({ limit: 50 })
   const workers = useWorkers()
   const uploads = useUploads()
-  const active = (jobs.data ?? []).filter((j) => isActive(j.state)).length
-  const waiting = (jobs.data ?? []).filter((j) => j.state === 'waiting_for_decision').length
+  const relevantJobs = (jobs.data ?? []).filter((j) => j.type !== 'documents' || j.state === 'failed')
+  const active = relevantJobs.filter((j) => isActive(j.state)).length
+  const waiting = relevantJobs.filter((j) => j.state === 'waiting_for_decision').length
   const uploading = uploads.filter(isUploadActive).length
   const noWorker = workers.data?.length === 0 && active > 0
   const label = [
@@ -24,7 +25,7 @@ export function JobsNavBadge() {
   ]
     .filter(Boolean)
     .join(', ')
-  const count = computeJobsBadgeCount(jobs.data, uploads)
+  const count = computeJobsBadgeCount(relevantJobs, uploads)
   return (
     <span data-testid="jobs-indicator" data-active={active} data-waiting={waiting} data-uploading={uploading} className="inline-flex">
       <span className="sr-only">: {label}</span>

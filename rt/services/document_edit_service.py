@@ -406,12 +406,14 @@ def save_document_edit(lesson_dir: str, markdown: str) -> Dict[str, Any]:
         from rt.services.documents_service import request_documents
         request_documents(lesson_dir)
     build_status, build_reason = check_phase_status(lesson_dir, "build")
+    from rt.services.lesson_service import load_markdown_preview
     return {
         "changed": changed,
         "units_changed": changed_units,
         "build_status": build_status.value,
         "build_reason": build_reason,
         "orphan_issues": orphan_issue_ids(lesson_dir),
+        "markdown": load_markdown_preview(lesson_dir),
     }
 
 

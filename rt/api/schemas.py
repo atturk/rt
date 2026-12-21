@@ -302,6 +302,7 @@ class DocumentEditResult(BaseModel):
     build_status: str = Field(description="Stato del documento finale dopo il salvataggio (STALE se va ricreato)")
     build_reason: str
     orphan_issues: List[str] = Field(description="Issue il cui testo non è più nella bozza")
+    markdown: Optional[str] = Field(default=None, description="Markdown normalizzato come lo conserva il server")
 
 
 class Waveform(BaseModel):

@@ -6426,6 +6426,11 @@ export interface components {
              */
             changed: boolean;
             /**
+             * Markdown
+             * @description Markdown normalizzato come lo conserva il server
+             */
+            markdown?: string | null;
+            /**
              * Orphan Issues
              * @description Issue il cui testo non è più nella bozza
              */
@@ -13969,6 +13974,8 @@ export interface operations {
                 state?: string | null;
                 lesson_id?: number | null;
                 limit?: number;
+                /** @description Include i job automatici 'documents' non falliti */
+                include_documents?: boolean;
             };
             header?: never;
             path?: never;

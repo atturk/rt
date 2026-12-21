@@ -5309,6 +5309,18 @@
             "title": "Changed",
             "type": "boolean"
           },
+          "markdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Markdown normalizzato come lo conserva il server",
+            "title": "Markdown"
+          },
           "orphan_issues": {
             "description": "Issue il cui testo non è più nella bozza",
             "items": {
@@ -19499,6 +19511,18 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Include i job automatici 'documents' non falliti",
+            "in": "query",
+            "name": "include_documents",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Include i job automatici 'documents' non falliti",
+              "title": "Include Documents",
+              "type": "boolean"
             }
           }
         ],

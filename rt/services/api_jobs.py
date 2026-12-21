@@ -722,6 +722,8 @@ def export_lessons_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
             for index, (lesson_id, lesson_dir) in enumerate(id_to_dir.items()):
                 ctx.check_cancelled()
                 progress(index, total, lesson_dir)
+                from rt.services.documents_service import flush_pending_documents
+                flush_pending_documents(lesson_dir, only_if_final_exists=True)
                 names = lesson_file_names(lesson_dir)
                 if export_mode(lesson_dir, names) != "final":
                     continue
