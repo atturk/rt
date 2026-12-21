@@ -924,7 +924,76 @@ def _load_config_dir(config_dir: str) -> RTConfig:
     if jobs_data:
         merged_data["jobs"] = jobs_data
 
-    return RTConfig.model_validate(merged_data)
+    return _validate_tolerant(merged_data)
+
+
+_STRICT = threading.local()
+
+
+def load_config_strict(config_path: Optional[str] = None) -> RTConfig:
+    """Come load_config, ma senza cache e senza ignorare i valori non validi: serve a chi
+    deve segnalare gli errori (validazione delle impostazioni)."""
+    _STRICT.on = True
+    try:
+        return _load_config_uncached(config_path)
+    finally:
+        _STRICT.on = False
+
+
+def _has_key(node: Any, key: Any) -> bool:
+    if isinstance(node, dict):
+        return key in node
+    return isinstance(node, list) and isinstance(key, int) and 0 <= key < len(node)
+
+
+def _validate_tolerant(data: Dict[str, Any]) -> RTConfig:
+    """Valida la configurazione; se contiene campi o valori che questa versione non conosce
+    (per esempio scritti da una RT più nuova), li ignora con un avviso nel log invece di
+    impedire l'avvio. Il file su disco non viene modificato."""
+    import copy
+    import logging
+    from pydantic import ValidationError
+
+    if getattr(_STRICT, "on", False):
+        return RTConfig.model_validate(data)
+    try:
+        return RTConfig.model_validate(data)
+    except ValidationError as exc:
+        first = error = exc
+    work = copy.deepcopy(data)
+    all_dropped: List[str] = []
+    for _ in range(50):
+        dropped: List[str] = []
+        for item in sorted(error.errors(), key=lambda e: [str(k) for k in e.get("loc") or ()], reverse=True):
+            loc = list(item.get("loc") or ())
+            # Tolgo il valore indicato; se manca (campo obbligatorio assente), tolgo l'elemento che lo contiene.
+            while loc:
+                node: Any = work
+                for key in loc[:-1]:
+                    if isinstance(node, (dict, list)) and _has_key(node, key):
+                        node = node[key]
+                    else:
+                        node = None
+                        break
+                if node is not None and _has_key(node, loc[-1]):
+                    node.pop(loc[-1])
+                    dropped.append(".".join(str(k) for k in loc))
+                    break
+                loc = loc[:-1]
+            if dropped:
+                break  # un valore alla volta: gli altri errori vanno ricalcolati
+        if not dropped:
+            raise first
+        all_dropped += dropped
+        try:
+            cfg = RTConfig.model_validate(work)
+        except ValidationError as again:
+            error = again
+            continue
+        logging.getLogger(__name__).warning(
+            "Configurazione: ignoro valori non riconosciuti da questa versione di RT: %s", ", ".join(all_dropped))
+        return cfg
+    raise first
 
 
 def _load_config_uncached(config_path: Optional[str] = None) -> RTConfig:
