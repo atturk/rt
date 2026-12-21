@@ -109,7 +109,7 @@ test('arricchimento: PDF caricato dal pannello, job e immagini nella galleria', 
   // Il job si segue nel pannello; finito, la galleria si aggiorna
   const count = async () => (await apiGet<{ images: Image[] }>(page.request, `/lessons/${lesson.id}/images`)).images.length
   await expect.poll(count, { timeout: 30_000 }).toBeGreaterThan(before.length)
-  await expect.poll(async () => (await apiGet<{ state: string }[]>(page.request, `/jobs?lesson_id=${lesson.id}`)).some((j) => ['queued', 'running'].includes(j.state)), { timeout: 60_000 }).toBe(false)
+  await expect.poll(async () => (await apiGet<{ state: string }[]>(page.request, `/jobs?lesson_id=${lesson.id}&include_documents=true`)).some((j) => ['queued', 'running'].includes(j.state)), { timeout: 60_000 }).toBe(false)
   const images = (await apiGet<{ images: Image[] }>(page.request, `/lessons/${lesson.id}/images`)).images
   await page.reload()
   const gallery = page.getByTestId('enrichment-panel').getByLabel('Media della lezione')
