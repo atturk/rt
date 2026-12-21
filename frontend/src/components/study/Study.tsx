@@ -14,6 +14,15 @@ import { useLessonJump } from '@/lib/useLessonJump'
 import { getStudyAudioOpen, setStudyAudioOpen, resetStudyAudioOpen } from '@/lib/studyAudio'
 
 import { studyNavigation } from './studyNavigation'
+import {
+  extendSelection,
+  mergeKeywords,
+  navigationOrigin,
+  selectionRange,
+  stepSelection,
+  uniformStatusTarget,
+  type UnitSelection,
+} from './studySelection'
 import { detectSwipe, isElementScrollableX } from './swipe'
 
 import { errorMessage } from '@/api/client'
@@ -122,6 +131,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   }, [edge])
   const [lessonIndex, setLessonIndex] = useState(0)
   const [unitIndex, setUnitIndex] = useState(0)
+  const [selection, setSelection] = useState<UnitSelection | null>(null)
+  const selRange = useMemo(() => selectionRange(selection), [selection])
   const [phase, setPhase] = useState<'lettura' | 'domande'>(onlyUnits ? 'domande' : 'lettura')
   const [indexOpen, setIndexOpen] = useState(false)
   const [finished, setFinished] = useState(false)
@@ -150,13 +161,17 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       const requested = onlyUnits ? -1 : loaded.units.findIndex(u => u.id === new URLSearchParams(location.search).get('unita'))
       autoStart.current = !(requested >= 0 || enterLast.current || onlyUnits || enterFirst.current)
       setUnitIndex(requested >= 0 ? requested : enterLast.current ? Math.max(0, loaded.units.length - 1) : onlyUnits || enterFirst.current ? 0 : initialStudyUnit(loaded.units, customStatuses))
+      setSelection(null)
       enterLast.current = false
       enterFirst.current = false
     }
   }, [loaded, units, onlyUnits, location.search, customStatuses])
   useEffect(() => {
     if (!settingsQuery.data || !units) return
-    if (autoStart.current) setUnitIndex(initialStudyUnit(units, customStatuses))
+    if (autoStart.current) {
+      setUnitIndex(initialStudyUnit(units, customStatuses))
+      setSelection(null)
+    }
     autoStart.current = false
   }, [settingsQuery.data, units, customStatuses])
   const unit = units?.[unitIndex] ?? null
@@ -173,6 +188,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     if (index >= 0 && units[index]) {
       // oxlint-disable-next-line react/set-state-in-effect
       setUnitIndex(index)
+      setSelection(null)
       setPhase('lettura')
       if (params.get('azione') === 'ripasso') {
         setPhase('domande')
@@ -211,6 +227,42 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       return next
     }
   }
+  const changeSelectionStatus = () => {
+    if (!selRange) return changeStatus()
+    const selectedUnits = liveUnits.slice(selRange.from, selRange.to + 1)
+    const anchorStatus = liveUnits[unitIndex]?.status ?? 'da-imparare'
+    const next = uniformStatusTarget(
+      selectedUnits.map(u => u.status ?? 'da-imparare'),
+      anchorStatus,
+      statusOrder,
+    )
+    selectedUnits.forEach(u => status.mutate({ unitId: u.id, status: next }))
+    return next
+  }
+
+  useEffect(() => {
+    if (!selection) return
+    const onPointer = (e: Event) => {
+      const target = e.target as Element | null
+      if (target?.closest?.('[data-testid="study-text"], #study-unit-title')) {
+        setSelection(null)
+      }
+    }
+    const onSelectionChange = () => {
+      const sel = window.getSelection()
+      if (sel && !sel.isCollapsed && sel.toString().length > 0) {
+        setSelection(null)
+      }
+    }
+    document.addEventListener('mousedown', onPointer)
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('selectionchange', onSelectionChange)
+    return () => {
+      document.removeEventListener('mousedown', onPointer)
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('selectionchange', onSelectionChange)
+    }
+  }, [selection])
 
   useEffect(() => {
     if (!unit || finished || phase !== 'lettura') return
@@ -223,6 +275,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     readingScroll.current = 0
     setZenMinHeight(0)
     lessonJump.close()
+    setSelection(null)
     setUnitIndex(idx)
     setPhase('lettura')
     window.scrollTo?.({ top: 0 })
@@ -233,6 +286,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     readingScroll.current = 0
     setZenMinHeight(0)
     lessonJump.close()
+    setSelection(null)
     if (units && unitIndex + 1 < units.length) {
       setUnitIndex(unitIndex + 1)
       setPhase(onlyUnits ? 'domande' : 'lettura')
@@ -247,13 +301,15 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
 
   const navigateReading = (direction: -1 | 1) => {
     if (!units || !unit) return
-    const target = studyNavigation(direction, unitIndex, units.length, lessonIndex, lessons.length)
+    const origin = navigationOrigin(selection, unitIndex, direction)
+    const target = studyNavigation(direction, origin, units.length, lessonIndex, lessons.length)
+    setSelection(null)
     if (lessonJump.jump && lessonJump.jump.side !== (direction === -1 ? 'left' : 'right')) lessonJump.close()
     if (target === 'left-edge' || target === 'right-edge') {
       if (!zenMode && !speedReading) lessonJump.show(direction === -1 ? 'left' : 'right')
       setEdge({ side: target === 'left-edge' ? 'left' : 'right', sequence: ++edgeSequence.current })
     } else if (target === 'previous-unit' || target === 'next-unit') {
-      goToUnit(unitIndex + direction)
+      goToUnit(origin + direction)
     } else if (target === 'next-lesson') advance()
     else {
       anchor.current = null
@@ -311,6 +367,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     if (!zenMode) setZenMinHeight(document.documentElement.scrollHeight)
     textRoot?.closest('[data-testid=study]')?.querySelector('audio')?.pause()
     lessonJump.close()
+    setSelection(null)
     setZenMode(current => !current)
     setZenSettings(false)
     setIndexOpen(false)
@@ -318,6 +375,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   }
   const review = () => {
     savePosition()
+    setSelection(null)
     if (speedReading) closeReader()
     setPhase('domande')
   }
@@ -499,6 +557,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     window.getSelection()?.removeAllRanges()
 
     setReaderOpenId((id) => id + 1)
+    setSelection(null)
     setSpeedReading(true)
     setReaderMounted(true)
     setIndexOpen(false)
@@ -555,23 +614,41 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       }
       if (copyMdShortcut && matchesShortcut(e, copyMdShortcut)) {
         e.preventDefault()
-        const currentUnit = units?.[unitIndex]
-        if (currentUnit) {
-          const text = formatUnitAsMarkdown(currentUnit)
+        if (selRange) {
+          const selectedUnits = liveUnits.slice(selRange.from, selRange.to + 1)
+          const text = selectedUnits.map(formatUnitAsMarkdown).join('\n\n')
           navigator.clipboard.writeText(text).catch(() => {})
-          setToast({ message: 'Unità copiata in Markdown' })
+          setToast({ message: `Unità copiate in Markdown (${selRange.count})` })
+        } else {
+          const currentUnit = units?.[unitIndex]
+          if (currentUnit) {
+            const text = formatUnitAsMarkdown(currentUnit)
+            navigator.clipboard.writeText(text).catch(() => {})
+            setToast({ message: 'Unità copiata in Markdown' })
+          }
         }
         return
       }
       if (copyKwShortcut && matchesShortcut(e, copyKwShortcut)) {
         e.preventDefault()
-        const keywords = units?.[unitIndex]?.key_concepts ?? []
-        if (keywords.length) {
-          // Una per riga: una keyword può contenere virgole.
-          navigator.clipboard.writeText(keywords.join('\n')).catch(() => {})
-          setToast({ message: `Keywords copiate (${keywords.length})` })
+        if (selRange) {
+          const selectedUnits = liveUnits.slice(selRange.from, selRange.to + 1)
+          const keywords = mergeKeywords(selectedUnits)
+          if (keywords.length) {
+            navigator.clipboard.writeText(keywords.join('\n')).catch(() => {})
+            setToast({ message: `Keywords copiate (${keywords.length} da ${selRange.count} unità)` })
+          } else {
+            setToast({ message: 'Le unità non hanno keywords' })
+          }
         } else {
-          setToast({ message: "L'unità non ha keywords" })
+          const keywords = units?.[unitIndex]?.key_concepts ?? []
+          if (keywords.length) {
+            // Una per riga: una keyword può contenere virgole.
+            navigator.clipboard.writeText(keywords.join('\n')).catch(() => {})
+            setToast({ message: `Keywords copiate (${keywords.length})` })
+          } else {
+            setToast({ message: "L'unità non ha keywords" })
+          }
         }
         return
       }
@@ -580,6 +657,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
         const textEl = document.querySelector('[data-testid="study-text"]')
         if (titleEl && textEl) {
           e.preventDefault()
+          setSelection(null)
           const sel = window.getSelection()
           if (sel) {
             if (typeof sel.setBaseAndExtent === 'function') {
@@ -603,6 +681,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       const isZoomOut = !e.shiftKey && (e.key === '-' || e.code === 'NumpadSubtract')
       if (isZoomIn || isZoomOut) {
         e.preventDefault()
+        setSelection(null)
         const topEl = findTopParagraph(textRoot)
         const next = isZoomIn
           ? Math.min(2.0, Math.round((textScale + 0.1) * 10) / 10)
@@ -617,21 +696,33 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
         return
       }
 
+      if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        if (!zenActive && arrows && units && units.length > 0) {
+          e.preventDefault()
+          const direction = e.key === 'ArrowLeft' ? -1 : 1
+          setSelection(current => stepSelection(current, unitIndex, direction, units.length))
+        }
+        return
+      }
+
       if (e.shiftKey && key !== 'e') return
       if (key === 'z') {
         if (speedReading) return
         e.preventDefault()
+        setSelection(null)
         toggleZen()
       }
       else if (key === 'l') {
         if (textRoot) {
           e.preventDefault()
+          setSelection(null)
           openReader()
         }
       }
       else if (key === 'm') {
         if (!unit) return
         e.preventDefault()
+        setSelection(null)
         const currentButton = document.querySelector<HTMLButtonElement>(`.rt-unit-images-button[data-unit-images="${CSS.escape(unit.id)}"]`)
         const currentSlot = document.querySelector<HTMLElement>(`.rt-image-strip-slot[data-unit-images="${CSS.escape(unit.id)}"]`)
         if (currentButton) {
@@ -640,9 +731,10 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
           currentSlot.hidden = !currentSlot.hidden
         }
       }
-      else if (key === 'd') { e.preventDefault(); review() }
+      else if (key === 'd') { e.preventDefault(); setSelection(null); review() }
       else if (key === 'e' || key === 'g') {
         e.preventDefault()
+        setSelection(null)
         const range = getSelectionRange()
         if (range) {
           if (key === 'e') {
@@ -664,17 +756,21 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       } else if (key === 'c') {
         if (!zenActive && !speedReading && phase === 'lettura') {
           e.preventDefault()
+          setSelection(null)
           setChatOpen((v) => !v)
         }
       } else if (key === 's') {
         e.preventDefault()
-        const next = changeStatus()
+        const next = changeSelectionStatus()
         if (zenActive && next) {
           const def = resolveStudyStatus(next, customStatuses)
-          setNotice({ kind: 'status', status: next, label: def.label })
+          setNotice({ kind: 'status', status: next, label: selRange ? `${def.label} (${selRange.count} unità)` : def.label })
         }
       } else if (e.key === 'Escape') {
-        if (zenActive) {
+        if (selRange) {
+          e.preventDefault()
+          setSelection(null)
+        } else if (zenActive) {
           e.preventDefault()
           toggleZen()
         }
@@ -693,7 +789,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [phase, unitIndex, units, lessonIndex, lessons.length, speedReading, arrows, live?.status, hlMode, highlighterPrefs, zenActive, zenSettings, indexOpen, detailsOpen, textRoot, openReader, textScale, showScaleNotice, audioPlayerOpen, audioRef, currentTime, seek, shortcutPrefs]) // oxlint-disable-line react-hooks/exhaustive-deps
+  }, [phase, unitIndex, units, selection, selRange, liveUnits, lessonIndex, lessons.length, speedReading, arrows, live?.status, hlMode, highlighterPrefs, zenActive, zenSettings, indexOpen, detailsOpen, textRoot, openReader, textScale, showScaleNotice, audioPlayerOpen, audioRef, currentTime, seek, shortcutPrefs]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   // Gestione swipe touch fra le unità nella fase di lettura (F1)
   const swipeStartRef = useRef<{ x: number; y: number; time: number; id: number } | null>(null)
@@ -1042,8 +1138,23 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
         >
           {status.isError && <Alert tone="danger">{errorMessage(status.error)}</Alert>}
           {read.isError && <Alert tone="danger">{errorMessage(read.error)}</Alert>}
-          <div hidden={zenActive}><Dots units={liveUnits} current={unitIndex} onSelect={goToUnit} pendingUnitIds={pendingUnitIds} /></div>
-          <span className="sr-only" aria-live="polite">{(zenActive || speedReading) ? notice?.label : null}</span>
+          <div hidden={zenActive}>
+            <Dots
+              units={liveUnits}
+              current={unitIndex}
+              onSelect={goToUnit}
+              selected={selRange ?? undefined}
+              onExtend={(idx) => setSelection(current => extendSelection(current, unitIndex, idx, units.length))}
+              pendingUnitIds={pendingUnitIds}
+            />
+          </div>
+          <span className="sr-only" aria-live="polite">
+            {(zenActive || speedReading)
+              ? notice?.label
+              : selRange
+                ? <span key={`${selRange.from}-${selRange.to}`}>{`${selRange.count} unità selezionate`}</span>
+                : null}
+          </span>
           <UnitText
             key={`${lesson!.id}-${unit.id}`}
             lessonId={lesson!.id}
@@ -1295,7 +1406,21 @@ function StudyShell({
   )
 }
 
-function Dots({ units, current, onSelect, pendingUnitIds }: { units: StudyUnit[]; current: number; onSelect: (index: number) => void; pendingUnitIds?: Set<string> }) {
+function Dots({
+  units,
+  current,
+  onSelect,
+  selected,
+  onExtend,
+  pendingUnitIds,
+}: {
+  units: StudyUnit[]
+  current: number
+  onSelect: (index: number) => void
+  selected?: { from: number; to: number }
+  onExtend?: (index: number) => void
+  pendingUnitIds?: Set<string>
+}) {
   const settingsQuery = useSettings()
   const customStatuses = (settingsQuery.data?.stati_studio as CustomStudyStatus[]) ?? []
   return (
@@ -1303,12 +1428,17 @@ function Dots({ units, current, onSelect, pendingUnitIds }: { units: StudyUnit[]
       {units.map((u, i) => {
         const hasPending = pendingUnitIds?.has(u.id)
         const def = resolveStudyStatus(u.status ?? 'da-imparare', customStatuses)
+        const isSelected = Boolean(selected && i >= selected.from && i <= selected.to)
+        const isSecondarySelected = isSelected && i !== current
         const label = `${u.title}, ${def.label}${hasPending ? ' · Punto da verificare' : ''}`
-        return <Tooltip key={u.id} content={label}>{(trigger) => <button {...trigger} type="button" aria-label={`Unità ${i + 1}: ${label}`}
-          onClick={() => onSelect(i)} aria-current={i === current ? 'step' : undefined}
+        return <Tooltip key={u.id} content={label}>{(trigger) => <button {...trigger} type="button"
+          aria-label={`Unità ${i + 1}: ${label}${isSecondarySelected ? ', selezionata' : ''}`}
+          onClick={(e) => { if (e.shiftKey && onExtend) onExtend(i); else onSelect(i) }}
+          aria-current={i === current ? 'step' : undefined}
+          data-selected={isSecondarySelected ? 'true' : undefined}
           className="relative flex h-4 min-w-0 flex-1 cursor-pointer items-center rounded-md focus-visible:outline-2 focus-visible:outline-ring">
           <span data-status={u.status ?? 'da-imparare'} className={cn('w-full rounded-md',
-            i === current ? 'h-[7px]' : 'h-[3px]',
+            i === current || isSelected ? 'h-[7px]' : 'h-[3px]',
             // Stato personalizzato: il segmento prende il suo colore (classe text-*, sfondo currentColor)
             !def.isDefault ? `bg-current ${def.className}` : u.status === 'appreso' ? 'bg-study-learned' : u.status === 'in-apprendimento' ? 'bg-study-learning' : u.status === 'ignorata' ? 'bg-study-ignored' : 'bg-study-track')} />
           {hasPending && (

@@ -95,7 +95,7 @@ In **Impostazioni zen**:
 - Oltre la prima o l'ultima unità compare una linguetta: lezione prima o dopo dello stesso giorno, della stessa materia o dello stesso docente.
 - Con **Il player segue l'unità** acceso (**Impostazioni › Aspetto e lettura › Testo dello Studio**), cambiando unità l'audio salta al suo inizio.
 
-Due tasti copiano l'unità aperta: **⌥⌘C** il testo in Markdown, **⌘K** le keywords, una per riga. Tutti i tasti sono in [Scorciatoie](/guida/scorciatoie).
+Due tasti copiano l'unità aperta: **⌥⌘C** il testo in Markdown, **⌘K** le keywords, una per riga. Con **⇧← / ⇧→** o **⇧clic** sulla barra delle unità si selezionano più unità, e **S**, **⌘K** e **⌥⌘C** agiscono su tutte. Tutti i tasti sono in [Scorciatoie](/guida/scorciatoie).
 
 ## Se qualcosa non va
 
