@@ -14,7 +14,7 @@ import type { paths } from './schema'
 import { xhrFetch, type UploadProgress } from './upload'
 import { isActive, mergeEvents, type JobEvent } from '@/lib/jobs'
 
-export type JobFilters = { state?: string; lesson_id?: number; limit?: number }
+export type JobFilters = { state?: string; lesson_id?: number; limit?: number; include_documents?: boolean }
 
 export const jobKeys = {
   all: ['jobs'] as const,

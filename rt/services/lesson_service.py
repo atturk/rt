@@ -782,10 +782,12 @@ def strip_yaml_frontmatter(content: str) -> str:
 
 
 def _document_is_final(lesson_dir: str) -> bool:
-    """True se il documento finale esiste ed è aggiornato (build VALID)."""
+    """True se il documento finale esiste ed è aggiornato (build VALID e nessun aggiornamento pendente)."""
     from rt.core.idempotency import PhaseStatus, check_phase_status
+    from rt.services.documents_service import documents_pending
     return (fs.isfile(lesson_path(lesson_dir, "rielaborato.md"))
-            and check_phase_status(lesson_dir, "build")[0] == PhaseStatus.VALID)
+            and check_phase_status(lesson_dir, "build")[0] == PhaseStatus.VALID
+            and not documents_pending(lesson_dir))
 
 
 def _read_rielaborato(lesson_dir: str) -> Optional[str]:

@@ -47,6 +47,8 @@ def study_units(lesson_dir: str) -> List[Dict[str, Any]]:
 def study_lesson(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
     """La lezione per lo Studio della web app: unità con l'HTML del loro testo (sanificato, come
     il documento) e quante domande ciascuna ha da porre. Titolo e materia sono nell'elenco."""
+    from rt.services.documents_service import flush_pending_documents
+    flush_pending_documents(lesson_dir, only_if_final_exists=True)
     from rt.core.idempotency import PhaseStatus, check_phase_status
     from rt.core.markdown_render import markdown_parser
     from rt.services.lesson_service import _unit_key_concepts, lesson_audio_file
