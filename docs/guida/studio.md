@@ -26,6 +26,14 @@ Sotto la barra in alto c'è un trattino per ogni unità. Il colore è lo stato, 
 
 Se la lezione ha segnalazioni aperte nella Verifica, compare la banda **N punti da verificare** con **Apri Verifica**.
 
+### Più unità insieme
+
+1. Tieni premuto **⇧** e usa **←** o **→**, oppure **⇧clic** su un trattino. I trattini selezionati diventano spessi; il testo resta quello dell'unità da cui sei partito.
+2. **S** cambia lo stato di tutte. Se gli stati sono diversi, il primo **S** li rende uguali a quello dell'unità di partenza; i successivi li cambiano insieme.
+3. **⌘K** copia le keywords di tutte, una per riga, senza doppioni. **⌥⌘C** copia tutte le unità in Markdown.
+
+La selezione resta nella lezione aperta. Torna a una sola unità con un clic nel testo o con **Esc**. **←** e **→** senza **⇧** vanno all'unità prima o dopo la selezione. In modalità zen non c'è.
+
 ## Testo dell'unità
 
 Sotto il titolo c'è il minuto della registrazione in cui comincia l'unità. Se all'unità sono state collocate immagini dei materiali, **Mostra le immagini** (tasto **M**) le apre in una striscia. In fondo all'unità trovi le immagini generate dall'[Arricchimento](/guida/arricchimento).
@@ -95,7 +103,7 @@ In **Impostazioni zen**:
 - Oltre la prima o l'ultima unità compare una linguetta: lezione prima o dopo dello stesso giorno, della stessa materia o dello stesso docente.
 - Con **Il player segue l'unità** acceso (**Impostazioni › Aspetto e lettura › Testo dello Studio**), cambiando unità l'audio salta al suo inizio.
 
-Due tasti copiano l'unità aperta: **⌥⌘C** il testo in Markdown, **⌘K** le keywords, una per riga. Con **⇧← / ⇧→** o **⇧clic** sulla barra delle unità si selezionano più unità, e **S**, **⌘K** e **⌥⌘C** agiscono su tutte. Tutti i tasti sono in [Scorciatoie](/guida/scorciatoie).
+Due tasti copiano l'unità aperta: **⌥⌘C** il testo in Markdown, **⌘K** le keywords, una per riga. Tutti i tasti sono in [Scorciatoie](/guida/scorciatoie).
 
 ## Se qualcosa non va
 
