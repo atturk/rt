@@ -1433,6 +1433,8 @@ function Dots({
         const label = `${u.title}, ${def.label}${hasPending ? ' · Punto da verificare' : ''}`
         return <Tooltip key={u.id} content={label}>{(trigger) => <button {...trigger} type="button"
           aria-label={`Unità ${i + 1}: ${label}${isSecondarySelected ? ', selezionata' : ''}`}
+          // Shift+clic estende la selezione di unità: senza preventDefault il browser estenderebbe anche quella del testo.
+          onMouseDown={(e) => { if (e.shiftKey) e.preventDefault() }}
           onClick={(e) => { if (e.shiftKey && onExtend) onExtend(i); else onSelect(i) }}
           aria-current={i === current ? 'step' : undefined}
           data-selected={isSecondarySelected ? 'true' : undefined}
