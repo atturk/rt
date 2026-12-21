@@ -65,6 +65,7 @@ Personalizzabili, tranne Annulla, Ripeti e Cerca.
 | ⌥← / ⌥→ | Unità precedente o successiva (personalizzabili) |
 | ⌥⌘C | Copia l'unità in Markdown (personalizzabile) |
 | ⌘K | Copia le keywords dell'unità (personalizzabile) |
+| Shift ← / Shift → | Seleziona più unità |
 | ⌘A | Seleziona titolo e testo dell'unità |
 | Invio / ⇧Invio | Nella chat: invia / va a capo |
 
