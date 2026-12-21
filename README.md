@@ -25,10 +25,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licenza-AGPL--3.0-155f52" alt="Licenza AGPL-3.0"></a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/lezione-scuro.webp">
-  <img src="docs/readme/lezione-chiaro.webp" width="100%" alt="La lezione d'esempio aperta in RT: titolo, unità numerate con il minuto dell'audio e testo rielaborato">
-</picture>
+<img src="docs/readme/schermate.webp" width="100%" alt="Tre finestre di RT: l'elenco delle lezioni, il calendario della settimana e una lezione aperta con slide, evidenziazioni e minuto dell'audio">
 
 </div>
 
@@ -147,16 +144,6 @@ Altro, elencato in [`docs/`](docs/README.md): [`docs/API.md`](docs/API.md) e [`d
 - **Domande**: il server [Discord](https://discord.gg/caqnzNyXnE).
 - **Codice**: le pull request vanno sul branch beta in corso, con le loro righe nel [CHANGELOG](CHANGELOG.md). Dettagli in [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Vulnerabilità**: in privato, come spiega [SECURITY.md](SECURITY.md).
-
-## Firma del codice (Code signing policy)
-
-Gli installer per Windows sono firmati gratuitamente, a partire dalla prima release dopo l’approvazione di SignPath: *Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).*
-
-- **Chi firma:** solo gli installer prodotti dal workflow `release.yml` di questo repository, a partire dal codice in `main`, vengono inviati alla firma.
-- **Ruoli:** autore, revisore e approvatore delle release è [@atturk](https://github.com/atturk). Ogni firma va approvata a mano.
-- **App per Mac:** non è firmata con un ID sviluppatore Apple. Al primo avvio si apre da Impostazioni di Sistema › Privacy e sicurezza › «Apri comunque».
-
-*This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.*
 
 ## Licenza
 
