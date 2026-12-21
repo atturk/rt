@@ -1,7 +1,7 @@
 -r requirements.txt
-pytest>=9.1
-pytest-xdist>=3.8
-httpx>=0.28
+pytest>=9.2.0
+pytest-xdist>=3.9.0
+httpx>=0.29.0
 pytest-cov>=7.1
-hypothesis>=6.170
-schemathesis>=4.32
+hypothesis>=6.177.1
+schemathesis>=4.36.3
