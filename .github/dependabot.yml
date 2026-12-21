@@ -1,17 +1,29 @@
-# Aggiornamenti automatici: action dei workflow (fissate a SHA), dipendenze Python e frontend.
+# Aggiornamenti automatici mensili raggruppati: action, Python e frontend.
 version: 2
 updates:
-  - package-ecosystem: github-actions
-    directory: /
+  - package-ecosystem: "github-actions"
+    directory: "/"
     schedule:
-      interval: weekly
-  - package-ecosystem: pip
-    directory: /
+      interval: "monthly"
+    groups:
+      all-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "pip"
+    directory: "/"
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-  - package-ecosystem: npm
-    directory: /frontend
+      interval: "monthly"
+    groups:
+      all-pip:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "npm"
+    directory: "/frontend"
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
+      interval: "monthly"
+    groups:
+      all-npm:
+        patterns:
+          - "*"
