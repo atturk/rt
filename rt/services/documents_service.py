@@ -7,7 +7,10 @@ from rt.core.lesson_paths import lesson_path
 from rt.services.context import phase_scope
 from rt.storage import fs
 
-DEBOUNCE_SECONDS = 30.0
+# Decisioni della Verifica, immagini, ripristini: il documento si aggiorna quasi subito.
+DEBOUNCE_SECONDS = 3.0
+# Modifiche nell'editor: una sola riscrittura quando l'utente smette di scrivere.
+EDIT_DEBOUNCE_SECONDS = 30.0
 STATE_FILE = "documents.json"
 
 
@@ -54,7 +57,7 @@ def ensure_documents_queued(lesson_dir, queue=None, not_before=None):
             return None  # il comando CLI senza DB continua a scrivere con rt build
         queue = queue or DbJobQueue(db)
         if not_before is None and state.get("changed_at") is not None:
-            not_before = float(state["changed_at"]) + DEBOUNCE_SECONDS
+            not_before = _due_at(state)
         active = queue.list(state=[JobState.QUEUED.value, JobState.RUNNING.value],
                             lesson_id=lesson_dir, job_type="documents")
         if active:
@@ -65,16 +68,23 @@ def ensure_documents_queued(lesson_dir, queue=None, not_before=None):
         return queue.enqueue("documents", lesson_dir, payload, created_by="documents")
 
 
-def request_documents(lesson_dir):
+def _due_at(state) -> float:
+    due = state.get("due_at")
+    return float(due) if due is not None else float(state["changed_at"]) + DEBOUNCE_SECONDS
+
+
+def request_documents(lesson_dir, delay: float | None = None):
     """Segna l'ultimo cambio sotto lo stesso lock di decisione o salvataggio."""
     if not _ready(lesson_dir):
         return None
     with lesson_lock(lesson_dir):
         now = time.time()
+        if delay is None:
+            delay = DEBOUNCE_SECONDS
         state = _load(lesson_dir)
-        state.update(changed_at=now, version=state.get("version", 0) + 1)
+        state.update(changed_at=now, due_at=now + delay, version=state.get("version", 0) + 1)
         _save(lesson_dir, state)
-        return ensure_documents_queued(lesson_dir, not_before=now + DEBOUNCE_SECONDS)
+        return ensure_documents_queued(lesson_dir, not_before=now + delay)
 
 
 def run_documents(lesson_dir, ctx=None):
@@ -88,7 +98,7 @@ def run_documents(lesson_dir, ctx=None):
             state = _load(lesson_dir)
             if not state or state.get("version") == state.get("written_version"):
                 return scope.complete({"status": "updated", "skipped": True, "lesson_dir": lesson_dir})
-            due_at = float(state["changed_at"]) + DEBOUNCE_SECONDS
+            due_at = _due_at(state)
             remaining = due_at - time.time()
             if remaining > 0:
                 raise DocumentsDeferred(due_at)

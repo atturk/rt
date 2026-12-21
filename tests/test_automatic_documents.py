@@ -62,7 +62,7 @@ def fast_clock(monkeypatch, lesson):
     clock = SimpleNamespace(now=state(lesson)["changed_at"])
     clock.time = lambda: clock.now
     def advance_to_due():
-        clock.now = state(lesson)["changed_at"] + DEBOUNCE_SECONDS + 0.01
+        clock.now = state(lesson)["due_at"] + 0.01
     clock.advance_to_due = advance_to_due
     monkeypatch.setattr("rt.services.documents_service.time", clock)
     return clock
@@ -92,7 +92,6 @@ def test_three_decisions_share_job_and_real_debounce_writes_final_files(lesson, 
     assert len(queue.list(lesson_id=lesson, job_type="documents")) == 1
     assert state(lesson)["version"] == 3
     changed_at = state(lesson)["changed_at"]
-    assert DEBOUNCE_SECONDS >= 25
     # Prima della scadenza il job non occupa il worker: run_once ritorna subito None.
     started = time.time()
     assert Worker(queue, job_types=["documents"]).run_once() is None
@@ -193,7 +192,7 @@ def test_running_documents_allow_api_decisions_and_editor_saves(lesson, rt_db, a
     queue = DbJobQueue(rt_db)
     worker = Worker(queue, job_types=["documents"])
     worker.register()
-    due = datetime.fromtimestamp(state(lesson)["changed_at"] + DEBOUNCE_SECONDS + 0.01, tz=timezone.utc).replace(tzinfo=None)
+    due = datetime.fromtimestamp(state(lesson)["due_at"] + 0.01, tz=timezone.utc).replace(tzinfo=None)
     job = queue.claim(worker.worker_id, ["documents"], now=due)
     assert job is not None
     lesson_id = api_client.get("/api/v1/lessons").json()[0]["id"]
@@ -272,7 +271,7 @@ def test_restore_during_running_documents_restarts_debounce_and_writes_restored_
     queue = DbJobQueue(rt_db)
     worker = Worker(queue, job_types=["documents"])
     worker.register()
-    due = datetime.fromtimestamp(state(lesson)["changed_at"] + DEBOUNCE_SECONDS + 0.01, tz=timezone.utc).replace(tzinfo=None)
+    due = datetime.fromtimestamp(state(lesson)["due_at"] + 0.01, tz=timezone.utc).replace(tzinfo=None)
     job = queue.claim(worker.worker_id, ["documents"], now=due)
     assert job is not None
     result = restore_pipeline_version(None, lesson)

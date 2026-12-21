@@ -1,5 +1,23 @@
 # Novità di RT
 
+## 4.3.14b1 — 2026-12-21
+
+### Novità
+
+- **Più unità insieme nello Studio**: Shift+← → o Shift+clic sulla barra delle unità selezionano più unità; S ne cambia lo stato insieme (il primo S le rende uguali all'unità di partenza), ⌘K copia le keywords di tutte senza doppioni, ⌥⌘C le copia in Markdown.
+- **Installazione su Mac più chiara**: nel .dmg c'è il file «Se RT non si apre» con i passaggi di Apri comunque e il comando per il Terminale.
+
+### Modifiche
+
+- **Modifica del testo più tranquilla**: lo stato del salvataggio è una piccola icona fissa nella barra in alto, al posto delle scritte sopra il testo che spostavano l'editor; il cursore resta dove sei dopo il salvataggio; il documento finale si aggiorna una volta quando smetti di scrivere, e «Aggiornamento documento» non riempie più Lavorazioni.
+- **Novità nell'app**: mostra le versioni stabili e solo le beta della versione in prova.
+- **Timbro nel PDF**: «Rielaborato con RT» in alto a destra, allineato al QR.
+
+### Correzioni
+
+- RT parte anche se la configurazione contiene impostazioni di una versione più nuova: le ignora con un avviso nel registro.
+- Un'altra app sulla stessa porta non viene più scambiata per RT.
+
 ## 4.3.13 — 2026-12-19
 
 Raccoglie le beta da 4.3.13b1 a 4.3.13b8 e le ultime novità: Guida riscritta in una finestra a parte, domande vaste rinnovate, modalità zen migliorata, accesso più semplice dagli altri dispositivi.

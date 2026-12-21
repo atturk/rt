@@ -403,8 +403,8 @@ def save_document_edit(lesson_dir: str, markdown: str) -> Dict[str, Any]:
         _clear_unplaced_for_hashes(lesson_dir, placed_hashes)
     changed = bool(changed_units or edits_changed or plan["placement_changed"])
     if changed:
-        from rt.services.documents_service import request_documents
-        request_documents(lesson_dir)
+        from rt.services import documents_service
+        documents_service.request_documents(lesson_dir, delay=documents_service.EDIT_DEBOUNCE_SECONDS)
     build_status, build_reason = check_phase_status(lesson_dir, "build")
     from rt.services.lesson_service import load_markdown_preview
     return {
