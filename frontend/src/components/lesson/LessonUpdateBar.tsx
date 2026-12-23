@@ -114,7 +114,7 @@ export function LessonUpdateBar({ lessonId, className, inPanel = false }: Lesson
         <div className="flex items-center gap-2 text-meta text-foreground">
           <RotateCw className="size-4 animate-spin text-muted-foreground" aria-hidden />
           <span>
-            Aggiornamento in corso · {lastMode === 'rebuild' ? 'Ricostruisci' : 'Estendi'}
+            Aggiornamento in corso · {(job.mode ?? lastMode) === 'rebuild' ? 'Ricostruisci' : 'Estendi'}
             {job.message ? ` · ${job.message}` : ''}
           </span>
         </div>

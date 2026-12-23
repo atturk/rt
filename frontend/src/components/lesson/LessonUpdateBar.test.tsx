@@ -11,7 +11,7 @@ const mockUndoMutate = vi.fn()
 const mockReorderMutate = vi.fn()
 const mockPrimaryMutate = vi.fn()
 const mockStartJob = vi.fn()
-let mockJob = { running: false, percent: null as number | null, message: null as string | null, error: null as string | null }
+let mockJob: { running: boolean; percent: number | null; message: string | null; error: string | null; mode?: string | null } = { running: false, percent: null, message: null, error: null }
 let mockUpdateError: Error | null = null
 let mockLessonData: any = {
   phases: { prepare: 'VALID', outline: 'VALID' },
@@ -324,6 +324,16 @@ describe('LessonUpdateBar', () => {
     expect(screen.getByText(/Aggiornamento in corso · Estendi · Scaletta/)).toBeInTheDocument()
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '40')
     expect(screen.queryByTestId('bar-update-main-btn')).toBeNull()
+  })
+
+  it('durante il job mostra la modalità vera del job, anche se il clic era in un\'altra riga', () => {
+    mockSourcesData = {
+      sources: [], has_unused_sources: true, can_undo: false, ultimo_aggiornamento: null,
+      principale: '', ordine_usato: [], principale_usato: null, solo_ricostruzione: false,
+    }
+    mockJob = { running: true, percent: 10, message: 'Scaletta', error: null, mode: 'rebuild' }
+    renderBar()
+    expect(screen.getByText(/Aggiornamento in corso · Ricostruisci · Scaletta/)).toBeInTheDocument()
   })
 
   it("mostra l'errore dell'aggiornamento (409)", () => {
