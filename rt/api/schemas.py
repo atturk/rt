@@ -641,6 +641,7 @@ SuggestedQuestionType = str
 
 class StudyUnit(BaseModel):
     immagini_sezione: List[str] = Field(default_factory=list)
+    immagini_sezione_macro: List[str] = Field(default_factory=list)
     start_formatted: Optional[str] = None
     suggested_qtype: Optional[SuggestedQuestionType] = None
     id: str

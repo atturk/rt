@@ -1292,6 +1292,7 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
 .rt-strip .thumb { flex: none; width: 136px; height: 90px; border: 1px solid var(--border); border-radius: 8px; padding: 0; background: var(--muted); overflow: hidden; scroll-snap-align: start; position: relative; cursor: pointer; display: block; }
 .rt-strip .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .rt-strip .thumb:hover { border-color: var(--accent-foreground); }
+.rt-strip .thumb .macro { position: absolute; left: 4px; top: 4px; background: var(--foreground); color: var(--background); font-size: 10px; padding: 1px 5px; border-radius: 4px; font-variant-numeric: tabular-nums; line-height: 1.2; font-weight: 600; opacity: 0.85; }
 .rt-strip .thumb .pg { position: absolute; right: 4px; bottom: 4px; background: var(--foreground); color: var(--background); font-size: 10px; padding: 1px 5px; border-radius: 4px; font-variant-numeric: tabular-nums; line-height: 1.2; font-weight: 500; }
 
 .rt-strip .rail::before, .rt-strip .rail::after { content: ''; position: absolute; top: 0; bottom: 4px; width: 28px; pointer-events: none; opacity: 0; transition: opacity .15s ease; z-index: 1; }
