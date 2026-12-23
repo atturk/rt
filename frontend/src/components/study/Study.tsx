@@ -1491,8 +1491,17 @@ export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1
   useEffect(() => {
     const root = ref.current
     if (!root) return
-    return mountDocumentImageStrips(root, [{ unit_id: unit.id, immagini_sezione: unit.immagini_sezione, start_formatted: unit.start_formatted }], { metaBelow: true })
-  }, [unit.html, unit.id, unit.immagini_sezione, unit.start_formatted])
+    return mountDocumentImageStrips(
+      root,
+      [{
+        unit_id: unit.id,
+        immagini_sezione: unit.immagini_sezione,
+        immagini_sezione_macro: unit.immagini_sezione_macro,
+        start_formatted: unit.start_formatted,
+      }],
+      { metaBelow: true },
+    )
+  }, [unit.html, unit.id, unit.immagini_sezione, unit.immagini_sezione_macro, unit.start_formatted])
   useEffect(() => {
     const root = ref.current
     if (!root) return

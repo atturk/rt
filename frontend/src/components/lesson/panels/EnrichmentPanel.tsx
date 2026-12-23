@@ -38,9 +38,16 @@ import { EDITOR_SCROLL_EVENT } from '@/lib/lessonPanel'
 import { cn } from '@/lib/utils'
 import { RT_SECTION_IMAGE_DRAG_TYPE } from '../imageSections'
 import { IdeaRow } from '../IdeaRow'
-import { EDITOR_REMOVE_IMAGE_OCCURRENCE_EVENT } from '../lessonImages'
+import {
+  EDITOR_ADD_IMAGE_TO_UNIT_EVENT,
+  EDITOR_CURSOR_STATE_EVENT,
+  EDITOR_MOVE_IMAGE_TO_UNIT_EVENT,
+  EDITOR_REMOVE_IMAGE_FROM_UNIT_EVENT,
+  EDITOR_REMOVE_IMAGE_OCCURRENCE_EVENT,
+  EDITOR_REQUEST_CURSOR_STATE_EVENT,
+} from '../lessonImages'
 import { MediaGallery } from './MediaGallery'
-import { groupMediaImages, sectionTitlesFromMarkdown, type MediaGrouping } from './mediaGalleryUtils'
+import { groupMediaImages, sectionTitlesFromMarkdown, unitsFromMarkdown, type MediaGrouping } from './mediaGalleryUtils'
 import { MediaSelectionBar } from './MediaSelectionBar'
 import { ImageInfoModal, type ImageInfoTarget } from '@/components/images/ImageInfoModal'
 import { DescribeHintDialog } from '@/components/images/DescribeHintDialog'
@@ -103,6 +110,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const [sectionDragActive, setSectionDragActive] = useState(false)
   const [selectedNames, setSelectedNames] = useState<Set<string>>(new Set())
   const [canInsertAtCursor, setCanInsertAtCursor] = useState(false)
+  const [editorEditable, setEditorEditable] = useState(false)
   const navigate = useNavigate()
   const sourcesQuery = useSources(id)
   const archiveSummary = useArchiveSummary(lessonQuery.data?.materia)
@@ -205,9 +213,10 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
       setMediaDragActive(false)
     }
     const onCursorState = (e: Event) => {
-      const custom = e as CustomEvent<{ hasCursor: boolean }>
+      const custom = e as CustomEvent<{ hasCursor: boolean; editable?: boolean }>
       if (custom.detail !== undefined) {
         setCanInsertAtCursor(Boolean(custom.detail.hasCursor))
+        setEditorEditable(Boolean(custom.detail.editable ?? custom.detail.hasCursor))
       }
     }
     const onMediaSelect = (e: Event) => {
@@ -221,14 +230,14 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
     window.addEventListener('dragend', onDragEnd)
     window.addEventListener(ENRICHMENT_MEDIA_DRAG_EVENT, onMediaDrag)
     window.addEventListener(ENRICHMENT_MEDIA_DROP_EVENT, onMediaDrop)
-    window.addEventListener('rt-editor-cursor-state', onCursorState)
+    window.addEventListener(EDITOR_CURSOR_STATE_EVENT, onCursorState)
     window.addEventListener('rt-media-select', onMediaSelect)
-    window.dispatchEvent(new CustomEvent('rt-editor-request-cursor-state'))
+    window.dispatchEvent(new CustomEvent(EDITOR_REQUEST_CURSOR_STATE_EVENT))
     return () => {
       window.removeEventListener('dragend', onDragEnd)
       window.removeEventListener(ENRICHMENT_MEDIA_DRAG_EVENT, onMediaDrag)
       window.removeEventListener(ENRICHMENT_MEDIA_DROP_EVENT, onMediaDrop)
-      window.removeEventListener('rt-editor-cursor-state', onCursorState)
+      window.removeEventListener(EDITOR_CURSOR_STATE_EVENT, onCursorState)
       window.removeEventListener('rt-media-select', onMediaSelect)
     }
   }, [])
@@ -299,6 +308,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
     return true
   })
   const sectionTitles = sectionTitlesFromMarkdown(docQuery.data?.markdown)
+  const docUnits = unitsFromMarkdown(docQuery.data?.markdown)
   // Stesso ordine della galleria: l'indice che la galleria passa al visore punta all'immagine giusta.
   const displayedImages = groupMediaImages(filteredImages, mediaGrouping, sectionTitles).flatMap((g) => g.images)
   const placementLabel =
@@ -468,6 +478,46 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
 
   // Le pagine dei materiali (non copiate o copiate) si tolgono togliendo la fonte.
   const canDelete = imageList.some((img) => selectedNames.has(img.name) && img.in_assets && !img.source?.startsWith('material:'))
+
+  const handleMoveImageToUnit = (img: LessonImage, fromUnit: string, toUnit: string) => {
+    window.dispatchEvent(
+      new CustomEvent(EDITOR_MOVE_IMAGE_TO_UNIT_EVENT, {
+        detail: { name: img.name, fromUnit, toUnit },
+      }),
+    )
+  }
+
+  const handleAddImageToUnit = async (img: LessonImage, toUnit: string) => {
+    if (!img.in_assets) {
+      const sourceId = materialSourceId(img.source)
+      if (!sourceId || img.page == null) return
+      try {
+        const copied = await copyMaterialPage(id, sourceId, img.page)
+        window.dispatchEvent(
+          new CustomEvent(EDITOR_ADD_IMAGE_TO_UNIT_EVENT, {
+            detail: { name: copied.name, toUnit, alt_text: copied.alt_text },
+          }),
+        )
+        void refreshImages()
+      } catch {
+        // Pagina non copiata (job in corso): niente riferimento rotto nel testo.
+      }
+      return
+    }
+    window.dispatchEvent(
+      new CustomEvent(EDITOR_ADD_IMAGE_TO_UNIT_EVENT, {
+        detail: { name: img.name, toUnit, alt_text: img.alt_text || img.name },
+      }),
+    )
+  }
+
+  const handleRemoveImageFromUnit = (img: LessonImage, fromUnit: string) => {
+    window.dispatchEvent(
+      new CustomEvent(EDITOR_REMOVE_IMAGE_FROM_UNIT_EVENT, {
+        detail: { name: img.name, fromUnit },
+      }),
+    )
+  }
 
   const handleRemoveFromText = async () => {
     for (const el of selectedEnrichment) {
@@ -906,6 +956,8 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
             view={mediaView}
             grouping={mediaGrouping}
             sectionTitles={sectionTitles}
+            units={docUnits}
+            editable={editorEditable}
             onToggleSelect={(name) =>
               setSelectedNames((prev) => {
                 const next = new Set(prev)
@@ -934,6 +986,9 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
             onClearSelection={() => setSelectedNames(new Set())}
             onOpenViewer={handleOpenViewer}
             onScrollToMedia={scrollToMedia}
+            onMoveImageToUnit={handleMoveImageToUnit}
+            onAddImageToUnit={(img, toUnit) => void handleAddImageToUnit(img, toUnit)}
+            onRemoveImageFromUnit={handleRemoveImageFromUnit}
           />
         )}
 
