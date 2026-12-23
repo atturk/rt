@@ -1551,9 +1551,11 @@ def test_pause_is_immediate_when_download_stream_stalls(isolated_data, monkeypat
     try:
         components.start_download(components.TRANSCRIPTION_ID)
         deadline = _time.monotonic() + 10
-        while components._transcription_partial_bytes() < 256 * 1024 and _time.monotonic() < deadline:
+        # Basta che il flusso sia partito: quanti byte arrivano su disco prima dello stallo dipende dai buffer.
+        while components._transcription_partial_bytes() == 0 and _time.monotonic() < deadline:
             _time.sleep(0.05)
-        assert components._transcription_partial_bytes() >= 256 * 1024
+        assert components._transcription_partial_bytes() > 0
+        _time.sleep(0.2)
 
         started = _time.monotonic()
         status = components.cancel_download(components.TRANSCRIPTION_ID)
