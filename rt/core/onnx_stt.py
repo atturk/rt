@@ -25,6 +25,7 @@ import os
 import re
 import shutil
 import socket
+import _socket as _socket_mod
 import subprocess
 import sys
 import threading
@@ -272,6 +273,14 @@ def abort_on_cancel(resp: Any, cancel_token: Optional[Any]) -> Iterator[None]:
             sock.shutdown(socket.SHUT_RDWR)
         except OSError:
             pass
+        if sys.platform == "win32":
+            # Su Windows shutdown() non sblocca una recv() ferma in un altro thread: serve chiudere
+            # davvero il socket (closesocket). socket.close() non lo fa finché il file della
+            # risposta lo tiene aperto, quindi si chiama la close del socket di basso livello.
+            try:
+                _socket_mod.socket.close(sock)
+            except OSError:
+                pass
 
     unregister = register(abort)
     try:
