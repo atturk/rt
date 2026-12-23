@@ -11,7 +11,7 @@ const mockUndoMutate = vi.fn()
 const mockReorderMutate = vi.fn()
 const mockPrimaryMutate = vi.fn()
 const mockStartJob = vi.fn()
-let mockJob = { running: false, percent: null as number | null, message: null as string | null, error: null as string | null }
+let mockJob: { running: boolean; percent: number | null; message: string | null; error: string | null; mode?: string | null } = { running: false, percent: null, message: null, error: null }
 let mockUpdateError: Error | null = null
 let mockLessonData: any = {
   phases: { prepare: 'VALID', outline: 'VALID' },
