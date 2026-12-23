@@ -27,7 +27,7 @@ import tarfile
 import tempfile
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape as xml_escape
@@ -110,6 +110,7 @@ class _ActiveDownload:
     thread: threading.Thread
     cancel_event: threading.Event
     process: Optional[subprocess.Popen[Any]] = None
+    aborts: List[Callable[[], None]] = field(default_factory=list)
 
     @property
     def cancelled(self) -> bool:
@@ -117,6 +118,11 @@ class _ActiveDownload:
 
     def cancel(self) -> None:
         self.cancel_event.set()
+        for abort in list(self.aborts):
+            try:
+                abort()
+            except Exception:
+                pass
         proc = self.process
         if proc is not None and proc.poll() is None:
             try:
@@ -128,9 +134,26 @@ class _ActiveDownload:
 class _CancelFlag:
     """Oggetto compatibile con cancel_token di onnx_stt (attributo .cancelled e raise_if_cancelled)."""
 
-    def __init__(self, event: threading.Event, inner: Optional[Any] = None):
+    def __init__(self, event: threading.Event, inner: Optional[Any] = None,
+                 aborts: Optional[List[Callable[[], None]]] = None):
         self._event = event
         self._inner = inner
+        self._aborts = aborts
+
+    def on_cancel(self, abort: Callable[[], None]) -> Callable[[], None]:
+        """Registra cosa interrompere subito con Pausa (es. la connessione del download)."""
+        aborts = self._aborts
+        if aborts is None:
+            return lambda: None
+        aborts.append(abort)
+        if self._event.is_set():
+            abort()
+
+        def unregister() -> None:
+            if abort in aborts:
+                aborts.remove(abort)
+
+        return unregister
 
     @property
     def cancelled(self) -> bool:
@@ -1154,16 +1177,24 @@ def _download_resumable_file(
             total_hint = start_at + int(content_len)
         mode = "ab" if start_at > 0 else "wb"
         downloaded = start_at
-        with open(part_path, mode) as stream:
-            for chunk in resp.iter_content(chunk_size=64 * 1024):
-                if cancel_token is not None and getattr(cancel_token, "cancelled", False):
-                    raise RuntimeError(cancel_message)
-                if not chunk:
-                    continue
-                stream.write(chunk)
-                downloaded += len(chunk)
-                if on_bytes:
-                    on_bytes(downloaded, total_hint)
+        cancelled = lambda: cancel_token is not None and getattr(cancel_token, "cancelled", False)  # noqa: E731
+        with open(part_path, mode) as stream, onnx_stt.abort_on_cancel(resp, cancel_token):
+            try:
+                for chunk in resp.iter_content(chunk_size=64 * 1024):
+                    if cancelled():
+                        raise RuntimeError(cancel_message)
+                    if not chunk:
+                        continue
+                    stream.write(chunk)
+                    downloaded += len(chunk)
+                    if on_bytes:
+                        on_bytes(downloaded, total_hint)
+            except Exception:
+                if cancelled():
+                    raise RuntimeError(cancel_message) from None
+                raise
+            if cancelled():
+                raise RuntimeError(cancel_message)
 
     def _download_from_zero() -> None:
         _remove_part(part_path)
@@ -1817,7 +1848,7 @@ def _run_transcription_thread(active_entry: _ActiveDownload) -> None:
                 "error": None,
             })
             return
-        _download_transcription_under_lock(cancel_token=_CancelFlag(active_entry.cancel_event))
+        _download_transcription_under_lock(cancel_token=_CancelFlag(active_entry.cancel_event, aborts=active_entry.aborts))
     except RuntimeError as exc:
         if "annullat" in str(exc).lower():
             _write_component_state(TRANSCRIPTION_ID, {
@@ -1880,7 +1911,7 @@ def _run_macparakeet_thread(active_entry: _ActiveDownload) -> None:
             })
             return
         _download_macparakeet_under_lock(
-            cancel_token=_CancelFlag(active_entry.cancel_event),
+            cancel_token=_CancelFlag(active_entry.cancel_event, aborts=active_entry.aborts),
             active_entry=active_entry,
         )
     except RuntimeError as exc:
@@ -1987,6 +2018,30 @@ def ensure_libreoffice_vc_runtime(program_dir: str) -> None:
                 shutil.copy2(source, dest)
             except OSError as exc:
                 logger.warning("Copia di %s per LibreOffice non riuscita: %s", name, exc)
+
+
+def _promote_dir_with_retry(src: str, dst: str, timeout: float = 30.0) -> None:
+    """Sposta la cartella estratta al suo posto. Su Windows la rinomina fallisce («Accesso negato»)
+    finché un file dentro è aperto: il soffice.bin della conversione di prova che si sta chiudendo
+    o l'antivirus che controlla i file appena estratti. Si riprova per un po' prima di arrendersi."""
+    deadline = time.monotonic() + timeout
+    delay = 0.25
+    while True:
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError as exc:
+            if time.monotonic() >= deadline:
+                logger.warning("Spostamento di %s in %s non riuscito: %s", src, dst, exc)
+                # Verifica: l'estrazione resta su disco e Riprova la riusa.
+                raise ComponentVerificationError(
+                    "Windows sta ancora usando i file del convertitore (forse l'antivirus li sta "
+                    "controllando). Riprova tra qualche secondo.",
+                    detail=str(exc),
+                ) from None
+            time.sleep(delay)
+            delay = min(delay * 2, 2.0)
+            shutil.rmtree(dst, ignore_errors=True)
 
 
 def _extract_libreoffice_windows(msi_path: str, partial_dir: str) -> str:
@@ -2382,7 +2437,7 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
                 _verify_libreoffice_binary(exe_in_partial)
             shutil.rmtree(final_dir, ignore_errors=True)
             os.makedirs(os.path.dirname(final_dir), exist_ok=True)
-            os.replace(partial_dir, final_dir)
+            _promote_dir_with_retry(partial_dir, final_dir)
         except ComponentVerificationError:
             # Se la verifica fallisce, non cancelliamo subito l'estrazione né il .part: su Riprova si riusano.
             raise
@@ -2440,7 +2495,7 @@ def _run_libreoffice_thread(active_entry: _ActiveDownload) -> None:
                 "error_detail": None,
             })
             return
-        _download_libreoffice_under_lock(cancel_token=_CancelFlag(active_entry.cancel_event))
+        _download_libreoffice_under_lock(cancel_token=_CancelFlag(active_entry.cancel_event, aborts=active_entry.aborts))
     except RuntimeError as exc:
         if "annullat" in str(exc).lower():
             _write_component_state(LIBREOFFICE_ID, {
@@ -2568,6 +2623,16 @@ def cancel_download(component_id: str) -> Dict[str, Any]:
 
     if entry is not None and entry.thread.is_alive():
         entry.thread.join(timeout=2.0)
+    if entry is not None and not entry.thread.is_alive():
+        # Windows: la rimozione del lock può fallire per un attimo (file in uso, antivirus) e il
+        # lock rimasto farebbe sembrare il download ancora attivo per 30 s.
+        lpath = lock_path_for(component_id)
+        for _ in range(10):
+            if not os.path.exists(lpath) or _lock_owner_pid(lpath) != os.getpid():
+                break
+            release_file_lock(lpath)
+            if os.path.exists(lpath):
+                time.sleep(0.1)
 
     if component_id == TRANSCRIPTION_ID:
         ready = onnx_stt.model_ready()

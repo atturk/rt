@@ -1515,3 +1515,130 @@ def test_libreoffice_mac_rejects_app_without_tdf_signature(isolated_data, monkey
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_pause_is_immediate_when_download_stream_stalls(isolated_data, monkeypatch):
+    """Rete ferma a metà file: Pausa chiude la connessione e mette in pausa subito,
+    senza aspettare il timeout di lettura (prima il pulsante tornava «Pausa» e il download restava attivo)."""
+    import time as _time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from rt.core import onnx_stt
+
+    size = 4 * 1024 * 1024
+    release = threading.Event()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            try:
+                self.wfile.write(b"\0" * (256 * 1024))
+                self.wfile.flush()
+                release.wait(30)
+            except OSError:
+                pass
+
+        def log_message(self, *args):
+            pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/encoder.onnx"
+    monkeypatch.delenv("RT_ONNX_OFFLINE", raising=False)
+    monkeypatch.setattr(onnx_stt, "_model_files", lambda: [("encoder.onnx", url, size, None)])
+    try:
+        components.start_download(components.TRANSCRIPTION_ID)
+        deadline = _time.monotonic() + 10
+        while components._transcription_partial_bytes() < 256 * 1024 and _time.monotonic() < deadline:
+            _time.sleep(0.05)
+        assert components._transcription_partial_bytes() >= 256 * 1024
+
+        started = _time.monotonic()
+        status = components.cancel_download(components.TRANSCRIPTION_ID)
+        assert _time.monotonic() - started < 1.5
+        assert status["state"] == "paused"
+        assert not components.is_download_active(components.TRANSCRIPTION_ID)
+        assert components.get_component(components.TRANSCRIPTION_ID)["state"] == "paused"
+    finally:
+        release.set()
+        srv.shutdown()
+
+
+def test_pause_retries_lock_removal_that_fails_once(isolated_data, monkeypatch):
+    """Windows: la prima rimozione del lock può fallire; Pausa deve comunque lasciare il componente in pausa."""
+    import os as _os
+
+    lpath = components.lock_path_for(components.TRANSCRIPTION_ID)
+    _os.makedirs(_os.path.dirname(lpath), exist_ok=True)
+    finished = threading.Event()
+
+    def target(entry):
+        components._acquire_nonblocking(lpath)
+        finished.set()
+
+    entry = components._ActiveDownload(thread=threading.Thread(), cancel_event=threading.Event())
+    entry.thread = threading.Thread(target=target, args=(entry,), daemon=True)
+    components._active[components.TRANSCRIPTION_ID] = entry
+    entry.thread.start()
+    assert finished.wait(5)
+    entry.thread.join(5)
+
+    real_release = components.release_file_lock
+    calls = []
+
+    def flaky_release(path):
+        calls.append(path)
+        if len(calls) > 1:
+            real_release(path)
+
+    monkeypatch.setattr(components, "release_file_lock", flaky_release)
+    try:
+        status = components.cancel_download(components.TRANSCRIPTION_ID)
+    finally:
+        components._active.pop(components.TRANSCRIPTION_ID, None)
+    assert len(calls) >= 2
+    assert not _os.path.exists(lpath)
+    assert status["state"] != "downloading"
+
+
+def test_promote_dir_retries_while_windows_keeps_files_open(tmp_path, monkeypatch):
+    """Windows: la cartella estratta di LibreOffice non si rinomina finché un file è aperto
+    (soffice.bin che si chiude, antivirus): si riprova invece di fallire con «Accesso negato»."""
+    import os as _os
+
+    src = tmp_path / "libreoffice.partial"
+    dst = tmp_path / "libreoffice"
+    (src / "program").mkdir(parents=True)
+    (src / "program" / "soffice.exe").write_bytes(b"x")
+    real_replace = _os.replace
+    calls = []
+
+    def flaky_replace(a, b):
+        calls.append(a)
+        if len(calls) < 3:
+            raise PermissionError(5, "Accesso negato")
+        real_replace(a, b)
+
+    monkeypatch.setattr(components.os, "replace", flaky_replace)
+    monkeypatch.setattr(components.time, "sleep", lambda _s: None)
+    components._promote_dir_with_retry(str(src), str(dst))
+    assert len(calls) == 3
+    assert (dst / "program" / "soffice.exe").is_file()
+
+
+def test_promote_dir_gives_up_keeping_extraction_for_retry(tmp_path, monkeypatch):
+    src = tmp_path / "libreoffice.partial"
+    src.mkdir()
+
+    def always_denied(a, b):
+        raise PermissionError(5, "Accesso negato")
+
+    monkeypatch.setattr(components.os, "replace", always_denied)
+    monkeypatch.setattr(components.time, "sleep", lambda _s: None)
+    with pytest.raises(components.ComponentVerificationError) as info:
+        components._promote_dir_with_retry(str(src), str(tmp_path / "libreoffice"), timeout=0)
+    assert "Riprova" in str(info.value)
+    assert "Accesso negato" in (info.value.detail or "")
+    assert src.is_dir()
