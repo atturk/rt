@@ -8,3 +8,26 @@ export function normalizeMarkdown(md: string): string {
     .replace(/(!\[[^\]]*\]\()\.\/assets\/images\//g, '$1assets/images/')
     .replace(/\n+$/, '')
 }
+
+/** Firma ordinata di tutte le occorrenze `unità:nome` nel Markdown (rileva copie e spostamenti). */
+export function imageOccurrencesSignature(doc: string): string {
+  const occurrences: string[] = []
+  let currentUnit = ''
+  const regex = /!\[[^\]]*\]\((?:\.\/)?assets\/images\/([A-Za-z0-9_.-]+)(?:#[^)]*)?\)/g
+  for (const line of doc.split(/\r?\n/)) {
+    const sub = /^###\s+(\d+(?:\.\d+)*)/.exec(line)
+    if (sub) {
+      currentUnit = sub[1]
+    } else {
+      const macro = /^##\s+(\d+)/.exec(line)
+      if (macro) currentUnit = macro[1]
+    }
+    regex.lastIndex = 0
+    let m: RegExpExecArray | null
+    while ((m = regex.exec(line)) !== null) {
+      occurrences.push(`${currentUnit}:${m[1]}`)
+    }
+  }
+  occurrences.sort()
+  return occurrences.join('\n')
+}

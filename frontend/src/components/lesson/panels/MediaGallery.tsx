@@ -1,12 +1,21 @@
-import { CheckSquare, ChevronDown, FileText, Scissors } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { CheckSquare, ChevronDown, FileText, Plus, Scissors, X } from 'lucide-react'
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 
 import type { LessonImage } from '@/api/images'
 import { Tooltip } from '@/components/ui/tooltip'
+import { useMenuPosition } from '@/lib/useMenuPosition'
 import { cn } from '@/lib/utils'
 import { startDragPreview, stopDragPreview } from '../dragPreview'
-import { flashAndScroll, groupMediaImages, isSinglePhoto, photoCaption, type MediaGrouping } from './mediaGalleryUtils'
+import {
+  flashAndScroll,
+  groupMediaImages,
+  isSinglePhoto,
+  photoCaption,
+  type DocUnit,
+  type MediaGrouping,
+} from './mediaGalleryUtils'
+import { UnitPicker } from './UnitPicker'
 
 interface MediaGalleryProps {
   lessonId?: number
@@ -16,6 +25,10 @@ interface MediaGalleryProps {
   /** Raggruppamento: per file (foto singole insieme) o per sezione della lezione. */
   grouping?: MediaGrouping
   sectionTitles?: Record<string, string>
+  /** Unità valide nel documento (sezioni ## N. e sottounità ### N.M). */
+  units?: DocUnit[]
+  /** True solo quando l'editor è aperto e modificabile (non in sola lettura). */
+  editable?: boolean
   onToggleSelect: (name: string) => void
   onSelectRange: (names: string[]) => void
   onSelectGroup: (groupImages: LessonImage[]) => void
@@ -24,6 +37,120 @@ interface MediaGalleryProps {
   onOpenViewer: (flatIndex: number) => void
   onCrop?: (image: LessonImage) => void
   onScrollToMedia?: (target: { imageName?: string | null; unitId?: string | null }) => void
+  onMoveImageToUnit?: (image: LessonImage, fromUnit: string, toUnit: string) => void
+  onAddImageToUnit?: (image: LessonImage, toUnit: string) => void
+  onRemoveImageFromUnit?: (image: LessonImage, fromUnit: string) => void
+}
+
+const MAX_VISIBLE_CHIPS = 2
+
+interface UnitChipProps {
+  unitId: string
+  title?: string
+  flashing: boolean
+  editable: boolean
+  onClick: () => void
+  onStartMove: () => void
+  onRemove?: () => void
+}
+
+function UnitChip({
+  unitId,
+  title,
+  flashing,
+  editable,
+  onClick,
+  onStartMove,
+  onRemove,
+}: UnitChipProps) {
+  const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const longPressTriggeredRef = useRef(false)
+  const tooltipText = title ? `${unitId} ${title}` : unitId
+
+  const clearLongPress = () => {
+    if (longPressRef.current) {
+      clearTimeout(longPressRef.current)
+      longPressRef.current = null
+    }
+  }
+
+  useEffect(() => clearLongPress, [])
+
+  const chip = (
+    <Tooltip content={tooltipText} side="top" describe={false}>
+      {(trigger) => (
+        <button
+          type="button"
+          aria-label={`Vai a ${unitId}`}
+          data-testid={`unit-chip-${unitId}`}
+          {...trigger}
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            trigger.onPointerDown()
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (longPressTriggeredRef.current) {
+              longPressTriggeredRef.current = false
+              return
+            }
+            onClick()
+          }}
+          onDoubleClick={(e) => {
+            e.stopPropagation()
+            if (editable) onStartMove()
+          }}
+          onTouchStart={(e) => {
+            e.stopPropagation()
+            if (!editable) return
+            longPressTriggeredRef.current = false
+            clearLongPress()
+            longPressRef.current = setTimeout(() => {
+              longPressTriggeredRef.current = true
+              onStartMove()
+            }, 500)
+          }}
+          onTouchEnd={(e) => {
+            e.stopPropagation()
+            clearLongPress()
+          }}
+          onTouchMove={(e) => {
+            e.stopPropagation()
+            clearLongPress()
+          }}
+          className={cn(
+            'inline-flex h-5 shrink-0 cursor-pointer items-center rounded bg-muted px-1.5 font-mono text-[11px] font-semibold leading-none text-foreground transition-colors hover:bg-primary/15 hover:text-primary focus-visible:outline-2 focus-visible:outline-ring',
+            onRemove && 'pr-4',
+            flashing && 'rt-unit-chip-flash',
+          )}
+        >
+          {unitId}
+        </button>
+      )}
+    </Tooltip>
+  )
+
+  if (!onRemove) return chip
+
+  return (
+    <span className="group/chip relative inline-flex shrink-0 items-center">
+      {chip}
+      <button
+        type="button"
+        aria-label={`Togli da ${unitId}`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation()
+          onRemove()
+        }}
+        className="absolute right-0.5 flex size-3.5 cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-opacity hover:bg-muted-foreground/20 hover:text-foreground focus:opacity-100 group-hover/chip:opacity-100 group-focus-within/chip:opacity-100"
+      >
+        <X className="size-2.5" aria-hidden />
+      </button>
+    </span>
+  )
 }
 
 interface MediaCellProps {
@@ -32,10 +159,17 @@ interface MediaCellProps {
   isSelected: boolean
   view: 'rows' | 'grid'
   lessonId?: number
+  units: DocUnit[]
+  unitTitleMap: Map<string, string>
+  editable: boolean
   isPeekActive?: boolean
   onImageClick: (img: LessonImage, flatIndex: number, e: React.MouseEvent | boolean) => void
   onDragStart: (e: React.DragEvent, img: LessonImage) => void
   onOpenViewer: (flatIndex: number) => void
+  onScrollToMedia?: (target: { imageName?: string | null; unitId?: string | null }) => void
+  onMoveImageToUnit?: (image: LessonImage, fromUnit: string, toUnit: string) => void
+  onAddImageToUnit?: (image: LessonImage, toUnit: string) => void
+  onRemoveImageFromUnit?: (image: LessonImage, fromUnit: string) => void
   startLongPress: (index: number) => void
   cancelLongPress: () => void
   onPointerDown: (
@@ -54,32 +188,105 @@ function MediaCell({
   isSelected,
   view,
   lessonId: _lessonId,
+  units,
+  unitTitleMap,
+  editable,
   isPeekActive: _isPeekActive,
   onImageClick,
   onDragStart,
   onOpenViewer,
+  onScrollToMedia,
+  onMoveImageToUnit,
+  onAddImageToUnit,
+  onRemoveImageFromUnit,
   startLongPress,
   cancelLongPress,
   onPointerDown,
   onPointerMove,
   cancelPeekTimer,
 }: MediaCellProps) {
-  const unitText = img.units && img.units.length > 0 ? img.units.join(', ') : null
+  const imageUnits = img.in_document && img.units ? img.units : []
+  const unitText = imageUnits.length > 0 ? imageUnits.join(', ') : null
   const isUnplaced = Boolean(img.unplaced && !img.in_document)
   const unplacedLabel = img.suggested_macro
     ? `Da collocare · forse sez. ${img.suggested_macro}`
     : 'Da collocare'
+  const canEditUnits = editable && img.source !== 'enrichment'
 
-  let captionLabel: string
+  const [pickerState, setPickerState] = useState<
+    | null
+    | { mode: 'add'; inPopover: boolean }
+    | { mode: 'move'; fromUnit: string; inPopover: boolean }
+  >(null)
+  const [popoverOpen, setPopoverOpen] = useState(false)
+  const [flashingUnit, setFlashingUnit] = useState<string | null>(null)
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const overflowRootRef = useRef<HTMLDivElement>(null)
+  const overflowPanelRef = useRef<HTMLDivElement>(null)
+  const popoverId = useId()
+  const popoverPos = useMenuPosition(popoverOpen, overflowRootRef, overflowPanelRef)
+
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!popoverOpen) return
+    const onPointerDownOutside = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null
+      if (
+        !target ||
+        overflowRootRef.current?.contains(target) ||
+        overflowPanelRef.current?.contains(target) ||
+        target.closest('[data-unit-picker-listbox]')
+      ) {
+        return
+      }
+      setPopoverOpen(false)
+      setPickerState((cur) => (cur?.inPopover ? null : cur))
+    }
+    const onKeyDownOutside = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        setPopoverOpen(false)
+        setPickerState((cur) => (cur?.inPopover ? null : cur))
+        overflowRootRef.current?.querySelector('button')?.focus({ preventScroll: true })
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDownOutside)
+    document.addEventListener('keydown', onKeyDownOutside, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDownOutside)
+      document.removeEventListener('keydown', onKeyDownOutside, true)
+    }
+  }, [popoverOpen])
+
+  const triggerFlash = useCallback((unitId: string) => {
+    setFlashingUnit(unitId)
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current)
+    flashTimerRef.current = setTimeout(() => {
+      setFlashingUnit(null)
+    }, 620)
+  }, [])
+
+  let fullCaption: string
+  let shortCaption: string
   if (isSinglePhoto(img) && !img.crop_index) {
     // Le foto stanno nel gruppo «Foto» o in una sezione: «Pag. 1» non direbbe quale foto è.
-    captionLabel = img.source_name ? photoCaption(img.source_name) : img.alt_text || 'Foto'
+    fullCaption = img.source_name ? photoCaption(img.source_name) : img.alt_text || 'Foto'
+    shortCaption = fullCaption
   } else if (img.crop_index) {
-    captionLabel = `Pag. ${img.page} · ritaglio ${img.crop_index}`
+    fullCaption = `Pag. ${img.page} · ritaglio ${img.crop_index}`
+    shortCaption = `p. ${img.page} · r. ${img.crop_index}`
   } else if (img.page != null) {
-    captionLabel = `Pag. ${img.page}`
+    fullCaption = `Pag. ${img.page}`
+    shortCaption = `p. ${img.page}`
   } else {
-    captionLabel = img.alt_text || 'Immagine'
+    fullCaption = img.alt_text || 'Immagine'
+    shortCaption = fullCaption
   }
 
   let ariaLabel: string
@@ -95,13 +302,195 @@ function MediaCell({
       ariaLabel = `Pagina ${img.page}, non usata`
     }
   } else if (isUnplaced) {
-    ariaLabel = `${captionLabel}${unplacedSuffix}`
+    ariaLabel = `${fullCaption}${unplacedSuffix}`
   } else {
     const unitLabel = unitText ?? (img.source === 'pdf' ? 'da PDF' : 'non assegnata')
-    ariaLabel = captionLabel.includes(unitLabel)
-      ? `${captionLabel}: vai nel testo`
-      : `${captionLabel} ${unitLabel}: vai nel testo`
+    ariaLabel = fullCaption.includes(unitLabel)
+      ? `${fullCaption}: vai nel testo`
+      : `${fullCaption} ${unitLabel}: vai nel testo`
   }
+
+  const visibleUnits = imageUnits.slice(0, MAX_VISIBLE_CHIPS)
+  const hiddenUnits = imageUnits.slice(MAX_VISIBLE_CHIPS)
+  const hiddenCount = hiddenUnits.length
+  const flashingInHidden = flashingUnit !== null && hiddenUnits.includes(flashingUnit)
+
+  const handleAlreadyPresent = (unitId: string) => {
+    setPickerState(null)
+    triggerFlash(unitId)
+  }
+
+  const handleCancelPicker = () => {
+    setPickerState(null)
+  }
+
+  const addButton = (inPopover: boolean) => (
+    <Tooltip content="Aggiungi a un'unità" side="top" describe={false} disabled={!canEditUnits}>
+      {(trigger) => (
+        <button
+          type="button"
+          aria-label="Aggiungi a un'unità"
+          disabled={!canEditUnits}
+          data-testid={inPopover ? 'unit-add-popover-button' : 'unit-add-button'}
+          {...trigger}
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            trigger.onPointerDown()
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (!canEditUnits) return
+            setPickerState({ mode: 'add', inPopover })
+          }}
+          className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border border-dashed border-border text-muted-foreground transition-colors hover:border-foreground/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <Plus className="size-3" aria-hidden />
+        </button>
+      )}
+    </Tooltip>
+  )
+
+  const unitChips = (
+    <>
+      {visibleUnits.map((unitId) =>
+        pickerState?.mode === 'move' && !pickerState.inPopover && pickerState.fromUnit === unitId ? (
+          <UnitPicker
+            key={unitId}
+            mode="move"
+            units={units}
+            currentUnits={imageUnits}
+            fromUnit={unitId}
+            onSelect={(toUnit) => {
+              setPickerState(null)
+              onMoveImageToUnit?.(img, unitId, toUnit)
+            }}
+            onCancel={handleCancelPicker}
+          />
+        ) : (
+          <UnitChip
+            key={unitId}
+            unitId={unitId}
+            title={unitTitleMap.get(unitId)}
+            flashing={flashingUnit === unitId}
+            editable={canEditUnits}
+            onClick={() => onScrollToMedia?.({ imageName: img.name, unitId })}
+            onStartMove={() => setPickerState({ mode: 'move', fromUnit: unitId, inPopover: false })}
+          />
+        ),
+      )}
+      {hiddenCount > 0 && (
+        <div ref={overflowRootRef} className="relative inline-flex shrink-0">
+          <Tooltip content={`Altre ${hiddenCount} unità`} side="top" describe={false}>
+            {(trigger) => (
+              <button
+                type="button"
+                aria-label="Mostra tutte le unità"
+                aria-haspopup="dialog"
+                aria-expanded={popoverOpen}
+                aria-controls={popoverOpen ? popoverId : undefined}
+                data-testid="unit-chips-overflow"
+                {...trigger}
+                onPointerDown={(e) => {
+                  e.stopPropagation()
+                  trigger.onPointerDown()
+                }}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setPopoverOpen((v) => !v)
+                }}
+                className={cn(
+                  'inline-flex h-5 shrink-0 cursor-pointer items-center rounded bg-muted px-1.5 font-mono text-[11px] font-semibold leading-none text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+                  flashingInHidden && 'rt-unit-chip-flash',
+                )}
+              >
+                +{hiddenCount}
+              </button>
+            )}
+          </Tooltip>
+          {popoverOpen &&
+            createPortal(
+              <div
+                ref={overflowPanelRef}
+                id={popoverId}
+                role="dialog"
+                aria-label="Tutte le unità"
+                data-testid="unit-chips-popover"
+                style={popoverPos.style}
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+                className="fixed z-50 flex max-w-[260px] flex-wrap items-center gap-1.5 rounded-lg border border-border bg-card p-2 shadow-panel"
+              >
+                {imageUnits.map((unitId) =>
+                  pickerState?.mode === 'move' && pickerState.inPopover && pickerState.fromUnit === unitId ? (
+                    <UnitPicker
+                      key={unitId}
+                      mode="move"
+                      units={units}
+                      currentUnits={imageUnits}
+                      fromUnit={unitId}
+                      onSelect={(toUnit) => {
+                        setPickerState(null)
+                        onMoveImageToUnit?.(img, unitId, toUnit)
+                      }}
+                      onCancel={handleCancelPicker}
+                    />
+                  ) : (
+                    <UnitChip
+                      key={unitId}
+                      unitId={unitId}
+                      title={unitTitleMap.get(unitId)}
+                      flashing={flashingUnit === unitId}
+                      editable={canEditUnits}
+                      onClick={() => onScrollToMedia?.({ imageName: img.name, unitId })}
+                      onStartMove={() => setPickerState({ mode: 'move', fromUnit: unitId, inPopover: true })}
+                      onRemove={
+                        canEditUnits
+                          ? () => onRemoveImageFromUnit?.(img, unitId)
+                          : undefined
+                      }
+                    />
+                  ),
+                )}
+                {pickerState?.mode === 'add' && pickerState.inPopover ? (
+                  <UnitPicker
+                    mode="add"
+                    units={units}
+                    currentUnits={imageUnits}
+                    onSelect={(toUnit) => {
+                      setPickerState(null)
+                      onAddImageToUnit?.(img, toUnit)
+                    }}
+                    onAlreadyPresent={handleAlreadyPresent}
+                    onCancel={handleCancelPicker}
+                  />
+                ) : (
+                  addButton(true)
+                )}
+              </div>,
+              popoverPos.host,
+            )}
+        </div>
+      )}
+      {pickerState?.mode === 'add' && !pickerState.inPopover ? (
+        <UnitPicker
+          mode="add"
+          units={units}
+          currentUnits={imageUnits}
+          onSelect={(toUnit) => {
+            setPickerState(null)
+            onAddImageToUnit?.(img, toUnit)
+          }}
+          onAlreadyPresent={handleAlreadyPresent}
+          onCancel={handleCancelPicker}
+        />
+      ) : (
+        addButton(false)
+      )}
+    </>
+  )
 
   return (
     <div
@@ -127,7 +516,7 @@ function MediaCell({
             ? 'outline-2 outline-primary outline-offset-1 border-primary ring-2 ring-primary/20'
             : 'hover:border-foreground/40',
         )}
-        onPointerDown={(e) => onPointerDown(e, img, captionLabel, unitText)}
+        onPointerDown={(e) => onPointerDown(e, img, fullCaption, unitText)}
         onPointerMove={onPointerMove}
         onPointerUp={cancelPeekTimer}
         onPointerLeave={cancelPeekTimer}
@@ -194,29 +583,25 @@ function MediaCell({
       </button>
 
       {view === 'rows' ? (
-        <div className="flex items-center justify-between gap-2 text-meta text-muted-foreground tabular-nums">
-          <span className="min-w-0 truncate" title={captionLabel}>{captionLabel}</span>
-          <span className="shrink-0 text-right">
-            {img.in_document && unitText ? (
-              <b className="font-semibold text-foreground">{unitText}</b>
-            ) : isUnplaced ? (
-              <span className="font-medium text-warning">{unplacedLabel}</span>
-            ) : (
-              'non usata'
+        <div className="flex min-w-0 flex-nowrap items-center justify-between gap-2 overflow-hidden text-meta text-muted-foreground tabular-nums">
+          <span className="min-w-0 truncate" title={fullCaption}>{shortCaption}</span>
+          <div className="flex shrink-0 flex-nowrap items-center gap-1">
+            {isUnplaced && (
+              <span className="truncate font-medium text-warning">{unplacedLabel}</span>
             )}
-          </span>
+            {unitChips}
+          </div>
         </div>
       ) : (
-        <span className="truncate text-meta text-muted-foreground font-mono tabular-nums">
-          {captionLabel} ·{' '}
-          {img.in_document && unitText ? (
-            <b className="font-semibold text-foreground">{unitText}</b>
-          ) : isUnplaced ? (
-            <span className="font-medium text-warning">{unplacedLabel}</span>
-          ) : (
-            'non usata'
+        <div className="flex min-w-0 flex-nowrap items-center gap-1 overflow-hidden text-meta text-muted-foreground tabular-nums">
+          <span className="min-w-0 truncate font-mono" title={fullCaption}>{shortCaption}</span>
+          {isUnplaced && (
+            <span className="min-w-0 truncate font-medium text-warning">{unplacedLabel}</span>
           )}
-        </span>
+          <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-1">
+            {unitChips}
+          </div>
+        </div>
       )}
     </div>
   )
@@ -229,6 +614,8 @@ export function MediaGallery({
   view = 'rows',
   grouping = 'file',
   sectionTitles,
+  units = [],
+  editable = false,
   onToggleSelect,
   onSelectRange,
   onSelectGroup,
@@ -236,7 +623,11 @@ export function MediaGallery({
   onClearSelection,
   onOpenViewer,
   onScrollToMedia,
+  onMoveImageToUnit,
+  onAddImageToUnit,
+  onRemoveImageFromUnit,
 }: MediaGalleryProps) {
+  const unitTitleMap = new Map(units.map((u) => [u.id, u.title]))
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set())
   const lastClickedIndexRef = useRef<number | null>(null)
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -553,10 +944,17 @@ export function MediaGallery({
                       isSelected={isSelected}
                       view={view}
                       lessonId={lessonId}
+                      units={units}
+                      unitTitleMap={unitTitleMap}
+                      editable={editable}
                       isPeekActive={Boolean(peek)}
                       onImageClick={handleImageClick}
                       onDragStart={handleDragStart}
                       onOpenViewer={handleDoubleClick}
+                      onScrollToMedia={onScrollToMedia}
+                      onMoveImageToUnit={onMoveImageToUnit}
+                      onAddImageToUnit={onAddImageToUnit}
+                      onRemoveImageFromUnit={onRemoveImageFromUnit}
                       startLongPress={startLongPress}
                       cancelLongPress={cancelLongPress}
                       onPointerDown={handlePointerDown}

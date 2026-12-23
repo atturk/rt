@@ -13672,6 +13672,13 @@
             "title": "Immagini Sezione",
             "type": "array"
           },
+          "immagini_sezione_macro": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Immagini Sezione Macro",
+            "type": "array"
+          },
           "key_concepts": {
             "description": "Keywords dell'unità dalla scaletta (vuoto se la scaletta manca)",
             "items": {

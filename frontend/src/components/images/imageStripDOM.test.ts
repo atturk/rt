@@ -194,3 +194,44 @@ it('trascinando una miniatura conserva la larghezza naturale per l’inserimento
   thumb.dispatchEvent(event)
   expect(setData).toHaveBeenCalledWith('application/x-rt-section-image', JSON.stringify({ name: 'small.png', fromUnit: '1.1', width: 160 }))
 })
+
+it('mostra badge sezione con tooltip «Allegato della sezione N» solo sulle miniature macro ereditate', () => {
+  const tooltipSpy = vi.spyOn(domTooltip, 'mountDomTooltip')
+  const unmountSpy = vi.spyOn(domTooltip, 'unmountDomTooltip')
+  const container = document.createElement('div')
+  container.innerHTML = `<h3 data-unit-id="1.2">Titolo</h3>
+    <p><img src="assets/images/propria.png" alt="Slide.pdf, pagina 1" /></p>
+    <p><img src="assets/images/macro.png" alt="Macro.pdf, pagina 4" /></p>
+    <p>Testo</p>`
+  document.body.append(container)
+
+  const cleanup = mountDocumentImageStrips(
+    container,
+    [{
+      unit_id: '1.2',
+      immagini_sezione: ['propria.png', 'macro.png'],
+      immagini_sezione_macro: ['macro.png'],
+      start_formatted: '02:00',
+    }],
+    { metaBelow: true },
+  )
+
+  // La graffetta conta entrambe le immagini nella striscia
+  const button = container.querySelector<HTMLButtonElement>('.rt-unit-images-button')!
+  expect(button.textContent).toBe('2')
+
+  const thumbs = container.querySelectorAll<HTMLButtonElement>('.thumb')
+  expect(thumbs).toHaveLength(2)
+  expect(thumbs[0].querySelector('.macro')).toBeNull()
+  const badge = thumbs[1].querySelector<HTMLElement>('.macro')!
+  expect(badge).not.toBeNull()
+  expect(badge.textContent).toBe('1.')
+  expect(badge.getAttribute('aria-label')).toBe('Allegato della sezione 1')
+  expect(tooltipSpy).toHaveBeenCalledWith(badge, 'Allegato della sezione 1')
+
+  cleanup()
+  expect(unmountSpy).toHaveBeenCalledWith(badge)
+  tooltipSpy.mockRestore()
+  unmountSpy.mockRestore()
+  container.remove()
+})
