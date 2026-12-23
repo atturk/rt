@@ -1,4 +1,4 @@
-import { Archive, CircleDot, FileText, FolderOpen, Image, Layers, LayoutGrid, ListTree, MapPin, Rows3, ScanEye, Sparkles, Upload, X } from 'lucide-react'
+import { Archive, CircleDot, Eye, EyeOff, FileText, FolderOpen, Image, Layers, LayoutGrid, ListTree, MapPin, Rows3, ScanEye, Sparkles, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
@@ -37,6 +37,7 @@ import { assetUrl, kindLabel } from '@/lib/enrichment'
 import { EDITOR_SCROLL_EVENT } from '@/lib/lessonPanel'
 import { cn } from '@/lib/utils'
 import { RT_SECTION_IMAGE_DRAG_TYPE } from '../imageSections'
+import { IdeaRow } from '../IdeaRow'
 import { EDITOR_REMOVE_IMAGE_OCCURRENCE_EVENT } from '../lessonImages'
 import { MediaGallery } from './MediaGallery'
 import { groupMediaImages, sectionTitlesFromMarkdown, type MediaGrouping } from './mediaGalleryUtils'
@@ -990,14 +991,29 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
           <h3 className="text-meta font-semibold uppercase tracking-wider text-muted-foreground">
             Idee per la lezione
           </h3>
-          <IconButton
-            label="Analizza la lezione"
-            icon={Sparkles}
-            className="size-7"
-            disabled={analyze.isPending || enrichmentOff}
-            unavailable={enrichmentOff ? 'Accendi il Classificatore Arricchimento in Impostazioni › Lavorazione' : null}
-            onClick={() => analyze.mutate()}
-          />
+          <div className="flex items-center gap-1">
+            {ignoredCount > 0 && (
+              <IconButton
+                label={
+                  showIgnored
+                    ? `Nascondi le ${ignoredCount} ignorate`
+                    : `Mostra le ${ignoredCount} ignorate`
+                }
+                icon={showIgnored ? EyeOff : Eye}
+                active={showIgnored}
+                className="size-7 min-w-7 [&_svg]:size-4"
+                onClick={() => setShowIgnored((prev) => !prev)}
+              />
+            )}
+            <IconButton
+              label="Analizza la lezione"
+              icon={Sparkles}
+              className="size-7 min-w-7 [&_svg]:size-4"
+              disabled={analyze.isPending || enrichmentOff}
+              unavailable={enrichmentOff ? 'Accendi il Classificatore Arricchimento in Impostazioni › Lavorazione' : null}
+              onClick={() => analyze.mutate()}
+            />
+          </div>
         </div>
 
         {analyze.isError && <ActionErrorAlert error={analyze.error} onDismiss={analyze.reset} />}
@@ -1005,44 +1021,17 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
           <JobProgress jobId={analyze.data.job_id} label="Analisi delle idee" onFinished={refreshEnrichment} />
         )}
 
-        <ul className="flex flex-col divide-y divide-border/60" aria-label="Elenco idee">
+        <ul className="flex flex-col gap-0.5" aria-label="Elenco idee">
           {visibleIdeas.map((e: Schemas['Element']) => (
-            <li key={e.id} className="flex flex-col gap-1.5 py-2.5">
-              <p className="text-meta text-muted-foreground">
-                {kindLabel(e.kind)} · unità {e.unit_id}
-              </p>
-              <p className="text-body font-medium">{e.title || e.description}</p>
-              <div className="flex items-center gap-2 pt-0.5">
-                {e.status !== 'ready' && !e.asset_image && (
-                  <Button
-                    size="sm"
-                    variant="default"
-                    disabled={generate.isPending}
-                    onClick={() => generate.mutate({ element_id: e.id })}
-                  >
-                    <Sparkles className="size-3" /> Genera
-                  </Button>
-                )}
-                {e.status === 'dismissed' ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={action.isPending}
-                    onClick={() => action.mutate({ element: e.id, action: 'restore' })}
-                  >
-                    Ripristina
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={action.isPending}
-                    onClick={() => action.mutate({ element: e.id, action: 'dismiss' })}
-                  >
-                    Ignora
-                  </Button>
-                )}
-              </div>
+            <li key={e.id}>
+              <IdeaRow
+                element={e}
+                generatePending={generate.isPending}
+                actionPending={action.isPending}
+                onGenerate={(elementId) => generate.mutate({ element_id: elementId })}
+                onDismiss={(elementId) => action.mutate({ element: elementId, action: 'dismiss' })}
+                onRestore={(elementId) => action.mutate({ element: elementId, action: 'restore' })}
+              />
             </li>
           ))}
         </ul>
@@ -1051,16 +1040,6 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
           <p className="text-meta text-muted-foreground">
             Nessuna idea.
           </p>
-        )}
-
-        {ignoredCount > 0 && (
-          <button
-            type="button"
-            className="self-start text-meta text-link hover:underline"
-            onClick={() => setShowIgnored(!showIgnored)}
-          >
-            {showIgnored ? 'Nascondi le idee ignorate' : `Mostra le ${ignoredCount} idee ignorate`}
-          </button>
         )}
       </div>
     </div>

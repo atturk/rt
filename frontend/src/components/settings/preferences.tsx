@@ -19,6 +19,7 @@ import { useGeneralPreference } from './useGeneralPreference'
 
 export function AppearanceSection({ settings }: { settings: Settings }) {
   const [theme, setTheme] = usePreference<ThemePreference>('theme', 'sistema')
+  const [ideasInlineStyle, setIdeasInlineStyle] = usePreference<'segnaposto' | 'riga'>('enrichment.idee-nel-testo', 'segnaposto')
   const [rsvp, setRsvp] = useRsvpPrefs()
   const [copy, setCopy] = useCopyFormat()
   const [rate, setRate] = usePreference('audio.rate', 1)
@@ -81,6 +82,18 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
             value={theme}
             onChange={setTheme}
             options={[{ value: 'sistema', label: 'Sistema' }, { value: 'chiaro', label: 'Chiaro' }, { value: 'scuro', label: 'Scuro' }]}
+          />
+        }
+      />
+      <SettingsRow
+        label="Idee nel testo"
+        info="Come compaiono le idee dell'arricchimento in fondo alle unità"
+        control={
+          <SlideToggle
+            label="Idee nel testo"
+            value={ideasInlineStyle}
+            onChange={setIdeasInlineStyle}
+            options={[{ value: 'segnaposto', label: 'Segnaposto' }, { value: 'riga', label: 'Riga' }]}
           />
         }
       />
