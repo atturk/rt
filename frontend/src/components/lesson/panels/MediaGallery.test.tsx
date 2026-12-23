@@ -1,9 +1,9 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { vi } from 'vitest'
 
 import type { LessonImage } from '@/api/images'
 import { MediaGallery } from './MediaGallery'
-import { flashAndScroll } from './mediaGalleryUtils'
+import { flashAndScroll, unitsFromMarkdown } from './mediaGalleryUtils'
 import { MediaSelectionBar } from './MediaSelectionBar'
 
 const mockImages: LessonImage[] = [
@@ -95,11 +95,12 @@ describe('MediaGallery (MS1a & MS1b)', () => {
     expect(screen.getByText('1 usate su 3')).toBeInTheDocument()
     expect(screen.getByText('Dal web')).toBeInTheDocument()
 
-    // Didascalie
-    expect(screen.getByText('Pag. 1')).toBeInTheDocument()
-    expect(screen.getByText('Pag. 2')).toBeInTheDocument()
-    expect(screen.getByText('2.1')).toBeInTheDocument()
-    expect(screen.getAllByText(/non usata/).length).toBe(2)
+    // Didascalie corte con didascalia completa in title
+    expect(screen.getByText('p. 1')).toHaveAttribute('title', 'Pag. 1')
+    expect(screen.getByText('p. 2')).toHaveAttribute('title', 'Pag. 2')
+    expect(screen.getByRole('button', { name: 'Vai a 2.1' })).toHaveTextContent('2.1')
+    expect(screen.queryByText(/non usata/)).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: "Aggiungi a un'unità" })).toHaveLength(mockImages.length)
   })
 
   it('gestisce la vista rows (senza grid-cols-3, riquadro aspect-video) e grid (grid-cols-3)', () => {
@@ -143,7 +144,7 @@ describe('MediaGallery (MS1a & MS1b)', () => {
     expect(group).toHaveClass('grid-cols-3')
     expect(button).toHaveClass('aspect-[4/3]')
     expect(button).not.toHaveClass('aspect-video')
-    expect(screen.getByText(/Pag\. 1 ·/)).toBeInTheDocument()
+    expect(screen.getByText('p. 1')).toHaveAttribute('title', 'Pag. 1')
   })
 
   it('permette di comprimere ed espandere un gruppo', () => {
@@ -889,6 +890,244 @@ describe('MediaSelectionBar', () => {
       />,
     )
     expect(screen.queryByTestId('foreign-source-warning')).not.toBeInTheDocument()
+  })
+})
+
+describe('unitsFromMarkdown', () => {
+  it('estrae ## N. e ### N.M in ordine, ignora titoli senza numero e deduplica', () => {
+    const md = [
+      '# Titolo lezione',
+      '## 1. Introduzione',
+      '### Approfondimento non numerato',
+      '### 1.1 Prima unità',
+      '### 1.2 Seconda unità',
+      '## Titolo libero',
+      '## 2. Sviluppo',
+      '### 2.1. Con punto finale',
+      '### 1.1 Duplicato ignorato',
+    ].join('\n')
+    expect(unitsFromMarkdown(md)).toEqual([
+      { id: '1', title: 'Introduzione' },
+      { id: '1.1', title: 'Prima unità' },
+      { id: '1.2', title: 'Seconda unità' },
+      { id: '2', title: 'Sviluppo' },
+      { id: '2.1', title: 'Con punto finale' },
+    ])
+  })
+})
+
+describe('Chip unità e UnitPicker', () => {
+  const docUnits = [
+    { id: '1', title: 'Sezione uno' },
+    { id: '1.1', title: 'Introduzione' },
+    { id: '1.2', title: 'Continuità' },
+    { id: '1.3', title: 'Bernoulli' },
+    { id: '2', title: 'Pressione' },
+    { id: '2.1', title: 'Idrostatica' },
+    { id: '2.2', title: 'Pascal' },
+    { id: '2.3', title: 'Archimede' },
+  ]
+
+  const multiUnitImg: LessonImage = {
+    name: 'multi.png',
+    url: '/media/multi.png',
+    source_name: 'Slide.pdf',
+    source: 'material:s1:2',
+    alt_text: 'Slide 2',
+    slide_title: '',
+    page: 2,
+    crop_index: 1,
+    in_document: true,
+    units: ['1.1', '1.2', '1.3', '2.1'],
+    in_assets: true,
+    descritta: true,
+    unplaced: false,
+    text_excerpt: '',
+  }
+
+  it('mostra didascalia ritaglio corta, max 2 chip + contatore +K, clic va all’unità senza selezionare la miniatura', () => {
+    const onScrollToMedia = vi.fn()
+    const onToggleSelect = vi.fn()
+    const onRemoveImageFromUnit = vi.fn()
+    const onMoveImageToUnit = vi.fn()
+
+    render(
+      <MediaGallery
+        images={[multiUnitImg]}
+        selectedNames={new Set()}
+        units={docUnits}
+        editable
+        onToggleSelect={onToggleSelect}
+        onSelectRange={vi.fn()}
+        onSelectGroup={vi.fn()}
+        onSelectAll={vi.fn()}
+        onClearSelection={vi.fn()}
+        onOpenViewer={vi.fn()}
+        onScrollToMedia={onScrollToMedia}
+        onRemoveImageFromUnit={onRemoveImageFromUnit}
+        onMoveImageToUnit={onMoveImageToUnit}
+      />,
+    )
+
+    expect(screen.getByText('p. 2 · r. 1')).toHaveAttribute('title', 'Pag. 2 · ritaglio 1')
+    expect(screen.getByRole('button', { name: 'Vai a 1.1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Vai a 1.2' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Vai a 1.3' })).not.toBeInTheDocument()
+
+    const overflow = screen.getByRole('button', { name: 'Mostra tutte le unità' })
+    expect(overflow).toHaveTextContent('+2')
+
+    // Clic singolo sul chip non seleziona la miniatura
+    fireEvent.click(screen.getByRole('button', { name: 'Vai a 1.2' }))
+    expect(onScrollToMedia).toHaveBeenCalledWith({ imageName: 'multi.png', unitId: '1.2' })
+    expect(onToggleSelect).not.toHaveBeenCalled()
+
+    // Popover +K mostra tutti i chip, × per togliere e + in fondo
+    fireEvent.click(overflow)
+    const popover = screen.getByTestId('unit-chips-popover')
+    expect(within(popover).getByRole('button', { name: 'Vai a 1.3' })).toBeInTheDocument()
+    expect(within(popover).getByRole('button', { name: 'Vai a 2.1' })).toBeInTheDocument()
+    expect(within(popover).getByTestId('unit-add-popover-button')).toBeInTheDocument()
+
+    fireEvent.click(within(popover).getByRole('button', { name: 'Togli da 1.3' }))
+    expect(onRemoveImageFromUnit).toHaveBeenCalledWith(multiUnitImg, '1.3')
+
+    // Doppio clic nel popover apre il campo in modalità sposta
+    fireEvent.doubleClick(within(popover).getByRole('button', { name: 'Vai a 2.1' }))
+    const input = within(popover).getByRole('combobox')
+    fireEvent.change(input, { target: { value: '2.2' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onMoveImageToUnit).toHaveBeenCalledWith(multiUnitImg, '2.1', '2.2')
+  })
+
+  it('aggiungi (+): filtra per prefisso id poi titolo, valida, lampeggia se già presente, annulla con Esc', () => {
+    vi.useFakeTimers()
+    const onAddImageToUnit = vi.fn()
+    const singleUnitImg: LessonImage = {
+      ...multiUnitImg,
+      crop_index: undefined,
+      units: ['1.1'],
+    }
+
+    render(
+      <MediaGallery
+        images={[singleUnitImg]}
+        selectedNames={new Set()}
+        units={docUnits}
+        editable
+        onToggleSelect={vi.fn()}
+        onSelectRange={vi.fn()}
+        onSelectGroup={vi.fn()}
+        onSelectAll={vi.fn()}
+        onClearSelection={vi.fn()}
+        onOpenViewer={vi.fn()}
+        onAddImageToUnit={onAddImageToUnit}
+      />,
+    )
+
+    // Apri il picker con +
+    fireEvent.click(screen.getByRole('button', { name: "Aggiungi a un'unità" }))
+    let input = screen.getByRole('combobox')
+    expect(input).toHaveAttribute('aria-expanded', 'true')
+
+    // Al massimo 6 suggerimenti e non include 1.1 (già presente)
+    const options = within(screen.getByRole('listbox')).getAllByRole('option')
+    expect(options.length).toBeLessThanOrEqual(6)
+    expect(options.some((o) => o.textContent?.startsWith('1.1'))).toBe(false)
+
+    // Unità non trovata -> bordo rosso + title="Unità non trovata", Invio non fa nulla
+    fireEvent.change(input, { target: { value: '9.9' } })
+    expect(input).toHaveAttribute('title', 'Unità non trovata')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onAddImageToUnit).not.toHaveBeenCalled()
+    expect(screen.getByRole('combobox')).toBeInTheDocument()
+
+    // Unità già presente -> chiude e fa lampeggiare il chip
+    fireEvent.change(input, { target: { value: '1.1' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    expect(onAddImageToUnit).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Vai a 1.1' })).toHaveClass('rt-unit-chip-flash')
+    act(() => { vi.advanceTimersByTime(650) })
+    expect(screen.getByRole('button', { name: 'Vai a 1.1' })).not.toHaveClass('rt-unit-chip-flash')
+
+    // Esc annulla
+    fireEvent.click(screen.getByRole('button', { name: "Aggiungi a un'unità" }))
+    input = screen.getByRole('combobox')
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+
+    // Filtro per titolo quando nessun id combacia + freccia giù + Invio
+    fireEvent.click(screen.getByRole('button', { name: "Aggiungi a un'unità" }))
+    input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'archim' } })
+    const titleOpts = within(screen.getByRole('listbox')).getAllByRole('option')
+    expect(titleOpts).toHaveLength(1)
+    expect(titleOpts[0]).toHaveTextContent('2.3')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onAddImageToUnit).toHaveBeenCalledWith(singleUnitImg, '2.3')
+
+    vi.useRealTimers()
+  })
+
+  it('tocco lungo 500 ms sul chip apre la modalità sposta', () => {
+    vi.useFakeTimers()
+    const onMoveImageToUnit = vi.fn()
+    render(
+      <MediaGallery
+        images={[{ ...multiUnitImg, units: ['1.1'] }]}
+        selectedNames={new Set()}
+        units={docUnits}
+        editable
+        onToggleSelect={vi.fn()}
+        onSelectRange={vi.fn()}
+        onSelectGroup={vi.fn()}
+        onSelectAll={vi.fn()}
+        onClearSelection={vi.fn()}
+        onOpenViewer={vi.fn()}
+        onMoveImageToUnit={onMoveImageToUnit}
+      />,
+    )
+
+    const chip = screen.getByRole('button', { name: 'Vai a 1.1' })
+    fireEvent.touchStart(chip)
+    act(() => { vi.advanceTimersByTime(500) })
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: '1.3' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onMoveImageToUnit).toHaveBeenCalledWith(expect.objectContaining({ name: 'multi.png' }), '1.1', '1.3')
+    vi.useRealTimers()
+  })
+
+  it('con editable=false i chip restano cliccabili ma +, doppio clic e × sono disattivati/nascosti', () => {
+    const onScrollToMedia = vi.fn()
+    render(
+      <MediaGallery
+        images={[multiUnitImg]}
+        selectedNames={new Set()}
+        units={docUnits}
+        editable={false}
+        onToggleSelect={vi.fn()}
+        onSelectRange={vi.fn()}
+        onSelectGroup={vi.fn()}
+        onSelectAll={vi.fn()}
+        onClearSelection={vi.fn()}
+        onOpenViewer={vi.fn()}
+        onScrollToMedia={onScrollToMedia}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: "Aggiungi a un'unità" })).toBeDisabled()
+    const chip = screen.getByRole('button', { name: 'Vai a 1.1' })
+    fireEvent.click(chip)
+    expect(onScrollToMedia).toHaveBeenCalledWith({ imageName: 'multi.png', unitId: '1.1' })
+    fireEvent.doubleClick(chip)
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mostra tutte le unità' }))
+    const popover = screen.getByTestId('unit-chips-popover')
+    expect(within(popover).queryByRole('button', { name: /Togli da/ })).not.toBeInTheDocument()
   })
 })
 

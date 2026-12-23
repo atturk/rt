@@ -5,9 +5,10 @@ import { createRef, useEffect, useRef } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { imageKeys } from '@/api/images'
 import { AudioProvider } from './audio'
 import { LessonEditor, type LessonEditorActions } from './LessonEditor'
-import { normalizeMarkdown } from './markdownNormalize'
+import { imageOccurrencesSignature, normalizeMarkdown } from './markdownNormalize'
 
 const calls = vi.hoisted(() => ({ post: vi.fn(), put: vi.fn(), remove: vi.fn() }))
 
@@ -183,5 +184,51 @@ describe('LessonEditor sincronizzazione senza rimontaggio', () => {
     expect(updatedView.state.selection.main.anchor).toBe(3)
     expect(updatedView.state.selection.main.head).toBe(8)
     expect(updatedView.hasFocus).toBe(true)
+  })
+
+  it('imageOccurrencesSignature rileva copie e spostamenti tra unità e ignora testo normale', () => {
+    const base = '## 1. Macro\n### 1.1 Prima\n![a](assets/images/a.png)\n### 1.2 Seconda\nTesto'
+    const textChanged = '## 1. Macro\n### 1.1 Prima\n![a](assets/images/a.png#w=200)\n### 1.2 Seconda\nTesto diverso'
+    const copied = '## 1. Macro\n### 1.1 Prima\n![a](assets/images/a.png)\n### 1.2 Seconda\n![a](assets/images/a.png)'
+    const moved = '## 1. Macro\n### 1.1 Prima\nTesto\n### 1.2 Seconda\n![a](assets/images/a.png)'
+
+    expect(imageOccurrencesSignature(base)).toBe(imageOccurrencesSignature(textChanged))
+    expect(imageOccurrencesSignature(base)).not.toBe(imageOccurrencesSignature(copied))
+    expect(imageOccurrencesSignature(base)).not.toBe(imageOccurrencesSignature(moved))
+  })
+
+  it('aggiungere una copia della stessa immagine in un’altra unità invalida imageKeys.list', async () => {
+    const initial = '## 1. Sezione\n### 1.1 Prima\n![a](assets/images/a.png)\n### 1.2 Seconda\nTesto'
+    const actions = createRef<LessonEditorActions>()
+    const query = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const invalidateSpy = vi.spyOn(query, 'invalidateQueries')
+
+    render(
+      <QueryClientProvider client={query}>
+        <MemoryRouter>
+          <AudioProvider>
+            <LessonEditor
+              lessonId={7}
+              document={{ markdown: initial, html: '', sections: [], final: false, pending: false }}
+              hasAudio={false}
+              ready
+              locked={false}
+              actionsRef={actions}
+            />
+          </AudioProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    const view = getView()
+    act(() => {
+      view.dispatch({
+        changes: { from: view.state.doc.length, insert: '\n![a](assets/images/a.png)' },
+      })
+    })
+
+    await act(() => actions.current!.flush())
+    expect(calls.put).toHaveBeenCalledOnce()
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: imageKeys.list(7) })
   })
 })

@@ -58,3 +58,22 @@ it('Studio: graffetta, immagini della sezione e immagini nel testo separate', ()
   expect(view.container.querySelectorAll('.rt-unit-images-section .thumb')).toHaveLength(1)
   expect(view.container.querySelector('p img[width="240"]')).toBeInTheDocument()
 })
+
+it('Studio: badge numero sezione sugli allegati macro ereditati e conteggio nella graffetta', () => {
+  const macroUnit = {
+    ...unit,
+    id: '2.1',
+    start_formatted: '03:00',
+    immagini_sezione: ['propria.png', 'sezione.png'],
+    immagini_sezione_macro: ['sezione.png'],
+    html: '<p><img src="assets/images/propria.png" alt="Slide.pdf, p. 1"></p><p><img src="assets/images/sezione.png" alt="Macro.pdf, p. 5"></p><p>Testo</p>',
+  }
+  const view = render(<UnitText lessonId={1} unit={macroUnit} highlightMode={null} onReady={vi.fn()} />)
+  const button = screen.getByRole('button', { name: 'Mostra le immagini · M' })
+  expect(button).toHaveTextContent('2')
+  fireEvent.click(button)
+  const badges = view.container.querySelectorAll('.rt-unit-images-section .thumb .macro')
+  expect(badges).toHaveLength(1)
+  expect(badges[0]).toHaveTextContent('2.')
+  expect(badges[0]).toHaveAttribute('aria-label', 'Allegato della sezione 2')
+})
