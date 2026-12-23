@@ -17,12 +17,14 @@ funziona anche con questo motore.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import logging
 import math
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -242,6 +244,43 @@ def _check_cancelled(cancel_token: Optional[Any]) -> None:
         cancel_token.raise_if_cancelled()
     elif getattr(cancel_token, "cancelled", False):
         raise RuntimeError("Trascrizione annullata")
+
+
+def _response_socket(resp: Any) -> Optional[Any]:
+    raw = getattr(resp, "raw", None)
+    sock = getattr(getattr(raw, "_connection", None), "sock", None)
+    if sock is None:
+        fp = getattr(getattr(getattr(raw, "_fp", None), "fp", None), "raw", None)
+        sock = getattr(fp, "_sock", None)
+    return sock
+
+
+@contextlib.contextmanager
+def abort_on_cancel(resp: Any, cancel_token: Optional[Any]) -> Iterator[None]:
+    """Con Pausa, chiude la connessione: una lettura ferma (rete lenta o bloccata) si sblocca subito
+    invece di aspettare il timeout di lettura."""
+    register = getattr(cancel_token, "on_cancel", None)
+    if register is None:
+        yield
+        return
+
+    def abort() -> None:
+        sock = _response_socket(resp)
+        if sock is None:
+            return
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    unregister = register(abort)
+    try:
+        yield
+    except Exception:
+        _check_cancelled(cancel_token)
+        raise
+    finally:
+        unregister()
 
 
 def _format_eta(seconds: float) -> str:
@@ -494,7 +533,7 @@ def _stream_response(
     cancel_token: Optional[Any],
 ) -> None:
     mode = "ab" if resume_from > 0 else "wb"
-    with open(part_file, mode) as stream:
+    with open(part_file, mode) as stream, abort_on_cancel(resp, cancel_token):
         for chunk in resp.iter_content(chunk_size=64 * 1024):
             _check_cancelled(cancel_token)
             if not chunk:
@@ -502,6 +541,7 @@ def _stream_response(
             stream.write(chunk)
             if on_chunk:
                 on_chunk(len(chunk))
+        _check_cancelled(cancel_token)
     _verify_and_promote(part_file, dest_file, expected_size, expected_sha256)
 
 

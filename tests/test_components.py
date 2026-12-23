@@ -1515,3 +1515,52 @@ def test_libreoffice_mac_rejects_app_without_tdf_signature(isolated_data, monkey
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_pause_is_immediate_when_download_stream_stalls(isolated_data, monkeypatch):
+    """Rete ferma a metà file: Pausa chiude la connessione e mette in pausa subito,
+    senza aspettare il timeout di lettura (prima il pulsante tornava «Pausa» e il download restava attivo)."""
+    import time as _time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from rt.core import onnx_stt
+
+    size = 4 * 1024 * 1024
+    release = threading.Event()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            try:
+                self.wfile.write(b"\0" * (256 * 1024))
+                self.wfile.flush()
+                release.wait(30)
+            except OSError:
+                pass
+
+        def log_message(self, *args):
+            pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/encoder.onnx"
+    monkeypatch.delenv("RT_ONNX_OFFLINE", raising=False)
+    monkeypatch.setattr(onnx_stt, "_model_files", lambda: [("encoder.onnx", url, size, None)])
+    try:
+        components.start_download(components.TRANSCRIPTION_ID)
+        deadline = _time.monotonic() + 10
+        while components._transcription_partial_bytes() < 256 * 1024 and _time.monotonic() < deadline:
+            _time.sleep(0.05)
+        assert components._transcription_partial_bytes() >= 256 * 1024
+
+        started = _time.monotonic()
+        status = components.cancel_download(components.TRANSCRIPTION_ID)
+        assert _time.monotonic() - started < 1.5
+        assert status["state"] == "paused"
+        assert not components.is_download_active(components.TRANSCRIPTION_ID)
+        assert components.get_component(components.TRANSCRIPTION_ID)["state"] == "paused"
+    finally:
+        release.set()
+        srv.shutdown()
