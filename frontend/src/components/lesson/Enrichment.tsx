@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { Link } from 'react-router'
 import { AlertCircle, Loader2, RotateCcw, Sparkles, TriangleAlert, X } from 'lucide-react'
 import { useEnrichment, useEnrichmentActions, type Element } from '@/api/enrichment'
 import { assetUrl, ideaFamily, ideaTooltip, kindLabel } from '@/lib/enrichment'
@@ -75,6 +74,7 @@ export function IdeaInline({ element: e, lessonId }: { element: IdeaElement; les
           <IdeaRow
             element={e}
             alwaysShowActions
+            showUnit={false}
             generatePending={generate.isPending}
             actionPending={action.isPending}
             onGenerate={(elementId) => generate.mutate({ element_id: elementId })}
@@ -262,7 +262,6 @@ export function EnrichmentCard({ element: e, lessonId, manage = false }: { eleme
     {!busy && <div className="flex flex-wrap gap-2">
       {manage && <Button size="sm" disabled={generate.isPending} onClick={() => generate.mutate({ element_id: e.id })}>
         Rigenera</Button>}
-      <Link className="inline-flex items-center rounded border px-3 py-1 text-sm" to={`/lezioni/${lessonId}/arricchimento?edit=${e.id}#generazione`}>Modifica</Link>
       {manage && e.status === 'dismissed' && <Button size="sm" variant="outline" onClick={() => action.mutate({ element: e.id, action: 'restore' })}>Ripristina idea</Button>}
       {manage && <Button size="sm" variant="outline" disabled={action.isPending} onClick={() => action.mutate({ element: e.id, action: 'delete' })}>Elimina</Button>}
     </div>}

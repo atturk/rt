@@ -86,7 +86,7 @@ describe('Arricchimento', () => {
     expect(container.querySelector('.rt-idea-actions')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Genera' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Ignora' })).toBeInTheDocument()
-    expect(screen.getByText('1.1')).toBeInTheDocument()
+    expect(screen.queryByText('1.1')).not.toBeInTheDocument()
   })
   it('mostra il frame in caricamento e conserva il contenuto durante la rigenerazione', () => {
     renderWithPrefs(<EnrichmentCard element={{ ...idea, status: 'generating', job_id: 'job', asset_image: 'assets/enrichment/previous.png' }} lessonId={7} />)
