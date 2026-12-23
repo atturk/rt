@@ -721,7 +721,7 @@ describe('SetupWizard: riga Modello decisionale', () => {
         body: {
           ...savedClassifier,
           model: 'typesafe/jev-1.14',
-          credential: 'OpenRouter',
+          credential: 'or_1',
         },
       }),
     )
@@ -729,7 +729,7 @@ describe('SetupWizard: riga Modello decisionale', () => {
       body: {
         mode: 'manual',
         model: 'typesafe/jev-1.14',
-        credential: 'OpenRouter',
+        credential: 'or_1',
         base_url: 'https://openrouter.ai/api/v1',
         timeout_seconds: 30,
         request_type: 'choice',

@@ -379,6 +379,17 @@ function ModelCombobox({
   )
 }
 
+/** Il modello decisionale conta come impostato solo se la sua credenziale ha una chiave OpenRouter:
+ * il modello predefinito (Jev) c'è sempre nella configurazione, anche senza chiave. */
+function decisionModelInUse(settings: Settings, classifier?: { model?: string | null; credential?: string | null }): string | null {
+  const model = classifier?.model?.trim()
+  const credential = classifier?.credential?.trim().toLowerCase()
+  if (!model || !credential) return null
+  const keys = settings.connections.filter((c) => c.provider === 'openrouter').flatMap((c) => c.credentials).filter((c) => c.set)
+  const usable = keys.some((c) => c.name.toLowerCase() === credential) || (credential === 'openrouter' && keys.length > 0)
+  return usable ? model : null
+}
+
 type OptionalJobKey = 'image_description' | 'enrichment_image' | 'classifier'
 
 const OPTIONAL_MODEL_ROWS: ReadonlyArray<{ job: OptionalJobKey; label: string; info: string }> = [
@@ -764,7 +775,11 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
   const firstAssigned = settings.phases.find((p) => p.connection && !OPTIONAL_JOBS.has(p.job)) ?? null
   const [connection, setConnection] = useState(firstAssigned?.connection ?? settings.connections[0]?.name ?? '')
   const selectedConn = settings.connections.find((c) => c.name === connection) ?? settings.connections[0]
-  const isOpenRouter = selectedConn?.provider === 'openrouter'
+  // Il modello decisionale chiama l'endpoint decisions di OpenRouter con una chiave della connessione.
+  const decisionCredential = selectedConn?.provider === 'openrouter'
+    ? selectedConn.credentials.find((c) => c.set)?.name ?? null
+    : null
+  const isOpenRouter = decisionCredential !== null
 
   const initialModel = firstAssigned?.model ?? ''
   const [inputValue, setInputValue] = useState(initialModel)
@@ -827,7 +842,7 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
           body: {
             mode: 'manual',
             model: modelId,
-            credential: selectedConn.name,
+            credential: decisionCredential ?? selectedConn.name,
             base_url: current.base_url ?? null,
             timeout_seconds: current.timeout_seconds ?? 30,
             request_type: 'choice',
@@ -841,7 +856,7 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
           body: {
             ...current,
             model: modelId,
-            credential: selectedConn.name,
+            credential: decisionCredential ?? selectedConn.name,
           },
         }),
       )
@@ -980,7 +995,7 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
             const isClassifier = row.job === 'classifier'
             const phase = isClassifier ? undefined : settings.phases.find((p) => p.job === row.job)
             const savedModel = isClassifier
-              ? (classifierQuery.data?.model?.trim() || null)
+              ? decisionModelInUse(settings, classifierQuery.data)
               : (phase?.model ?? null)
             const isEditing = editingOptional === row.job
             const disabled = isClassifier && !isOpenRouter
@@ -1094,7 +1109,7 @@ function ProntoStep({ settings, onComplete }: { settings: Settings; onComplete: 
   const keyCount = conn?.credentials.length ?? 0
   const mainPhase = settings.phases.find((p) => p.model && !OPTIONAL_JOBS.has(p.job)) ?? settings.phases.find((p) => p.model)
   const imageDescPhase = settings.phases.find((p) => p.job === 'image_description')
-  const classifierModel = classifierQuery.data?.model?.trim() || null
+  const classifierModel = decisionModelInUse(settings, classifierQuery.data)
 
   const compItems = Array.isArray(components.data) ? components.data : []
   const sttImpl = localImpl(settings.transcription)
