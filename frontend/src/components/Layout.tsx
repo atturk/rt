@@ -36,6 +36,7 @@ const BackupDialog = lazy(() => import('@/components/shell/BackupDialog').then((
 // Il popup si scarica quando lo si apre: non serve per mostrare la prima pagina.
 const NewLessonDialog = lazy(() => import('@/components/lessons/NewLessonDialog').then((m) => ({ default: m.NewLessonDialog })))
 const ImageViewer = lazy(() => import('@/components/images/ImageViewer').then((m) => ({ default: m.ImageViewer })))
+const ImageContextMenu = lazy(() => import('@/components/images/ImageContextMenu').then((m) => ({ default: m.ImageContextMenu })))
 
 type Section = { to: string; label: string; icon: LucideIcon; match: (path: string) => boolean; badge?: 'jobs' | 'settings' }
 
@@ -276,6 +277,7 @@ export function Layout() {
         onDropFiles={(files) => { void handleGlobalDrop(files) }}
       />
       <Suspense fallback={null}><ImageViewer /></Suspense>
+      <Suspense fallback={null}><ImageContextMenu /></Suspense>
       <Suspense fallback={null}><BackupDialog /></Suspense>
       <Suspense fallback={null}><FileStatusBar /></Suspense>
       {(openedFileError || dropError) && (
