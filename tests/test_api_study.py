@@ -129,13 +129,13 @@ def test_generate_from_the_editor_writes_and_saves_the_prompt(api_client, ready,
     assert _job(api_client, accepted.json())["state"] == "succeeded"
     done = api_client.get(base).json()["elements"][0]
     assert done["status"] == "ready" and done["asset_image"] and done["mode"] == "static"
-    assert done["prompt"] == "Rappresenta fedelmente: Il cuore in sezione"
-    # Rigenera riusa il prompt salvato (niente regista).
+    assert done["brief"] is not None and done["concept"] == "Il cuore in sezione"
+    # Rigenera riusa la scheda salvata (niente regista).
     again = api_client.post(base + "/generate", json={"element_id": done["id"], "mock": True}).json()
     from rt.api.jobs import queue
     assert "write" not in queue().get(again["job_id"]).payload
     _drain(worker)
-    assert api_client.get(base).json()["elements"][0]["prompt"] == done["prompt"]
+    assert api_client.get(base).json()["elements"][0]["brief"] == done["brief"]
 
 
 @pytest.mark.parametrize('qtype', ['mista', 'quiz', 'mirata'])

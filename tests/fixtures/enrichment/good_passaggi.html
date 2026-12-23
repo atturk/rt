@@ -1,0 +1,35 @@
+<div id="visualization">
+  <h2 style="margin:0 0 8px">Risoluzione guidata</h2>
+  <div class="rt-card">
+    <p id="step-indicator" class="rt-label" style="margin:0 0 8px">Passo 1 di 3</p>
+    <p id="step-text" style="margin:0 0 8px"></p>
+    <div id="step-formula" style="min-height:30px"></div>
+  </div>
+  <div class="rt-controls">
+    <button id="btn-prev" type="button" aria-label="Indietro">Indietro</button>
+    <button id="btn-next" type="button" aria-label="Avanti">Avanti</button>
+  </div>
+  <script>
+    const steps = [
+      { text: 'Equazione di partenza', tex: '2x + 4 = 10' },
+      { text: 'Sottrai 4 da entrambi i membri', tex: '2x = 6' },
+      { text: 'Dividi per 2', tex: 'x = 3' }
+    ];
+    let idx = 0;
+    const ind = document.getElementById('step-indicator');
+    const txt = document.getElementById('step-text');
+    const frm = document.getElementById('step-formula');
+    const prev = document.getElementById('btn-prev');
+    const next = document.getElementById('btn-next');
+    function render() {
+      ind.textContent = `Passo ${idx + 1} di ${steps.length}`;
+      txt.textContent = steps[idx].text;
+      katex.render(steps[idx].tex, frm, { throwOnError: false });
+      prev.disabled = idx === 0;
+      next.disabled = idx === steps.length - 1;
+    }
+    prev.addEventListener('click', () => { if (idx > 0) { idx--; render(); } });
+    next.addEventListener('click', () => { if (idx < steps.length - 1) { idx++; render(); } });
+    render();
+  </script>
+</div>

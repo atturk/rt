@@ -24,15 +24,17 @@ const sampleImages = [
 ]
 
 const sampleElements = [
-  { id: 'el-1', kind: 'infographic', unit_id: '1.3', title: 'Formula del gap', status: 'proposed' },
-  { id: 'el-2', kind: 'visualization', unit_id: '2.2', title: 'Diagramma di flusso', status: 'dismissed' },
+  { id: 'el-1', kind: 'interactive', form: 'schema', unit_id: '1.3', title: 'Formula del gap', status: 'proposed' },
+  { id: 'el-2', kind: 'interactive', unit_id: '2.2', title: 'Diagramma di flusso', status: 'dismissed' },
   {
     id: 'el-3',
-    kind: 'infographic',
+    kind: 'interactive',
+    form: 'schema',
     unit_id: '1.1',
     title: 'Infografica 1.1',
     description: 'Rappresentazione del gap anionico',
     mode: 'static',
+    concept: 'Genera un diagramma del gap anionico',
     prompt: 'Genera un diagramma del gap anionico',
     status: 'ready',
     asset_image: 'assets/enrichment/gap.png',
@@ -154,7 +156,7 @@ describe('EnrichmentPanel', () => {
     expect(within(modal).getByTestId('enrichment-info')).toBeInTheDocument()
 
     // Mostra tipo, unità, titolo, descrizione, modalità e prompt
-    expect(within(modal).getByText('Infografica')).toBeInTheDocument()
+    expect(within(modal).getByText('Interattivo')).toBeInTheDocument()
     expect(within(modal).getByText('Unità 1.1')).toBeInTheDocument()
     expect(within(modal).getByText('Statica')).toBeInTheDocument()
     expect(within(modal).getByText('Infografica 1.1')).toBeInTheDocument()
@@ -171,11 +173,12 @@ describe('EnrichmentPanel', () => {
     const interactiveElements = [
       {
         id: 'el-interactive',
-        kind: 'visualization',
+        kind: 'interactive',
         unit_id: '1.1',
         title: 'Visualizzazione Vie apoptosi',
         description: 'Vie intrinseca ed estrinseca',
         mode: 'interactive',
+        concept: 'Simulatore vie apoptosi',
         prompt: 'Simulatore vie apoptosi',
         status: 'ready',
         asset_image: 'assets/enrichment/apoptosi.png',

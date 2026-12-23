@@ -59,8 +59,8 @@ def test_analyze_dedup_generate_export_edit_delete(api_client, ready):
     with zipfile.ZipFile(io.BytesIO(export.content)) as archive:
         assert any(n.endswith("/" + result["asset_image"]) for n in archive.namelist())
         assert any(n.endswith("/" + result["asset_html"]) for n in archive.namelist())
-    edited = api_client.put(base + "/" + result["id"], json={"kind": "infographic", "title": "Nuovo titolo",
-        "description": "Idea modificata", "prompt": "Rappresenta la struttura", "mode": "static"})
+    edited = api_client.put(base + "/" + result["id"], json={"kind": "interactive", "form": "schema", "title": "Nuovo titolo",
+        "description": "Idea modificata", "concept": "Rappresenta la struttura", "mode": "static"})
     assert edited.status_code == 200
     assert edited.json()["elements"][0]["asset_image"] == result["asset_image"]
     deleted = api_client.post(base + "/" + result["id"] + "/action", json={"action": "delete"})
@@ -79,7 +79,7 @@ def test_batch_skips_unready_and_manual_generation_is_not_capped(api_client, rea
     base = f"/api/v1/lessons/{lid}/enrichment"
     ideas = api_client.get(base).json()
     api_client.put(base + "/cap", json={"mode": "fixed", "number": 1})
-    result = api_client.post(base + "/generate", json={"unit_id": ideas["units"][0]["id"], "prompt": "Schema manuale", "kind": "infographic"})
+    result = api_client.post(base + "/generate", json={"unit_id": ideas["units"][0]["id"], "concept": "Schema manuale", "kind": "interactive", "form": "schema", "mode": "static"})
     assert result.status_code == 202
     worker.run_once()
     elements = api_client.get(base).json()["elements"]

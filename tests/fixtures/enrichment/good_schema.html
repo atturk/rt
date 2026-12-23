@@ -1,0 +1,18 @@
+<div id="visualization">
+  <h2 style="margin:0 0 8px">Flusso del processo</h2>
+  <svg viewBox="0 0 640 160" width="640" height="160" role="img" aria-label="Schema a tre blocchi">
+    <defs>
+      <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+        <path d="M0,0 L0,6 L9,3 z" fill="#344054"></path>
+      </marker>
+    </defs>
+    <rect x="20" y="50" width="150" height="60" rx="6" class="rt-node"></rect>
+    <text x="95" y="85" text-anchor="middle" font-size="14" fill="#172033">Ingresso</text>
+    <line x1="170" y1="80" x2="238" y2="80" class="rt-arrow" marker-end="url(#arrow)"></line>
+    <rect x="245" y="50" width="150" height="60" rx="6" class="rt-node rt-node-active"></rect>
+    <text x="320" y="85" text-anchor="middle" font-size="14" fill="#172033">Trasformazione</text>
+    <line x1="395" y1="80" x2="463" y2="80" class="rt-arrow" marker-end="url(#arrow)"></line>
+    <rect x="470" y="50" width="150" height="60" rx="6" class="rt-node"></rect>
+    <text x="545" y="85" text-anchor="middle" font-size="14" fill="#172033">Uscita</text>
+  </svg>
+</div>

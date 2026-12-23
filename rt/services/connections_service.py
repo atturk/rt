@@ -29,6 +29,7 @@ PHASES = (
     ("image_description", "Descrizione immagine"),
     ("enrichment_writer", "Arricchitore"),
     ("enrichment_visualizer", "Visualizzazione"),
+    ("enrichment_judge", "Controllo visivo"),
     ("enrichment_image", "Generazione immagini IA"),
     ("study_chat", "Chat dello Studio"),
 )

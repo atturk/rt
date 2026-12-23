@@ -12,7 +12,8 @@ const JOB_NAMES: Record<string, string> = {
   enrichment_decision: 'Utilità arricchimento',
   enrichment_writer: 'Idee e prompt',
   enrichment_visualizer: 'Visualizzazioni',
-  enrichment_image: 'Infografiche',
+  enrichment_judge: 'Controllo visivo',
+  enrichment_image: 'Immagini IA',
 }
 
 type JobCost = { total_calls?: number; total_cost?: number; has_unknown_cost?: boolean }

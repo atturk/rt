@@ -228,6 +228,7 @@ def _build_default_jobs() -> Dict[str, "JobRoutingConfig"]:
         "image_unit_judge": empty_shell(max_tokens=8192, timeout=180),
         "enrichment_writer": empty_shell(max_tokens=2048, timeout=120),
         "enrichment_visualizer": empty_shell(max_tokens=16384, timeout=240),
+        "enrichment_judge": empty_shell(max_tokens=1024, timeout=120),
         "enrichment_image": empty_shell(timeout=300),
         "recall": empty_shell(max_tokens=8192, timeout=180),
         "study_chat": empty_shell(max_tokens=8192, timeout=180),
@@ -458,6 +459,8 @@ class EnrichmentConfig(BaseModel):
     decision_credential: str = "openrouter"
     decision_base_url: str = "https://openrouter.ai/api/alpha/decisions"
     decision_timeout: float = Field(default=30, ge=1, le=300)
+    scout: Literal["llm", "decision"] = "llm"
+    visual_judge: bool = False
 
     @model_validator(mode="before")
     @classmethod

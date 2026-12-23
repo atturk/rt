@@ -9,7 +9,7 @@ def test_new_model_role_can_be_saved_without_existing_yaml(tmp_path, monkeypatch
     root = Path.cwd()
     with (root / "config" / "general.yaml").open("a") as f:
         f.write("credentials:\n  - name: openrouter\n    provider: openrouter\n    env_var: OPENROUTER_API_KEY\n")
-    for job in ("enrichment_writer", "enrichment_visualizer", "enrichment_image"):
+    for job in ("enrichment_writer", "enrichment_visualizer", "enrichment_judge", "enrichment_image"):
         save_route(root, job, "primary", "openrouter", "openrouter", "chosen-model",
                    "https://openrouter.ai/api/v1", False)
         assert route_settings(root, job, "primary")[:3] == ("openrouter", "openrouter", "chosen-model")

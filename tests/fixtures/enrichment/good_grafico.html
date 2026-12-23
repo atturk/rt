@@ -1,0 +1,29 @@
+<div id="visualization">
+  <h2 style="margin:0 0 8px">Andamento giornaliero</h2>
+  <div style="display:flex;gap:12px;margin-bottom:8px" class="rt-label">
+    <span>■ Valore misurato (unità)</span>
+  </div>
+  <div style="position:relative;height:280px;width:100%">
+    <canvas id="chart-canvas" aria-label="Grafico andamento"></canvas>
+  </div>
+  <script>
+    const ctx = document.getElementById('chart-canvas').getContext('2d');
+    new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: ['Giorno 1', 'Giorno 2', 'Giorno 3'],
+        datasets: [{ label: 'Valore (u)', data: [10, 20, 15], backgroundColor: '#1d4ed8' }]
+      },
+      options: {
+        animation: false,
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { title: { display: true, text: 'Tempo (giorni)' } },
+          y: { beginAtZero: true, title: { display: true, text: 'Valore (u)' } }
+        }
+      }
+    });
+  </script>
+</div>

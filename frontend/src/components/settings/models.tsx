@@ -288,6 +288,7 @@ const PHASE_HINTS: Record<string, string> = {
   image_description: 'Descrive slide e immagini. Il modello selezionato deve supportare Vision.',
   enrichment_writer: 'Prepara idee e prompt JSON da una singola subunità, senza generare contenuti.',
   enrichment_visualizer: 'Genera HTML/SVG/JavaScript autonomo per grafici, matrici, diagrammi e simulazioni.',
+  enrichment_judge: 'Facoltativo: controlla lo screenshot degli elementi generati rispetto alla scheda e alla fonte.',
   enrichment_image: 'Generatore di immagini tramite Images API. Usa un modello con output immagine su OpenRouter o OpenAI-compatible.',
   study_chat: 'Risponde alle domande nella chat dello Studio. Se non scelto, usa il modello della Verifica.',
 }

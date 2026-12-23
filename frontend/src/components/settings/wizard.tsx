@@ -34,7 +34,7 @@ import { ComponentActions, ComponentProgressDetails } from './components'
  * il passo corrente sta nell'URL, così una ricarica riprende da dove si era. */
 
 const STEPS = ['Connessione', 'Modello', 'Pronto'] as const
-const OPTIONAL_JOBS = new Set(['image_description', 'enrichment_image', 'study_chat'])
+const OPTIONAL_JOBS = new Set(['image_description', 'enrichment_image', 'enrichment_judge', 'study_chat'])
 
 function stepDone(settings: Settings, index: number): boolean {
   switch (index) {
