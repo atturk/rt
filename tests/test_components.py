@@ -1564,3 +1564,40 @@ def test_pause_is_immediate_when_download_stream_stalls(isolated_data, monkeypat
     finally:
         release.set()
         srv.shutdown()
+
+
+def test_pause_retries_lock_removal_that_fails_once(isolated_data, monkeypatch):
+    """Windows: la prima rimozione del lock può fallire; Pausa deve comunque lasciare il componente in pausa."""
+    import os as _os
+
+    lpath = components.lock_path_for(components.TRANSCRIPTION_ID)
+    _os.makedirs(_os.path.dirname(lpath), exist_ok=True)
+    finished = threading.Event()
+
+    def target(entry):
+        components._acquire_nonblocking(lpath)
+        finished.set()
+
+    entry = components._ActiveDownload(thread=threading.Thread(), cancel_event=threading.Event())
+    entry.thread = threading.Thread(target=target, args=(entry,), daemon=True)
+    components._active[components.TRANSCRIPTION_ID] = entry
+    entry.thread.start()
+    assert finished.wait(5)
+    entry.thread.join(5)
+
+    real_release = components.release_file_lock
+    calls = []
+
+    def flaky_release(path):
+        calls.append(path)
+        if len(calls) > 1:
+            real_release(path)
+
+    monkeypatch.setattr(components, "release_file_lock", flaky_release)
+    try:
+        status = components.cancel_download(components.TRANSCRIPTION_ID)
+    finally:
+        components._active.pop(components.TRANSCRIPTION_ID, None)
+    assert len(calls) >= 2
+    assert not _os.path.exists(lpath)
+    assert status["state"] != "downloading"

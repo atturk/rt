@@ -2599,6 +2599,16 @@ def cancel_download(component_id: str) -> Dict[str, Any]:
 
     if entry is not None and entry.thread.is_alive():
         entry.thread.join(timeout=2.0)
+    if entry is not None and not entry.thread.is_alive():
+        # Windows: la rimozione del lock può fallire per un attimo (file in uso, antivirus) e il
+        # lock rimasto farebbe sembrare il download ancora attivo per 30 s.
+        lpath = lock_path_for(component_id)
+        for _ in range(10):
+            if not os.path.exists(lpath) or _lock_owner_pid(lpath) != os.getpid():
+                break
+            release_file_lock(lpath)
+            if os.path.exists(lpath):
+                time.sleep(0.1)
 
     if component_id == TRANSCRIPTION_ID:
         ready = onnx_stt.model_ready()
