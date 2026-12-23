@@ -279,6 +279,56 @@ describe('SetupWizard: passo Modello e combobox', () => {
     }))
   })
 
+  it('per enrichment_image chiede il catalogo con la fase e mantiene visibile il modello già scelto anche se filtrato', async () => {
+    const settingsWithImg: Settings = {
+      ...unassignedSettings,
+      phases: unassignedSettings.phases.map((p) =>
+        p.job === 'enrichment_image'
+          ? { ...p, connection: 'locale', model: 'legacy/text-only-model' }
+          : p,
+      ),
+    }
+    const imageModels = [
+      { id: 'meta/muse-image-2', name: 'Muse Image 2', prompt_price: null, completion_price: null, recommended: true, recommended_rank: 0, input_modalities: ['text'], output_modalities: ['image'] },
+      { id: 'bytedance-seed/seedream-5-5', name: 'Seedream 5.5', prompt_price: null, completion_price: null, recommended: true, recommended_rank: 1, input_modalities: ['text'], output_modalities: ['image'] },
+    ]
+    const getSpy = vi.spyOn(api, 'GET').mockImplementation(((path: string, opts?: { params?: { query?: { phase?: string } } }) => {
+      if (path === '/api/v1/settings/connections/{name}/catalog') {
+        if (opts?.params?.query?.phase === 'enrichment_image') {
+          return Promise.resolve(ok(imageModels))
+        }
+        return Promise.resolve(ok(catalogModels.slice(0, 2)))
+      }
+      if (path === '/api/v1/settings/estimate') return Promise.resolve(ok({ cost_eur: null, formatted: 'stima non disponibile' }))
+      return Promise.resolve(ok({}))
+    }) as never)
+
+    renderWizard('/impostazioni/configurazione?passo=2', settingsWithImg)
+    const user = userEvent.setup()
+
+    const imgRow = screen.getByTestId('optional-model-enrichment_image')
+    expect(imgRow).toHaveTextContent('legacy/text-only-model')
+    await user.click(within(imgRow).getByRole('button', { name: 'Cambia' }))
+
+    await waitFor(() =>
+      expect(getSpy).toHaveBeenCalledWith('/api/v1/settings/connections/{name}/catalog', {
+        params: { path: { name: 'locale' }, query: { phase: 'enrichment_image' } },
+      }),
+    )
+
+    const optCombo = screen.getByRole('combobox', { name: 'Modello per Generazione immagini' })
+    expect(optCombo).toHaveValue('legacy/text-only-model')
+    await user.click(optCombo)
+    const listbox = screen.getByRole('listbox')
+    const options = within(listbox).getAllByRole('option')
+    expect(options[0]).toHaveTextContent('Muse Image 2')
+    expect(options[0]).toHaveTextContent('Consigliato')
+    expect(options[1]).toHaveTextContent('Seedream 5.5')
+    expect(options[1]).toHaveTextContent('Consigliato')
+    expect(options[2]).toHaveTextContent('legacy/text-only-model')
+    expect(options[2]).not.toHaveTextContent('Consigliato')
+  })
+
   it('in fallback su catalogo offline accetta un modello scritto a mano', async () => {
     vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
       if (path === '/api/v1/settings/connections/{name}/catalog') {

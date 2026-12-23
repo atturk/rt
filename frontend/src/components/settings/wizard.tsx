@@ -570,6 +570,127 @@ function WizardTranscriptionCard({ settings, autoDownload = true }: { settings: 
   )
 }
 
+function ensureModelOption(items: CatalogModel[], modelId: string | null | undefined): CatalogModel[] {
+  const clean = modelId?.trim()
+  if (!clean || items.some((item) => item.id === clean)) return items
+  return [
+    ...items,
+    {
+      id: clean,
+      name: clean,
+      prompt_price: null,
+      completion_price: null,
+      recommended: false,
+      recommended_rank: null,
+      input_modalities: null,
+      output_modalities: null,
+    },
+  ]
+}
+
+function OptionalModelRow({
+  row,
+  connection,
+  savedModel,
+  isEditing,
+  onToggle,
+  onClose,
+  onAssign,
+}: {
+  row: (typeof OPTIONAL_MODEL_ROWS)[number]
+  connection: Settings['connections'][number] | undefined
+  savedModel: string | null
+  isEditing: boolean
+  onToggle: () => void
+  onClose: () => void
+  onAssign: (modelId: string) => void
+}) {
+  const [optInput, setOptInput] = useState(savedModel ?? '')
+  const [optSelected, setOptSelected] = useState(savedModel ?? '')
+  const rowCatalog = useConnectionCatalog(isEditing ? connection?.name : undefined, row.job)
+  const rowFallback = rowCatalog.isError || Boolean(rowCatalog.data?.fallback)
+  const baseItems: CatalogModel[] = rowCatalog.data?.items?.length
+    ? rowCatalog.data.items
+    : rowFallback
+      ? (connection?.models ?? []).map((id) => ({
+          id,
+          name: id,
+          prompt_price: null,
+          completion_price: null,
+          recommended: false,
+          recommended_rank: null,
+          input_modalities: null,
+          output_modalities: null,
+        }))
+      : []
+  const rowItems = ensureModelOption(baseItems, savedModel)
+
+  return (
+    <div className="flex flex-col gap-2 px-4 py-3" data-testid={`optional-model-${row.job}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1 text-body font-medium text-foreground">
+          {row.label}
+          <SettingsInfoButton label={row.label} info={row.info} />
+        </span>
+        <div className="flex items-center gap-2 text-meta">
+          {savedModel ? (
+            <>
+              <span className="font-medium text-foreground">{savedModel}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setOptInput(savedModel)
+                  setOptSelected(savedModel)
+                  onToggle()
+                }}
+                className="font-medium text-link hover:underline cursor-pointer"
+              >
+                {isEditing ? 'Chiudi' : 'Cambia'}
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="text-muted-foreground">Non impostato ·</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setOptInput('')
+                  setOptSelected('')
+                  onToggle()
+                }}
+                className="font-medium text-link hover:underline cursor-pointer"
+              >
+                {isEditing ? 'Chiudi' : 'Aggiungi'}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      {isEditing && (
+        <ModelCombobox
+          id={`wizard-optional-${row.job}`}
+          ariaLabel={`Modello per ${row.label}`}
+          items={rowItems}
+          value={optInput}
+          selectedModel={optSelected}
+          freeField={rowFallback}
+          loading={rowCatalog.isPending}
+          onInputChange={(text) => {
+            setOptInput(text)
+            if (text !== optSelected) setOptSelected('')
+          }}
+          onSelect={(modelId) => {
+            setOptInput(modelId)
+            setOptSelected(modelId)
+            onAssign(modelId)
+            onClose()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
 function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: () => void; onDone: () => void }) {
   const [params, setParams] = useSearchParams()
   const [perPhase, setPerPhase] = useState(params.get('modelli') === 'per-fase')
@@ -586,12 +707,10 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
   const [useForAll, setUseForAll] = useState(true)
 
   const [editingOptional, setEditingOptional] = useState<'image_description' | 'enrichment_image' | null>(null)
-  const [optInput, setOptInput] = useState('')
-  const [optSelected, setOptSelected] = useState('')
 
   const catalog = useConnectionCatalog(selectedConn?.name)
   const fallbackMode = catalog.isError || Boolean(catalog.data?.fallback)
-  const catalogItems: CatalogModel[] = catalog.data?.items?.length
+  const baseCatalogItems: CatalogModel[] = catalog.data?.items?.length
     ? catalog.data.items
     : (selectedConn?.models ?? []).map((id) => ({
         id,
@@ -599,7 +718,11 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
         prompt_price: null,
         completion_price: null,
         recommended: false,
+        recommended_rank: null,
+        input_modalities: null,
+        output_modalities: null,
       }))
+  const catalogItems = ensureModelOption(baseCatalogItems, initialModel)
 
   const effectiveMainModel = fallbackMode ? inputValue.trim() : selectedModel
   const selectedCatalogItem = catalogItems.find((m) => m.id === effectiveMainModel)
@@ -749,74 +872,21 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
           {OPTIONAL_MODEL_ROWS.map((row) => {
             const phase = settings.phases.find((p) => p.job === row.job)
             const isEditing = editingOptional === row.job
-            const savedModel = phase?.model ?? null
             return (
-              <div key={row.job} className="flex flex-col gap-2 px-4 py-3" data-testid={`optional-model-${row.job}`}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1 text-body font-medium text-foreground">
-                    {row.label}
-                    <SettingsInfoButton label={row.label} info={row.info} />
-                  </span>
-                  <div className="flex items-center gap-2 text-meta">
-                    {savedModel ? (
-                      <>
-                        <span className="font-medium text-foreground">{savedModel}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingOptional(isEditing ? null : row.job)
-                            setOptInput(savedModel)
-                            setOptSelected(savedModel)
-                          }}
-                          className="font-medium text-link hover:underline cursor-pointer"
-                        >
-                          {isEditing ? 'Chiudi' : 'Cambia'}
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-muted-foreground">Non impostato ·</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingOptional(isEditing ? null : row.job)
-                            setOptInput('')
-                            setOptSelected('')
-                          }}
-                          className="font-medium text-link hover:underline cursor-pointer"
-                        >
-                          {isEditing ? 'Chiudi' : 'Aggiungi'}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-                {isEditing && (
-                  <ModelCombobox
-                    id={`wizard-optional-${row.job}`}
-                    ariaLabel={`Modello per ${row.label}`}
-                    items={catalogItems}
-                    value={optInput}
-                    selectedModel={optSelected}
-                    freeField={fallbackMode}
-                    loading={catalog.isPending}
-                    onInputChange={(text) => {
-                      setOptInput(text)
-                      if (text !== optSelected) setOptSelected('')
-                    }}
-                    onSelect={(modelId) => {
-                      setOptInput(modelId)
-                      setOptSelected(modelId)
-                      if (selectedConn) {
-                        assignOptional.mutate(
-                          { job: row.job, connection: selectedConn.name, model: modelId, batch: false },
-                          { onSuccess: () => setEditingOptional(null) },
-                        )
-                      }
-                    }}
-                  />
-                )}
-              </div>
+              <OptionalModelRow
+                key={row.job}
+                row={row}
+                connection={selectedConn}
+                savedModel={phase?.model ?? null}
+                isEditing={isEditing}
+                onToggle={() => setEditingOptional(isEditing ? null : row.job)}
+                onClose={() => setEditingOptional(null)}
+                onAssign={(modelId) => {
+                  if (selectedConn) {
+                    assignOptional.mutate({ job: row.job, connection: selectedConn.name, model: modelId, batch: false })
+                  }
+                }}
+              />
             )
           })}
         </div>

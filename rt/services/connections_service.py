@@ -474,13 +474,6 @@ def delete_connection(project_root: Path, name: str) -> list[str]:
 
 CATALOG_CACHE_TTL = 600.0
 CATALOG_TIMEOUT_SECONDS = 6.0
-# Modelli consigliati per provider (mostrati in cima e con etichetta «Consigliato» nel catalogo).
-RECOMMENDED_MODELS: dict[str, str] = {
-    "openrouter": "openai/gpt-6-luna",
-    "openai": "gpt-6-luna",
-    "deepseek": "deepseek-v4-flash",
-    "google": "gemini-2.5-flash",
-}
 
 _CATALOG_LOCK = threading.Lock()
 _CATALOG_CACHE: dict[tuple[str, str, str], tuple[float, list[dict[str, Any]]]] = {}
@@ -504,6 +497,8 @@ def _catalog_models_url(provider: str, base_url: str) -> str:
         raw = raw[:-len("/chat/completions")].rstrip("/")
     if not raw:
         raise ValueError("Inserisci un Base URL HTTP valido.")
+    if provider == "openrouter":
+        return f"{raw}/models?output_modalities=all"
     return f"{raw}/models"
 
 
@@ -531,19 +526,22 @@ def _default_catalog_prices(provider: str, model_id: str) -> tuple[float | None,
     return float(entry.input_per_million), float(entry.output_per_million)
 
 
-def _is_recommended_model(provider: str, model_id: str) -> bool:
-    recommended_id = RECOMMENDED_MODELS.get(provider)
-    if not recommended_id:
-        return False
-    clean_model = model_id.strip()
-    if clean_model == recommended_id:
-        return True
-    # Tollera identificativi brevi senza prefisso (es. gpt-6-luna quando il consigliato è openai/gpt-6-luna)
-    return "/" in recommended_id and clean_model == recommended_id.split("/", 1)[1]
+def _normalize_modalities(raw: Any) -> list[str] | None:
+    if not isinstance(raw, list):
+        return None
+    return [item.strip().lower() for item in raw if isinstance(item, str) and item.strip()]
 
 
-def _catalog_item(provider: str, model_id: str, name: str | None = None,
-                  prompt_price: float | None = None, completion_price: float | None = None) -> dict[str, Any]:
+def _catalog_item(
+    provider: str,
+    model_id: str,
+    name: str | None = None,
+    prompt_price: float | None = None,
+    completion_price: float | None = None,
+    input_modalities: list[str] | None = None,
+    output_modalities: list[str] | None = None,
+    recommended_rank: int | None = None,
+) -> dict[str, Any]:
     if prompt_price is None and completion_price is None:
         prompt_price, completion_price = _default_catalog_prices(provider, model_id)
     return {
@@ -551,11 +549,52 @@ def _catalog_item(provider: str, model_id: str, name: str | None = None,
         "name": (name or model_id).strip() or model_id,
         "prompt_price": prompt_price,
         "completion_price": completion_price,
-        "recommended": _is_recommended_model(provider, model_id),
+        "recommended": recommended_rank is not None,
+        "recommended_rank": recommended_rank,
+        "input_modalities": list(input_modalities) if input_modalities is not None else None,
+        "output_modalities": list(output_modalities) if output_modalities is not None else None,
     }
 
 
-def _parse_catalog_payload(provider: str, payload: Any) -> list[dict[str, Any]]:
+def _passes_phase_filter(item: dict[str, Any], phase: str | None) -> bool:
+    if phase == "enrichment_image":
+        out_mod = item.get("output_modalities")
+        return out_mod is None or "image" in out_mod
+    if phase == "image_description":
+        in_mod = item.get("input_modalities")
+        return in_mod is None or "image" in in_mod
+    out_mod = item.get("output_modalities")
+    return out_mod is None or "text" in out_mod
+
+
+def _apply_phase(
+    provider: str,
+    items: list[dict[str, Any]],
+    phase: str | None = None,
+    *,
+    apply_filter: bool = True,
+) -> list[dict[str, Any]]:
+    from rt.services import recommended_models
+
+    rec_ids = recommended_models.recommended_for_phase(phase)
+    result: list[dict[str, Any]] = []
+    for item in items:
+        if apply_filter and not _passes_phase_filter(item, phase):
+            continue
+        copy = dict(item)
+        if copy.get("input_modalities") is not None:
+            copy["input_modalities"] = list(copy["input_modalities"])
+        if copy.get("output_modalities") is not None:
+            copy["output_modalities"] = list(copy["output_modalities"])
+        rank = recommended_models.match_rank(provider, copy["id"], rec_ids)
+        copy["recommended_rank"] = rank
+        copy["recommended"] = rank is not None
+        result.append(copy)
+    result.sort(key=lambda item: (0, item["recommended_rank"]) if item["recommended_rank"] is not None else (1, 0))
+    return result
+
+
+def _parse_raw_catalog_payload(provider: str, payload: Any) -> list[dict[str, Any]]:
     from rt.llm.pricing import register_catalog_pricing
     rows = payload.get("data") if isinstance(payload, dict) else payload
     if not isinstance(rows, list):
@@ -569,15 +608,32 @@ def _parse_catalog_payload(provider: str, payload: Any) -> list[dict[str, Any]]:
         if not model_id or model_id in seen:
             continue
         seen.add(model_id)
+        arch = row.get("architecture") if isinstance(row.get("architecture"), dict) else {}
+        input_modalities = _normalize_modalities(arch.get("input_modalities"))
+        output_modalities = _normalize_modalities(arch.get("output_modalities"))
+        if provider == "openrouter" and output_modalities is not None:
+            if "text" not in output_modalities and "image" not in output_modalities:
+                continue
         pricing = row.get("pricing") if isinstance(row.get("pricing"), dict) else {}
         prompt_price = _parse_per_token_price(pricing.get("prompt"))
         completion_price = _parse_per_token_price(pricing.get("completion"))
         if prompt_price is not None or completion_price is not None:
             register_catalog_pricing(provider, model_id, prompt_price, completion_price)
         display_name = row.get("name") or row.get("display_name") or model_id
-        items.append(_catalog_item(provider, model_id, str(display_name), prompt_price, completion_price))
-    items.sort(key=lambda item: (0 if item["recommended"] else 1))
+        items.append(_catalog_item(
+            provider,
+            model_id,
+            str(display_name),
+            prompt_price,
+            completion_price,
+            input_modalities=input_modalities,
+            output_modalities=output_modalities,
+        ))
     return items
+
+
+def _parse_catalog_payload(provider: str, payload: Any, phase: str | None = None) -> list[dict[str, Any]]:
+    return _apply_phase(provider, _parse_raw_catalog_payload(provider, payload), phase=phase, apply_filter=True)
 
 
 def fetch_remote_catalog(provider: str, base_url: str, api_key: str | None) -> list[dict[str, Any]]:
@@ -596,13 +652,16 @@ def fetch_remote_catalog(provider: str, base_url: str, api_key: str | None) -> l
         from rt.services.probes import _provider_error
         detail = _provider_error(resp)[:300]
         raise RuntimeError(f"Errore del servizio (HTTP {resp.status_code}): {detail}")
-    return _parse_catalog_payload(provider, resp.json())
+    return _parse_raw_catalog_payload(provider, resp.json())
 
 
-def connection_catalog(project_root: Path, name: str) -> tuple[list[dict[str, Any]], bool]:
+def connection_catalog(project_root: Path, name: str, phase: str | None = None) -> tuple[list[dict[str, Any]], bool]:
     """Elenco dei modelli dal provider (cache in memoria 10 min) o fallback ai modelli noti."""
     from rt.core.config import load_config
     from rt.llm.credentials import GLOBAL_CREDENTIALS
+    from rt.services import recommended_models
+
+    recommended_models.maybe_refresh_in_background()
 
     conn = find_connection(project_root, name)
     provider = (conn.get("provider") or "").strip()
@@ -613,7 +672,7 @@ def connection_catalog(project_root: Path, name: str) -> tuple[list[dict[str, An
     with _CATALOG_LOCK:
         cached = _CATALOG_CACHE.get(cache_key)
         if cached and (now - cached[0]) < CATALOG_CACHE_TTL:
-            return [dict(item) for item in cached[1]], False
+            return _apply_phase(provider, cached[1], phase=phase, apply_filter=True), False
 
     load_config()
     api_key = next(
@@ -624,12 +683,11 @@ def connection_catalog(project_root: Path, name: str) -> tuple[list[dict[str, An
         items = fetch_remote_catalog(provider, base_url, api_key)
         with _CATALOG_LOCK:
             _CATALOG_CACHE[cache_key] = (time.monotonic(), items)
-        return [dict(item) for item in items], False
+        return _apply_phase(provider, items, phase=phase, apply_filter=True), False
     except Exception:
         known = list(dict.fromkeys(m for m in (conn.get("models") or []) if isinstance(m, str) and m.strip()))
         fallback_items = [_catalog_item(provider, m) for m in known]
-        fallback_items.sort(key=lambda item: (0 if item["recommended"] else 1))
-        return fallback_items, True
+        return _apply_phase(provider, fallback_items, phase=phase, apply_filter=False), True
 
 
 def verify_connection_key(provider: str, base_url: str, api_key: str) -> dict[str, Any]:

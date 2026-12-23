@@ -313,9 +313,11 @@ def test_a4_settings_e_components_senza_lavoro_inutile(api_client, isolated_rt_e
     assert len(list_calls) == 2
 
 
-def test_u7_e_u8_catalogo_consigliato_e_stima_prezzo(api_client, isolated_rt_env):
+def test_u7_e_u8_catalogo_consigliato_e_stima_prezzo(api_client, isolated_rt_env, monkeypatch):
     from rt.services import connections_service as cs
+    from rt.services import recommended_models as rm
 
+    monkeypatch.setattr(rm, "recommended_for_phase", lambda phase=None: ["openai/gpt-6-luna"])
     payload = {
         "data": [
             {"id": "anthropic/claude-haiku", "name": "Claude Haiku", "pricing": {"prompt": "0.000001", "completion": "0.000005"}},

@@ -90,6 +90,7 @@ ultimi caratteri; il valore completo solo con `POST /settings/telegram/reveal`).
 | `POST /settings/telegram/chat` `{bot_token?}` | Trova la chat personale tra i messaggi recenti del bot (getUpdates): l'utente scrive /start al bot, poi questa chiamata salva token e Chat ID e risponde con il nome (`found`, `name`, `message`); `found: false` se nessuno ha scritto al bot | — |
 | `POST /settings/telegram/test` | Messaggio di prova nella chat collegata; esito nella risposta. `409 telegram_disabled` con le notifiche spente | — |
 | `POST /settings/connections` | Nuova connessione (provider, base URL, chiavi) | — |
+| `GET /settings/connections/{name}/catalog?phase=` | Catalogo dei modelli della connessione (cache 10 min, fallback ai modelli noti); con `phase` filtra per modalità e applica ordine ed etichetta **Consigliato** della fase | — |
 | `POST /settings/connections/{name}/models` | Aggiunge un modello | — |
 | `PUT /settings/phases/{job}` | Connessione e modello per outline, rewrite, review, recall, image_description, image_unit_judge | — |
 | `GET/PUT /settings/routes/{job}/{role}` | Route primaria, secondaria, fallback | file `config/*.yaml` |

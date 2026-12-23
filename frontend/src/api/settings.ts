@@ -84,14 +84,18 @@ export function useVerifyConnectionKey() {
   })
 }
 
-export function useConnectionCatalog(connectionName: string | undefined) {
+export function useConnectionCatalog(connectionName: string | undefined, phase?: string) {
+  const normalizedPhase = phase?.trim() || undefined
   return useQuery({
-    queryKey: ['settings', 'connection-catalog', connectionName ?? ''],
+    queryKey: ['settings', 'connection-catalog', connectionName ?? '', normalizedPhase ?? ''],
     enabled: !!connectionName,
     staleTime: 10 * 60_000,
     queryFn: async (): Promise<ConnectionCatalog> => {
       const res = await api.GET('/api/v1/settings/connections/{name}/catalog', {
-        params: { path: { name: connectionName! } },
+        params: {
+          path: { name: connectionName! },
+          ...(normalizedPhase ? { query: { phase: normalizedPhase } } : {}),
+        },
       })
       if (res.error !== undefined || !res.response.ok) {
         throw toApiError(res.response.status, res.error)
