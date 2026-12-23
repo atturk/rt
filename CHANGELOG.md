@@ -1,5 +1,29 @@
 # Novità di RT
 
+## 4.3.14b2 — 2026-12-23
+
+### Novità
+
+- **Arricchimento rinnovato**: le idee sono di due tipi, elemento interattivo (grafico, funzione, schema, passaggi, simulazione) o immagine. Le istruzioni per il modello si scrivono solo quando premi Genera, gli elementi interattivi usano librerie incluse in RT (formule, grafici, geometria) e si controllano da soli prima di comparire.
+- **Card delle idee più leggere**: righe compatte nel pannello e, in fondo alle unità, un segnaposto o una riga a scelta in Aspetto e lettura.
+- **Unità sotto le immagini** in Media della lezione: clic per andare al punto del testo, doppio clic per spostarla, × per toglierla, + per aggiungerla a un'altra unità.
+- **Copia immagine** col tasto destro nello Studio e nel visore, a piena risoluzione.
+- **Modelli consigliati** aggiornati da una lista in rete, separata per fase; Generazione immagini mostra solo modelli che creano immagini.
+- **Modello decisionale nella configurazione guidata**, facoltativo.
+
+### Modifiche
+
+- Collocazione delle immagini più precisa, con un avviso se le pagine di una fonte sembrano di un'altra lezione.
+- Nello Studio il minuto della registrazione sta prima della graffetta; gli allegati delle sezioni si vedono anche nelle loro unità.
+- Librerie aggiornate per gli avvisi di sicurezza.
+
+### Correzioni
+
+- **Pausa** nei download dei componenti funziona subito anche con la rete ferma, anche su Windows.
+- Su Windows il convertitore delle presentazioni non fallisce più con «Accesso negato» dopo l'installazione.
+- Senza modello decisionale, o se il modello rifiuta, niente errori tecnici.
+- La riga di aggiornamento della lezione non mostra più «Estendi» al posto di «Ricostruisci».
+
 ## 4.3.14b1 — 2026-12-21
 
 ### Novità

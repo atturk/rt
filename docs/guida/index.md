@@ -11,7 +11,7 @@ Compare al primo avvio. Finché non c'è una connessione, ogni pagina di RT ti r
 Tre passi, che puoi riaprire cliccando sul loro nome in alto.
 
 1. **Connessione.** Scegli il **Servizio** e incolla la **Chiave API**. Il **?** accanto al campo spiega come ottenere la chiave da quel servizio. Quale scegliere e quanto costa: [Chiavi e costi](/guida/chiavi-e-costi).
-2. **Modello.** Ne basta uno: con **Usa questo modello per tutte le fasi** RT lo usa ovunque. Quello con l'etichetta **Consigliato** è un buon punto di partenza. I modelli sotto **Facoltativi** (descrizione delle immagini, generazione di immagini) puoi lasciarli vuoti: RT te li chiede quando servono. **Personalizza per fase** sceglie un modello diverso per ogni fase.
+2. **Modello.** Ne basta uno: con **Usa questo modello per tutte le fasi** RT lo usa ovunque. Quello con l'etichetta **Consigliato** è un buon punto di partenza. I modelli sotto **Facoltativi** (descrizione delle immagini, generazione di immagini, modello decisionale) puoi lasciarli vuoti: RT te li chiede quando servono. **Personalizza per fase** sceglie un modello diverso per ogni fase.
 3. **Pronto.** Il riepilogo dice cosa è a posto (✓) e cosa manca (–). Da qui provi la lezione d'esempio o crei la prima lezione.
 
 Sotto i passi c'è sempre il riquadro **Trascrizione**: RT scarica da solo il proprio motore di trascrizione, che lavora sul computer. **Usa un server personalizzato** serve solo se trascrivi con un servizio esterno.
