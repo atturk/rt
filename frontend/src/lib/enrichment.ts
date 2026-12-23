@@ -1,5 +1,15 @@
 import type { Element } from '@/api/enrichment'
 
+export const FORM_LABELS: Record<NonNullable<Element['form']>, string> = {
+  grafico: 'Grafico',
+  funzione: 'Funzione',
+  schema: 'Schema',
+  passaggi: 'Passaggi',
+  simulazione: 'Simulazione',
+}
+
+export const formLabel = (form: Element['form']) => (form ? FORM_LABELS[form] : null)
+
 export type IdeaFamily = 'interactive' | 'image'
 export type IdeaKind = Element['kind'] | 'interactive'
 export type IdeaFields = {
@@ -20,7 +30,8 @@ export const kindLabel = (kind: IdeaKind) =>
 export function ideaBadgeLabel(element: Pick<IdeaFields, 'kind' | 'form'>): string {
   const base = kindLabel(element.kind)
   const form = element.form?.trim()
-  return ideaFamily(element.kind) === 'interactive' && form ? `${base} · ${form}` : base
+  const label = form ? (FORM_LABELS as Record<string, string>)[form] ?? form : ''
+  return ideaFamily(element.kind) === 'interactive' && label ? `${base} · ${label}` : base
 }
 
 /** Tooltip dell'idea: concept se presente, altrimenti description. */

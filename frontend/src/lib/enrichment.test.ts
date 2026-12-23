@@ -2,24 +2,20 @@ import { describe, expect, it } from 'vitest'
 import { ideaBadgeLabel, ideaFamily, ideaTooltip, kindLabel } from './enrichment'
 
 describe('ideaFamily, kindLabel, ideaBadgeLabel e ideaTooltip', () => {
-  it('classifica correttamente tutti e 4 i kind', () => {
+  it('classifica i due kind', () => {
     expect(ideaFamily('image')).toBe('image')
-    expect(ideaFamily('visualization')).toBe('interactive')
-    expect(ideaFamily('infographic')).toBe('interactive')
     expect(ideaFamily('interactive')).toBe('interactive')
   })
 
   it('restituisce solo le due etichette previste', () => {
     expect(kindLabel('image')).toBe('Immagine')
-    expect(kindLabel('visualization')).toBe('Elemento interattivo')
-    expect(kindLabel('infographic')).toBe('Elemento interattivo')
     expect(kindLabel('interactive')).toBe('Elemento interattivo')
   })
 
   it('aggiunge la forma nel tooltip del badge solo per gli elementi interattivi', () => {
-    expect(ideaBadgeLabel({ kind: 'visualization', form: 'simulazione' })).toBe('Elemento interattivo · simulazione')
-    expect(ideaBadgeLabel({ kind: 'interactive', form: 'grafico' })).toBe('Elemento interattivo · grafico')
-    expect(ideaBadgeLabel({ kind: 'visualization', form: '   ' })).toBe('Elemento interattivo')
+    expect(ideaBadgeLabel({ kind: 'interactive', form: 'simulazione' })).toBe('Elemento interattivo · Simulazione')
+    expect(ideaBadgeLabel({ kind: 'interactive', form: 'grafico' })).toBe('Elemento interattivo · Grafico')
+    expect(ideaBadgeLabel({ kind: 'interactive', form: '   ' })).toBe('Elemento interattivo')
     expect(ideaBadgeLabel({ kind: 'image', form: 'simulazione' })).toBe('Immagine')
   })
 

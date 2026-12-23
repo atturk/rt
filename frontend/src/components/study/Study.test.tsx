@@ -545,7 +545,7 @@ describe('Elementi generati dell’arricchimento nello Studio', () => {
       {
         id: 'el-ready-43',
         unit_id: '4.3',
-        kind: 'infographic',
+        kind: 'interactive',
         title: 'Infografica 4.3 Pronta',
         mode: 'static',
         status: 'ready',
@@ -554,7 +554,7 @@ describe('Elementi generati dell’arricchimento nello Studio', () => {
       {
         id: 'el-dismissed-43',
         unit_id: '4.3',
-        kind: 'visualization',
+        kind: 'interactive',
         title: 'Visualizzazione 4.3 Ignorata',
         mode: 'interactive',
         status: 'dismissed',
@@ -563,7 +563,7 @@ describe('Elementi generati dell’arricchimento nello Studio', () => {
       {
         id: 'el-other-unit',
         unit_id: '4.4',
-        kind: 'visualization',
+        kind: 'interactive',
         title: 'Visualizzazione 4.4 Pronta',
         mode: 'interactive',
         status: 'ready',

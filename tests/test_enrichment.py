@@ -1,31 +1,142 @@
+import base64
+import hashlib
 import io
+import json
 import os
+from pathlib import Path
+import shutil
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
-from rt.core.config import EnrichmentConfig, RTConfig
+from rt.core.config import JobRoutingConfig, RTConfig, RouteConfig
 from rt.core.idempotency import compute_source_fingerprint
 from rt.llm.jev_client import JevNoulAnswer
 from rt.services import enrichment_service as es
 
+FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "enrichment"
+KIT_DIR = Path(__file__).resolve().parent.parent / "rt" / "assets" / "enrichment-kit"
+
+
+def _has_capture_browser() -> bool:
+    from rt.llm.enrichment_media import find_capture_browser_executable
+    return bool(find_capture_browser_executable() or os.environ.get("RT_ENRICHMENT_CHROMIUM") or shutil.which("chromium"))
+
 
 @pytest.fixture
 def lesson(tmp_path, monkeypatch):
-    rows = [{"id": "1.1", "macro_id": "1", "title": "Matrice", "content": "Matrice A: prima riga [1, 1, 0]."},
-            {"id": "2.1", "macro_id": "2", "title": "Anatomia", "content": "La struttura anatomica descritta."}]
+    rows = [
+        {"id": "1.1", "macro_id": "1", "title": "Matrice", "content": "Matrice A: prima riga [1, 1, 0]."},
+        {"id": "1.2", "macro_id": "1", "title": "Determinante", "content": "Determinante della matrice 2x2."},
+        {"id": "2.1", "macro_id": "2", "title": "Anatomia", "content": "La struttura anatomica descritta."},
+    ]
     monkeypatch.setattr(es, "units", lambda path: rows)
     cfg = RTConfig()
     monkeypatch.setattr(es, "load_config", lambda: cfg)
     return str(tmp_path), rows, cfg
 
 
+def test_migration_v1_to_v2_without_writing_on_load(lesson):
+    path, _, _ = lesson
+    long_prompt = "P" * 500
+    v1_payload = {
+        "schema_version": 1,
+        "cap": {"mode": "fixed", "number": 4},
+        "elements": [
+            {
+                "id": "e1",
+                "unit_id": "1.1",
+                "kind": "infographic",
+                "title": "Infografica lunga " + ("X" * 80),
+                "description": "Riga 1\nRiga 2 " + ("D" * 160),
+                "prompt": long_prompt,
+                "mode": "interactive",
+                "status": "ready",
+                "asset_image": "assets/enrichment/e1.png",
+                "asset_html": "assets/enrichment/e1.html",
+            },
+            {
+                "id": "e2",
+                "unit_id": "1.2",
+                "kind": "visualization",
+                "title": "Visualizzazione",
+                "description": "Descrizione vis",
+                "prompt": "Mostra una matrice",
+                "mode": "interactive",
+                "status": "suggestion",
+                "edited": True,
+            },
+            {
+                "id": "e4",
+                "unit_id": "1.2",
+                "kind": "visualization",
+                "title": "Mai generata",
+                "description": "Idea automatica v1",
+                "prompt": "Prompt v1",
+                "mode": "interactive",
+                "status": "suggestion",
+            },
+            {
+                "id": "e3",
+                "unit_id": "2.1",
+                "kind": "image",
+                "title": "Anatomia",
+                "description": "Schema del cuore",
+                "prompt": "Illustrazione cuore",
+                "mode": "static",
+                "status": "ready",
+                "asset_image": "assets/enrichment/e3.png",
+            },
+        ],
+    }
+    enrichment_file = Path(path) / "enrichment.json"
+    enrichment_file.write_text(json.dumps(v1_payload), encoding="utf-8")
+    before = enrichment_file.read_text(encoding="utf-8")
+
+    state = es.load(path)
+    assert state.schema_version == 2
+    # load() non riscrive il file su disco.
+    assert enrichment_file.read_text(encoding="utf-8") == before
+
+    # e4: idea v1 automatica mai generata né toccata, sparisce (l'esploratore la ripropone).
+    e1, e2, e3 = state.elements
+    assert e1.kind == "interactive" and e1.mode == "static" and e1.form == "schema"
+    assert len(e1.concept) == 400 and e1.concept == long_prompt[:400]
+    assert e1.prompt == long_prompt
+    assert e1.asset_image == "assets/enrichment/e1.png" and e1.asset_html == "assets/enrichment/e1.html"
+    assert len(e1.title) <= 60 and len(e1.description) <= 140 and "\n" not in e1.description
+
+    assert e2.kind == "interactive" and e2.form is None and e2.mode == "interactive"
+    assert e2.concept == "Mostra una matrice"
+
+    assert e3.kind == "image" and e3.form is None and e3.concept == "Illustrazione cuore"
+
+    # Salvando si persiste la versione 2.
+    es.save(path, state)
+    saved = json.loads(enrichment_file.read_text(encoding="utf-8"))
+    assert saved["schema_version"] == 2
+
+
 def test_cap_is_maximum_not_quota_and_allows_multiple_per_unit(lesson):
     path, rows, cfg = lesson
-    state = es.EnrichmentState(elements=[es.Element(id=str(i), unit_id="1.1", kind=kind,
-        title=kind, description="Idea", prompt="Prompt", utility=score)
-        for i, (kind, score) in enumerate([("visualization", .95), ("infographic", .9), ("visualization", .3)])])
+    state = es.EnrichmentState(
+        elements=[
+            es.Element(
+                id=str(i),
+                unit_id="1.1",
+                kind=kind,
+                form=form,
+                title=f"Titolo {i}",
+                description="Idea",
+                concept="Concetto",
+                utility=score,
+            )
+            for i, (kind, form, score) in enumerate(
+                [("interactive", "grafico", 0.95), ("interactive", "schema", 0.9), ("image", None, 0.3)]
+            )
+        ]
+    )
     es._rank(state, cfg.enrichment, len(rows))
     assert [e.status for e in state.elements] == ["suggestion", "suggestion", "suppressed"]
     state.cap = es.Cap(mode="fixed", number=1)
@@ -34,58 +145,202 @@ def test_cap_is_maximum_not_quota_and_allows_multiple_per_unit(lesson):
     state.elements[0].status = "dismissed"
     state.cap = es.Cap(mode="off")
     es._rank(state, cfg.enrichment, len(rows))
-    assert state.elements[0].status == "dismissed"  # a new cap never reopens it
-    assert state.elements[2].status == "suppressed"  # no ceiling still filters utility
+    assert state.elements[0].status == "dismissed"
+    assert state.elements[2].status == "suppressed"
 
 
-def test_incremental_analysis_preserves_user_decisions_and_does_not_generate(lesson, monkeypatch):
+def test_scout_mock_and_preserves_user_decisions_without_generating(lesson, monkeypatch):
     path, rows, cfg = lesson
     media = Mock(side_effect=AssertionError("analysis must not generate"))
     monkeypatch.setattr("rt.llm.enrichment_media.generate_media", media)
     before = compute_source_fingerprint(path, "build")
     es.analyze(path, mock=True)
     assert compute_source_fingerprint(path, "build") == before
+    # Una chiamata per macro (2 macro -> 2 idee in mock).
     assert len(es.load(path).elements) == 2
     a, b = es.load(path).elements
     es.mutate(path, a.id, "dismiss")
-    es.mutate(path, b.id, "edit", es.IdeaText(title="Titolo mio", description="Idea mia", prompt="Prompt mio"))
+    es.mutate(path, b.id, "edit", es.IdeaText(title="Titolo mio", description="Idea mia", concept="Concetto mio"))
     rows[0]["content"] += " Testo aggiornato."
     es.analyze(path, mock=True)
     state = es.load(path)
     assert len(state.elements) == 2
     assert es.get_element(state, a.id).status == "dismissed"
-    assert es.get_element(state, b.id).prompt == "Prompt mio"
-    # Le unità si analizzano in parallelo: l'ordine degli elementi non è fisso.
+    assert es.get_element(state, b.id).concept == "Concetto mio"
     changed = [e for e in es.view(path)["elements"] if e.unit_id == rows[0]["id"]]
     assert changed and all(e.stale for e in changed)
     media.assert_not_called()
 
 
-def test_both_types_are_independently_decided_and_writer_gets_one_unit(lesson, monkeypatch):
+def test_scout_filters_foreign_unit_caps_max_3_normalizes_image_form_and_skips_protected(lesson, monkeypatch):
     path, rows, cfg = lesson
     cfg.enrichment.cap_mode = "off"
-    decide = Mock(return_value=SimpleNamespace(answers={k: JevNoulAnswer(noul=.95) for k in es.UTILITY}))
+    cfg.enrichment.utility_threshold = 0.6
+    # Default scout="llm": decision non deve mai essere chiamato.
+    decide = Mock(side_effect=AssertionError("decision must not be called in llm scout mode"))
     monkeypatch.setattr(es, "decision", decide)
-    writer = Mock(return_value=es.IdeaText(title="Schema", description="Comprendi la struttura", prompt="Rappresenta la fonte", mode="interactive"))
+
+    # Pre-popola un'idea protetta per 1.1 interactive+schema.
+    es.save(
+        path,
+        es.EnrichmentState(
+            elements=[
+                es.Element(
+                    id="prot1",
+                    unit_id="1.1",
+                    kind="interactive",
+                    form="schema",
+                    title="Idea protetta",
+                    description="Ignorata dallo studente",
+                    concept="Originale",
+                    status="dismissed",
+                    utility=0.9,
+                )
+            ]
+        ),
+    )
+
+    def fake_scout(**kwargs):
+        if kwargs["unit_id"] == "1":
+            # 4 idee: la 4a va tagliata, la 1a è protetta, la 2a ha unit_id estraneo, la 3a è image con form da normalizzare.
+            return SimpleNamespace(
+                ideas=[
+                    es.ScoutIdea(
+                        unit_id="1.1", kind="interactive", form="schema", mode="static",
+                        title="Duplicata protetta", description="D", concept="C", utility=0.95, reason="r1",
+                    ),
+                    es.ScoutIdea(
+                        unit_id="9.9", kind="interactive", form="grafico", mode="interactive",
+                        title="Estranea", description="D", concept="C", utility=0.99, reason="r2",
+                    ),
+                    es.ScoutIdea(
+                        unit_id="1.2", kind="image", form="schema", mode="interactive",
+                        title="Immagine", description="D", concept="C", utility=0.9, reason="r3",
+                    ),
+                    es.ScoutIdea(
+                        unit_id="1.1", kind="interactive", form="passaggi", mode="interactive",
+                        title="Quarta scartata", description="D", concept="C", utility=0.9, reason="r4",
+                    ),
+                ]
+            )
+        return es.ScoutReply(ideas=[])
+
+    writer = Mock(side_effect=fake_scout)
     monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", writer)
+
     es.analyze(path)
-    assert len(es.load(path).elements) == 4
-    assert set(decide.call_args_list[0].args[1]) == {"infographic", "visualization"}
-    for call in writer.call_args_list:
-        prompt = call.kwargs["prompt"]
-        assert ("Matrice A:" in prompt) != ("struttura anatomica" in prompt)
+    state = es.load(path)
+    assert decide.call_count == 0
+    assert writer.call_count == 2
+    by_id = {e.id: e for e in state.elements}
+    assert by_id["prot1"].status == "dismissed" and by_id["prot1"].title == "Idea protetta"
+    assert not any(e.unit_id == "9.9" for e in state.elements)
+    assert not any(e.title == "Quarta scartata" for e in state.elements)
+    img = next(e for e in state.elements if e.unit_id == "1.2")
+    assert img.kind == "image" and img.form is None and img.mode == "static"
+
+    # Seconda analisi identica: usa la cache per macro.
     es.analyze(path)
-    assert decide.call_count == 2 and writer.call_count == 4  # cached
+    assert writer.call_count == 2
 
 
-def test_generation_receives_one_unit_and_failed_regeneration_preserves_result(lesson, monkeypatch):
+def test_new_macro_analysis_replaces_untouched_auto_ideas(lesson, monkeypatch):
     path, rows, cfg = lesson
-    item = es.create_manual(path, "1.1", "visualization", es.IdeaText(title="A", description="D", prompt="Matrice"))
+    cfg.enrichment.cap_mode = "off"
+    forms = iter(["schema", "grafico"])
+
+    def fake_scout(**kwargs):
+        if kwargs["unit_id"] != "1":
+            return es.ScoutReply(ideas=[])
+        return es.ScoutReply(ideas=[es.ScoutIdea(
+            unit_id="1.1", kind="interactive", form=next(forms), mode="interactive",
+            title="Idea", description="D", concept="C", utility=0.9)])
+
+    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", Mock(side_effect=fake_scout))
+    es.analyze(path)
+    es.analyze(path, force=True)
+    auto = [e for e in es.load(path).elements if e.unit_id == "1.1"]
+    assert [e.form for e in auto] == ["grafico"]
+
+
+def test_scout_decision_prefilter_skips_low_utility_macro(lesson, monkeypatch):
+    path, rows, cfg = lesson
+    cfg.enrichment.scout = "decision"
+    cfg.classifier.jobs["enrichment"].mode = "manual"
+    cfg.enrichment.utility_threshold = 0.7
+
+    def fake_decision(text, questions, **kwargs):
+        assert set(questions) == {"interactive", "image"}
+        if kwargs["unit_id"] == "1.1":
+            return SimpleNamespace(answers={"interactive": JevNoulAnswer(noul=0.9), "image": JevNoulAnswer(noul=0.1)})
+        return SimpleNamespace(answers={"interactive": JevNoulAnswer(noul=0.1), "image": JevNoulAnswer(noul=0.2)})
+
+    decide = Mock(side_effect=fake_decision)
+    writer = Mock(return_value=es.ScoutReply(ideas=[]))
+    monkeypatch.setattr(es, "decision", decide)
+    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", writer)
+
+    es.analyze(path)
+    assert decide.call_count == 3
+    # Solo la macro 1 ha una subunità sopra soglia (1.1), quindi 1 sola chiamata all'esploratore.
+    assert writer.call_count == 1
+    assert writer.call_args.kwargs["unit_id"] == "1"
+    assert "Subunità 1.1" in writer.call_args.kwargs["prompt"]
+    assert "Subunità 1.2" not in writer.call_args.kwargs["prompt"]
+
+
+def test_brief_written_once_reused_on_regenerate_and_cleared_on_edit(lesson, monkeypatch):
+    path, rows, cfg = lesson
+    item = es.create_manual(
+        path,
+        "1.1",
+        "interactive",
+        es.IdeaText(title="Matrice", description="Esplora", concept="Rappresenta A", mode="interactive"),
+    )
+    fake_brief = es.InteractiveBrief(
+        goal="Capire la matrice A",
+        form="schema",
+        mode="static",
+        facts=[es.BriefFact(text="Prima riga [1, 1, 0]", source_quote="prima riga [1, 1, 0]")],
+        default_state="Matrice visibile",
+        controls=[],
+        labels=["Matrice A"],
+        unknowns=[],
+    )
+    director = Mock(return_value=fake_brief)
+    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", director)
+    media = Mock(return_value=("assets/enrichment/a.png", "assets/enrichment/a.html", {"errors": [], "attempts": 1, "best_attempt": 1}))
+    monkeypatch.setattr("rt.llm.enrichment_media.generate_media", media)
+
+    es.generate(path, item.id)
+    assert director.call_count == 1
+    el = es.get_element(es.load(path), item.id)
+    assert el.brief is not None and el.form == "schema" and el.mode == "static"
+
+    # Rigenera: il brief viene riusato (nessuna nuova chiamata al regista).
+    es.generate(path, item.id)
+    assert director.call_count == 1
+
+    # Modifica di sola description: brief resta.
+    es.mutate(path, item.id, "edit", es.IdeaText(title="Matrice", description="Nuova desc", concept="Rappresenta A", mode="static"))
+    assert es.get_element(es.load(path), item.id).brief is not None
+
+    # Modifica di concept/title: brief azzerato e riscritto al prossimo Genera.
+    es.mutate(path, item.id, "edit", es.IdeaText(title="Matrice B", description="Nuova desc", concept="Nuovo concetto", mode="static"))
+    assert es.get_element(es.load(path), item.id).brief is None
+    es.generate(path, item.id)
+    assert director.call_count == 2
+
+
+def test_generation_failed_regeneration_preserves_result(lesson, monkeypatch):
+    path, rows, cfg = lesson
+    item = es.create_manual(path, "1.1", "interactive", es.IdeaText(title="A", description="D", concept="Matrice"))
     es.generate(path, item.id, mock=True)
     first = es.get_element(es.load(path), item.id)
     assert first.asset_html and first.asset_image
     blocks = es.document_blocks(path)["1.1"]
     assert first.asset_html in blocks[0] and first.asset_image in blocks[0]
+
     fail = Mock(side_effect=RuntimeError("offline"))
     monkeypatch.setattr("rt.llm.enrichment_media.generate_media", fail)
     with pytest.raises(RuntimeError, match="offline"):
@@ -98,9 +353,287 @@ def test_generation_receives_one_unit_and_failed_regeneration_preserves_result(l
     assert es.document_blocks(path) == {}
 
 
+def test_standalone_includes_only_form_libs_and_keeps_csp_and_kit_sha256():
+    from rt.llm.enrichment_media import _CSP, libs_for_brief, standalone
+
+    assert libs_for_brief("schema") == []
+    assert libs_for_brief("schema", {"facts": [{"text": "Formula $E=mc^2$"}]}) == ["katex"]
+    assert libs_for_brief("grafico") == ["chartjs"]
+    assert libs_for_brief("funzione") == ["jsxgraph", "katex"]
+    assert libs_for_brief("passaggi") == ["katex"]
+    assert libs_for_brief("simulazione") == ["katex"]
+
+    html_schema = standalone('<div id="visualization">Schema</div>', libs=libs_for_brief("schema"))
+    assert _CSP in html_schema
+    assert "var(--rt-bg)" in html_schema
+    assert "rt-kit-libs" not in html_schema
+    assert "chart.js" not in html_schema.lower()
+    assert "jxg.jsxgraph" not in html_schema.lower()
+    assert "data:font/woff2;base64," not in html_schema
+
+    html_chart = standalone('<div id="visualization"></div>', libs=libs_for_brief("grafico"))
+    assert 'content="chartjs"' in html_chart
+    assert "jxg.jsxgraph" not in html_chart.lower()
+    assert "data:font/woff2;base64," not in html_chart
+
+    html_fn = standalone('<div id="visualization"></div>', libs=libs_for_brief("funzione"))
+    assert 'content="jsxgraph,katex"' in html_fn
+    assert "JXG" in html_fn and "katex" in html_fn and "data:font/woff2;base64," in html_fn
+
+    with pytest.raises(ValueError):
+        standalone('<script src="https://example.org/x.js"></script>')
+
+    # Verifica gli sha256 del kit vendorizzato contro LICENSES.md e scripts/update_enrichment_kit.py.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "update_enrichment_kit",
+        Path(__file__).resolve().parent.parent / "scripts" / "update_enrichment_kit.py",
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.EXPECTED_SHA256
+    assert mod.parse_licenses_checksums() == mod.EXPECTED_SHA256
+    assert mod.verify_local(mod.EXPECTED_SHA256) == []
+    for fname, digest in mod.EXPECTED_SHA256.items():
+        actual = hashlib.sha256((KIT_DIR / fname).read_bytes()).hexdigest()
+        assert actual == digest
+
+
+@pytest.mark.parametrize(
+    "fixture_name,form,brief",
+    [
+        ("good_grafico.html", "grafico", {"mode": "static", "controls": []}),
+        ("good_funzione.html", "funzione", {"mode": "interactive", "controls": [{"type": "slider", "label": "Pendenza m", "effect": "aggiorna retta"}]}),
+        ("good_schema.html", "schema", {"mode": "static", "controls": []}),
+        ("good_passaggi.html", "passaggi", {"mode": "interactive", "controls": [{"type": "button", "label": "Indietro", "effect": "passo prec"}, {"type": "button", "label": "Avanti", "effect": "passo succ"}]}),
+        ("good_simulazione.html", "simulazione", {"mode": "interactive", "controls": [{"type": "slider", "label": "Massa", "effect": "aggiorna forza"}]}),
+    ],
+)
+def test_check_and_snapshot_good_fixtures(fixture_name, form, brief):
+    if not _has_capture_browser():
+        pytest.skip("Browser per catture non installato")
+    from rt.llm.enrichment_media import check_and_snapshot, libs_for_brief, standalone
+
+    body = (FIXTURES_DIR / fixture_name).read_text(encoding="utf-8")
+    libs = libs_for_brief(form, brief)
+    html = standalone(body, libs=libs)
+    png, errors = check_and_snapshot(html, brief=brief, libs=libs)
+    assert png.startswith(b"\x89PNG")
+    assert errors == [], f"{fixture_name}: {errors}"
+
+
+@pytest.mark.parametrize(
+    "fixture_name,brief,expected_fragment",
+    [
+        ("bad_js_error.html", {"mode": "static", "controls": []}, "errore JS"),
+        ("bad_dead_slider.html", {"mode": "interactive", "controls": [{"type": "slider", "label": "Parametro fermo", "effect": "nulla"}]}, "non cambia nulla"),
+        ("bad_overlap.html", {"mode": "static", "controls": []}, "sovrapposti"),
+        ("bad_undefined.html", {"mode": "static", "controls": []}, "undefined"),
+    ],
+)
+def test_check_and_snapshot_bad_fixtures(fixture_name, brief, expected_fragment):
+    if not _has_capture_browser():
+        pytest.skip("Browser per catture non installato")
+    from rt.llm.enrichment_media import check_and_snapshot, standalone
+
+    body = (FIXTURES_DIR / fixture_name).read_text(encoding="utf-8")
+    html = standalone(body, libs=[])
+    png, errors = check_and_snapshot(html, brief=brief, libs=[])
+    assert png.startswith(b"\x89PNG")
+    assert any(expected_fragment in err for err in errors), f"{fixture_name}: atteso {expected_fragment!r} in {errors}"
+
+
+def test_correction_loop_saves_clean_second_attempt(lesson, monkeypatch):
+    from rt.llm.enrichment_media import Visualization
+
+    path, rows, cfg = lesson
+    item = es.create_manual(path, "1.1", "interactive", es.IdeaText(title="Visual", description="D", concept="Simula"), form="schema")
+    # Pre-salva il brief così generate() passa subito al costruttore.
+    with es.lesson_lock(path):
+        st = es.load(path)
+        es.get_element(st, item.id).brief = {"goal": "G", "form": "schema", "mode": "static", "facts": [], "default_state": "ok", "controls": [], "labels": [], "unknowns": []}
+        es.save(path, st)
+
+    bad = Visualization(body='<div id="visualization"><p>Valore: undefined</p></div>')
+    good = Visualization(body='<div id="visualization"><p>Valore: 42</p></div>')
+    mock_llm = Mock(side_effect=[bad, good])
+    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", mock_llm)
+
+    def fake_check(html, brief=None, libs=None):
+        if "undefined" in html:
+            return b"\x89PNGbad", ['etichette "undefined"']
+        return b"\x89PNGgood", []
+
+    monkeypatch.setattr("rt.llm.enrichment_media.check_and_snapshot", fake_check)
+
+    es.generate(path, item.id)
+    assert mock_llm.call_count == 2
+    assert "Il tentativo precedente aveva questi problemi:" in mock_llm.call_args_list[1].kwargs["prompt"]
+    el = es.get_element(es.load(path), item.id)
+    assert el.status == "ready"
+    assert el.check == {"errors": [], "attempts": 2, "best_attempt": 2}
+    assert el.asset_image and el.asset_html
+    assert (Path(path) / el.asset_image).read_bytes() == b"\x89PNGgood"
+
+
+def test_correction_loop_keeps_best_with_errors_when_all_fail(lesson, monkeypatch):
+    from rt.llm.enrichment_media import Visualization
+
+    path, rows, cfg = lesson
+    item = es.create_manual(path, "1.1", "interactive", es.IdeaText(title="Visual", description="D", concept="Simula"), form="schema")
+    with es.lesson_lock(path):
+        st = es.load(path)
+        es.get_element(st, item.id).brief = {"goal": "G", "form": "schema", "mode": "static", "facts": [], "default_state": "ok", "controls": [], "labels": [], "unknowns": []}
+        es.save(path, st)
+
+    v1 = Visualization(body='<div id="visualization">v1</div>')
+    v2 = Visualization(body='<div id="visualization">v2</div>')
+    v3 = Visualization(body='<div id="visualization">v3</div>')
+    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", Mock(side_effect=[v1, v2, v3]))
+
+    def fake_check(html, brief=None, libs=None):
+        if "v2" in html:
+            return b"\x89PNGv2", ["err1"]
+        return b"\x89PNGother", ["err1", "err2"]
+
+    monkeypatch.setattr("rt.llm.enrichment_media.check_and_snapshot", fake_check)
+
+    es.generate(path, item.id)
+    el = es.get_element(es.load(path), item.id)
+    assert el.status == "ready"
+    assert el.check == {"errors": ["err1"], "attempts": 3, "best_attempt": 2}
+    assert (Path(path) / el.asset_image).read_bytes() == b"\x89PNGv2"
+
+
+def test_build_image_prompt_fixed_order_and_quotes():
+    from rt.llm.prompts import build_image_prompt
+
+    prompt = build_image_prompt(
+        {
+            "style": "spaccato scientifico",
+            "subject": "nefrone renale",
+            "composition": "vista laterale completa",
+            "labels": ["Glomerulo", "Tubulo prossimale"],
+            "facts": ["Filtrazione nel glomerulo", "Riassorbimento nel tubulo"],
+            "aspect_ratio": "16:9",
+        }
+    )
+    assert prompt == (
+        'Crea un\'illustrazione didattica spaccato scientifico di nefrone renale. '
+        'vista laterale completa. '
+        'Sfondo chiaro uniforme, colori sobri ad alto contrasto, stile pulito. '
+        'Scrivi solo queste etichette, in italiano, carattere sans-serif leggibile: "Glomerulo", "Tubulo prossimale". '
+        'Rappresenta fedelmente: Filtrazione nel glomerulo; Riassorbimento nel tubulo. '
+        'Proporzioni 16:9.'
+    )
+
+    no_labels = build_image_prompt(
+        {
+            "style": "scena",
+            "subject": "cella elettrolitica",
+            "composition": "frontale",
+            "labels": [],
+            "facts": [],
+            "aspect_ratio": "4:3",
+        }
+    )
+    assert "Nessun testo nell'immagine." in no_labels
+    assert no_labels.endswith("Proporzioni 4:3.")
+
+
+def test_generate_image_aspect_ratio_retry_once_and_rejects_url(lesson, monkeypatch):
+    from PIL import Image
+    from rt.llm.enrichment_media import generate_image
+
+    path, _, cfg = lesson
+    cfg.jobs["enrichment_image"] = JobRoutingConfig(primary=RouteConfig(provider="openrouter", model="image-model"))
+    monkeypatch.setattr("rt.llm.enrichment_media.load_config", lambda: cfg)
+    monkeypatch.setattr("rt.llm.enrichment_media.GLOBAL_CREDENTIALS.get_api_key", lambda _: "test-key")
+
+    output = io.BytesIO()
+    Image.new("RGB", (20, 20)).save(output, format="PNG")
+    good_resp = Mock(status_code=200)
+    good_resp.json.return_value = {"data": [{"b64_json": base64.b64encode(output.getvalue()).decode()}], "usage": {"cost": 0.02}}
+
+    bad_400 = Mock(status_code=400, text='{"error":"unknown parameter: aspect_ratio"}')
+    post = Mock(side_effect=[bad_400, good_resp])
+    monkeypatch.setattr("rt.llm.enrichment_media.requests.post", post)
+
+    png = generate_image("Una cellula", path, aspect_ratio="16:9")
+    assert png.startswith(b"\x89PNG")
+    assert post.call_count == 2
+    assert post.call_args_list[0].kwargs["json"]["aspect_ratio"] == "16:9"
+    assert "aspect_ratio" not in post.call_args_list[1].kwargs["json"]
+
+    url_only = Mock(status_code=200)
+    url_only.json.return_value = {"data": [{"url": "https://example.invalid/img.png"}]}
+    monkeypatch.setattr("rt.llm.enrichment_media.requests.post", Mock(return_value=url_only))
+    with pytest.raises(RuntimeError, match="b64_json"):
+        generate_image("Una cellula", path)
+
+
+def test_analysis_policy_changes_when_enrichment_prompt_changes(lesson, rt_db):
+    from rt.services import prompt_settings
+
+    _, _, cfg = lesson
+    before = es.analysis_policy(cfg, mock=False)
+    prompt_settings.set_prompt("enrichment_scout", "Testo esploratore personalizzato.")
+    try:
+        after = es.analysis_policy(cfg, mock=False)
+        assert after != before
+    finally:
+        prompt_settings.reset_prompt("enrichment_scout")
+
+
+def test_visual_judge_triggers_retry_for_interactive_and_image(lesson, monkeypatch):
+    from rt.llm.enrichment_media import Visualization, VisualJudgeResult
+
+    path, rows, cfg = lesson
+    cfg.enrichment.visual_judge = True
+    monkeypatch.setattr("rt.llm.enrichment_media.load_config", lambda: cfg)
+
+    item = es.create_manual(path, "1.1", "interactive", es.IdeaText(title="Schema", description="D", concept="C"), form="schema")
+    with es.lesson_lock(path):
+        st = es.load(path)
+        es.get_element(st, item.id).brief = {"goal": "G", "form": "schema", "mode": "static", "facts": [], "default_state": "ok", "controls": [], "labels": [], "unknowns": []}
+        es.save(path, st)
+
+    mock_llm = Mock(
+        side_effect=[
+            Visualization(body='<div id="visualization">1</div>'),
+            VisualJudgeResult(ok=False, problems=["testo tagliato"]),
+            Visualization(body='<div id="visualization">2</div>'),
+            VisualJudgeResult(ok=True, problems=[]),
+        ]
+    )
+    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", mock_llm)
+    monkeypatch.setattr("rt.llm.enrichment_media.check_and_snapshot", lambda html, brief=None, libs=None: (b"\x89PNGok", []))
+
+    es.generate(path, item.id)
+    el = es.get_element(es.load(path), item.id)
+    assert el.check == {"errors": [], "attempts": 2, "best_attempt": 2}
+    assert mock_llm.call_count == 4
+
+    # Test immagine con giudice visivo: massimo 1 rigenerazione.
+    img_item = es.create_manual(path, "1.1", "image", es.IdeaText(title="Cuore", description="D", concept="Cuore"))
+    with es.lesson_lock(path):
+        st = es.load(path)
+        es.get_element(st, img_item.id).brief = {"subject": "cuore", "style": "schema anatomico", "composition": "frontale", "labels": ["Atrio"], "aspect_ratio": "4:3", "facts": ["4 camere"]}
+        es.save(path, st)
+
+    gen_img = Mock(return_value=b"\x89PNGimg")
+    judge_img = Mock(side_effect=[VisualJudgeResult(ok=False, problems=["etichetta illeggibile"]), VisualJudgeResult(ok=True, problems=[])])
+    monkeypatch.setattr("rt.llm.enrichment_media.generate_image", gen_img)
+    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", judge_img)
+    es.generate(path, img_item.id)
+    assert gen_img.call_count == 2
+    assert "etichetta illeggibile" in gen_img.call_args_list[1].args[0]
+    assert es.get_element(es.load(path), img_item.id).check == {"errors": [], "attempts": 2, "best_attempt": 2}
+
+
 def test_generated_blocks_are_not_saved_as_canonical_unit_text(lesson):
     path, rows, cfg = lesson
-    item = es.create_manual(path, "1.1", "visualization", es.IdeaText(title="A", description="D", prompt="P"))
+    item = es.create_manual(path, "1.1", "interactive", es.IdeaText(title="A", description="D", concept="P"))
     es.generate(path, item.id, mock=True)
     text = "### 1.1 Matrice\n00:00\n\nTesto originale.\n\n" + es.document_blocks(path)["1.1"][0]
     from rt.services.document_edit_service import _parse_structure
@@ -111,197 +644,9 @@ def test_generated_blocks_are_not_saved_as_canonical_unit_text(lesson):
 
 def test_export_references_both_poster_and_interactive_html(lesson):
     path, _, _ = lesson
-    item = es.create_manual(path, "1.1", "visualization", es.IdeaText(title="A", description="D", prompt="P"))
+    item = es.create_manual(path, "1.1", "interactive", es.IdeaText(title="A", description="D", concept="P"))
     es.generate(path, item.id, mock=True)
     current = es.get_element(es.load(path), item.id)
     from rt.storage.export import referenced_assets
     refs = referenced_assets(es.document_blocks(path)["1.1"][0], {n: n for n in (current.asset_image, current.asset_html)})
     assert set(refs) == {current.asset_image, current.asset_html}
-
-
-def test_visualizer_policy_and_image_api_contract(lesson, monkeypatch):
-    from rt.llm.enrichment_media import standalone, generate_image
-    from rt.core.config import JobRoutingConfig, RouteConfig
-    from PIL import Image
-    path, _, cfg = lesson
-    assert "connect-src 'none'" in standalone("<svg></svg>")
-    with pytest.raises(ValueError):
-        standalone('<script src="https://example.org/x.js"></script>')
-    cfg.jobs["enrichment_image"] = JobRoutingConfig(primary=RouteConfig(provider="openrouter", model="image-model"))
-    monkeypatch.setattr("rt.llm.enrichment_media.load_config", lambda: cfg)
-    monkeypatch.setattr("rt.llm.enrichment_media.GLOBAL_CREDENTIALS.get_api_key", lambda _: "test-key")
-    import base64
-    output = io.BytesIO()
-    Image.new("RGB", (20, 20)).save(output, format="PNG")
-    response = Mock(status_code=200)
-    response.json.return_value = {"data": [{"b64_json": base64.b64encode(output.getvalue()).decode()}], "usage": {"cost": .02}}
-    post = Mock(return_value=response)
-    monkeypatch.setattr("rt.llm.enrichment_media.requests.post", post)
-    result = generate_image("Una matrice", path)
-    assert result.startswith(b"\x89PNG")
-    assert post.call_args.args[0] == "https://openrouter.ai/api/v1/images"
-    assert post.call_args.kwargs["json"]["prompt"] == "Una matrice"
-
-
-def test_snapshot_renders_initialized_interaction_without_network():
-    import shutil
-    from rt.llm.enrichment_media import standalone, snapshot
-    if not (os.environ.get("RT_ENRICHMENT_CHROMIUM") or shutil.which("chromium")):
-        pytest.skip("Chromium not installed in this test environment")
-    html = standalone('<h2>Matrice dei vincoli</h2><svg width="300" height="100"><text x="10" y="30">[1, 1, 0]</text></svg><input type="range" aria-label="Parametro">')
-    assert snapshot(html).startswith(b"\x89PNG")
-
-
-def test_snapshot_validation_reads_visible_text_not_scripts():
-    import shutil
-    from rt.llm.enrichment_media import VisualizationValidationError, standalone, snapshot
-    if not (os.environ.get("RT_ENRICHMENT_CHROMIUM") or shutil.which("chromium")):
-        pytest.skip("Chromium not installed in this test environment")
-    # Codice JS normale (typeof … 'undefined', === null) e un tooltip nascosto: non sono errori.
-    ok = standalone('<p id="v">0</p><span style="position:absolute;left:-500px;visibility:hidden">tip</span>'
-                    '<script>let x=null; if (typeof y === "undefined") document.getElementById("v").textContent = "1";</script>')
-    assert snapshot(ok).startswith(b"\x89PNG")
-    with pytest.raises(VisualizationValidationError, match="undefined"):
-        snapshot(standalone('<p>Distanza: undefined</p>'))
-
-
-def test_dismissing_a_generated_element_takes_it_out_of_the_text_and_restore_puts_it_back(lesson):
-    path, _, _ = lesson
-    item = es.create_manual(path, "1.1", "visualization", es.IdeaText(title="A", description="D", prompt="Matrice"))
-    es.generate(path, item.id, mock=True)
-    assert "1.1" in es.document_blocks(path)
-    es.mutate(path, item.id, "dismiss")
-    assert es.document_blocks(path) == {}
-    assert es.get_element(es.load(path), item.id).asset_image  # resta nei media
-    es.mutate(path, item.id, "restore")
-    assert "1.1" in es.document_blocks(path)
-
-
-def test_infographic_generates_via_visualizer_and_snapshot_not_image_model(lesson, monkeypatch):
-    path, rows, cfg = lesson
-    item = es.create_manual(path, "1.1", "infographic", es.IdeaText(title="Infografica", description="Diagramma", prompt="Gap anionico"))
-
-    from rt.llm.enrichment_media import Visualization
-    structured = Mock(return_value=Visualization(body='<svg><text>Gap</text></svg>'))
-    snap = Mock(return_value=b"\x89PNG\r\n\x1a\nfake-png")
-    gen_img = Mock(side_effect=AssertionError("generate_image must not be called for infographic"))
-
-    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", structured)
-    monkeypatch.setattr("rt.llm.enrichment_media.snapshot", snap)
-    monkeypatch.setattr("rt.llm.enrichment_media.generate_image", gen_img)
-
-    es.generate(path, item.id)
-
-    assert structured.call_count == 1
-    call_kwargs = structured.call_args.kwargs
-    assert call_kwargs["job_name"] == "enrichment_visualizer"
-    assert "Modalità: static" in call_kwargs["prompt"]
-    assert "infografica" in call_kwargs["system_prompt"].lower()
-    assert snap.call_count == 1
-    gen_img.assert_not_called()
-
-    el = es.get_element(es.load(path), item.id)
-    assert el.asset_image and el.asset_html
-    assert el.asset_mode == "static"
-
-
-def _fake_snapshot(html):
-    # Il browser vero è coperto da test_snapshot_validation_*; qui conta la logica di retry.
-    from rt.llm.enrichment_media import VisualizationValidationError
-    if "undefined" in html:
-        raise VisualizationValidationError('etichette "undefined"')
-    return b"\x89PNG\r\n\x1a\nfake-png"
-
-
-def test_visualization_validation_retries_on_undefined_then_fails(lesson, monkeypatch):
-    path, rows, cfg = lesson
-    item = es.create_manual(path, "1.1", "visualization", es.IdeaText(title="Visual", description="D", prompt="Simula"))
-
-    from rt.llm.enrichment_media import Visualization
-    bad_visual = Visualization(body='<h2>Visualizzazione</h2><p>Valore: undefined</p>')
-    mock_llm = Mock(return_value=bad_visual)
-    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", mock_llm)
-    monkeypatch.setattr("rt.llm.enrichment_media.snapshot", _fake_snapshot)
-
-    with pytest.raises(Exception, match='undefined'):
-        es.generate(path, item.id)
-
-    # Riprova esattamente una volta: 2 chiamate in tutto
-    assert mock_llm.call_count == 2
-    first_call_prompt = mock_llm.call_args_list[0].kwargs["prompt"]
-    second_call_prompt = mock_llm.call_args_list[1].kwargs["prompt"]
-    assert 'Nel tentativo precedente: etichette "undefined", correggi.' in second_call_prompt
-
-    # L'elemento va in errore e non viene pubblicato
-    el = es.get_element(es.load(path), item.id)
-    assert el.status == "error"
-    assert 'undefined' in (el.error or "")
-    assert not el.asset_image
-    assert es.document_blocks(path) == {}
-
-
-def test_visualization_validation_clean_html_publishes(lesson, monkeypatch):
-    path, rows, cfg = lesson
-    item = es.create_manual(path, "1.1", "visualization", es.IdeaText(title="Visual", description="D", prompt="Simula"))
-
-    from rt.llm.enrichment_media import Visualization
-    clean_visual = Visualization(body='<h2>Visualizzazione</h2><p>Valore: 42</p>')
-    mock_llm = Mock(return_value=clean_visual)
-    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", mock_llm)
-    monkeypatch.setattr("rt.llm.enrichment_media.snapshot", _fake_snapshot)
-
-    es.generate(path, item.id)
-
-    # Una sola chiamata (nessun retry necessario)
-    assert mock_llm.call_count == 1
-    el = es.get_element(es.load(path), item.id)
-    assert el.status == "ready"
-    assert el.asset_image and el.asset_html
-    assert "1.1" in es.document_blocks(path)
-
-
-def test_utility_questions_passed_to_decision(lesson, monkeypatch):
-    path, rows, cfg = lesson
-    from rt.llm.jev_client import JevNoulAnswer
-    decide = Mock(return_value=SimpleNamespace(answers={k: JevNoulAnswer(noul=0.1) for k in es.UTILITY}))
-    monkeypatch.setattr(es, "decision", decide)
-    es.analyze(path)
-
-    assert decide.call_count > 0
-    questions = decide.call_args_list[0].args[1]
-    assert "infographic" in questions and "visualization" in questions
-    vis_inst = questions["visualization"].instructions
-    info_inst = questions["infographic"].instructions
-
-    assert "processo a passaggi" in vis_inst
-    assert "formula con variabili o dati numerici" in vis_inst
-    assert "relazioni, sequenze o confronti riassumibili in poche etichette" in info_inst
-
-
-def test_analyze_runs_units_in_parallel(lesson, monkeypatch):
-    import threading
-    import time
-    path, rows, cfg = lesson
-    rows.extend([
-        {"id": "3.1", "macro_id": "3", "title": "Ciclo", "content": "Ciclo di Krebs."},
-        {"id": "4.1", "macro_id": "4", "title": "Enzimi", "content": "Cinetica enzimatica."},
-    ])
-    lock = threading.Lock()
-    active = [0]
-    max_active = [0]
-
-    def slow_decide(*args, **kwargs):
-        with lock:
-            active[0] += 1
-            max_active[0] = max(max_active[0], active[0])
-        time.sleep(0.08)
-        with lock:
-            active[0] -= 1
-        return SimpleNamespace(answers={k: JevNoulAnswer(noul=0.1) for k in es.UTILITY})
-
-    monkeypatch.setattr(es, "decision", slow_decide)
-    es.analyze(path)
-    assert max_active[0] >= 2
-    assert len(es.load(path).assessments) == 4
-
-

@@ -7,10 +7,10 @@ import { IdeaRow, STALE_IDEA_TEXT } from './IdeaRow'
 const baseIdea: Element = {
   id: 'el-1',
   unit_id: '2.3',
-  kind: 'visualization',
+  kind: 'interactive',
   title: 'Curva di dissociazione',
   description: 'Confronto tra affinità alta e bassa',
-  prompt: 'Disegna la curva',
+  concept: '',
   mode: 'interactive',
   status: 'suggestion',
   source_hash: 'hash',
@@ -73,7 +73,7 @@ describe('IdeaRow', () => {
       />,
     )
 
-    expect(screen.getByRole('img', { name: 'Elemento interattivo · funzione' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Elemento interattivo · Funzione' })).toBeInTheDocument()
     const titleBtn = screen.getByRole('button', { name: baseIdea.title })
     const tooltipId = titleBtn.getAttribute('aria-describedby')
     expect(document.getElementById(tooltipId!)).toHaveTextContent('Saturazione dell’emoglobina')

@@ -1,0 +1,33 @@
+<div id="visualization">
+  <h2 style="margin:0 0 8px">Retta parametrica</h2>
+  <div id="jxg-formula" style="margin-bottom:8px;min-height:28px"></div>
+  <div id="jxgbox" class="jxgbox" style="width:520px;height:300px"></div>
+  <div class="rt-controls">
+    <label for="slope-input">Pendenza m
+      <input id="slope-input" type="range" min="-3" max="3" step="0.5" value="1" aria-label="Pendenza m">
+    </label>
+    <span id="slope-val">1</span>
+  </div>
+  <script>
+    const board = JXG.JSXGraph.initBoard('jxgbox', {
+      boundingbox: [-5, 5, 5, -5],
+      axis: true,
+      keepaspectratio: true,
+      showCopyright: false,
+      showNavigation: false
+    });
+    const input = document.getElementById('slope-input');
+    const valEl = document.getElementById('slope-val');
+    const formulaEl = document.getElementById('jxg-formula');
+    let m = Number(input.value);
+    board.create('functiongraph', [x => m * x, -5, 5], { strokeColor: '#1d4ed8', strokeWidth: 2 });
+    function update() {
+      m = Number(input.value);
+      valEl.textContent = String(m);
+      katex.render(`y = ${m}x`, formulaEl, { throwOnError: false });
+      board.update();
+    }
+    input.addEventListener('input', update);
+    update();
+  </script>
+</div>

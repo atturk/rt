@@ -6523,6 +6523,19 @@ export interface components {
             asset_image?: string | null;
             /** Asset Mode */
             asset_mode?: ("static" | "interactive") | null;
+            /** Brief */
+            brief?: {
+                [key: string]: unknown;
+            } | null;
+            /** Check */
+            check?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Concept
+             * @default
+             */
+            concept: string;
             /** Context Unit Ids */
             context_unit_ids?: string[];
             /** Description */
@@ -6534,6 +6547,8 @@ export interface components {
             edited: boolean;
             /** Error */
             error?: string | null;
+            /** Form */
+            form?: ("grafico" | "funzione" | "schema" | "passaggi" | "simulazione") | null;
             /** Id */
             id: string;
             /** Job Id */
@@ -6542,7 +6557,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "infographic" | "visualization" | "image";
+            kind: "interactive" | "image";
             /**
              * Manual
              * @default false
@@ -6555,7 +6570,7 @@ export interface components {
              */
             mode: "static" | "interactive";
             /** Prompt */
-            prompt: string;
+            prompt?: string | null;
             /** Request */
             request?: string | null;
             /** Selection */
@@ -6588,21 +6603,26 @@ export interface components {
         };
         /** ElementEdit */
         ElementEdit: {
+            /**
+             * Concept
+             * @default
+             */
+            concept: string;
             /** Description */
             description: string;
+            /** Form */
+            form?: ("grafico" | "funzione" | "schema" | "passaggi" | "simulazione") | null;
             /**
              * Kind
              * @enum {string}
              */
-            kind: "infographic" | "visualization" | "image";
+            kind: "interactive" | "image";
             /**
              * Mode
              * @default static
              * @enum {string}
              */
             mode: "static" | "interactive";
-            /** Prompt */
-            prompt: string;
             /** Title */
             title: string;
         };
@@ -6656,10 +6676,21 @@ export interface components {
              */
             mode: "disabled" | "manual" | "automatic";
             /**
+             * Scout
+             * @default llm
+             * @enum {string}
+             */
+            scout: "llm" | "decision";
+            /**
              * Utility Threshold
              * @default 0.65
              */
             utility_threshold: number;
+            /**
+             * Visual Judge
+             * @default false
+             */
+            visual_judge: boolean;
         };
         /** EnrichmentView */
         EnrichmentView: {
@@ -6722,18 +6753,25 @@ export interface components {
         /** GenerateIn */
         GenerateIn: {
             /**
+             * Concept
+             * @default
+             */
+            concept: string;
+            /**
              * Description
              * @default Generazione manuale
              */
             description: string;
             /** Element Id */
             element_id?: string | null;
+            /** Form */
+            form?: ("grafico" | "funzione" | "schema" | "passaggi" | "simulazione") | null;
             /**
              * Kind
-             * @default visualization
+             * @default interactive
              * @enum {string}
              */
-            kind: "infographic" | "visualization" | "image";
+            kind: "interactive" | "image";
             /**
              * Mock
              * @default false
@@ -6752,7 +6790,7 @@ export interface components {
             prompt: string;
             /**
              * Request
-             * @description Genera dall'editor: cosa vuole vedere lo studente (il prompt lo scrive il regista enrichment_writer)
+             * @description Genera dall'editor: cosa vuole vedere lo studente (la scheda la scrive il regista enrichment_writer)
              * @default
              */
             request: string;

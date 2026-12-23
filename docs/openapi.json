@@ -5630,6 +5630,36 @@
             ],
             "title": "Asset Mode"
           },
+          "brief": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brief"
+          },
+          "check": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check"
+          },
+          "concept": {
+            "default": "",
+            "maxLength": 400,
+            "title": "Concept",
+            "type": "string"
+          },
           "context_unit_ids": {
             "items": {
               "type": "string"
@@ -5638,7 +5668,7 @@
             "type": "array"
           },
           "description": {
-            "maxLength": 500,
+            "maxLength": 140,
             "minLength": 1,
             "title": "Description",
             "type": "string"
@@ -5659,6 +5689,24 @@
             ],
             "title": "Error"
           },
+          "form": {
+            "anyOf": [
+              {
+                "enum": [
+                  "grafico",
+                  "funzione",
+                  "schema",
+                  "passaggi",
+                  "simulazione"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -5676,8 +5724,7 @@
           },
           "kind": {
             "enum": [
-              "infographic",
-              "visualization",
+              "interactive",
               "image"
             ],
             "title": "Kind",
@@ -5698,10 +5745,15 @@
             "type": "string"
           },
           "prompt": {
-            "maxLength": 12000,
-            "minLength": 1,
-            "title": "Prompt",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
           },
           "request": {
             "anyOf": [
@@ -5751,7 +5803,7 @@
             "type": "string"
           },
           "title": {
-            "maxLength": 120,
+            "maxLength": 60,
             "minLength": 1,
             "title": "Title",
             "type": "string"
@@ -5769,7 +5821,6 @@
         "required": [
           "title",
           "description",
-          "prompt",
           "id",
           "unit_id",
           "kind"
@@ -5779,16 +5830,39 @@
       },
       "ElementEdit": {
         "properties": {
+          "concept": {
+            "default": "",
+            "maxLength": 400,
+            "title": "Concept",
+            "type": "string"
+          },
           "description": {
-            "maxLength": 500,
+            "maxLength": 140,
             "minLength": 1,
             "title": "Description",
             "type": "string"
           },
+          "form": {
+            "anyOf": [
+              {
+                "enum": [
+                  "grafico",
+                  "funzione",
+                  "schema",
+                  "passaggi",
+                  "simulazione"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form"
+          },
           "kind": {
             "enum": [
-              "infographic",
-              "visualization",
+              "interactive",
               "image"
             ],
             "title": "Kind",
@@ -5803,14 +5877,8 @@
             "title": "Mode",
             "type": "string"
           },
-          "prompt": {
-            "maxLength": 12000,
-            "minLength": 1,
-            "title": "Prompt",
-            "type": "string"
-          },
           "title": {
-            "maxLength": 120,
+            "maxLength": 60,
             "minLength": 1,
             "title": "Title",
             "type": "string"
@@ -5819,7 +5887,6 @@
         "required": [
           "title",
           "description",
-          "prompt",
           "kind"
         ],
         "title": "ElementEdit",
@@ -5896,12 +5963,26 @@
             "title": "Mode",
             "type": "string"
           },
+          "scout": {
+            "default": "llm",
+            "enum": [
+              "llm",
+              "decision"
+            ],
+            "title": "Scout",
+            "type": "string"
+          },
           "utility_threshold": {
             "default": 0.65,
             "maximum": 1.0,
             "minimum": 0.0,
             "title": "Utility Threshold",
             "type": "number"
+          },
+          "visual_judge": {
+            "default": false,
+            "title": "Visual Judge",
+            "type": "boolean"
           }
         },
         "title": "EnrichmentConfig",
@@ -6075,9 +6156,15 @@
       },
       "GenerateIn": {
         "properties": {
+          "concept": {
+            "default": "",
+            "maxLength": 400,
+            "title": "Concept",
+            "type": "string"
+          },
           "description": {
             "default": "Generazione manuale",
-            "maxLength": 500,
+            "maxLength": 140,
             "minLength": 1,
             "title": "Description",
             "type": "string"
@@ -6093,11 +6180,28 @@
             ],
             "title": "Element Id"
           },
+          "form": {
+            "anyOf": [
+              {
+                "enum": [
+                  "grafico",
+                  "funzione",
+                  "schema",
+                  "passaggi",
+                  "simulazione"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form"
+          },
           "kind": {
-            "default": "visualization",
+            "default": "interactive",
             "enum": [
-              "infographic",
-              "visualization",
+              "interactive",
               "image"
             ],
             "title": "Kind",
@@ -6125,7 +6229,7 @@
           },
           "request": {
             "default": "",
-            "description": "Genera dall'editor: cosa vuole vedere lo studente (il prompt lo scrive il regista enrichment_writer)",
+            "description": "Genera dall'editor: cosa vuole vedere lo studente (la scheda la scrive il regista enrichment_writer)",
             "maxLength": 2000,
             "title": "Request",
             "type": "string"
@@ -6139,7 +6243,7 @@
           },
           "title": {
             "default": "Elemento grafico",
-            "maxLength": 120,
+            "maxLength": 60,
             "minLength": 1,
             "title": "Title",
             "type": "string"
