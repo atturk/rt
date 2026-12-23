@@ -1601,3 +1601,44 @@ def test_pause_retries_lock_removal_that_fails_once(isolated_data, monkeypatch):
     assert len(calls) >= 2
     assert not _os.path.exists(lpath)
     assert status["state"] != "downloading"
+
+
+def test_promote_dir_retries_while_windows_keeps_files_open(tmp_path, monkeypatch):
+    """Windows: la cartella estratta di LibreOffice non si rinomina finché un file è aperto
+    (soffice.bin che si chiude, antivirus): si riprova invece di fallire con «Accesso negato»."""
+    import os as _os
+
+    src = tmp_path / "libreoffice.partial"
+    dst = tmp_path / "libreoffice"
+    (src / "program").mkdir(parents=True)
+    (src / "program" / "soffice.exe").write_bytes(b"x")
+    real_replace = _os.replace
+    calls = []
+
+    def flaky_replace(a, b):
+        calls.append(a)
+        if len(calls) < 3:
+            raise PermissionError(5, "Accesso negato")
+        real_replace(a, b)
+
+    monkeypatch.setattr(components.os, "replace", flaky_replace)
+    monkeypatch.setattr(components.time, "sleep", lambda _s: None)
+    components._promote_dir_with_retry(str(src), str(dst))
+    assert len(calls) == 3
+    assert (dst / "program" / "soffice.exe").is_file()
+
+
+def test_promote_dir_gives_up_keeping_extraction_for_retry(tmp_path, monkeypatch):
+    src = tmp_path / "libreoffice.partial"
+    src.mkdir()
+
+    def always_denied(a, b):
+        raise PermissionError(5, "Accesso negato")
+
+    monkeypatch.setattr(components.os, "replace", always_denied)
+    monkeypatch.setattr(components.time, "sleep", lambda _s: None)
+    with pytest.raises(components.ComponentVerificationError) as info:
+        components._promote_dir_with_retry(str(src), str(tmp_path / "libreoffice"), timeout=0)
+    assert "Riprova" in str(info.value)
+    assert "Accesso negato" in (info.value.detail or "")
+    assert src.is_dir()

@@ -2020,6 +2020,30 @@ def ensure_libreoffice_vc_runtime(program_dir: str) -> None:
                 logger.warning("Copia di %s per LibreOffice non riuscita: %s", name, exc)
 
 
+def _promote_dir_with_retry(src: str, dst: str, timeout: float = 30.0) -> None:
+    """Sposta la cartella estratta al suo posto. Su Windows la rinomina fallisce («Accesso negato»)
+    finché un file dentro è aperto: il soffice.bin della conversione di prova che si sta chiudendo
+    o l'antivirus che controlla i file appena estratti. Si riprova per un po' prima di arrendersi."""
+    deadline = time.monotonic() + timeout
+    delay = 0.25
+    while True:
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError as exc:
+            if time.monotonic() >= deadline:
+                logger.warning("Spostamento di %s in %s non riuscito: %s", src, dst, exc)
+                # Verifica: l'estrazione resta su disco e Riprova la riusa.
+                raise ComponentVerificationError(
+                    "Windows sta ancora usando i file del convertitore (forse l'antivirus li sta "
+                    "controllando). Riprova tra qualche secondo.",
+                    detail=str(exc),
+                ) from None
+            time.sleep(delay)
+            delay = min(delay * 2, 2.0)
+            shutil.rmtree(dst, ignore_errors=True)
+
+
 def _extract_libreoffice_windows(msi_path: str, partial_dir: str) -> str:
     shutil.rmtree(partial_dir, ignore_errors=True)
     os.makedirs(partial_dir, exist_ok=True)
@@ -2413,7 +2437,7 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
                 _verify_libreoffice_binary(exe_in_partial)
             shutil.rmtree(final_dir, ignore_errors=True)
             os.makedirs(os.path.dirname(final_dir), exist_ok=True)
-            os.replace(partial_dir, final_dir)
+            _promote_dir_with_retry(partial_dir, final_dir)
         except ComponentVerificationError:
             # Se la verifica fallisce, non cancelliamo subito l'estrazione né il .part: su Riprova si riusano.
             raise
