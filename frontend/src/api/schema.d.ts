@@ -7586,6 +7586,12 @@ export interface components {
              */
             descritta: boolean;
             /**
+             * Foreign Source
+             * @description True se il file sorgente sembra appartenere a un'altra lezione
+             * @default false
+             */
+            foreign_source: boolean;
+            /**
              * In Assets
              * @description True se il file è già presente in assets/images
              * @default true

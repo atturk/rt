@@ -823,3 +823,64 @@ def test_images_list_unplaced_flags_suggested_macro_and_text_only_excerpt(api_cl
     assert by_page[4]["suggested_macro"] == "1"
     assert 0 < len(by_page[4]["text_excerpt"]) <= 300
     assert by_page[4]["text_excerpt"].startswith("Testo della quarta pagina senza immagine.")
+
+
+def test_foreign_source_flag_thresholds(api_client, ws):
+    """foreign_source è vero solo per gruppi pdf:/folder:/material: con >=5 pagine
+    con covered in decisions.json e oltre il 70% con covered < 0.5."""
+    import json
+    from rt.pipeline.add_images import save_image_descriptions
+
+    lesson = make_lesson(ws)
+    run_mock_pipeline(lesson)
+    lid = _lesson_id(api_client)
+    img_dir = os.path.join(lesson, "assets", "images")
+    os.makedirs(img_dir, exist_ok=True)
+
+    descriptions = {}
+    decisions = {}
+
+    def add_group(prefix, source_template, covered_values):
+        for i, cov in enumerate(covered_values, 1):
+            fname = f"{prefix}_{i}.png"
+            _png(os.path.join(img_dir, fname))
+            h = f"{prefix}_{i:02d}"
+            descriptions[h] = {
+                "filename": f"assets/images/{fname}",
+                "source": source_template.format(i=i),
+                "alt_text": f"{prefix} {i}",
+            }
+            if cov is not None:
+                decisions[h] = {"key": "k", "role": "contenuto", "place": "unit_0",
+                                "probability": 0.8, "covered": cov}
+
+    # 5 pagine, 4 < 0.5 (80%) -> True
+    add_group("altra", "pdf:altra.pdf#{i}", [0.2, 0.3, 0.1, 0.4, 0.8])
+    # 10 pagine, 7 < 0.5 (70% esatto, non > 70%) -> False
+    add_group("soglia", "pdf:soglia.pdf#{i}", [0.1] * 7 + [0.5, 0.6, 0.9])
+    # 4 pagine, tutte < 0.5 ma < 5 pagine -> False
+    add_group("poche", "folder:poche.pdf", [0.1, 0.1, 0.1, 0.1])
+    # 5 pagine material:, 4 < 0.5 + 1 == 0.5 -> True
+    add_group("mat", "material:src1:{i}", [0.1, 0.2, 0.3, 0.4, 0.5])
+    # Ritaglio non conta come pagina aggiuntiva per poche.pdf
+    _png(os.path.join(img_dir, "poche_crop.png"))
+    descriptions["poche_crop"] = {
+        "filename": "assets/images/poche_crop.png",
+        "source": "folder:poche.pdf",
+        "crop_of": "poche_01",
+        "crop_index": 1,
+    }
+    decisions["poche_crop"] = {"key": "k", "role": "contenuto", "place": "unit_0", "probability": 0.8, "covered": 0.1}
+
+    save_image_descriptions(lesson, descriptions)
+    with open(os.path.join(img_dir, "decisions.json"), "w", encoding="utf-8") as f:
+        json.dump(decisions, f)
+
+    listed = api_client.get(f"/api/v1/lessons/{lid}/images").json()["images"]
+    by_name = {img["name"]: img for img in listed}
+
+    assert all(by_name[f"altra_{i}.png"]["foreign_source"] is True for i in range(1, 6))
+    assert all(by_name[f"soglia_{i}.png"]["foreign_source"] is False for i in range(1, 11))
+    assert all(by_name[f"poche_{i}.png"]["foreign_source"] is False for i in range(1, 5))
+    assert by_name["poche_crop.png"]["foreign_source"] is False
+    assert all(by_name[f"mat_{i}.png"]["foreign_source"] is True for i in range(1, 6))

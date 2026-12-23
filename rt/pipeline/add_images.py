@@ -393,7 +393,7 @@ def decide_images(lesson_dir, outline, images, *, force_mock=False, ctx=None, fa
     """Lettura "decision": una richiesta per immagine al modello decisionale, che la guarda.
     images: [(hash, byte, testo della pagina)]. Il ruolo finisce in descriptions.json.
     Se il modello rifiuta l'immagine si ripiega sul descrittore e sulla collocazione dal testo."""
-    from rt.llm.cancel import RunCancelled
+    from rt.llm.cancel import RunCancelled, raise_if_cancelled
     from rt.llm.jev_client import JevError
     from rt.pipeline.image_decision import IMAGE_REJECTED, decide_image, load_cache
     from rt.pipeline.material_mapping import append_page_placements
@@ -407,31 +407,76 @@ def decide_images(lesson_dir, outline, images, *, force_mock=False, ctx=None, fa
     if not mocked and not classifier_job_available(classifier_job(load_config(), "images"))[0]:
         # Senza modello decisionale utilizzabile si colloca dal testo, come per le immagini rifiutate.
         rejected, images = list(images), []
-    for i, (image_hash, data, text) in enumerate(images, 1):
-        try:
+    if images:
+        cache_lock = threading.Lock()
+        desc_lock = threading.Lock()
+        total = len(images)
+        results_by_idx: Dict[int, Tuple[List[str], List[str]]] = {}
+        rejected_by_idx: Dict[int, Tuple[str, bytes, str]] = {}
+        done_count = 0
+
+        def _decide_one(item):
+            image_hash, data, text = item
+            if ctx:
+                ctx.check_cancelled()
+            raise_if_cancelled()
             assigned_units, assigned_macros, role = decide_image(
                 lesson_dir, outline, image_hash, data, text, cached, mock=force_mock, ctx=ctx,
-                lesson_units=lesson_units)
-            descriptions = load_image_descriptions(lesson_dir)
-            if image_hash in descriptions and descriptions[image_hash].get('ruolo') != role:
-                descriptions[image_hash]['ruolo'] = role
-                save_image_descriptions(lesson_dir, descriptions)
-            append_page_placements(by_unit, by_macro, image_hash, assigned_units, assigned_macros)
-            if failures:
-                failures.succeeded()
-        except RunCancelled:
-            raise
-        except Exception as exc:
-            if isinstance(exc, JevError) and (exc.http_status in IMAGE_REJECTED or exc.refused):
-                rejected.append((image_hash, data, text))
-            elif failures is None:
+                lesson_units=lesson_units, cache_lock=cache_lock)
+            with desc_lock:
+                descriptions = load_image_descriptions(lesson_dir)
+                if image_hash in descriptions and descriptions[image_hash].get('ruolo') != role:
+                    descriptions[image_hash]['ruolo'] = role
+                    save_image_descriptions(lesson_dir, descriptions)
+            return assigned_units, assigned_macros
+
+        max_workers = max(1, min(load_config().pipeline.parallel_pages, 4, total))
+        with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="rt-img-decide") as pool:
+            futures = {}
+            try:
+                for idx, item in enumerate(images):
+                    if ctx:
+                        ctx.check_cancelled()
+                    raise_if_cancelled()
+                    futures[pool.submit(copy_context().run, _decide_one, item)] = idx
+                for fut in as_completed(futures):
+                    if ctx:
+                        ctx.check_cancelled()
+                    raise_if_cancelled()
+                    idx = futures[fut]
+                    item = images[idx]
+                    image_hash = item[0]
+                    try:
+                        results_by_idx[idx] = fut.result()
+                        if failures:
+                            failures.succeeded()
+                    except RunCancelled:
+                        _cancel_pending(futures)
+                        raise
+                    except Exception as exc:
+                        if isinstance(exc, JevError) and (exc.http_status in IMAGE_REJECTED or exc.refused):
+                            rejected_by_idx[idx] = item
+                        elif failures is None:
+                            _cancel_pending(futures)
+                            raise
+                        else:
+                            failures.failed(image_hash[:12], f"immagine {image_hash[:12]}", exc)
+                            if failures.too_many():
+                                _cancel_pending(futures)
+                                break
+                    done_count += 1
+                    if progress:
+                        progress(done_count, total)
+            except BaseException:
+                _cancel_pending(futures)
                 raise
-            else:
-                failures.failed(image_hash[:12], f"immagine {image_hash[:12]}", exc)
-                if failures.too_many():
-                    break
-        if progress:
-            progress(i, len(images))
+
+        for idx in range(total):
+            if idx in results_by_idx:
+                assigned_units, assigned_macros = results_by_idx[idx]
+                append_page_placements(by_unit, by_macro, images[idx][0], assigned_units, assigned_macros)
+            elif idx in rejected_by_idx:
+                rejected.append(rejected_by_idx[idx])
     if rejected:
         units_fallback, macros_fallback = _place_by_description(
             lesson_dir, outline, rejected, force_mock=force_mock, ctx=ctx, failures=failures)

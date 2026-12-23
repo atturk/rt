@@ -19,6 +19,7 @@ const mockImages: LessonImage[] = [
     units: [],
     in_assets: false,
     descritta: false,
+    foreign_source: false,
     unplaced: false,
     text_excerpt: '',
   },
@@ -34,6 +35,7 @@ const mockImages: LessonImage[] = [
     units: ['2.1'],
     in_assets: true,
     descritta: true,
+    foreign_source: false,
     unplaced: false,
     text_excerpt: '',
   },
@@ -49,6 +51,7 @@ const mockImages: LessonImage[] = [
     units: [],
     in_assets: false,
     descritta: true,
+    foreign_source: false,
     unplaced: false,
     text_excerpt: '',
   },
@@ -64,6 +67,7 @@ const mockImages: LessonImage[] = [
     units: ['1.2'],
     in_assets: true,
     descritta: true,
+    foreign_source: false,
     unplaced: false,
     text_excerpt: '',
   },
@@ -796,6 +800,7 @@ describe('MediaSelectionBar', () => {
       units: [],
       in_assets: false,
       descritta: true,
+      foreign_source: false,
       unplaced: true,
       suggested_macro: '1',
       text_excerpt: 'Meccanismo della pompa sodio-potassio ATPasi di membrana.',
@@ -835,6 +840,55 @@ describe('MediaSelectionBar', () => {
     fireEvent.dragStart(btn, { dataTransfer })
     expect(dataStore.get('text/plain')).toBe('Meccanismo della pompa sodio-potassio ATPasi di membrana.')
     expect(dataStore.has('application/x-rt-media-image')).toBe(false)
+  })
+
+  it('mostra l’icona di avviso con tooltip solo sul gruppo-file con foreign_source', () => {
+    const foreignImages: LessonImage[] = [
+      { ...mockImages[0], foreign_source: true },
+      { ...mockImages[1], foreign_source: true },
+      { ...mockImages[2], foreign_source: true },
+      { ...mockImages[3], foreign_source: false },
+    ]
+
+    const { rerender } = render(
+      <MediaGallery
+        images={foreignImages}
+        selectedNames={new Set()}
+        grouping="file"
+        onToggleSelect={vi.fn()}
+        onSelectRange={vi.fn()}
+        onSelectGroup={vi.fn()}
+        onSelectAll={vi.fn()}
+        onClearSelection={vi.fn()}
+        onOpenViewer={vi.fn()}
+      />,
+    )
+
+    const docGroup = screen.getByTestId('media-group-Documento1.pdf')
+    const webGroup = screen.getByTestId('media-group-Dal web')
+    const warning = docGroup.querySelector('[data-testid="foreign-source-warning"]')
+    expect(warning).toBeInTheDocument()
+    expect(warning).toHaveAttribute('aria-label', "Sembra di un'altra lezione")
+    expect(webGroup.querySelector('[data-testid="foreign-source-warning"]')).toBeNull()
+
+    const tooltips = screen.getAllByRole('tooltip', { hidden: true })
+    expect(tooltips.some((t) => t.textContent === "Sembra di un'altra lezione")).toBe(true)
+    expect(tooltips.filter((t) => t.textContent === "Sembra di un'altra lezione")).toHaveLength(1)
+
+    rerender(
+      <MediaGallery
+        images={foreignImages}
+        selectedNames={new Set()}
+        grouping="section"
+        onToggleSelect={vi.fn()}
+        onSelectRange={vi.fn()}
+        onSelectGroup={vi.fn()}
+        onSelectAll={vi.fn()}
+        onClearSelection={vi.fn()}
+        onOpenViewer={vi.fn()}
+      />,
+    )
+    expect(screen.queryByTestId('foreign-source-warning')).not.toBeInTheDocument()
   })
 })
 

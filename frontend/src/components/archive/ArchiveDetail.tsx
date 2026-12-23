@@ -386,6 +386,7 @@ export function ArchiveDetailPanel({
                   in_document: false,
                   macro_ids: [],
                   descritta: true,
+                  foreign_source: false,
                   unplaced: false,
                   text_excerpt: '',
                 }}
@@ -502,6 +503,7 @@ export function ArchiveDetailPanel({
                       in_document: false,
                       macro_ids: [],
                       descritta: true,
+                      foreign_source: false,
                       unplaced: false,
                       text_excerpt: '',
                     }}

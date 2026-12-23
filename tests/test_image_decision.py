@@ -86,14 +86,18 @@ UNITS = [{"id": "1.1", "macro_id": "1", "title": "Mitocondri", "content": "Respi
          {"id": "1.2", "macro_id": "1", "title": "Cloroplasti", "content": "Fotosintesi"}]
 
 
-def _answers(role, place, probability=0.9):
+def _answers(role, place, probability=0.9, *, probabilities=None, covered=0.8):
     labels = ["macro_0", "unit_0", "unit_1", "none"]
-    return SimpleNamespace(answers={
+    place_probs = ({k: (probability if k == place else 0.0) for k in labels}
+                   if probabilities is None else probabilities)
+    answers = {
         "role": jev.JevChoiceAnswer(choice=role, confidence=0.9,
                                     probabilities={r: (0.9 if r == role else 0.05) for r in image_decision.ROLES}),
-        "place": jev.JevChoiceAnswer(choice=place, confidence=probability,
-                                     probabilities={k: (probability if k == place else 0.0) for k in labels}),
-    })
+        "place": jev.JevChoiceAnswer(choice=place, confidence=probability, probabilities=place_probs),
+    }
+    if covered is not None:
+        answers["covered"] = jev.JevNoulAnswer(noul=covered)
+    return SimpleNamespace(answers=answers)
 
 
 @pytest.fixture
@@ -130,17 +134,161 @@ def test_decide_image_places_only_content_above_threshold(tmp_path, real_decisio
     assert state[0] == "IMMAGINE DA COLLOCARE" and state[1]["type"] == "image_url"
     assert state[2].startswith("TESTO ESTRATTO DALLA PAGINA\ntesto della slide")
     assert "[unit_0] 1.1 Mitocondri" in state[3] and "Concetti: ATP" in state[3]
-    assert set(questions) == {"role", "place"} and "none" in questions["place"].criteria
+    assert set(questions) == {"role", "place", "covered"} and "none" in questions["place"].criteria
+    assert isinstance(questions["covered"], jev.JevNoulQuestion)
+    assert "spiegato davvero" in questions["covered"].instructions
+    assert image_decision.SECURITY_RULES in questions["covered"].instructions
 
 
 def test_decide_image_uses_the_cache(tmp_path, real_decision):
-    calls = real_decision(_answers("contenuto", "unit_0"))
+    calls = real_decision(_answers("contenuto", "unit_0", covered=0.67))
     cached = {}
     args = (str(tmp_path), OUTLINE, "h" * 64, _png((300, 300)), "", cached)
     first = image_decision.decide_image(*args, lesson_units=UNITS)
     second = image_decision.decide_image(*args, lesson_units=UNITS)
     assert first == second == (["1.1"], [], "contenuto") and len(calls) == 1
-    assert json.loads((tmp_path / "assets/images/decisions.json").read_text())["h" * 64]["place"] == "unit_0"
+    saved = json.loads((tmp_path / "assets/images/decisions.json").read_text())["h" * 64]
+    assert saved["place"] == "unit_0"
+    assert saved["probability"] == 0.9
+    assert saved["probabilities"]["unit_0"] == 0.9
+    assert saved["covered"] == 0.67
+
+
+@pytest.mark.parametrize("role,place,confidence,probabilities,expected", [
+    # Somma macro + unità supera la soglia 0.70 e unità migliore >= metà del gruppo -> unità
+    ("contenuto", "unit_0", 0.45,
+     {"macro_0": 0.25, "unit_0": 0.45, "unit_1": 0.05, "none": 0.25}, (["1.1"], [], "contenuto")),
+    # Somma supera la soglia ma nessuna unità raggiunge metà del gruppo -> macro
+    ("contenuto", "macro_0", 0.30,
+     {"macro_0": 0.30, "unit_0": 0.25, "unit_1": 0.25, "none": 0.20}, ([], ["1"], "contenuto")),
+    # none >= somma del gruppo -> nessuna collocazione
+    ("contenuto", "unit_0", 0.45,
+     {"macro_0": 0.30, "unit_0": 0.45, "unit_1": 0.0, "none": 0.80}, ([], [], "contenuto")),
+    # role non contenuto anche se la somma supera la soglia -> nessuna collocazione
+    ("irrilevante", "unit_0", 0.45,
+     {"macro_0": 0.35, "unit_0": 0.45, "unit_1": 0.1, "none": 0.1}, ([], [], "irrilevante")),
+    # Probabilità assenti -> regola vecchia (usa choice e confidence)
+    ("contenuto", "unit_1", 0.85, {}, (["1.2"], [], "contenuto")),
+    ("contenuto", "unit_1", 0.55, {}, ([], [], "contenuto")),
+    ("contenuto", "none", 0.95, {}, ([], [], "contenuto")),
+])
+def test_decide_image_rule_a_and_fallback_without_probabilities(
+    tmp_path, real_decision, role, place, confidence, probabilities, expected
+):
+    real_decision(_answers(role, place, confidence, probabilities=probabilities))
+    result = image_decision.decide_image(
+        str(tmp_path), OUTLINE, "a" * 64, _png((300, 300)), "testo", {}, lesson_units=UNITS)
+    assert result == expected
+
+
+def test_decide_image_cache_with_and_without_probabilities(tmp_path, real_decision, monkeypatch):
+    import rt.services.enrichment_service as enrichment
+    calls = real_decision()
+    image_bytes = _png((300, 300))
+    schema, labels = image_decision.lesson_schema(OUTLINE, UNITS)
+    questions = image_decision._questions(OUTLINE, labels)
+    from rt.core.config import classifier_job, load_config
+    job_cfg = classifier_job(load_config(), "images")
+    image_hash = "c" * 64
+    key = enrichment.digest([image_hash, "", schema, {k: q.model_dump() for k, q in questions.items()}, job_cfg.model])
+
+    # Voce con probabilities: usa la regola A (0.30 + 0.25 + 0.25 = 0.80 -> macro 1) senza chiamare il modello
+    cached_new = {
+        image_hash: {
+            "key": key,
+            "role": "contenuto",
+            "place": "unit_0",
+            "probability": 0.25,
+            "probabilities": {"macro_0": 0.30, "unit_0": 0.25, "unit_1": 0.25, "none": 0.20},
+            "covered": 0.4,
+        }
+    }
+    res_new = image_decision.decide_image(str(tmp_path), OUTLINE, image_hash, image_bytes, "", cached_new,
+                                          lesson_units=UNITS)
+    assert res_new == ([], ["1"], "contenuto") and calls == []
+
+    # Voce vecchia senza probabilities: usa la regola vecchia (0.25 < 0.70 -> non collocata) senza chiamare il modello
+    cached_old = {
+        image_hash: {
+            "key": key,
+            "role": "contenuto",
+            "place": "unit_0",
+            "probability": 0.25,
+        }
+    }
+    res_old = image_decision.decide_image(str(tmp_path), OUTLINE, image_hash, image_bytes, "", cached_old,
+                                          lesson_units=UNITS)
+    assert res_old == ([], [], "contenuto") and calls == []
+
+
+def test_decide_images_parallel_order_and_single_cache_write(lesson, monkeypatch):  # noqa: F811
+    import threading
+    import time
+    import rt.pipeline.add_images as add_images
+    import rt.llm.client as llm_client
+    import rt.llm.jev_client as jev_client
+    import rt.services.enrichment_service as enrichment
+
+    monkeypatch.setattr(llm_client, "LLMClient", lambda force_mock=False: SimpleNamespace(force_mock=False))
+    monkeypatch.setattr(jev_client, "classifier_job_available", lambda job: (True, None))
+    monkeypatch.setattr(enrichment, "units", lambda d: UNITS)
+
+    hashes = []
+    images = []
+    descriptions = {}
+    for i in range(6):
+        data = _mock_png(f"par-{i}")
+        h = compute_image_hash(data)
+        hashes.append(h)
+        images.append((h, data, f"pagina {i}"))
+        descriptions[h] = {"filename": add_images.save_raw_image(lesson, data, h), "source": f"pdf:p.pdf#{i + 1}"}
+    add_images.save_image_descriptions(lesson, descriptions)
+
+    # Le prime immagini finiscono più tardi per verificare che il risultato segua l'ordine di ingresso.
+    active = 0
+    max_active = 0
+    active_lock = threading.Lock()
+    save_calls = []
+    orig_save_cache = image_decision._save_cache
+
+    def spy_save_cache(lesson_dir, cached_dict):
+        save_calls.append(len(cached_dict))
+        return orig_save_cache(lesson_dir, cached_dict)
+
+    monkeypatch.setattr(image_decision, "_save_cache", spy_save_cache)
+
+    def fake_decision(state, questions, **kwargs):
+        nonlocal active, max_active
+        unit_id = kwargs["unit_id"]
+        idx = hashes.index(unit_id)
+        with active_lock:
+            active += 1
+            max_active = max(max_active, active)
+        try:
+            time.sleep(0.06 - idx * 0.008)
+            place = "unit_0" if idx % 2 == 0 else "macro_0"
+            return _answers("contenuto", place, 0.9, covered=0.8)
+        finally:
+            with active_lock:
+                active -= 1
+
+    monkeypatch.setattr(enrichment, "decision", fake_decision)
+
+    progress_events = []
+    by_unit, by_macro = add_images.decide_images(
+        lesson, OUTLINE, images, progress=lambda cur, tot: progress_events.append((cur, tot))
+    )
+
+    assert max_active <= 4
+    assert by_unit == {"1.1": [hashes[0], hashes[2], hashes[4]]}
+    assert by_macro == {"1": [hashes[1], hashes[3], hashes[5]]}
+    assert len(save_calls) == len(hashes)
+    assert progress_events == [(i, 6) for i in range(1, 7)]
+    persisted_cache = json.loads(open(
+        f"{lesson}/assets/images/decisions.json", encoding="utf-8").read())
+    assert set(persisted_cache) == set(hashes)
+    persisted_desc = load_image_descriptions(lesson)
+    assert all(persisted_desc[h]["ruolo"] == "contenuto" for h in hashes)
 
 
 def test_decision_reader_never_describes(lesson, tmp_path, monkeypatch):  # noqa: F811

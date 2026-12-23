@@ -259,6 +259,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
         in_assets: true,
         page: null,
         descritta: true,
+        foreign_source: false,
         unplaced: false,
         text_excerpt: '',
         interactive: isInteractive,

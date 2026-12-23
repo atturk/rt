@@ -7840,6 +7840,12 @@
             "title": "Descritta",
             "type": "boolean"
           },
+          "foreign_source": {
+            "default": false,
+            "description": "True se il file sorgente sembra appartenere a un'altra lezione",
+            "title": "Foreign Source",
+            "type": "boolean"
+          },
           "in_assets": {
             "default": true,
             "description": "True se il file è già presente in assets/images",

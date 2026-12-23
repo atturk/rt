@@ -1,4 +1,4 @@
-import { CheckSquare, ChevronDown, FileText, Scissors } from 'lucide-react'
+import { CheckSquare, ChevronDown, FileText, Scissors, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -513,6 +513,23 @@ export function MediaGallery({
                   {group.unplacedCount > 0 ? ` · ${group.unplacedCount} da collocare` : ''}
                 </span>
               </button>
+
+              {grouping === 'file' && group.hasForeignSource && (
+                <Tooltip content="Sembra di un'altra lezione" side="top" describe={false}>
+                  {(trigger) => (
+                    <span
+                      role="img"
+                      tabIndex={0}
+                      aria-label="Sembra di un'altra lezione"
+                      data-testid="foreign-source-warning"
+                      className="flex size-5 shrink-0 items-center justify-center rounded-sm text-warning focus-visible:outline-2 focus-visible:outline-ring"
+                      {...trigger}
+                    >
+                      <TriangleAlert className="size-3.5" aria-hidden />
+                    </span>
+                  )}
+                </Tooltip>
+              )}
 
               <Tooltip content="Seleziona tutte le pagine di questa fonte" side="top">
                 {(trigger) => (
