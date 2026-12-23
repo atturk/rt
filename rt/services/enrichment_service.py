@@ -154,6 +154,11 @@ def _migrate_v1_to_v2(raw: dict) -> dict:
     migrated = []
     for item in raw.get("elements") or []:
         el = dict(item)
+        # Idee v1 mai generate né toccate: l'esploratore v2 le ripropone per unità madre,
+        # tenerle creerebbe doppioni accanto alle nuove.
+        if (el.get("status") in ("suggestion", "suppressed") and not el.get("manual")
+                and not el.get("edited") and not el.get("asset_image")):
+            continue
         old_kind = el.get("kind")
         if old_kind == "infographic":
             el["kind"] = "interactive"
@@ -523,6 +528,14 @@ def analyze(lesson_dir, *, mock=False, ctx=None, force=False, unit_ids=None):
                             candidate.id = previous.id
                             state.elements = [e for e in state.elements if e.id != previous.id]
                         state.elements.append(candidate)
+                    # L'ultima analisi dell'unità madre sostituisce le sue idee automatiche non toccate:
+                    # senza questo, una forma diversa a ogni nuova analisi accumula doppioni.
+                    kept = {c.id for c in ideas}
+                    state.elements = [
+                        e for e in state.elements
+                        if not (e.unit_id in unit_hashes and not e.manual and not e.edited
+                                and e.status in ("suggestion", "suppressed") and e.id not in kept)
+                    ]
                     for e in state.elements:
                         if e.unit_id in unit_hashes:
                             e.stale = e.source_hash != unit_hashes[e.unit_id]

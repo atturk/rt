@@ -65,6 +65,17 @@ def test_migration_v1_to_v2_without_writing_on_load(lesson):
                 "prompt": "Mostra una matrice",
                 "mode": "interactive",
                 "status": "suggestion",
+                "edited": True,
+            },
+            {
+                "id": "e4",
+                "unit_id": "1.2",
+                "kind": "visualization",
+                "title": "Mai generata",
+                "description": "Idea automatica v1",
+                "prompt": "Prompt v1",
+                "mode": "interactive",
+                "status": "suggestion",
             },
             {
                 "id": "e3",
@@ -88,6 +99,7 @@ def test_migration_v1_to_v2_without_writing_on_load(lesson):
     # load() non riscrive il file su disco.
     assert enrichment_file.read_text(encoding="utf-8") == before
 
+    # e4: idea v1 automatica mai generata né toccata, sparisce (l'esploratore la ripropone).
     e1, e2, e3 = state.elements
     assert e1.kind == "interactive" and e1.mode == "static" and e1.form == "schema"
     assert len(e1.concept) == 400 and e1.concept == long_prompt[:400]
@@ -230,6 +242,25 @@ def test_scout_filters_foreign_unit_caps_max_3_normalizes_image_form_and_skips_p
     # Seconda analisi identica: usa la cache per macro.
     es.analyze(path)
     assert writer.call_count == 2
+
+
+def test_new_macro_analysis_replaces_untouched_auto_ideas(lesson, monkeypatch):
+    path, rows, cfg = lesson
+    cfg.enrichment.cap_mode = "off"
+    forms = iter(["schema", "grafico"])
+
+    def fake_scout(**kwargs):
+        if kwargs["unit_id"] != "1":
+            return es.ScoutReply(ideas=[])
+        return es.ScoutReply(ideas=[es.ScoutIdea(
+            unit_id="1.1", kind="interactive", form=next(forms), mode="interactive",
+            title="Idea", description="D", concept="C", utility=0.9)])
+
+    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", Mock(side_effect=fake_scout))
+    es.analyze(path)
+    es.analyze(path, force=True)
+    auto = [e for e in es.load(path).elements if e.unit_id == "1.1"]
+    assert [e.form for e in auto] == ["grafico"]
 
 
 def test_scout_decision_prefilter_skips_low_utility_macro(lesson, monkeypatch):

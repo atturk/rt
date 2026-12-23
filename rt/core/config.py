@@ -226,7 +226,7 @@ def _build_default_jobs() -> Dict[str, "JobRoutingConfig"]:
         "review": empty_shell(max_tokens=8192, timeout=180),
         "image_description": empty_shell(max_tokens=2048, timeout=120),
         "image_unit_judge": empty_shell(max_tokens=8192, timeout=180),
-        "enrichment_writer": empty_shell(max_tokens=2048, timeout=120),
+        "enrichment_writer": empty_shell(max_tokens=4096, timeout=120),
         "enrichment_visualizer": empty_shell(max_tokens=16384, timeout=240),
         "enrichment_judge": empty_shell(max_tokens=1024, timeout=120),
         "enrichment_image": empty_shell(timeout=300),
