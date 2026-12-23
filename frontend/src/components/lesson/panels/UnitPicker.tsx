@@ -222,7 +222,7 @@ export function UnitPicker({
           'h-5 w-[5.2ch] min-w-[3.1rem] shrink-0 rounded border bg-background px-1 font-mono text-[11px] leading-none text-foreground outline-none transition-colors',
           isInvalid
             ? 'border-danger focus-visible:ring-1 focus-visible:ring-danger'
-            : 'border-primary focus-visible:ring-1 focus-visible:ring-primary',
+            : 'border-ring focus-visible:ring-1 focus-visible:ring-ring',
           className,
         )}
       />
