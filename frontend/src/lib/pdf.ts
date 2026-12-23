@@ -76,7 +76,7 @@ export function createPdfSession(maxConcurrent = 2): PdfSession {
       const task = lib.getDocument({ data })
       const doc = await task.promise
       if (destroyed || disposedKeys.has(key)) {
-        void doc.destroy()
+        void doc.loadingTask.destroy()
         throw new Error('PDF session closed')
       }
       openedDocs.set(key, doc)
@@ -142,7 +142,7 @@ export function createPdfSession(maxConcurrent = 2): PdfSession {
       const doc = openedDocs.get(key)
       if (doc) {
         openedDocs.delete(key)
-        void doc.destroy()
+        void doc.loadingTask.destroy()
       }
       for (const cacheKey of pageImages.keys()) {
         if (cacheKey.startsWith(`${key}:`)) pageImages.delete(cacheKey)
@@ -153,7 +153,7 @@ export function createPdfSession(maxConcurrent = 2): PdfSession {
       destroyed = true
       docs.clear()
       for (const doc of openedDocs.values()) {
-        void doc.destroy()
+        void doc.loadingTask.destroy()
       }
       openedDocs.clear()
       pageImages.clear()
