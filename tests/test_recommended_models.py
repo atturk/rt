@@ -116,6 +116,7 @@ generazione_immagini:
         "generico": ["vendor/one", "vendor/two"],
         "descrizione_immagini": ["b/default"],
         "generazione_immagini": ["img/one"],
+        "decisionale": [],
     }
 
 
@@ -404,3 +405,67 @@ def test_catalog_fallback_does_not_filter_and_applies_recommended_order(api_clie
     assert items[0]["recommended"] is True and items[0]["recommended_rank"] == 0
     assert items[1]["recommended"] is True and items[1]["recommended_rank"] == 2
     assert items[2]["recommended"] is False and items[2]["recommended_rank"] is None
+
+
+def test_recommended_reads_decisionale_section(rec_env):
+    assert rm.load_recommended()["decisionale"] == ["typesafe/jev-1.13", "typesafe/jev-1.14"]
+    assert rm.recommended_for_phase("classifier") == ["typesafe/jev-1.13", "typesafe/jev-1.14"]
+
+
+def test_cache_without_decisionale_returns_empty_list(rec_env):
+    old_yaml = (
+        "versione: 1\n"
+        "generico:\n"
+        "  - vendor/text\n"
+        "descrizione_immagini:\n"
+        "  - vendor/vision\n"
+        "generazione_immagini:\n"
+        "  - vendor/image\n"
+    )
+    rm.cache_path().parent.mkdir(parents=True, exist_ok=True)
+    rm.cache_path().write_text(old_yaml, encoding="utf-8")
+
+    data = rm.load_recommended()
+    assert data["generico"] == ["vendor/text"]
+    assert data["decisionale"] == []
+    assert rm.recommended_for_phase("classifier") == []
+
+
+def test_catalog_openrouter_classifier_decisions_filter(api_client, ws, monkeypatch):
+    _create_conn(api_client)
+    rows = [
+        {
+            "id": "other/text-only",
+            "name": "Text Only",
+            "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+        },
+        {
+            "id": "vendor/decision-alt",
+            "name": "Decision Alt",
+            "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["decisions"]},
+        },
+        {
+            "id": "typesafe/jev-1.14",
+            "name": "Jev 1.14",
+            "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["decisions"]},
+        },
+    ]
+
+    def fake_get(url, headers=None, timeout=None):
+        return SimpleNamespace(status_code=200, json=lambda: {"data": rows})
+
+    monkeypatch.setattr(cs.requests, "get", fake_get)
+
+    res = api_client.get("/api/v1/settings/connections/OpenRouter/catalog?phase=classifier")
+    assert res.status_code == 200
+    items = res.json()
+    assert [i["id"] for i in items] == ["typesafe/jev-1.13", "typesafe/jev-1.14", "vendor/decision-alt"]
+    assert items[0]["recommended"] is True and items[0]["recommended_rank"] == 0
+    assert items[1]["recommended"] is True and items[1]["recommended_rank"] == 1
+    assert items[2]["recommended"] is False
+
+    # I modelli solo `decisions` non finiscono nei selettori testo o descrizione immagini
+    gen_ids = [i["id"] for i in api_client.get("/api/v1/settings/connections/OpenRouter/catalog?phase=outline").json()]
+    assert gen_ids == ["other/text-only"]
+    desc_ids = [i["id"] for i in api_client.get("/api/v1/settings/connections/OpenRouter/catalog?phase=image_description").json()]
+    assert desc_ids == []

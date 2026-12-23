@@ -557,12 +557,16 @@ def _catalog_item(
 
 
 def _passes_phase_filter(item: dict[str, Any], phase: str | None) -> bool:
+    if phase == "classifier":
+        out_mod = item.get("output_modalities")
+        return out_mod is not None and "decisions" in out_mod
     if phase == "enrichment_image":
         out_mod = item.get("output_modalities")
         return out_mod is None or "image" in out_mod
     if phase == "image_description":
         in_mod = item.get("input_modalities")
-        return in_mod is None or "image" in in_mod
+        out_mod = item.get("output_modalities")
+        return (in_mod is None or "image" in in_mod) and (out_mod is None or "text" in out_mod)
     out_mod = item.get("output_modalities")
     return out_mod is None or "text" in out_mod
 
@@ -578,18 +582,31 @@ def _apply_phase(
 
     rec_ids = recommended_models.recommended_for_phase(phase)
     result: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
     for item in items:
-        if apply_filter and not _passes_phase_filter(item, phase):
+        rank = recommended_models.match_rank(provider, item["id"], rec_ids)
+        if apply_filter and not (phase == "classifier" and rank is not None) and not _passes_phase_filter(item, phase):
             continue
         copy = dict(item)
         if copy.get("input_modalities") is not None:
             copy["input_modalities"] = list(copy["input_modalities"])
         if copy.get("output_modalities") is not None:
             copy["output_modalities"] = list(copy["output_modalities"])
-        rank = recommended_models.match_rank(provider, copy["id"], rec_ids)
         copy["recommended_rank"] = rank
         copy["recommended"] = rank is not None
+        seen_ids.add(copy["id"])
         result.append(copy)
+    if phase == "classifier" and provider == "openrouter":
+        for rank, rec_id in enumerate(rec_ids):
+            if rec_id in seen_ids:
+                continue
+            result.append(_catalog_item(
+                provider,
+                rec_id,
+                name=rec_id,
+                recommended_rank=rank,
+            ))
+            seen_ids.add(rec_id)
     result.sort(key=lambda item: (0, item["recommended_rank"]) if item["recommended_rank"] is not None else (1, 0))
     return result
 
@@ -612,7 +629,11 @@ def _parse_raw_catalog_payload(provider: str, payload: Any) -> list[dict[str, An
         input_modalities = _normalize_modalities(arch.get("input_modalities"))
         output_modalities = _normalize_modalities(arch.get("output_modalities"))
         if provider == "openrouter" and output_modalities is not None:
-            if "text" not in output_modalities and "image" not in output_modalities:
+            if (
+                "text" not in output_modalities
+                and "image" not in output_modalities
+                and "decisions" not in output_modalities
+            ):
                 continue
         pricing = row.get("pricing") if isinstance(row.get("pricing"), dict) else {}
         prompt_price = _parse_per_token_price(pricing.get("prompt"))
