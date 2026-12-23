@@ -43,7 +43,7 @@ import { usePreference } from '@/lib/preferences'
 import { SEEK_EVENT, timecodeLock } from './timecodeLock'
 import { lessonShortcuts, setUnitShortcuts } from './lessonShortcuts'
 import { EDITOR_SCROLL_EVENT } from '@/lib/lessonPanel'
-import { normalizeMarkdown } from './markdownNormalize'
+import { imageOccurrencesSignature, normalizeMarkdown } from './markdownNormalize'
 
 // Solo su Mac ctrl+clic è un clic destro; altrove ctrl+clic aggiunge un cursore.
 const macCtrlClick = () => typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform)
@@ -132,24 +132,6 @@ type Props = {
  * si salvano da sole nella bozza dopo una breve pausa; i timecode sono bloccati (clic: ascolta,
  * triplo clic: modifica). Il documento finale va poi ricreato con la fase Documento.
  */
-function extractImageNames(doc: string): Set<string> {
-  const set = new Set<string>()
-  const regex = /!\[[^\]]*\]\((?:\.\/)?assets\/images\/([A-Za-z0-9_.-]+)(?:#[^)]*)?\)/g
-  let m: RegExpExecArray | null
-  while ((m = regex.exec(doc)) !== null) {
-    set.add(m[1])
-  }
-  return set
-}
-
-function areSetsEqual<T>(a: Set<T>, b: Set<T>): boolean {
-  if (a.size !== b.size) return false
-  for (const item of a) {
-    if (!b.has(item)) return false
-  }
-  return true
-}
-
 export function LessonEditor({
  lessonId, document: doc, hasAudio, ready, locked, onEditingChange, onSaveStatusChange, actionsRef, reviewOpen = false, classifierOpen = false, onDocumentChange, unitTasks }: Props) {
   const handle = useRef<AtomicCodeMirrorEditorHandle | null>(null)
@@ -364,8 +346,8 @@ export function LessonEditor({
   const persist = useCallback(async (markdown: string, recover = false) => {
     setStatus({ kind: 'saving' })
     try {
-      const prevImages = extractImageNames(saved.current)
-      const nextImages = extractImageNames(markdown)
+      const prevSignature = imageOccurrencesSignature(saved.current)
+      const nextSignature = imageOccurrencesSignature(markdown)
       const token = leaseRef.current ?? (await acquire(recover))
       const result = await unwrap(api.PUT('/api/v1/lessons/{lesson_id}/document/draft', {
         params: { path: { lesson_id: lessonId } }, body: { markdown, lease_token: token },
@@ -379,7 +361,7 @@ export function LessonEditor({
       // rilegge documento, fasi e build da rifare
       void client.invalidateQueries({ queryKey: lessonKeys.all(lessonId) })
       void client.invalidateQueries({ queryKey: ['lessons'] })
-      if (!areSetsEqual(prevImages, nextImages)) {
+      if (prevSignature !== nextSignature) {
         void client.invalidateQueries({ queryKey: imageKeys.list(lessonId) })
       }
     } catch (error) {

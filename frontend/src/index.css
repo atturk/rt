@@ -511,8 +511,24 @@ input[type="number"].no-spinner {
   animation: none;
 }
 
+@keyframes rt-unit-chip-blink {
+  0%, 100% {
+    box-shadow: 0 0 0 0 transparent;
+    background-color: var(--muted);
+  }
+  30%, 70% {
+    box-shadow: 0 0 0 2px var(--primary);
+    background-color: color-mix(in srgb, var(--primary) 20%, transparent);
+  }
+}
+
+.rt-unit-chip-flash {
+  animation: rt-unit-chip-blink 600ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .rt-media-flash {
+  .rt-media-flash,
+  .rt-unit-chip-flash {
     animation: none;
   }
 }

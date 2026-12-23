@@ -4,7 +4,23 @@ import type { Schemas } from '@/api/client'
 import { history, undo } from '@codemirror/commands'
 import { imageSections, RT_SECTION_IMAGE_DRAG_TYPE } from './imageSections'
 import { lessonImageStrips } from './lessonImageStrips'
-import { dropTarget, sectionDropTarget, moveDocumentImage, lessonImageUploads, removeImagesFromDocument, replaceImageInDocument, removeImageOccurrence, EDITOR_REMOVE_IMAGE_OCCURRENCE_EVENT } from './lessonImages'
+import {
+  addImageToUnit,
+  dropTarget,
+  EDITOR_ADD_IMAGE_TO_UNIT_EVENT,
+  EDITOR_MOVE_IMAGE_TO_UNIT_EVENT,
+  EDITOR_REMOVE_IMAGE_FROM_UNIT_EVENT,
+  EDITOR_REMOVE_IMAGE_OCCURRENCE_EVENT,
+  findImageOccurrenceInUnit,
+  lessonImageUploads,
+  moveDocumentImage,
+  moveImageToUnit,
+  removeImageFromUnit,
+  removeImageOccurrence,
+  removeImagesFromDocument,
+  replaceImageInDocument,
+  sectionDropTarget,
+} from './lessonImages'
 import { timecodeLock } from './timecodeLock'
 const markdown = '## 1. Sezione\n### 1.1 Unità\n00:00\nTesto.'
 const image: Schemas['EditorImage'] = { path: 'assets/images/a.png', name: 'a.png', url: '/api/v1/lessons/1/assets/images/a.png', alt_text: 'Figura' }
@@ -83,14 +99,14 @@ describe('MS1c: Inserisci al cursore e collegamento editor', () => {
 
     const { view, parent } = mount(async () => image)
     expect(listener).toHaveBeenCalledWith(
-      expect.objectContaining({ detail: { hasCursor: true } }),
+      expect.objectContaining({ detail: { hasCursor: true, editable: true } }),
     )
 
     // Richiesta esplicita dello stato
     listener.mockClear()
     window.dispatchEvent(new CustomEvent('rt-editor-request-cursor-state'))
     expect(listener).toHaveBeenCalledWith(
-      expect.objectContaining({ detail: { hasCursor: true } }),
+      expect.objectContaining({ detail: { hasCursor: true, editable: true } }),
     )
 
     // Allo smontaggio
@@ -98,8 +114,17 @@ describe('MS1c: Inserisci al cursore e collegamento editor', () => {
     view.destroy()
     parent.remove()
     expect(listener).toHaveBeenCalledWith(
-      expect.objectContaining({ detail: { hasCursor: false } }),
+      expect.objectContaining({ detail: { hasCursor: false, editable: false } }),
     )
+
+    // In sola lettura editable è false
+    listener.mockClear()
+    const ro = mount(async () => image, true)
+    expect(listener).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: { hasCursor: false, editable: false } }),
+    )
+    ro.view.destroy()
+    ro.parent.remove()
 
     window.removeEventListener('rt-editor-cursor-state', listener)
   })
@@ -494,4 +519,132 @@ it('compatibilità con il payload singolo: drop accetta ancora un singolo oggett
 
   view.destroy()
   parent.remove()
+})
+
+describe('Operazioni chip unità (sposta, aggiungi, togli)', () => {
+  const richDoc = [
+    '## 1. Sezione prima',
+    '![Macro](assets/images/macro.png)',
+    'Introduzione.',
+    '',
+    '### 1.1 Prima unità',
+    '00:00',
+    '![Sec](assets/images/sec.png)',
+    'Testo prima.',
+    '',
+    '![Inline](assets/images/inline.png#w=320)',
+    '',
+    '### 1.2 Seconda unità',
+    '01:00',
+    'Testo seconda.',
+    '',
+    '## 2. Sezione seconda',
+    'Testo macro 2.',
+  ].join('\n')
+
+  it('findImageOccurrenceInUnit trova immagini di sezione, inline #w= e rispetta il range di ## N.', () => {
+    const state = EditorState.create({ doc: richDoc })
+    // macro.png appartiene a ## 1. e non a ### 1.1
+    expect(findImageOccurrenceInUnit(state, 'macro.png', '1')?.alt).toBe('Macro')
+    expect(findImageOccurrenceInUnit(state, 'macro.png', '1.1')).toBeNull()
+    // sec.png appartiene a 1.1 e non a 1 (range di 1 si ferma prima di ### 1.1)
+    expect(findImageOccurrenceInUnit(state, 'sec.png', '1')).toBeNull()
+    expect(findImageOccurrenceInUnit(state, 'sec.png', '1.1')?.alt).toBe('Sec')
+    // inline #w=320 trovata dentro 1.1
+    expect(findImageOccurrenceInUnit(state, 'inline.png', '1.1')?.alt).toBe('Inline')
+    // unità inesistente
+    expect(findImageOccurrenceInUnit(state, 'sec.png', '9.9')).toBeNull()
+  })
+
+  it('moveImageToUnit sposta immagine inline #w= nella sezione di destinazione senza #w= con un solo annulla', () => {
+    const { view, parent } = mount(async () => image, false, richDoc)
+    expect(moveImageToUnit(view, { name: 'inline.png', fromUnit: '1.1', toUnit: '1.2' })).toBe(true)
+
+    const next = view.state.doc.toString()
+    expect(next).not.toContain('inline.png#w=320')
+    expect(next.match(/assets\/images\/inline\.png/g)).toHaveLength(1)
+    expect(imageSections(view.state).find((s) => s.id === '1.2')?.images.map((i) => i.name)).toContain('inline.png')
+
+    expect(undo(view)).toBe(true)
+    expect(view.state.doc.toString()).toBe(richDoc)
+    view.destroy()
+    parent.remove()
+  })
+
+  it('moveImageToUnit verso un’unità dove l’immagine è già presente rimuove solo la partenza', () => {
+    const dupDoc = [
+      '### 1.1 Prima',
+      '00:00',
+      '![A](assets/images/a.png)',
+      'Testo 1.',
+      '',
+      '### 1.2 Seconda',
+      '01:00',
+      '![B](assets/images/a.png)',
+      'Testo 2.',
+    ].join('\n')
+    const { view, parent } = mount(async () => image, false, dupDoc)
+    expect(moveImageToUnit(view, { name: 'a.png', fromUnit: '1.1', toUnit: '1.2' })).toBe(true)
+
+    const next = view.state.doc.toString()
+    expect(next.match(/assets\/images\/a\.png/g)).toHaveLength(1)
+    expect(next).not.toContain('![A]')
+    expect(next).toContain('![B](assets/images/a.png)')
+    view.destroy()
+    parent.remove()
+  })
+
+  it('moveImageToUnit / addImageToUnit gestiscono unità inesistente, già presente, sezione ## N. e readOnly', () => {
+    const { view, parent } = mount(async () => image, false, richDoc)
+    expect(moveImageToUnit(view, { name: 'sec.png', fromUnit: '1.1', toUnit: '9.9' })).toBe(false)
+    expect(addImageToUnit(view, { name: 'sec.png', toUnit: '9.9', alt_text: 'Fallback' })).toBe(false)
+    expect(addImageToUnit(view, { name: 'sec.png', toUnit: '1.1', alt_text: 'Fallback' })).toBe(false)
+
+    // addImageToUnit riusa l'alt dell'occorrenza esistente e accetta sezione ## 2.
+    expect(addImageToUnit(view, { name: 'sec.png', toUnit: '2', alt_text: 'Fallback' })).toBe(true)
+    expect(imageSections(view.state).find((s) => s.id === '2')?.images[0]).toMatchObject({ name: 'sec.png', alt: 'Sec' })
+
+    // Se non esiste nessuna occorrenza usa alt_text
+    expect(addImageToUnit(view, { name: 'nuova.png', toUnit: '1.2', alt_text: 'Alt nuovo' })).toBe(true)
+    expect(view.state.doc.toString()).toContain('![Alt nuovo](assets/images/nuova.png)')
+
+    // removeImageFromUnit rimuove solo la riga di quell'unità
+    expect(removeImageFromUnit(view, { name: 'sec.png', fromUnit: '2' })).toBe(true)
+    expect(imageSections(view.state).find((s) => s.id === '2')?.images).toHaveLength(0)
+    expect(imageSections(view.state).find((s) => s.id === '1.1')?.images.map((i) => i.name)).toContain('sec.png')
+    view.destroy()
+    parent.remove()
+
+    // readOnly blocca tutto
+    const ro = mount(async () => image, true, richDoc)
+    expect(moveImageToUnit(ro.view, { name: 'sec.png', fromUnit: '1.1', toUnit: '1.2' })).toBe(false)
+    expect(addImageToUnit(ro.view, { name: 'nuova.png', toUnit: '1.2', alt_text: 'X' })).toBe(false)
+    expect(removeImageFromUnit(ro.view, { name: 'sec.png', fromUnit: '1.1' })).toBe(false)
+    expect(ro.view.state.doc.toString()).toBe(richDoc)
+    ro.view.destroy()
+    ro.parent.remove()
+  })
+
+  it('eventi window per sposta, aggiungi e togli unità', () => {
+    const { view, parent } = mount(async () => image, false, richDoc)
+
+    window.dispatchEvent(new CustomEvent(EDITOR_ADD_IMAGE_TO_UNIT_EVENT, {
+      detail: { name: 'extra.png', toUnit: '1.2', alt_text: 'Extra' },
+    }))
+    expect(imageSections(view.state).find((s) => s.id === '1.2')?.images.map((i) => i.name)).toContain('extra.png')
+
+    window.dispatchEvent(new CustomEvent(EDITOR_MOVE_IMAGE_TO_UNIT_EVENT, {
+      detail: { name: 'extra.png', fromUnit: '1.2', toUnit: '2' },
+    }))
+    expect(imageSections(view.state).find((s) => s.id === '1.2')?.images.map((i) => i.name)).not.toContain('extra.png')
+    expect(imageSections(view.state).find((s) => s.id === '2')?.images.map((i) => i.name)).toContain('extra.png')
+
+    window.dispatchEvent(new CustomEvent(EDITOR_REMOVE_IMAGE_FROM_UNIT_EVENT, {
+      detail: { name: 'extra.png', fromUnit: '2' },
+    }))
+    expect(view.state.doc.toString()).not.toContain('extra.png')
+
+    view.destroy()
+    parent.remove()
+  })
 })
