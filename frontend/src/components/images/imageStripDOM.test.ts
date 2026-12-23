@@ -160,6 +160,7 @@ describe('imageStripDOM', () => {
     expect(button.getAttribute('aria-label')).toBe('Mostra le immagini · M')
     const time = meta.querySelector('.rt-timecode')
     expect(time?.textContent).toBe('01:23')
+    expect(time?.nextElementSibling).toBe(button)
     button.click()
     expect(button.getAttribute('aria-label')).toBe('Nascondi le immagini · M')
     button.click()

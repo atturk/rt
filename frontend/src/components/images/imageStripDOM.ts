@@ -315,7 +315,9 @@ export function mountDocumentImageStrips(
       unmountDomTooltip(button)
       mountDomTooltip(button, label)
     }, { shortcut: hasShortcut })
-    meta.prepend(button)
+    // Nello Studio il timecode resta al suo posto e la graffetta lo segue; nell'editor la graffetta precede.
+    if (hasShortcut) meta.append(button)
+    else meta.prepend(button)
     cleanups.push(() => {
       unmountDomTooltip(button)
       slot.querySelectorAll<HTMLElement>('.thumb').forEach(unmountDomTooltip)
