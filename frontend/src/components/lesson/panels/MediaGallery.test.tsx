@@ -941,6 +941,7 @@ describe('Chip unità e UnitPicker', () => {
     units: ['1.1', '1.2', '1.3', '2.1'],
     in_assets: true,
     descritta: true,
+    foreign_source: false,
     unplaced: false,
     text_excerpt: '',
   }
