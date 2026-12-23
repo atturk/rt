@@ -119,6 +119,10 @@ Per ogni fase scegli connessione e modello. **Prova** fa una chiamata minima per
 
 Alcuni modelli compaiono anche come «batch (−50%, risposte entro 24 h)»: costano la metà, ma la risposta può arrivare dopo ore. Con il batch, lascia RT in background.
 
+L'etichetta **Consigliato** e l'ordine nel selettore arrivano da una lista che RT aggiorna da internet al massimo una volta al giorno.
+**Generazione immagini IA** mostra solo modelli che creano immagini, **Descrizione immagine** solo modelli che leggono immagini.
+Se l'elenco non si scarica, il selettore mostra tutti i modelli noti.
+
 ### Connessioni
 
 - **Chiavi**: una o più. Con più chiavi RT le alterna. Una chiave salvata non si rilegge: si sostituisce o si elimina.

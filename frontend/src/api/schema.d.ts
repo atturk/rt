@@ -5359,8 +5359,12 @@ export interface components {
             completion_price?: number | null;
             /** Id */
             id: string;
+            /** Input Modalities */
+            input_modalities?: string[] | null;
             /** Name */
             name: string;
+            /** Output Modalities */
+            output_modalities?: string[] | null;
             /** Prompt Price */
             prompt_price?: number | null;
             /**
@@ -5368,6 +5372,8 @@ export interface components {
              * @default false
              */
             recommended: boolean;
+            /** Recommended Rank */
+            recommended_rank?: number | null;
         };
         /** ChangelogGroup */
         ChangelogGroup: {
@@ -24471,7 +24477,10 @@ export interface operations {
     };
     get_connection_catalog_api_v1_settings_connections__name__catalog_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Fase per cui filtrare e ordinare i modelli consigliati */
+                phase?: string | null;
+            };
             header?: never;
             path: {
                 name: string;

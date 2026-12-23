@@ -7,6 +7,7 @@ import { ApiError, api, errorMessage, unwrap } from '@/api/client'
 import {
   useAssignPhase,
   useClearPhase,
+  useConnectionCatalog,
   useCreateConnection,
   useDeleteConnection,
   useRoute,
@@ -362,7 +363,29 @@ function PhaseRow({ phase, connections }: { phase: Phase; connections: Connectio
   const [connection, setConnection] = useState(phase.connection ?? '')
   const [model, setModel] = useState(savedDisplay)
   const selectedConn = connections.find((c) => c.name === connection)
+  const catalogPhase = phase.job === 'image_description' || phase.job === 'enrichment_image' ? phase.job : undefined
+  const catalog = useConnectionCatalog(connection || undefined, catalogPhase)
+  const catalogItems = catalog.data?.items ?? []
   const models = selectedConn?.models ?? []
+  const modelOptions: { value: string; label?: string }[] = []
+  const seenModels = new Set<string>()
+  for (const item of catalogItems) {
+    if (seenModels.has(item.id)) continue
+    seenModels.add(item.id)
+    const parts: string[] = []
+    if (item.name && item.name !== item.id) parts.push(item.name)
+    if (item.recommended) parts.push('Consigliato')
+    modelOptions.push({ value: item.id, label: parts.length ? parts.join(' · ') : undefined })
+  }
+  for (const m of models) {
+    if (seenModels.has(m)) continue
+    seenModels.add(m)
+    modelOptions.push({ value: m })
+  }
+  if (phase.model && !seenModels.has(phase.model)) {
+    seenModels.add(phase.model)
+    modelOptions.push({ value: phase.model })
+  }
   const batchEligible = !isStudyChat && !BATCH_INELIGIBLE_PHASES.has(phase.job) && !!selectedConn?.supports_batch
   const batchModels = batchEligible ? (selectedConn?.batch_models ?? []) : []
   const trimmedModel = model.trim()
@@ -472,8 +495,8 @@ function PhaseRow({ phase, connections }: { phase: Phase; connections: Connectio
             onBlur={autoSave.flush}
           />
           <datalist id={listId}>
-            {models.map((m) => (
-              <option key={m} value={m} />
+            {modelOptions.map((opt) => (
+              <option key={opt.value} value={opt.value} label={opt.label} />
             ))}
             {batchModels.map((bm) => {
               const value = bm.endsWith(':batch') ? bm : `${bm}:batch`

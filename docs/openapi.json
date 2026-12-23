@@ -2947,9 +2947,37 @@
             "title": "Id",
             "type": "string"
           },
+          "input_modalities": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Modalities"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "output_modalities": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Modalities"
           },
           "prompt_price": {
             "anyOf": [
@@ -2966,6 +2994,17 @@
             "default": false,
             "title": "Recommended",
             "type": "boolean"
+          },
+          "recommended_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Rank"
           }
         },
         "required": [
@@ -34148,6 +34187,24 @@
             "schema": {
               "title": "Name",
               "type": "string"
+            }
+          },
+          {
+            "description": "Fase per cui filtrare e ordinare i modelli consigliati",
+            "in": "query",
+            "name": "phase",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Fase per cui filtrare e ordinare i modelli consigliati",
+              "title": "Phase"
             }
           }
         ],

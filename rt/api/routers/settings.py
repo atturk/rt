@@ -288,6 +288,9 @@ class CatalogModelOut(BaseModel):
     prompt_price: Optional[float] = None
     completion_price: Optional[float] = None
     recommended: bool = False
+    recommended_rank: Optional[int] = None
+    input_modalities: Optional[List[str]] = None
+    output_modalities: Optional[List[str]] = None
 
 
 class ConnectionVerifyIn(BaseModel):
@@ -513,11 +516,16 @@ def verify_connection(body: ConnectionVerifyIn, _actor: Actor):
 
 @router.get("/settings/connections/{name}/catalog", response_model=List[CatalogModelOut],
             summary="Catalogo dei modelli di una connessione (cache 10 min, fallback ai modelli noti)")
-def get_connection_catalog(name: str, response: Response, _actor: Actor):
+def get_connection_catalog(
+    name: str,
+    response: Response,
+    _actor: Actor,
+    phase: Optional[str] = Query(None, description="Fase per cui filtrare e ordinare i modelli consigliati"),
+):
     from rt.services.connections_service import connection_catalog, connection_names
     if name not in connection_names(_project_root()):
         raise ApiError(404, "connection_not_found", "Connessione inesistente.")
-    items, fallback = connection_catalog(_project_root(), name)
+    items, fallback = connection_catalog(_project_root(), name, phase=phase)
     if fallback:
         response.headers["X-Catalog-Fallback"] = "1"
     return items

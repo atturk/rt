@@ -26,8 +26,9 @@ def _create_conn(client, name="OpenRouter", provider="openrouter", base_url=""):
 
 
 def test_catalog_success_pricing_and_recommended(api_client, ws, monkeypatch):
+    from rt.services import recommended_models as rm
     _create_conn(api_client)
-    monkeypatch.setitem(cs.RECOMMENDED_MODELS, "openrouter", "deepseek/deepseek-v4-flash")
+    monkeypatch.setattr(rm, "recommended_for_phase", lambda phase=None: ["deepseek/deepseek-v4-flash"])
     seen = []
 
     def fake_get(url, headers=None, timeout=None):
@@ -56,7 +57,7 @@ def test_catalog_success_pricing_and_recommended(api_client, ws, monkeypatch):
     assert "X-Catalog-Fallback" not in res.headers
     assert KEY not in res.text
     assert len(seen) == 1
-    assert seen[0][0] == "https://openrouter.ai/api/v1/models"
+    assert seen[0][0] == "https://openrouter.ai/api/v1/models?output_modalities=all"
     assert seen[0][1]["Authorization"] == f"Bearer {KEY}"
     assert seen[0][2] == cs.CATALOG_TIMEOUT_SECONDS
 
@@ -68,9 +69,13 @@ def test_catalog_success_pricing_and_recommended(api_client, ws, monkeypatch):
         "prompt_price": 0.14,
         "completion_price": 0.28,
         "recommended": True,
+        "recommended_rank": 0,
+        "input_modalities": None,
+        "output_modalities": None,
     }
     assert items[1]["prompt_price"] is None and items[1]["completion_price"] is None
     assert items[1]["recommended"] is False
+    assert items[1]["recommended_rank"] is None
 
 
 def test_catalog_error_falls_back_to_known_models(api_client, ws, monkeypatch):

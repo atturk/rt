@@ -20,6 +20,65 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+it('richiede il catalogo per fase su enrichment_image e mantiene il modello scelto anche se filtrato', async () => {
+  const settings: Settings = {
+    ...testSettings,
+    phases: [
+      { job: 'outline', label: 'Scaletta', connection: 'locale', model: 'text/one', batch: false },
+      { job: 'rewrite', label: 'Rielaborazione', connection: 'locale', model: 'text/one', batch: false },
+      { job: 'enrichment_image', label: 'Generazione immagini IA', connection: 'locale', model: 'old/filtered-out', batch: false },
+    ],
+  }
+  const getSpy = vi.spyOn(api, 'GET').mockImplementation(((path: string, opts?: { params?: { query?: { phase?: string } } }) => {
+    if (path === '/api/v1/settings/connections/{name}/catalog') {
+      if (opts?.params?.query?.phase === 'enrichment_image') {
+        return Promise.resolve({
+          data: [
+            { id: 'meta/muse-image-2', name: 'Muse Image 2', recommended: true, recommended_rank: 0, input_modalities: ['text'], output_modalities: ['image'] },
+            { id: 'bytedance-seed/seedream-5-5', name: 'Seedream 5.5', recommended: true, recommended_rank: 1, input_modalities: ['text'], output_modalities: ['image'] },
+          ],
+          response: new Response('[]', { status: 200 }),
+        })
+      }
+      return Promise.resolve({
+        data: [
+          { id: 'mistralai/mistral-5-flash', name: 'Mistral 5 Flash', recommended: true, recommended_rank: 0, input_modalities: ['text'], output_modalities: ['text'] },
+        ],
+        response: new Response('[]', { status: 200 }),
+      })
+    }
+    return Promise.resolve({ data: [], response: new Response('[]', { status: 200 }) })
+  }) as never)
+
+  render(
+    <QueryClientProvider client={client}>
+      <PhaseRows settings={settings} />
+    </QueryClientProvider>,
+  )
+
+  await waitFor(() => {
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/settings/connections/{name}/catalog', {
+      params: { path: { name: 'locale' }, query: { phase: 'enrichment_image' } },
+    })
+  })
+  // Le fasi generiche condividono una sola richiesta senza parametro phase
+  const genericCalls = getSpy.mock.calls.filter(
+    (c) => c[0] === '/api/v1/settings/connections/{name}/catalog' && !(c[1] as { params?: { query?: { phase?: string } } })?.params?.query?.phase,
+  )
+  expect(genericCalls).toHaveLength(1)
+
+  const imgRow = screen.getByRole('form', { name: 'Fase Generazione immagini IA' })
+  await waitFor(() => {
+    expect(imgRow.querySelector('option[value="meta/muse-image-2"]')).not.toBeNull()
+  })
+  const opts = Array.from(imgRow.querySelectorAll('datalist option')) as HTMLOptionElement[]
+  expect(opts[0].value).toBe('meta/muse-image-2')
+  expect(opts[0].label).toContain('Consigliato')
+  expect(opts[1].value).toBe('bytedance-seed/seedream-5-5')
+  expect(opts.some((o) => o.value === 'old/filtered-out' && !o.label.includes('Consigliato'))).toBe(true)
+  expect(within(imgRow).getByLabelText('Modello')).toHaveValue('old/filtered-out')
+})
+
 it('mostra Chat dello Studio con opzione Come la Verifica', () => {
   const settings = {
     ...testSettings,
