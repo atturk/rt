@@ -398,9 +398,15 @@ def decide_images(lesson_dir, outline, images, *, force_mock=False, ctx=None, fa
     from rt.pipeline.image_decision import IMAGE_REJECTED, decide_image, load_cache
     from rt.pipeline.material_mapping import append_page_placements
     from rt.services.enrichment_service import units
+    from rt.core.config import classifier_job, load_config
+    from rt.llm.jev_client import classifier_job_available
     cached = load_cache(lesson_dir)
-    lesson_units = None if LLMClient(force_mock=force_mock).force_mock else units(lesson_dir)
+    mocked = LLMClient(force_mock=force_mock).force_mock
+    lesson_units = None if mocked else units(lesson_dir)
     by_unit, by_macro, rejected = {}, {}, []
+    if not mocked and not classifier_job_available(classifier_job(load_config(), "images"))[0]:
+        # Senza modello decisionale utilizzabile si colloca dal testo, come per le immagini rifiutate.
+        rejected, images = list(images), []
     for i, (image_hash, data, text) in enumerate(images, 1):
         try:
             assigned_units, assigned_macros, role = decide_image(
@@ -416,7 +422,7 @@ def decide_images(lesson_dir, outline, images, *, force_mock=False, ctx=None, fa
         except RunCancelled:
             raise
         except Exception as exc:
-            if isinstance(exc, JevError) and exc.http_status in IMAGE_REJECTED:
+            if isinstance(exc, JevError) and (exc.http_status in IMAGE_REJECTED or exc.refused):
                 rejected.append((image_hash, data, text))
             elif failures is None:
                 raise

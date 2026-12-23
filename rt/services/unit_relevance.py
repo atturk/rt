@@ -86,7 +86,7 @@ def ensure_can_run() -> None:
     if mode() == "disabled":
         from rt.services.errors import Conflict
         raise Conflict("relevance_disabled", "Il classificatore di rilevanza è disattivato: scegli modello e comportamento in "
-                       "Impostazioni > Modelli > Classificatore.")
+                       "Impostazioni › Avanzate › Modelli decisionali.")
 
 
 def refresh(lesson_dir: str, *, force_mock: bool = False, ctx=None, force: bool = False, view: str = "draft", responses=None, unit_ids=None) -> dict:
