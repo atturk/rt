@@ -180,6 +180,7 @@ def check_job_model_configured(job_type: str, payload: Optional[Dict[str, Any]] 
         target_job, message = _JOB_ROUTE_MESSAGES[job_type]
 
     if not target_job or not message:
+        _check_classifier(cfg, job_type)
         return
 
     routes = _job_routes(cfg, target_job)
@@ -187,3 +188,15 @@ def check_job_model_configured(job_type: str, payload: Optional[Dict[str, Any]] 
         routes = _job_routes(cfg, "review")
     if not routes:
         raise ModelNotConfigured(message, phase=target_job)
+    _check_classifier(cfg, job_type)
+
+
+_CLASSIFIER_JOBS = {"enrichment_analyze": "enrichment", "unit_relevance": "relevance"}
+
+
+def _check_classifier(cfg, job_type: str) -> None:
+    """Le azioni manuali che chiedono il modello decisionale: 409 chiaro invece di un job che fallisce."""
+    if job_type in _CLASSIFIER_JOBS:
+        from rt.core.config import classifier_job
+        from rt.llm.jev_client import ensure_classifier_job
+        ensure_classifier_job(classifier_job(cfg, _CLASSIFIER_JOBS[job_type]))

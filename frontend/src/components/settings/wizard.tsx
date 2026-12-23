@@ -1,11 +1,12 @@
 import { Check, Loader2, Plus, Sparkles } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { api, errorMessage, unwrap } from '@/api/client'
 import { useDismissNotice } from '@/api/documentEdit'
 import {
+  decisionCatalogItems,
   useAssignAllPhases,
   useAssignPhase,
   useConnectionCatalog,
@@ -21,6 +22,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { SecretInput } from '@/components/ui/secret-input'
+import { Tooltip } from '@/components/ui/tooltip'
 import { localImpl } from '@/lib/sttEngine'
 import { cn } from '@/lib/utils'
 import { SettingsDisclosure, SettingsInfoButton, SettingsRow, SettingsSelect as Select } from './ui'
@@ -223,6 +225,7 @@ function ModelCombobox({
   onSelect,
   freeField = false,
   loading = false,
+  disabled = false,
   placeholder = 'Cerca o scegli un modello…',
 }: {
   id: string
@@ -234,6 +237,7 @@ function ModelCombobox({
   onSelect: (modelId: string) => void
   freeField?: boolean
   loading?: boolean
+  disabled?: boolean
   placeholder?: string
 }) {
   const listboxId = useId()
@@ -310,12 +314,16 @@ function ModelCombobox({
         spellCheck={false}
         className="h-11 w-full"
         value={value}
+        disabled={disabled}
         placeholder={loading ? 'Carico i modelli…' : placeholder}
         onFocus={() => {
+          if (disabled) return
           setOpen(true)
           setActiveIndex(0)
         }}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          if (!disabled) setOpen(true)
+        }}
         onChange={(e) => {
           setTyping(true)
           setOpen(true)
@@ -371,7 +379,20 @@ function ModelCombobox({
   )
 }
 
-const OPTIONAL_MODEL_ROWS: ReadonlyArray<{ job: 'image_description' | 'enrichment_image'; label: string; info: string }> = [
+/** Il modello decisionale conta come impostato solo se la sua credenziale ha una chiave OpenRouter:
+ * il modello predefinito (Jev) c'è sempre nella configurazione, anche senza chiave. */
+function decisionModelInUse(settings: Settings, classifier?: { model?: string | null; credential?: string | null }): string | null {
+  const model = classifier?.model?.trim()
+  const credential = classifier?.credential?.trim().toLowerCase()
+  if (!model || !credential) return null
+  const keys = settings.connections.filter((c) => c.provider === 'openrouter').flatMap((c) => c.credentials).filter((c) => c.set)
+  const usable = keys.some((c) => c.name.toLowerCase() === credential) || (credential === 'openrouter' && keys.length > 0)
+  return usable ? model : null
+}
+
+type OptionalJobKey = 'image_description' | 'enrichment_image' | 'classifier'
+
+const OPTIONAL_MODEL_ROWS: ReadonlyArray<{ job: OptionalJobKey; label: string; info: string }> = [
   {
     job: 'image_description',
     label: 'Descrizione immagini',
@@ -381,6 +402,11 @@ const OPTIONAL_MODEL_ROWS: ReadonlyArray<{ job: 'image_description' | 'enrichmen
     job: 'enrichment_image',
     label: 'Generazione immagini',
     info: "Serve solo per creare immagini nell'arricchimento. Se non lo imposti, RT te lo chiederà quando serve.",
+  },
+  {
+    job: 'classifier',
+    label: 'Modello decisionale',
+    info: "Serve per collocare le immagini guardandole, per l'arricchimento e per il classificatore. Se non lo imposti, RT colloca le immagini dal testo.",
   },
 ]
 
@@ -593,6 +619,10 @@ function OptionalModelRow({
   connection,
   savedModel,
   isEditing,
+  disabled = false,
+  disabledReason,
+  saving = false,
+  error = null,
   onToggle,
   onClose,
   onAssign,
@@ -601,91 +631,129 @@ function OptionalModelRow({
   connection: Settings['connections'][number] | undefined
   savedModel: string | null
   isEditing: boolean
+  disabled?: boolean
+  disabledReason?: string
+  saving?: boolean
+  error?: string | null
   onToggle: () => void
   onClose: () => void
   onAssign: (modelId: string) => void
 }) {
+  const isDecision = row.job === 'classifier'
   const [optInput, setOptInput] = useState(savedModel ?? '')
   const [optSelected, setOptSelected] = useState(savedModel ?? '')
-  const rowCatalog = useConnectionCatalog(isEditing ? connection?.name : undefined, row.job)
-  const rowFallback = rowCatalog.isError || Boolean(rowCatalog.data?.fallback)
-  const baseItems: CatalogModel[] = rowCatalog.data?.items?.length
-    ? rowCatalog.data.items
-    : rowFallback
-      ? (connection?.models ?? []).map((id) => ({
-          id,
-          name: id,
-          prompt_price: null,
-          completion_price: null,
-          recommended: false,
-          recommended_rank: null,
-          input_modalities: null,
-          output_modalities: null,
-        }))
-      : []
-  const rowItems = ensureModelOption(baseItems, savedModel)
+  const rowCatalog = useConnectionCatalog(isEditing && !disabled ? connection?.name : undefined, row.job)
+  const rowFallback = isDecision || rowCatalog.isError || Boolean(rowCatalog.data?.fallback)
+  const baseItems: CatalogModel[] = isDecision
+    ? decisionCatalogItems(rowCatalog.data?.items, savedModel)
+    : rowCatalog.data?.items?.length
+      ? rowCatalog.data.items
+      : rowFallback
+        ? (connection?.models ?? []).map((id) => ({
+            id,
+            name: id,
+            prompt_price: null,
+            completion_price: null,
+            recommended: false,
+            recommended_rank: null,
+            input_modalities: null,
+            output_modalities: null,
+          }))
+        : []
+  const rowItems = isDecision ? baseItems : ensureModelOption(baseItems, savedModel)
+
+  const actionButton = (
+    <button
+      type="button"
+      disabled={disabled || saving}
+      onClick={() => {
+        if (disabled) return
+        setOptInput(savedModel ?? '')
+        setOptSelected(savedModel ?? '')
+        onToggle()
+      }}
+      className={cn(
+        'font-medium',
+        disabled ? 'cursor-not-allowed text-muted-foreground opacity-60' : 'cursor-pointer text-link hover:underline',
+      )}
+    >
+      {savedModel ? (isEditing ? 'Chiudi' : 'Cambia') : isEditing ? 'Chiudi' : 'Aggiungi'}
+    </button>
+  )
 
   return (
-    <div className="flex flex-col gap-2 px-4 py-3" data-testid={`optional-model-${row.job}`}>
+    <div
+      className="flex flex-col gap-2 px-4 py-3"
+      data-testid={`optional-model-${row.job}`}
+      data-disabled={disabled ? 'true' : undefined}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1 text-body font-medium text-foreground">
           {row.label}
           <SettingsInfoButton label={row.label} info={row.info} />
         </span>
         <div className="flex items-center gap-2 text-meta">
-          {savedModel ? (
+          {disabled && disabledReason ? (
+            <Tooltip content={disabledReason}>
+              {(tooltipProps) => (
+                <span
+                  {...tooltipProps}
+                  tabIndex={0}
+                  aria-disabled="true"
+                  className="inline-flex cursor-not-allowed items-center gap-2 rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  {savedModel ? (
+                    <span className="font-medium text-muted-foreground">{savedModel}</span>
+                  ) : (
+                    <span className="text-muted-foreground">Non impostato ·</span>
+                  )}
+                  {actionButton}
+                </span>
+              )}
+            </Tooltip>
+          ) : savedModel ? (
             <>
               <span className="font-medium text-foreground">{savedModel}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setOptInput(savedModel)
-                  setOptSelected(savedModel)
-                  onToggle()
-                }}
-                className="font-medium text-link hover:underline cursor-pointer"
-              >
-                {isEditing ? 'Chiudi' : 'Cambia'}
-              </button>
+              {actionButton}
             </>
           ) : (
             <>
               <span className="text-muted-foreground">Non impostato ·</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setOptInput('')
-                  setOptSelected('')
-                  onToggle()
-                }}
-                className="font-medium text-link hover:underline cursor-pointer"
-              >
-                {isEditing ? 'Chiudi' : 'Aggiungi'}
-              </button>
+              {actionButton}
             </>
           )}
         </div>
       </div>
-      {isEditing && (
-        <ModelCombobox
-          id={`wizard-optional-${row.job}`}
-          ariaLabel={`Modello per ${row.label}`}
-          items={rowItems}
-          value={optInput}
-          selectedModel={optSelected}
-          freeField={rowFallback}
-          loading={rowCatalog.isPending}
-          onInputChange={(text) => {
-            setOptInput(text)
-            if (text !== optSelected) setOptSelected('')
-          }}
-          onSelect={(modelId) => {
-            setOptInput(modelId)
-            setOptSelected(modelId)
-            onAssign(modelId)
-            onClose()
-          }}
-        />
+      {isEditing && !disabled && (
+        <>
+          <ModelCombobox
+            id={`wizard-optional-${row.job}`}
+            ariaLabel={`Modello per ${row.label}`}
+            items={rowItems}
+            value={optInput}
+            selectedModel={optSelected}
+            freeField={rowFallback}
+            loading={rowCatalog.isPending}
+            disabled={saving}
+            onInputChange={(text) => {
+              setOptInput(text)
+              if (text !== optSelected) setOptSelected('')
+            }}
+            onSelect={(modelId) => {
+              setOptInput(modelId)
+              setOptSelected(modelId)
+              onAssign(modelId)
+              if (!isDecision) onClose()
+            }}
+          />
+          {saving && (
+            <p className="inline-flex items-center gap-1.5 text-meta text-muted-foreground" role="status">
+              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              Verifica…
+            </p>
+          )}
+          {error && <Alert tone="danger">{error}</Alert>}
+        </>
       )}
     </div>
   )
@@ -694,19 +762,31 @@ function OptionalModelRow({
 function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: () => void; onDone: () => void }) {
   const [params, setParams] = useSearchParams()
   const [perPhase, setPerPhase] = useState(params.get('modelli') === 'per-fase')
+  const queryClient = useQueryClient()
   const assignAll = useAssignAllPhases()
   const assignOptional = useAssignPhase()
+  const classifierQuery = useQuery({
+    queryKey: ['classifier-settings'],
+    queryFn: () => unwrap(api.GET('/api/v1/settings/classifier')),
+  })
+  const [classifierSaving, setClassifierSaving] = useState(false)
+  const [classifierError, setClassifierError] = useState<string | null>(null)
 
   const firstAssigned = settings.phases.find((p) => p.connection && !OPTIONAL_JOBS.has(p.job)) ?? null
   const [connection, setConnection] = useState(firstAssigned?.connection ?? settings.connections[0]?.name ?? '')
   const selectedConn = settings.connections.find((c) => c.name === connection) ?? settings.connections[0]
+  // Il modello decisionale chiama l'endpoint decisions di OpenRouter con una chiave della connessione.
+  const decisionCredential = selectedConn?.provider === 'openrouter'
+    ? selectedConn.credentials.find((c) => c.set)?.name ?? null
+    : null
+  const isOpenRouter = decisionCredential !== null
 
   const initialModel = firstAssigned?.model ?? ''
   const [inputValue, setInputValue] = useState(initialModel)
   const [selectedModel, setSelectedModel] = useState(initialModel)
   const [useForAll, setUseForAll] = useState(true)
 
-  const [editingOptional, setEditingOptional] = useState<'image_description' | 'enrichment_image' | null>(null)
+  const [editingOptional, setEditingOptional] = useState<OptionalJobKey | null>(null)
 
   const catalog = useConnectionCatalog(selectedConn?.name)
   const fallbackMode = catalog.isError || Boolean(catalog.data?.fallback)
@@ -746,6 +826,48 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
     setInputValue('')
     setSelectedModel('')
     setEditingOptional(null)
+    setClassifierError(null)
+  }
+
+  async function saveClassifierModel(modelId: string) {
+    if (!selectedConn) return
+    setClassifierSaving(true)
+    setClassifierError(null)
+    try {
+      const current = classifierQuery.data?.jobs
+        ? classifierQuery.data
+        : await unwrap(api.GET('/api/v1/settings/classifier'))
+      await unwrap(
+        api.POST('/api/v1/settings/classifier/probe', {
+          body: {
+            mode: 'manual',
+            model: modelId,
+            credential: decisionCredential ?? selectedConn.name,
+            base_url: current.base_url ?? null,
+            timeout_seconds: current.timeout_seconds ?? 30,
+            request_type: 'choice',
+            threshold: 0.8,
+            with_image: false,
+          },
+        }),
+      )
+      const saved = await unwrap(
+        api.PUT('/api/v1/settings/classifier', {
+          body: {
+            ...current,
+            model: modelId,
+            credential: decisionCredential ?? selectedConn.name,
+          },
+        }),
+      )
+      queryClient.setQueryData(['classifier-settings'], saved)
+      void queryClient.invalidateQueries({ queryKey: ['decision-model'] })
+      setEditingOptional(null)
+    } catch (err) {
+      setClassifierError(errorMessage(err))
+    } finally {
+      setClassifierSaving(false)
+    }
   }
 
   function handleContinue() {
@@ -870,19 +992,37 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
         </div>
         <div className="divide-y divide-border/60">
           {OPTIONAL_MODEL_ROWS.map((row) => {
-            const phase = settings.phases.find((p) => p.job === row.job)
+            const isClassifier = row.job === 'classifier'
+            const phase = isClassifier ? undefined : settings.phases.find((p) => p.job === row.job)
+            const savedModel = isClassifier
+              ? decisionModelInUse(settings, classifierQuery.data)
+              : (phase?.model ?? null)
             const isEditing = editingOptional === row.job
+            const disabled = isClassifier && !isOpenRouter
             return (
               <OptionalModelRow
                 key={row.job}
                 row={row}
                 connection={selectedConn}
-                savedModel={phase?.model ?? null}
+                savedModel={savedModel}
                 isEditing={isEditing}
-                onToggle={() => setEditingOptional(isEditing ? null : row.job)}
-                onClose={() => setEditingOptional(null)}
+                disabled={disabled}
+                disabledReason={disabled ? 'Serve una connessione OpenRouter' : undefined}
+                saving={isClassifier ? classifierSaving : false}
+                error={isClassifier ? classifierError : null}
+                onToggle={() => {
+                  if (isClassifier) setClassifierError(null)
+                  setEditingOptional(isEditing ? null : row.job)
+                }}
+                onClose={() => {
+                  if (isClassifier) setClassifierError(null)
+                  setEditingOptional(null)
+                }}
                 onAssign={(modelId) => {
-                  if (selectedConn) {
+                  if (!selectedConn) return
+                  if (isClassifier) {
+                    void saveClassifierModel(modelId)
+                  } else {
                     assignOptional.mutate({ job: row.job, connection: selectedConn.name, model: modelId, batch: false })
                   }
                 }}
@@ -958,6 +1098,10 @@ function ProntoStep({ settings, onComplete }: { settings: Settings; onComplete: 
   const queryClient = useQueryClient()
   const openNewLesson = useOpenNewLesson()
   const components = useComponents()
+  const classifierQuery = useQuery({
+    queryKey: ['classifier-settings'],
+    queryFn: () => unwrap(api.GET('/api/v1/settings/classifier')),
+  })
   const [importing, setImporting] = useState(false)
   const [sampleError, setSampleError] = useState<string | null>(null)
 
@@ -965,6 +1109,7 @@ function ProntoStep({ settings, onComplete }: { settings: Settings; onComplete: 
   const keyCount = conn?.credentials.length ?? 0
   const mainPhase = settings.phases.find((p) => p.model && !OPTIONAL_JOBS.has(p.job)) ?? settings.phases.find((p) => p.model)
   const imageDescPhase = settings.phases.find((p) => p.job === 'image_description')
+  const classifierModel = decisionModelInUse(settings, classifierQuery.data)
 
   const compItems = Array.isArray(components.data) ? components.data : []
   const sttImpl = localImpl(settings.transcription)
@@ -1133,6 +1278,15 @@ function ProntoStep({ settings, onComplete }: { settings: Settings; onComplete: 
                 </Link>
               </>
             )}
+          </span>
+        </li>
+        <li className="flex items-center gap-2">
+          <span className={classifierModel ? 'text-success font-semibold' : 'text-muted-foreground'}>
+            {classifierModel ? '✓' : '–'}
+          </span>
+          {' '}
+          <span>
+            Modello decisionale (facoltativo) — {classifierModel ?? 'non impostato'}
           </span>
         </li>
       </ul>

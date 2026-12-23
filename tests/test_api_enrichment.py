@@ -13,6 +13,8 @@ from rt.services.worker import Worker
 @pytest.fixture
 def ready(api_client, tmp_path, monkeypatch, rt_db):
     root = isolated_workspace(tmp_path, monkeypatch)
+    # Il worker è in mock: nessuna chiave OpenRouter serve per analizzare.
+    monkeypatch.setattr("rt.llm.jev_client.ensure_classifier_job", lambda job: None)
     rt_dir = os.path.join("config", "rt")
     os.makedirs(rt_dir, exist_ok=True)
     with open(os.path.join(rt_dir, "default.yaml"), "w", encoding="utf-8") as f:
