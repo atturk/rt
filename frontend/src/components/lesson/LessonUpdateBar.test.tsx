@@ -326,6 +326,16 @@ describe('LessonUpdateBar', () => {
     expect(screen.queryByTestId('bar-update-main-btn')).toBeNull()
   })
 
+  it('durante il job mostra la modalità vera del job, anche se il clic era in un\'altra riga', () => {
+    mockSourcesData = {
+      sources: [], has_unused_sources: true, can_undo: false, ultimo_aggiornamento: null,
+      principale: '', ordine_usato: [], principale_usato: null, solo_ricostruzione: false,
+    }
+    mockJob = { running: true, percent: 10, message: 'Scaletta', error: null, mode: 'rebuild' }
+    renderBar()
+    expect(screen.getByText(/Aggiornamento in corso · Ricostruisci · Scaletta/)).toBeInTheDocument()
+  })
+
   it("mostra l'errore dell'aggiornamento (409)", () => {
     mockSourcesData = {
       sources: [], has_unused_sources: true, can_undo: false, ultimo_aggiornamento: null,

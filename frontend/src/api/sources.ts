@@ -293,6 +293,8 @@ export function useSourcesJob(lessonId: number, shared?: 'update') {
     running: !!jobId && !finished && !job.isError,
     percent: progress?.total ? Math.round(((progress.current ?? 0) / progress.total) * 100) : null,
     message: progress?.message ?? null,
+    // Modalità vera del job (Estendi/Ricostruisci), uguale per tutte le righe che lo seguono.
+    mode: (job.data?.payload as { mode?: string } | undefined)?.mode ?? null,
     error: job.isError
       ? errorMessage(job.error)
       : failed
