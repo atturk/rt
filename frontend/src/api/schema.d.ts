@@ -9993,6 +9993,8 @@ export interface components {
             id: string;
             /** Immagini Sezione */
             immagini_sezione?: string[];
+            /** Immagini Sezione Macro */
+            immagini_sezione_macro?: string[];
             /**
              * Key Concepts
              * @description Keywords dell'unità dalla scaletta (vuoto se la scaletta manca)

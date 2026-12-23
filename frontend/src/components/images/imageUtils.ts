@@ -4,6 +4,7 @@ export type ImageItem = {
   caption?: string
   docName: string
   pageNumber?: number
+  macroSection?: string
   from?: number
   interactiveUrl?: string
 }
