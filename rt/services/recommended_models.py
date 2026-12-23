@@ -31,12 +31,16 @@ KNOWN_SECTIONS: tuple[str, ...] = (
     "generico",
     "descrizione_immagini",
     "generazione_immagini",
+    "decisionale",
 )
 
 PHASE_SECTIONS: dict[str, str] = {
     "image_description": "descrizione_immagini",
     "enrichment_image": "generazione_immagini",
+    "classifier": "decisionale",
 }
+
+DEFAULT_DECISION_MODEL = "typesafe/jev-1.13"
 
 CACHE_FILENAME = "modelli-consigliati.yaml"
 META_FILENAME = "modelli-consigliati.meta.json"
@@ -172,7 +176,7 @@ def clear_cache() -> None:
 
 
 def load_recommended() -> dict[str, list[str]]:
-    """Restituisce le tre sezioni dei modelli consigliati (cache remota se valida, altrimenti inclusa)."""
+    """Restituisce le sezioni dei modelli consigliati (cache remota se valida, altrimenti inclusa)."""
     cpath = cache_path()
     key = str(cpath)
     with _LOCK:
@@ -188,7 +192,8 @@ def load_recommended() -> dict[str, list[str]]:
             if size > MAX_BYTES:
                 LOG.warning("Cache modelli consigliati oltre il limite di %d byte; uso copia inclusa.", MAX_BYTES)
             else:
-                parsed = parse_recommended(cpath.read_text(encoding="utf-8"), defaults=bundled)
+                cache_defaults = {**bundled, "decisionale": []}
+                parsed = parse_recommended(cpath.read_text(encoding="utf-8"), defaults=cache_defaults)
                 if parsed is not None:
                     chosen = parsed
                 else:

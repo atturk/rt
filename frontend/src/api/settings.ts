@@ -10,6 +10,57 @@ export type RouteOut = Schemas['RouteOut']
 export type CatalogModel = Schemas['CatalogModelOut']
 export type ConnectionCatalog = { items: CatalogModel[]; fallback: boolean }
 
+export const DEFAULT_DECISION_MODEL = 'typesafe/jev-1.13'
+
+/** Consigliati della sezione decisionale + modelli del catalogo OpenRouter con output `decisions`. */
+export function decisionCatalogItems(
+  catalogItems: CatalogModel[] | undefined,
+  savedModel?: string | null,
+): CatalogModel[] {
+  const result: CatalogModel[] = []
+  const seen = new Set<string>()
+  const push = (item: CatalogModel) => {
+    const id = item.id.trim()
+    if (!id || seen.has(id)) return
+    seen.add(id)
+    result.push({ ...item, id })
+  }
+
+  const fromCatalog = (catalogItems ?? []).filter(
+    (item) => item.recommended || Boolean(item.output_modalities?.includes('decisions')),
+  )
+  const hasRecommended = fromCatalog.some((item) => item.recommended)
+  if (!hasRecommended) {
+    push({
+      id: DEFAULT_DECISION_MODEL,
+      name: DEFAULT_DECISION_MODEL,
+      prompt_price: null,
+      completion_price: null,
+      recommended: true,
+      recommended_rank: 0,
+      input_modalities: null,
+      output_modalities: ['decisions'],
+    })
+  }
+  for (const item of fromCatalog) {
+    push(item)
+  }
+  const cleanSaved = savedModel?.trim()
+  if (cleanSaved) {
+    push({
+      id: cleanSaved,
+      name: cleanSaved,
+      prompt_price: null,
+      completion_price: null,
+      recommended: false,
+      recommended_rank: null,
+      input_modalities: null,
+      output_modalities: null,
+    })
+  }
+  return result
+}
+
 export const settingsKeys = {
   all: ['settings'] as const,
   route: (job: string, role: string) => ['settings', 'route', job, role] as const,
