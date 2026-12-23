@@ -28,8 +28,7 @@ const sampleElements = [
   { id: 'el-2', kind: 'interactive', unit_id: '2.2', title: 'Diagramma di flusso', status: 'dismissed' },
   {
     id: 'el-3',
-    kind: 'interactive',
-    form: 'schema',
+    kind: 'interactive', form: 'schema',
     unit_id: '1.1',
     title: 'Infografica 1.1',
     description: 'Rappresentazione del gap anionico',
@@ -156,7 +155,7 @@ describe('EnrichmentPanel', () => {
     expect(within(modal).getByTestId('enrichment-info')).toBeInTheDocument()
 
     // Mostra tipo, unità, titolo, descrizione, modalità e prompt
-    expect(within(modal).getByText('Interattivo')).toBeInTheDocument()
+    expect(within(modal).getByText('Elemento interattivo')).toBeInTheDocument()
     expect(within(modal).getByText('Unità 1.1')).toBeInTheDocument()
     expect(within(modal).getByText('Statica')).toBeInTheDocument()
     expect(within(modal).getByText('Infografica 1.1')).toBeInTheDocument()
@@ -253,11 +252,13 @@ describe('EnrichmentPanel', () => {
       ),
     )
 
-    // Mostra ignorate
-    expect(screen.getByRole('button', { name: /Mostra le 1 idee ignorate/i })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Mostra le 1 idee ignorate/i }))
+    // Mostra ignorate (ora IconButton nell'header)
+    const toggleIgnored = screen.getByRole('button', { name: 'Mostra le 1 ignorate' })
+    expect(toggleIgnored).toBeInTheDocument()
+    fireEvent.click(toggleIgnored)
     expect(screen.getByText('Diagramma di flusso')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Ripristina' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Nascondi le 1 ignorate' })).toBeInTheDocument()
   })
 })
 

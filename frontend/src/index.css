@@ -48,6 +48,10 @@
   --warning-soft: #fff3df;
   --danger: #a04232;
   --danger-soft: #ffe9e3;
+  --idea-interactive: var(--m1);
+  --idea-interactive-soft: color-mix(in oklch, var(--m1) var(--tint), transparent);
+  --idea-image: var(--warning);
+  --idea-image-soft: var(--warning-soft);
   /* Sfondi dei gruppi in Lezioni, a rotazione (Preferenze: colori). */
   --group-1: rgb(21 95 82 / 6%);
   --group-2: rgb(59 111 160 / 7%);
@@ -98,6 +102,10 @@
   --warning-soft: #3a2c14;
   --danger: #ff9f8c;
   --danger-soft: #3d1d17;
+  --idea-interactive: var(--m1);
+  --idea-interactive-soft: color-mix(in oklch, var(--m1) var(--tint), transparent);
+  --idea-image: var(--warning);
+  --idea-image-soft: var(--warning-soft);
   --group-1: rgb(111 211 179 / 8%);
   --group-2: rgb(130 175 230 / 8%);
   --group-3: rgb(241 194 122 / 8%);
@@ -147,6 +155,10 @@
   --color-warning-soft: var(--warning-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-idea-interactive: var(--idea-interactive);
+  --color-idea-interactive-soft: var(--idea-interactive-soft);
+  --color-idea-image: var(--idea-image);
+  --color-idea-image-soft: var(--idea-image-soft);
   /* Caratteri di sistema (nessun font scaricato): SF Mono sul Mac, poi i caratteri del sistema. */
   --font-sans: SFMono, 'SF Mono', system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
   --font-mono: SFMono, 'SF Mono', ui-monospace, Menlo, monospace;
@@ -826,6 +838,37 @@ input[type="number"].no-spinner {
 .rt-skeleton,
 .rt-shimmer {
   background-color: var(--muted);
+}
+
+/* Segnaposto delle idee dell'arricchimento: shimmer leggero in generazione e azioni visibili su touch. */
+@keyframes rt-idea-shine {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+.rt-idea-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--skeleton-shine) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: rt-idea-shine 1.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rt-idea-shimmer {
+    animation: none;
+    background: none;
+  }
+}
+@media (hover: none) {
+  .rt-idea-actions {
+    opacity: 1 !important;
+  }
 }
 
 /* Quando la finestra è nascosta, sospende eventuali animazioni residue per azzerare il lavoro grafico. */
