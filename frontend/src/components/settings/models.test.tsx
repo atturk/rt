@@ -5,7 +5,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { api } from '@/api/client'
 import type { Settings } from '@/api/settings'
-import { ConnectionsSection, PhaseRows, PromptEditorSection } from './models'
+import { MemoryRouter } from 'react-router'
+
+import { ConnectionsSection, PhaseRows, PromptEditorSection, RoutesSection } from './models'
 import { testSettings } from './testSettings'
 
 let client: QueryClient
@@ -377,4 +379,34 @@ it('connessioni: chiuse di default se sono più di una, aperta se unica, chiavi 
   )
   const soleCard = screen.getByRole('group', { name: 'Connessione locale' })
   expect(within(soleCard).getByTestId('secret-row')).toBeInTheDocument()
+})
+
+
+it('elimina il modello secondario: il campo resta vuoto anche tornando alla secondaria', async () => {
+  const settings: Settings = {
+    ...testSettings,
+    phases: [{ job: 'review', label: 'Revisione', connection: 'locale', model: 'text/one', batch: false }],
+    credentials: [{ name: 'or_1', provider: 'openrouter', env_var: 'RT_OR_1_API_KEY', set: true }],
+  }
+  const saved = { job: 'review', role: 'secondary', provider: 'openrouter', credential: 'or_1', model: 'old/secondary', base_url: 'https://openrouter.ai/api/v1', round_robin: false, batch: false }
+  let current = saved
+  vi.spyOn(api, 'GET').mockImplementation((() => Promise.resolve({ data: current, response: new Response(null, { status: 200 }) })) as never)
+  const put = vi.spyOn(api, 'PUT')
+  const del = vi.spyOn(api, 'DELETE').mockImplementation((() => {
+    current = { ...saved, credential: '', model: '' }
+    return Promise.resolve({ data: current, response: new Response(null, { status: 200 }) })
+  }) as never)
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/?fase=review&ruolo=secondary']}>
+        <RoutesSection settings={settings} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByLabelText('Modello della route')).toHaveValue('old/secondary')
+  await userEvent.click(screen.getByRole('button', { name: 'Elimina il modello secondario' }))
+  await waitFor(() => expect(del).toHaveBeenCalledWith('/api/v1/settings/routes/{job}/{role}', { params: { path: { job: 'review', role: 'secondary' } } }))
+  await waitFor(() => expect(screen.getByLabelText('Modello della route')).toHaveValue(''))
+  expect(screen.queryByRole('button', { name: 'Elimina il modello secondario' })).toBeNull()
+  expect(put).not.toHaveBeenCalled()
 })

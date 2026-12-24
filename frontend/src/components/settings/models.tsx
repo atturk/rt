@@ -10,6 +10,7 @@ import {
   useConnectionCatalog,
   useCreateConnection,
   useDeleteConnection,
+  useDeleteRoute,
   useRoute,
   useSaveRoute,
   useTestModel,
@@ -21,6 +22,7 @@ import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
+import { IconButton } from '@/components/ui/icon-button'
 import { Input } from '@/components/ui/input'
 import { Modal } from '@/components/ui/modal'
 import { SecretInput } from '@/components/ui/secret-input'
@@ -1542,6 +1544,7 @@ function RouteForm({ route, settings, save }: { route: RouteOut; settings: Setti
   const [model, setModel] = useState(route.model)
   const [baseUrl, setBaseUrl] = useState(route.base_url)
   const [roundRobin, setRoundRobin] = useState(route.round_robin)
+  const deletion = useDeleteRoute()
   const credentials = settings.credentials.filter((c) => c.provider === provider)
 
   const state = { provider, credential, model, baseUrl, roundRobin }
@@ -1628,16 +1631,32 @@ function RouteForm({ route, settings, save }: { route: RouteOut; settings: Setti
         htmlFor="route-model"
         status={autoSave}
         control={
-          <Input
-            id="route-model"
-            className="w-full @sm:w-60"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            onBlur={autoSave.flush}
-            placeholder="es. deepseek/deepseek-v4-flash"
-          />
+          <div className="flex w-full items-center gap-1 @sm:w-auto">
+            <Input
+              id="route-model"
+              className="w-full @sm:w-60"
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              onBlur={autoSave.flush}
+              placeholder="es. deepseek/deepseek-v4-flash"
+            />
+            {route.role === 'secondary' && route.model && (
+              <IconButton
+                label="Elimina il modello secondario"
+                icon={Trash2}
+                className="text-muted-foreground hover:text-danger"
+                unavailable={save.isPending ? 'salvataggio in corso' : deletion.isPending ? 'eliminazione in corso' : null}
+                onClick={() => deletion.mutate({ job: route.job, role: route.role })}
+              />
+            )}
+          </div>
         }
       />
+      {deletion.isError && (
+        <div className="px-4 py-3">
+          <Alert tone="danger">{errorMessage(deletion.error)}</Alert>
+        </div>
+      )}
       <SettingsRow
         label="Base URL della route"
         htmlFor="route-base-url"
