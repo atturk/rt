@@ -141,6 +141,9 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const issuesQuery = useIssues(lesson?.id ?? 0, Boolean(lesson?.id))
   const pendingItems = (issuesQuery.data?.items ?? []).filter(item => !item.decision || item.needs_reconfirmation)
   const openIssuesCount = issuesQuery.data?.pending ?? (issuesQuery.data ? pendingItems.length : (lesson?.pending_issues ?? 0))
+  // Chiuso con la X: resta chiuso finché i punti aperti non superano quelli visti alla chiusura.
+  const [issuesBannerDismissed, setIssuesBannerDismissed] = usePreference<number | null>(`study.issues-banner-dismissed.${lesson?.id ?? 0}`, null)
+  const showIssuesBanner = openIssuesCount > 0 && (issuesBannerDismissed == null || openIssuesCount > issuesBannerDismissed)
   const pendingUnitIds = useMemo(() => new Set(
     pendingItems
       .map(item => String((item.issue as { unit_id?: string })?.unit_id || ''))
@@ -1017,7 +1020,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
           zen={zenActive}
           zenMinHeight={zenMinHeight}
           banner={
-            openIssuesCount > 0 && !zenActive && !speedReading ? (
+            showIssuesBanner && !zenActive && !speedReading ? (
               <div
                 data-testid="study-pending-issues-banner"
                 className="flex items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-900 dark:text-amber-200"
@@ -1030,10 +1033,11 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
                 </div>
                 <Link
                   to={`/lezioni/${lesson!.id}?panel=verifica`}
-                  className="font-medium underline underline-offset-2 hover:opacity-80"
+                  className="ml-auto font-medium underline underline-offset-2 hover:opacity-80"
                 >
                   Apri Verifica
                 </Link>
+                <IconButton label="Chiudi l'avviso" icon={X} onClick={() => setIssuesBannerDismissed(openIssuesCount)} className="-my-1 size-7 min-w-7" data-testid="study-pending-issues-dismiss" />
               </div>
             ) : undefined
           }

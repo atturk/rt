@@ -6,6 +6,8 @@ import { vi } from 'vitest'
 import { StudyFlow, UnitText } from './Study'
 import type { Lesson } from '@/lib/format'
 import { reviewKeys } from '@/api/hooks'
+import { api } from '@/api/client'
+import { PREFERENCES_KEY } from '@/lib/preferences'
 import type { Element as EnrichmentElement } from '@/api/enrichment'
 
 const LESSON: Lesson = {
@@ -515,6 +517,20 @@ describe('Segnalazioni aperte nello Studio', () => {
     expect(screen.getByText('2 punti da verificare')).toBeInTheDocument()
     const link = screen.getByRole('link', { name: 'Apri Verifica' })
     expect(link).toHaveAttribute('href', '/lezioni/1?panel=verifica')
+  })
+
+  it('la X chiude la barra, che torna solo se i punti aperti aumentano', async () => {
+    localStorage.clear()
+    vi.spyOn(api, 'PUT').mockResolvedValue({ response: new Response(null, { status: 204 }) } as never)
+    vi.spyOn(api, 'GET').mockImplementation((() => new Promise(() => {})) as never)
+    const client = renderStudy('/', [{ ...LESSON, pending_issues: 2 }])
+    act(() => { client.setQueryData(PREFERENCES_KEY, {}) })
+    fireEvent.click(screen.getByTestId('study-pending-issues-dismiss'))
+    await waitFor(() => expect(screen.queryByTestId('study-pending-issues-banner')).not.toBeInTheDocument())
+    expect(api.PUT).toHaveBeenCalledWith('/api/v1/preferences/{name}', expect.objectContaining({ params: { path: { name: 'study.issues-banner-dismissed.1' } }, body: 2 }))
+    act(() => { client.setQueryData(PREFERENCES_KEY, { 'study.issues-banner-dismissed.1': 1 }) })
+    expect(await screen.findByTestId('study-pending-issues-banner')).toBeInTheDocument()
+    localStorage.clear()
   })
 
   it('mostra il contrassegno sulle unità con segnalazioni aperte', async () => {
