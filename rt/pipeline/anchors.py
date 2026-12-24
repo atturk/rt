@@ -69,6 +69,28 @@ def find_quote(text: str, quote: str) -> Located | None:
     return None
 
 
+NEAR_THRESHOLD = 0.95
+
+
+def find_quote_near(text: str, quote: str) -> Located | None:
+    """Come find_quote, ma accetta anche una citazione con qualche lettera sbagliata
+    (refuso del modello): il tratto restituito è quello vero del testo."""
+    found = find_quote(text, quote)
+    if found or len(quote.strip()) < 20:
+        return found
+    seed = SequenceMatcher(None, text, quote, autojunk=False).find_longest_match(0, len(text), 0, len(quote))
+    if seed.size < 8:
+        return None
+    base, size, best = seed.a - seed.b, len(quote), None
+    for start in range(max(0, base - 3), base + 4):
+        for end in range(start + size - 3, min(len(text), start + size + 3) + 1):
+            if start < end:
+                score = _similar(quote, text[start:end])
+                if score >= NEAR_THRESHOLD and (best is None or score > best[0]):
+                    best = (score, start, end)
+    return Located(best[1], best[2], False) if best else None
+
+
 def _similar(a: str, b: str) -> float:
     return SequenceMatcher(None, a, b, autojunk=False).ratio()
 
