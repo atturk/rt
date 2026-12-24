@@ -62,6 +62,20 @@ class IdeaText(BaseModel):
         return value
 
 
+def _clip(text: str, size: int) -> str:
+    """Accorcia a fine frase (o almeno a fine parola), mai a metà parola."""
+    text = " ".join(text.split())
+    if len(text) <= size:
+        return text
+    cut = text[:size]
+    sentence = max(cut.rfind(". "), cut.rfind("; "), cut.rfind("! "), cut.rfind("? "))
+    if sentence >= size // 3:
+        return cut[:sentence + 1]
+    cut = cut[:size - 1]  # spazio per «…»
+    space = cut.rfind(" ")
+    return (cut[:space] if space > 0 else cut).rstrip(" ,;:") + "…"
+
+
 _SCOUT_LIMITS = {"title": 60, "description": 140, "concept": 400, "reason": 200}
 
 
@@ -80,7 +94,7 @@ class ScoutIdea(IdeaText):
             values = dict(values)
             for key, size in _SCOUT_LIMITS.items():
                 if isinstance(values.get(key), str):
-                    values[key] = " ".join(values[key].split())[:size].rstrip()
+                    values[key] = _clip(values[key], size)
         return values
 
 
@@ -155,6 +169,8 @@ class Element(IdeaText):
     prompt: Optional[str] = None
     status: Literal["suggestion", "dismissed", "suppressed", "queued", "generating", "ready", "error", "deleted"] = "suggestion"
     utility: float = 0
+    # Perché l'esploratore l'ha proposta (vuoto per le idee manuali).
+    reason: str = ""
     source_hash: str = ""
     stale: bool = False
     manual: bool = False
@@ -513,6 +529,7 @@ def analyze(lesson_dir, *, mock=False, ctx=None, force=False, unit_ids=None):
                     title=idea.title[:60],
                     description=" ".join(idea.description.splitlines()).strip()[:140],
                     concept=idea.concept[:400],
+                    reason=idea.reason,
                     source_hash=source_hash(unit),
                     utility=idea.utility,
                 )

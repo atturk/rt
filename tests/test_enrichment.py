@@ -845,5 +845,13 @@ def test_scout_reply_trims_overlong_fields_and_extra_ideas():
     reply = ScoutReply.model_validate({"ideas": [idea] * 5})
     assert len(reply.ideas) == 3
     first = reply.ideas[0]
-    assert len(first.title) == 60 and len(first.description) <= 140 and "\n" not in first.description
-    assert len(first.concept) == 400 and len(first.reason) == 200
+    assert len(first.title) <= 60 and len(first.description) <= 140 and "\n" not in first.description
+    assert len(first.concept) <= 400 and len(first.reason) <= 200
+
+
+def test_scout_clip_never_cuts_mid_word():
+    from rt.services.enrichment_service import _clip
+    text = "Mostra la via dei polioli. " + "Il sorbitolo si accumula nelle cellule " * 20
+    assert _clip(text, 60) == "Mostra la via dei polioli."
+    clipped = _clip("parola " * 30, 50)
+    assert clipped.endswith("parola…") and len(clipped) <= 50
