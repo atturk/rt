@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertCircle, Loader2, RotateCcw, Sparkles, TriangleAlert, X } from 'lucide-react'
+import { AlertCircle, Loader2, Maximize2, Minus, Plus, RotateCcw, Scan, Sparkles, TriangleAlert, X } from 'lucide-react'
 import { useEnrichment, useEnrichmentActions, type Element } from '@/api/enrichment'
 import { assetUrl, ideaFamily, ideaTooltip, kindLabel } from '@/lib/enrichment'
 import { usePreference } from '@/lib/preferences'
@@ -12,6 +12,7 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
 import { Tooltip } from '@/components/ui/tooltip'
+import { openEnrichmentViewer, useEnrichmentView } from './enrichmentView'
 import { IdeaRow, STALE_IDEA_TEXT, type IdeaElement } from './IdeaRow'
 
 export type IdeaInlineVariant = 'segnaposto' | 'riga'
@@ -217,32 +218,159 @@ export function IdeaInline({ element: e, lessonId }: { element: IdeaElement; les
   )
 }
 
-export function GeneratedElement({ element, lessonId }: { element: Element; lessonId: number }) {
+const ZOOM_FACTOR = 1.25
+
+export function GeneratedElement({
+  element,
+  lessonId,
+  onFullscreen,
+}: {
+  element: Element
+  lessonId: number
+  onFullscreen?: () => void
+}) {
   if (!element.asset_image) return null
-  return element.asset_html && (element.asset_mode ?? element.mode) === 'interactive'
-    ? <InteractiveElement title={element.title} url={assetUrl(lessonId, element.asset_html)} />
-    : <img src={assetUrl(lessonId, element.asset_image)} alt={element.title} className="w-full rounded-lg" loading="lazy" />
+  const snapshotUrl = assetUrl(lessonId, element.asset_image)
+  return element.asset_html && (element.asset_mode ?? element.mode) === 'interactive' ? (
+    <InteractiveElement
+      title={element.title}
+      url={assetUrl(lessonId, element.asset_html)}
+      snapshotUrl={snapshotUrl}
+      onFullscreen={onFullscreen}
+    />
+  ) : (
+    <img
+      src={snapshotUrl}
+      alt={element.title}
+      className={cn('w-full rounded-lg', onFullscreen && 'cursor-zoom-in')}
+      loading="lazy"
+      onDoubleClick={onFullscreen}
+    />
+  )
 }
 
-export function InteractiveElement({ title, url }: { title: string; url: string }) {
+export function InteractiveElement({
+  title,
+  url,
+  snapshotUrl,
+  onFullscreen,
+}: {
+  title: string
+  url: string
+  snapshotUrl?: string
+  onFullscreen?: () => void
+}) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(600)
-  useEffect(() => {
-    function resize(event: MessageEvent) {
-      if (!frame.current?.contentWindow || event.source !== frame.current.contentWindow) return
-      const data: unknown = event.data
-      if (typeof data !== 'object' || data === null || !('type' in data) || !('height' in data)) return
-      if (data.type === 'rt-enrichment-resize' && typeof data.height === 'number' && Number.isFinite(data.height))
-        setHeight(Math.max(240, Math.min(4000, Math.ceil(data.height))))
+
+  const handleFullscreen = useCallback(() => {
+    if (onFullscreen) {
+      onFullscreen()
+      return
     }
-    window.addEventListener('message', resize)
-    return () => window.removeEventListener('message', resize)
-  }, [])
-  return <iframe ref={frame} title={title} src={url} sandbox="allow-scripts" referrerPolicy="no-referrer"
-    style={{ height }} className="w-full rounded-lg border bg-white" loading="lazy" />
+    window.dispatchEvent(
+      new CustomEvent('rt-interactive-viewer-open', {
+        detail: {
+          images: [
+            {
+              src: snapshotUrl ?? '',
+              snapshotUrl,
+              alt: title,
+              caption: title,
+              docName: 'Arricchimento',
+              interactiveUrl: url,
+            },
+          ],
+          index: 0,
+        },
+      }),
+    )
+  }, [onFullscreen, snapshotUrl, title, url])
+
+  const { viewState, zoomBy, fit, real } = useEnrichmentView(frame, {
+    resetKey: url,
+    initialFit: 'width',
+    onResize: setHeight,
+    onDblClick: handleFullscreen,
+  })
+
+  const percent = Math.round((viewState?.scale ?? 1) * 100)
+  const btnClass = 'size-7 min-w-7 text-white hover:bg-white/20 hover:text-white focus-visible:outline-white [&_svg]:size-3.5'
+
+  return (
+    <div className="group relative">
+      <div
+        role="toolbar"
+        aria-label={`Controlli vista ${title}`}
+        className="rt-enrichment-toolbar absolute right-2.5 top-2.5 z-10 flex items-center gap-0.5 rounded-lg bg-neutral-900/75 p-1 text-white shadow-sm backdrop-blur-sm"
+      >
+        <IconButton
+          label="Riduci (−)"
+          icon={Minus}
+          side="bottom"
+          className={btnClass}
+          onClick={() => zoomBy(1 / ZOOM_FACTOR)}
+        />
+        <Tooltip content="Dimensione reale (1)" side="bottom" describe={false}>
+          {(trigger) => (
+            <button
+              type="button"
+              aria-label={`Dimensione reale (${percent}%)`}
+              className="inline-flex h-7 min-w-[42px] cursor-pointer items-center justify-center rounded-md px-1.5 text-[11px] font-medium tabular-nums text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              onClick={real}
+              {...trigger}
+            >
+              {percent}%
+            </button>
+          )}
+        </Tooltip>
+        <IconButton
+          label="Ingrandisci (+)"
+          icon={Plus}
+          side="bottom"
+          className={btnClass}
+          onClick={() => zoomBy(ZOOM_FACTOR)}
+        />
+        <IconButton
+          label="Adatta alla larghezza"
+          icon={Scan}
+          side="bottom"
+          className={btnClass}
+          onClick={() => fit('width')}
+        />
+        <IconButton
+          label="Schermo intero"
+          icon={Maximize2}
+          side="bottom"
+          className={btnClass}
+          onClick={handleFullscreen}
+        />
+      </div>
+      <iframe
+        ref={frame}
+        title={title}
+        src={url}
+        sandbox="allow-scripts"
+        referrerPolicy="no-referrer"
+        style={{ height }}
+        className="w-full rounded-lg border bg-white"
+        loading="lazy"
+      />
+    </div>
+  )
 }
 
-export function EnrichmentCard({ element: e, lessonId, manage = false }: { element: Element; lessonId: number; manage?: boolean }) {
+export function EnrichmentCard({
+  element: e,
+  lessonId,
+  manage = false,
+  onFullscreen,
+}: {
+  element: Element
+  lessonId: number
+  manage?: boolean
+  onFullscreen?: () => void
+}) {
   const { generate, action, refresh } = useEnrichmentActions(lessonId)
   if (!e.asset_image) {
     return <IdeaInline element={e} lessonId={lessonId} />
@@ -254,7 +382,7 @@ export function EnrichmentCard({ element: e, lessonId, manage = false }: { eleme
         <h4 className="font-semibold">{e.title}</h4></div>
     </div>
     {e.stale && <Alert tone="warning">Il testo dell’unità è cambiato da quando è stata preparata questa idea.</Alert>}
-    <GeneratedElement element={e} lessonId={lessonId} />
+    <GeneratedElement element={e} lessonId={lessonId} onFullscreen={onFullscreen} />
     {busy && <div role="status" aria-live="polite" className="flex min-h-52 items-center justify-center rounded-lg border bg-muted/40">
       Rigenerazione in corso…
     </div>}
@@ -309,10 +437,23 @@ export function EnrichmentPortals({ slots, lessonId, enabled = true }: { slots: 
   const panelOpen = useEnrichmentPanelOpen()
   const [ideasShown] = usePreference<'arricchimento' | 'sempre'>('enrichment.idee-visibili', 'arricchimento')
   const showIdeas = panelOpen || ideasShown === 'sempre'
-  return <>{query.data?.elements.filter(e => (e.asset_image && e.status !== 'dismissed') || ['queued', 'generating', 'error'].includes(e.status) || e.status === 'suggestion' && !e.stale && showIdeas)
+  const elements = query.data?.elements ?? []
+  const unitTitles = useMemo(
+    () => Object.fromEntries((query.data?.units ?? []).map((u) => [u.id, u.title])),
+    [query.data?.units],
+  )
+  return <>{elements.filter(e => (e.asset_image && e.status !== 'dismissed') || ['queued', 'generating', 'error'].includes(e.status) || e.status === 'suggestion' && !e.stale && showIdeas)
     .map(e => slots[e.unit_id]
       ? createPortal(
-          e.asset_image ? <EnrichmentCard element={e} lessonId={lessonId} /> : <IdeaInline element={e} lessonId={lessonId} />,
+          e.asset_image
+            ? (
+              <EnrichmentCard
+                element={e}
+                lessonId={lessonId}
+                onFullscreen={() => openEnrichmentViewer(lessonId, elements, e.id, unitTitles)}
+              />
+            )
+            : <IdeaInline element={e} lessonId={lessonId} />,
           slots[e.unit_id],
           e.id,
         )

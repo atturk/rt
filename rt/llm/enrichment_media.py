@@ -181,10 +181,316 @@ def schema_body(spec: SchemaSpec) -> str:
 _CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
 _RESIZE_BRIDGE = """<script>(() => {
 const root = document.getElementById('rt-visualization-root');
-const report = () => parent.postMessage({type:'rt-enrichment-resize',
-  height:Math.min(4000, Math.max(240, Math.ceil(root.getBoundingClientRect().height)+48))}, '*');
-new ResizeObserver(report).observe(root); requestAnimationFrame(report);
+const report = () => {
+  if (!root) return;
+  const scale = window.__rtViewScale || 1;
+  const natural = Math.max(root.scrollHeight || 0, root.offsetHeight || 0);
+  const scaled = Math.ceil(natural * scale);
+  parent.postMessage({type:'rt-enrichment-resize',
+    height:Math.min(4000, Math.max(240, scaled + 48))}, '*');
+};
+window.__rtReportResize = report;
+if (root) {
+  new ResizeObserver(report).observe(root);
+  requestAnimationFrame(report);
+}
 })();</script>"""
+VIEW_BRIDGE_MARKER = "data-rt-view-bridge"
+_VIEW_BRIDGE = """<script data-rt-view-bridge>(() => {
+const root = document.getElementById('rt-visualization-root');
+if (!root) return;
+const MIN_SCALE = 0.25, MAX_SCALE = 4;
+const FORWARD_KEYS = new Set(['Escape', '+', '-', '0', '1', 'ArrowLeft', 'ArrowRight']);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const state = { scale: 1, fitScale: 1, x: 0, y: 0, mode: 'width', fullscreen: false, active: false };
+let spaceDown = false;
+let drag = null;
+
+const isEditable = (el) => {
+  if (!el || el.nodeType !== 1) return false;
+  const tag = el.tagName.toLowerCase();
+  return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
+};
+
+const isEmptyTarget = (el) => {
+  if (!el || el.nodeType !== 1) return false;
+  return el === root || el === document.body || el === document.documentElement || el.tagName.toLowerCase() === 'svg';
+};
+
+const naturalSize = () => ({
+  w: Math.max(root.scrollWidth || 0, root.offsetWidth || 0, 1),
+  h: Math.max(root.scrollHeight || 0, root.offsetHeight || 0, 1),
+});
+
+const viewportSize = () => ({
+  w: Math.max(1, document.documentElement.clientWidth || window.innerWidth || 1),
+  h: Math.max(1, document.documentElement.clientHeight || window.innerHeight || 1),
+});
+
+const activate = () => {
+  if (state.active) return;
+  state.active = true;
+  document.documentElement.style.overflow = 'hidden';
+  // Solo <html> taglia (al viewport): con overflow sul body la parte scalata oltre l'altezza originale sparirebbe.
+  document.body.style.margin = '0';
+  document.body.style.padding = '0';
+  root.style.margin = '0';
+  root.style.transformOrigin = '0 0';
+  // Il contenuto largo (es. schemi) scorre dentro il root: senza allargarlo, la scala lo taglierebbe.
+  const overflowW = root.scrollWidth > root.clientWidth + 1;
+  root.style.overflow = 'visible';
+  root.style.maxWidth = 'none';
+  if (overflowW) root.style.width = `${root.scrollWidth}px`;
+};
+
+const computeFitScale = (mode, nat, vp) => {
+  if (mode === 'contain') {
+    const pad = 16;
+    return clamp(Math.min(Math.max(1, vp.w - pad * 2) / nat.w, Math.max(1, vp.h - pad * 2) / nat.h), MIN_SCALE, MAX_SCALE);
+  }
+  return clamp(Math.min(1, vp.w / nat.w), MIN_SCALE, MAX_SCALE);
+};
+
+const clampPosition = (nat, vp) => {
+  const sw = nat.w * state.scale;
+  const sh = nat.h * state.scale;
+  if (sw <= vp.w) state.x = (vp.w - sw) / 2;
+  else state.x = clamp(state.x, vp.w - sw, 0);
+  if (state.fullscreen || state.mode === 'contain') {
+    if (sh <= vp.h) state.y = (vp.h - sh) / 2;
+    else state.y = clamp(state.y, vp.h - sh, 0);
+  } else {
+    state.y = 0;
+  }
+};
+
+const canPanNow = (nat, vp) => {
+  if (state.scale > state.fitScale + 0.001) return true;
+  if (state.fullscreen && (nat.w * state.scale > vp.w + 1 || nat.h * state.scale > vp.h + 1)) return true;
+  return false;
+};
+
+const emitState = (nat, vp) => {
+  parent.postMessage({
+    type: 'rt-enrichment-view-state',
+    scale: state.scale,
+    fitScale: state.fitScale,
+    canPan: canPanNow(nat, vp),
+    viewport: {
+      x: -state.x / state.scale,
+      y: -state.y / state.scale,
+      w: vp.w / state.scale,
+      h: vp.h / state.scale,
+    },
+    content: { w: nat.w, h: nat.h },
+  }, '*');
+};
+
+const reportResize = (nat) => {
+  window.__rtViewScale = state.scale;
+  if (typeof window.__rtReportResize === 'function') {
+    window.__rtReportResize();
+  } else {
+    parent.postMessage({
+      type: 'rt-enrichment-resize',
+      height: Math.min(4000, Math.max(240, Math.ceil(nat.h * state.scale) + 48)),
+    }, '*');
+  }
+};
+
+const updateCursor = () => {
+  const nat = naturalSize();
+  const vp = viewportSize();
+  const movable = canPanNow(nat, vp) || state.fullscreen;
+  if (drag) document.body.style.cursor = 'grabbing';
+  else if (spaceDown && movable) document.body.style.cursor = 'grab';
+  else document.body.style.cursor = '';
+};
+
+const apply = (notifyResize = true) => {
+  const nat = naturalSize();
+  const vp = viewportSize();
+  state.fitScale = computeFitScale(state.mode, nat, vp);
+  if (state.active) {
+    clampPosition(nat, vp);
+    root.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.scale})`;
+  }
+  window.__rtViewScale = state.scale;
+  if (notifyResize) reportResize(nat);
+  emitState(nat, vp);
+  updateCursor();
+};
+
+const fit = (mode) => {
+  activate();
+  state.mode = mode === 'contain' ? 'contain' : 'width';
+  state.fullscreen = state.mode === 'contain';
+  const nat = naturalSize();
+  const vp = viewportSize();
+  state.fitScale = computeFitScale(state.mode, nat, vp);
+  state.scale = state.fitScale;
+  state.x = (vp.w - nat.w * state.scale) / 2;
+  state.y = state.mode === 'contain' ? (vp.h - nat.h * state.scale) / 2 : 0;
+  apply(true);
+};
+
+const zoomAt = (nextScale, cx, cy) => {
+  activate();
+  const nat = naturalSize();
+  const vp = viewportSize();
+  const px = typeof cx === 'number' && Number.isFinite(cx) ? cx : vp.w / 2;
+  const py = typeof cy === 'number' && Number.isFinite(cy) ? cy : vp.h / 2;
+  const clamped = clamp(nextScale, MIN_SCALE, MAX_SCALE);
+  const contentX = (px - state.x) / state.scale;
+  const contentY = (py - state.y) / state.scale;
+  state.scale = clamped;
+  state.x = px - contentX * state.scale;
+  state.y = py - contentY * state.scale;
+  clampPosition(nat, vp);
+  apply(true);
+};
+
+window.addEventListener('message', (event) => {
+  if (event.source !== parent) return;
+  const data = event.data;
+  if (!data || typeof data !== 'object' || data.type !== 'rt-enrichment-view') return;
+  if (typeof data.fullscreen === 'boolean') state.fullscreen = data.fullscreen;
+  switch (data.action) {
+    case 'zoom': {
+      const factor = typeof data.factor === 'number' && Number.isFinite(data.factor) && data.factor > 0 ? data.factor : 1;
+      zoomAt(state.scale * factor, data.cx, data.cy);
+      break;
+    }
+    case 'set': {
+      activate();
+      const hasScale = typeof data.scale === 'number' && Number.isFinite(data.scale);
+      const hasX = typeof data.x === 'number' && Number.isFinite(data.x);
+      const hasY = typeof data.y === 'number' && Number.isFinite(data.y);
+      if (hasScale && !hasX && !hasY) {
+        zoomAt(data.scale);
+      } else {
+        if (hasScale) state.scale = clamp(data.scale, MIN_SCALE, MAX_SCALE);
+        if (hasX) state.x = data.x;
+        if (hasY) state.y = data.y;
+        apply(hasScale);
+      }
+      break;
+    }
+    case 'fit':
+      fit(data.mode === 'contain' ? 'contain' : 'width');
+      break;
+    case 'real': {
+      activate();
+      const nat = naturalSize();
+      const vp = viewportSize();
+      state.scale = 1;
+      state.x = vp.w >= nat.w ? (vp.w - nat.w) / 2 : 0;
+      state.y = state.fullscreen || state.mode === 'contain' ? (vp.h - nat.h) / 2 : 0;
+      apply(true);
+      break;
+    }
+    case 'reset':
+      location.reload();
+      break;
+    default:
+      break;
+  }
+});
+
+window.addEventListener('wheel', (e) => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  const factor = Math.exp(-e.deltaY * 0.01);
+  zoomAt(state.scale * clamp(factor, 0.75, 1.35), e.clientX, e.clientY);
+}, { passive: false });
+
+window.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  const nat = naturalSize();
+  const vp = viewportSize();
+  const allowMode = state.scale > state.fitScale + 0.001 || state.fullscreen;
+  if (!allowMode) return;
+  const onEmpty = isEmptyTarget(e.target);
+  if (!spaceDown && !onEmpty) return;
+  if (!spaceDown && e.target && e.target.closest && e.target.closest('button, input, select, textarea, a')) return;
+  activate();
+  drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, origX: state.x, origY: state.y };
+  try { e.target.setPointerCapture?.(e.pointerId); } catch {}
+  updateCursor();
+  e.preventDefault();
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  state.x = drag.origX + (e.clientX - drag.startX);
+  state.y = drag.origY + (e.clientY - drag.startY);
+  apply(false);
+});
+
+const endDrag = (e) => {
+  if (!drag || (e && e.pointerId !== undefined && e.pointerId !== drag.id)) return;
+  drag = null;
+  updateCursor();
+};
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', endDrag);
+
+root.addEventListener('dblclick', (e) => {
+  if (!isEmptyTarget(e.target)) return;
+  parent.postMessage({ type: 'rt-enrichment-view-event', event: 'dblclick' }, '*');
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && !isEditable(e.target)) {
+    spaceDown = true;
+    updateCursor();
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (isEditable(e.target)) return;
+  if (FORWARD_KEYS.has(e.key)) {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') e.preventDefault();
+    parent.postMessage({ type: 'rt-enrichment-view-event', event: 'key', key: e.key }, '*');
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Space') {
+    spaceDown = false;
+    updateCursor();
+  }
+});
+
+window.addEventListener('blur', () => {
+  spaceDown = false;
+  drag = null;
+  updateCursor();
+});
+
+window.addEventListener('resize', () => {
+  if (state.active) {
+    const nat = naturalSize();
+    const vp = viewportSize();
+    state.fitScale = computeFitScale(state.mode, nat, vp);
+    emitState(nat, vp);
+  }
+});
+
+requestAnimationFrame(() => apply(false));
+})();</script>"""
+
+
+def ensure_view_bridge(html: bytes) -> bytes:
+    """Inserisce _VIEW_BRIDGE prima di </body> se il file HTML ne è ancora privo."""
+    marker = VIEW_BRIDGE_MARKER.encode("utf-8")
+    if marker in html:
+        return html
+    bridge = _VIEW_BRIDGE.encode("utf-8")
+    match = None
+    for m in re.finditer(rb"</body\s*>", html, re.I):
+        match = m
+    if match:
+        return html[:match.start()] + bridge + html[match.start():]
+    return html + bridge
 
 
 @lru_cache(maxsize=16)
@@ -266,7 +572,7 @@ def standalone(body: str, libs: Optional[Sequence[str]] = None) -> str:
     return f'''<!doctype html><html lang="it"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="{_CSP}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{libs_meta}<title>Visualizzazione didattica</title>{styles_html}{scripts_html}</head><body><main id="rt-visualization-root">{body}</main>{_RESIZE_BRIDGE}</body></html>'''
+{libs_meta}<title>Visualizzazione didattica</title>{styles_html}{scripts_html}</head><body><main id="rt-visualization-root">{body}</main>{_RESIZE_BRIDGE}{_VIEW_BRIDGE}</body></html>'''
 
 
 @dataclass(frozen=True)

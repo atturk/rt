@@ -393,6 +393,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   }
 
   const handleOpenViewer = (flatIndex: number) => {
+    const unitTitleById = new Map((enrichment.data?.units ?? []).map((u) => [u.id, u.title]))
     const viewerImages = displayedImages.map((img) => {
       const enrichmentEl = enrichmentByName.get(img.name)
       const isInteractive = img.interactive || Boolean(
@@ -403,9 +404,16 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
       const interactiveUrl =
         img.interactiveUrl ||
         (isInteractive && enrichmentEl?.asset_html ? assetUrl(id, enrichmentEl.asset_html) : undefined)
+      const unitTitle = enrichmentEl ? unitTitleById.get(enrichmentEl.unit_id) : undefined
+      const subtitle = enrichmentEl
+        ? (unitTitle ? `${enrichmentEl.unit_id} · ${unitTitle}` : enrichmentEl.unit_id)
+        : undefined
       return {
         src: img.url,
+        snapshotUrl: isInteractive ? img.url : undefined,
         alt: img.alt_text || img.name,
+        caption: enrichmentEl?.title || undefined,
+        subtitle,
         docName: img.source_name || img.source || 'Media',
         pageNumber: img.page ?? undefined,
         interactiveUrl,

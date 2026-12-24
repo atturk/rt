@@ -1351,90 +1351,34 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
 @media (hover: none) { .rt-strip .rail .nav { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { .rt-strip-head .chev { transition: none; } }
 
-/* Visore a schermo pieno (IM1d) */
+/* Visore a schermo pieno (IM1d + Z2) */
 .rt-viewer-overlay {
   position: fixed;
   inset: 0;
-  background: rgb(10 10 10 / 0.88);
-  backdrop-filter: blur(4px);
-  display: grid;
-  place-items: center;
-  z-index: 60;
-  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
-}
-.rt-viewer-box {
-  width: min(900px, 100%);
-  display: grid;
-  gap: 12px;
-  color: #ffffff;
-  min-width: 0;
-}
-.rt-vtop {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-.rt-vtop .cap {
-  flex: 1;
-  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-}
-.rt-vtop .cap-title {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  font-weight: 500;
-  opacity: 0.95;
-}
-.rt-vtop .cap-ref {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 11px;
-  color: #9ca3af;
-}
-.rt-vtop .count {
-  font-variant-numeric: tabular-nums;
-  opacity: 0.75;
-}
-.rt-viewer-box .vb {
-  width: 34px;
-  height: 34px;
-  border: 0;
-  border-radius: 50%;
-  background: rgb(255 255 255 / 0.15);
+  z-index: 60;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   color: #ffffff;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: background 0.15s ease;
 }
-.rt-viewer-box .vb:hover {
-  background: rgb(255 255 255 / 0.3);
-}
-.rt-viewer-box .vb svg {
-  width: 18px;
-  height: 18px;
+.rt-viewer-dots {
+  background-color: #111318;
+  background-image: radial-gradient(rgb(255 255 255 / 0.12) 1px, transparent 1px);
+  background-size: 20px 20px;
 }
 .rt-vmain {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-}
-.rt-slide-wrapper {
+  position: relative;
   display: flex;
-  justify-content: center;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
   align-items: center;
-  max-height: min(65vh, 600px);
+  justify-content: center;
+  overflow: hidden;
 }
 .rt-viewer-slide {
-  max-width: min(640px, 100%);
-  max-height: min(65vh, 600px);
+  max-width: calc(100vw - 4rem);
+  max-height: calc(100vh - 8rem);
   object-fit: contain;
   border-radius: 6px;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
@@ -1443,19 +1387,12 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
   display: flex;
   gap: 6px;
   overflow-x: auto;
-  padding-bottom: 4px;
   scrollbar-width: thin;
-}
-.rt-vstrip button:first-child {
-  margin-left: auto;
-}
-.rt-vstrip button:last-child {
-  margin-right: auto;
 }
 .rt-vstrip button {
   flex: none;
-  width: 64px;
-  height: 42px;
+  width: 56px;
+  height: 36px;
   border: 2px solid transparent;
   border-radius: 5px;
   padding: 0;
@@ -1474,14 +1411,6 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
   border-color: #ffffff;
   opacity: 1;
 }
-@media (max-width: 520px) {
-  .rt-vmain {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .rt-vmain .vb {
-    display: none;
-  }
-}
 
 /* Le formule selezionate mostrano il sorgente senza sostituire i nodi del Range. */
 .rt-math-src { display: none; font-family: var(--font-mono); font-size: .92em; }
@@ -1498,6 +1427,21 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
   vertical-align: middle; cursor: pointer;
 }
 .rt-unit-images-button svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+/* Barra di vista sull'elemento interattivo (Z1) */
+.rt-enrichment-toolbar {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.group:hover .rt-enrichment-toolbar,
+.group:focus-within .rt-enrichment-toolbar {
+  opacity: 1;
+}
+@media (hover: none) {
+  .rt-enrichment-toolbar {
+    opacity: 1;
+  }
+}
 .rt-unit-images-button.active { background: var(--accent); color: var(--accent-foreground); }
 .rt-unit-images-button.empty, .rt-unit-images-row.empty { display: none; }
 .rt-dragging-images .rt-unit-images-row.empty { display: block; }

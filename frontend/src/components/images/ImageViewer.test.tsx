@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ImageViewer } from './ImageViewer'
 import type { ImageItem } from './imageUtils'
 
@@ -163,5 +163,152 @@ describe('ImageViewer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Successiva' }))
     expect(dialog.querySelector('.cap-title')?.textContent).toBe('Schema sinapsi')
     expect(dialog.querySelector('.cap-ref')?.textContent).toBe('foto.jpg')
+  })
+
+  it('apre elementi interattivi con rt-interactive-viewer-open, gestisce tasti, frecce e focus', () => {
+    const opener = document.createElement('button')
+    document.body.appendChild(opener)
+    opener.focus()
+
+    const items: ImageItem[] = [
+      {
+        src: '/media/snap1.png',
+        snapshotUrl: '/media/snap1.png',
+        alt: 'Schema 1',
+        caption: 'Schema 1',
+        subtitle: '1.1 · Introduzione',
+        docName: '1.1 · Introduzione',
+        interactiveUrl: '/api/v1/lessons/1/assets/enrichment/s1.html',
+      },
+      {
+        src: '/media/snap2.png',
+        alt: 'Schema senza snapshot',
+        caption: 'Schema senza snapshot',
+        subtitle: '1.2 · Sviluppo',
+        docName: '1.2 · Sviluppo',
+        interactiveUrl: '/api/v1/lessons/1/assets/enrichment/s2.html',
+      },
+    ]
+
+    render(<ImageViewer />)
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('rt-interactive-viewer-open', {
+          detail: { images: items, index: 0 },
+        }),
+      )
+    })
+
+    const dialog = screen.getByRole('dialog', { name: 'Visore immagini' })
+    const backBtn = screen.getByRole('button', { name: 'Torna alla lezione (Esc)' })
+    expect(document.activeElement).toBe(backBtn)
+    expect(screen.getByText('1.1 · Introduzione')).toBeInTheDocument()
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ripristina lo stato iniziale dell\'elemento' })).toBeInTheDocument()
+
+    const iframe = dialog.querySelector('iframe') as HTMLIFrameElement
+    const postMessage = vi.spyOn(iframe.contentWindow!, 'postMessage')
+
+    // All'apertura: primo view-state -> invia fit contain; tutto visibile -> minimappa nascosta.
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        source: iframe.contentWindow,
+        data: {
+          type: 'rt-enrichment-view-state',
+          scale: 1,
+          fitScale: 1,
+          canPan: false,
+          viewport: { x: 0, y: 0, w: 800, h: 600 },
+          content: { w: 800, h: 600 },
+        },
+      }),
+    )
+    expect(postMessage).toHaveBeenCalledWith({ type: 'rt-enrichment-view', action: 'fit', mode: 'contain' }, '*')
+    expect(screen.queryByTestId('viewer-minimap')).toBeNull()
+
+    // Quando solo una parte del contenuto è visibile e c'è snapshotUrl -> minimappa visibile.
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        source: iframe.contentWindow,
+        data: {
+          type: 'rt-enrichment-view-state',
+          scale: 2,
+          fitScale: 1,
+          canPan: true,
+          viewport: { x: 100, y: 50, w: 400, h: 300 },
+          content: { w: 800, h: 600 },
+        },
+      }),
+    )
+    expect(screen.getByTestId('viewer-minimap')).toBeInTheDocument()
+
+    // Tasti +, -, 0, 1 inoltrati dall'iframe.
+    postMessage.mockClear()
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        source: iframe.contentWindow,
+        data: { type: 'rt-enrichment-view-event', event: 'key', key: '+' },
+      }),
+    )
+    expect(postMessage).toHaveBeenCalledWith({ type: 'rt-enrichment-view', action: 'zoom', factor: 1.25 }, '*')
+
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        source: iframe.contentWindow,
+        data: { type: 'rt-enrichment-view-event', event: 'key', key: '0' },
+      }),
+    )
+    expect(postMessage).toHaveBeenCalledWith({ type: 'rt-enrichment-view', action: 'fit', mode: 'contain' }, '*')
+
+    // ArrowRight inoltrato dall'iframe passa al secondo elemento (senza snapshotUrl -> minimappa nascosta).
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        source: iframe.contentWindow,
+        data: { type: 'rt-enrichment-view-event', event: 'key', key: 'ArrowRight' },
+      }),
+    )
+    expect(screen.getByText('2 / 2')).toBeInTheDocument()
+    expect(screen.queryByTestId('viewer-minimap')).toBeNull()
+
+    // Chiudi con Esc -> focus torna al pulsante di apertura.
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Visore immagini' })).toBeNull()
+    expect(document.activeElement).toBe(opener)
+    opener.remove()
+  })
+
+  it('non attiva la navigazione swipe sugli elementi interattivi', () => {
+    const items: ImageItem[] = [
+      {
+        src: '/media/s1.png',
+        alt: 'Interattivo 1',
+        docName: 'Arricchimento',
+        interactiveUrl: '/api/v1/lessons/1/assets/enrichment/s1.html',
+      },
+      {
+        src: '/media/s2.png',
+        alt: 'Immagine 2',
+        docName: 'Arricchimento',
+      },
+    ]
+
+    render(<ImageViewer />)
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('rt-interactive-viewer-open', {
+          detail: { images: items, index: 0 },
+        }),
+      )
+    })
+
+    const main = screen.getByRole('dialog').querySelector('.rt-vmain')!
+    fireEvent.touchStart(main, { touches: [{ clientX: 200 }] })
+    fireEvent.touchEnd(main, { changedTouches: [{ clientX: 50 }] })
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
   })
 })

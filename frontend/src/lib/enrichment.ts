@@ -40,4 +40,7 @@ export function ideaTooltip(element: Pick<IdeaFields, 'concept' | 'description'>
   return concept || element.description
 }
 
-export const assetUrl = (lessonId: number, path: string) => `/api/v1/lessons/${lessonId}/${path}`
+/** Gli HTML sono serviti con cache «immutable»: il parametro forza la nuova versione col ponte di zoom. */
+const HTML_ASSET_VERSION = 'vista1'
+export const assetUrl = (lessonId: number, path: string) =>
+  `/api/v1/lessons/${lessonId}/${path}${path.endsWith('.html') ? `?v=${HTML_ASSET_VERSION}` : ''}`

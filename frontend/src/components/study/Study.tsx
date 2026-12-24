@@ -63,6 +63,7 @@ import { useStudyRead, useStudyStatus } from '@/api/studyProgress'
 import { useSettings } from '@/api/settings'
 import { useEnrichment } from '@/api/enrichment'
 import { GeneratedElement } from '@/components/lesson/Enrichment'
+import { openEnrichmentViewer } from '@/components/lesson/enrichmentView'
 import { initialStudyUnit, nextStudyStatus, studyDate, resolveStudyStatus, resolveStatusOrder, type CustomStudyStatus } from './studyProgress'
 import { StudyStatusIcon } from './StudyStatusIcon'
 
@@ -1613,7 +1614,12 @@ function UnitEnrichmentElements({ lessonId, unitId }: { lessonId: number; unitId
 
 function UnitEnrichmentList({ lessonId, unitId }: { lessonId: number; unitId: string }) {
   const enrichment = useEnrichment(lessonId)
-  const unitElements = (enrichment.data?.elements ?? []).filter(
+  const elements = enrichment.data?.elements ?? []
+  const unitTitles = useMemo(
+    () => Object.fromEntries((enrichment.data?.units ?? []).map((u) => [u.id, u.title])),
+    [enrichment.data?.units],
+  )
+  const unitElements = elements.filter(
     (el) => el.unit_id === unitId && Boolean(el.asset_image) && el.status !== 'dismissed' && el.status !== 'deleted',
   )
   if (!unitElements.length) return null
@@ -1622,7 +1628,11 @@ function UnitEnrichmentList({ lessonId, unitId }: { lessonId: number; unitId: st
       {unitElements.map((el) => (
         <div key={el.id} className="flex flex-col gap-2" data-testid={`study-enrichment-${el.id}`}>
           <h3 className="text-body font-semibold text-foreground">{el.title}</h3>
-          <GeneratedElement element={el} lessonId={lessonId} />
+          <GeneratedElement
+            element={el}
+            lessonId={lessonId}
+            onFullscreen={() => openEnrichmentViewer(lessonId, elements, el.id, unitTitles)}
+          />
         </div>
       ))}
     </div>
