@@ -623,7 +623,6 @@ def _apply_second_pass_review(
         elif resp.classificazione == "possibile_errore_del_docente":
             issue.origine = "docente"
             issue.prova = resp.prova
-            issue.suggested_fix = None
             if resp.nota and resp.nota.strip():
                 issue.nota = resp.nota.strip()
             final_issues.append(issue)
