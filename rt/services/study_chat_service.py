@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 from datetime import timezone
+import logging
 import os
 import tempfile
 import uuid
@@ -18,12 +19,13 @@ from rt.db.models import StudyChatMessage, StudyNote
 from rt.db.session import read_scope, session_scope
 from rt.llm.capabilities import supports_vision
 from rt.llm.client import LLMClient
+from rt.llm.credentials import GLOBAL_CREDENTIALS
 from rt.llm.errors import describe_llm_failure
 from rt.llm.prompts import PromptPrefix, StudyChatReply
 from rt.llm.router import RoutingEngine
 from rt.llm.telemetry import current_telemetry
 from rt.pipeline.ledger import load_resolved_draft
-from rt.services.errors import Invalid, NotFound
+from rt.services.errors import Invalid, NotFound, Unavailable
 from rt.services.prompt_settings import effective_system
 from rt.services.study_notes_service import add_study_note, decorate_study_note, delete_study_note
 from rt.storage import fs
@@ -31,6 +33,7 @@ from rt.storage import fs
 MAX_CHAT_IMAGES = 4
 MAX_CHAT_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
 HISTORY_LIMIT = 30
+logger = logging.getLogger("rt.study_chat")
 
 ALLOWED_IMAGE_TYPES: dict[str, str] = {
     "image/png": ".png",
@@ -402,6 +405,18 @@ def transcribe_audio(audio_bytes: bytes, filename: Optional[str] = None) -> str:
             stream.write(audio_bytes)
         stt_engine = load_config().telegram.recall.stt_engine
         return transcribe_voice_answer(tmp_path, stt_engine=stt_engine)
+    except RuntimeError as exc:
+        raw_msg = str(exc)
+        logger.warning("Trascrizione vocale fallita: %s", GLOBAL_CREDENTIALS.sanitize_secrets(raw_msg))
+        if "non è pronto" in raw_msg and "Componenti" in raw_msg:
+            raise Unavailable("stt_unavailable", raw_msg) from None
+        raise Unavailable("stt_unavailable", "Trascrizione non riuscita. Riprova o scrivi la risposta.") from None
+    except (NotImplementedError, ValueError) as exc:
+        logger.warning("Motore di trascrizione non configurato: %s", GLOBAL_CREDENTIALS.sanitize_secrets(str(exc)))
+        raise Unavailable(
+            "stt_unavailable",
+            "Motore di trascrizione non configurato. Impostazioni › Componenti.",
+        ) from None
     finally:
         try:
             os.remove(tmp_path)

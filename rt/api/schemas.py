@@ -756,6 +756,10 @@ class RecallSkip(BaseModel):
     question_id: str
 
 
+class RecallTranscribeResponse(BaseModel):
+    text: str
+
+
 class RecallQuestionEdit(BaseModel):
     """Domanda corretta a mano: valgono le stesse regole della generazione."""
     question_text: str = Field(min_length=1, max_length=2000)

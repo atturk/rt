@@ -47,7 +47,6 @@ vi.mock('@/api/recall', async (importOriginal) => {
     useAnswerSeen: () => ({ mutateAsync: mockSeenMutateAsync }),
     usePointsOpened: () => ({ mutate: mockPointsOpenedMutate }),
     useAnswer: () => ({ mutateAsync: mockAnswerMutateAsync, isPending: false }),
-    useAnswerVoice: () => ({ mutateAsync: vi.fn(), isPending: false }),
     useVote: () => ({ mutate: vi.fn(), isPending: false }),
     useRegenerateQuestion: () => ({ mutateAsync: vi.fn(), isPending: false }),
     useSkip: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -108,10 +107,11 @@ describe('Vasta con punti da toccare', () => {
     expect(onFirstOpen).toHaveBeenCalledTimes(1)
   })
 
-  it('testo domanda giustificato e riga meta con titolo lezione solo in multi-lezione', async () => {
+  it('testo domanda non giustificato e riga meta con titolo lezione solo in multi-lezione', async () => {
     renderSession(1)
     const qText = await screen.findByTestId('recall-question-text')
-    expect(qText).toHaveClass('text-justify', 'hyphens-auto')
+    expect(qText).not.toHaveClass('text-justify')
+    expect(qText).not.toHaveClass('hyphens-auto')
     const metaSingle = screen.getByTestId('recall-question-meta')
     expect(metaSingle.textContent).toBe('VASTA · unità 1.1, 1.2 · domanda 1')
     expect(screen.queryByTestId('question-lesson-title')).toBeNull()
@@ -190,12 +190,11 @@ describe('Vasta con punti da toccare', () => {
           evaluating={false}
           writtenAnswer=""
           onWrittenAnswerChange={vi.fn()}
-          showVoiceRecorder={false}
-          onShowVoiceRecorderChange={vi.fn()}
           onSubmitWritten={vi.fn()}
-          onSubmitVoice={vi.fn()}
           onDontKnow={vi.fn()}
           submitShortcut="⌘ Invio"
+          lessonId={1}
+          resetKey="v1:vasta:2"
         />
       </BrowserRouter>,
     )

@@ -70,7 +70,7 @@ test('ripasso: quiz con esito, voto e salto', async ({ page }) => {
   await page.getByRole('button', { name: 'Prossima' }).click()
   await expect(page.getByTestId('recall-question')).not.toHaveAttribute('data-question-id', askedId)
   const skippedId = await questionId(page)
-  await page.getByRole('button', { name: 'Salta' }).click()
+  await page.getByRole('button', { name: 'Salta la domanda' }).click()
   await expect(page.getByTestId('recall-question')).not.toHaveAttribute('data-question-id', skippedId)
   const skipped = (await history(page, lesson.id)).questions.find((q) => q.id === skippedId)!
   expect(skipped.status).toBe('pending')

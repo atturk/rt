@@ -1358,6 +1358,20 @@
         "title": "Body_transcribe_chat_audio_api_v1_lessons__lesson_id__chat_transcribe_post",
         "type": "object"
       },
+      "Body_transcribe_recall_audio_api_v1_lessons__lesson_id__recall_transcribe_post": {
+        "properties": {
+          "audio": {
+            "contentMediaType": "application/octet-stream",
+            "title": "Audio",
+            "type": "string"
+          }
+        },
+        "required": [
+          "audio"
+        ],
+        "title": "Body_transcribe_recall_audio_api_v1_lessons__lesson_id__recall_transcribe_post",
+        "type": "object"
+      },
       "Body_upload_editor_image_api_v1_lessons__lesson_id__media_images_post": {
         "properties": {
           "file": {
@@ -11698,6 +11712,19 @@
           "correct"
         ],
         "title": "RecallSummary",
+        "type": "object"
+      },
+      "RecallTranscribeResponse": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "RecallTranscribeResponse",
         "type": "object"
       },
       "RecallTypeInfo": {
@@ -29334,6 +29361,105 @@
           }
         ],
         "summary": "Salta una domanda (torna in coda)",
+        "tags": [
+          "recall"
+        ]
+      }
+    },
+    "/api/v1/lessons/{lesson_id}/recall/transcribe": {
+      "post": {
+        "operationId": "transcribe_recall_audio_api_v1_lessons__lesson_id__recall_transcribe_post",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_transcribe_recall_audio_api_v1_lessons__lesson_id__recall_transcribe_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecallTranscribeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Trascrive un audio vocale per la risposta del ripasso",
         "tags": [
           "recall"
         ]

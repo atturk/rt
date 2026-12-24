@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { api, unwrap, type Schemas } from './client'
+import { api, CSRF_COOKIE, CSRF_HEADER, readCookie, toApiError, unwrap, type Schemas } from './client'
 import { formData } from './jobStatus'
 
 export type RecallType = string
@@ -225,6 +225,39 @@ export function useAnswer(id: number) {
     })
     const data = await unwrap(Promise.resolve(res))
     return res.response.status === 202 ? { job: data as unknown as Schemas['JobAccepted'] } : { quiz: data }
+  })
+}
+
+export const recallApi = {
+  transcribe: async (lessonId: number, audio: File): Promise<{ text: string }> => {
+    const form = new FormData()
+    form.append('audio', audio)
+    const csrf = readCookie(CSRF_COOKIE)
+    let response: Response
+    try {
+      response = await fetch(`/api/v1/lessons/${lessonId}/recall/transcribe`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: csrf ? { [CSRF_HEADER]: csrf } : {},
+        body: form,
+      })
+    } catch {
+      throw toApiError(0, undefined)
+    }
+    let body: unknown = undefined
+    try {
+      body = await response.json()
+    } catch {
+      // ignore non-json
+    }
+    if (!response.ok) throw toApiError(response.status, body)
+    return body as { text: string }
+  },
+}
+
+export function useTranscribeRecallAudio(lessonId: number) {
+  return useMutation({
+    mutationFn: (audio: File) => recallApi.transcribe(lessonId, audio),
   })
 }
 

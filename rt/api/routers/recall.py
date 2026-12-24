@@ -3,6 +3,7 @@ aperte valutate da un job, voti. La generazione di nuove domande è un job."""
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, File, Form, Query, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from rt.api import schemas
 from rt.api.deps import Actor, LessonDir
@@ -11,6 +12,7 @@ from rt.api.jobs import enqueue_job
 
 router = APIRouter(tags=["recall"])
 VOICE_SUFFIXES = {".m4a", ".mp3", ".wav", ".ogg", ".oga", ".opus", ".webm", ".aac", ".flac"}
+MAX_RECALL_AUDIO_BYTES = 50 * 1024 * 1024
 
 
 def _refill_later(lesson_dir: str, question, mock: bool, actor: str, *, allowed=None, _has_allowed: bool = False) -> None:
@@ -353,6 +355,26 @@ def answer(lesson_id: int, body: schemas.RecallAnswer, lesson_dir: LessonDir, ac
         payload["round"] = round_num
     accepted = enqueue_job("recall_evaluate", lesson_dir, payload, actor)
     return JSONResponse(status_code=202, content=accepted)
+
+
+@router.post("/lessons/{lesson_id}/recall/transcribe", response_model=schemas.RecallTranscribeResponse,
+             summary="Trascrive un audio vocale per la risposta del ripasso")
+async def transcribe_recall_audio(
+    lesson_id: int,
+    _lesson_dir: LessonDir,
+    _actor: Actor,
+    audio: UploadFile = File(...),
+):
+    from rt.services.study_chat_service import transcribe_audio
+
+    try:
+        raw = await audio.read(MAX_RECALL_AUDIO_BYTES + 1)
+        if len(raw) > MAX_RECALL_AUDIO_BYTES:
+            raise ApiError(413, "payload_too_large", "File audio troppo grande.")
+        text = await run_in_threadpool(transcribe_audio, raw, audio.filename)
+        return {"text": text}
+    finally:
+        await audio.close()
 
 
 @router.post("/lessons/{lesson_id}/recall/answer-voice", response_model=schemas.JobAccepted, status_code=202,

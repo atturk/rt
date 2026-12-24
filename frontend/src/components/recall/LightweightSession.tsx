@@ -7,12 +7,10 @@ import {
   Brain,
   Clock,
   MessageSquare,
-  Mic,
   SkipForward,
   Sparkles,
   ThumbsDown,
   ThumbsUp,
-  X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
@@ -24,7 +22,6 @@ import {
   useRecallTypes,
   useAnswer,
   useAnswerSeen,
-  useAnswerVoice,
   useEndSession,
   useNextQuestion,
   usePointsOpened,
@@ -44,12 +41,12 @@ import {
   type RecallRoundRecord,
   type RecallType,
 } from '@/api/recall'
+import { AnswerComposer } from './AnswerComposer'
 import { PointsBox } from './PointsBox'
 import { VastaFinalCard, VastaIntermediateThread, type VastaFinalState } from './VastaColloquium'
 import { JobProgress } from '@/components/JobProgress'
 import { MathText } from '@/components/MathText'
 import { PageHeader } from '@/components/shell/PageHeader'
-import { VoiceRecorder } from '@/components/VoiceRecorder'
 import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
@@ -155,7 +152,6 @@ export function LightweightSession({
   const markSeen = answerSeen.mutateAsync
   const pointsOpenedMutation = usePointsOpened(activeLessonId)
   const answerMutation = useAnswer(activeLessonId)
-  const voiceMutation = useAnswerVoice(activeLessonId)
   const voteMutation = useVote(activeLessonId)
   const votesEnabled = useRecallRules().data?.votes_enabled ?? true
   const regenerateMutation = useRegenerateQuestion(activeLessonId)
@@ -209,7 +205,6 @@ export function LightweightSession({
   const [questionCount, setQuestionCount] = useState<number>(0)
   const [selectedChoice, setSelectedChoice] = useState<number | null>(null)
   const [writtenAnswer, setWrittenAnswer] = useState<string>('')
-  const [showVoiceRecorder, setShowVoiceRecorder] = useState<boolean>(false)
   const [emptyPoolError, setEmptyPoolError] = useState<boolean>(false)
   const [generalError, setGeneralError] = useState<unknown>(null)
   const [nextError, setNextError] = useState<string | null>(null)
@@ -241,7 +236,6 @@ export function LightweightSession({
 
   // Risposta di approfondimento
   const [followupAnswer, setFollowupAnswer] = useState<string>('')
-  const [showFollowupVoice, setShowFollowupVoice] = useState<boolean>(false)
 
   // Voto
   const [currentVote, setCurrentVote] = useState<'up' | 'down' | null>(null)
@@ -307,9 +301,7 @@ export function LightweightSession({
       setNextError(null)
       setSelectedChoice(null)
       setWrittenAnswer('')
-      setShowVoiceRecorder(false)
       setFollowupAnswer('')
-      setShowFollowupVoice(false)
       setEvaluatedResult(null)
       setVastaRounds([])
       setVastaCovered([])
@@ -456,23 +448,6 @@ export function LightweightSession({
     }
   }
 
-  // Risposta vocale
-  const handleVoiceAnswer = async (audio: File) => {
-    if (!currentQuestion || !activeLessonId) return
-    const hasPointsVasta = currentQuestion.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
-    try {
-      const job = await voiceMutation.mutateAsync({
-        questionId: currentQuestion.id,
-        audio,
-        ...(hasPointsVasta ? { round: vastaRounds.length + 1 } : {}),
-      })
-      setFailedEvaluationJob(null)
-      setEvaluationJob(job.job_id)
-    } catch (err) {
-      setGeneralError(err)
-    }
-  }
-
   // Fine della valutazione: esito e commento del modello dalla risposta salvata
   const evaluationFinished = async (state: string) => {
     if (state !== 'succeeded') {
@@ -488,7 +463,6 @@ export function LightweightSession({
       setVastaRounds(saved?.rounds ?? [])
       setVastaCovered(saved?.points_covered ?? [])
       setWrittenAnswer('')
-      setShowVoiceRecorder(false)
       setEvaluationJob(null)
       if (saved?.evaluation) {
         if (questionId) await answerSeen.mutateAsync(questionId)
@@ -529,7 +503,6 @@ export function LightweightSession({
       parteMancante: saved?.parte_mancante,
     })
     setFollowupAnswer('')
-    setShowFollowupVoice(false)
     if (activeLessonId) prefetchStatic(activeLessonId)
   }
 
@@ -544,22 +517,6 @@ export function LightweightSession({
       })
       setFailedEvaluationJob(null)
       if (result.job) setEvaluationJob(result.job.job_id)
-    } catch (err) {
-      setGeneralError(err)
-    }
-  }
-
-  // Risposta vocale di approfondimento
-  const handleFollowupVoice = async (audio: File) => {
-    if (!currentQuestion || !activeLessonId) return
-    try {
-      const job = await voiceMutation.mutateAsync({
-        questionId: currentQuestion.id,
-        audio,
-        isFollowup: true,
-      })
-      setFailedEvaluationJob(null)
-      setEvaluationJob(job.job_id)
     } catch (err) {
       setGeneralError(err)
     }
@@ -772,7 +729,6 @@ export function LightweightSession({
   const busy =
     loadingNext ||
     answerMutation.isPending ||
-    voiceMutation.isPending ||
     voteMutation.isPending ||
     regenerateMutation.isPending ||
     regenerationJob !== null ||
@@ -992,7 +948,7 @@ export function LightweightSession({
                   )}
                 </p>
                 <h2 className="flex items-start gap-2 text-heading font-semibold leading-relaxed">
-                  <span className="min-w-0 flex-1 text-justify hyphens-auto" data-testid="recall-question-text">
+                  <span className="min-w-0 flex-1" data-testid="recall-question-text">
                     <MathText text={currentQuestion.question_text} />
                   </span>
                   {currentQuestion.precedente && (
@@ -1073,82 +1029,27 @@ export function LightweightSession({
                       evaluating={evaluationJob !== null}
                       writtenAnswer={writtenAnswer}
                       onWrittenAnswerChange={setWrittenAnswer}
-                      showVoiceRecorder={showVoiceRecorder}
-                      onShowVoiceRecorderChange={setShowVoiceRecorder}
                       onSubmitWritten={() => void handleWrittenAnswer()}
-                      onSubmitVoice={(audio) => void handleVoiceAnswer(audio)}
                       onDontKnow={() => void handleDontKnow()}
                       submitShortcut={submitShortcut}
+                      lessonId={activeLessonId}
+                      resetKey={`${currentQuestion.id}:vasta:${vastaRounds.length}`}
                     />
                   )}
                   {!isAnswered && !(isVastaWithPoints && vastaRounds.length > 0) && (
-                    <>
-                      {!showVoiceRecorder ? (
-                        <div className="flex flex-col gap-2">
-                          <textarea
-                            value={writtenAnswer}
-                            onChange={(e) => setWrittenAnswer(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
-                                e.preventDefault()
-                                e.stopPropagation()
-                                if (writtenAnswer.trim() && !busy) {
-                                  handleWrittenAnswer()
-                                }
-                              }
-                            }}
-                            placeholder="Scrivi qui la tua risposta…"
-                            rows={4}
-                            aria-label="Risposta scritta"
-                            disabled={busy}
-                            className="block w-full resize-y rounded-md border bg-card p-3 text-body placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                          />
-                          <div className="flex items-center justify-between gap-2">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => setShowVoiceRecorder(true)}
-                              className="text-muted-foreground hover:text-foreground"
-                            >
-                              <Mic className="mr-1.5 size-4" aria-hidden />
-                              Rispondi a voce
-                            </Button>
-                            <div className="flex items-center gap-2">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                disabled={busy}
-                                onClick={handleDontKnow}
-                                className="text-muted-foreground hover:text-foreground"
-                              >
-                                Non lo so
-                              </Button>
-                              <Button
-                                variant="default"
-                                disabled={!writtenAnswer.trim() || busy}
-                                onClick={handleWrittenAnswer}
-                                title={submitShortcut}
-                              >
-                                Rispondi
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="rounded-lg border bg-card p-4">
-                          <div className="mb-2 flex items-center justify-between">
-                            <span className="text-meta font-medium">Registra o carica audio</span>
-                            <IconButton
-                              label="Annulla vocale"
-                              icon={X}
-                              onClick={() => setShowVoiceRecorder(false)}
-                            />
-                          </div>
-                          <VoiceRecorder onRecorded={handleVoiceAnswer} disabled={busy} />
-                        </div>
-                      )}
-                    </>
+                    <AnswerComposer
+                      value={writtenAnswer}
+                      onChange={setWrittenAnswer}
+                      onSubmit={() => void handleWrittenAnswer()}
+                      onDontKnow={() => void handleDontKnow()}
+                      busy={busy}
+                      placeholder="Scrivi qui la tua risposta…"
+                      ariaLabel="Risposta scritta"
+                      rows={4}
+                      submitShortcut={submitShortcut}
+                      lessonId={activeLessonId}
+                      resetKey={`${currentQuestion.id}:main:${vastaRounds.length}`}
+                    />
                   )}
                 </div>
               )}
@@ -1295,73 +1196,35 @@ export function LightweightSession({
                     <div className="mt-3 rounded-lg border border-primary/30 bg-primary/5 p-3" data-testid="recall-followup-box">
                       <p className="font-semibold text-xs text-foreground">Domanda di approfondimento:</p>
                       <p className="mt-1 text-sm text-foreground"><MathText text={evaluatedResult.domandaFollowup} /></p>
-                      {!showFollowupVoice ? (
-                        <div className="mt-2.5 flex flex-col gap-2">
-                          <textarea
-                            className="w-full rounded-md border border-input bg-background p-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                            rows={3}
-                            placeholder="Scrivi qui la tua risposta di approfondimento..."
-                            value={followupAnswer}
-                            onChange={(e) => setFollowupAnswer(e.target.value)}
-                            data-testid="recall-followup-input"
-                          />
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                type="button"
-                                onClick={() => setShowFollowupVoice(true)}
-                                disabled={busy}
-                              >
-                                <Mic className="mr-1.5 size-3.5" aria-hidden />
-                                Registra voce
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                type="button"
-                                onClick={handleSkipFollowup}
-                                disabled={busy}
-                                data-testid="recall-followup-skip"
-                              >
-                                Salta
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                type="button"
-                                onClick={handleFollowupDontKnow}
-                                disabled={busy}
-                              >
-                                Non lo so
-                              </Button>
-                            </div>
-                            <Button
-                              variant="default"
-                              size="sm"
-                              type="button"
-                              onClick={handleFollowupAnswer}
-                              disabled={busy || !followupAnswer.trim()}
-                              data-testid="recall-followup-submit"
-                            >
-                              Rispondi
-                            </Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="mt-2.5 flex flex-col gap-2">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs text-muted-foreground">Registrazione risposta vocale</span>
+                      <div className="mt-2.5">
+                        <AnswerComposer
+                          value={followupAnswer}
+                          onChange={setFollowupAnswer}
+                          onSubmit={() => void handleFollowupAnswer()}
+                          onDontKnow={() => void handleFollowupDontKnow()}
+                          busy={busy}
+                          placeholder="Scrivi qui la tua risposta di approfondimento..."
+                          ariaLabel="Risposta di approfondimento"
+                          rows={3}
+                          submitShortcut={submitShortcut}
+                          lessonId={activeLessonId}
+                          resetKey={`${currentQuestion.id}:followup`}
+                          textareaTestId="recall-followup-input"
+                          textareaClassName="bg-background p-2 text-sm"
+                          submitTestId="recall-followup-submit"
+                          submitSize="sm"
+                          extraLeft={
                             <IconButton
-                              label="Annulla registrazione vocale"
-                              icon={X}
-                              onClick={() => setShowFollowupVoice(false)}
+                              label="Salta l'approfondimento"
+                              icon={SkipForward}
+                              side="top"
+                              disabled={busy}
+                              onClick={handleSkipFollowup}
+                              data-testid="recall-followup-skip"
                             />
-                          </div>
-                          <VoiceRecorder onRecorded={handleFollowupVoice} disabled={busy} />
-                        </div>
-                      )}
+                          }
+                        />
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1384,26 +1247,20 @@ export function LightweightSession({
                     onClick={() => handleVote('down')}
                   />
                   </>}
-                  <Button
-                    variant="outline"
-                    size="sm"
+                  <IconButton
+                    label="Commenta la domanda"
+                    icon={MessageSquare}
                     onClick={() => setCommentModalOpen(true)}
-                  >
-                    <MessageSquare className="mr-1.5 size-3.5" aria-hidden />
-                    Commenta
-                  </Button>
+                  />
                   {/* Prima di rispondere si salta (la domanda torna fra quelle da porre); "Prossima"
                       compare dopo la risposta, quando non lascia niente a metà. */}
                   {!isAnswered && vastaRounds.length === 0 && (
-                    <Button
-                      variant="outline"
-                      size="sm"
+                    <IconButton
+                      label="Salta la domanda"
+                      icon={SkipForward}
                       disabled={busy}
                       onClick={handleSkip}
-                    >
-                      <SkipForward className="mr-1.5 size-3.5" aria-hidden />
-                      Salta
-                    </Button>
+                    />
                   )}
                 </div>
 

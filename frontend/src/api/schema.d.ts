@@ -2380,6 +2380,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lessons/{lesson_id}/recall/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trascrive un audio vocale per la risposta del ripasso */
+        post: operations["transcribe_recall_audio_api_v1_lessons__lesson_id__recall_transcribe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lessons/{lesson_id}/recall/units": {
         parameters: {
             query?: never;
@@ -4813,6 +4830,11 @@ export interface components {
         };
         /** Body_transcribe_chat_audio_api_v1_lessons__lesson_id__chat_transcribe_post */
         Body_transcribe_chat_audio_api_v1_lessons__lesson_id__chat_transcribe_post: {
+            /** Audio */
+            audio: string;
+        };
+        /** Body_transcribe_recall_audio_api_v1_lessons__lesson_id__recall_transcribe_post */
+        Body_transcribe_recall_audio_api_v1_lessons__lesson_id__recall_transcribe_post: {
             /** Audio */
             audio: string;
         };
@@ -9204,6 +9226,11 @@ export interface components {
              * @description Quiz a cui si è risposto
              */
             quiz_answered: number;
+        };
+        /** RecallTranscribeResponse */
+        RecallTranscribeResponse: {
+            /** Text */
+            text: string;
         };
         /** RecallTypeInfo */
         RecallTypeInfo: {
@@ -20933,6 +20960,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    transcribe_recall_audio_api_v1_lessons__lesson_id__recall_transcribe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_transcribe_recall_audio_api_v1_lessons__lesson_id__recall_transcribe_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecallTranscribeResponse"];
                 };
             };
             /** @description Autenticazione mancante o non valida */
