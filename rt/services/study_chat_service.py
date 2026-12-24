@@ -405,18 +405,19 @@ def transcribe_audio(audio_bytes: bytes, filename: Optional[str] = None) -> str:
             stream.write(audio_bytes)
         stt_engine = load_config().telegram.recall.stt_engine
         return transcribe_voice_answer(tmp_path, stt_engine=stt_engine)
-    except RuntimeError as exc:
-        raw_msg = str(exc)
-        logger.warning("Trascrizione vocale fallita: %s", GLOBAL_CREDENTIALS.sanitize_secrets(raw_msg))
-        if "non è pronto" in raw_msg and "Componenti" in raw_msg:
-            raise Unavailable("stt_unavailable", raw_msg) from None
-        raise Unavailable("stt_unavailable", "Trascrizione non riuscita. Riprova o scrivi la risposta.") from None
+    # NotImplementedError è una RuntimeError: va intercettata prima.
     except (NotImplementedError, ValueError) as exc:
         logger.warning("Motore di trascrizione non configurato: %s", GLOBAL_CREDENTIALS.sanitize_secrets(str(exc)))
         raise Unavailable(
             "stt_unavailable",
             "Motore di trascrizione non configurato. Impostazioni › Componenti.",
         ) from None
+    except RuntimeError as exc:
+        raw_msg = str(exc)
+        logger.warning("Trascrizione vocale fallita: %s", GLOBAL_CREDENTIALS.sanitize_secrets(raw_msg))
+        if "non è pronto" in raw_msg and "Componenti" in raw_msg:
+            raise Unavailable("stt_unavailable", raw_msg) from None
+        raise Unavailable("stt_unavailable", "Trascrizione non riuscita. Riprova o scrivi la risposta.") from None
     finally:
         try:
             os.remove(tmp_path)

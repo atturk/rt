@@ -25,6 +25,7 @@ function formatElapsed(totalSeconds: number): string {
 
 function mapTranscribeError(err: unknown): string {
   if (err instanceof ApiError) {
+    if (err.code === 'empty_file') return 'File audio vuoto.'
     if (err.status === 413) return 'File audio troppo grande (max 50 MB).'
     if (err.status === 422 || err.status === 415) return 'Formato audio non supportato.'
     if (err.status === 503 && err.code === 'stt_unavailable' && err.message) return err.message
@@ -490,7 +491,7 @@ export function AnswerComposer({
             unavailable={!recording && !isMicBusy && !supported ? 'Microfono non disponibile' : undefined}
             disabled={isMicBusy || (!recording && (busy || isUploadBusy))}
             className={cn(
-              recording && 'text-danger dark:text-danger',
+              recording && 'text-danger dark:text-danger [&_svg]:fill-current',
               isMicBusy && '[&_svg]:animate-spin',
             )}
             onClick={() => {

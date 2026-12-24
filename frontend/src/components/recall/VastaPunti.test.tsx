@@ -178,6 +178,7 @@ describe('Vasta con punti da toccare', () => {
 
   it('scheda intermedia comprime i giri precedenti quando ce ne sono più di uno', () => {
     render(
+      <QueryClientProvider client={new QueryClient()}>
       <BrowserRouter>
         <VastaIntermediateThread
           points={['A', 'B', 'C']}
@@ -196,7 +197,8 @@ describe('Vasta con punti da toccare', () => {
           lessonId={1}
           resetKey="v1:vasta:2"
         />
-      </BrowserRouter>,
+      </BrowserRouter>
+      </QueryClientProvider>,
     )
     expect(screen.getByTestId('vasta-round-collapsed')).toHaveTextContent('Giro 1')
     expect(screen.getByTestId('vasta-round-collapsed')).toHaveTextContent('1 di 3 punti')
