@@ -1,5 +1,18 @@
 # Novità di RT
 
+## 4.3.14b3 — 2026-12-24
+
+### Novità
+- **Risposta a voce nei ripassi**: si fa nella riga sotto il campo. Il microfono registra e mostra un'onda col timer, oppure si carica un file audio; il trascritto arriva nel campo e si corregge prima di Rispondi. Il trascritto va dove si trova il cursore e si può caricare un audio anche mentre si registra.
+
+### Modifiche
+- Ripassi: Commenta e Salta diventano icone, la domanda non è più giustificata.
+- Arricchimento: le proposte nel testo compaiono solo col pannello Arricchimento aperto; «Sempre» in Aspetto e lettura › Proposte nel testo.
+- Arricchimento: schemi interattivi disegnati da un motore di impaginazione incluso in RT, con il testo misurato e un controllo che non ci siano sovrapposizioni; il Controllo visivo è spento di default.
+
+### Correzioni
+- Trascrizione con errori chiari (motore non pronto, file troppo grande, formato non supportato), anche nella chat dello Studio.
+
 ## 4.3.14b2 — 2026-12-23
 
 ### Novità
