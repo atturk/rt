@@ -34,7 +34,7 @@ class UnitImagesButton extends WidgetType {
   }
   toDOM(view: EditorView) {
     const button = buildUnitImagesButton(this.unitId, this.count, this.open, () => view.dispatch({ effects: toggleUnitImages.of(this.unitId) }))
-    if (!this.below) return button
+    if (!this.below) { button.classList.add('rt-unit-images-after'); return button }
     const row = document.createElement('div')
     row.className = 'rt-unit-images-row'
     row.classList.toggle('empty', this.count === 0)

@@ -1427,6 +1427,8 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
   vertical-align: middle; cursor: pointer;
 }
 .rt-unit-images-button svg { width: 16px; height: 16px; flex-shrink: 0; }
+/* Nell'editor la graffetta segue il timecode sulla stessa riga. */
+.rt-unit-images-button.rt-unit-images-after { margin-right: 0; margin-left: 6px; }
 
 /* Barra di vista sull'elemento interattivo (Z1) */
 .rt-enrichment-toolbar {
