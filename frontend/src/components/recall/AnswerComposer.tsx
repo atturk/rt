@@ -228,7 +228,9 @@ export function AnswerComposer({
   const transcribeMutation = useTranscribeRecallAudio(lessonId)
   const [recording, setRecording] = useState(false)
   const [stream, setStream] = useState<MediaStream | null>(null)
-  const [transcribingSource, setTranscribingSource] = useState<'mic' | 'upload' | null>(null)
+  // Microfono e file possono trascrivere insieme: ognuno ha il suo stato (il server li mette in coda).
+  const [micTranscribing, setMicTranscribing] = useState(false)
+  const [uploadTranscribing, setUploadTranscribing] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -239,8 +241,11 @@ export function AnswerComposer({
   const startTimeRef = useRef<number>(0)
   const cancelledRef = useRef(false)
   const failedRef = useRef(false)
-  const requestSeqRef = useRef(0)
+  // Cresce a ogni cambio di domanda/giro e all'uscita: le trascrizioni partite prima vengono ignorate.
+  const generationRef = useRef(0)
   const valueRef = useRef(value)
+  // Ultima posizione del cursore scelta dall'utente nel campo, valida solo per quel testo.
+  const caretRef = useRef<{ pos: number; value: string } | null>(null)
   const onChangeRef = useRef(onChange)
   const prevResetKeyRef = useRef(resetKey)
   const transcribeMutateRef = useRef(transcribeMutation.mutateAsync)
@@ -273,7 +278,7 @@ export function AnswerComposer({
   }, [])
 
   const cancelActive = useCallback(() => {
-    requestSeqRef.current += 1
+    generationRef.current += 1
     cancelledRef.current = true
     clearMaxTimer()
     const rec = recorderRef.current
@@ -301,42 +306,55 @@ export function AnswerComposer({
     cancelActive()
     setRecording(false)
     setStream(null)
-    setTranscribingSource(null)
+    setMicTranscribing(false)
+    setUploadTranscribing(false)
     setError(null)
   }, [resetKey, cancelActive])
 
+  /** Inserisce il trascritto dov'è il cursore nel campo (in fondo se non è stato spostato). */
+  const insertTranscript = useCallback((transcribed: string) => {
+    const current = valueRef.current
+    const saved = caretRef.current
+    const pos = saved && saved.value === current ? Math.min(saved.pos, current.length) : current.length
+    const before = current.slice(0, pos)
+    const after = current.slice(pos)
+    const lead = before && !/\s$/.test(before) ? ' ' : ''
+    const trail = after && !/^\s/.test(after) ? ' ' : ''
+    const next = `${before}${lead}${transcribed}${trail}${after}`
+    const caretAfter = before.length + lead.length + transcribed.length
+    valueRef.current = next
+    caretRef.current = { pos: caretAfter, value: next }
+    onChangeRef.current(next)
+    requestAnimationFrame(() => {
+      const node = textareaRef.current
+      if (node) {
+        node.focus()
+        node.setSelectionRange(caretAfter, caretAfter)
+      }
+    })
+  }, [])
+
   const runTranscribe = useCallback(async (file: File, source: 'mic' | 'upload') => {
-    const seq = ++requestSeqRef.current
+    const generation = generationRef.current
+    const setPending = source === 'mic' ? setMicTranscribing : setUploadTranscribing
     setError(null)
-    setTranscribingSource(source)
+    setPending(true)
     try {
       const res = await transcribeMutateRef.current(file)
-      if (seq !== requestSeqRef.current) return
+      if (generation !== generationRef.current) return
       const transcribed = (res.text ?? '').trim()
       if (!transcribed) {
         setError('Non ho sentito niente. Riprova.')
         return
       }
-      const current = valueRef.current
-      const next = current.trim() ? `${current.trimEnd()} ${transcribed}` : transcribed
-      valueRef.current = next
-      onChangeRef.current(next)
-      requestAnimationFrame(() => {
-        const el = textareaRef.current
-        if (el) {
-          el.focus()
-          el.setSelectionRange(next.length, next.length)
-        }
-      })
+      insertTranscript(transcribed)
     } catch (err) {
-      if (seq !== requestSeqRef.current) return
+      if (generation !== generationRef.current) return
       setError(mapTranscribeError(err))
     } finally {
-      if (seq === requestSeqRef.current) {
-        setTranscribingSource(null)
-      }
+      if (generation === generationRef.current) setPending(false)
     }
-  }, [])
+  }, [insertTranscript])
 
   const stopRecording = useCallback(() => {
     clearMaxTimer()
@@ -429,10 +447,9 @@ export function AnswerComposer({
     }
   }
 
-  const isTranscribing = transcribingSource !== null
-  const isMicBusy = transcribingSource === 'mic'
-  const isUploadBusy = transcribingSource === 'upload'
-  const controlsDisabled = busy || recording || isTranscribing
+  const isMicBusy = micTranscribing
+  const isUploadBusy = uploadTranscribing
+  const controlsDisabled = busy || recording || isMicBusy || isUploadBusy
 
   return (
     <div className="flex flex-col gap-2">
@@ -440,6 +457,12 @@ export function AnswerComposer({
         ref={textareaRef}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onSelect={(e) => {
+          const el = e.currentTarget
+          if (document.activeElement === el && el.selectionStart === el.selectionEnd) {
+            caretRef.current = { pos: el.selectionStart, value: el.value }
+          }
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
             e.preventDefault()
@@ -452,8 +475,7 @@ export function AnswerComposer({
         placeholder={placeholder}
         rows={rows}
         aria-label={ariaLabel}
-        disabled={busy || recording}
-        readOnly={isTranscribing}
+        disabled={busy}
         data-testid={textareaTestId}
         className={cn(
           'block w-full resize-y rounded-md border bg-card p-3 text-body placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring',
@@ -468,7 +490,7 @@ export function AnswerComposer({
             type="file"
             accept={ACCEPT_AUDIO}
             className="sr-only"
-            disabled={controlsDisabled}
+            disabled={busy || isUploadBusy}
             data-testid="answer-composer-file-input"
             onChange={(e) => {
               const file = e.target.files?.[0]
@@ -489,7 +511,7 @@ export function AnswerComposer({
             side="top"
             active={recording}
             unavailable={!recording && !isMicBusy && !supported ? 'Microfono non disponibile' : undefined}
-            disabled={isMicBusy || (!recording && (busy || isUploadBusy))}
+            disabled={isMicBusy || (!recording && busy)}
             className={cn(
               recording && 'text-danger dark:text-danger [&_svg]:fill-current',
               isMicBusy && '[&_svg]:animate-spin',
@@ -505,7 +527,7 @@ export function AnswerComposer({
             label={isUploadBusy ? 'Trascrizione…' : 'Carica un audio'}
             icon={isUploadBusy ? LoaderCircle : Upload}
             side="top"
-            disabled={controlsDisabled}
+            disabled={busy || isUploadBusy}
             className={cn(isUploadBusy && '[&_svg]:animate-spin')}
             onClick={() => fileInputRef.current?.click()}
             data-testid="answer-composer-upload"

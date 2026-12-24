@@ -105,3 +105,33 @@ def test_recall_transcribe_unconfigured_engine_503(tmp_path, monkeypatch, rt_db,
     err = res.json()["error"]
     assert err["code"] == "stt_unavailable"
     assert err["message"] == "Motore di trascrizione non configurato. Impostazioni › Componenti."
+
+
+def test_transcribe_voice_answer_runs_one_engine_at_a_time(monkeypatch):
+    """Registrazione e file caricato insieme: il motore gira una volta alla volta, entrambi finiscono."""
+    import threading
+    import time
+
+    from rt.core import recall_stt
+
+    active = {"now": 0, "max": 0}
+    guard = threading.Lock()
+
+    def _fake(path, engine):
+        with guard:
+            active["now"] += 1
+            active["max"] = max(active["max"], active["now"])
+        time.sleep(0.05)
+        with guard:
+            active["now"] -= 1
+        return f"testo {path}"
+
+    monkeypatch.setattr(recall_stt, "_transcribe_voice_answer", _fake)
+    results = []
+    threads = [threading.Thread(target=lambda p=p: results.append(recall_stt.transcribe_voice_answer(p))) for p in ("a", "b")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results) == ["testo a", "testo b"]
+    assert active["max"] == 1

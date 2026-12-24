@@ -9,9 +9,19 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
+
+# Una trascrizione alla volta per processo: registrazione e file caricato insieme vanno in coda
+# invece di far girare due motori (memoria doppia, macparakeet/ONNX in parallelo).
+_ENGINE_LOCK = threading.Lock()
 
 
 def transcribe_voice_answer(audio_path: str, stt_engine: str = "local") -> str:
+    with _ENGINE_LOCK:
+        return _transcribe_voice_answer(audio_path, stt_engine)
+
+
+def _transcribe_voice_answer(audio_path: str, stt_engine: str = "local") -> str:
     """Trascrive un breve file audio (risposta vocale) e ritorna il testo concatenato dei segmenti.
 
     Solleva un'eccezione chiara se la trascrizione non è possibile (motore non pronto/comando fallito,
