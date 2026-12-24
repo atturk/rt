@@ -201,6 +201,28 @@ def save_route(project_root: Path, job: str, role: str, provider: str,
     return f"Modello {role} salvato per {job}."
 
 
+def clear_route(project_root: Path, job: str, role: str) -> str:
+    """Toglie la route secondaria di un job: resta solo la primaria. La primaria non si elimina
+    (è l'assegnazione della fase)."""
+    if role != "secondary":
+        raise ValueError("Si può eliminare solo la route secondaria.")
+    paths = find_job_yaml_paths(str(general_config_path(project_root).parent))
+    if job not in paths:
+        return f"Nessun modello secondario per {job}."
+    path = Path(paths[job])
+    data = _read_yaml(path)
+    if "secondary" not in data:
+        return f"Nessun modello secondario per {job}."
+    data.pop("secondary", None)
+    # La vecchia rotazione primaria+secondaria (senza primary_routes) senza secondaria non ha senso.
+    if data.get("round_robin") and not data.get("primary_routes"):
+        data["round_robin"] = False
+    load_config()
+    JobRoutingConfig.model_validate(data)
+    _atomic_yaml(path, data)
+    return f"Modello secondario eliminato per {job}."
+
+
 # Chiavi delle vecchie versioni (bot nei gruppi con i topic): si tolgono al primo salvataggio.
 _LEGACY_TELEGRAM_KEYS = ("topics", "topic_names", "misc_topic_id", "default_channel", "wait_timeout_seconds")
 

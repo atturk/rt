@@ -655,6 +655,14 @@ def put_route(job: str, role: str, body: RouteIn, actor: Actor):
     return get_route(job, role, actor)
 
 
+@router.delete("/settings/routes/{job}/{role}", response_model=RouteOut,
+               summary="Elimina la route secondaria di un job LLM (la primaria non si elimina)")
+def delete_route(job: str, role: str, actor: Actor):
+    from rt.services.settings_service import clear_route
+    _call(clear_route, _project_root(), job, role)
+    return get_route(job, role, actor)
+
+
 @router.put("/settings/pricing", response_model=Settings, summary="Pricing custom per provider e modello (USD per 1M token)")
 def put_pricing(body: Dict[str, Dict[str, Dict[str, Any]]], _actor: Actor):
     from rt.services.settings_service import save_pricing, snapshot

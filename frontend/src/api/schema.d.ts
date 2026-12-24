@@ -3628,7 +3628,8 @@ export interface paths {
         /** Salva la route di un job LLM */
         put: operations["put_route_api_v1_settings_routes__job___role__put"];
         post?: never;
-        delete?: never;
+        /** Elimina la route secondaria di un job LLM (la primaria non si elimina) */
+        delete: operations["delete_route_api_v1_settings_routes__job___role__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -27198,6 +27199,74 @@ export interface operations {
                 "application/json": components["schemas"]["RouteIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOut"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_route_api_v1_settings_routes__job___role__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: string;
+                role: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
