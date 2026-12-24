@@ -37,6 +37,8 @@ import { ComponentActions, ComponentProgressDetails } from './components'
 
 const STEPS = ['Connessione', 'Modello', 'Pronto'] as const
 const OPTIONAL_JOBS = new Set(['image_description', 'enrichment_image', 'enrichment_judge', 'study_chat'])
+/** Fasi che la configurazione guidata non mostra: si impostano solo dalle impostazioni dei modelli. */
+const WIZARD_HIDDEN_JOBS = new Set(['enrichment_judge'])
 
 function stepDone(settings: Settings, index: number): boolean {
   switch (index) {
@@ -873,7 +875,8 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
   function handleContinue() {
     if (!selectedConn) return
     if (useForAll && effectiveMainModel) {
-      const jobs = settings.phases.filter((p) => !['image_description', 'enrichment_image'].includes(p.job)).map((p) => p.job)
+      // Il Controllo visivo resta spento: si accende solo scegliendogli un modello in Impostazioni → Modelli.
+      const jobs = settings.phases.filter((p) => !['image_description', 'enrichment_image', 'enrichment_judge'].includes(p.job)).map((p) => p.job)
       assignAll.mutate({ jobs, connection: selectedConn.name, model: effectiveMainModel }, { onSuccess: onDone })
       return
     }
@@ -982,7 +985,7 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
 
       {perPhase && (
         <div className="rounded-lg border">
-          <PhaseRows settings={settings} />
+          <PhaseRows settings={settings} hideJobs={WIZARD_HIDDEN_JOBS} />
         </div>
       )}
 

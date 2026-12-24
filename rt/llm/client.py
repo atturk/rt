@@ -1015,6 +1015,11 @@ class LLMClient:
                             )
                             if repair_turn < max_retries:
                                 time.sleep(1.0)
+                                if finish_reason == "length" and provider_name == "openrouter" and payload.get("reasoning"):
+                                    # Ripetere con lo stesso budget ripete l'esaurimento: il ragionamento
+                                    # del nuovo tentativo si ferma a metà dei token disponibili.
+                                    budget = int(payload.get("max_tokens") or route.max_tokens or 8192)
+                                    payload["reasoning"] = {"max_tokens": max(1024, budget // 2)}
                                 payload["messages"].append({
                                     "role": "assistant",
                                     "content": ""

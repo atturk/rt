@@ -86,12 +86,29 @@ class BriefControl(BaseModel):
     effect: str = Field(min_length=1)
 
 
+class BriefAddition(BaseModel):
+    text: str = Field(min_length=1)
+    why: str = ""
+
+
+class BriefState(BaseModel):
+    name: str = Field(min_length=1)
+    shows: str = ""
+    notice: str = ""
+
+
 class InteractiveBrief(BaseModel):
     goal: str = Field(min_length=1)
+    key_question: str = ""
+    mental_model: str = ""
     form: Form
     mode: Mode
+    interaction: Literal["parametro", "scenari", "passi", "ispezione", "nessuna"] = "nessuna"
     facts: list[BriefFact] = Field(default_factory=list)
+    # Conoscenze standard da manuale aggiunte dal progettista, ciascuna col motivo (visibili nella scheda).
+    additions: list[BriefAddition] = Field(default_factory=list)
     default_state: str = Field(min_length=1)
+    states: list[BriefState] = Field(default_factory=list)
     controls: list[BriefControl] = Field(default_factory=list)
     labels: list[str] = Field(default_factory=list)
     unknowns: list[str] = Field(default_factory=list)
@@ -308,7 +325,7 @@ def _effective_prompt_hashes() -> dict[str, str]:
         "enrichment_builder_core": effective_system("enrichment_builder_core"),
         "enrichment_builder_grafico": effective_system("enrichment_builder_grafico"),
         "enrichment_builder_funzione": effective_system("enrichment_builder_funzione"),
-        "enrichment_builder_schema": effective_system("enrichment_builder_schema"),
+        "enrichment_builder_schema_spec": effective_system("enrichment_builder_schema_spec"),
         "enrichment_builder_passaggi": effective_system("enrichment_builder_passaggi"),
         "enrichment_builder_simulazione": effective_system("enrichment_builder_simulazione"),
         "enrichment_visual_judge": effective_system("enrichment_visual_judge"),
@@ -317,11 +334,12 @@ def _effective_prompt_hashes() -> dict[str, str]:
 
 
 def analysis_policy(cfg, mock=False):
+    from rt.llm.enrichment_media import visual_judge_enabled
     return digest([
         classifier_job(cfg, "enrichment").model_dump(),
         cfg.enrichment.scout,
         cfg.enrichment.utility_threshold,
-        cfg.enrichment.visual_judge,
+        visual_judge_enabled(cfg),
         UTILITY,
         _effective_prompt_hashes(),
         cfg.jobs["enrichment_writer"].model_dump() if "enrichment_writer" in cfg.jobs else {},

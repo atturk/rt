@@ -37,6 +37,7 @@ from rt.llm.prompts import (
     ENRICHMENT_BUILDER_CORE,
     ENRICHMENT_BUILDER_MODULES,
     ENRICHMENT_VISUAL_JUDGE_SYSTEM_PROMPT,
+    ENRICHMENT_SCHEMA_SPEC_SYSTEM_PROMPT,
 )
 
 MAX_PROMPT_LENGTH = 20_000
@@ -159,10 +160,10 @@ PROMPTS: Dict[str, PromptSpec] = {
         group="Arricchimento",
         default=ENRICHMENT_BUILDER_MODULES["funzione"],
     ),
-    "enrichment_builder_schema": PromptSpec(
+    "enrichment_builder_schema_spec": PromptSpec(
         label="Costruttore (schema)",
         group="Arricchimento",
-        default=ENRICHMENT_BUILDER_MODULES["schema"],
+        default=ENRICHMENT_SCHEMA_SPEC_SYSTEM_PROMPT,
     ),
     "enrichment_builder_passaggi": PromptSpec(
         label="Costruttore (passaggi)",

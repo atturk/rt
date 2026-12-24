@@ -97,6 +97,51 @@ it('mostra Chat dello Studio con opzione Come la Verifica', () => {
   expect(chatRow).not.toHaveTextContent('Non assegnato')
 })
 
+it('Controllo visivo: Spento senza modello e la scelta Spento toglie il modello', async () => {
+  const settings = {
+    ...testSettings,
+    phases: [
+      ...testSettings.phases,
+      { job: 'enrichment_judge', label: 'Controllo visivo', connection: 'locale', model: 'vision/model', batch: false },
+    ],
+  }
+  const del = vi.spyOn(api, 'DELETE').mockResolvedValue({ data: testSettings, response: new Response('{}', { status: 200 }) } as never)
+  vi.spyOn(api, 'GET').mockResolvedValue({ data: [], response: new Response('[]', { status: 200 }) } as never)
+  render(
+    <QueryClientProvider client={client}>
+      <PhaseRows settings={settings} />
+    </QueryClientProvider>,
+  )
+  const row = screen.getByRole('form', { name: 'Fase Controllo visivo' })
+  await userEvent.click(within(row).getByRole('button', { name: 'Connessione' }))
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'Spento' }))
+  await waitFor(() => expect(del).toHaveBeenCalledWith('/api/v1/settings/phases/{job}', { params: { path: { job: 'enrichment_judge' } } }))
+
+  cleanup()
+  render(
+    <QueryClientProvider client={client}>
+      <PhaseRows settings={{ ...settings, phases: [{ job: 'enrichment_judge', label: 'Controllo visivo', connection: null, model: null, batch: false }] }} />
+    </QueryClientProvider>,
+  )
+  const off = screen.getByRole('form', { name: 'Fase Controllo visivo' })
+  expect(off).toHaveTextContent('Spento')
+  expect(off).not.toHaveTextContent('Non assegnato')
+})
+
+it('la configurazione guidata può nascondere fasi (Controllo visivo)', () => {
+  const settings = {
+    ...testSettings,
+    phases: [...testSettings.phases, { job: 'enrichment_judge', label: 'Controllo visivo', connection: null, model: null, batch: false }],
+  }
+  render(
+    <QueryClientProvider client={client}>
+      <PhaseRows settings={settings} hideJobs={new Set(['enrichment_judge'])} />
+    </QueryClientProvider>,
+  )
+  expect(screen.queryByRole('form', { name: 'Fase Controllo visivo' })).toBeNull()
+  expect(screen.getByRole('form', { name: 'Fase outline' })).toBeInTheDocument()
+})
+
 it('mostra varianti batch e nota di background solo sulle fasi idonee e salva batch=true in automatico', async () => {
   const openrouterSettings: Settings = {
     ...testSettings,

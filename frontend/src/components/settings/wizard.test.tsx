@@ -174,7 +174,11 @@ describe('SetupWizard: 3 passi e Connessione', () => {
 
 const unassignedSettings: Settings = {
   ...testSettings,
-  phases: testSettings.phases.map((p) => ({ ...p, connection: null, model: null })),
+  phases: [
+    ...testSettings.phases.map((p) => ({ ...p, connection: null, model: null })),
+    // il Controllo visivo non riceve il modello principale: si imposta solo da Impostazioni → Modelli
+    { job: 'enrichment_judge', label: 'Controllo visivo', connection: null, model: null, batch: false },
+  ],
 }
 
 const catalogModels = [

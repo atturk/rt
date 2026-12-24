@@ -250,15 +250,23 @@ def assign_phase(project_root: Path, job: str, connection_name: str, model: str,
                       len(credentials) > 1, credentials, batch=batch)
 
 
+CLEARABLE_PHASES = {
+    "study_chat": "Chat dello Studio reimpostata come la Revisione.",
+    # facoltativo e spento di default: senza modello l'arricchimento non fa il giro del controllo visivo
+    "enrichment_judge": "Controllo visivo spento.",
+}
+
+
 def clear_phase(project_root: Path, job: str) -> str:
-    """Rimuove l'assegnazione personalizzata per una fase che ha un fallback (es. study_chat)."""
-    if job != "study_chat":
-        raise ValueError("Solo la Chat dello Studio può tornare all'opzione predefinita.")
+    """Rimuove l'assegnazione di una fase che ha un'opzione predefinita (Chat dello Studio come la Revisione,
+    Controllo visivo spento)."""
+    if job not in CLEARABLE_PHASES:
+        raise ValueError("Solo la Chat dello Studio e il Controllo visivo possono tornare all'opzione predefinita.")
     config_dir = general_config_path(project_root).parent
     paths = find_job_yaml_paths(str(config_dir))
     if job in paths:
         Path(paths[job]).unlink(missing_ok=True)
-    return "Chat dello Studio reimpostata come la Revisione."
+    return CLEARABLE_PHASES[job]
 
 
 _ROLE_LABELS = {"primary": "primaria", "secondary": "secondaria", "timeout": "ripiego timeout",

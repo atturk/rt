@@ -34,6 +34,8 @@ def lesson(tmp_path, monkeypatch):
     monkeypatch.setattr(es, "units", lambda path: rows)
     cfg = RTConfig()
     monkeypatch.setattr(es, "load_config", lambda: cfg)
+    # anche il costruttore legge la configurazione (Controllo visivo acceso se ha un modello): mai quella reale
+    monkeypatch.setattr("rt.llm.enrichment_media.load_config", lambda: cfg)
     return str(tmp_path), rows, cfg
 
 
@@ -356,17 +358,23 @@ def test_generation_failed_regeneration_preserves_result(lesson, monkeypatch):
 def test_standalone_includes_only_form_libs_and_keeps_csp_and_kit_sha256():
     from rt.llm.enrichment_media import _CSP, libs_for_brief, standalone
 
-    assert libs_for_brief("schema") == []
-    assert libs_for_brief("schema", {"facts": [{"text": "Formula $E=mc^2$"}]}) == ["katex"]
+    assert libs_for_brief("schema") == ["dagre", "rtschema"]
+    assert libs_for_brief("schema", {"facts": [{"text": "Formula $E=mc^2$"}]}) == ["katex", "dagre", "rtschema"]
     assert libs_for_brief("grafico") == ["chartjs"]
     assert libs_for_brief("funzione") == ["jsxgraph", "katex"]
     assert libs_for_brief("passaggi") == ["katex"]
     assert libs_for_brief("simulazione") == ["katex"]
 
+    html_plain = standalone('<div id="visualization">Testo</div>', libs=[])
+    assert _CSP in html_plain
+    assert "rt-kit-libs" not in html_plain
+    assert "RTSchema" not in html_plain and "dagre" not in html_plain
+
     html_schema = standalone('<div id="visualization">Schema</div>', libs=libs_for_brief("schema"))
     assert _CSP in html_schema
     assert "var(--rt-bg)" in html_schema
-    assert "rt-kit-libs" not in html_schema
+    assert 'content="dagre,rtschema"' in html_schema
+    assert "window.RTSchema" in html_schema and ".rts-node-label" in html_schema
     assert "chart.js" not in html_schema.lower()
     assert "jxg.jsxgraph" not in html_schema.lower()
     assert "data:font/woff2;base64," not in html_schema
@@ -447,11 +455,11 @@ def test_correction_loop_saves_clean_second_attempt(lesson, monkeypatch):
     from rt.llm.enrichment_media import Visualization
 
     path, rows, cfg = lesson
-    item = es.create_manual(path, "1.1", "interactive", es.IdeaText(title="Visual", description="D", concept="Simula"), form="schema")
+    item = es.create_manual(path, "1.1", "interactive", es.IdeaText(title="Visual", description="D", concept="Simula"), form="simulazione")
     # Pre-salva il brief così generate() passa subito al costruttore.
     with es.lesson_lock(path):
         st = es.load(path)
-        es.get_element(st, item.id).brief = {"goal": "G", "form": "schema", "mode": "static", "facts": [], "default_state": "ok", "controls": [], "labels": [], "unknowns": []}
+        es.get_element(st, item.id).brief = {"goal": "G", "form": "simulazione", "mode": "static", "facts": [], "default_state": "ok", "controls": [], "labels": [], "unknowns": []}
         es.save(path, st)
 
     bad = Visualization(body='<div id="visualization"><p>Valore: undefined</p></div>')
@@ -460,7 +468,7 @@ def test_correction_loop_saves_clean_second_attempt(lesson, monkeypatch):
     monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", mock_llm)
 
     def fake_check(html, brief=None, libs=None):
-        if "undefined" in html:
+        if "Valore: undefined" in html:
             return b"\x89PNGbad", ['etichette "undefined"']
         return b"\x89PNGgood", []
 
@@ -480,10 +488,10 @@ def test_correction_loop_keeps_best_with_errors_when_all_fail(lesson, monkeypatc
     from rt.llm.enrichment_media import Visualization
 
     path, rows, cfg = lesson
-    item = es.create_manual(path, "1.1", "interactive", es.IdeaText(title="Visual", description="D", concept="Simula"), form="schema")
+    item = es.create_manual(path, "1.1", "interactive", es.IdeaText(title="Visual", description="D", concept="Simula"), form="simulazione")
     with es.lesson_lock(path):
         st = es.load(path)
-        es.get_element(st, item.id).brief = {"goal": "G", "form": "schema", "mode": "static", "facts": [], "default_state": "ok", "controls": [], "labels": [], "unknowns": []}
+        es.get_element(st, item.id).brief = {"goal": "G", "form": "simulazione", "mode": "static", "facts": [], "default_state": "ok", "controls": [], "labels": [], "unknowns": []}
         es.save(path, st)
 
     v1 = Visualization(body='<div id="visualization">v1</div>')
@@ -492,7 +500,7 @@ def test_correction_loop_keeps_best_with_errors_when_all_fail(lesson, monkeypatc
     monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", Mock(side_effect=[v1, v2, v3]))
 
     def fake_check(html, brief=None, libs=None):
-        if "v2" in html:
+        if '<div id="visualization">v2</div>' in html:
             return b"\x89PNGv2", ["err1"]
         return b"\x89PNGother", ["err1", "err2"]
 
@@ -589,13 +597,15 @@ def test_visual_judge_triggers_retry_for_interactive_and_image(lesson, monkeypat
     from rt.llm.enrichment_media import Visualization, VisualJudgeResult
 
     path, rows, cfg = lesson
-    cfg.enrichment.visual_judge = True
+    # acceso perché ha un modello (il vecchio flag non conta più)
+    cfg.jobs["enrichment_judge"].primary.provider = "openrouter"
+    cfg.jobs["enrichment_judge"].primary.model = "vision/model"
     monkeypatch.setattr("rt.llm.enrichment_media.load_config", lambda: cfg)
 
-    item = es.create_manual(path, "1.1", "interactive", es.IdeaText(title="Schema", description="D", concept="C"), form="schema")
+    item = es.create_manual(path, "1.1", "interactive", es.IdeaText(title="Schema", description="D", concept="C"), form="simulazione")
     with es.lesson_lock(path):
         st = es.load(path)
-        es.get_element(st, item.id).brief = {"goal": "G", "form": "schema", "mode": "static", "facts": [], "default_state": "ok", "controls": [], "labels": [], "unknowns": []}
+        es.get_element(st, item.id).brief = {"goal": "G", "form": "simulazione", "mode": "static", "facts": [], "default_state": "ok", "controls": [], "labels": [], "unknowns": []}
         es.save(path, st)
 
     mock_llm = Mock(
@@ -650,3 +660,178 @@ def test_export_references_both_poster_and_interactive_html(lesson):
     from rt.storage.export import referenced_assets
     refs = referenced_assets(es.document_blocks(path)["1.1"][0], {n: n for n in (current.asset_image, current.asset_html)})
     assert set(refs) == {current.asset_image, current.asset_html}
+
+
+# ---------------------------------------------------------------- schemi a specifica (rt-schema.js)
+
+def _spec(**over):
+    from rt.llm.enrichment_media import SchemaSpec
+    data = {
+        "title": "Via dei polioli",
+        "groups": [{"id": "via", "label": "Via dei polioli"}],
+        "nodes": [
+            {"id": "glu", "label": "Glucosio", "kind": "condizione", "group": "via"},
+            {"id": "sor", "label": "Sorbitolo", "kind": "entita", "group": "via", "sub": "accumulo"},
+        ],
+        "edges": [{"id": "e1", "from": "glu", "to": "sor", "kind": "trasforma", "label": "Aldosoreduttasi", "sub": "NADPH → NADP⁺"}],
+        "views": [{"label": "Eccesso", "set": [{"id": "sor", "sub": "↑ accumulato", "state": "alto"}], "caption": "Si accumula"}],
+    }
+    data.update(over)
+    return SchemaSpec.model_validate(data)
+
+
+def test_schema_spec_for_renderer_and_problems():
+    from rt.llm.enrichment_media import schema_body
+
+    spec = _spec()
+    data = spec.for_renderer()
+    assert data["edges"][0]["from"] == "glu" and "source" not in data["edges"][0]
+    assert data["views"][0]["set"] == {"sor": {"sub": "↑ accumulato", "state": "alto"}}
+    assert "direction" not in data  # auto: sceglie il renderer
+    assert spec.problems() == []
+    body = schema_body(_spec(caption="chiude </script> qui"))
+    assert body.startswith('<div id="visualization"></div><script>RTSchema.mount(')
+    assert "</script> qui" not in body
+
+    bad = _spec(edges=[{"id": "e1", "from": "glu", "to": "x"}], views=[{"label": "V", "nodes": ["y"]}])
+    assert "arco e1: nodo sconosciuto x" in bad.problems()
+    assert "«V»: nodo sconosciuto y" in bad.problems()
+
+
+def test_schema_form_uses_spec_builder_and_retries_with_problems(lesson, monkeypatch):
+    from rt.llm.enrichment_media import SchemaSpec
+
+    path, rows, cfg = lesson
+    item = es.create_manual(path, "1.1", "interactive", es.IdeaText(title="Schema", description="D", concept="C"), form="schema")
+    with es.lesson_lock(path):
+        st = es.load(path)
+        es.get_element(st, item.id).brief = {"goal": "G", "form": "schema", "mode": "interactive", "facts": [], "default_state": "ok", "controls": [], "labels": [], "unknowns": []}
+        es.save(path, st)
+
+    first, second = _spec(), _spec(title="Seconda")
+    mock_llm = Mock(side_effect=[first, second])
+    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", mock_llm)
+    seen = []
+
+    def fake_check(html, brief=None, libs=None):
+        seen.append((html, libs))
+        if '"title": "Seconda"' in html:
+            return b"\x89PNGok", []
+        return b"\x89PNGbad", ["resa: testo fuori dal riquadro o a meno di 2px dal bordo: nodo sor «accumulo» (stato iniziale)"]
+
+    monkeypatch.setattr("rt.llm.enrichment_media.check_and_snapshot", fake_check)
+    es.generate(path, item.id)
+
+    assert mock_llm.call_count == 2
+    assert all(call.kwargs["response_model"] is SchemaSpec for call in mock_llm.call_args_list)
+    retry = mock_llm.call_args_list[1].kwargs["prompt"]
+    assert "Specifica precedente:" in retry and "nodo sor «accumulo»" in retry
+    assert seen[0][1] == ["dagre", "rtschema"] and "RTSchema.mount" in seen[0][0]
+    el = es.get_element(es.load(path), item.id)
+    assert el.check == {"errors": [], "attempts": 2, "best_attempt": 2}
+    assert "RTSchema.mount" in (Path(path) / el.asset_html).read_text(encoding="utf-8")
+
+
+def test_visual_judge_off_without_model_and_only_after_clean_checks(lesson, monkeypatch):
+    from rt.llm.enrichment_media import VisualJudgeResult, visual_judge_enabled
+
+    path, rows, cfg = lesson
+    cfg.enrichment.visual_judge = True  # il vecchio flag da solo non accende nulla
+    assert not visual_judge_enabled(cfg)
+    monkeypatch.setattr("rt.llm.enrichment_media.load_config", lambda: cfg)
+    item = es.create_manual(path, "1.1", "interactive", es.IdeaText(title="Schema", description="D", concept="C"), form="schema")
+    with es.lesson_lock(path):
+        st = es.load(path)
+        es.get_element(st, item.id).brief = {"goal": "G", "form": "schema", "mode": "static", "facts": [], "default_state": "ok", "controls": [], "labels": [], "unknowns": []}
+        es.save(path, st)
+    llm = Mock(side_effect=[_spec()])
+    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", llm)
+    monkeypatch.setattr("rt.llm.enrichment_media.check_and_snapshot", lambda html, brief=None, libs=None: (b"\x89PNG", []))
+    es.generate(path, item.id)
+    assert llm.call_count == 1  # nessuna chiamata al controllo visivo
+
+    cfg.jobs["enrichment_judge"].primary.provider = "openrouter"
+    cfg.jobs["enrichment_judge"].primary.model = "vision/model"
+    assert visual_judge_enabled(cfg)
+    checks = iter([(b"\x89PNG1", ["resa: titolo del gruppo via attraversato dalla freccia e1 (stato iniziale)"]), (b"\x89PNG2", [])])
+    monkeypatch.setattr("rt.llm.enrichment_media.check_and_snapshot", lambda html, brief=None, libs=None: next(checks))
+    llm = Mock(side_effect=[_spec(), _spec(), VisualJudgeResult(ok=True, problems=[])])
+    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", llm)
+    es.generate(path, item.id)
+    # 1° tentativo con errori automatici: niente controllo visivo; 2° pulito: un solo giro del controllo visivo
+    assert [c.kwargs["job_name"] for c in llm.call_args_list] == ["enrichment_visualizer", "enrichment_visualizer", "enrichment_judge"]
+
+
+def test_schema_renders_clean_in_real_browser():
+    """(se Chromium è disponibile) lo schema reso da rt-schema.js passa i controlli di RT, compreso quello
+    geometrico in ogni vista: sottotitoli diversi per vista, gruppi, etichette sulle frecce."""
+    from playwright.sync_api import sync_playwright
+    from rt.llm.enrichment_media import (FORM_LIBS, check_and_snapshot, find_capture_browser_executable,
+                                         schema_body, standalone)
+
+    try:
+        with sync_playwright() as p:
+            if not find_capture_browser_executable(p):
+                pytest.skip("Chromium non disponibile in questo ambiente")
+    except Exception:
+        pytest.skip("Playwright non disponibile")
+    spec = _spec(
+        groups=[{"id": "via", "label": "Via dei polioli"}, {"id": "redox", "label": "Ramo redox e glutatione"}],
+        nodes=[
+            {"id": "glu", "label": "Glucosio intracellulare", "kind": "condizione", "group": "via", "sub": "fisiologico"},
+            {"id": "sor", "label": "Sorbitolo", "kind": "entita", "group": "via"},
+            {"id": "fru", "label": "Fruttosio", "kind": "entita", "group": "via"},
+            {"id": "nadph", "label": "Disponibilità NADPH", "kind": "entita", "group": "redox", "detail": "Cofattore."},
+            {"id": "gsh", "label": "Rigenerazione GSH", "kind": "protezione", "group": "redox"},
+            {"id": "ros", "label": "ROS", "kind": "effetto", "group": "redox"},
+        ],
+        edges=[
+            {"id": "e1", "from": "glu", "to": "sor", "kind": "trasforma", "label": "Aldosoreduttasi", "sub": "NADPH → NADP⁺"},
+            {"id": "e2", "from": "sor", "to": "fru", "kind": "trasforma", "label": "Sorbitolo deidrogenasi", "sub": "NAD⁺ → NADH"},
+            {"id": "e3", "from": "glu", "to": "nadph", "kind": "consuma"},
+            {"id": "e4", "from": "nadph", "to": "gsh", "kind": "trasforma", "label": "Glutatione reduttasi"},
+            {"id": "e5", "from": "gsh", "to": "ros", "kind": "riduce"},
+        ],
+        views=[
+            {"label": "Glucosio fisiologico", "set": [{"id": "sor", "sub": "accumulo limitato"}, {"id": "fru", "sub": "accumulo limitato"},
+                                                      {"id": "gsh", "sub": "rigenerazione efficiente"}], "caption": "Flusso ridotto"},
+            {"label": "Eccesso di glucosio", "set": [{"id": "sor", "sub": "↑ accumulato", "state": "alto"}, {"id": "ros", "sub": "↑ aumentati", "state": "alto"},
+                                                     {"id": "e4", "state": "debole"}], "caption": "Meno NADPH"},
+        ],
+    )
+    html = standalone(schema_body(spec), libs=list(FORM_LIBS["schema"]))
+    png, errors = check_and_snapshot(html, {"mode": "interactive", "controls": []}, libs=list(FORM_LIBS["schema"]))
+    assert png.startswith(b"\x89PNG")
+    assert errors == []
+
+
+
+def test_schema_geometry_check_flags_text_on_border_and_crossed_group_label():
+    """(se Chromium è disponibile) il controllo geometrico vede un testo che esce dal riquadro e un titolo di
+    gruppo attraversato da una freccia, senza bisogno del controllo visivo."""
+    from playwright.sync_api import sync_playwright
+    from rt.llm.enrichment_media import _SCHEMA_GEOMETRY_JS, find_capture_browser_executable, launch_capture_browser
+
+    try:
+        with sync_playwright() as p:
+            if not find_capture_browser_executable(p):
+                pytest.skip("Chromium non disponibile in questo ambiente")
+    except Exception:
+        pytest.skip("Playwright non disponibile")
+    page_html = """<!doctype html><body><script>window.RTSchema = {};</script>
+<svg class="rts-svg" viewBox="0 0 400 200" width="400" height="200" style="font:14px sans-serif">
+ <g class="rts-group" data-id="g"><rect x="10" y="10" width="300" height="180"/></g>
+ <g class="rts-glabel" data-id="g"><text class="rts-group-label" x="20" y="28">RAMO REDOX</text></g>
+ <g class="rts-edge" data-id="e1"><path class="rts-edge-line" d="M50,0 L50,120" fill="none" stroke="#000"/></g>
+ <g class="rts-node" data-id="n"><rect x="150" y="60" width="60" height="30"/><text class="rts-node-label" x="180" y="88" text-anchor="middle">accumulo limitato</text></g>
+</svg></body>"""
+    with sync_playwright() as p:
+        browser = launch_capture_browser(p)
+        try:
+            page = browser.new_page()
+            page.set_content(page_html)
+            issues = page.evaluate(_SCHEMA_GEOMETRY_JS)
+        finally:
+            browser.close()
+    assert any("testo fuori dal riquadro" in i and "nodo n" in i for i in issues)
+    assert any("titolo del gruppo g attraversato dalla freccia e1" in i for i in issues)

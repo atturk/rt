@@ -288,7 +288,7 @@ const PHASE_HINTS: Record<string, string> = {
   image_description: 'Descrive slide e immagini. Il modello selezionato deve supportare Vision.',
   enrichment_writer: 'Prepara idee e prompt JSON da una singola subunità, senza generare contenuti.',
   enrichment_visualizer: 'Genera HTML/SVG/JavaScript autonomo per grafici, matrici, diagrammi e simulazioni.',
-  enrichment_judge: 'Facoltativo: controlla lo screenshot degli elementi generati rispetto alla scheda e alla fonte.',
+  enrichment_judge: "Facoltativo, spento se non scegli un modello. Guarda lo screenshot degli elementi generati quando i controlli automatici sono già puliti: costa un giro in più per elemento.",
   enrichment_image: 'Generatore di immagini tramite Images API. Usa un modello con output immagine su OpenRouter o OpenAI-compatible.',
   study_chat: 'Risponde alle domande nella chat dello Studio. Se non scelto, usa il modello della Verifica.',
 }
@@ -336,7 +336,7 @@ export function PhasesSection({ settings }: { settings: Settings }) {
 /** Le fasi, ognuna con connessione, modello, salvataggio automatico e Prova. Usate anche dalla configurazione guidata. */
 const BATCH_INELIGIBLE_PHASES = new Set(['image_description', 'enrichment_image'])
 
-export function PhaseRows({ settings }: { settings: Settings }) {
+export function PhaseRows({ settings, hideJobs }: { settings: Settings; hideJobs?: ReadonlySet<string> }) {
   return (
     <div className="@container divide-y divide-border/60">
       <div className="hidden bg-muted/30 px-4 py-2 text-meta font-medium text-muted-foreground @2xl:grid @2xl:grid-cols-[minmax(0,1fr)_14rem_14rem_5.5rem] @2xl:gap-x-3">
@@ -345,7 +345,7 @@ export function PhaseRows({ settings }: { settings: Settings }) {
         <span>Modello</span>
         <span className="sr-only">Prova</span>
       </div>
-      {settings.phases.map((phase) => (
+      {settings.phases.filter((phase) => !hideJobs?.has(phase.job)).map((phase) => (
         <PhaseRow
           key={`${phase.job}:${phase.connection ?? ''}:${phase.model ?? ''}:${phase.batch ? 'batch' : 'sync'}`}
           phase={phase}
@@ -360,6 +360,11 @@ function PhaseRow({ phase, connections }: { phase: Phase; connections: Connectio
   const assign = useAssignPhase()
   const clear = useClearPhase()
   const isStudyChat = phase.job === 'study_chat'
+  // Fasi con un'opzione predefinita al posto della connessione: la Chat dello Studio usa la Verifica,
+  // il Controllo visivo è spento.
+  const isJudge = phase.job === 'enrichment_judge'
+  const clearable = isStudyChat || isJudge
+  const emptyLabel = isStudyChat ? 'Come la Verifica' : isJudge ? 'Spento' : 'Scegli…'
   const savedDisplay = phase.batch && phase.model && !phase.model.endsWith(':batch') ? `${phase.model}:batch` : (phase.model ?? '')
   const [connection, setConnection] = useState(phase.connection ?? '')
   const [model, setModel] = useState(savedDisplay)
@@ -421,14 +426,14 @@ function PhaseRow({ phase, connections }: { phase: Phase; connections: Connectio
     setConnection(next)
     setModel('')
     autoSave.reset()
-    if (isStudyChat && !next && phase.connection) {
+    if (clearable && !next && phase.connection) {
       clear.mutate(phase.job)
     }
   }
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    if (isStudyChat && !connection) {
+    if (clearable && !connection) {
       clear.mutate(phase.job)
       return
     }
@@ -456,9 +461,9 @@ function PhaseRow({ phase, connections }: { phase: Phase; connections: Connectio
             <span className="min-w-0 break-words text-meta text-muted-foreground" data-testid="phase-saved">
               {phase.connection} · {phase.model}{phase.batch ? ' · batch' : ''}
             </span>
-          ) : isStudyChat ? (
+          ) : clearable ? (
             <span className="text-meta text-muted-foreground" data-testid="phase-saved">
-              Come la Verifica
+              {emptyLabel}
             </span>
           ) : (
             <Badge tone="warning" className="w-fit">
@@ -475,7 +480,7 @@ function PhaseRow({ phase, connections }: { phase: Phase; connections: Connectio
             value={connection}
             onChange={(e) => handleConnectionChange(e.target.value)}
           >
-            <option value="">{isStudyChat ? 'Come la Verifica' : 'Scegli…'}</option>
+            <option value="">{emptyLabel}</option>
             {connections.map((c) => (
               <option key={c.name} value={c.name}>
                 {c.name}

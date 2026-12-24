@@ -5,6 +5,8 @@ Librerie (versioni fissate, scaricate da registry.npmjs.org):
 - KaTeX 0.16.47 (MIT): katex.min.js, katex.min.css con font woff2 inline (data: URI)
 - Chart.js 4.6.3 (MIT): chart.umd.min.js
 - JSXGraph 1.14.4 (MIT, scelta dal dual license MIT OR LGPL-3.0-or-later): jsxgraphcore.js, jsxgraph.css
+- @dagrejs/dagre 3.1.5 (MIT): dagre.min.js, layout degli schemi
+File locali di RT: rt-kit.css, rt-schema.js e rt-schema.css (renderer degli schemi).
 
 Uso:
     python scripts/update_enrichment_kit.py            # scarica e verifica sha256
@@ -47,15 +49,25 @@ PACKAGES = {
         "url": "https://registry.npmjs.org/jsxgraph/-/jsxgraph-1.14.4.tgz",
         "license_member": "package/LICENSE.MIT",
     },
+    "@dagrejs/dagre": {
+        "version": "3.1.5",
+        "license": "MIT",
+        "url": "https://registry.npmjs.org/@dagrejs/dagre/-/dagre-3.1.5.tgz",
+        "license_member": "package/LICENSE",
+    },
 }
+LOCAL_FILES = ("rt-kit.css", "rt-schema.js", "rt-schema.css")
 
 EXPECTED_SHA256: dict[str, str] = {
     "chart.umd.min.js": "aa7281a46b2bee72d57d87f710ff7d4e085b6c44681b0eb79556dd2513c96ea8",
+    "dagre.min.js": "29084a30f9d1d5824566d24bdf78f7ae6ab46aa617af9be01401330ddd293809",
     "jsxgraph.css": "03899cf509a058c131b898f3ffaf01e99f26bd91c681515647c76ded470562ee",
     "jsxgraphcore.js": "b45b9040a63b888f90eefb3514f47b25be94e0f785379452ccacffcf924e26b6",
     "katex.min.css": "2b0215e1692739e243fa65a2408e0281fe7aa6214916d2d42f3e76a3039bf450",
     "katex.min.js": "a29d2961d3146de5949d78ac7c1a9d93ae54955bad22a6db4fbe836e88e8bf48",
     "rt-kit.css": "15c0f9701943794d9da66cce9ec2b306f923eca3ca598306564c26c6b065a78b",
+    "rt-schema.css": "2adbd5242ce20dc9714afa31ed3dcc7506954ada10f0fc241eb6599eb5e6ab7b",
+    "rt-schema.js": "5f45715ef0d0efb68157ed0c0606d6c9ed44d8414b0ff5a3fbe9a75c53917095",
 }
 
 FONT_SRC_RE = re.compile(r"src:([^;}]+)")
@@ -123,6 +135,8 @@ def _extract_kit() -> tuple[dict[str, bytes], dict[str, str]]:
             elif name == "jsxgraph":
                 files["jsxgraphcore.js"] = read_member("package/distrib/jsxgraphcore.js")
                 files["jsxgraph.css"] = read_member("package/distrib/jsxgraph.css")
+            elif name == "@dagrejs/dagre":
+                files["dagre.min.js"] = read_member("package/dist/dagre.min.js")
 
     return files, licenses
 
@@ -144,9 +158,12 @@ def _render_licenses(files: dict[str, bytes], licenses: dict[str, str]) -> str:
         "chart.umd.min.js": ("chart.js", PACKAGES["chart.js"]["version"], PACKAGES["chart.js"]["license"]),
         "jsxgraphcore.js": ("jsxgraph", PACKAGES["jsxgraph"]["version"], PACKAGES["jsxgraph"]["license"]),
         "jsxgraph.css": ("jsxgraph", PACKAGES["jsxgraph"]["version"], PACKAGES["jsxgraph"]["license"]),
+        "dagre.min.js": ("@dagrejs/dagre", PACKAGES["@dagrejs/dagre"]["version"], PACKAGES["@dagrejs/dagre"]["license"]),
         "rt-kit.css": ("RT (locale)", "-", "GPL-3.0-or-later (repository)"),
+        "rt-schema.js": ("RT (locale)", "-", "GPL-3.0-or-later (repository)"),
+        "rt-schema.css": ("RT (locale)", "-", "GPL-3.0-or-later (repository)"),
     }
-    for fname in ("katex.min.js", "katex.min.css", "chart.umd.min.js", "jsxgraphcore.js", "jsxgraph.css", "rt-kit.css"):
+    for fname in ("katex.min.js", "katex.min.css", "chart.umd.min.js", "jsxgraphcore.js", "jsxgraph.css", "dagre.min.js", *LOCAL_FILES):
         if fname in files:
             origin, ver, lic = origins[fname]
             lines.append(f"| `{fname}` | {origin} | {ver} | {lic} | `{sha256_bytes(files[fname])}` |")
@@ -155,7 +172,7 @@ def _render_licenses(files: dict[str, bytes], licenses: dict[str, str]) -> str:
             lines.append(f"| `{fname}` | {origin} | {ver} | {lic} | `{sha256_bytes((KIT_DIR / fname).read_bytes())}` |")
 
     lines.append("")
-    for name in ("katex", "chart.js", "jsxgraph"):
+    for name in ("katex", "chart.js", "jsxgraph", "@dagrejs/dagre"):
         info = PACKAGES[name]
         lines.extend([
             f"## {name} {info['version']} — {info['license']}",

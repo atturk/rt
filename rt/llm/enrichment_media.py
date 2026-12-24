@@ -10,11 +10,11 @@ import re
 import shutil
 import sys
 import time
-from typing import List, Optional, Sequence, Tuple
+from typing import List, Literal, Optional, Sequence, Tuple
 import uuid
 
 import requests
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from rt.core.config import KNOWN_PROVIDER_DEFAULT_BASE_URLS, load_config
 from rt.llm.cancel import raise_if_cancelled
@@ -28,16 +28,19 @@ KIT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 FORM_LIBS: dict[str, tuple[str, ...]] = {
     "grafico": ("chartjs",),
     "funzione": ("jsxgraph", "katex"),
-    "schema": (),
+    # Lo schema non è HTML scritto dal modello: è una specifica resa da rt-schema.js (layout dagre).
+    "schema": ("dagre", "rtschema"),
     "passaggi": ("katex",),
     "simulazione": ("katex",),
 }
 
-LIB_ORDER = ("chartjs", "jsxgraph", "katex")
+LIB_ORDER = ("chartjs", "jsxgraph", "katex", "dagre", "rtschema")
 LIB_GLOBALS = {
     "chartjs": "Chart",
     "jsxgraph": "JXG",
     "katex": "katex",
+    "dagre": "dagre",
+    "rtschema": "RTSchema",
 }
 
 
@@ -48,6 +51,131 @@ class Visualization(BaseModel):
 class VisualJudgeResult(BaseModel):
     ok: bool
     problems: list[str] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------- specifica degli schemi
+# Il costruttore sceglie solo contenuto e struttura; layout, colori, legenda, viste e passi li fa
+# rt-schema.js. Le mappe (set, etichette dei tipi) sono liste di oggetti per restare compatibili con
+# gli schemi JSON rigidi dei provider; il renderer le riceve come dizionari.
+SchemaNodeKind = Literal["condizione", "entita", "agente", "processo", "effetto", "esito", "protezione", "nota"]
+SchemaEdgeKind = Literal["trasforma", "causa", "favorisce", "riduce", "consuma", "collega"]
+
+
+class SchemaGroup(BaseModel):
+    id: str = Field(min_length=1, max_length=60)
+    label: str = Field(min_length=1, max_length=80)
+
+
+class SchemaNode(BaseModel):
+    id: str = Field(min_length=1, max_length=60)
+    label: str = Field(min_length=1, max_length=80)
+    sub: Optional[str] = Field(default=None, max_length=80)
+    kind: SchemaNodeKind = "processo"
+    group: Optional[str] = None
+    detail: Optional[str] = Field(default=None, max_length=600)
+
+
+class SchemaEdge(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    id: str = Field(min_length=1, max_length=60)
+    source: str = Field(alias="from", min_length=1)
+    to: str = Field(min_length=1)
+    kind: SchemaEdgeKind = "causa"
+    label: Optional[str] = Field(default=None, max_length=80)
+    sub: Optional[str] = Field(default=None, max_length=80)
+    detail: Optional[str] = Field(default=None, max_length=600)
+
+
+class SchemaSetItem(BaseModel):
+    id: str = Field(min_length=1)
+    sub: Optional[str] = Field(default=None, max_length=80)
+    state: Optional[Literal["alto", "basso", "spento", "normale", "forte", "debole"]] = None
+
+
+class SchemaView(BaseModel):
+    label: str = Field(min_length=1, max_length=60)
+    nodes: list[str] = Field(default_factory=list)
+    edges: list[str] = Field(default_factory=list)
+    set: list[SchemaSetItem] = Field(default_factory=list)
+    caption: str = Field(default="", max_length=400)
+
+
+class SchemaKindLabel(BaseModel):
+    kind: str
+    label: str = Field(min_length=1, max_length=40)
+
+
+class SchemaSpec(BaseModel):
+    title: str = Field(default="", max_length=120)
+    direction: Literal["auto", "LR", "TB"] = "auto"
+    groups: list[SchemaGroup] = Field(default_factory=list, max_length=8)
+    nodes: list[SchemaNode] = Field(min_length=2, max_length=24)
+    edges: list[SchemaEdge] = Field(default_factory=list, max_length=40)
+    views: list[SchemaView] = Field(default_factory=list, max_length=6)
+    steps: list[SchemaView] = Field(default_factory=list, max_length=12)
+    caption: str = Field(default="", max_length=400)
+    kind_labels: list[SchemaKindLabel] = Field(default_factory=list)
+    edge_labels: list[SchemaKindLabel] = Field(default_factory=list)
+
+    def problems(self) -> list[str]:
+        """Riferimenti incoerenti, da restituire al costruttore come correzioni (il renderer li segnala anche in console)."""
+        out: list[str] = []
+        node_ids = [n.id for n in self.nodes]
+        edge_ids = [e.id for e in self.edges]
+        group_ids = {g.id for g in self.groups}
+        for label, ids in (("nodo", node_ids), ("arco", edge_ids)):
+            dup = sorted({i for i in ids if ids.count(i) > 1})
+            if dup:
+                out.append(f"id di {label} ripetuti: {', '.join(dup)}")
+        known_nodes, known_edges = set(node_ids), set(edge_ids)
+        for n in self.nodes:
+            if n.group and n.group not in group_ids:
+                out.append(f"nodo {n.id}: gruppo sconosciuto {n.group}")
+        for e in self.edges:
+            for end in (e.source, e.to):
+                if end not in known_nodes:
+                    out.append(f"arco {e.id}: nodo sconosciuto {end}")
+        for v in [*self.views, *self.steps]:
+            for x in v.nodes:
+                if x not in known_nodes:
+                    out.append(f"«{v.label}»: nodo sconosciuto {x}")
+            for x in v.edges:
+                if x not in known_edges:
+                    out.append(f"«{v.label}»: arco sconosciuto {x}")
+            for item in v.set:
+                if item.id not in known_nodes and item.id not in known_edges:
+                    out.append(f"«{v.label}»: set su id sconosciuto {item.id}")
+        return list(dict.fromkeys(out))
+
+    def for_renderer(self) -> dict:
+        def view(v: SchemaView) -> dict:
+            out = {"label": v.label, "nodes": v.nodes, "edges": v.edges, "caption": v.caption}
+            if v.set:
+                out["set"] = {i.id: {k: val for k, val in (("sub", i.sub), ("state", i.state)) if val is not None} for i in v.set}
+            return out
+        data = {
+            "title": self.title,
+            "groups": [g.model_dump() for g in self.groups],
+            "nodes": [n.model_dump(exclude_none=True) for n in self.nodes],
+            "edges": [e.model_dump(by_alias=True, exclude_none=True) for e in self.edges],
+            "views": [view(v) for v in self.views],
+            "steps": [view(v) for v in self.steps],
+            "caption": self.caption,
+        }
+        if self.direction != "auto":
+            data["direction"] = self.direction
+        if self.kind_labels:
+            data["kind_labels"] = {k.kind: k.label for k in self.kind_labels}
+        if self.edge_labels:
+            data["edge_labels"] = {k.kind: k.label for k in self.edge_labels}
+        return data
+
+
+def schema_body(spec: SchemaSpec) -> str:
+    """Frammento per standalone(): contenitore e chiamata al renderer, la specifica come dato JSON."""
+    data = json.dumps(spec.for_renderer(), ensure_ascii=False).replace("</", "<\\/").replace("<!--", "<\\!--")
+    return ('<div id="visualization"></div>'
+            f'<script>RTSchema.mount(document.getElementById("visualization"), {data});</script>')
 
 
 _CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
@@ -99,6 +227,10 @@ def _normalize_libs(libs: Optional[Sequence[str]]) -> list[str]:
             requested.add("jsxgraph")
         elif low == "katex":
             requested.add("katex")
+        elif low == "dagre":
+            requested.add("dagre")
+        elif low in ("rtschema", "rt-schema"):
+            requested.update(("dagre", "rtschema"))
         else:
             raise ValueError(f"Libreria del kit non riconosciuta: {item}")
     return [lib for lib in LIB_ORDER if lib in requested]
@@ -121,6 +253,11 @@ def standalone(body: str, libs: Optional[Sequence[str]] = None) -> str:
     if "katex" in norm_libs:
         head_styles.append(_read_kit_file("katex.min.css"))
         head_scripts.append(_read_kit_file("katex.min.js"))
+    if "dagre" in norm_libs:
+        head_scripts.append(_read_kit_file("dagre.min.js"))
+    if "rtschema" in norm_libs:
+        head_styles.append(_read_kit_file("rt-schema.css"))
+        head_scripts.append(_read_kit_file("rt-schema.js"))
 
     styles_html = "".join(f"<style>{css}</style>" for css in head_styles)
     scripts_html = "".join(f"<script>{js}</script>" for js in head_scripts)
@@ -411,6 +548,67 @@ _STATIC_CHECKS_JS = r"""(expectedLibs) => {
     return Array.from(new Set(errors));
 }"""
 
+_SCHEMA_GEOMETRY_JS = r"""async () => {
+    // Controllo geometrico deterministico degli schemi RTSchema, in ogni stato raggiungibile
+    // (iniziale, ogni vista, ogni passo). Coordinate dello spazio del disegno (getBBox).
+    if (!window.RTSchema || !document.querySelector('svg.rts-svg')) return [];
+    const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    function geometry() {
+      const TOL = 2, out = [];
+      const svg = document.querySelector("svg.rts-svg");
+      if (!svg) return out;
+      const R = (b) => ({ x: b.x, y: b.y, w: b.width, h: b.height });
+      const hit = (a, b, m) => a.x < b.x + b.w - m && b.x < a.x + a.w - m && a.y < b.y + b.h - m && b.y < a.y + a.h - m;
+      const within = (t, r, m) => t.x >= r.x + m - 0.01 && t.y >= r.y + m - 0.01 && t.x + t.w <= r.x + r.w - m + 0.01 && t.y + t.h <= r.y + r.h - m + 0.01;
+      const short = (s) => String(s).slice(0, 40);
+      const nodes = [...svg.querySelectorAll(".rts-node")].filter((n) => getComputedStyle(n).display !== "none").map((n) => ({ id: n.dataset.id, r: R(n.querySelector("rect").getBBox()), texts: [...n.querySelectorAll("text")].filter((t) => t.textContent.trim()) }));
+      const elabels = [...svg.querySelectorAll(".rts-elabel")].map((g) => ({ id: g.dataset.id, r: R(g.querySelector("rect").getBBox()), texts: [...g.querySelectorAll("text")] }));
+      const groups = [...svg.querySelectorAll(".rts-group")].map((g) => ({ id: g.dataset.id, r: R(g.querySelector("rect").getBBox()) }));
+      const glabels = [...svg.querySelectorAll(".rts-group-label")].map((t) => ({ id: t.closest("[data-id]").dataset.id, t, r: R(t.getBBox()) }));
+      const vb = svg.viewBox.baseVal, view = { x: vb.x, y: vb.y, w: vb.width, h: vb.height };
+      // campioni delle linee delle frecce
+      const paths = [...svg.querySelectorAll(".rts-edge-line")].map((p) => {
+        const L = p.getTotalLength(), pts = [];
+        for (let s = 0; s <= L; s += 3) pts.push(p.getPointAtLength(s));
+        return { id: p.closest("[data-id]").dataset.id, pts };
+      });
+      nodes.forEach((n) => n.texts.forEach((t) => {
+        const b = R(t.getBBox());
+        if (!within(b, n.r, TOL)) out.push(`testo fuori dal riquadro o a meno di ${TOL}px dal bordo: nodo ${n.id} «${short(t.textContent)}»`);
+      }));
+      elabels.forEach((e) => e.texts.forEach((t) => {
+        if (!within(R(t.getBBox()), e.r, 1)) out.push(`testo fuori dall'etichetta della freccia ${e.id} «${short(t.textContent)}»`);
+      }));
+      glabels.forEach((g) => {
+        const grp = groups.find((x) => x.id === g.id);
+        if (grp && !within(g.r, grp.r, TOL)) out.push(`titolo del gruppo ${g.id} esce dal riquadro del gruppo`);
+        nodes.forEach((n) => { if (hit(g.r, n.r, 0)) out.push(`titolo del gruppo ${g.id} sovrapposto al nodo ${n.id}`); });
+        elabels.forEach((e) => { if (hit(g.r, e.r, 0)) out.push(`titolo del gruppo ${g.id} sovrapposto all'etichetta della freccia ${e.id}`); });
+        paths.forEach((p) => { if (p.pts.some((q) => q.x > g.r.x && q.x < g.r.x + g.r.w && q.y > g.r.y && q.y < g.r.y + g.r.h)) out.push(`titolo del gruppo ${g.id} attraversato dalla freccia ${p.id}`); });
+      });
+      elabels.forEach((e) => nodes.forEach((n) => { if (hit(e.r, n.r, 0)) out.push(`etichetta della freccia ${e.id} sovrapposta al nodo ${n.id}`); }));
+      elabels.forEach((a, i) => elabels.slice(i + 1).forEach((b) => { if (hit(a.r, b.r, 0)) out.push(`etichette delle frecce ${a.id} e ${b.id} sovrapposte`); }));
+      nodes.forEach((a, i) => nodes.slice(i + 1).forEach((b) => { if (hit(a.r, b.r, 0)) out.push(`nodi ${a.id} e ${b.id} sovrapposti`); }));
+      [...nodes.map((n) => n.r), ...elabels.map((e) => e.r), ...glabels.map((g) => g.r)].forEach((r) => { if (!within(r, view, 0)) out.push("elemento tagliato dal bordo del disegno"); });
+      return [...new Set(out)];
+    }
+    const found = [];
+    const add = (state, issues) => issues.forEach((i) => found.push(`${i} (${state})`));
+    add('stato iniziale', geometry());
+    const views = Array.from(document.querySelectorAll('.rts-seg .rts-btn'));
+    for (const b of views) { b.click(); await nextFrame(); add(`vista «${b.textContent.trim()}»`, geometry()); }
+    const next = document.querySelector('.rts-steps .rts-primary');
+    for (let k = 1; next && !next.disabled && k <= 30; k++) { next.click(); await nextFrame(); add(`passo ${k}`, geometry()); }
+    const prev = document.querySelector('.rts-steps .rts-btn:not(.rts-primary)');
+    for (let k = 0; prev && !prev.disabled && k <= 30; k++) { prev.click(); await nextFrame(); }
+    if (views[0]) { views[0].click(); await nextFrame(); }
+    // un problema identico in più stati si segnala una volta, con gli stati elencati
+    const byIssue = new Map();
+    for (const f of found) { const m = f.match(/^(.*) \((.*)\)$/); const k = m ? m[1] : f; byIssue.set(k, [...(byIssue.get(k) || []), m ? m[2] : '']); }
+    return Array.from(byIssue, ([k, st]) => `resa: ${k}${st.length > 1 ? ` (in ${st.length} stati)` : st[0] ? ` (${st[0]})` : ''}`);
+}"""
+
+
 _INTERACTIVE_SWEEP_JS = r"""async (expectedControlsCount) => {
     const errors = [];
     const root = document.getElementById('rt-visualization-root');
@@ -535,9 +733,13 @@ _INTERACTIVE_SWEEP_JS = r"""async (expectedControlsCount) => {
     for (let i = 0; i < buttons.length; i++) {
         const btn = buttons[i];
         if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') continue;
+        // un'opzione già selezionata (aria-pressed) non deve cambiare nulla se la si riclicca
+        if (btn.getAttribute('aria-pressed') === 'true') continue;
         const label = controlLabel(btn, `pulsante ${i + 1}`);
         const before = fingerprint();
-        btn.click();
+        // i nodi SVG con role="button" non hanno click(): un evento vale per entrambi
+        if (typeof btn.click === 'function') btn.click();
+        else btn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         await nextFrame();
         const after = fingerprint();
         if (after === before) {
@@ -619,6 +821,10 @@ def check_and_snapshot(
             height = min(4000, max(300, frame.locator("body").evaluate("el => el.scrollHeight")))
             page.locator("iframe").evaluate("(el, height) => el.style.height = height + 'px'", height)
             png = page.locator("iframe").screenshot(type="png", animations="disabled", timeout=15000)
+
+            # Schemi resi da rt-schema.js: testi dentro i riquadri, titoli dei gruppi liberi, in ogni stato.
+            # Il renderer ha già rifatto il layout da solo; qui resta solo ciò che non ha potuto risolvere.
+            errors = list(dict.fromkeys([*errors, *(frame.evaluate(_SCHEMA_GEOMETRY_JS) or [])]))
 
             # Giro sui comandi se la modalità è interattiva.
             if brief and brief.get("mode") == "interactive":
@@ -776,7 +982,9 @@ def _builder_system_prompt(form: str) -> str:
     elif form == "simulazione":
         module = effective_system("enrichment_builder_simulazione")
     else:
-        module = effective_system("enrichment_builder_schema")
+        # forma sconosciuta: lo schema vero passa da _build_schema, qui resta solo il modulo HTML generico
+        from rt.llm.prompts import ENRICHMENT_BUILDER_MODULES
+        module = ENRICHMENT_BUILDER_MODULES["schema"]
     return f"{core}\n\n{module}\n\n{ENRICHMENT_BUILDER_SAFETY}"
 
 
@@ -793,12 +1001,67 @@ def _mock_body(element, form: str) -> str:
     )
 
 
+def visual_judge_enabled(cfg) -> bool:
+    """Il controllo visivo è facoltativo e spento finché non gli si assegna un modello in Impostazioni → Modelli."""
+    job = cfg.jobs.get("enrichment_judge")
+    route = job.primary if job else None
+    return bool(route and route.is_configured)
+
+
+def _build_schema(llm, base_prompt: str, *, lesson_dir: str, unit_id: str, on_check=None,
+                  use_visual_judge: bool = False, source: str = "", brief_dict: Optional[dict] = None):
+    """Costruttore degli schemi: il modello restituisce una SchemaSpec, RT la rende con rt-schema.js e la controlla.
+    Fino a 3 tentativi; a ogni nuovo tentativo il costruttore riceve la specifica precedente e i problemi."""
+    from rt.llm.prompts import ENRICHMENT_SCHEMA_SPEC_RULES
+    from rt.services.prompt_settings import effective_system
+
+    sys_prompt = effective_system("enrichment_builder_schema_spec") + "\n\n" + ENRICHMENT_SCHEMA_SPEC_RULES
+    libs = list(FORM_LIBS["schema"])
+    prompt = base_prompt
+    best: Optional[tuple[bytes, str, list[str], int]] = None
+    attempts_done = 0
+    for attempt in (1, 2, 3):
+        raise_if_cancelled()
+        attempts_done = attempt
+        spec = llm.call_structured(
+            prompt=prompt,
+            system_prompt=sys_prompt,
+            response_model=SchemaSpec,
+            job_name="enrichment_visualizer",
+            unit_id=unit_id,
+            lesson_dir=lesson_dir,
+        )
+        errors = spec.problems()
+        candidate_html = standalone(schema_body(spec), libs=libs)
+        if on_check:
+            on_check()
+        candidate_png, check_errors = check_and_snapshot(candidate_html, brief_dict, libs=libs)
+        errors = list(dict.fromkeys([*errors, *check_errors]))
+        if use_visual_judge and not errors:
+            # il controllo visivo serve solo a ciò che i controlli automatici non vedono
+            verdict = _run_visual_judge(candidate_png, source, brief_dict, lesson_dir=lesson_dir, unit_id=unit_id)
+            if not verdict.ok:
+                errors = list(verdict.problems)
+        if best is None or len(errors) < len(best[2]):
+            best = (candidate_png, candidate_html, errors, attempt)
+        if not errors:
+            break
+        prompt = (
+            f"{base_prompt}\n\nSpecifica precedente:\n{json.dumps(spec.model_dump(by_alias=True, exclude_none=True), ensure_ascii=False)}\n\n"
+            f"Problemi da correggere:\n" + "\n".join(f"- {e}" for e in errors)
+            + "\nRestituisci la specifica completa corretta (etichette più brevi se un testo non trova posto)."
+        )
+    assert best is not None
+    png, html, best_errors, best_attempt = best
+    return png, html, {"errors": best_errors, "attempts": attempts_done, "best_attempt": best_attempt}
+
+
 def generate_media(lesson_dir, element, unit, *, mock=False, on_check=None) -> tuple[str, Optional[str], dict]:
     from rt.llm.client import LLMClient
     from rt.llm.prompts import build_image_prompt
 
     cfg = load_config()
-    use_visual_judge = bool(cfg.enrichment.visual_judge)
+    use_visual_judge = visual_judge_enabled(cfg)
     source = f"Subunità {unit['id']} — {unit['title']}\n\n{unit['content']}"
     brief_dict = element.brief if isinstance(element.brief, dict) else None
     html: Optional[str] = None
@@ -846,6 +1109,14 @@ def generate_media(lesson_dir, element, unit, *, mock=False, on_check=None) -> t
                 }
             else:
                 check = {"errors": [], "attempts": 1, "best_attempt": 1}
+    elif ((brief_dict or {}).get("form") or element.form or "schema") == "schema":
+        base_prompt = (
+            f"Scheda (brief JSON):\n{json.dumps(brief_dict or {}, ensure_ascii=False, indent=2)}\n\n"
+            f"Fonte:\n{source}"
+        )
+        png, html, check = _build_schema(LLMClient(), base_prompt, lesson_dir=lesson_dir, unit_id=unit["id"],
+                                         on_check=on_check, use_visual_judge=use_visual_judge,
+                                         source=source, brief_dict=brief_dict)
     else:
         form = (brief_dict or {}).get("form") or element.form or "schema"
         libs = libs_for_brief(form, brief_dict)
@@ -888,10 +1159,11 @@ def generate_media(lesson_dir, element, unit, *, mock=False, on_check=None) -> t
                 on_check()
 
             candidate_png, errors = check_and_snapshot(candidate_html, brief_dict, libs=libs)
-            if use_visual_judge:
+            if use_visual_judge and not errors:
+                # un giro del controllo visivo costa: si spende solo se i controlli automatici sono puliti
                 verdict = _run_visual_judge(candidate_png, source, brief_dict, lesson_dir=lesson_dir, unit_id=unit["id"])
                 if not verdict.ok:
-                    errors = list(dict.fromkeys([*errors, *verdict.problems]))
+                    errors = list(verdict.problems)
 
             if best is None or len(errors) < len(best[2]):
                 best = (candidate_png, candidate_html, errors, attempt)
