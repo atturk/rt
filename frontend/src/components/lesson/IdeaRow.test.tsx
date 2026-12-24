@@ -22,6 +22,7 @@ const baseIdea: Element = {
   error: null,
   asset_image: null,
   asset_html: null,
+  reason: '',
 }
 
 afterEach(() => cleanup())
