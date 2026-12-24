@@ -206,7 +206,7 @@ def openrouter_batch_models(*, fetch: bool = True) -> list[str]:
 
 def _get_dynamic_openrouter_pricing(model_name: str) -> Optional[ModelPricing]:
     """
-    Recupera dinamicamente il pricing da https://openrouter.ai/api/v1/models con cache in-memory.
+    Recupera dinamicamente il pricing da https://openrouter.ai/api/v1/models?output_modalities=all (anche i modelli che generano immagini) con cache in-memory.
     Non solleva eccezioni con errore di rete / timeout, ma restituisce None.
     """
     global _OPENROUTER_DYNAMIC_FETCHED, _OPENROUTER_RETRY_AT
@@ -221,7 +221,7 @@ def _get_dynamic_openrouter_pricing(model_name: str) -> Optional[ModelPricing]:
         ok = False
         try:
             import requests
-            resp = requests.get("https://openrouter.ai/api/v1/models", timeout=4)
+            resp = requests.get("https://openrouter.ai/api/v1/models?output_modalities=all", timeout=4)
             if resp.status_code == 200:
                 data = resp.json().get("data", [])
                 ok = bool(data)
