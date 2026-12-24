@@ -99,7 +99,7 @@ describe('Arricchimento', () => {
     render(<GeneratedElement lessonId={7} element={{ ...idea, asset_image: 'assets/enrichment/image.png', asset_html: 'assets/enrichment/view.html' }} />)
     const frame = screen.getByTitle(idea.title)
     expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
-    expect(frame).toHaveAttribute('src', '/api/v1/lessons/7/assets/enrichment/view.html')
+    expect(frame).toHaveAttribute('src', '/api/v1/lessons/7/assets/enrichment/view.html?v=vista1')
     const iframe = frame as HTMLIFrameElement
     window.dispatchEvent(new MessageEvent('message', { source: window, data: { type: 'rt-enrichment-resize', height: 900 } }))
     expect(iframe.style.height).toBe('600px')

@@ -136,6 +136,7 @@ export function ImageViewer() {
     })
   }, [])
 
+  const viewControlsRef = useRef<{ zoomBy: (factor: number) => void; fit: (mode: 'width' | 'contain') => void; real: () => void } | null>(null)
   const handleViewKey = useCallback((key: string) => {
     if (!state) return
     if (key === 'Escape') {
@@ -145,16 +146,16 @@ export function ImageViewer() {
     } else if (key === 'ArrowRight') {
       setIndex(state.index + 1)
     } else if (key === '+' || key === '=') {
-      if (isInteractive) viewControlsRef.current.zoomBy(ZOOM_FACTOR)
+      if (isInteractive) viewControlsRef.current?.zoomBy(ZOOM_FACTOR)
       else zoomImage(ZOOM_FACTOR)
     } else if (key === '-') {
-      if (isInteractive) viewControlsRef.current.zoomBy(1 / ZOOM_FACTOR)
+      if (isInteractive) viewControlsRef.current?.zoomBy(1 / ZOOM_FACTOR)
       else zoomImage(1 / ZOOM_FACTOR)
     } else if (key === '0') {
-      if (isInteractive) viewControlsRef.current.fit('contain')
+      if (isInteractive) viewControlsRef.current?.fit('contain')
       else fitImage()
     } else if (key === '1') {
-      if (isInteractive) viewControlsRef.current.real()
+      if (isInteractive) viewControlsRef.current?.real()
       else realImage()
     }
   }, [state, close, setIndex, isInteractive, zoomImage, fitImage, realImage])
@@ -165,7 +166,6 @@ export function ImageViewer() {
     onKey: handleViewKey,
   })
 
-  const viewControlsRef = useRef({ zoomBy, fit, real })
   useEffect(() => {
     viewControlsRef.current = { zoomBy, fit, real }
   }, [zoomBy, fit, real])

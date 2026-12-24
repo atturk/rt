@@ -216,7 +216,7 @@ describe('EnrichmentPanel', () => {
 
     expect(viewerListener).toHaveBeenCalledTimes(1)
     const customEvent = viewerListener.mock.calls[0][0] as CustomEvent
-    expect(customEvent.detail.images[0].interactiveUrl).toBe('/api/v1/lessons/5/assets/enrichment/apoptosi.html')
+    expect(customEvent.detail.images[0].interactiveUrl).toBe('/api/v1/lessons/5/assets/enrichment/apoptosi.html?v=vista1')
 
     window.removeEventListener('rt-image-viewer-open', viewerListener)
   })

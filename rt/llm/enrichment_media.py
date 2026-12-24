@@ -231,11 +231,16 @@ const activate = () => {
   if (state.active) return;
   state.active = true;
   document.documentElement.style.overflow = 'hidden';
-  document.body.style.overflow = 'hidden';
+  // Solo <html> taglia (al viewport): con overflow sul body la parte scalata oltre l'altezza originale sparirebbe.
   document.body.style.margin = '0';
   document.body.style.padding = '0';
   root.style.margin = '0';
   root.style.transformOrigin = '0 0';
+  // Il contenuto largo (es. schemi) scorre dentro il root: senza allargarlo, la scala lo taglierebbe.
+  const overflowW = root.scrollWidth > root.clientWidth + 1;
+  root.style.overflow = 'visible';
+  root.style.maxWidth = 'none';
+  if (overflowW) root.style.width = `${root.scrollWidth}px`;
 };
 
 const computeFitScale = (mode, nat, vp) => {
