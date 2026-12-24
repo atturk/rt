@@ -77,7 +77,7 @@ Se in Impostazioni un modello decisionale assegna già le immagini, **Descrivi**
 - **Ignora** la nasconde. **Mostra le N idee ignorate** e poi **Ripristina** la riportano.
 - Un'icona sulla riga avvisa che il testo dell'unità è cambiato dopo l'idea; **Riprova** compare se la generazione non è riuscita.
 
-Le idee compaiono anche in fondo alle unità, nel testo: come segnaposto oppure come riga compatta, a scelta in **Impostazioni › Aspetto e lettura › Idee nel testo**.
+Con il pannello Arricchimento aperto le idee compaiono anche in fondo alle unità, nel testo: come segnaposto oppure come riga compatta, a scelta in **Impostazioni › Aspetto e lettura › Idee nel testo**. Con **Proposte nel testo › Sempre** restano visibili anche a pannello chiuso.
 
 Per chiedere un elemento su un punto preciso seleziona il testo, tasto destro › **Genera**, scegli **Interattivo** o **Immagine** e scrivi cosa vuoi vedere. L'elemento si prepara in questo pannello.
 
