@@ -278,6 +278,16 @@ export function useSaveRoute() {
   })
 }
 
+/** Elimina la route secondaria di un job (resta solo la primaria). */
+export function useDeleteRoute() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ job, role }: { job: string; role: string }) =>
+      unwrap(api.DELETE('/api/v1/settings/routes/{job}/{role}', { params: { path: { job, role } } })),
+    onSuccess: () => client.invalidateQueries({ queryKey: settingsKeys.all }),
+  })
+}
+
 /** "Prova" di connessione e modello indicati nel form, anche prima di salvarli: chiamata minima
  * e sincrona. L'esito è solo una prova, non un'impostazione: non invalida nulla. */
 export type ModelTestResult = Schemas['ModelTestOut']
