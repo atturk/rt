@@ -20,7 +20,6 @@
 
 <p>
   <a href="https://github.com/atturk/rt/releases/latest"><img src="https://img.shields.io/github/v/release/atturk/rt?label=versione&color=155f52" alt="Ultima versione"></a>
-  <a href="https://github.com/atturk/rt/releases"><img src="https://img.shields.io/github/downloads/atturk/rt/total?label=download&color=155f52" alt="Download"></a>
   <img src="https://img.shields.io/badge/macOS%20%7C%20Windows-155f52" alt="macOS e Windows">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licenza-AGPL--3.0-155f52" alt="Licenza AGPL-3.0"></a>
 </p>
