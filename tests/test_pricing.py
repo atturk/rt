@@ -299,3 +299,124 @@ def test_openrouter_models_retry_after_a_network_error():
         pr._OPENROUTER_DYNAMIC_CACHE.clear()
         pr._OPENROUTER_DYNAMIC_FETCHED = True
         pr._OPENROUTER_RETRY_AT = 0.0
+
+
+def test_openrouter_alias_target_negative_reasoning_and_image_only():
+    import rt.llm.pricing as pr
+    from unittest.mock import MagicMock, patch
+
+    pr._OPENROUTER_BATCH_MODELS.clear()
+    pr._OPENROUTER_DYNAMIC_CACHE.clear()
+    pr._OPENROUTER_IMAGE_ONLY_MODELS.clear()
+    pr._OPENROUTER_CONTEXT_LENGTHS.clear()
+    pr._OPENROUTER_DYNAMIC_FETCHED = False
+    pr._OPENROUTER_RETRY_AT = 0.0
+
+    fake_resp = MagicMock(status_code=200)
+    fake_resp.json.return_value = {
+        "data": [
+            {
+                "id": "openai/gpt-6-luna",
+                "context_length": 128000,
+                "architecture": {"output_modalities": ["text"]},
+                "pricing": {
+                    "prompt": "0.000001",
+                    "completion": "0.000004",
+                    "internal_reasoning": "0.000008",
+                    "input_cache_read": "0.0000005",
+                },
+            },
+            {
+                "id": "~openai/gpt-luna-latest",
+                "alias_target": {"slug": "openai/gpt-6-luna", "name": "GPT 6 Luna"},
+                "pricing": {"prompt": "-1", "completion": "-1"},
+            },
+            {
+                "id": "~anthropic/claude-luna-direct",
+                "pricing": {"prompt": "0.000002", "completion": "0.000010", "internal_reasoning": "0"},
+            },
+            {
+                "id": "~unbiased/pareto-latest",
+                "pricing": {"prompt": "-1", "completion": "-1"},
+            },
+            {
+                "id": "meta/muse-image",
+                "architecture": {"output_modalities": ["image"]},
+                "pricing": {"prompt": "0", "completion": "0", "image_output": "0.00003"},
+            },
+            {
+                "id": "meta/muse-image-no-rate",
+                "architecture": {"output_modalities": ["image"]},
+                "pricing": {"prompt": "0", "completion": "0"},
+            },
+            {
+                "id": "vendor/image-by-price",
+                "architecture": {"output_modalities": ["text", "image"]},
+                "pricing": {"prompt": "0", "completion": "0", "image_output": "0.00002"},
+            },
+            {
+                "id": "vendor/missing-completion",
+                "pricing": {"prompt": "0.000001"},
+            },
+            {
+                "id": "vendor/bad-numbers",
+                "pricing": {"prompt": "abc", "completion": "0.000002"},
+            },
+        ]
+    }
+    try:
+        with patch("requests.get", return_value=fake_resp):
+            # Alias risolve il target quando il proprio prezzo è -1
+            assert pr.calculate_cost("openrouter", "~openai/gpt-luna-latest", 1_000_000, 1_000_000) == pytest.approx(5.0)
+            alias_info = pr.auto_pricing("openrouter", "~openai/gpt-luna-latest")
+            assert alias_info == {
+                "input_per_million": 1.0,
+                "output_per_million": 4.0,
+                "reasoning_per_million": 8.0,
+                "cached_input_per_million": 0.5,
+                "per_image": False,
+                "source": "openrouter",
+            }
+            # Alias con prezzo proprio (salvato anche senza '~') e internal_reasoning == 0 -> None
+            direct_alias = pr.auto_pricing("openrouter", "~anthropic/claude-luna-direct")
+            assert direct_alias == {
+                "input_per_million": 2.0,
+                "output_per_million": 10.0,
+                "reasoning_per_million": None,
+                "cached_input_per_million": None,
+                "per_image": False,
+                "source": "openrouter",
+            }
+            # Prezzo -1 senza target valido -> None (mai negativo)
+            assert pr.calculate_cost("openrouter", "~unbiased/pareto-latest", 1000, 1000) is None
+            assert pr.auto_pricing("openrouter", "~unbiased/pareto-latest") is None
+            # Campi mancanti o non numerici -> None
+            assert pr.calculate_cost("openrouter", "vendor/missing-completion", 1000, 1000) is None
+            assert pr.auto_pricing("openrouter", "vendor/missing-completion") is None
+            assert pr.auto_pricing("openrouter", "vendor/bad-numbers") is None
+            # Modelli immagine: mai gratis (0.0), calculate_cost e estimate_lesson_cost -> None
+            for img_model in ("meta/muse-image", "meta/muse-image-no-rate", "vendor/image-by-price"):
+                assert pr.calculate_cost("openrouter", img_model, 1000, 1000) is None
+                assert pr.estimate_lesson_cost("openrouter", img_model) is None
+                assert pr.auto_pricing("openrouter", img_model) == {
+                    "input_per_million": None,
+                    "output_per_million": None,
+                    "reasoning_per_million": None,
+                    "cached_input_per_million": None,
+                    "per_image": True,
+                    "source": "openrouter",
+                }
+            assert pr._OPENROUTER_DYNAMIC_CACHE["meta/muse-image"].image_output_per_million == 30.0
+            assert "meta/muse-image-no-rate" not in pr._OPENROUTER_DYNAMIC_CACHE
+            # auto_pricing è solo per OpenRouter
+            assert pr.auto_pricing("google", "gemini-2.5-flash") is None
+            assert pr.auto_pricing("deepseek", "deepseek-chat") is None
+            # Modello sconosciuto -> None
+            assert pr.auto_pricing("openrouter", "unknown/never-seen-xyz") is None
+    finally:
+        pr._OPENROUTER_BATCH_MODELS.clear()
+        pr._OPENROUTER_DYNAMIC_CACHE.clear()
+        pr._OPENROUTER_IMAGE_ONLY_MODELS.clear()
+        pr._OPENROUTER_CONTEXT_LENGTHS.clear()
+        pr._OPENROUTER_DYNAMIC_FETCHED = True
+        pr._OPENROUTER_RETRY_AT = 0.0

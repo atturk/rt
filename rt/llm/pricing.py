@@ -21,6 +21,10 @@ class ModelPricing(BaseModel):
         default=None,
         description="Costo in USD per 1M token di reasoning (se diverso da output standard)"
     )
+    image_output_per_million: Optional[float] = Field(
+        default=None, ge=0,
+        description="Costo in USD per 1M token immagine in output (modelli immagine)"
+    )
 
 
 # Pricing di riferimento (stime basate sui listini ufficiali pubblici)
@@ -73,10 +77,124 @@ DEFAULT_PRICING: Dict[str, Dict[str, ModelPricing]] = {
 _OPENROUTER_DYNAMIC_CACHE: Dict[str, Optional[ModelPricing]] = {}
 _OPENROUTER_CONTEXT_LENGTHS: Dict[str, int] = {}
 _OPENROUTER_BATCH_MODELS: set[str] = set()
+_OPENROUTER_IMAGE_ONLY_MODELS: set[str] = set()
 _OPENROUTER_DYNAMIC_FETCHED: bool = False
 # Dopo un errore di rete si riprova, ma non prima di 5 minuti (niente attese di 4 s a ogni chiamata).
 _OPENROUTER_RETRY_AT: float = 0.0
 _OPENROUTER_RETRY_SECONDS = 300.0
+
+
+def _parse_per_million(raw: Any) -> Optional[float]:
+    """Converte un prezzo USD/token del listino OpenRouter in USD/1M token.
+    Restituisce None per valori mancanti, non numerici, negativi (es. '-1') o non finiti."""
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        val = float(raw)
+    except (ValueError, TypeError):
+        return None
+    if not math.isfinite(val) or val < 0:
+        return None
+    return round(val * 1_000_000.0, 6)
+
+
+def _is_image_only_modalities(item: Dict[str, Any]) -> bool:
+    arch = item.get("architecture")
+    if not isinstance(arch, dict):
+        return False
+    out_mods = arch.get("output_modalities")
+    if not isinstance(out_mods, list):
+        return False
+    mods = {str(m).lower().strip() for m in out_mods if isinstance(m, str)}
+    return "image" in mods and "text" not in mods
+
+
+def _parse_openrouter_models_payload(data: list[Any]) -> None:
+    """Popola cache prezzi, lunghezze contesto, varianti :batch e modelli immagine dal listino OpenRouter."""
+    pending_aliases: list[tuple[str, str, str]] = []
+
+    for item in data:
+        if not isinstance(item, dict) or "id" not in item:
+            continue
+        raw_id = str(item["id"]).lower().strip()
+        clean_id = raw_id.lstrip("~")
+        if not raw_id:
+            continue
+
+        if raw_id.endswith(":batch"):
+            _OPENROUTER_BATCH_MODELS.add(raw_id[:-len(":batch")])
+            if clean_id != raw_id and clean_id.endswith(":batch"):
+                _OPENROUTER_BATCH_MODELS.add(clean_id[:-len(":batch")])
+
+        length = item.get("context_length")
+        if type(length) is int and length > 0:
+            _OPENROUTER_CONTEXT_LENGTHS[raw_id] = length
+            if clean_id != raw_id:
+                _OPENROUTER_CONTEXT_LENGTHS.setdefault(clean_id, length)
+
+        image_only = _is_image_only_modalities(item)
+        entry: Optional[ModelPricing] = None
+        p_info = item.get("pricing")
+        if isinstance(p_info, dict):
+            p_in = _parse_per_million(p_info.get("prompt"))
+            p_out = _parse_per_million(p_info.get("completion"))
+            p_cache = _parse_per_million(p_info.get("input_cache_read"))
+            p_reason_raw = _parse_per_million(p_info.get("internal_reasoning"))
+            p_reason = p_reason_raw if p_reason_raw is not None and p_reason_raw != 0 else None
+            p_img_raw = _parse_per_million(p_info.get("image_output"))
+            p_img_out = p_img_raw if p_img_raw is not None and p_img_raw > 0 else None
+
+            if p_in is not None and p_out is not None:
+                if image_only or (p_in == 0.0 and p_out == 0.0 and p_img_out is not None):
+                    _OPENROUTER_IMAGE_ONLY_MODELS.add(raw_id)
+                    _OPENROUTER_IMAGE_ONLY_MODELS.add(clean_id)
+                    if p_in == 0.0 and p_out == 0.0 and p_img_out is None:
+                        # Output solo immagine senza prezzo immagine noto: mai registrarlo come gratis (0).
+                        entry = None
+                    else:
+                        entry = ModelPricing(
+                            input_per_million=p_in,
+                            output_per_million=p_out,
+                            cached_input_per_million=p_cache,
+                            reasoning_per_million=p_reason,
+                            image_output_per_million=p_img_out,
+                        )
+                else:
+                    entry = ModelPricing(
+                        input_per_million=p_in,
+                        output_per_million=p_out,
+                        cached_input_per_million=p_cache,
+                        reasoning_per_million=p_reason,
+                        image_output_per_million=p_img_out,
+                    )
+            elif image_only:
+                _OPENROUTER_IMAGE_ONLY_MODELS.add(raw_id)
+                _OPENROUTER_IMAGE_ONLY_MODELS.add(clean_id)
+        elif image_only:
+            _OPENROUTER_IMAGE_ONLY_MODELS.add(raw_id)
+            _OPENROUTER_IMAGE_ONLY_MODELS.add(clean_id)
+
+        if entry is not None:
+            _OPENROUTER_DYNAMIC_CACHE[raw_id] = entry
+            if clean_id != raw_id and _OPENROUTER_DYNAMIC_CACHE.get(clean_id) is None:
+                _OPENROUTER_DYNAMIC_CACHE[clean_id] = entry
+
+        alias_target = item.get("alias_target")
+        if isinstance(alias_target, dict) and alias_target.get("slug"):
+            target_slug = str(alias_target["slug"]).lower().strip().lstrip("~")
+            if target_slug:
+                pending_aliases.append((raw_id, clean_id, target_slug))
+
+    for raw_id, clean_id, target_slug in pending_aliases:
+        if _OPENROUTER_DYNAMIC_CACHE.get(raw_id) is None:
+            target_entry = _OPENROUTER_DYNAMIC_CACHE.get(target_slug)
+            if target_entry is not None:
+                _OPENROUTER_DYNAMIC_CACHE[raw_id] = target_entry
+                if _OPENROUTER_DYNAMIC_CACHE.get(clean_id) is None:
+                    _OPENROUTER_DYNAMIC_CACHE[clean_id] = target_entry
+            if target_slug in _OPENROUTER_IMAGE_ONLY_MODELS:
+                _OPENROUTER_IMAGE_ONLY_MODELS.add(raw_id)
+                _OPENROUTER_IMAGE_ONLY_MODELS.add(clean_id)
 
 
 def openrouter_batch_models(*, fetch: bool = True) -> list[str]:
@@ -107,29 +225,8 @@ def _get_dynamic_openrouter_pricing(model_name: str) -> Optional[ModelPricing]:
             if resp.status_code == 200:
                 data = resp.json().get("data", [])
                 ok = bool(data)
-                for item in data:
-                    if isinstance(item, dict) and "id" in item:
-                        raw_id = str(item["id"]).lower().strip()
-                        if raw_id.endswith(":batch"):
-                            _OPENROUTER_BATCH_MODELS.add(raw_id[:-len(":batch")])
-                        length = item.get("context_length")
-                        if type(length) is int and length > 0:
-                            _OPENROUTER_CONTEXT_LENGTHS[str(item["id"]).lower().strip()] = length
-                    if isinstance(item, dict) and "id" in item and "pricing" in item:
-                        mid = str(item["id"]).lower().strip()
-                        p_info = item["pricing"]
-                        if isinstance(p_info, dict):
-                            try:
-                                p_in = float(p_info.get("prompt", 0)) * 1_000_000.0
-                                p_out = float(p_info.get("completion", 0)) * 1_000_000.0
-                                _OPENROUTER_DYNAMIC_CACHE[mid] = ModelPricing(
-                                    input_per_million=round(p_in, 6),
-                                    output_per_million=round(p_out, 6),
-                                    cached_input_per_million=(round(float(p_info["input_cache_read"]) * 1_000_000, 6)
-                                                              if p_info.get("input_cache_read") is not None else None),
-                                )
-                            except (ValueError, TypeError):
-                                pass
+                if isinstance(data, list):
+                    _parse_openrouter_models_payload(data)
         except Exception:
             pass
         if not ok:
@@ -233,6 +330,101 @@ def _lookup_pricing(prov_clean: str, mod_clean: str, custom_pricing: Optional[Di
     return pricing, 1.0
 
 
+def _lookup_default_openrouter_pricing(mod_clean: str) -> Optional[ModelPricing]:
+    prov_models = DEFAULT_PRICING.get("openrouter", {})
+    if mod_clean in prov_models:
+        return prov_models[mod_clean]
+    query_tokens = [s for s in mod_clean.replace("/", "-").split("-") if s]
+    for k, v in sorted(prov_models.items(), key=lambda item: len(item[0]), reverse=True):
+        k_tokens = [s for s in k.lstrip("~").replace("/", "-").split("-") if s]
+        if k_tokens == query_tokens:
+            return v
+    return None
+
+
+def _is_image_only_pricing(prov_clean: str, mod_clean: str, pricing: Optional[ModelPricing]) -> bool:
+    if pricing is not None:
+        if (
+            pricing.image_output_per_million is not None
+            and pricing.input_per_million == 0.0
+            and pricing.output_per_million == 0.0
+        ):
+            return True
+    if prov_clean == "openrouter" and mod_clean in _OPENROUTER_IMAGE_ONLY_MODELS:
+        return True
+    return False
+
+
+def auto_pricing(provider: str, model: str) -> Optional[dict[str, Any]]:
+    """Prezzo automatico (senza custom) per OpenRouter, oppure None se sconosciuto."""
+    prov_clean = (provider or "").lower().strip()
+    if prov_clean != "openrouter":
+        return None
+    mod_clean = (model or "").lower().strip().lstrip("~")
+    if not mod_clean:
+        return None
+
+    multiplier = 1.0
+    pricing = _get_dynamic_openrouter_pricing(mod_clean)
+    lookup_mod = mod_clean
+    if pricing is None and mod_clean not in _OPENROUTER_IMAGE_ONLY_MODELS and mod_clean.endswith(":batch"):
+        base_mod = mod_clean[:-len(":batch")]
+        pricing = _get_dynamic_openrouter_pricing(base_mod)
+        if pricing is not None or base_mod in _OPENROUTER_IMAGE_ONLY_MODELS:
+            lookup_mod = base_mod
+            multiplier = 0.5
+
+    if _is_image_only_pricing(prov_clean, lookup_mod, pricing):
+        return {
+            "input_per_million": None,
+            "output_per_million": None,
+            "reasoning_per_million": None,
+            "cached_input_per_million": None,
+            "per_image": True,
+            "source": "openrouter",
+        }
+
+    if pricing is None:
+        pricing = _lookup_catalog_pricing(prov_clean, mod_clean)
+    if pricing is None:
+        pricing = _lookup_default_openrouter_pricing(mod_clean)
+    if pricing is None and mod_clean.endswith(":batch"):
+        base_mod = mod_clean[:-len(":batch")]
+        pricing = _lookup_catalog_pricing(prov_clean, base_mod) or _lookup_default_openrouter_pricing(base_mod)
+        if pricing is not None:
+            multiplier = 0.5
+
+    if pricing is None:
+        return None
+
+    if _is_image_only_pricing(prov_clean, mod_clean, pricing):
+        return {
+            "input_per_million": None,
+            "output_per_million": None,
+            "reasoning_per_million": None,
+            "cached_input_per_million": None,
+            "per_image": True,
+            "source": "openrouter",
+        }
+
+    return {
+        "input_per_million": round(pricing.input_per_million * multiplier, 6),
+        "output_per_million": round(pricing.output_per_million * multiplier, 6),
+        "reasoning_per_million": (
+            round(pricing.reasoning_per_million * multiplier, 6)
+            if pricing.reasoning_per_million is not None
+            else None
+        ),
+        "cached_input_per_million": (
+            round(pricing.cached_input_per_million * multiplier, 6)
+            if pricing.cached_input_per_million is not None
+            else None
+        ),
+        "per_image": False,
+        "source": "openrouter",
+    }
+
+
 # Provider in cui output_tokens (completion_tokens) include già reasoning_tokens.
 PROVIDERS_WITH_REASONING_IN_OUTPUT = frozenset({
     "openrouter",
@@ -269,6 +461,22 @@ def calculate_cost(
 
     pricing, multiplier = _lookup_pricing(prov_clean, mod_clean, custom_pricing)
     if pricing is None:
+        return None
+
+    has_custom = bool(custom_pricing and prov_clean in custom_pricing and mod_clean in custom_pricing[prov_clean])
+    if (
+        pricing.image_output_per_million is not None
+        and pricing.input_per_million == 0.0
+        and pricing.output_per_million == 0.0
+    ):
+        return None
+    if (
+        not has_custom
+        and prov_clean == "openrouter"
+        and mod_clean in _OPENROUTER_IMAGE_ONLY_MODELS
+        and pricing.input_per_million == 0.0
+        and pricing.output_per_million == 0.0
+    ):
         return None
 
     cached_tok = min(max(0, cached_input_tokens or 0), max(0, in_tok))
