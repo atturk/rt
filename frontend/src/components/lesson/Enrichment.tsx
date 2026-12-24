@@ -4,6 +4,7 @@ import { AlertCircle, Loader2, RotateCcw, Sparkles, TriangleAlert, X } from 'luc
 import { useEnrichment, useEnrichmentActions, type Element } from '@/api/enrichment'
 import { assetUrl, ideaFamily, ideaTooltip, kindLabel } from '@/lib/enrichment'
 import { usePreference } from '@/lib/preferences'
+import { useEnrichmentPanelOpen } from '@/lib/enrichmentPanelOpen'
 import { cn } from '@/lib/utils'
 import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { JobProgress } from '@/components/JobProgress'
@@ -305,7 +306,10 @@ export function EnrichmentSlots({ root, lessonId, documentKey, enabled = true }:
 /** Schede dell'arricchimento nei riquadri delle unità (elementi DOM già al loro posto). */
 export function EnrichmentPortals({ slots, lessonId, enabled = true }: { slots: Record<string, HTMLElement>; lessonId: number; enabled?: boolean }) {
   const query = useEnrichment(lessonId, { enabled })
-  return <>{query.data?.elements.filter(e => (e.asset_image && e.status !== 'dismissed') || ['queued', 'generating', 'error'].includes(e.status) || e.status === 'suggestion' && !e.stale)
+  const panelOpen = useEnrichmentPanelOpen()
+  const [ideasShown] = usePreference<'arricchimento' | 'sempre'>('enrichment.idee-visibili', 'arricchimento')
+  const showIdeas = panelOpen || ideasShown === 'sempre'
+  return <>{query.data?.elements.filter(e => (e.asset_image && e.status !== 'dismissed') || ['queued', 'generating', 'error'].includes(e.status) || e.status === 'suggestion' && !e.stale && showIdeas)
     .map(e => slots[e.unit_id]
       ? createPortal(
           e.asset_image ? <EnrichmentCard element={e} lessonId={lessonId} /> : <IdeaInline element={e} lessonId={lessonId} />,
