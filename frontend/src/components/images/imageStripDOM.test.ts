@@ -113,7 +113,7 @@ describe('imageStripDOM', () => {
     expect(slot.hidden).toBe(true)
     const button = container.querySelector<HTMLButtonElement>('.rt-unit-images-button')!
     expect(button.textContent).toBe('2')
-    expect(button.nextElementSibling).toHaveClass('rt-timecode')
+    expect(button.previousElementSibling).toHaveClass('rt-timecode')
     button.click()
     expect(slot.hidden).toBe(false)
     expect(button.getAttribute('aria-label')).toBe('Nascondi le immagini')

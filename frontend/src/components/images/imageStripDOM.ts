@@ -338,8 +338,9 @@ export function mountDocumentImageStrips(
       unmountDomTooltip(button)
       mountDomTooltip(button, label)
     }, { shortcut: hasShortcut })
-    // Nello Studio il timecode resta al suo posto e la graffetta lo segue; nell'editor la graffetta precede.
-    if (hasShortcut) meta.append(button)
+    // Il timecode resta al suo posto e la graffetta lo segue subito (Studio e documento della lezione).
+    const time = meta.querySelector(':scope > .rt-timecode')
+    if (time) time.after(button)
     else meta.prepend(button)
     cleanups.push(() => {
       unmountDomTooltip(button)
