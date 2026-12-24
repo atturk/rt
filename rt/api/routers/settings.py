@@ -199,6 +199,15 @@ class RewriteSettings(BaseModel):
     parallel_macros: int = Field(default=4, ge=1, le=8)
 
 
+class AutoModelPricing(BaseModel):
+    input_per_million: Optional[float] = None
+    output_per_million: Optional[float] = None
+    reasoning_per_million: Optional[float] = None
+    cached_input_per_million: Optional[float] = None
+    per_image: bool = False
+    source: str = "openrouter"
+
+
 class Settings(BaseModel):
     worker: WorkerSettings
     notices: NoticeSettings
@@ -208,6 +217,10 @@ class Settings(BaseModel):
     connections: List[Connection]
     credentials: List[CredentialState]
     pricing: Dict[str, Dict[str, Dict[str, Any]]]
+    auto_pricing: Dict[str, Dict[str, AutoModelPricing]] = Field(
+        default_factory=dict,
+        description="Prezzi automatici letti dal listino del provider (solo OpenRouter)",
+    )
     preferences: PreferencesSettings = Field(default_factory=PreferencesSettings, description="Preferenze generali")
     stati_studio: List[CustomStudyStatusIn] = Field(default_factory=list, description="Stati di studio personalizzati")
     ordine_stati_studio: List[str] = Field(default_factory=lambda: ["da-imparare", "in-apprendimento", "appreso", "ignorata"], description="Ordine di tutti gli stati di studio")

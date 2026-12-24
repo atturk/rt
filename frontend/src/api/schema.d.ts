@@ -4566,6 +4566,27 @@ export interface components {
             /** Titolo */
             titolo: string;
         };
+        /** AutoModelPricing */
+        AutoModelPricing: {
+            /** Cached Input Per Million */
+            cached_input_per_million?: number | null;
+            /** Input Per Million */
+            input_per_million?: number | null;
+            /** Output Per Million */
+            output_per_million?: number | null;
+            /**
+             * Per Image
+             * @default false
+             */
+            per_image: boolean;
+            /** Reasoning Per Million */
+            reasoning_per_million?: number | null;
+            /**
+             * Source
+             * @default openrouter
+             */
+            source: string;
+        };
         /** BatchIn */
         BatchIn: {
             /** Lesson Ids */
@@ -6593,6 +6614,11 @@ export interface components {
             mode: "static" | "interactive";
             /** Prompt */
             prompt?: string | null;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
             /** Request */
             request?: string | null;
             /** Selection */
@@ -9625,6 +9651,15 @@ export interface components {
         };
         /** Settings */
         Settings: {
+            /**
+             * Auto Pricing
+             * @description Prezzi automatici letti dal listino del provider (solo OpenRouter)
+             */
+            auto_pricing?: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["AutoModelPricing"];
+                };
+            };
             /** Connections */
             connections: components["schemas"]["Connection"][];
             /** Credentials */

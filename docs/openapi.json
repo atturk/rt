@@ -738,6 +738,66 @@
         "title": "ArchiveUsage",
         "type": "object"
       },
+      "AutoModelPricing": {
+        "properties": {
+          "cached_input_per_million": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Input Per Million"
+          },
+          "input_per_million": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Per Million"
+          },
+          "output_per_million": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Per Million"
+          },
+          "per_image": {
+            "default": false,
+            "title": "Per Image",
+            "type": "boolean"
+          },
+          "reasoning_per_million": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Per Million"
+          },
+          "source": {
+            "default": "openrouter",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "title": "AutoModelPricing",
+        "type": "object"
+      },
       "BatchIn": {
         "properties": {
           "lesson_ids": {
@@ -5768,6 +5828,11 @@
               }
             ],
             "title": "Prompt"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
           },
           "request": {
             "anyOf": [
@@ -12607,6 +12672,17 @@
       },
       "Settings": {
         "properties": {
+          "auto_pricing": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/AutoModelPricing"
+              },
+              "type": "object"
+            },
+            "description": "Prezzi automatici letti dal listino del provider (solo OpenRouter)",
+            "title": "Auto Pricing",
+            "type": "object"
+          },
           "connections": {
             "items": {
               "$ref": "#/components/schemas/Connection"

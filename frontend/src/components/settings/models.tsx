@@ -914,7 +914,11 @@ function ConnectionItem({
           <ConnectionSubSection
             id={costsId}
             title="Modelli e costi"
-            info="USD per milione di token: input, output, ragionamento. Vuoto = costo non stimato."
+            info={
+              connection.provider === 'openrouter'
+                ? 'USD per milione di token: input, output, ragionamento. In grigio il prezzo automatico di OpenRouter; scrivi un valore per sostituirlo.'
+                : 'USD per milione di token: input, output, ragionamento. Vuoto = costo non stimato.'
+            }
             chip={<Badge tone="neutral">{modelsLabel}</Badge>}
             open={modelsOpen}
             onToggle={() => setModelsOpen((v) => !v)}

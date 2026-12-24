@@ -304,3 +304,58 @@ def test_save_single_preference_preserves_other_settings(api_client, ws):
     assert after["review"]["parallel_units"] == 7
     assert after["telegram"]["enabled"] is True
 
+
+def test_settings_snapshot_includes_auto_pricing_only_for_openrouter(api_client, ws, monkeypatch):
+    import rt.llm.pricing as pr
+
+    monkeypatch.setattr(pr, "_OPENROUTER_DYNAMIC_FETCHED", True)
+    monkeypatch.setattr(pr, "_OPENROUTER_RETRY_AT", 0.0)
+    monkeypatch.setitem(
+        pr._OPENROUTER_DYNAMIC_CACHE,
+        "openai/gpt-6-luna",
+        pr.ModelPricing(input_per_million=0.1, output_per_million=0.4, reasoning_per_million=0.8),
+    )
+    monkeypatch.setitem(pr._OPENROUTER_DYNAMIC_CACHE, "vendor/from-phase", pr.ModelPricing(input_per_million=1.5, output_per_million=6.0))
+    pr._OPENROUTER_IMAGE_ONLY_MODELS.add("meta/muse-image")
+    try:
+        res_or = api_client.post(
+            "/api/v1/settings/connections",
+            json={"name": "OR", "provider": "openrouter", "api_keys": [KEY_A]},
+        )
+        assert res_or.status_code == 201, res_or.text
+        for model in ("openai/gpt-6-luna", "meta/muse-image"):
+            r = api_client.post("/api/v1/settings/connections/OR/models", json={"model": model})
+            assert r.status_code == 200, r.text
+        r_phase = api_client.put(
+            "/api/v1/settings/phases/outline",
+            json={"connection": "OR", "model": "vendor/from-phase", "batch": False},
+        )
+        assert r_phase.status_code == 200, r_phase.text
+
+        res_ds = api_client.post(
+            "/api/v1/settings/connections",
+            json={"name": "DS", "provider": "deepseek", "api_keys": [KEY_B]},
+        )
+        assert res_ds.status_code == 201, res_ds.text
+        r_ds = api_client.post("/api/v1/settings/connections/DS/models", json={"model": "deepseek-chat"})
+        assert r_ds.status_code == 200, r_ds.text
+
+        snap = api_client.get("/api/v1/settings").json()
+        assert set(snap["auto_pricing"].keys()) == {"openrouter"}
+        or_prices = snap["auto_pricing"]["openrouter"]
+        assert or_prices["openai/gpt-6-luna"] == {
+            "input_per_million": 0.1,
+            "output_per_million": 0.4,
+            "reasoning_per_million": 0.8,
+            "cached_input_per_million": None,
+            "per_image": False,
+            "source": "openrouter",
+        }
+        assert or_prices["vendor/from-phase"]["input_per_million"] == 1.5
+        assert or_prices["meta/muse-image"]["per_image"] is True
+        assert or_prices["meta/muse-image"]["input_per_million"] is None
+    finally:
+        pr._OPENROUTER_DYNAMIC_CACHE.pop("openai/gpt-6-luna", None)
+        pr._OPENROUTER_DYNAMIC_CACHE.pop("vendor/from-phase", None)
+        pr._OPENROUTER_IMAGE_ONLY_MODELS.discard("meta/muse-image")
+
