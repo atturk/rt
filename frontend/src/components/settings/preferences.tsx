@@ -20,6 +20,7 @@ import { useGeneralPreference } from './useGeneralPreference'
 export function AppearanceSection({ settings }: { settings: Settings }) {
   const [theme, setTheme] = usePreference<ThemePreference>('theme', 'sistema')
   const [ideasInlineStyle, setIdeasInlineStyle] = usePreference<'segnaposto' | 'riga'>('enrichment.idee-nel-testo', 'segnaposto')
+  const [ideasShown, setIdeasShown] = usePreference<'arricchimento' | 'sempre'>('enrichment.idee-visibili', 'arricchimento')
   const [rsvp, setRsvp] = useRsvpPrefs()
   const [copy, setCopy] = useCopyFormat()
   const [rate, setRate] = usePreference('audio.rate', 1)
@@ -94,6 +95,18 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
             value={ideasInlineStyle}
             onChange={setIdeasInlineStyle}
             options={[{ value: 'segnaposto', label: 'Segnaposto' }, { value: 'riga', label: 'Riga' }]}
+          />
+        }
+      />
+      <SettingsRow
+        label="Proposte nel testo"
+        info="Le idee non ancora generate compaiono in fondo alle unità solo col pannello Arricchimento aperto, oppure sempre"
+        control={
+          <SlideToggle
+            label="Proposte nel testo"
+            value={ideasShown}
+            onChange={setIdeasShown}
+            options={[{ value: 'arricchimento', label: 'Con Arricchimento' }, { value: 'sempre', label: 'Sempre' }]}
           />
         }
       />

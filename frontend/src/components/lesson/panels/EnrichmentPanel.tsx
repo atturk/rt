@@ -52,6 +52,7 @@ import { MediaSelectionBar } from './MediaSelectionBar'
 import { ImageInfoModal, type ImageInfoTarget } from '@/components/images/ImageInfoModal'
 import { DescribeHintDialog } from '@/components/images/DescribeHintDialog'
 import { usePreference } from '@/lib/preferences'
+import { useMarkEnrichmentPanelOpen } from '@/lib/enrichmentPanelOpen'
 
 const ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp,.heic,.gif,application/pdf,image/*'
 
@@ -82,6 +83,7 @@ function scrollToMedia(target: { imageName?: string | null; unitId?: string | nu
 export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const params = useParams()
   const id = lessonId ?? Number(params.lessonId)
+  useMarkEnrichmentPanelOpen()
 
   const images = useLessonImages(id)
   const refreshImages = useRefreshImages(id)

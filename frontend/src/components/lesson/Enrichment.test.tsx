@@ -6,6 +6,7 @@ import { useRef, type ReactNode } from 'react'
 import { PREFERENCES_KEY } from '@/lib/preferences'
 import { EnrichmentCard, EnrichmentSlots, GeneratedElement, IdeaInline, type IdeaInlineVariant } from './Enrichment'
 import type { Element } from '@/api/enrichment'
+import { useMarkEnrichmentPanelOpen } from '@/lib/enrichmentPanelOpen'
 
 const mocks = vi.hoisted(() => ({ generate: vi.fn(), action: vi.fn(), refresh: vi.fn(), elements: [] as unknown[] }))
 vi.mock('@/api/enrichment', () => ({
@@ -20,9 +21,9 @@ const idea: Element = { id: 'abc', unit_id: '1.1', kind: 'interactive', form: 's
   concept: 'Rappresenta la matrice', mode: 'interactive', status: 'suggestion', source_hash: 'hash', utility: .95, stale: false,
   manual: false, edited: false, job_id: null, error: null, asset_image: null, asset_html: null }
 
-function renderWithPrefs(ui: ReactNode, variant?: IdeaInlineVariant) {
+function renderWithPrefs(ui: ReactNode, variant?: IdeaInlineVariant, extra: Record<string, unknown> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  client.setQueryData(PREFERENCES_KEY, variant ? { 'enrichment.idee-nel-testo': variant } : {})
+  client.setQueryData(PREFERENCES_KEY, { ...(variant ? { 'enrichment.idee-nel-testo': variant } : {}), ...extra })
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>{ui}</MemoryRouter>
@@ -114,9 +115,24 @@ describe('Arricchimento', () => {
       return <><div ref={ref} dangerouslySetInnerHTML={{ __html: '<h3 data-unit-id="1.1">1.1 Matrice</h3><p>Testo della fonte</p><h3 data-unit-id="1.2">1.2 Successiva</h3><p>Altro testo</p>' }} />
         <EnrichmentSlots root={ref} lessonId={7} documentKey="document" /></>
     }
-    const { container } = renderWithPrefs(<Document />)
+    const { container } = renderWithPrefs(<Document />, undefined, { 'enrichment.idee-visibili': 'sempre' })
     await waitFor(() => expect(screen.getByText(idea.title)).toBeInTheDocument())
     expect(container.querySelector('p')?.nextElementSibling).toHaveClass('rt-enrichment-slot')
     expect(container.querySelector('[data-enrichment-id="dismissed"]')).toBeNull()
+  })
+
+  it('mostra le proposte nel testo solo col pannello Arricchimento aperto', async () => {
+    mocks.elements = [idea]
+    function Panel() { useMarkEnrichmentPanelOpen(); return null }
+    function Document({ panel }: { panel: boolean }) {
+      const ref = useRef<HTMLDivElement>(null)
+      return <><div ref={ref} dangerouslySetInnerHTML={{ __html: '<h3 data-unit-id="1.1">1.1 Matrice</h3><p>Testo</p>' }} />
+        <EnrichmentSlots root={ref} lessonId={7} documentKey="document" />{panel && <Panel />}</>
+    }
+    const { rerender } = renderWithPrefs(<Document panel={false} />)
+    await waitFor(() => expect(document.querySelector('.rt-enrichment-slot')).not.toBeNull())
+    expect(screen.queryByText(idea.title)).toBeNull()
+    rerender(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Document panel /></MemoryRouter></QueryClientProvider>)
+    await waitFor(() => expect(screen.getByText(idea.title)).toBeInTheDocument())
   })
 })
