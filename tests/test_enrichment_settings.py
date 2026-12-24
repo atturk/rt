@@ -42,3 +42,18 @@ def test_automatic_enrichment_options(tmp_path, monkeypatch):
     res2 = automatic_enrichment(str(tmp_path), mock=True, ctx=ctx, with_enrichment=True)
     assert "skipped" not in res2
 
+
+
+def test_new_lesson_toggle_runs_explorer_even_with_decision_job_off(tmp_path, monkeypatch):
+    isolated_workspace(tmp_path, monkeypatch)
+    from rt.core.config import load_config
+    from rt.services.context import RunContext
+    from rt.services.pipeline_service import automatic_enrichment
+    cfg = load_config()
+    cfg.classifier.jobs['enrichment'].mode = 'off'
+    monkeypatch.setattr('rt.core.config.load_config', lambda: cfg)
+    calls = []
+    monkeypatch.setattr('rt.services.enrichment_service.analyze', lambda *a, **k: calls.append(1) or {'ok': True})
+    assert automatic_enrichment(str(tmp_path), mock=True, ctx=RunContext())['skipped'] == 'disabled'
+    assert automatic_enrichment(str(tmp_path), mock=True, ctx=RunContext(), with_enrichment=True) == {'ok': True}
+    assert calls == [1]

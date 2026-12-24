@@ -835,3 +835,15 @@ def test_schema_geometry_check_flags_text_on_border_and_crossed_group_label():
             browser.close()
     assert any("testo fuori dal riquadro" in i and "nodo n" in i for i in issues)
     assert any("titolo del gruppo g attraversato dalla freccia e1" in i for i in issues)
+
+
+def test_scout_reply_trims_overlong_fields_and_extra_ideas():
+    from rt.services.enrichment_service import ScoutReply
+    idea = {"unit_id": "1.1", "kind": "interactive", "form": "schema", "mode": "interactive",
+            "title": "T" * 80, "description": "riga uno\nriga due " + "d" * 200, "concept": "c" * 500,
+            "utility": 0.9, "reason": "r" * 300}
+    reply = ScoutReply.model_validate({"ideas": [idea] * 5})
+    assert len(reply.ideas) == 3
+    first = reply.ideas[0]
+    assert len(first.title) == 60 and len(first.description) <= 140 and "\n" not in first.description
+    assert len(first.concept) == 400 and len(first.reason) == 200

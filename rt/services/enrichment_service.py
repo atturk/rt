@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from rt.core.config import EnrichmentConfig, load_config, classifier_job
 from rt.core.lesson_paths import lesson_path
@@ -62,6 +62,9 @@ class IdeaText(BaseModel):
         return value
 
 
+_SCOUT_LIMITS = {"title": 60, "description": 140, "concept": 400, "reason": 200}
+
+
 class ScoutIdea(IdeaText):
     unit_id: str = Field(min_length=1)
     kind: Kind
@@ -69,9 +72,25 @@ class ScoutIdea(IdeaText):
     utility: float = Field(ge=0, le=1)
     reason: str = Field(default="", max_length=200)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _trim_lengths(cls, values):
+        # Un titolo di 61 caratteri non deve far rifare la chiamata né far fallire l'analisi dell'unità.
+        if isinstance(values, dict):
+            values = dict(values)
+            for key, size in _SCOUT_LIMITS.items():
+                if isinstance(values.get(key), str):
+                    values[key] = " ".join(values[key].split())[:size].rstrip()
+        return values
+
 
 class ScoutReply(BaseModel):
     ideas: list[ScoutIdea] = Field(default_factory=list, max_length=3)
+
+    @field_validator("ideas", mode="before")
+    @classmethod
+    def _at_most_three(cls, value):
+        return value[:3] if isinstance(value, list) else value
 
 
 class BriefFact(BaseModel):
@@ -468,6 +487,9 @@ def analyze(lesson_dir, *, mock=False, ctx=None, force=False, unit_ids=None):
         candidates = []
         raw_ideas = list(getattr(raw_reply, "ideas", []) or [])[:3]
         for idea in raw_ideas:
+            if idea.kind == "interactive" and idea.form is None:
+                logger.info("Esploratore: scartata idea interattiva senza forma (%s)", idea.title)
+                continue
             if idea.unit_id not in allowed_unit_map:
                 logger.info("Esploratore: scartata idea con unit_id=%s estraneo alla macro %s", idea.unit_id, macro_id)
                 continue
@@ -500,6 +522,7 @@ def analyze(lesson_dir, *, mock=False, ctx=None, force=False, unit_ids=None):
     max_workers = max(1, min(full_cfg.pipeline.parallel_pages, len(pending)))
     done_count = 0
     deferred_calls = []
+    failures: list[Exception] = []
     with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="rt-enrichment") as pool:
         futures = {}
         try:
@@ -514,11 +537,15 @@ def analyze(lesson_dir, *, mock=False, ctx=None, force=False, unit_ids=None):
                     ideas, decision_utilities = fut.result()
                 except Exception as exc:
                     from rt.llm.errors import DeferredCall, DeferredPhase
+                    from rt.llm.cancel import RunCancelled
                     if isinstance(exc, (DeferredCall, DeferredPhase)):
                         deferred_calls.append(exc)
                         continue
-                    for f in futures:
-                        f.cancel()
+                    if isinstance(exc, RunCancelled):
+                        raise
+                    # Un'unità che fallisce non butta via le altre: si salva l'errore e si prosegue;
+                    # alla fine l'analisi segnala il problema e il nuovo tentativo rifà solo quell'unità.
+                    logger.warning("Esploratore: analisi dell'unità %s non riuscita: %s", macro_id, exc)
                     with lesson_lock(lesson_dir):
                         state = load(lesson_dir)
                         state.assessment_metadata[cache_key] = {
@@ -528,7 +555,8 @@ def analyze(lesson_dir, *, mock=False, ctx=None, force=False, unit_ids=None):
                             "unit_ids": [u["id"] for u in macro_units],
                         }
                         save(lesson_dir, state)
-                    raise
+                    failures.append(exc)
+                    continue
                 unit_hashes = {u["id"]: source_hash(u) for u in macro_units}
                 with lesson_lock(lesson_dir):
                     state = load(lesson_dir)
@@ -577,6 +605,8 @@ def analyze(lesson_dir, *, mock=False, ctx=None, force=False, unit_ids=None):
     if deferred_calls:
         from rt.llm.deferred import raise_deferred_phase
         raise_deferred_phase(deferred_calls, phase="enrichment")
+    if failures:
+        raise failures[0]
     if ctx:
         ctx.progress("enrichment", len(grouped), len(grouped), "Suggerimenti pronti")
     return {"suggestions": sum(e.status == "suggestion" for e in view(lesson_dir)["elements"])}
