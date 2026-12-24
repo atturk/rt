@@ -108,6 +108,63 @@ describe('Arricchimento', () => {
     fireEvent(window, new MessageEvent('message', { source: iframe.contentWindow, data: { type: 'rt-enrichment-resize', height: 99999 } }))
     expect(iframe.style.height).toBe('4000px')
   })
+
+  it('barra di InteractiveElement invia fit width, comandi vista e aggiorna la percentuale', () => {
+    const onFullscreen = vi.fn()
+    render(
+      <GeneratedElement
+        lessonId={7}
+        onFullscreen={onFullscreen}
+        element={{ ...idea, asset_image: 'assets/enrichment/image.png', asset_html: 'assets/enrichment/view.html' }}
+      />,
+    )
+    const iframe = screen.getByTitle(idea.title) as HTMLIFrameElement
+    const postMessage = vi.spyOn(iframe.contentWindow!, 'postMessage')
+
+    // Al primo view-state invia fit width e aggiorna la percentuale.
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        source: iframe.contentWindow,
+        data: {
+          type: 'rt-enrichment-view-state',
+          scale: 0.75,
+          fitScale: 0.75,
+          canPan: false,
+          viewport: { x: 0, y: 0, w: 800, h: 600 },
+          content: { w: 800, h: 600 },
+        },
+      }),
+    )
+    expect(postMessage).toHaveBeenCalledWith({ type: 'rt-enrichment-view', action: 'fit', mode: 'width' }, '*')
+    expect(screen.getByRole('button', { name: 'Dimensione reale (75%)' })).toHaveTextContent('75%')
+
+    postMessage.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Ingrandisci (+)' }))
+    expect(postMessage).toHaveBeenCalledWith({ type: 'rt-enrichment-view', action: 'zoom', factor: 1.25 }, '*')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Riduci (−)' }))
+    expect(postMessage).toHaveBeenCalledWith({ type: 'rt-enrichment-view', action: 'zoom', factor: 0.8 }, '*')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dimensione reale (75%)' }))
+    expect(postMessage).toHaveBeenCalledWith({ type: 'rt-enrichment-view', action: 'real' }, '*')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Adatta alla larghezza' }))
+    expect(postMessage).toHaveBeenCalledWith({ type: 'rt-enrichment-view', action: 'fit', mode: 'width' }, '*')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Schermo intero' }))
+    expect(onFullscreen).toHaveBeenCalledTimes(1)
+
+    // Doppio clic inoltrato dal ponte apre lo schermo intero.
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        source: iframe.contentWindow,
+        data: { type: 'rt-enrichment-view-event', event: 'dblclick' },
+      }),
+    )
+    expect(onFullscreen).toHaveBeenCalledTimes(2)
+  })
   it('inserisce le idee dopo il testo della subunità e omette quelle ignorate', async () => {
     mocks.elements = [idea, { ...idea, id: 'dismissed', status: 'dismissed' }]
     function Document() {

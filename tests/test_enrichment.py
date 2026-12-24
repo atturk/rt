@@ -835,3 +835,22 @@ def test_schema_geometry_check_flags_text_on_border_and_crossed_group_label():
             browser.close()
     assert any("testo fuori dal riquadro" in i and "nodo n" in i for i in issues)
     assert any("titolo del gruppo g attraversato dalla freccia e1" in i for i in issues)
+
+
+def test_standalone_and_ensure_view_bridge():
+    from rt.llm.enrichment_media import VIEW_BRIDGE_MARKER, ensure_view_bridge, standalone
+
+    html = standalone("<p>Contenuto</p>")
+    assert html.count(VIEW_BRIDGE_MARKER) == 1
+    assert html.index(VIEW_BRIDGE_MARKER) < html.rindex("</body>")
+
+    # Idempotente: nessuna doppia iniezione.
+    raw = html.encode("utf-8")
+    assert ensure_view_bridge(raw) == raw
+
+    legacy = b"<!doctype html><html><body><main id=\"rt-visualization-root\"></main></body></html>"
+    injected = ensure_view_bridge(legacy)
+    assert injected.count(VIEW_BRIDGE_MARKER.encode("utf-8")) == 1
+    assert injected.index(VIEW_BRIDGE_MARKER.encode("utf-8")) < injected.rindex(b"</body>")
+    assert ensure_view_bridge(injected) == injected
+

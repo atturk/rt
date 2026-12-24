@@ -105,3 +105,35 @@ def test_cancelled_generation_is_recoverable_and_asset_paths_are_protected(api_c
     assert api_client.get(base).json()["elements"][0]["status"] == "ready"
     assert api_client.get(f"/api/v1/lessons/{lid}/assets/enrichment/manifest.json").status_code == 404
     assert api_client.post(base + "/generate", json={"unit_id": "99.99", "prompt": "Test"}).status_code == 422
+
+
+def test_asset_route_injects_view_bridge_for_legacy_html_without_duplicating(api_client, ready):
+    from rt.llm.enrichment_media import VIEW_BRIDGE_MARKER, standalone
+
+    path, lid, _ = ready
+    assets_dir = os.path.join(path, "assets", "enrichment")
+    os.makedirs(assets_dir, exist_ok=True)
+
+    legacy_name = "a" * 32 + "-" + "1" * 32 + ".html"
+    legacy_path = os.path.join(assets_dir, legacy_name)
+    legacy_html = "<!doctype html><html><head></head><body><main id=\"rt-visualization-root\"><p>Vecchio</p></main></body></html>"
+    with open(legacy_path, "w", encoding="utf-8") as f:
+        f.write(legacy_html)
+
+    new_name = "b" * 32 + "-" + "2" * 32 + ".html"
+    new_path = os.path.join(assets_dir, new_name)
+    with open(new_path, "w", encoding="utf-8") as f:
+        f.write(standalone("<p>Nuovo</p>"))
+
+    legacy_res = api_client.get(f"/api/v1/lessons/{lid}/assets/enrichment/{legacy_name}")
+    assert legacy_res.status_code == 200
+    assert legacy_res.text.count(VIEW_BRIDGE_MARKER) == 1
+    assert legacy_res.text.index(VIEW_BRIDGE_MARKER) < legacy_res.text.rindex("</body>")
+    # Il file su disco non viene riscritto.
+    with open(legacy_path, encoding="utf-8") as f:
+        assert f.read() == legacy_html
+
+    new_res = api_client.get(f"/api/v1/lessons/{lid}/assets/enrichment/{new_name}")
+    assert new_res.status_code == 200
+    assert new_res.text.count(VIEW_BRIDGE_MARKER) == 1
+

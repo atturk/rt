@@ -209,7 +209,8 @@ def asset(lesson_id: int, name: str, lesson_dir: LessonDir, actor: Actor):
         content = f.read()
     headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=31536000, immutable"}
     if name.endswith(".html"):
-        from rt.llm.enrichment_media import _CSP
+        from rt.llm.enrichment_media import _CSP, ensure_view_bridge
+        content = ensure_view_bridge(content)
         headers["Content-Security-Policy"] = _CSP + "; sandbox allow-scripts"
     return Response(content, media_type="text/html" if name.endswith(".html") else "image/png", headers=headers)
 
