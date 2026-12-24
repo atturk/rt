@@ -296,6 +296,10 @@ def _lookup_pricing(prov_clean: str, mod_clean: str, custom_pricing: Optional[Di
         if mod_clean in p_dict:
             pricing = ModelPricing.model_validate(p_dict[mod_clean])
 
+    if pricing is None and prov_clean == "openrouter":
+        # Listino OpenRouter vivo prima della tabella interna (che invecchia), come i segnaposto delle Impostazioni.
+        pricing = _get_dynamic_openrouter_pricing(mod_clean)
+
     if pricing is None and prov_clean in DEFAULT_PRICING:
         prov_models = DEFAULT_PRICING[prov_clean]
         if mod_clean in prov_models:
