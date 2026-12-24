@@ -420,3 +420,85 @@ def test_openrouter_alias_target_negative_reasoning_and_image_only():
         pr._OPENROUTER_CONTEXT_LENGTHS.clear()
         pr._OPENROUTER_DYNAMIC_FETCHED = True
         pr._OPENROUTER_RETRY_AT = 0.0
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_openrouter_uses_real_usage_cost_over_custom_pricing(monkeypatch, stream):
+    import json
+    from unittest.mock import MagicMock
+    from pydantic import BaseModel
+    from rt.core.config import JobRoutingConfig, RTConfig, RouteConfig
+    from rt.llm.client import LLMClient
+    from rt.llm.telemetry import TelemetryStore, use_telemetry
+
+    class _Out(BaseModel):
+        ok: bool
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-ds")
+
+    def run_call(provider, model, usage, custom_pricing=None):
+        route = RouteConfig(provider=provider, credential=provider, model=model)
+        cfg = RTConfig(
+            mock_llm=False,
+            pricing=custom_pricing or {},
+            jobs={"review": JobRoutingConfig(primary=route)},
+        )
+        monkeypatch.setattr("rt.llm.client.load_config", lambda *a, **kw: cfg)
+
+        resp = MagicMock(status_code=200)
+        body = {
+            "id": "r-cost",
+            "choices": [{"message": {"content": '{"ok": true}'}, "finish_reason": "stop"}],
+            "usage": usage,
+        }
+        resp.json.return_value = body
+        resp.content = json.dumps(body).encode("utf-8")
+        resp.iter_lines.return_value = [
+            "data: " + json.dumps({
+                "id": "r-cost",
+                "choices": [{"delta": {"content": '{"ok": true}'}, "finish_reason": "stop"}],
+                "usage": usage,
+            }),
+            "data: [DONE]",
+        ]
+        monkeypatch.setattr("rt.llm.client.requests.post", MagicMock(return_value=resp))
+
+        telemetry = TelemetryStore()
+        with use_telemetry(telemetry):
+            LLMClient(force_mock=False).call_structured(
+                prompt="p", system_prompt="s", response_model=_Out,
+                job_name="review", stream=stream, show_monitor=False,
+            )
+        return telemetry._records[0].estimated_cost
+
+    custom_or = {"openrouter": {"anthropic/claude-3.5-sonnet": {"input_per_million": 100.0, "output_per_million": 200.0}}}
+    # OpenRouter con usage.cost valido -> usa il costo reale anche se c'è un prezzo custom
+    assert run_call(
+        "openrouter", "anthropic/claude-3.5-sonnet",
+        {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000, "cost": 0.0123456},
+        custom_pricing=custom_or,
+    ) == pytest.approx(0.012346)
+    # OpenRouter con cost == 0 -> rispetta 0.0
+    assert run_call(
+        "openrouter", "anthropic/claude-3.5-sonnet",
+        {"prompt_tokens": 1000, "completion_tokens": 500, "cost": 0},
+        custom_pricing=custom_or,
+    ) == 0.0
+    # OpenRouter senza cost o con cost invalido (bool / negativo / stringa) -> fallback al listino/custom
+    for bad_usage in (
+        {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000},
+        {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000, "cost": True},
+        {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000, "cost": -0.5},
+        {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000, "cost": "0.1"},
+    ):
+        assert run_call(
+            "openrouter", "anthropic/claude-3.5-sonnet",
+            bad_usage,
+            custom_pricing=custom_or,
+        ) == pytest.approx(300.0)
+    # Altri provider (non batch cache) ignorano usage.cost e stimano come prima
+    assert run_call(
+        "deepseek", "deepseek-chat",
+        {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000, "cost": 99.0},
+    ) == pytest.approx(0.42)
