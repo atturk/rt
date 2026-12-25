@@ -28,6 +28,12 @@ window.addEventListener('vite:preloadError', (event) => {
     return
   }
   event.preventDefault()
+  // L'import risolve a vuoto: senza velo si vedrebbe per un attimo l'errore della pagina.
+  const veil = document.createElement('div')
+  veil.setAttribute('role', 'status')
+  veil.textContent = 'Carico…'
+  veil.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:var(--background,#fff);color:var(--muted-foreground,#666);font:14px system-ui,sans-serif'
+  document.body.append(veil)
   window.location.reload()
 })
 

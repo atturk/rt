@@ -17,7 +17,12 @@ import type { Area } from './types'
  * Il layout si mostra senza aspettare il chunk: l'attesa è il Suspense attorno al suo Outlet.
  */
 function page<M>(load: () => Promise<M>, pick: (module: M) => ComponentType): ComponentType {
-  return lazy(async () => ({ default: pick(await load()) }))
+  return lazy(async () => {
+    const module = await load()
+    // Pezzo non arrivato: main.tsx sta ricaricando la pagina e l'import risolve a vuoto. Si resta in caricamento.
+    if (module === undefined) return new Promise<never>(() => {})
+    return { default: pick(module) }
+  })
 }
 
 const lessons = () => import('./lessons')
