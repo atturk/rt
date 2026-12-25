@@ -45,7 +45,8 @@ test('Avanzamento dello studio e ordinamento anche dal pulsante a ciclo su iPhon
     await page.getByRole('menuitemradio', { name: 'Più avanti nello studio' }).click()
     await expect(page.getByTestId('lesson-row').first()).toHaveAttribute('data-lesson-id', String(l.id))
     await page.getByRole('button', { name: 'Seleziona', exact: true }).click()
-    await expect(page.getByTestId('lesson-study-ring')).toHaveCount(0)
+    // In selezione l'anello resta visibile ma non è un link.
+    await expect(page.getByTestId('lesson-study-ring')).toHaveCount(1)
     await page.getByTestId('selection-bar').getByRole('button', { name: 'Annulla', exact: true }).click()
     await page.setViewportSize({ width: 390, height: 844 })
     const sort = page.getByRole('button', { name: /Ordina: Avanti/ })
@@ -133,6 +134,7 @@ test('selezione per gruppo: recall sulle lezioni scelte e scaricamento zip', asy
     await bar.getByRole('button', { name: 'Dettagli della selezione' }).click()
     const details = page.getByTestId('selection-details')
     await expect(details).toBeVisible()
+    await details.getByRole('radio', { name: 'Lavorazione e costi' }).click()
     await expect(details.getByRole('row')).toHaveCount(bio.length + 1)
     await expect(details.getByRole('columnheader', { name: 'Costo' })).toHaveAttribute('aria-sort', 'descending')
     await expect(details).toContainText('Materie')
