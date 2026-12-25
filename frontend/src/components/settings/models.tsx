@@ -518,7 +518,12 @@ function PhaseRow({ phase, connections, showTemperature }: { phase: Phase; conne
               setModel(id)
               if (connection && id.trim()) autoSave.saveNow({ connection, model: id.trim() })
             }}
-            onBlur={autoSave.flush}
+            onBlur={() => {
+              // Un nome scritto a metà non si salva: si salva solo un modello dell'elenco
+              // (o uno nuovo confermato con Invio); altrimenti torna quello salvato.
+              if (modelOptions.some((option) => option.id === trimmedModel)) autoSave.flush()
+              else setModel(savedDisplay)
+            }}
           />
         </div>
         {!phase.job.startsWith('enrichment_') ? (

@@ -411,3 +411,27 @@ it('elimina il modello secondario: il campo resta vuoto anche tornando alla seco
   expect(screen.queryByRole('button', { name: 'Elimina il modello secondario' })).toBeNull()
   expect(put).not.toHaveBeenCalled()
 })
+
+it('un nome di modello scritto a metà non si salva: all\'uscita dal campo torna quello salvato', async () => {
+  const settings: Settings = {
+    ...testSettings,
+    connections: [
+      { name: 'openrouter_main', provider: 'openrouter', base_url: 'https://openrouter.ai/api/v1', models: ['openai/gpt-6-luna'], supports_batch: false, credentials: [{ name: 'or_1', set: true }] },
+    ],
+    phases: [{ job: 'recall', label: 'Domande', connection: 'openrouter_main', model: 'openai/gpt-6-luna', batch: false }],
+  }
+  const put = vi.spyOn(api, 'PUT').mockResolvedValue({ data: settings, response: new Response('{}', { status: 200 }) } as never)
+  render(
+    <QueryClientProvider client={client}>
+      <PhaseRows settings={settings} />
+    </QueryClientProvider>,
+  )
+  const row = screen.getByRole('form', { name: 'Fase Domande' })
+  const input = within(row).getByLabelText('Modello')
+  fireEvent.focus(input)
+  fireEvent.change(input, { target: { value: 'gpt-6-lu' } })
+  fireEvent.keyDown(input, { key: 'Escape' })
+  fireEvent.blur(input)
+  await waitFor(() => expect(input).toHaveValue('openai/gpt-6-luna'))
+  expect(put).not.toHaveBeenCalled()
+})
