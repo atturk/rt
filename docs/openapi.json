@@ -13383,6 +13383,16 @@
             ],
             "title": "Reingest Reason"
           },
+          "ripresa": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UpdateResume"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "solo_ricostruzione": {
             "title": "Solo Ricostruzione",
             "type": "boolean"
@@ -15564,6 +15574,11 @@
             "title": "Reingest",
             "type": "boolean"
           },
+          "resume": {
+            "default": false,
+            "title": "Resume",
+            "type": "boolean"
+          },
           "with_review": {
             "default": false,
             "title": "With Review",
@@ -15571,6 +15586,45 @@
           }
         },
         "title": "UpdateRequest",
+        "type": "object"
+      },
+      "UpdateResume": {
+        "description": "Aggiornamento fallito a metà: lavoro messo da parte che «Riprendi» completa.",
+        "properties": {
+          "il": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Il"
+          },
+          "modo": {
+            "enum": [
+              "extend",
+              "rebuild"
+            ],
+            "title": "Modo",
+            "type": "string"
+          },
+          "unita_fatte": {
+            "title": "Unita Fatte",
+            "type": "integer"
+          },
+          "unita_totali": {
+            "title": "Unita Totali",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "modo",
+          "unita_fatte",
+          "unita_totali"
+        ],
+        "title": "UpdateResume",
         "type": "object"
       },
       "UploadInventoryItem": {

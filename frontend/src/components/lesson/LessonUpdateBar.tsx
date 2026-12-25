@@ -84,6 +84,10 @@ export function LessonUpdateBar({ lessonId, className, inPanel = false }: Lesson
     setSplitOpen(false)
     updateMutation.mutate(mode, { onSuccess: (accepted) => job.start(accepted.job_id) })
   }
+  const resumeUpdate = (mode: 'extend' | 'rebuild') => {
+    setLastMode(mode)
+    updateMutation.mutate('resume', { onSuccess: (accepted) => job.start(accepted.job_id) })
+  }
 
   const failure = [updateMutation, undoMutation, resetMutation, primaryMutation]
     .map((m) => (m.error ? errorMessage(m.error) : null))
@@ -170,6 +174,71 @@ export function LessonUpdateBar({ lessonId, className, inPanel = false }: Lesson
           </Tooltip>
         </div>
       </div>,
+    )
+  }
+
+  // 1c. Aggiornamento fallito a metà (rete, errori del servizio): il lavoro fatto è da parte.
+  const ripresa = data.ripresa
+  if (ripresa) {
+    const restartLabel = ripresa.modo === 'rebuild' ? 'Ricostruisci' : 'Estendi'
+    return withError(
+      <>
+        <div
+          className={cn(
+            spacingClass,
+            'flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-body',
+            className,
+          )}
+          data-testid="lesson-update-bar"
+          data-state="resume"
+        >
+          <div className="flex items-center gap-2 text-meta text-foreground min-w-0">
+            <Info className="size-4 shrink-0 text-amber-500" aria-hidden />
+            <span className="truncate">
+              Aggiornamento interrotto · {ripresa.unita_fatte} di {ripresa.unita_totali} unità già fatte
+            </span>
+          </div>
+          <div className="flex items-center gap-1">
+            <IconButton
+              icon={RotateCw}
+              label={`Ricomincia da capo (${restartLabel})`}
+              className="size-7"
+              disabled={isRunning}
+              onClick={() => setConfirmRebuildOpen(true)}
+              data-testid="bar-restart-btn"
+            />
+            <Tooltip content="Rifà solo le unità mancanti, senza rifare scaletta e lettura delle fonti">
+              {(trigger) => (
+                <Button
+                  {...trigger}
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1.5 px-2.5 text-meta"
+                  disabled={isRunning}
+                  onClick={() => resumeUpdate(ripresa.modo)}
+                  data-testid="bar-resume-btn"
+                >
+                  <Play className="size-3.5 fill-current" aria-hidden />
+                  Riprendi
+                </Button>
+              )}
+            </Tooltip>
+          </div>
+        </div>
+
+        <ConfirmDialog
+          open={confirmRebuildOpen}
+          title="Ricominciare da capo?"
+          confirmLabel={restartLabel}
+          onCancel={() => setConfirmRebuildOpen(false)}
+          onConfirm={() => {
+            setConfirmRebuildOpen(false)
+            runUpdate(ripresa.modo)
+          }}
+        >
+          <p>Le unità già fatte si buttano e si rifà tutto l'aggiornamento.</p>
+        </ConfirmDialog>
+      </>,
     )
   }
 

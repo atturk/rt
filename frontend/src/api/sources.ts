@@ -63,6 +63,15 @@ export type SourcesView = {
   solo_ricostruzione: boolean
   fonti_tolte_usate?: string[]
   unplaced?: UnplacedMaterial[]
+  ripresa?: UpdateResume | null
+}
+
+/** Aggiornamento fallito a metà: il lavoro fatto è da parte e «Riprendi» lo completa. */
+export type UpdateResume = {
+  modo: 'extend' | 'rebuild'
+  unita_fatte: number
+  unita_totali: number
+  il?: string | null
 }
 
 export type LessonVersion = {
@@ -130,7 +139,7 @@ export const sourcesApi = {
   setPrimary: (lessonId: number, id: string): Promise<SourcesView> =>
     unwrap((api as any).PUT(`/api/v1/lessons/${lessonId}/sources/primary`, { body: { id } })),
 
-  updateLesson: (lessonId: number, mode: 'extend' | 'rebuild', options: { reingest?: boolean; with_review?: boolean } = {}): Promise<{ job_id: string }> =>
+  updateLesson: (lessonId: number, mode: 'extend' | 'rebuild', options: { reingest?: boolean; with_review?: boolean; resume?: boolean } = {}): Promise<{ job_id: string }> =>
     unwrap((api as any).POST(`/api/v1/lessons/${lessonId}/update`, { body: { mode, ...options } })),
 
   undoUpdate: (lessonId: number): Promise<{ status: string }> =>
@@ -192,8 +201,9 @@ export function useDeleteSource(lessonId: number) {
 export function useUpdateLesson(lessonId: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: 'extend' | 'rebuild' | { mode: 'rebuild'; reingest: true; with_review: boolean }) =>
-      typeof input === 'string' ? sourcesApi.updateLesson(lessonId, input) : sourcesApi.updateLesson(lessonId, input.mode, { reingest: input.reingest, with_review: input.with_review }),
+    mutationFn: (input: 'extend' | 'rebuild' | 'resume' | { mode: 'rebuild'; reingest: true; with_review: boolean }) =>
+      input === 'resume' ? sourcesApi.updateLesson(lessonId, 'extend', { resume: true })
+      : typeof input === 'string' ? sourcesApi.updateLesson(lessonId, input) : sourcesApi.updateLesson(lessonId, input.mode, { reingest: input.reingest, with_review: input.with_review }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: sourcesKeys.all(lessonId) })
       queryClient.invalidateQueries({ queryKey: sourcesKeys.versions(lessonId) })
