@@ -1,5 +1,18 @@
 # Novità di RT
 
+## 4.3.14b5 — 2026-12-25
+
+### Modifiche
+- Impostazioni → Modelli e connessioni: menu dei modelli come nella configurazione guidata (prezzo, Consigliato, temperatura) e righe delle fasi più compatte, con Prova a icona.
+- Aggiornamento delle fonti: gli errori di rete brevi vengono ritentati da soli; se l'aggiornamento si ferma, «Riprendi» rifà solo le unità mancanti.
+- Editor della Lezione: la graffetta sta subito dopo il timecode, le scorciatoie dell'unità dopo la graffetta.
+
+### Correzioni
+- Avanzamento studio: «Ripassa le sbagliate» non propone più domande in attesa della Verifica; nel ripasso mirato il contatore scende e alla fine compare «Hai ripassato tutte le sbagliate».
+- Avanzamento studio: i Ripassi dicono «X corrette · Y sbagliate su Z domande», con i singolari giusti.
+- Impostazioni → Modelli per fase: il costo stimato a lezione compare di nuovo (diceva sempre «stima non disponibile»).
+- Rete debole (telefono): durante il ricaricamento automatico resta «Carico…» e, se la pagina non arriva, un messaggio chiaro con Riprova al posto di errori tecnici.
+
 ## 4.3.14b4 — 2026-12-25
 
 ### Novità

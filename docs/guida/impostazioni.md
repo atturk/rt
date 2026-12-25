@@ -105,7 +105,7 @@ Una **connessione** è un fornitore con le tue chiavi. Come ottenere una chiave 
 
 ### Modelli per fase
 
-Per ogni fase scegli connessione e modello. **Prova** fa una chiamata minima per controllare che il modello risponda.
+Per ogni fase scegli connessione e modello. Il menu dei modelli è lo stesso della configurazione guidata: prezzo, **Consigliato** e temperatura. L'icona **Prova** fa una chiamata minima per controllare che il modello risponda.
 
 | Fase | Cosa fa |
 | --- | --- |
