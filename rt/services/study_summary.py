@@ -146,7 +146,7 @@ def build_summary(lesson_ids: List[int], today: Optional[date] = None) -> Dict[s
     remaining = 0
     lessons_out: List[Dict[str, Any]] = []
     wrong: List[Dict[str, Any]] = []
-    answered = correct = answers_total = 0
+    answered = correct = wrong_total = answers_total = 0
     for lesson_id, lesson_dir in dirs.items():
         units = _outline_units(lesson_dir)
         titles = {u["id"]: u["title"] for u in units}
@@ -182,6 +182,7 @@ def build_summary(lesson_ids: List[int], today: Optional[date] = None) -> Dict[s
             day = _answer_day(answer.answered_at)
             if day and day >= heat_start:
                 activity.setdefault(day, {"units": 0, "answers": 0})["answers"] += 1
+        blocked = _blocked_units(lesson_dir)
         for question in bank.questions:
             # Anche le sbagliate già rimesse da porre (ripasso iniziato e non finito) restano
             # da riprendere finché l'ultima risposta non è corretta; le scartate no.
@@ -194,6 +195,9 @@ def build_summary(lesson_ids: List[int], today: Optional[date] = None) -> Dict[s
             if outcome == "corretta":
                 correct += 1
                 continue
+            wrong_total += 1
+            if blocked.intersection(question.unit_ids):
+                continue  # in attesa della Verifica: il ripasso non la proporrebbe
             last = max((a.answered_at for a in bank.answers if a.question_id == question.id), default=None)
             unit_id = question.unit_ids[0] if question.unit_ids else ""
             wrong.append({"lesson_id": lesson_id, "question_id": question.id, "unit_id": unit_id,
@@ -215,7 +219,7 @@ def build_summary(lesson_ids: List[int], today: Optional[date] = None) -> Dict[s
         "weekly": _weekly_cumulative(learned_days, today),
         "forecast": forecast(learned_days, remaining, active_days, today),
         "recall": {"answers": answers_total, "answered_questions": answered, "correct": correct,
-                   "wrong": len(wrong)},
+                   "wrong": wrong_total},
         "wrong": wrong,
         "next_unit": ({"lesson_id": pick["lesson_id"], "unit_id": pick["next_unit_id"],
                        "unit_title": pick["next_unit_title"], "lesson_title": pick["title"]} if pick else None),
@@ -230,6 +234,16 @@ def _streak(active_days: set, today: date) -> int:
         count += 1
         day -= timedelta(days=1)
     return count
+
+
+def _blocked_units(lesson_dir: str) -> set:
+    """Unità le cui domande il ripasso non propone (segnalazioni da decidere nella Verifica)."""
+    from rt.pipeline.recall import pending_issue_unit_ids
+    try:
+        return pending_issue_unit_ids(lesson_dir)
+    except Exception:  # noqa: BLE001 - un registro illeggibile non deve rompere il riepilogo
+        LOG.warning("Segnalazioni illeggibili per %s", lesson_dir, exc_info=True)
+        return set()
 
 
 def restore_wrong(lesson_ids: List[int], keys: Optional[List[str]] = None) -> List[str]:
@@ -260,9 +274,12 @@ def restore_wrong(lesson_ids: List[int], keys: Optional[List[str]] = None) -> Li
         with recall_bank_lock(lesson_dir):
             bank = load_recall_bank(lesson_dir)
             changed = False
+            blocked = _blocked_units(lesson_dir)
             for question in bank.questions:
                 if wanted is not None and question.id not in wanted[lesson_id]:
                     continue
+                if blocked.intersection(question.unit_ids):
+                    continue  # in attesa della Verifica: il ripasso non la proporrebbe
                 if question.status == RecallQuestionStatus.ANSWERED:
                     if question_outcome_and_scores(bank, question, threshold=threshold)[0] != "sbagliata":
                         continue

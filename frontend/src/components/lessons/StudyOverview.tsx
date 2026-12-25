@@ -158,6 +158,8 @@ function LessonsProgress({ lessons }: { lessons: readonly Lesson[] }) {
   )
 }
 
+const wrongLabel = (n: number) => (n === 1 ? 'Ripassa la domanda sbagliata' : `Ripassa le ${n} sbagliate`)
+
 function RecallCard({ summary, lessons }: { summary: StudySummary; lessons: readonly Lesson[] }) {
   const navigate = useNavigate()
   const restore = useRestoreWrong()
@@ -172,7 +174,7 @@ function RecallCard({ summary, lessons }: { summary: StudySummary; lessons: read
     <section className="flex min-w-0 flex-col rounded-lg border p-4" data-testid="study-recall">
       <div className="flex items-center gap-2">
         <h3 className="flex-1 text-body font-semibold">Ripassi</h3>
-        {wrong > 0 && <IconButton label={`Ripassa le ${wrong} sbagliate`} icon={Brain} unavailable={restore.isPending ? 'preparazione in corso' : null}
+        {summary.wrong.length > 0 && <IconButton label={wrongLabel(summary.wrong.length)} icon={Brain} unavailable={restore.isPending ? 'preparazione in corso' : null}
           onClick={() => review(summary.wrong.map(item => `${item.lesson_id}:${item.question_id}`))} data-testid="review-all-wrong" />}
       </div>
       <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1">
@@ -184,7 +186,7 @@ function RecallCard({ summary, lessons }: { summary: StudySummary; lessons: read
           <span className="bg-study-learned" style={{ width: `${correctShare}%` }} />
           <span className="bg-study-ignored" style={{ width: `${100 - correctShare}%` }} />
         </div>
-        <div className="mt-1 text-meta text-muted-foreground">{correct} corrette · {wrong} sbagliate · {summary.recall.answers} risposte in tutto</div>
+        <div className="mt-1 text-meta text-muted-foreground">{correct} {correct === 1 ? 'corretta' : 'corrette'} · {wrong} {wrong === 1 ? 'sbagliata' : 'sbagliate'} su {answered} {answered === 1 ? 'domanda' : 'domande'}</div>
       </>}
       {restore.isError && <Alert tone="danger" className="mt-2">{errorMessage(restore.error)}</Alert>}
       {groups.length > 0 && <>
@@ -197,7 +199,7 @@ function RecallCard({ summary, lessons }: { summary: StudySummary; lessons: read
                 {lessons.length > 1 && <span className="block truncate text-[12px] text-muted-foreground">{group.lessonTitle}</span>}
               </span>
               <span className="text-meta tabular-nums text-danger">{group.keys.length}</span>
-              <IconButton label={`Ripassa le ${group.keys.length === 1 ? 'domanda sbagliata' : `${group.keys.length} sbagliate`} di questa unità`} icon={Brain}
+              <IconButton label={`${wrongLabel(group.keys.length)} di questa unità`} icon={Brain}
                 className="size-8 min-h-8 min-w-8 [&_svg]:size-4" unavailable={restore.isPending ? 'preparazione in corso' : null}
                 onClick={() => review(group.keys)} />
             </li>

@@ -72,6 +72,24 @@ def test_summary_counts_units_answers_and_wrong(api_client, lessons):
     assert api_client.post("/api/v1/lessons/study-summary", json={"lesson_ids": lessons}).json()["recall"]["wrong"] == 0
 
 
+def test_wrong_on_units_awaiting_verifica_are_not_offered(api_client, lessons, monkeypatch):
+    """Il ripasso non pone domande su unità con segnalazioni da decidere: il riepilogo le conta
+    fra le sbagliate ma non le offre da riprendere, e il ripristino le lascia stare."""
+    lid = lessons[0]
+    question = _quiz(lid)
+    api_client.post(f"/api/v1/lessons/{lid}/recall/next", params={"qtype": "quiz", "question_ids": question.id})
+    api_client.post(f"/api/v1/lessons/{lid}/recall/answer",
+                    json={"question_id": question.id, "choice": (question.correct_index + 1) % 4})
+    import rt.pipeline.recall as recall
+    monkeypatch.setattr(recall, "pending_issue_unit_ids", lambda _dir: set(question.unit_ids))
+
+    summary = api_client.post("/api/v1/lessons/study-summary", json={"lesson_ids": lessons}).json()
+    assert summary["recall"]["wrong"] == 1 and summary["wrong"] == []
+    keys = api_client.post("/api/v1/lessons/recall-wrong/restore",
+                           json={"lesson_ids": lessons, "keys": [f"{lid}:{question.id}"]}).json()["keys"]
+    assert keys == []
+
+
 def test_forecast_uses_calendar_rate_and_needs_data():
     today = date(2026, 12, 25)
     # 2 unità a settimana per 8 settimane, studiando solo il lunedì: ritmo di calendario.

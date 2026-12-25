@@ -162,6 +162,17 @@ def _compute_units_fingerprint(lesson_dir: str, unit_ids: list) -> Optional[str]
     return compute_string_sha256("|".join(contents))
 
 
+def pending_issue_unit_ids(lesson_dir: str) -> set:
+    """Unità con segnalazioni non ASR ancora da decidere nella Verifica: le loro domande
+    restano fuori dai ripassi finché la Verifica non è chiusa."""
+    from rt.pipeline.ledger import get_pending_issues
+    _, pending_issues = get_pending_issues(lesson_dir)
+    return {
+        iss.unit_id for iss in pending_issues
+        if iss.unit_id and not str(getattr(iss.type, "value", iss.type)).startswith("ERR_ASR")
+    }
+
+
 def get_next_pending_question(
     lesson_dir: str,
     qtype: RecallQuestionType,
@@ -194,17 +205,12 @@ def get_next_pending_question(
     Marca la domanda restituita come ASKED e salva il bank.
     """
     from rt.services.study_progress_service import ignored_unit_ids
-    from rt.pipeline.ledger import get_pending_issues
     if allowed is _UNSET:
         allowed = None if (unit_id is not None or question_ids is not None) else _allowed_units(lesson_dir)
     if ignored is None:
         ignored = set() if (unit_id is not None or question_ids is not None) else ignored_unit_ids(lesson_dir)
     if pending_issue_units is None:
-        _, pending_issues = get_pending_issues(lesson_dir)
-        pending_issue_units = {
-            iss.unit_id for iss in pending_issues
-            if iss.unit_id and not str(getattr(iss.type, "value", iss.type)).startswith("ERR_ASR")
-        }
+        pending_issue_units = pending_issue_unit_ids(lesson_dir)
     with recall_bank_lock(lesson_dir):
         bank = load_recall_bank(lesson_dir)
         if repair_duplicate_ids(bank):
