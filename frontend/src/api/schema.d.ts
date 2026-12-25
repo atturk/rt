@@ -9916,6 +9916,7 @@ export interface components {
             reingest_available: boolean;
             /** Reingest Reason */
             reingest_reason?: string | null;
+            ripresa?: components["schemas"]["UpdateResume"] | null;
             /** Solo Ricostruzione */
             solo_ricostruzione: boolean;
             /** Sources */
@@ -10881,10 +10882,32 @@ export interface components {
              */
             reingest: boolean;
             /**
+             * Resume
+             * @default false
+             */
+            resume: boolean;
+            /**
              * With Review
              * @default false
              */
             with_review: boolean;
+        };
+        /**
+         * UpdateResume
+         * @description Aggiornamento fallito a metà: lavoro messo da parte che «Riprendi» completa.
+         */
+        UpdateResume: {
+            /** Il */
+            il?: string | null;
+            /**
+             * Modo
+             * @enum {string}
+             */
+            modo: "extend" | "rebuild";
+            /** Unita Fatte */
+            unita_fatte: number;
+            /** Unita Totali */
+            unita_totali: number;
         };
         /** UploadInventoryItem */
         UploadInventoryItem: {

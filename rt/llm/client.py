@@ -604,8 +604,13 @@ class LLMClient:
             MAX_SCHEMA_RETRIES = 1 if max_retries > 0 else 0
             schema_reminder = False
             force_thinking_override = False
+            # Rete instabile (connessione chiusa, SSL interrotto): stessa route dopo una pausa,
+            # prima di passare al ripiego. Senza, un singolo strappo di rete fa fallire l'unità.
+            network_retries = 0
+            MAX_NETWORK_RETRIES = 2 if max_retries > 0 else 0
+            NETWORK_BACKOFF_SECONDS = (2.0, 6.0)
 
-            while route_timeout_attempt < (total_route_timeout_attempts + MAX_LOW_EFFORT_RETRIES + MAX_OUTPUT_LIMIT_RETRIES + MAX_SCHEMA_RETRIES):
+            while route_timeout_attempt < (total_route_timeout_attempts + MAX_LOW_EFFORT_RETRIES + MAX_OUTPUT_LIMIT_RETRIES + MAX_SCHEMA_RETRIES + MAX_NETWORK_RETRIES):
                 route_timeout_attempt += 1
                 resolved_model = None
                 t_attempt_start = time.time()
@@ -1387,6 +1392,18 @@ class LLMClient:
                     monitor.log_timeout(elapsed_att, next_attempt=call_attempt)
                     backoff = min(30.0, effective_backoff_sec * (2 ** (route_timeout_retries - 1)))
                     time.sleep(backoff)
+                    continue
+                elif (
+                    isinstance(classified_failure, NetworkFailure)
+                    and network_retries < MAX_NETWORK_RETRIES
+                ):
+                    network_retries += 1
+                    call_attempt += 1
+                    monitor.set_retry_reason("network")
+                    monitor.log_retry(reason="network_retry", elapsed=elapsed_att, next_attempt=call_attempt)
+                    if _cancel_requested():
+                        break
+                    time.sleep(NETWORK_BACKOFF_SECONDS[min(network_retries, len(NETWORK_BACKOFF_SECONDS)) - 1])
                     continue
                 elif (
                     isinstance(classified_failure, (ReasoningRequiredFailure, SuspiciousFastResponseFailure))

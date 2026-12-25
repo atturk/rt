@@ -11,6 +11,7 @@ Salva draft.json garantendo l'integrità della provenance (source_segment_ids).
 """
 
 import logging
+import time
 import os
 import json
 from typing import Dict, Any, List, Optional, Tuple
@@ -165,14 +166,44 @@ def run_rewrite(
     force_mock: bool = False,
     ctx: "Optional[RunContext]" = None,
     changed_unit_ids: Optional[List[str]] = None,
+    assign_materials: bool = True,
 ) -> Dict[str, Any]:
     """Rielaborazione delle unità (eventi e annullamento tra unità su ctx, se dato)."""
     with phase_scope(ctx, "rewrite") as scope:
-        result = _run_rewrite(lesson_dir, target_unit_id=target_unit_id, force=force, force_mock=force_mock, ctx=ctx, changed_unit_ids=changed_unit_ids)
+        result = _run_rewrite(lesson_dir, target_unit_id=target_unit_id, force=force, force_mock=force_mock, ctx=ctx,
+                              changed_unit_ids=changed_unit_ids, assign_materials=assign_materials)
+        if target_unit_id is None and result.get("transient_only") and result.get("failed_units"):
+            result = _second_pass(lesson_dir, result, force_mock=force_mock, ctx=ctx)
         if result.get("status") in ("draft_validated", "unit_regenerated"):
             from rt.services.classifier import classify_units
             classify_units(lesson_dir, ctx=ctx, force_mock=force_mock)
         return scope.complete(result)
+
+
+SECOND_PASS_PAUSE_SECONDS = 20.0
+
+
+def _second_pass(lesson_dir: str, first: Dict[str, Any], *, force_mock: bool, ctx) -> Dict[str, Any]:
+    """Unità fallite solo per rete, timeout, 429 o 5xx: dopo una pausa si ritentano soltanto
+    quelle, tenendo le altre già fatte. Senza, un minuto di rete instabile fa perdere la fase."""
+    from rt.llm.cancel import raise_if_cancelled
+    failed_ids = [item["unit_id"] for item in first["failed_units"]]
+    pause = 0.0 if force_mock else SECOND_PASS_PAUSE_SECONDS
+    LOG.warning("Rielaborazione: %d unità fallite per problemi temporanei (%s), nuovo tentativo tra %.0f s",
+                len(failed_ids), ", ".join(failed_ids), pause)
+    if ctx is not None:
+        ctx.progress("rewrite", message=f"Rete instabile: riprovo {len(failed_ids)} unità tra pochi secondi", track="rewrite")
+    deadline = time.monotonic() + pause
+    while time.monotonic() < deadline:
+        raise_if_cancelled()
+        if ctx is not None:
+            ctx.check_cancelled()
+        time.sleep(min(1.0, max(0.0, deadline - time.monotonic())))
+    second = _run_rewrite(lesson_dir, force_mock=force_mock, ctx=ctx, changed_unit_ids=failed_ids,
+                          assign_materials=False)
+    second["processed_units"] = first.get("processed_units", 0) + second.get("processed_units", 0)
+    second["second_pass"] = failed_ids
+    return second
 
 
 def _run_rewrite(
@@ -182,6 +213,7 @@ def _run_rewrite(
     force_mock: bool = False,
     ctx: "Optional[RunContext]" = None,
     changed_unit_ids: Optional[List[str]] = None,
+    assign_materials: bool = True,
 ) -> Dict[str, Any]:
     """Esegue la rielaborazione delle unità didattiche a finestre scorrevoli con checkpointing continuo."""
     yaml_path = lesson_path(lesson_dir, "info.yaml")
@@ -285,7 +317,7 @@ def _run_rewrite(
     # Rigenerando una sola unità si riusa l'assegnazione già fatta (niente immagini rimesse).
     from rt.pipeline.material_mapping import assign_material_pages, clear_material_context, material_context_for_unit
     from rt.llm.cancel import RunCancelled
-    if not target_unit_id:
+    if not target_unit_id and assign_materials:
         try:
             assign_material_pages(lesson_dir, outline, mock=force_mock, ctx=ctx)
         except RunCancelled:
@@ -773,5 +805,6 @@ def _run_rewrite(
         "completed_units": len(draft.units),
         "expected_units": len(all_outline_uids),
         "failed_units": failures.as_dicts(),
+        "transient_only": failures.only_transient(),
         "stopped_early": stopped_early,
     }

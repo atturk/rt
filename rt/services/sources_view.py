@@ -81,7 +81,16 @@ def sources_view(lesson_dir):
             "can_undo": has_update_snapshot(lesson_dir),
             "ultimo_aggiornamento": state.get("ultimo_aggiornamento"),
             "unplaced": unplaced,
+            "ripresa": _resume_summary(lesson_dir),
             **selection(lesson_dir), **reingest_availability(lesson_dir, sources)}
+
+
+def _resume_summary(lesson_dir):
+    from rt.pipeline import update_resume
+    try:
+        return update_resume.summary(lesson_dir)
+    except Exception:
+        return None
 
 
 def record_update_summary(lesson_dir, mode, old_outline, outline, selected):

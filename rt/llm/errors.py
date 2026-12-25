@@ -209,6 +209,29 @@ def parse_retry_after(headers: Optional[Dict[str, str]] = None, text: Optional[s
     return None
 
 
+_NETWORK_MARKERS = (
+    "connection aborted", "remotedisconnected", "connection refused", "sslerror", "ssleoferror",
+    "unexpected_eof", "eof occurred in violation", "max retries exceeded", "network is unreachable",
+    "incompleteread", "chunkedencodingerror", "protocolerror",
+)
+
+
+def _looks_like_network_error(exception, err_str: str) -> bool:
+    """Strappi di rete che requests/urllib3 non chiamano «connection»: SSL interrotto a metà
+    (SSLEOFError dentro un SSLError), risposta troncata, «Max retries exceeded»."""
+    try:
+        import requests
+        if isinstance(exception, (requests.exceptions.ConnectionError, requests.exceptions.ChunkedEncodingError)):
+            return True
+    except ImportError:
+        pass
+    import ssl
+    if isinstance(exception, (ssl.SSLError, ConnectionError)):
+        return True
+    lowered = err_str.lower()
+    return any(marker in lowered for marker in _NETWORK_MARKERS)
+
+
 def classify_failure(
     exception: Optional[Exception] = None,
     http_status: Optional[int] = None,
@@ -300,7 +323,8 @@ def classify_failure(
         "connectionerror" in err_str.lower() or
         "broken pipe" in err_str.lower() or
         "connection reset" in err_str.lower() or
-        "name resolution" in err_str.lower()
+        "name resolution" in err_str.lower() or
+        _looks_like_network_error(exception, err_str)
     ):
         return NetworkFailure(
             err_str or "Errore di connessione di rete",
