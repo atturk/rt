@@ -28,6 +28,7 @@ from rt.db.engine import get_database
 from rt.llm import deferred
 from rt.llm.deferred import current_job_id, is_batch_fallback
 from rt.llm.providers import get_provider
+from rt.llm.temperature import effective_temperature
 from rt.llm.providers.base import NormalizedResponse
 from rt.llm.pricing import calculate_cost
 from rt.llm.usage import cached_prompt_tokens, extract_usage_tokens
@@ -622,7 +623,7 @@ class LLMClient:
                     max_tokens=route.max_tokens,
                     thinking=(True if force_thinking_override else route.thinking),
                     reasoning_effort=route.reasoning_effort,
-                    temperature=route.temperature,
+                    temperature=effective_temperature(job_name, provider_name, effective_model_name, route.temperature),
                     response_format={"type": "json_object"},
                     stream=effective_stream,
                     max_thinking_tokens=route.max_thinking_tokens,

@@ -78,6 +78,9 @@ _OPENROUTER_DYNAMIC_CACHE: Dict[str, Optional[ModelPricing]] = {}
 _OPENROUTER_CONTEXT_LENGTHS: Dict[str, int] = {}
 _OPENROUTER_BATCH_MODELS: set[str] = set()
 _OPENROUTER_IMAGE_ONLY_MODELS: set[str] = set()
+# Modelli per cui il listino elenca i parametri accettati e la temperatura non c'è.
+_OPENROUTER_NO_TEMPERATURE: set[str] = set()
+_OPENROUTER_WITH_PARAMETERS: set[str] = set()
 _OPENROUTER_DYNAMIC_FETCHED: bool = False
 # Dopo un errore di rete si riprova, ma non prima di 5 minuti (niente attese di 4 s a ogni chiamata).
 _OPENROUTER_RETRY_AT: float = 0.0
@@ -131,6 +134,12 @@ def _parse_openrouter_models_payload(data: list[Any]) -> None:
             _OPENROUTER_CONTEXT_LENGTHS[raw_id] = length
             if clean_id != raw_id:
                 _OPENROUTER_CONTEXT_LENGTHS.setdefault(clean_id, length)
+
+        params = item.get("supported_parameters")
+        if isinstance(params, list) and params:
+            _OPENROUTER_WITH_PARAMETERS.update({raw_id, clean_id})
+            if "temperature" not in params:
+                _OPENROUTER_NO_TEMPERATURE.update({raw_id, clean_id})
 
         image_only = _is_image_only_modalities(item)
         entry: Optional[ModelPricing] = None
@@ -192,6 +201,10 @@ def _parse_openrouter_models_payload(data: list[Any]) -> None:
                 _OPENROUTER_DYNAMIC_CACHE[raw_id] = target_entry
                 if _OPENROUTER_DYNAMIC_CACHE.get(clean_id) is None:
                     _OPENROUTER_DYNAMIC_CACHE[clean_id] = target_entry
+            if target_slug in _OPENROUTER_NO_TEMPERATURE:
+                _OPENROUTER_NO_TEMPERATURE.update({raw_id, clean_id})
+            if target_slug in _OPENROUTER_WITH_PARAMETERS:
+                _OPENROUTER_WITH_PARAMETERS.update({raw_id, clean_id})
             if target_slug in _OPENROUTER_IMAGE_ONLY_MODELS:
                 _OPENROUTER_IMAGE_ONLY_MODELS.add(raw_id)
                 _OPENROUTER_IMAGE_ONLY_MODELS.add(clean_id)
@@ -234,6 +247,21 @@ def _get_dynamic_openrouter_pricing(model_name: str) -> Optional[ModelPricing]:
             _OPENROUTER_RETRY_AT = time.monotonic() + _OPENROUTER_RETRY_SECONDS
 
     return _OPENROUTER_DYNAMIC_CACHE.get(mod_clean)
+
+
+def openrouter_supports_temperature(model: str, *, fetch: bool = True) -> Optional[bool]:
+    """True/False dal campo supported_parameters del listino OpenRouter; None se il modello non c'è."""
+    clean = (model or "").lower().strip()
+    if clean.endswith(":batch"):
+        clean = clean[:-len(":batch")]
+    keys = {clean, clean.lstrip("~")}
+    if fetch and not _OPENROUTER_DYNAMIC_FETCHED:
+        _get_dynamic_openrouter_pricing("")
+    if keys & _OPENROUTER_NO_TEMPERATURE:
+        return False
+    if keys & _OPENROUTER_WITH_PARAMETERS:
+        return True
+    return None
 
 
 def get_model_context_length(provider: str, model: str) -> Optional[int]:

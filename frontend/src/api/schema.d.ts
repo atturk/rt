@@ -3372,6 +3372,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/phases/{job}/temperature": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Temperatura di una fase (null = valore consigliato da RT) */
+        put: operations["put_phase_temperature_api_v1_settings_phases__job__temperature_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/preferences": {
         parameters: {
             query?: never;
@@ -8314,6 +8331,21 @@ export interface components {
             label: string;
             /** Model */
             model?: string | null;
+            /**
+             * Recommended Temperature
+             * @description Temperatura che RT manda se la fase non ne ha una (None = predefinita del modello)
+             */
+            recommended_temperature?: number | null;
+            /**
+             * Temperature
+             * @description Temperatura scelta per la fase (None = consigliata)
+             */
+            temperature?: number | null;
+            /**
+             * Temperature Supported
+             * @description False se il modello non usa la temperatura (listino OpenRouter); None se non si sa
+             */
+            temperature_supported?: boolean | null;
         };
         /** PhaseIn */
         PhaseIn: {
@@ -8363,6 +8395,14 @@ export interface components {
              * @description Solo per build: avvisi di integrità della revisione (review non aggiornata o incompleta, issue da valutare, issue orfane). Non bloccano il build: la web li mostra nel dialogo di conferma.
              */
             warnings?: components["schemas"]["PhaseWarning"][];
+        };
+        /** PhaseTemperatureIn */
+        PhaseTemperatureIn: {
+            /**
+             * Temperature
+             * @description None = torna alla consigliata
+             */
+            temperature?: number | null;
         };
         /** PhaseValidationResult */
         PhaseValidationResult: {
@@ -25699,6 +25739,77 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_phase_temperature_api_v1_settings_phases__job__temperature_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhaseTemperatureIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

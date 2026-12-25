@@ -132,6 +132,11 @@ class PhaseAssignment(BaseModel):
     connection: Optional[str] = None
     model: Optional[str] = None
     batch: bool = False
+    temperature: Optional[float] = Field(None, description="Temperatura scelta per la fase (None = consigliata)")
+    recommended_temperature: Optional[float] = Field(
+        None, description="Temperatura che RT manda se la fase non ne ha una (None = predefinita del modello)")
+    temperature_supported: Optional[bool] = Field(
+        None, description="False se il modello non usa la temperatura (listino OpenRouter); None se non si sa")
 
 
 class Transcription(BaseModel):
@@ -322,6 +327,10 @@ class PhaseIn(BaseModel):
     connection: str
     model: str
     batch: bool = False
+
+
+class PhaseTemperatureIn(BaseModel):
+    temperature: Optional[float] = Field(None, ge=0.0, le=1.5, description="None = torna alla consigliata")
 
 
 class RouteIn(BaseModel):
@@ -625,6 +634,17 @@ def put_phase(job: str, body: PhaseIn, _actor: Actor):
     from rt.services.connections_service import assign_phase
     from rt.services.settings_service import snapshot
     _call(assign_phase, _project_root(), job, body.connection, body.model, batch=body.batch)
+    return snapshot(_project_root())
+
+
+@router.put("/settings/phases/{job}/temperature", response_model=Settings,
+            summary="Temperatura di una fase (null = valore consigliato da RT)")
+def put_phase_temperature(job: str, body: PhaseTemperatureIn, _actor: Actor):
+    from rt.services.connections_service import PHASES
+    from rt.services.settings_service import save_phase_temperature, snapshot
+    if job not in dict(PHASES) or job == "enrichment_image":
+        raise ApiError(404, "phase_not_found", "Fase non riconosciuta.")
+    _call(save_phase_temperature, _project_root(), job, body.temperature)
     return snapshot(_project_root())
 
 
