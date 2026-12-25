@@ -1,7 +1,8 @@
+import { useSlowChunk } from '@/lib/chunkLoading'
 import { clearLastClosedLessonId } from '@/lib/lastClosedLesson'
 import { openGuide } from '@/lib/guide'
 import { GuideReturnContext, ReturnAddressContext, rememberGuideReturn, rememberReturnAddress, useReturnAddress } from '@/lib/returnAddress'
-import { Activity, Archive, BookOpen, Calendar, Plus, Settings, type LucideIcon } from 'lucide-react'
+import { Activity, Archive, BookOpen, Calendar, Loader2, Plus, Settings, type LucideIcon } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Navigate, Outlet, useLocation, useMatches, useNavigate } from 'react-router'
 
@@ -258,6 +259,7 @@ export function Layout() {
             <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Carico…</p>}>
               {bare ? <Outlet /> : <PageBody><Outlet /></PageBody>}
             </Suspense>
+            <SlowChunkNotice />
           </main>
         </div>
 
@@ -306,5 +308,21 @@ export function Layout() {
         </Suspense>
       )}
     </NewLessonContext></ZenContext></RsvpLayoutContext></StudyZenContext></GuideReturnContext></ReturnAddressContext>
+  )
+}
+
+/** Cambio pagina con la rete lenta: la pagina vecchia resta, ma si vede che la nuova arriva. */
+function SlowChunkNotice() {
+  const slow = useSlowChunk()
+  if (!slow) return null
+  return (
+    <div
+      role="status"
+      className="pointer-events-none fixed left-1/2 top-3 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-meta text-muted-foreground shadow-sm"
+      data-testid="slow-chunk"
+    >
+      <Loader2 className="size-3.5 animate-spin" aria-hidden />
+      Carico…
+    </div>
   )
 }
