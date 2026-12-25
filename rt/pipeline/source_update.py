@@ -220,11 +220,14 @@ def prepare_source_update(lesson_dir, *, mock=False, ctx=None, reingest=False):
         # Audio storico mancante: la durata è la fine dell'ultimo segmento già preparato.
         duration = _duration(legacy_path) if fs.isfile(legacy_path) else previous[-1].end_seconds
         cache[legacy.id] = {"segments": [s.model_dump() for s in originals], "duration": duration}
+    # Lezioni nate da un solo testo (come la lezione di esempio): i segmenti storici non hanno
+    # una fonte da cui rifarli, quindi restano sempre in testa, anche con Ricostruisci.
+    orphans = _sourceless_segments(lesson_dir, previous)
     from rt.core.source_selection import selection
     primary = selection(lesson_dir)["principale"]
     in_segments = segment_source_ids(sources, state, primary)
-    offset = 0.0
-    ordered = []
+    ordered = [s.model_copy(update={"index": i + 1}) for i, s in enumerate(orphans)]
+    offset = max((s.end_seconds for s in orphans), default=0.0)
     source_offsets = {}
     # Un solo hash per fonte, condiviso con material_pages tramite checked=True.
     for source in sources:
@@ -432,6 +435,15 @@ def changed_units(previous_outline, previous_segments, outline, segments):
     return [uid for uid, signature in signatures(outline, segments).items() if old.get(uid) != signature]
 
 
+def _sourceless_segments(lesson_dir, previous):
+    """Segmenti storici senza fonte registrata: la lezione non ha mai avuto la fonte originale."""
+    registered = {s.id for s in load_sources(lesson_dir, include_removed=True, readonly=True)}
+    if "src_000001" in registered:
+        return []
+    # source_file può essere vuoto o il nome del file da cui è nato il testo (es. «trascritto grezzo.md»).
+    return [s for s in previous if s.source_file not in registered]
+
+
 def _check_extend_keeps_units(lesson_dir, outline):
     """Prima di scrivere qualsiasi cosa: Estendi non può svuotare un'unità esistente."""
     from rt.pipeline.validator import ValidationError
@@ -445,6 +457,7 @@ def _check_extend_keeps_units(lesson_dir, outline):
         elif source.id == "src_000001":
             # Come in prepare_source_update: la prima volta i segmenti storici sono della fonte originale.
             surviving.update(s.id for s in previous)
+    surviving.update(s.id for s in _sourceless_segments(lesson_dir, previous))
     positions = {s.id: i for i, s in enumerate(previous)}
     for macro in outline.macro_sections:
         for unit in macro.units:
