@@ -364,6 +364,9 @@ def job_error_message(exc: BaseException) -> str:
     if isinstance(exc, LLMFailure):
         where = f" (unità {exc.unit_id})" if exc.unit_id else ""
         text = describe_llm_failure(exc)
+        from rt.llm.errors import NetworkFailure
+        if isinstance(exc, NetworkFailure):
+            return f"Rete{where}: {text}"
         return f"Errore del modello{where}: {text}"
     return f"{type(exc).__name__}: {exc}"
 

@@ -179,6 +179,9 @@ def describe_llm_failure(exc: BaseException) -> str:
             return (f"{subject} non ha risposto con il JSON richiesto. "
                     f"Inizio della risposta: «{exc.response_excerpt}»")
         return f"{subject} ha restituito una risposta vuota o non conforme allo schema"
+    if isinstance(exc, NetworkFailure):
+        # Il dettaglio tecnico (socket, RemoteDisconnected…) resta nel log, non nel messaggio.
+        return f"la connessione con {subject} si è interrotta anche dopo i nuovi tentativi: controlla la rete e riprova"
     message = exc.message if len(exc.message) <= 300 else exc.message[:299] + "…"
     if exc.failure_class and exc.failure_class != "error":
         return f"{subject} ha dato errore ({exc.failure_class}): {message}"
