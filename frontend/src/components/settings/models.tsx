@@ -309,7 +309,7 @@ export function PhasesSection({ settings }: { settings: Settings }) {
     <SettingsGroup
       id="fasi"
       title="Modelli per fase"
-      description="Connessione e modello usati da ciascuna fase. Un modello nuovo viene aggiunto alla connessione. Prova fa una chiamata minima."
+      titleInfo="Connessione e modello usati da ciascuna fase. Un modello scelto dall'elenco viene aggiunto alla connessione. La provetta fa una chiamata minima per provare il modello."
     >
       {estimate.data && (
         <div className="px-4 py-2.5 text-meta text-muted-foreground" data-testid="cost-estimate">
@@ -526,12 +526,13 @@ function PhaseRow({ phase, connections, showTemperature }: { phase: Phase; conne
             }}
           />
         </div>
-        {!phase.job.startsWith('enrichment_') ? (
+        {/* I modelli di immagini non rispondono a una chiamata di testo: per loro niente Prova. */}
+        {phase.job !== 'enrichment_image' ? (
           <ModelTest
             connection={connection}
             model={trimmedModel.replace(/:batch$/, '')}
             label={phase.label}
-            vision={phase.job === 'image_description'}
+            vision={phase.job === 'image_description' || phase.job === 'enrichment_judge'}
             iconOnly
             className="contents"
             buttonClassName="justify-self-end @lg:justify-self-auto"
@@ -642,6 +643,7 @@ export function ConnectionsSection({ settings }: { settings: Settings }) {
   const orphanProviders = Object.keys(settings.pricing ?? {}).filter(
     (provider) => !settings.connections.some((c) => c.provider === provider),
   )
+  const [adding, setAdding] = useState(settings.connections.length === 0)
 
   return (
     <SettingsGroup
@@ -664,22 +666,28 @@ export function ConnectionsSection({ settings }: { settings: Settings }) {
       {orphanProviders.length > 0 && (
         <OrphanPricingRow settings={settings} providers={orphanProviders} />
       )}
-      <div className="px-4 py-3">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="text-link hover:text-link"
-          onClick={() => {
-            document.getElementById('nuova-connessione')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-            const input = document.getElementById('conn-name')
-            if (input instanceof HTMLElement) input.focus({ preventScroll: true })
-          }}
-        >
-          <Plus className="size-4" aria-hidden />
-          Nuova connessione
-        </Button>
-      </div>
+      {/* «Nuova connessione» compare una volta sola: il pulsante apre il modulo al suo posto. */}
+      {adding ? (
+        <section id="nuova-connessione" aria-label="Nuova connessione" className="border-t border-border/60">
+          <NewConnectionForm existingNames={settings.connections.map((c) => c.name)} onCreated={() => setAdding(false)} />
+        </section>
+      ) : (
+        <div className="px-4 py-3">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-link hover:text-link"
+            onClick={() => {
+              setAdding(true)
+              requestAnimationFrame(() => document.getElementById('conn-name')?.focus())
+            }}
+          >
+            <Plus className="size-4" aria-hidden />
+            Nuova connessione
+          </Button>
+        </div>
+      )}
     </SettingsGroup>
   )
 }
@@ -1494,14 +1502,6 @@ export function NewConnectionForm({
         <SaveFeedback mutation={create} success="Connessione creata." />
       </div>
     </form>
-  )
-}
-
-export function NewConnectionSection() {
-  return (
-    <SettingsGroup id="nuova-connessione" title="Nuova connessione">
-      <NewConnectionForm />
-    </SettingsGroup>
   )
 }
 

@@ -59,7 +59,7 @@ Quando aggiungi una fonte a una lezione già fatta, sopra il testo compare **Fon
 - **Estendi** aggiunge unità e non tocca quelle che hai già.
 - **Ricostruisci** rifà la scaletta da zero. Le unità cambiate perdono le decisioni della Verifica; il tuo studio resta, segnato come precedente.
 
-Se l'aggiornamento si ferma per un problema di rete, la barra mostra **Riprendi**: rifà solo le unità mancanti e tiene quelle già fatte. Dopo l'aggiornamento, **Annulla aggiornamento** torna alla versione di prima. La **×** nasconde la barra; l'avviso resta in cima a **Dettagli**. Come aggiungere le fonti è in [Dettagli](/guida/dettagli#fonti).
+Se la rete cade, RT ritenta da solo, scaletta compresa, dopo una breve pausa. Se non basta, la barra mostra **Riprendi** con quante unità di questo aggiornamento sono già fatte: rifà solo quelle mancanti. Dopo l'aggiornamento, **Annulla aggiornamento** torna alla versione di prima. La **×** nasconde la barra; l'avviso resta in cima a **Dettagli**. Come aggiungere le fonti è in [Dettagli](/guida/dettagli#fonti).
 
 **Trascrizione pronta** con **Continua** vuol dire che la lezione si è fermata dopo la trascrizione. **Continua** fa scaletta e rielaborazione.
 

@@ -177,7 +177,8 @@ export function LightweightSession({
   const issuesQuery = useIssues(lessonId ?? 0, Boolean(lessonId && !isSelection && !unit))
   const pendingUnitIds = useMemo(() => new Set(
     (issuesQuery.data?.items ?? [])
-      .filter(item => !item.decision || item.needs_reconfirmation)
+      // Come il server e il pannello Domande: le segnalazioni ASR non bloccano le domande.
+      .filter(item => (!item.decision || item.needs_reconfirmation) && !String((item.issue as { type?: string })?.type ?? '').startsWith('ERR_ASR'))
       .map(item => String((item.issue as { unit_id?: string })?.unit_id || ''))
       .filter(Boolean)
   ), [issuesQuery.data])

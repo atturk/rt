@@ -105,7 +105,7 @@ Una **connessione** è un fornitore con le tue chiavi. Come ottenere una chiave 
 
 ### Modelli per fase
 
-Per ogni fase scegli connessione e modello. Il menu dei modelli è lo stesso della configurazione guidata: prezzo, **Consigliato** e temperatura. L'icona **Prova** fa una chiamata minima per controllare che il modello risponda.
+Per ogni fase scegli connessione e modello. Il menu dei modelli è lo stesso della configurazione guidata: prezzo, **Consigliato** e temperatura. L'icona **Prova** fa una chiamata minima per controllare che il modello risponda (non c'è per **Generazione immagini IA**: una prova costerebbe un'immagine). Il modello si salva quando lo scegli dall'elenco, o quando scrivi un ID nuovo e premi Invio; un nome lasciato a metà non si salva e il campo torna al modello di prima.
 
 | Fase | Cosa fa |
 | --- | --- |
@@ -129,7 +129,7 @@ Se l'elenco non si scarica, il selettore mostra tutti i modelli noti.
 
 - **Chiavi**: una o più. Con più chiavi RT le alterna. Una chiave salvata non si rilegge: si sostituisce o si elimina.
 - **Modelli e costi**: il prezzo in dollari per milione di token di ogni modello. Per OpenRouter i prezzi si compilano da soli (in grigio) e il costo di ogni chiamata è quello addebitato davvero. Per gli altri servizi, se manca il prezzo, RT non stima il costo.
-- **Nuova connessione**: OpenRouter, Google AI Studio, DeepSeek o un servizio OpenAI-compatible (con la sua Base URL).
+- **Nuova connessione**: il pulsante in fondo all'elenco apre il modulo. OpenRouter, Google AI Studio, DeepSeek o un servizio OpenAI-compatible (con la sua Base URL).
 
 ### Avanzate
 

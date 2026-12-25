@@ -134,7 +134,9 @@ export function ModelCombobox({
         onFocus={() => {
           if (disabled) return
           setOpen(true)
-          setActiveIndex(0)
+          // L'evidenziata parte dal modello scelto: altrimenti la prima voce sembra selezionata
+          // insieme a quella con la spunta.
+          setActiveIndex(Math.max(0, filtered.findIndex((item) => item.id === selectedModel)))
         }}
         onClick={() => {
           if (!disabled) setOpen(true)

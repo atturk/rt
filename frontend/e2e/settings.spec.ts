@@ -116,6 +116,8 @@ test('lavorazione: trascrizione, scaletta, modalità unica e job', async ({ page
 test('connessione: chiavi, modello e costi nello stesso gruppo', async ({ page }) => {
   await loginViaLink(page)
   await page.goto('/impostazioni/modelli-connessioni')
+  const addButton = page.getByRole('button', { name: 'Nuova connessione' })
+  if (await addButton.isVisible()) await addButton.click()
   const newConnection = region(page, 'Nuova connessione')
   await newConnection.getByLabel('Nome connessione').fill(CONNECTION)
   await choose(newConnection, 'Provider', 'OpenAI-compatible')

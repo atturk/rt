@@ -176,6 +176,8 @@ function RecallCard({ summary, lessons }: { summary: StudySummary; lessons: read
         <h3 className="flex-1 text-body font-semibold">Ripassi</h3>
         {summary.wrong.length > 0 && <IconButton label={wrongLabel(summary.wrong.length)} icon={Brain} unavailable={restore.isPending ? 'preparazione in corso' : null}
           onClick={() => review(summary.wrong.map(item => `${item.lesson_id}:${item.question_id}`))} data-testid="review-all-wrong" />}
+        {/* Sbagliate contate ma non ripassabili (unità in attesa della Verifica): il pulsante c'è, spento, e dice perché. */}
+        {summary.wrong.length === 0 && wrong > 0 && <IconButton label={wrongLabel(wrong)} icon={Brain} unavailable="in attesa della Verifica" data-testid="review-all-wrong" />}
       </div>
       <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1">
         <span><span className="text-[20px] font-semibold tabular-nums">{answered ? `${Math.round(correctShare)}%` : '—'}</span> <span className="text-meta text-muted-foreground">corrette</span></span>
