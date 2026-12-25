@@ -694,9 +694,13 @@ it('passa questionIds a /next quando arriva ?domande=q1,q2 e parte da mista', as
       questionIds: ['q10', 'q20'],
     })
 
+    expect(screen.getByText('2 da porre')).toBeInTheDocument()
     fireEvent.click(screen.getByText('Sotto 22 mEq/L').closest('button')!)
+    expect(await screen.findByText('1 da porre')).toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: 'Prossima' }))
     expect(await screen.findByTestId('recall-empty')).toBeVisible()
+    expect(screen.getByText('Hai ripassato tutte le sbagliate')).toBeVisible()
+    expect(screen.queryByTestId('recall-empty-generation')).not.toBeInTheDocument()
   } finally {
     window.history.replaceState({}, '', '/')
   }

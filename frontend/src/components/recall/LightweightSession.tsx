@@ -153,6 +153,17 @@ export function LightweightSession({
   const pointsOpenedMutation = usePointsOpened(activeLessonId)
   const answerMutation = useAnswer(activeLessonId)
   const voteMutation = useVote(activeLessonId)
+  // Ripasso mirato: domande scelte a cui si è già risposto (per il conteggio «da porre»).
+  const [answeredTargeted, setAnsweredTargeted] = useState<ReadonlySet<string>>(() => new Set())
+  const answerMutate = answerMutation.mutateAsync
+  const submitAnswer = useCallback(async (vars: Parameters<typeof answerMutate>[0]) => {
+    const result = await answerMutate(vars)
+    const key = isSelection ? `${activeLessonId}:${vars.questionId}` : vars.questionId
+    if (selectedQuestionIds?.includes(key)) {
+      setAnsweredTargeted((prev) => (prev.has(key) ? prev : new Set(prev).add(key)))
+    }
+    return result
+  }, [answerMutate, activeLessonId, isSelection, selectedQuestionIds])
   const votesEnabled = useRecallRules().data?.votes_enabled ?? true
   const regenerateMutation = useRegenerateQuestion(activeLessonId)
   const skipMutation = useSkip(activeLessonId)
@@ -409,7 +420,7 @@ export function LightweightSession({
     if (!currentQuestion || !activeLessonId || isAnswered || busy) return
     setSelectedChoice(choice)
     try {
-      const res = await answerMutation.mutateAsync({ questionId: currentQuestion.id, choice })
+      const res = await submitAnswer({ questionId: currentQuestion.id, choice })
       const quiz = 'quiz' in res ? (res.quiz as Schemas['QuizResult']) : null
       setEvaluatedResult({
         correct: quiz?.correct ?? false,
@@ -436,7 +447,7 @@ export function LightweightSession({
     if (!writtenAnswer.trim() || !currentQuestion || !activeLessonId) return
     const hasPointsVasta = currentQuestion.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
     try {
-      const result = await answerMutation.mutateAsync({
+      const result = await submitAnswer({
         questionId: currentQuestion.id,
         answer: writtenAnswer.trim(),
         ...(hasPointsVasta ? { round: vastaRounds.length + 1 } : {}),
@@ -510,7 +521,7 @@ export function LightweightSession({
   const handleFollowupAnswer = async () => {
     if (!followupAnswer.trim() || !currentQuestion || !activeLessonId) return
     try {
-      const result = await answerMutation.mutateAsync({
+      const result = await submitAnswer({
         questionId: currentQuestion.id,
         answer: followupAnswer.trim(),
         isFollowup: true,
@@ -526,7 +537,7 @@ export function LightweightSession({
   const handleFollowupDontKnow = async () => {
     if (!currentQuestion || !activeLessonId) return
     try {
-      const res = await answerMutation.mutateAsync({
+      const res = await submitAnswer({
         questionId: currentQuestion.id,
         dontKnow: true,
         isFollowup: true,
@@ -541,7 +552,7 @@ export function LightweightSession({
   const handleSkipFollowup = async () => {
     if (!currentQuestion || !activeLessonId) return
     try {
-      const res = await answerMutation.mutateAsync({
+      const res = await submitAnswer({
         questionId: currentQuestion.id,
         skipFollowup: true,
       })
@@ -564,7 +575,7 @@ export function LightweightSession({
     if (!currentQuestion || !activeLessonId) return
     const hasPointsVasta = currentQuestion.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
     try {
-      const res = await answerMutation.mutateAsync({
+      const res = await submitAnswer({
         questionId: currentQuestion.id,
         dontKnow: true,
         ...(hasPointsVasta ? { round: vastaRounds.length + 1 } : {}),
@@ -685,7 +696,7 @@ export function LightweightSession({
   // Calcolo domande da porre
   const daPorreCount = useMemo(() => {
     // Ripassa solo queste: il conteggio è quello delle domande scelte.
-    if (selectedQuestionIds) return selectedQuestionIds.length
+    if (selectedQuestionIds) return selectedQuestionIds.filter((id) => !answeredTargeted.has(id)).length
     if (isSelection) {
       const stats = subjectRecallQuery.data?.lessons ?? []
       return stats.reduce((acc, l) => {
@@ -703,7 +714,7 @@ export function LightweightSession({
       total += ((qtypeObj as Record<string, number>)?.pending ?? 0) + ((qtypeObj as Record<string, number>)?.asked ?? 0)
     }
     return total
-  }, [selectedQuestionIds, isSelection, subjectRecallQuery.data, overviewQuery.data])
+  }, [selectedQuestionIds, answeredTargeted, isSelection, subjectRecallQuery.data, overviewQuery.data])
 
   const unitPending = unit ? Object.values(unit.pending).reduce((a, b) => a + b, 0) : 0
   // Le domande vaste non si attaccano a una singola unità: nel ripasso dell'unità non ci sono.
@@ -814,13 +825,17 @@ export function LightweightSession({
                   ? qtype === 'mista'
                     ? 'Hai finito le domande di questa unità'
                     : 'Nessuna domanda di questo tipo'
-                  : 'Nessuna domanda disponibile'}
+                  : selectedQuestionIds
+                    ? 'Hai ripassato tutte le sbagliate'
+                    : 'Nessuna domanda disponibile'}
               </p>
               <p className="mt-1 text-meta text-muted-foreground">
                 {unit
                   ? qtype === 'mista'
                     ? 'Puoi tornare al testo dell’unità o andare avanti.'
                     : 'Scegli un altro tipo o prova mista.'
+                  : selectedQuestionIds
+                    ? 'Le domande che sbagli di nuovo restano nel pannello dei ripassi.'
                   : isSelection
                     ? (qtype === 'mista' || daPorreCount === 0)
                       ? 'Non ci sono domande da porre. Puoi generare nuove domande dai pannelli delle rispettive lezioni.'
@@ -838,7 +853,7 @@ export function LightweightSession({
                   </Link>
                 </p>
               )}
-              {!isSelection && lessonId && <EmptyGeneration lessonId={lessonId} unit={unit} available={qtype === 'mista' || (unit ? unitPending === 0 : daPorreCount === 0)} onGenerated={() => {
+              {!isSelection && !selectedQuestionIds && lessonId && <EmptyGeneration lessonId={lessonId} unit={unit} available={qtype === 'mista' || (unit ? unitPending === 0 : daPorreCount === 0)} onGenerated={() => {
                 setQtype('mista')
                 void askNext('mista')
               }} />}
@@ -852,7 +867,7 @@ export function LightweightSession({
                 )}
 
                 {/* Ripescaggio: solo se una lezione sola o modo unità, e conteggio > 0 */}
-                {!isSelection && lessonId && wrongCount > 0 && (
+                {!isSelection && !selectedQuestionIds && lessonId && wrongCount > 0 && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -862,7 +877,7 @@ export function LightweightSession({
                     Riproponi le sbagliate ({wrongCount})
                   </Button>
                 )}
-                {!isSelection && lessonId && askedCount > 0 && (
+                {!isSelection && !selectedQuestionIds && lessonId && askedCount > 0 && (
                   <Button
                     variant="outline"
                     size="sm"
