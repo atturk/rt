@@ -209,3 +209,21 @@ def test_delete_secondary_route_removes_it_and_keeps_primary(api_client, setting
     assert api_client.delete("/api/v1/settings/routes/review/secondary").status_code == 200
     # La primaria non si elimina.
     assert api_client.delete("/api/v1/settings/routes/review/primary").status_code == 422
+
+
+def test_estimate_configured_lesson_cost_reads_current_config(monkeypatch):
+    """Senza config esplicita la stima legge la configurazione attuale (prima importava una funzione inesistente)."""
+    import rt.core.config as config_module
+
+    cfg = SimpleNamespace(
+        pricing={"openrouter": {"openai/gpt-6-luna": {"input_per_million": 0.1, "output_per_million": 0.5}}},
+        jobs={
+            "rewrite": SimpleNamespace(
+                primary=SimpleNamespace(is_configured=True, provider="openrouter", model="openai/gpt-6-luna", batch=False)
+            )
+        },
+    )
+    monkeypatch.setattr(config_module, "load_config", lambda *args, **kwargs: cfg)
+    cost, formatted = pricing.estimate_configured_lesson_cost()
+    assert cost is not None
+    assert formatted.startswith("circa ")

@@ -593,9 +593,11 @@ def estimate_configured_lesson_cost(
     """
     if config is None:
         try:
-            from rt.core.config import get_config
-            config = get_config()
+            from rt.core.config import load_config
+            config = load_config()
         except Exception:
+            import logging
+            logging.getLogger(__name__).warning("Stima del costo: configurazione non leggibile", exc_info=True)
             config = None
 
     provider = ""
