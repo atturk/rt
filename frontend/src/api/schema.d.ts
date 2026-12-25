@@ -5469,6 +5469,8 @@ export interface components {
             recommended: boolean;
             /** Recommended Rank */
             recommended_rank?: number | null;
+            /** Supports Temperature */
+            supports_temperature?: boolean | null;
         };
         /** ChangelogGroup */
         ChangelogGroup: {

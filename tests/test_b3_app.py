@@ -341,3 +341,19 @@ def test_u7_e_u8_catalogo_consigliato_e_stima_prezzo(api_client, isolated_rt_env
     res2 = api_client.get("/api/v1/settings/estimate?provider=custom&model=new-model&prompt_price=0.10&completion_price=0.50")
     assert res2.status_code == 200
     assert res2.json()["cost_eur"] == data["cost_eur"]
+
+
+def test_catalog_reads_temperature_support_from_supported_parameters():
+    from rt.services import connections_service as cs
+
+    payload = {
+        "data": [
+            {"id": "a/with-temp", "supported_parameters": ["max_tokens", "temperature"]},
+            {"id": "b/no-temp", "supported_parameters": ["max_tokens", "reasoning"]},
+            {"id": "c/unknown"},
+        ]
+    }
+    by_id = {item["id"]: item for item in cs._parse_raw_catalog_payload("openrouter", payload)}
+    assert by_id["a/with-temp"]["supports_temperature"] is True
+    assert by_id["b/no-temp"]["supports_temperature"] is False
+    assert by_id["c/unknown"]["supports_temperature"] is None

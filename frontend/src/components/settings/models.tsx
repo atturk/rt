@@ -1,4 +1,4 @@
-import { ChevronRight, ExternalLink, Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
+import { ChevronRight, ExternalLink, Eye, EyeOff, FlaskConical, Loader2, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
@@ -44,6 +44,7 @@ import {
 } from './ui'
 import { useAutoSave } from './useAutoSave'
 import { PhaseTemperature } from './phase-temperature'
+import { ModelCombobox, type ModelOption } from './model-combobox'
 
 type Connection = Settings['connections'][number]
 type Phase = Settings['phases'][number]
@@ -339,11 +340,13 @@ export function PhasesSection({ settings }: { settings: Settings }) {
 /** Le fasi, ognuna con connessione, modello, salvataggio automatico e Prova. Usate anche dalla configurazione guidata. */
 const BATCH_INELIGIBLE_PHASES = new Set(['image_description', 'enrichment_image'])
 
+/** Connessione 1/3, modello 2/3, Prova a icona. */
+const PHASE_GRID = '@lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_2.25rem]'
+
 export function PhaseRows({ settings, hideJobs, showTemperature = true }: { settings: Settings; hideJobs?: ReadonlySet<string>; showTemperature?: boolean }) {
   return (
     <div className="@container divide-y divide-border/60">
-      <div className="hidden bg-muted/30 px-4 py-2 text-meta font-medium text-muted-foreground @2xl:grid @2xl:grid-cols-[minmax(0,1fr)_14rem_14rem_5.5rem] @2xl:gap-x-3">
-        <span>Fase</span>
+      <div className={cn('hidden bg-muted/30 px-4 py-2 text-meta font-medium text-muted-foreground @lg:grid @lg:gap-x-2.5', PHASE_GRID)}>
         <span>Connessione</span>
         <span>Modello</span>
         <span className="sr-only">Prova</span>
@@ -358,6 +361,38 @@ export function PhaseRows({ settings, hideJobs, showTemperature = true }: { sett
       ))}
     </div>
   )
+}
+
+/** Voci del menu modelli: catalogo, modelli già usati dalla connessione, modello salvato e varianti batch subito dopo il loro modello. */
+function phaseModelOptions(catalog: ModelOption[], used: string[], saved: string | null | undefined, batchModels: string[]): ModelOption[] {
+  const options: ModelOption[] = []
+  const seen = new Set<string>()
+  const push = (option: ModelOption) => {
+    if (!option.id || seen.has(option.id)) return
+    seen.add(option.id)
+    options.push(option)
+  }
+  for (const item of catalog) push(item)
+  for (const id of used) push({ id, name: id })
+  if (saved) push({ id: saved, name: saved })
+  for (const bm of batchModels) {
+    const base = bm.replace(/:batch$/, '')
+    const id = `${base}:batch`
+    if (seen.has(id)) continue
+    const baseIndex = options.findIndex((o) => o.id === base)
+    const ref = baseIndex >= 0 ? options[baseIndex] : undefined
+    const option: ModelOption = {
+      id,
+      name: ref?.name ?? base,
+      prompt_price: ref?.prompt_price != null ? ref.prompt_price / 2 : null,
+      supports_temperature: ref?.supports_temperature,
+      batch: true,
+    }
+    seen.add(id)
+    if (baseIndex >= 0) options.splice(baseIndex + 1, 0, option)
+    else options.push(option)
+  }
+  return options
 }
 
 function PhaseRow({ phase, connections, showTemperature }: { phase: Phase; connections: Connection[]; showTemperature: boolean }) {
@@ -377,30 +412,11 @@ function PhaseRow({ phase, connections, showTemperature }: { phase: Phase; conne
   const catalog = useConnectionCatalog(connection || undefined, catalogPhase)
   const catalogItems = catalog.data?.items ?? []
   const models = selectedConn?.models ?? []
-  const modelOptions: { value: string; label?: string }[] = []
-  const seenModels = new Set<string>()
-  for (const item of catalogItems) {
-    if (seenModels.has(item.id)) continue
-    seenModels.add(item.id)
-    const parts: string[] = []
-    if (item.name && item.name !== item.id) parts.push(item.name)
-    if (item.recommended) parts.push('Consigliato')
-    modelOptions.push({ value: item.id, label: parts.length ? parts.join(' · ') : undefined })
-  }
-  for (const m of models) {
-    if (seenModels.has(m)) continue
-    seenModels.add(m)
-    modelOptions.push({ value: m })
-  }
-  if (phase.model && !seenModels.has(phase.model)) {
-    seenModels.add(phase.model)
-    modelOptions.push({ value: phase.model })
-  }
   const batchEligible = !isStudyChat && !BATCH_INELIGIBLE_PHASES.has(phase.job) && !!selectedConn?.supports_batch
   const batchModels = batchEligible ? (selectedConn?.batch_models ?? []) : []
+  const modelOptions = phaseModelOptions(catalogItems, models, phase.model, batchModels)
   const trimmedModel = model.trim()
   const isBatchSelected = batchEligible && trimmedModel.endsWith(':batch')
-  const listId = `modelli-${phase.job}`
 
   const autoSave = useAutoSave(
     assign,
@@ -449,35 +465,24 @@ function PhaseRow({ phase, connections, showTemperature }: { phase: Phase; conne
   return (
     <form
       onSubmit={submit}
-      className="px-4 py-3"
+      className="px-4 pb-3 pt-2"
       data-testid="phase-row"
       data-job={phase.job}
       aria-label={`Fase ${phase.label}`}
     >
-      <div className="grid grid-cols-1 items-center gap-x-3 gap-y-2 @2xl:grid-cols-[minmax(0,1fr)_14rem_14rem_5.5rem]">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <div className="min-w-0">
-            <span className="text-body font-medium text-foreground">
-              <LabelWithInfo label={phase.label} info={PHASE_HINTS[phase.job]} infoLabel={phase.label} />
-            </span>
-          </div>
-          {phase.model ? (
-            <span className="min-w-0 break-words text-meta text-muted-foreground" data-testid="phase-saved">
-              {phase.connection} · {phase.model}{phase.batch ? ' · batch' : ''}
-              {phase.temperature != null && phase.temperature_supported !== false ? ` · temp. ${phase.temperature}` : ''}
-            </span>
-          ) : clearable ? (
-            <span className="text-meta text-muted-foreground" data-testid="phase-saved">
-              {emptyLabel}
-            </span>
-          ) : (
-            <Badge tone="warning" className="w-fit">
-              Non assegnato
-            </Badge>
-          )}
-        </div>
+      <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-2">
+        <span className="text-body font-medium text-foreground">
+          <LabelWithInfo label={phase.label} info={PHASE_HINTS[phase.job]} infoLabel={phase.label} />
+        </span>
+        {!phase.model && !clearable && (
+          <Badge tone="warning" className="w-fit">
+            Non assegnato
+          </Badge>
+        )}
+      </div>
+      <div className={cn('grid grid-cols-1 items-center gap-x-2.5 gap-y-2', PHASE_GRID)}>
         <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor={`fase-${phase.job}-connessione`} className="text-meta text-muted-foreground @2xl:sr-only">Connessione</label>
+          <label htmlFor={`fase-${phase.job}-connessione`} className="text-meta text-muted-foreground @lg:sr-only">Connessione</label>
           <Select
             id={`fase-${phase.job}-connessione`}
             aria-label="Connessione"
@@ -494,33 +499,27 @@ function PhaseRow({ phase, connections, showTemperature }: { phase: Phase; conne
           </Select>
         </div>
         <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor={`fase-${phase.job}-modello`} className="text-meta text-muted-foreground @2xl:sr-only">Modello</label>
-          <div className="relative">
-            <Input
-              id={`fase-${phase.job}-modello`}
-              className={cn('h-9 w-full', showTemperature && phase.model && phase.job !== 'enrichment_image' && 'pr-14')}
-              list={listId}
-              value={model}
-              disabled={!connection}
-              placeholder="es. openai/gpt-4.1"
-              onChange={(e) => setModel(e.target.value)}
-              onBlur={autoSave.flush}
-            />
-            {showTemperature && (
-              <div className="absolute inset-y-0 right-1 flex items-center">
-                <PhaseTemperature phase={phase} />
-              </div>
-            )}
-          </div>
-          <datalist id={listId}>
-            {modelOptions.map((opt) => (
-              <option key={opt.value} value={opt.value} label={opt.label} />
-            ))}
-            {batchModels.map((bm) => {
-              const value = bm.endsWith(':batch') ? bm : `${bm}:batch`
-              return <option key={value} value={value} label={`${bm} · batch (−50%, risposte entro 24 h)`} />
-            })}
-          </datalist>
+          <label htmlFor={`fase-${phase.job}-modello`} className="text-meta text-muted-foreground @lg:sr-only">Modello</label>
+          <ModelCombobox
+            id={`fase-${phase.job}-modello`}
+            ariaLabel={`Modello per ${phase.label}`}
+            size="md"
+            items={modelOptions}
+            value={model}
+            selectedModel={trimmedModel}
+            freeField
+            loading={Boolean(connection) && catalog.isPending}
+            disabled={!connection}
+            placeholder={connection ? 'Cerca o scegli un modello…' : ''}
+            temperatureColumn={showTemperature && phase.job !== 'enrichment_image'}
+            trailing={showTemperature && phase.model && phase.job !== 'enrichment_image' ? <PhaseTemperature phase={phase} /> : undefined}
+            onInputChange={setModel}
+            onSelect={(id) => {
+              setModel(id)
+              if (connection && id.trim()) autoSave.saveNow({ connection, model: id.trim() })
+            }}
+            onBlur={autoSave.flush}
+          />
         </div>
         {!phase.job.startsWith('enrichment_') ? (
           <ModelTest
@@ -528,12 +527,13 @@ function PhaseRow({ phase, connections, showTemperature }: { phase: Phase; conne
             model={trimmedModel.replace(/:batch$/, '')}
             label={phase.label}
             vision={phase.job === 'image_description'}
+            iconOnly
             className="contents"
-            buttonClassName="w-full @2xl:w-full"
-            resultClassName="@2xl:col-span-4"
+            buttonClassName="justify-self-end @lg:justify-self-auto"
+            resultClassName="@lg:col-span-3"
           />
         ) : (
-          <div className="hidden @2xl:block" aria-hidden="true" />
+          <div className="hidden @lg:block" aria-hidden="true" />
         )}
       </div>
       {autoSave.status !== 'idle' && (
@@ -568,11 +568,13 @@ export function ModelTest({
   className,
   buttonClassName,
   resultClassName,
+  iconOnly = false,
 }: {
   connection: string
   model: string
   label?: string
   vision?: boolean
+  iconOnly?: boolean
   className?: string
   buttonClassName?: string
   resultClassName?: string
@@ -607,12 +609,14 @@ export function ModelTest({
       <Button
         type="button"
         variant="outline"
+        size={iconOnly ? 'icon' : undefined}
         className={buttonClassName}
+        title={iconOnly ? 'Prova il modello' : undefined}
         aria-label={label ? `Prova il modello di ${label}` : 'Prova il modello'}
         disabled={!connection || !model.trim() || (current && test.isPending)}
         onClick={() => test.mutate({ connection, model: model.trim(), vision })}
       >
-        Prova
+        {!iconOnly ? 'Prova' : current && test.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <FlaskConical aria-hidden />}
       </Button>
       {outcome && (
         <div className={resultClassName}>{outcome}</div>

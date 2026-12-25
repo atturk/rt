@@ -550,6 +550,7 @@ def _catalog_item(
     input_modalities: list[str] | None = None,
     output_modalities: list[str] | None = None,
     recommended_rank: int | None = None,
+    supports_temperature: bool | None = None,
 ) -> dict[str, Any]:
     if prompt_price is None and completion_price is None:
         prompt_price, completion_price = _default_catalog_prices(provider, model_id)
@@ -562,6 +563,7 @@ def _catalog_item(
         "recommended_rank": recommended_rank,
         "input_modalities": list(input_modalities) if input_modalities is not None else None,
         "output_modalities": list(output_modalities) if output_modalities is not None else None,
+        "supports_temperature": supports_temperature,
     }
 
 
@@ -650,6 +652,8 @@ def _parse_raw_catalog_payload(provider: str, payload: Any) -> list[dict[str, An
         if prompt_price is not None or completion_price is not None:
             register_catalog_pricing(provider, model_id, prompt_price, completion_price)
         display_name = row.get("name") or row.get("display_name") or model_id
+        params = row.get("supported_parameters")
+        supports_temperature = ("temperature" in params) if isinstance(params, list) and params else None
         items.append(_catalog_item(
             provider,
             model_id,
@@ -658,6 +662,7 @@ def _parse_raw_catalog_payload(provider: str, payload: Any) -> list[dict[str, An
             completion_price,
             input_modalities=input_modalities,
             output_modalities=output_modalities,
+            supports_temperature=supports_temperature,
         ))
     return items
 

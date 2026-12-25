@@ -70,14 +70,15 @@ it('richiede il catalogo per fase su enrichment_image e mantiene il modello scel
   expect(genericCalls).toHaveLength(1)
 
   const imgRow = screen.getByRole('form', { name: 'Fase Generazione immagini IA' })
+  fireEvent.focus(within(imgRow).getByLabelText('Modello'))
   await waitFor(() => {
-    expect(imgRow.querySelector('option[value="meta/muse-image-2"]')).not.toBeNull()
+    expect(within(imgRow).getAllByRole('option').some((o) => o.textContent?.includes('meta/muse-image-2'))).toBe(true)
   })
-  const opts = Array.from(imgRow.querySelectorAll('datalist option')) as HTMLOptionElement[]
-  expect(opts[0].value).toBe('meta/muse-image-2')
-  expect(opts[0].label).toContain('Consigliato')
-  expect(opts[1].value).toBe('bytedance-seed/seedream-5-5')
-  expect(opts.some((o) => o.value === 'old/filtered-out' && !o.label.includes('Consigliato'))).toBe(true)
+  const opts = within(imgRow).getAllByRole('option')
+  expect(opts[0]).toHaveTextContent('meta/muse-image-2')
+  expect(opts[0]).toHaveTextContent('Consigliato')
+  expect(opts[1]).toHaveTextContent('bytedance-seed/seedream-5-5')
+  expect(opts.some((o) => o.textContent?.includes('old/filtered-out') && !o.textContent.includes('Consigliato'))).toBe(true)
   expect(within(imgRow).getByLabelText('Modello')).toHaveValue('old/filtered-out')
 })
 
@@ -173,14 +174,14 @@ it('mostra varianti batch e nota di background solo sulle fasi idonee e salva ba
   )
 
   const outlineRow = screen.getByRole('form', { name: 'Fase Scaletta' })
-  const outlineBatchOption = outlineRow.querySelector(
-    'option[value="google/gemini-2.5-flash:batch"]',
-  ) as HTMLOptionElement | null
-  expect(outlineBatchOption).not.toBeNull()
-  expect(outlineBatchOption?.label).toContain('batch (−50%, risposte entro 24 h)')
+  fireEvent.focus(within(outlineRow).getByLabelText('Modello'))
+  const outlineBatchOption = within(outlineRow).getAllByRole('option').find((o) => o.textContent?.includes('batch −50%'))
+  expect(outlineBatchOption).toBeDefined()
+  expect(outlineBatchOption).toHaveTextContent('entro 24 h')
 
   const imageRow = screen.getByRole('form', { name: 'Fase Descrizione immagini' })
-  expect(imageRow.querySelector('option[value="google/gemini-2.5-flash:batch"]')).toBeNull()
+  fireEvent.focus(within(imageRow).getByLabelText('Modello'))
+  expect(within(imageRow).queryAllByRole('option').some((o) => o.textContent?.includes('batch −50%'))).toBe(false)
 
   const outlineInput = within(outlineRow).getByLabelText('Modello')
   fireEvent.change(outlineInput, { target: { value: 'google/gemini-2.5-flash:batch' } })

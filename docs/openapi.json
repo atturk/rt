@@ -3079,6 +3079,17 @@
               }
             ],
             "title": "Recommended Rank"
+          },
+          "supports_temperature": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supports Temperature"
           }
         },
         "required": [

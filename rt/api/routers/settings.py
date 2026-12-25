@@ -309,6 +309,7 @@ class CatalogModelOut(BaseModel):
     recommended_rank: Optional[int] = None
     input_modalities: Optional[List[str]] = None
     output_modalities: Optional[List[str]] = None
+    supports_temperature: Optional[bool] = None
 
 
 class ConnectionVerifyIn(BaseModel):
