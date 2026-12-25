@@ -109,7 +109,7 @@ def route_settings(project_root: Path, job: str, role: str) -> tuple[str, str, s
             bool(role == "primary" and data.get("round_robin")))
 
 
-def route_batch(project_root: Path, job: str, role: str) -> bool:
+def _route_dict(project_root: Path, job: str, role: str) -> dict:
     paths = find_job_yaml_paths(str(general_config_path(project_root).parent))
     if job == "recall" and job not in paths:
         previous = _legacy_recall_path(paths)
@@ -122,7 +122,46 @@ def route_batch(project_root: Path, job: str, role: str) -> bool:
             route = data["primary_routes"][0]
     else:
         route = (data.get("fallback") or {}).get(role) or {}
-    return bool(route.get("batch", False))
+    return route
+
+
+def route_batch(project_root: Path, job: str, role: str) -> bool:
+    return bool(_route_dict(project_root, job, role).get("batch", False))
+
+
+def route_temperature(project_root: Path, job: str) -> float | None:
+    value = _route_dict(project_root, job, "primary").get("temperature")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def save_phase_temperature(project_root: Path, job: str, temperature: float | None) -> str:
+    """Temperatura della route primaria di una fase (anche di tutte le chiavi in rotazione); None = consigliata."""
+    from rt.llm.temperature import TEMPERATURE_MAX, TEMPERATURE_MIN, clamp_temperature
+    if temperature is not None and not (TEMPERATURE_MIN <= float(temperature) <= TEMPERATURE_MAX):
+        raise ValueError(f"La temperatura va da {TEMPERATURE_MIN:g} a {TEMPERATURE_MAX:g}.")
+    paths = find_job_yaml_paths(str(general_config_path(project_root).parent))
+    if job == "recall" and job not in paths:
+        previous = _legacy_recall_path(paths)
+        if previous:
+            paths[job] = str(previous)
+    if job not in paths:
+        raise ValueError("Assegna prima un modello a questa fase.")
+    path = Path(paths[job])
+    data = _read_yaml(path)
+    if not (data.get("primary") or {}).get("model"):
+        raise ValueError("Assegna prima un modello a questa fase.")
+    value = clamp_temperature(temperature)
+    for route in [data.get("primary") or {}, *(data.get("primary_routes") or [])]:
+        if value is None:
+            route.pop("temperature", None)
+        else:
+            route["temperature"] = value
+    load_config()
+    JobRoutingConfig.model_validate(data)
+    _atomic_yaml(path, data)
+    return "Temperatura salvata."
 
 
 def route_round_robin_keys(project_root: Path, job: str) -> list[str]:
@@ -445,6 +484,8 @@ def snapshot(project_root: Path) -> dict[str, Any]:
             "batch_models": batch_models,
             "credentials": [{"name": n, "set": set_by_name.get(n, False)} for n in conn.get("credentials") or []],
         })
+    from rt.llm.temperature import model_supports_temperature, recommended_temperature
+    provider_of = {c["name"]: c["provider"] for c in connections}
     phases = []
     for job, label in PHASES:
         connection, model = phase_selection(project_root, job, all_connections)
@@ -454,6 +495,11 @@ def snapshot(project_root: Path) -> dict[str, Any]:
             "connection": connection,
             "model": model,
             "batch": route_batch(project_root, job, "primary"),
+            "temperature": route_temperature(project_root, job) if model else None,
+            "recommended_temperature": recommended_temperature(job, model),
+            # le immagini non hanno temperatura; per gli altri: False solo se il listino lo dice
+            "temperature_supported": (False if job == "enrichment_image"
+                                      else model_supports_temperature(provider_of.get(connection), model)),
         })
     or_conn_names = {c["name"] for c in connections if c["provider"] == "openrouter"}
     or_models: list[str] = []

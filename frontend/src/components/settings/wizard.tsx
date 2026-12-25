@@ -985,7 +985,7 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
 
       {perPhase && (
         <div className="rounded-lg border">
-          <PhaseRows settings={settings} hideJobs={WIZARD_HIDDEN_JOBS} />
+          <PhaseRows settings={settings} hideJobs={WIZARD_HIDDEN_JOBS} showTemperature={false} />
         </div>
       )}
 

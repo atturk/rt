@@ -43,6 +43,7 @@ import {
   SettingsSwitch,
 } from './ui'
 import { useAutoSave } from './useAutoSave'
+import { PhaseTemperature } from './phase-temperature'
 
 type Connection = Settings['connections'][number]
 type Phase = Settings['phases'][number]
@@ -338,7 +339,7 @@ export function PhasesSection({ settings }: { settings: Settings }) {
 /** Le fasi, ognuna con connessione, modello, salvataggio automatico e Prova. Usate anche dalla configurazione guidata. */
 const BATCH_INELIGIBLE_PHASES = new Set(['image_description', 'enrichment_image'])
 
-export function PhaseRows({ settings, hideJobs }: { settings: Settings; hideJobs?: ReadonlySet<string> }) {
+export function PhaseRows({ settings, hideJobs, showTemperature = true }: { settings: Settings; hideJobs?: ReadonlySet<string>; showTemperature?: boolean }) {
   return (
     <div className="@container divide-y divide-border/60">
       <div className="hidden bg-muted/30 px-4 py-2 text-meta font-medium text-muted-foreground @2xl:grid @2xl:grid-cols-[minmax(0,1fr)_14rem_14rem_5.5rem] @2xl:gap-x-3">
@@ -352,13 +353,14 @@ export function PhaseRows({ settings, hideJobs }: { settings: Settings; hideJobs
           key={`${phase.job}:${phase.connection ?? ''}:${phase.model ?? ''}:${phase.batch ? 'batch' : 'sync'}`}
           phase={phase}
           connections={settings.connections}
+          showTemperature={showTemperature}
         />
       ))}
     </div>
   )
 }
 
-function PhaseRow({ phase, connections }: { phase: Phase; connections: Connection[] }) {
+function PhaseRow({ phase, connections, showTemperature }: { phase: Phase; connections: Connection[]; showTemperature: boolean }) {
   const assign = useAssignPhase()
   const clear = useClearPhase()
   const isStudyChat = phase.job === 'study_chat'
@@ -462,6 +464,7 @@ function PhaseRow({ phase, connections }: { phase: Phase; connections: Connectio
           {phase.model ? (
             <span className="min-w-0 break-words text-meta text-muted-foreground" data-testid="phase-saved">
               {phase.connection} · {phase.model}{phase.batch ? ' · batch' : ''}
+              {phase.temperature != null && phase.temperature_supported !== false ? ` · temp. ${phase.temperature}` : ''}
             </span>
           ) : clearable ? (
             <span className="text-meta text-muted-foreground" data-testid="phase-saved">
@@ -492,16 +495,23 @@ function PhaseRow({ phase, connections }: { phase: Phase; connections: Connectio
         </div>
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`fase-${phase.job}-modello`} className="text-meta text-muted-foreground @2xl:sr-only">Modello</label>
-          <Input
-            id={`fase-${phase.job}-modello`}
-            className="h-9 w-full"
-            list={listId}
-            value={model}
-            disabled={!connection}
-            placeholder="es. openai/gpt-4.1"
-            onChange={(e) => setModel(e.target.value)}
-            onBlur={autoSave.flush}
-          />
+          <div className="relative">
+            <Input
+              id={`fase-${phase.job}-modello`}
+              className={cn('h-9 w-full', showTemperature && phase.model && phase.job !== 'enrichment_image' && 'pr-14')}
+              list={listId}
+              value={model}
+              disabled={!connection}
+              placeholder="es. openai/gpt-4.1"
+              onChange={(e) => setModel(e.target.value)}
+              onBlur={autoSave.flush}
+            />
+            {showTemperature && (
+              <div className="absolute inset-y-0 right-1 flex items-center">
+                <PhaseTemperature phase={phase} />
+              </div>
+            )}
+          </div>
           <datalist id={listId}>
             {modelOptions.map((opt) => (
               <option key={opt.value} value={opt.value} label={opt.label} />

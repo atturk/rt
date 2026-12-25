@@ -219,6 +219,12 @@ export function useAssignPhase() {
   )
 }
 
+export function useSetPhaseTemperature() {
+  return useSettingsMutation(({ job, temperature }: { job: string; temperature: number | null }) =>
+    unwrap(api.PUT('/api/v1/settings/phases/{job}/temperature', { params: { path: { job } }, body: { temperature } })),
+  )
+}
+
 export function useClearPhase() {
   return useSettingsMutation((job: string) =>
     unwrap(api.DELETE('/api/v1/settings/phases/{job}', { params: { path: { job } } })),
