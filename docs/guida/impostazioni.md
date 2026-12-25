@@ -117,6 +117,8 @@ Per ogni fase scegli connessione e modello. **Prova** fa una chiamata minima per
 | **Arricchitore**, **Visualizzazione**, **Generazione immagini IA** | L'[arricchimento](/guida/arricchimento). |
 | **Chat dello Studio** | La chat dello Studio. Se non la scegli, usa il modello della Verifica. |
 
+Il termometro nel campo Modello regola la **temperatura**: più bassa, testo più prevedibile e fedele. Senza una scelta RT usa un valore consigliato per la fase (0.3 per Scaletta e Rielaborazione). È sbiadito sui modelli che non accettano la temperatura.
+
 Alcuni modelli compaiono anche come «batch (−50%, risposte entro 24 h)»: costano la metà, ma la risposta può arrivare dopo ore. Con il batch, lascia RT in background.
 
 L'etichetta **Consigliato** e l'ordine nel selettore arrivano da una lista che RT aggiorna da internet al massimo una volta al giorno.
@@ -126,12 +128,12 @@ Se l'elenco non si scarica, il selettore mostra tutti i modelli noti.
 ### Connessioni
 
 - **Chiavi**: una o più. Con più chiavi RT le alterna. Una chiave salvata non si rilegge: si sostituisce o si elimina.
-- **Modelli e costi**: il prezzo in dollari per milione di token di ogni modello. Se manca, RT non stima il costo.
+- **Modelli e costi**: il prezzo in dollari per milione di token di ogni modello. Per OpenRouter i prezzi si compilano da soli (in grigio) e il costo di ogni chiamata è quello addebitato davvero. Per gli altri servizi, se manca il prezzo, RT non stima il costo.
 - **Nuova connessione**: OpenRouter, Google AI Studio, DeepSeek o un servizio OpenAI-compatible (con la sua Base URL).
 
 ### Avanzate
 
-**Route avanzate**, **Modelli decisionali** e **Istruzioni dei prompt** servono a chi vuole cambiare come RT instrada le chiamate o il testo dei prompt.
+**Route avanzate**, **Modelli decisionali** e **Istruzioni dei prompt** servono a chi vuole cambiare come RT instrada le chiamate o il testo dei prompt. In **Route avanzate** il cestino accanto al modello elimina una route secondaria salvata.
 Per usare RT non serve toccarle. Un prompt modificato si riporta all'originale con **Ripristina predefinito**.
 
 ## Telegram

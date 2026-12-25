@@ -1,5 +1,26 @@
 # Novità di RT
 
+## 4.3.14b4 — 2026-12-25
+
+### Novità
+- **Avanzamento dello studio nei gruppi** di Lezioni: la «i» accanto alla puntina mostra lezioni finite, unità apprese, domande da fare e ultimo studio, con ripasso e prossima unità a un clic. Il riepilogo completo aggiunge ritmo e fine prevista, lezione per lezione, ripassi con le domande sbagliate da riprendere e i giorni di studio dell'ultimo anno.
+- **Temperatura per fase** in Impostazioni → Modelli e connessioni: termometro nel campo Modello. Senza scelta RT usa un valore consigliato per fase (0.3 per scaletta e rielaborazione) invece dell'1.0 di OpenRouter; spento per i modelli che non la usano.
+- **Prezzi automatici per OpenRouter** in Modelli e costi (in grigio); il costo di ogni chiamata è quello reale addebitato.
+- **Zoom e schermo intero negli elementi interattivi** dell'arricchimento: riduci, ingrandisci, adatta alla larghezza; il visore delle immagini occupa tutta la finestra.
+
+### Modifiche
+- Dettagli della selezione in due schede, Studio e Lavorazione e costi; le azioni hanno icona e scritta.
+- Nella pagina Lezione la graffetta degli allegati sta a destra del timecode, come nello Studio.
+- Studio: la barra «punti da verificare» si chiude con la X; i pallini sulle unità restano e la barra torna solo se compaiono nuovi punti.
+- Costi della lezione: nomi in italiano anche per prefiltro della verifica, fedeltà al trascritto, classificatore e rilevanza.
+- Route avanzate: una route secondaria salvata si elimina col cestino.
+
+### Correzioni
+- Arricchimento all'import: parte anche col modello decisionale spento, i testi lunghi dell'esploratore vengono accorciati invece di fallire e un'unità che fallisce non blocca le altre; l'interruttore della Nuova lezione è acceso se la modalità è automatica.
+- Verifica: per «Possibile errore del docente» resta la correzione proposta, modificabile e applicabile con ✓ (vale per le verifiche nuove o rifatte).
+- Verifica: una citazione con un refuso del modello viene ritrovata nel testo invece di risultare orfana.
+- Lezioni: in modalità selezione restano visibili il pallino di stato e l'anello delle unità studiate.
+
 ## 4.3.14b3 — 2026-12-24
 
 ### Novità
