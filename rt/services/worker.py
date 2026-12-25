@@ -358,7 +358,8 @@ def job_error_message(exc: BaseException) -> str:
     from rt.services.errors import ServiceError
     if isinstance(exc, ServiceError):
         return exc.message
-    if isinstance(exc, PhaseIncomplete):
+    from rt.pipeline.source_update import UpdateInterrupted
+    if isinstance(exc, (PhaseIncomplete, UpdateInterrupted)):
         return str(exc)
     if isinstance(exc, LLMFailure):
         where = f" (unità {exc.unit_id})" if exc.unit_id else ""

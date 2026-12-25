@@ -91,7 +91,8 @@ export function LessonUpdateBar({ lessonId, className, inPanel = false }: Lesson
 
   const failure = [updateMutation, undoMutation, resetMutation, primaryMutation]
     .map((m) => (m.error ? errorMessage(m.error) : null))
-    .find(Boolean) ?? job.error
+    .find(Boolean)
+  // L'errore del job lo mostra già l'avviso in cima alla pagina della lezione: qui solo quelli dei comandi.
   const withError = (bar: ReactNode) => (
     <>
       {failure && (

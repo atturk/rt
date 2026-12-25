@@ -142,7 +142,7 @@ def test_failed_update_keeps_work_and_resume_redoes_only_missing_units(tmp_path,
     target = units[-1]
     calls = _patch_rewrite(monkeypatch, [target])
 
-    with pytest.raises(RuntimeError, match="3 unità su 4 sono già fatte"):
+    with pytest.raises(RuntimeError, match=r"2 unità su 3 sono già fatte"):  # solo le unità da riscrivere (una resta uguale)
         run_source_update(lesson, mode='rebuild', mock=True)
     # La lezione è tornata com'era...
     assert {name: _read(lesson, name) for name in before} == before

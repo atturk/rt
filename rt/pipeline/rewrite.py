@@ -199,8 +199,9 @@ def _second_pass(lesson_dir: str, first: Dict[str, Any], *, force_mock: bool, ct
         if ctx is not None:
             ctx.check_cancelled()
         time.sleep(min(1.0, max(0.0, deadline - time.monotonic())))
+    overall = first.get("processed_units", 0) + len(failed_ids)
     second = _run_rewrite(lesson_dir, force_mock=force_mock, ctx=ctx, changed_unit_ids=failed_ids,
-                          assign_materials=False)
+                          assign_materials=False, progress_base=(overall - len(failed_ids), overall))
     second["processed_units"] = first.get("processed_units", 0) + second.get("processed_units", 0)
     second["second_pass"] = failed_ids
     return second
@@ -214,6 +215,7 @@ def _run_rewrite(
     ctx: "Optional[RunContext]" = None,
     changed_unit_ids: Optional[List[str]] = None,
     assign_materials: bool = True,
+    progress_base: Optional[tuple] = None,
 ) -> Dict[str, Any]:
     """Esegue la rielaborazione delle unità didattiche a finestre scorrevoli con checkpointing continuo."""
     yaml_path = lesson_path(lesson_dir, "info.yaml")
@@ -356,6 +358,9 @@ def _run_rewrite(
     def _emit_unit_progress(u_obj, *, current: int, total: int, unit_state: str) -> None:
         if ctx is None:
             return
+        if progress_base is not None:
+            # Secondo tentativo: il contatore resta quello della fase intera («4 di 5», non «1 di 4»).
+            current, total = progress_base[0] + current, progress_base[1]
         ctx.progress(
             "rewrite",
             current=current,

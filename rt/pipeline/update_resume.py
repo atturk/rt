@@ -61,6 +61,11 @@ def save_progress(lesson_dir, *, mode, reingest, with_review, selected):
     except Exception as exc:
         LOG.warning("Ripresa aggiornamento: scaletta o testo non leggibili, niente da mettere da parte (%s)", exc)
         return None
+    # Il conteggio è sulle sole unità da scrivere in questo aggiornamento: con Estendi le
+    # unità vecchie non contano («1 di 5», non «41 di 45»).
+    todo = [uid for uid in ids if uid in set(selected)] if selected else ids
+    done = [uid for uid in done if uid in set(todo)]
+    ids = todo
     discard(lesson_dir)
     snapshot = _capture(lesson_dir, STAMP)
     meta = {"mode": mode, "reingest": bool(reingest), "with_review": bool(with_review),

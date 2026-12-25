@@ -479,7 +479,8 @@ export function LessonPage() {
                 </details>
               )}
               <div className="flex flex-wrap items-center gap-2">
-                {!hasMissingModelError(failedJob) && <RetryButton jobId={failedJob.id} />}
+                {/* Aggiornamento fonti: Riprendi ed Estendi/Ricostruisci sono nella riga dell'aggiornamento. */}
+                {!hasMissingModelError(failedJob) && failedJob.type !== 'update_lesson' && <RetryButton jobId={failedJob.id} />}
                 <MissingModelAction job={failedJob} />
                 <Button
                   variant="ghost"
