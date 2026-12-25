@@ -318,7 +318,7 @@ export function LightweightSession({
       try {
         let q: RecallQuestion
         if (isSelection) {
-          const res = await nextSubject.mutateAsync({ qtype: typeToAsk, exclude: excludeId })
+          const res = await nextSubject.mutateAsync({ qtype: typeToAsk, exclude: excludeId, questions: selectedQuestionIds?.join(',') })
           if (seq !== requestSeq.current) return
           q = res.lesson_title && !res.question.lesson_title
             ? { ...res.question, lesson_title: res.lesson_title }

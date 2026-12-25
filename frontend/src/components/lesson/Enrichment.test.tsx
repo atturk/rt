@@ -17,7 +17,7 @@ vi.mock('@/components/JobProgress', () => ({
   JobProgress: ({ compact }: { compact?: boolean }) => <p data-compact={compact ? 'true' : 'false'}>Job in corso</p>,
 }))
 
-const idea: Element = { id: 'abc', unit_id: '1.1', kind: 'interactive', form: 'schema', title: 'Matrice dei vincoli', description: 'Esplora righe e variabili',
+const idea: Element = { id: 'abc', unit_id: '1.1', kind: 'interactive', form: 'schema', title: 'Matrice dei vincoli', description: 'Esplora righe e variabili', reason: '',
   concept: 'Rappresenta la matrice', mode: 'interactive', status: 'suggestion', source_hash: 'hash', utility: .95, stale: false,
   manual: false, edited: false, job_id: null, error: null, asset_image: null, asset_html: null }
 

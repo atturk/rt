@@ -502,18 +502,21 @@ def subject_next(actor: Actor, materia: str = Query(...),
                  qtype: schemas.NextQuestionType = Query("quiz", description="Tipo, oppure mista (tutti a turno)"),
                  order: Literal["mescolato", "alternato", "sequenziale", "casuale"] = Query("mescolato"),
                  exclude: Optional[str] = Query(None, description="Domanda appena saltata, come <id lezione>:<id domanda>"),
+                 questions: Optional[str] = Query(None, description="Solo queste domande (ripasso mirato), come <id lezione>:<id domanda> separate da virgola"),
                  mock: bool = Query(False, description="Rifornimento del pool in mock")):
     from rt.services.pipeline_service import lesson_title
     from rt.services.recall_service import question_resume_view
-    from rt.services.recall_subject import next_subject_question
+    from rt.services.recall_subject import next_subject_question, parse_question_keys
     from rt.services.recall_vasta_split import maybe_enqueue_vasta_split_for_subject
     if qtype != "mista" and qtype not in {t['id'] for t in recall_types(actor, lesson_id=None, materia=materia)}:
         raise ApiError(422, "validation_error", "Tipo di domanda non disponibile nella materia.")
     maybe_enqueue_vasta_split_for_subject(materia, force_mock=mock, actor=actor)
-    picked = _subject_call(next_subject_question, materia, qtype, order=order, exclude=exclude)
+    picked = _subject_call(next_subject_question, materia, qtype, order=order, exclude=exclude,
+                           only=parse_question_keys(questions))
     if picked is None:
         raise ApiError(404, "no_questions", "Nessuna domanda di questo tipo da porre nelle lezioni della materia: generane altre.")
-    _refill_later(picked["lesson_dir"], picked["question"], mock, actor)
+    if questions is None:  # il ripasso mirato non genera domande nuove
+        _refill_later(picked["lesson_dir"], picked["question"], mock, actor)
     title = lesson_title(picked["lesson_dir"])
     q_view = question_resume_view(picked["lesson_dir"], picked["question"], actor)
     q_view["lesson_title"] = title

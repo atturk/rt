@@ -61,6 +61,20 @@ def list_lessons(
     return lesson_service.list_lessons(materia=materia, state=state, text=q)
 
 
+@router.post("/lessons/study-summary", response_model=schemas.StudySummary,
+             summary="Riepilogo di studio di un gruppo o di una selezione di lezioni")
+def study_summary(body: schemas.StudySummaryRequest, _actor: Actor):
+    from rt.services.study_summary import build_summary
+    return build_summary(body.lesson_ids)
+
+
+@router.post("/lessons/recall-wrong/restore", response_model=schemas.WrongRestoreResult,
+             summary="Rimette da porre le domande sbagliate delle lezioni, per ripassarle")
+def restore_wrong(body: schemas.WrongRestoreRequest, _actor: Actor):
+    from rt.services.study_summary import restore_wrong as restore
+    return {"keys": restore(body.lesson_ids, body.keys)}
+
+
 @router.post("/lessons/batch/pipeline", response_model=schemas.BatchPipelineResult, status_code=202,
              summary="Accoda la pipeline per una selezione di lezioni")
 def batch_pipeline(body: schemas.BatchPipelineRequest, actor: Actor):

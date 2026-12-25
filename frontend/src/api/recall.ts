@@ -445,8 +445,8 @@ function useSubjectMutation<TVars, TData>(fn: (vars: TVars) => Promise<TData>) {
 export function useSubjectNext(materia: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (vars: { qtype: RecallType | 'mista'; exclude?: string }) =>
-      unwrap(api.POST('/api/v1/recall/subject/next', { params: { query: { materia, qtype: vars.qtype, exclude: vars.exclude } } })),
+    mutationFn: (vars: { qtype: RecallType | 'mista'; exclude?: string; questions?: string }) =>
+      unwrap(api.POST('/api/v1/recall/subject/next', { params: { query: { materia, qtype: vars.qtype, exclude: vars.exclude, questions: vars.questions || undefined } } })),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: subjectKeys.all })
     },

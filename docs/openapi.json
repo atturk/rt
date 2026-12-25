@@ -5769,6 +5769,11 @@
             ],
             "title": "Prompt"
           },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          },
           "request": {
             "anyOf": [
               {
@@ -13453,6 +13458,87 @@
         "title": "StudyChatTranscribeResponse",
         "type": "object"
       },
+      "StudyForecast": {
+        "properties": {
+          "active_days_per_week": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Days Per Week"
+          },
+          "eta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta"
+          },
+          "eta_max": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Max"
+          },
+          "eta_min": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Min"
+          },
+          "per_week": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unità apprese a settimana (ritmo di calendario)",
+            "title": "Per Week"
+          },
+          "remaining": {
+            "default": 0,
+            "title": "Remaining",
+            "type": "integer"
+          },
+          "status": {
+            "description": "ok: stima; few_data: dati insufficienti; far: oltre due anni; done: niente da studiare",
+            "enum": [
+              "ok",
+              "few_data",
+              "far",
+              "done"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "StudyForecast",
+        "type": "object"
+      },
       "StudyLesson": {
         "properties": {
           "has_audio": {
@@ -13488,6 +13574,34 @@
           "units"
         ],
         "title": "StudyLesson",
+        "type": "object"
+      },
+      "StudyNextUnit": {
+        "properties": {
+          "lesson_id": {
+            "title": "Lesson Id",
+            "type": "integer"
+          },
+          "lesson_title": {
+            "title": "Lesson Title",
+            "type": "string"
+          },
+          "unit_id": {
+            "title": "Unit Id",
+            "type": "string"
+          },
+          "unit_title": {
+            "title": "Unit Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lesson_id",
+          "unit_id",
+          "unit_title",
+          "lesson_title"
+        ],
+        "title": "StudyNextUnit",
         "type": "object"
       },
       "StudyNoteApplyResponse": {
@@ -13744,6 +13858,34 @@
         "title": "StudyProgress",
         "type": "object"
       },
+      "StudyRecallTotals": {
+        "properties": {
+          "answered_questions": {
+            "title": "Answered Questions",
+            "type": "integer"
+          },
+          "answers": {
+            "title": "Answers",
+            "type": "integer"
+          },
+          "correct": {
+            "title": "Correct",
+            "type": "integer"
+          },
+          "wrong": {
+            "title": "Wrong",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "answers",
+          "answered_questions",
+          "correct",
+          "wrong"
+        ],
+        "title": "StudyRecallTotals",
+        "type": "object"
+      },
       "StudyStatusUpdate": {
         "properties": {
           "status": {
@@ -13777,6 +13919,139 @@
           }
         },
         "title": "StudyStatusesUpdate",
+        "type": "object"
+      },
+      "StudySummary": {
+        "properties": {
+          "active_days": {
+            "title": "Active Days",
+            "type": "integer"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/StudySummaryDay"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "forecast": {
+            "$ref": "#/components/schemas/StudyForecast"
+          },
+          "heatmap_start": {
+            "title": "Heatmap Start",
+            "type": "string"
+          },
+          "next_unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudyNextUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recall": {
+            "$ref": "#/components/schemas/StudyRecallTotals"
+          },
+          "streak": {
+            "title": "Streak",
+            "type": "integer"
+          },
+          "today": {
+            "title": "Today",
+            "type": "string"
+          },
+          "weekly": {
+            "items": {
+              "$ref": "#/components/schemas/StudySummaryWeek"
+            },
+            "title": "Weekly",
+            "type": "array"
+          },
+          "wrong": {
+            "items": {
+              "$ref": "#/components/schemas/StudyWrongQuestion"
+            },
+            "title": "Wrong",
+            "type": "array"
+          }
+        },
+        "required": [
+          "days",
+          "heatmap_start",
+          "today",
+          "active_days",
+          "streak",
+          "weekly",
+          "forecast",
+          "recall",
+          "wrong"
+        ],
+        "title": "StudySummary",
+        "type": "object"
+      },
+      "StudySummaryDay": {
+        "properties": {
+          "answers": {
+            "description": "Risposte date ai ripassi quel giorno",
+            "title": "Answers",
+            "type": "integer"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "units": {
+            "description": "Unità diventate apprese quel giorno (fra quelle apprese oggi)",
+            "title": "Units",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "units",
+          "answers"
+        ],
+        "title": "StudySummaryDay",
+        "type": "object"
+      },
+      "StudySummaryRequest": {
+        "properties": {
+          "lesson_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Lesson Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lesson_ids"
+        ],
+        "title": "StudySummaryRequest",
+        "type": "object"
+      },
+      "StudySummaryWeek": {
+        "properties": {
+          "date": {
+            "description": "Fine della settimana",
+            "title": "Date",
+            "type": "string"
+          },
+          "learned": {
+            "description": "Unità apprese a quella data",
+            "title": "Learned",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "learned"
+        ],
+        "title": "StudySummaryWeek",
         "type": "object"
       },
       "StudyUnit": {
@@ -13924,6 +14199,55 @@
           "questions"
         ],
         "title": "StudyUnit",
+        "type": "object"
+      },
+      "StudyWrongQuestion": {
+        "properties": {
+          "answered_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered At"
+          },
+          "lesson_id": {
+            "title": "Lesson Id",
+            "type": "integer"
+          },
+          "lesson_title": {
+            "title": "Lesson Title",
+            "type": "string"
+          },
+          "question_id": {
+            "title": "Question Id",
+            "type": "string"
+          },
+          "question_text": {
+            "title": "Question Text",
+            "type": "string"
+          },
+          "unit_id": {
+            "title": "Unit Id",
+            "type": "string"
+          },
+          "unit_title": {
+            "title": "Unit Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lesson_id",
+          "question_id",
+          "unit_id",
+          "unit_title",
+          "lesson_title",
+          "question_text"
+        ],
+        "title": "StudyWrongQuestion",
         "type": "object"
       },
       "SubjectCreate": {
@@ -15325,6 +15649,56 @@
           }
         },
         "title": "WorkerSettings",
+        "type": "object"
+      },
+      "WrongRestoreRequest": {
+        "properties": {
+          "keys": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 2000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo queste domande, come <id lezione>:<id domanda>",
+            "title": "Keys"
+          },
+          "lesson_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Lesson Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lesson_ids"
+        ],
+        "title": "WrongRestoreRequest",
+        "type": "object"
+      },
+      "WrongRestoreResult": {
+        "properties": {
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Keys",
+            "type": "array"
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "title": "WrongRestoreResult",
         "type": "object"
       }
     },
@@ -21486,6 +21860,92 @@
         ]
       }
     },
+    "/api/v1/lessons/recall-wrong/restore": {
+      "post": {
+        "operationId": "restore_wrong_api_v1_lessons_recall_wrong_restore_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WrongRestoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WrongRestoreResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rimette da porre le domande sbagliate delle lezioni, per ripassarle",
+        "tags": [
+          "lezioni"
+        ]
+      }
+    },
     "/api/v1/lessons/sample": {
       "post": {
         "operationId": "import_sample_lesson_api_v1_lessons_sample_post",
@@ -21557,6 +22017,92 @@
           }
         ],
         "summary": "Importa la lezione di esempio inclusa in RT",
+        "tags": [
+          "lezioni"
+        ]
+      }
+    },
+    "/api/v1/lessons/study-summary": {
+      "post": {
+        "operationId": "study_summary_api_v1_lessons_study_summary_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudySummaryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudySummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Riepilogo di studio di un gruppo o di una selezione di lezioni",
         "tags": [
           "lezioni"
         ]
@@ -33374,6 +33920,24 @@
               ],
               "description": "Domanda appena saltata, come <id lezione>:<id domanda>",
               "title": "Exclude"
+            }
+          },
+          {
+            "description": "Solo queste domande (ripasso mirato), come <id lezione>:<id domanda> separate da virgola",
+            "in": "query",
+            "name": "questions",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Solo queste domande (ripasso mirato), come <id lezione>:<id domanda> separate da virgola",
+              "title": "Questions"
             }
           },
           {

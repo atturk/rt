@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils'
 import { usePreference } from '@/lib/preferences'
 import type { CustomStudyStatus } from '@/components/study/studyProgress'
 import { MissingLessonsButton } from './MissingLessonsButton'
+import { GroupStudyInfo } from './GroupStudyInfo'
 import { SelectionDetails } from './SelectionDetails'
 
 const GROUP_ICONS = { data: Calendar, mese: CalendarRange, materia: Tag, docente: User, nessuno: List } as const
@@ -375,6 +376,11 @@ function GroupHeader({
           onClick={onTogglePin}
         />
       )}
+      <GroupStudyInfo
+        label={label}
+        lessons={group.lessons}
+        className="size-5 min-h-5 min-w-5 text-muted-foreground opacity-0 group-hover/header:opacity-100 group-focus-within/header:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [&_svg]:size-3.5 [@media(hover:none)]:opacity-100 max-md:size-7 max-md:min-h-7 max-md:min-w-7 max-md:opacity-100 max-md:[&_svg]:size-4"
+      />
       <h2 className="flex min-w-0 flex-1 items-center gap-1.5 text-meta font-semibold uppercase tracking-[.05em] text-muted-foreground">{label}{grouping !== 'nessuno' && <MissingLessonsButton grouping={grouping} groupKey={group.key} />}</h2>
     </div>
   )

@@ -10,6 +10,7 @@ const baseIdea: Element = {
   kind: 'interactive',
   title: 'Curva di dissociazione',
   description: 'Confronto tra affinità alta e bassa',
+  reason: '',
   concept: '',
   mode: 'interactive',
   status: 'suggestion',
