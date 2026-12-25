@@ -13,6 +13,7 @@ import contextlib
 import contextvars
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -186,6 +187,21 @@ def _cache_lesson_prefix(messages, provider, model, enabled, parts=None):
         block["cache_control"] = {"type": "ephemeral"}
     out[1]["content"] = blocks
     return out
+
+
+def _extract_real_cost(
+    usage: Optional[Dict[str, Any]],
+    *,
+    provider_name: str,
+    served_from_batch_cache: bool = False,
+) -> Optional[float]:
+    """Costo reale riportato dal provider in usage['cost'] (sempre per OpenRouter, o batch cache)."""
+    if not usage or not (served_from_batch_cache or provider_name == "openrouter"):
+        return None
+    raw_cost = usage.get("cost")
+    if isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool) and math.isfinite(raw_cost) and raw_cost >= 0:
+        return round(float(raw_cost), 6)
+    return None
 
 
 def _is_openrouter_free_tier(provider: str, model: str) -> bool:
@@ -867,16 +883,22 @@ class LLMClient:
                                         final_usage = chunk.usage
                                         cached_t = cached_prompt_tokens(final_usage)
                                         in_t, out_t, reas_t, _, reas_incl = extract_usage_tokens(final_usage)
-                                        cost_est = calculate_cost(
-                                            provider=provider_name,
-                                            model=model_name,
-                                            input_tokens=in_t,
-                                            output_tokens=out_t,
-                                            reasoning_tokens=reas_t,
-                                            cached_input_tokens=cached_t,
-                                            custom_pricing=self._resolve_custom_pricing(route, provider_name, model_name),
-                                            reasoning_included_in_output=reas_incl,
+                                        cost_est = _extract_real_cost(
+                                            final_usage,
+                                            provider_name=provider_name,
+                                            served_from_batch_cache=served_from_batch_cache,
                                         )
+                                        if cost_est is None:
+                                            cost_est = calculate_cost(
+                                                provider=provider_name,
+                                                model=model_name,
+                                                input_tokens=in_t,
+                                                output_tokens=out_t,
+                                                reasoning_tokens=reas_t,
+                                                cached_input_tokens=cached_t,
+                                                custom_pricing=self._resolve_custom_pricing(route, provider_name, model_name),
+                                                reasoning_included_in_output=reas_incl,
+                                            )
                                         monitor.on_usage(final_usage, cost_est)
 
                                     monitor.on_chunk(chunk.content_delta, chunk.reasoning_delta)
@@ -1096,9 +1118,11 @@ class LLMClient:
                         cached_t = cached_prompt_tokens(final_usage)
                         in_t, out_t, reas_t, tot_t, reas_incl = extract_usage_tokens(final_usage)
 
-                        cost_est = None
-                        if served_from_batch_cache and final_usage and isinstance(final_usage.get("cost"), (int, float)) and not isinstance(final_usage.get("cost"), bool):
-                            cost_est = round(float(final_usage["cost"]), 6)
+                        cost_est = _extract_real_cost(
+                            final_usage,
+                            provider_name=provider_name,
+                            served_from_batch_cache=served_from_batch_cache,
+                        )
                         if cost_est is None:
                             pricing_cfg = (
                                 self.config.pricing
@@ -1256,10 +1280,16 @@ class LLMClient:
                 if final_usage:
                     cached_t = cached_prompt_tokens(final_usage)
                     in_t, out_t, reas_t, _, reas_incl = extract_usage_tokens(final_usage)
-                    cost_est = calculate_cost(provider_name, resolved_model or model_name, in_t, out_t,
-                        reasoning_tokens=reas_t, cached_input_tokens=cached_t,
-                        custom_pricing=self._resolve_custom_pricing(route, provider_name, model_name),
-                        reasoning_included_in_output=reas_incl)
+                    cost_est = _extract_real_cost(
+                        final_usage,
+                        provider_name=provider_name,
+                        served_from_batch_cache=served_from_batch_cache,
+                    )
+                    if cost_est is None:
+                        cost_est = calculate_cost(provider_name, resolved_model or model_name, in_t, out_t,
+                            reasoning_tokens=reas_t, cached_input_tokens=cached_t,
+                            custom_pricing=self._resolve_custom_pricing(route, provider_name, model_name),
+                            reasoning_included_in_output=reas_incl)
 
                 # Attempt fallita: classificazione formale
                 t_attempt_end = time.time()

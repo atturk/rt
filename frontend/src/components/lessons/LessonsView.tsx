@@ -280,7 +280,11 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
       {selecting ? (
         <label className={cn(row, 'cursor-pointer', selected && 'bg-accent/40')}>
           <Checkbox className="mt-0.5" label={`Seleziona ${title}`} checked={selected} onChange={onSelect} />
+          <StatusDot status={lessonStatus(lesson, running, broken)} />
           {text}
+          <div className="flex shrink-0 self-center items-center gap-2" data-testid="lesson-indicators">
+            <div className="flex size-[34px] items-center justify-center max-md:size-10"><StudyRing lesson={lesson} interactive={false} /></div>
+          </div>
         </label>
       ) : (
         <div className={cn(row, highlighted ? 'bg-accent' : 'transition-colors duration-500 motion-reduce:transition-none')}>
@@ -297,7 +301,7 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
 
 /** Anello sommato sulle unità della scaletta attuale, allineato sul margine delle righe.
  *  Ordine: apprese, in apprendimento, stati personalizzati (col loro colore), ignorate in fondo. */
-export function StudyRing({ lesson }: { lesson: Lesson }) {
+export function StudyRing({ lesson, interactive = true }: { lesson: Lesson, interactive?: boolean }) {
   const settings = useSettings()
   const learned = lesson.study_learned ?? 0
   const ignored = lesson.study_ignored ?? 0
@@ -319,13 +323,18 @@ export function StudyRing({ lesson }: { lesson: Lesson }) {
   const customLabel = custom.map(({ status, count }) => ` · ${count} ${status.nome.toLowerCase()}`).join('')
   const label = `${learned} ${learned === 1 ? 'appresa' : 'apprese'}${customLabel} · ${Math.max(0, total - learned - ignored)} da apprendere · ${ignored} ${ignored === 1 ? 'ignorata' : 'ignorate'}`
   const dash = (a: number) => `${Math.max(0, a - 3)} ${100 - Math.max(0, a - 3)}`
-  return <Tooltip content={label} describe={false}>{trigger => <Link {...trigger} to={`/studio/lezione/${lesson.id}`} aria-label={label} data-testid="lesson-study-ring" className="relative flex size-full items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+  const ring = <>
     <svg width="19" height="19" viewBox="0 0 22 22" aria-hidden className="-rotate-90 fill-none stroke-[2.6]">
       <circle cx="11" cy="11" r="9" pathLength="100" className="stroke-study-track" />
       {segments.map(({ key, n, className }, i) => <circle key={key} data-testid={`study-ring-${key}`} cx="11" cy="11" r="9" pathLength="100" className={className} strokeDasharray={dash(arc(n))} strokeDashoffset={-starts[i]} />)}
       <circle cx="11" cy="11" r="9" pathLength="100" className="stroke-study-ignored" strokeDasharray={dash(arc(ignored))} strokeDashoffset={-(100 - arc(ignored))} />
     </svg>
     {total > 0 && learned + (lesson.study_learning ?? 0) + ignored >= total && <Check data-testid="lesson-study-complete" aria-hidden className="absolute size-2.5 text-study-learned" strokeWidth={1.5} />}
+  </>
+  // In selezione la riga è un'etichetta della casella: l'anello resta visibile ma non è un link.
+  if (!interactive) return <span role="img" aria-label={label} title={label} data-testid="lesson-study-ring" className="relative flex size-full items-center justify-center">{ring}</span>
+  return <Tooltip content={label} describe={false}>{trigger => <Link {...trigger} to={`/studio/lezione/${lesson.id}`} aria-label={label} data-testid="lesson-study-ring" className="relative flex size-full items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+    {ring}
   </Link>}</Tooltip>
 }
 

@@ -144,3 +144,12 @@ it('se la lezione è già pronta ma un job secondario è fallito, non la marca c
   )
   expect(screen.queryByTestId('lesson-row-error')).toBeNull()
 })
+
+it('in selezione mostra ancora pallino di stato e anello, senza link dentro la casella', () => {
+  render(<MemoryRouter><ul><LessonRow lesson={lesson} grouping="materia" running={false} selecting selected={false} onSelect={() => {}} /></ul></MemoryRouter>)
+  expect(screen.getByTestId('lesson-status')).toBeInTheDocument()
+  const ring = screen.getByTestId('lesson-study-ring')
+  expect(ring).not.toHaveAttribute('href')
+  expect(ring).toHaveAttribute('aria-label', '3 apprese · 6 da apprendere · 1 ignorata')
+  expect(screen.getByRole('checkbox', { name: 'Seleziona Emogasanalisi' }).closest('label')?.querySelector('a')).toBeNull()
+})

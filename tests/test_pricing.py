@@ -299,3 +299,206 @@ def test_openrouter_models_retry_after_a_network_error():
         pr._OPENROUTER_DYNAMIC_CACHE.clear()
         pr._OPENROUTER_DYNAMIC_FETCHED = True
         pr._OPENROUTER_RETRY_AT = 0.0
+
+
+def test_openrouter_alias_target_negative_reasoning_and_image_only():
+    import rt.llm.pricing as pr
+    from unittest.mock import MagicMock, patch
+
+    pr._OPENROUTER_BATCH_MODELS.clear()
+    pr._OPENROUTER_DYNAMIC_CACHE.clear()
+    pr._OPENROUTER_IMAGE_ONLY_MODELS.clear()
+    pr._OPENROUTER_CONTEXT_LENGTHS.clear()
+    pr._OPENROUTER_DYNAMIC_FETCHED = False
+    pr._OPENROUTER_RETRY_AT = 0.0
+
+    fake_resp = MagicMock(status_code=200)
+    fake_resp.json.return_value = {
+        "data": [
+            {
+                "id": "openai/gpt-6-luna",
+                "context_length": 128000,
+                "architecture": {"output_modalities": ["text"]},
+                "pricing": {
+                    "prompt": "0.000001",
+                    "completion": "0.000004",
+                    "internal_reasoning": "0.000008",
+                    "input_cache_read": "0.0000005",
+                },
+            },
+            {
+                "id": "~openai/gpt-luna-latest",
+                "alias_target": {"slug": "openai/gpt-6-luna", "name": "GPT 6 Luna"},
+                "pricing": {"prompt": "-1", "completion": "-1"},
+            },
+            {
+                "id": "~anthropic/claude-luna-direct",
+                "pricing": {"prompt": "0.000002", "completion": "0.000010", "internal_reasoning": "0"},
+            },
+            {
+                "id": "~unbiased/pareto-latest",
+                "pricing": {"prompt": "-1", "completion": "-1"},
+            },
+            {
+                "id": "meta/muse-image",
+                "architecture": {"output_modalities": ["image"]},
+                "pricing": {"prompt": "0", "completion": "0", "image_output": "0.00003"},
+            },
+            {
+                "id": "meta/muse-image-no-rate",
+                "architecture": {"output_modalities": ["image"]},
+                "pricing": {"prompt": "0", "completion": "0"},
+            },
+            {
+                "id": "vendor/image-by-price",
+                "architecture": {"output_modalities": ["text", "image"]},
+                "pricing": {"prompt": "0", "completion": "0", "image_output": "0.00002"},
+            },
+            {
+                "id": "vendor/missing-completion",
+                "pricing": {"prompt": "0.000001"},
+            },
+            {
+                "id": "vendor/bad-numbers",
+                "pricing": {"prompt": "abc", "completion": "0.000002"},
+            },
+        ]
+    }
+    try:
+        with patch("requests.get", return_value=fake_resp):
+            # Alias risolve il target quando il proprio prezzo è -1
+            assert pr.calculate_cost("openrouter", "~openai/gpt-luna-latest", 1_000_000, 1_000_000) == pytest.approx(5.0)
+            alias_info = pr.auto_pricing("openrouter", "~openai/gpt-luna-latest")
+            assert alias_info == {
+                "input_per_million": 1.0,
+                "output_per_million": 4.0,
+                "reasoning_per_million": 8.0,
+                "cached_input_per_million": 0.5,
+                "per_image": False,
+                "source": "openrouter",
+            }
+            # Alias con prezzo proprio (salvato anche senza '~') e internal_reasoning == 0 -> None
+            direct_alias = pr.auto_pricing("openrouter", "~anthropic/claude-luna-direct")
+            assert direct_alias == {
+                "input_per_million": 2.0,
+                "output_per_million": 10.0,
+                "reasoning_per_million": None,
+                "cached_input_per_million": None,
+                "per_image": False,
+                "source": "openrouter",
+            }
+            # Prezzo -1 senza target valido -> None (mai negativo)
+            assert pr.calculate_cost("openrouter", "~unbiased/pareto-latest", 1000, 1000) is None
+            assert pr.auto_pricing("openrouter", "~unbiased/pareto-latest") is None
+            # Campi mancanti o non numerici -> None
+            assert pr.calculate_cost("openrouter", "vendor/missing-completion", 1000, 1000) is None
+            assert pr.auto_pricing("openrouter", "vendor/missing-completion") is None
+            assert pr.auto_pricing("openrouter", "vendor/bad-numbers") is None
+            # Modelli immagine: mai gratis (0.0), calculate_cost e estimate_lesson_cost -> None
+            for img_model in ("meta/muse-image", "meta/muse-image-no-rate", "vendor/image-by-price"):
+                assert pr.calculate_cost("openrouter", img_model, 1000, 1000) is None
+                assert pr.estimate_lesson_cost("openrouter", img_model) is None
+                assert pr.auto_pricing("openrouter", img_model) == {
+                    "input_per_million": None,
+                    "output_per_million": None,
+                    "reasoning_per_million": None,
+                    "cached_input_per_million": None,
+                    "per_image": True,
+                    "source": "openrouter",
+                }
+            assert pr._OPENROUTER_DYNAMIC_CACHE["meta/muse-image"].image_output_per_million == 30.0
+            assert "meta/muse-image-no-rate" not in pr._OPENROUTER_DYNAMIC_CACHE
+            # auto_pricing è solo per OpenRouter
+            assert pr.auto_pricing("google", "gemini-2.5-flash") is None
+            assert pr.auto_pricing("deepseek", "deepseek-chat") is None
+            # Modello sconosciuto -> None
+            assert pr.auto_pricing("openrouter", "unknown/never-seen-xyz") is None
+    finally:
+        pr._OPENROUTER_BATCH_MODELS.clear()
+        pr._OPENROUTER_DYNAMIC_CACHE.clear()
+        pr._OPENROUTER_IMAGE_ONLY_MODELS.clear()
+        pr._OPENROUTER_CONTEXT_LENGTHS.clear()
+        pr._OPENROUTER_DYNAMIC_FETCHED = True
+        pr._OPENROUTER_RETRY_AT = 0.0
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_openrouter_uses_real_usage_cost_over_custom_pricing(monkeypatch, stream):
+    import json
+    from unittest.mock import MagicMock
+    from pydantic import BaseModel
+    from rt.core.config import JobRoutingConfig, RTConfig, RouteConfig
+    from rt.llm.client import LLMClient
+    from rt.llm.telemetry import TelemetryStore, use_telemetry
+
+    class _Out(BaseModel):
+        ok: bool
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-ds")
+
+    def run_call(provider, model, usage, custom_pricing=None):
+        route = RouteConfig(provider=provider, credential=provider, model=model)
+        cfg = RTConfig(
+            mock_llm=False,
+            pricing=custom_pricing or {},
+            jobs={"review": JobRoutingConfig(primary=route)},
+        )
+        monkeypatch.setattr("rt.llm.client.load_config", lambda *a, **kw: cfg)
+
+        resp = MagicMock(status_code=200)
+        body = {
+            "id": "r-cost",
+            "choices": [{"message": {"content": '{"ok": true}'}, "finish_reason": "stop"}],
+            "usage": usage,
+        }
+        resp.json.return_value = body
+        resp.content = json.dumps(body).encode("utf-8")
+        resp.iter_lines.return_value = [
+            "data: " + json.dumps({
+                "id": "r-cost",
+                "choices": [{"delta": {"content": '{"ok": true}'}, "finish_reason": "stop"}],
+                "usage": usage,
+            }),
+            "data: [DONE]",
+        ]
+        monkeypatch.setattr("rt.llm.client.requests.post", MagicMock(return_value=resp))
+
+        telemetry = TelemetryStore()
+        with use_telemetry(telemetry):
+            LLMClient(force_mock=False).call_structured(
+                prompt="p", system_prompt="s", response_model=_Out,
+                job_name="review", stream=stream, show_monitor=False,
+            )
+        return telemetry._records[0].estimated_cost
+
+    custom_or = {"openrouter": {"anthropic/claude-3.5-sonnet": {"input_per_million": 100.0, "output_per_million": 200.0}}}
+    # OpenRouter con usage.cost valido -> usa il costo reale anche se c'è un prezzo custom
+    assert run_call(
+        "openrouter", "anthropic/claude-3.5-sonnet",
+        {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000, "cost": 0.0123456},
+        custom_pricing=custom_or,
+    ) == pytest.approx(0.012346)
+    # OpenRouter con cost == 0 -> rispetta 0.0
+    assert run_call(
+        "openrouter", "anthropic/claude-3.5-sonnet",
+        {"prompt_tokens": 1000, "completion_tokens": 500, "cost": 0},
+        custom_pricing=custom_or,
+    ) == 0.0
+    # OpenRouter senza cost o con cost invalido (bool / negativo / stringa) -> fallback al listino/custom
+    for bad_usage in (
+        {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000},
+        {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000, "cost": True},
+        {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000, "cost": -0.5},
+        {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000, "cost": "0.1"},
+    ):
+        assert run_call(
+            "openrouter", "anthropic/claude-3.5-sonnet",
+            bad_usage,
+            custom_pricing=custom_or,
+        ) == pytest.approx(300.0)
+    # Altri provider (non batch cache) ignorano usage.cost e stimano come prima
+    assert run_call(
+        "deepseek", "deepseek-chat",
+        {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000, "cost": 99.0},
+    ) == pytest.approx(0.42)

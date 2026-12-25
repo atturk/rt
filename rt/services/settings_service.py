@@ -201,6 +201,28 @@ def save_route(project_root: Path, job: str, role: str, provider: str,
     return f"Modello {role} salvato per {job}."
 
 
+def clear_route(project_root: Path, job: str, role: str) -> str:
+    """Toglie la route secondaria di un job: resta solo la primaria. La primaria non si elimina
+    (è l'assegnazione della fase)."""
+    if role != "secondary":
+        raise ValueError("Si può eliminare solo la route secondaria.")
+    paths = find_job_yaml_paths(str(general_config_path(project_root).parent))
+    if job not in paths:
+        return f"Nessun modello secondario per {job}."
+    path = Path(paths[job])
+    data = _read_yaml(path)
+    if "secondary" not in data:
+        return f"Nessun modello secondario per {job}."
+    data.pop("secondary", None)
+    # La vecchia rotazione primaria+secondaria (senza primary_routes) senza secondaria non ha senso.
+    if data.get("round_robin") and not data.get("primary_routes"):
+        data["round_robin"] = False
+    load_config()
+    JobRoutingConfig.model_validate(data)
+    _atomic_yaml(path, data)
+    return f"Modello secondario eliminato per {job}."
+
+
 # Chiavi delle vecchie versioni (bot nei gruppi con i topic): si tolgono al primo salvataggio.
 _LEGACY_TELEGRAM_KEYS = ("topics", "topic_names", "misc_topic_id", "default_channel", "wait_timeout_seconds")
 
@@ -390,7 +412,7 @@ def snapshot(project_root: Path) -> dict[str, Any]:
     set_by_name = {c["name"]: c["set"] for c in credentials}
     connections = []
     all_connections = list_connections(project_root)  # legge molti YAML: una volta sola
-    from rt.llm.pricing import openrouter_batch_models
+    from rt.llm.pricing import auto_pricing, openrouter_batch_models
     from rt.llm.providers import get_provider
     has_openrouter_models = any(
         (conn.get("provider") or "") == "openrouter" and conn.get("models")
@@ -433,6 +455,19 @@ def snapshot(project_root: Path) -> dict[str, Any]:
             "model": model,
             "batch": route_batch(project_root, job, "primary"),
         })
+    or_conn_names = {c["name"] for c in connections if c["provider"] == "openrouter"}
+    or_models: list[str] = []
+    for c in connections:
+        if c["name"] in or_conn_names:
+            or_models.extend(m for m in c["models"] if m)
+    for p in phases:
+        if p["connection"] in or_conn_names and p["model"]:
+            or_models.append(p["model"])
+    auto_pricing_map: dict[str, dict[str, dict[str, Any]]] = {}
+    for model_name in dict.fromkeys(or_models):
+        info = auto_pricing("openrouter", model_name)
+        if info is not None:
+            auto_pricing_map.setdefault("openrouter", {})[model_name] = info
     return {
         "transcription": {
             "engine": "custom" if cfg.transcription.engine == "custom" else "local",
@@ -454,6 +489,7 @@ def snapshot(project_root: Path) -> dict[str, Any]:
         "connections": connections,
         "credentials": credentials,
         "pricing": general.get("pricing") or {},
+        "auto_pricing": auto_pricing_map,
         "preferences": {
             "modalita_scaletta": cfg.ui.outline_mode,
             "secondi_approvazione": cfg.ui.outline_auto_approval_seconds,
