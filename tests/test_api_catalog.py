@@ -72,6 +72,7 @@ def test_catalog_success_pricing_and_recommended(api_client, ws, monkeypatch):
         "recommended_rank": 0,
         "input_modalities": None,
         "output_modalities": None,
+        "supports_temperature": None,
     }
     assert items[1]["prompt_price"] is None and items[1]["completion_price"] is None
     assert items[1]["recommended"] is False
