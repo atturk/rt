@@ -422,6 +422,16 @@ describe('StudyFlow unit navigation', () => {
   })
 })
 
+it('zen: l\'altezza della pagina di prima si toglie dopo il ripristino, niente spazio vuoto in fondo', async () => {
+  const height = vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(5000)
+  renderStudy()
+  fireEvent.keyDown(window, { key: 'z' })
+  const study = screen.getByTestId('study')
+  expect(study).toHaveAttribute('data-zen', 'true')
+  await waitFor(() => expect(study.style.minHeight).toBe(''))
+  height.mockRestore()
+})
+
 it('D apre il ripasso classico, Tornando allo Studio la zen resta accesa', () => {
   renderStudy()
   fireEvent.keyDown(window, { key: 'z' })
