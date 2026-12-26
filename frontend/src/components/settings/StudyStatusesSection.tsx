@@ -1,8 +1,11 @@
 import { useState, useId, type DragEvent, type KeyboardEvent } from 'react'
 import {
+  CircleCheck,
   GripVertical,
   Plus,
+  SkipForward,
   Trash2,
+  type LucideIcon,
 } from 'lucide-react'
 
 import { api, unwrap } from '@/api/client'
@@ -23,6 +26,7 @@ import {
   type CustomStudyStatus,
 } from '@/components/study/studyProgress'
 import { moveItem } from '@/lib/order'
+import { useClickExpand } from '@/lib/useClickExpand'
 import { cn } from '@/lib/utils'
 import { SettingsGroup } from './ui'
 
@@ -189,58 +193,40 @@ export function StudyStatusesSection({ settings }: { settings: Settings }) {
                 </button>
               )}</Tooltip>
 
-              <div className="flex items-center gap-2">
-                <Icon aria-hidden className={`size-5 shrink-0 ${def.className}`} />
-              </div>
+              {isDefault || !custom ? (
+                <div className="flex size-8 shrink-0 items-center justify-center">
+                  <Icon aria-hidden className={`size-5 shrink-0 ${def.className}`} />
+                </div>
+              ) : (
+                <StatusStylePicker status={custom} onChange={(patch) => updateStatus(id, patch)} />
+              )}
 
-              {isDefault ? (
+              {isDefault || !custom ? (
                 <div className="flex-1 text-body">{def.label}</div>
               ) : (
-                <div className="flex flex-1 flex-wrap items-center gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:gap-2">
                   <StatusNameInput
-                    key={custom?.nome}
-                    name={custom?.nome ?? ''}
+                    key={custom.nome}
+                    name={custom.nome}
                     onSave={(nome) => updateStatus(id, { nome })}
                   />
-
-                  {/* Selettore colore tra i preset */}
-                  <select
-                    value={custom?.colore}
-                    onChange={(e) => updateStatus(id, { colore: e.target.value })}
-                    className="h-8 rounded-md border border-input bg-card px-2 text-meta text-foreground"
-                    aria-label="Colore dello stato"
-                  >
-                    {PRESET_COLORS.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  {/* Selettore icona tra i preset */}
-                  <select
-                    value={custom?.icona}
-                    onChange={(e) => updateStatus(id, { icona: e.target.value })}
-                    className="h-8 rounded-md border border-input bg-card px-2 text-meta text-foreground"
-                    aria-label="Icona dello stato"
-                  >
-                    {Object.keys(PRESET_ICONS).map((iconName) => (
-                      <option key={iconName} value={iconName}>
-                        {iconName}
-                      </option>
-                    ))}
-                  </select>
-
-                  <Tooltip content="Aprendo lo Studio le unità con questo stato si saltano, come Appresa e Ignorata">{(trigger) => (
-                    <span {...trigger} className="inline-flex items-center gap-2 text-meta text-muted-foreground">
-                      <Switch
-                        label={`Salta in Studio le unità «${custom?.nome ?? ''}»`}
-                        checked={Boolean(custom?.salta)}
-                        onChange={(salta) => updateStatus(id, { salta })}
-                      />
-                      <span>Salta in Studio</span>
-                    </span>
-                  )}</Tooltip>
+                  <span className="flex-1 max-sm:hidden" />
+                  <StatusSwitch
+                    label="Salta in Studio"
+                    hint="Aprendo lo Studio le unità con questo stato si saltano, come Appresa e Ignorata"
+                    icon={SkipForward}
+                    name={custom.nome}
+                    checked={Boolean(custom.salta)}
+                    onChange={(salta) => updateStatus(id, { salta })}
+                  />
+                  <StatusSwitch
+                    label="Considera come appresa"
+                    hint="Nei riepiloghi di studio queste unità contano come apprese"
+                    icon={CircleCheck}
+                    name={custom.nome}
+                    checked={Boolean(custom.appresa)}
+                    onChange={(appresa) => updateStatus(id, { appresa })}
+                  />
                 </div>
               )}
 
@@ -323,9 +309,98 @@ function StatusNameInput({ name, onSave }: { name: string; onSave: (name: string
         if (e.key === 'Enter') e.currentTarget.blur()
         else if (e.key === 'Escape') setDraft(name)
       }}
-      className="h-8 max-w-[200px] text-body"
+      className="h-8 w-[220px] min-w-0 text-body max-sm:w-auto max-sm:flex-1"
       placeholder="Nome stato"
       aria-label={`Nome per stato ${name}`}
     />
+  )
+}
+
+/** Nomi italiani delle icone, nei tooltip del pannellino. */
+const ICON_LABELS: Record<string, string> = {
+  Circle: 'Cerchio', Star: 'Stella', Flag: 'Bandierina', Bookmark: 'Segnalibro', Flame: 'Fiamma',
+  Eye: 'Occhio', HelpCircle: 'Punto di domanda', Repeat: 'Ripeti', Clock: 'Orologio', AlertTriangle: 'Attenzione',
+}
+
+/** L'icona dello stato è il bottone: apre un pannellino con colori e icone, senza parole. */
+function StatusStylePicker({ status, onChange }: { status: CustomStudyStatus; onChange: (patch: Partial<CustomStudyStatus>) => void }) {
+  const { open, setOpen, ref } = useClickExpand<HTMLDivElement>({ closeOnOutside: true })
+  const Icon = PRESET_ICONS[status.icona] ?? PRESET_ICONS.Circle
+  return (
+    <div ref={ref} className="relative shrink-0">
+      <Tooltip content="Colore e icona">{(trigger) => (
+        <button
+          {...trigger}
+          type="button"
+          aria-label={`Colore e icona dello stato ${status.nome}`}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          data-testid={`status-style-${status.id}`}
+          onClick={() => setOpen((value) => !value)}
+          className={cn(
+            'flex size-8 items-center justify-center rounded-md border border-input hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            open && 'ring-2 ring-ring',
+          )}
+        >
+          <Icon aria-hidden className={cn('size-5', status.colore)} />
+        </button>
+      )}</Tooltip>
+      {open && (
+        <div role="dialog" aria-label={`Colore e icona dello stato ${status.nome}`} data-testid="status-style-panel"
+          className="absolute left-0 top-full z-50 mt-1.5 w-[min(272px,calc(100vw-32px))] rounded-lg border bg-card p-3 shadow-panel">
+          <div role="radiogroup" aria-label="Colore" className="grid grid-cols-8 gap-1.5">
+            {PRESET_COLORS.map((color) => (
+              <Tooltip key={color.id} content={color.label}>{(trigger) => (
+                <button
+                  {...trigger}
+                  type="button"
+                  role="radio"
+                  aria-checked={status.colore === color.id}
+                  aria-label={color.label}
+                  onClick={() => onChange({ colore: color.id })}
+                  className={cn('flex size-7 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', color.className)}
+                >
+                  <span aria-hidden className={cn('size-5 rounded-full bg-current', status.colore === color.id && 'ring-2 ring-foreground ring-offset-2 ring-offset-card')} />
+                </button>
+              )}</Tooltip>
+            ))}
+          </div>
+          <div className="my-2.5 h-px bg-border" />
+          <div role="radiogroup" aria-label="Icona" className="grid grid-cols-5 gap-1.5">
+            {Object.entries(PRESET_ICONS).map(([name, PresetIcon]) => (
+              <Tooltip key={name} content={ICON_LABELS[name] ?? name}>{(trigger) => (
+                <button
+                  {...trigger}
+                  type="button"
+                  role="radio"
+                  aria-checked={status.icona === name}
+                  aria-label={ICON_LABELS[name] ?? name}
+                  onClick={() => onChange({ icona: name })}
+                  className={cn('flex h-9 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    status.icona === name && 'bg-muted')}
+                >
+                  <PresetIcon aria-hidden className={cn('size-5', status.colore)} />
+                </button>
+              )}</Tooltip>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Interruttore della riga: con la scritta se c'è spazio, solo l'icona (e il tooltip) nella finestra stretta. */
+function StatusSwitch({ label, hint, icon: SwitchIcon, name, checked, onChange }: {
+  label: string; hint: string; icon: LucideIcon; name: string; checked: boolean; onChange: (checked: boolean) => void
+}) {
+  return (
+    <Tooltip content={hint}>{(trigger) => (
+      <span {...trigger} className="inline-flex shrink-0 items-center gap-2 text-meta text-muted-foreground">
+        <SwitchIcon aria-hidden className="size-4 sm:hidden" />
+        <Switch label={`${label} le unità «${name}»`} checked={checked} onChange={onChange} />
+        <span className="whitespace-nowrap max-sm:hidden">{label}</span>
+      </span>
+    )}</Tooltip>
   )
 }
