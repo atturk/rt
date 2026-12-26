@@ -32,12 +32,12 @@ test('Avanzamento dello studio e ordinamento anche dal pulsante a ciclo su iPhon
   try {
     await page.reload()
     const row = page.locator(`[data-testid=lesson-row][data-lesson-id="${l.id}"]`)
-    await expect(row.getByTestId('lesson-study-ring')).toHaveAttribute('aria-label', '1 appresa · 1 da apprendere · 0 ignorate')
+    await expect(row.getByTestId('lesson-study-ring')).toHaveAttribute('aria-label', '1 appresa · 1 da imparare')
     await expect(row.getByTestId('lesson-subtitle')).not.toContainText('apprese')
     const second = study.units[1]
     await page.request.put(`/api/v1/lessons/${l.id}/study/units/${second.id}`, { headers: authHeaders(), data: { status: 'ignorata' } })
     await page.reload()
-    await expect(row.getByTestId('lesson-study-ring')).toHaveAttribute('aria-label', '1 appresa · 0 da apprendere · 1 ignorata')
+    await expect(row.getByTestId('lesson-study-ring')).toHaveAttribute('aria-label', '1 appresa · 0 da imparare · 1 ignorata')
     await expect(row.getByTestId('lesson-study-ring')).toHaveText('')
     await expect(row.getByTestId('lesson-subtitle')).not.toContainText('ignorate')
     await page.getByRole('button', { name: 'Per docente' }).click()
