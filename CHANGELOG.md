@@ -23,6 +23,7 @@
 - Modalità zen: entrando dalla lettura normale non resta più spazio vuoto in fondo alla pagina con margini zen più larghi.
 - Windows: scaricando il browser per i PDF non si apre più una finestra nera di node accanto a RT.
 - Windows: dopo un aggiornamento la finestra di RT non resta più bloccata su «Carico…» («Non risponde»).
+- Componenti: se RT viene chiuso mentre scarica il browser per i PDF, il download riparte da solo al prossimo avvio invece di restare in errore.
 
 ## 4.3.14b5 — 2026-12-25
 
