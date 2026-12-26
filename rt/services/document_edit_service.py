@@ -296,7 +296,12 @@ def plan_document_edit(lesson_dir: str, markdown: str) -> Dict[str, Any]:
                         chosen = s
                     else:
                         break
-            if previous_start is not None and chosen.start_seconds <= previous_start:
+            # Pari merito ammesso solo se il timecode non è stato toccato: le unità nate da una fonte
+            # di testo (Estendi con una nota) hanno lo stesso tempo della precedente, e prima ogni
+            # salvataggio della lezione veniva rifiutato.
+            moved = chosen.id != start_id
+            if previous_start is not None and (chosen.start_seconds < previous_start
+                                               or (moved and chosen.start_seconds == previous_start)):
                 errors.append({"line": unit.timecode_line,
                                "message": f"Il timecode dell'unità {uid} ({format_timestamp(chosen.start_seconds)}) deve "
                                           f"venire dopo quello dell'unità {previous_label}."})
