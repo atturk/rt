@@ -1,22 +1,22 @@
-/* Statistiche del sito con GoatCounter: senza cookie, nessun dato personale, solo numeri aggregati.
+/* Statistiche del sito con Umami: senza cookie, nessun dato personale, solo numeri aggregati.
    Conta le visite, fino a quale atto arriva chi legge e i clic sui pulsanti principali.
-   Rispetta «Do Not Track» del browser. Finché GOATCOUNTER è vuoto non carica niente. */
+   Rispetta «Do Not Track» del browser. Finché UMAMI_ID è vuoto non carica niente. */
 (function () {
-  var GOATCOUNTER = ''; // il codice scelto all'iscrizione: «xxx» per xxx.goatcounter.com
-  if (!GOATCOUNTER || navigator.doNotTrack === '1') return;
+  var UMAMI_ID = '';
+  if (!UMAMI_ID) return;
 
   var s = document.createElement('script');
-  s.async = true;
-  s.src = 'https://gc.zgo.at/count.js';
-  s.setAttribute('data-goatcounter', 'https://' + GOATCOUNTER + '.goatcounter.com/count');
+  s.defer = true;
+  s.src = 'https://cloud.umami.is/script.js';
+  s.setAttribute('data-website-id', UMAMI_ID);
+  s.setAttribute('data-do-not-track', 'true');
   document.head.appendChild(s);
 
-  // Ogni evento è un nome (atto-verifica, clic-scarica-mac...). Quelli partiti prima che lo script sia pronto aspettano in coda.
+  // Gli eventi partiti prima che lo script di Umami sia pronto aspettano in coda.
   var coda = [];
-  function segna(nome, valore) {
-    var p = nome + '-' + valore;
-    if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: p, title: p, event: true });
-    else coda.push([nome, valore]);
+  function segna(nome, dati) {
+    if (window.umami && window.umami.track) window.umami.track(nome, dati);
+    else coda.push([nome, dati]);
   }
   s.addEventListener('load', function () {
     coda.splice(0).forEach(function (e) { segna(e[0], e[1]); });
@@ -30,7 +30,7 @@
       voci.forEach(function (v) {
         var el = v.target, id = el.id;
         if (v.isIntersecting) {
-          attesa[id] = setTimeout(function () { segna('atto', id); oss.unobserve(el); }, 1000);
+          attesa[id] = setTimeout(function () { segna('atto', { atto: id }); oss.unobserve(el); }, 1000);
         } else clearTimeout(attesa[id]);
       });
     }, { threshold: 0.5 });
@@ -57,6 +57,6 @@
     var a = e.target.closest && e.target.closest('a[href]');
     if (!a) return;
     var dove = verso(a);
-    if (dove) segna('clic', dove);
+    if (dove) segna('clic', { verso: dove });
   }, true);
 })();
