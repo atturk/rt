@@ -3,46 +3,101 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
 import { errorMessage } from '@/api/client'
-import { useSettings } from '@/api/settings'
 import { useRestoreWrong, useStudySummary } from '@/api/studySummary'
-import type { CustomStudyStatus } from '@/components/study/studyProgress'
-import { studyDate } from '@/components/study/studyProgress'
+import { studyDate, type CustomStudyStatus } from '@/components/study/studyProgress'
 import { Alert } from '@/components/ui/alert'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
 import type { Lesson } from '@/lib/format'
 import { selectionRecallPath } from '@/lib/recallView'
 import {
-  dayLabel, etaLabel, heatmapWeeks, lessonRows, studyTotals, wrongByUnit, wrongRecallPath,
-  type HeatCell, type StudySummary,
+  dayLabel, etaLabel, heatmapWeeks, lessonRows, segmentsLabel, studySegments, studyTotals, wrongByUnit, wrongRecallPath,
+  type HeatCell, type StudySegment, type StudySummary,
 } from '@/lib/studyOverview'
 import { cn } from '@/lib/utils'
+import { useStudyStatuses } from './useStudyStatuses'
 
 type Totals = ReturnType<typeof studyTotals>
 
 const num = (value: number | null | undefined) => (value ?? 0).toLocaleString('it-IT', { maximumFractionDigits: 1 })
 
-/** Anello del gruppo: apprese, in apprendimento, ignorate in fondo; al centro la percentuale appresa. */
+type DrawnSegment = StudySegment & { start: number; share: number; gap: number }
+
+/** Fette disegnate di anelli e barre: tutto tranne «da imparare», che è la traccia; le ignorate in fondo. */
+function drawn(segments: readonly StudySegment[], units: number): DrawnSegment[] {
+  const visible = segments.filter(seg => seg.color && seg.count > 0)
+  // Un filo di stacco fra le fette: due stati con lo stesso colore restano distinguibili.
+  const gap = visible.length > 1 ? 0.8 : 0
+  const share = (n: number) => units ? n / units * 100 : 0
+  let start = 0
+  const head = visible.filter(seg => seg.key !== 'ignorata').map(seg => {
+    const out = { ...seg, start, share: share(seg.count), gap }
+    start += out.share
+    return out
+  })
+  const ignored = visible.find(seg => seg.key === 'ignorata')
+  return ignored ? [...head, { ...ignored, share: share(ignored.count), start: 100 - share(ignored.count), gap }] : head
+}
+
+/** Anello del gruppo: ogni stato col suo colore, ignorate in fondo; al centro la percentuale appresa. */
 export function StudyDonut({ totals, size = 84, className }: { totals: Totals; size?: number; className?: string }) {
-  const { learned, learning, ignored } = totals.shares
   return (
     <svg width={size} height={size} viewBox="0 0 42 42" role="img" aria-label={`${totals.percent}% delle unità da studiare è appreso`} className={cn('shrink-0 -rotate-90', className)}>
       <circle cx="21" cy="21" r="17" fill="none" strokeWidth="5" pathLength="100" className="stroke-study-track" />
-      <circle cx="21" cy="21" r="17" fill="none" strokeWidth="5" pathLength="100" className="stroke-study-learned" strokeDasharray={`${learned} ${100 - learned}`} />
-      <circle cx="21" cy="21" r="17" fill="none" strokeWidth="5" pathLength="100" className="stroke-study-learning" strokeDasharray={`${learning} ${100 - learning}`} strokeDashoffset={-learned} />
-      <circle cx="21" cy="21" r="17" fill="none" strokeWidth="5" pathLength="100" className="stroke-study-ignored" strokeDasharray={`${ignored} ${100 - ignored}`} strokeDashoffset={-(100 - ignored)} />
+      {drawn(totals.segments, totals.units).map(seg => {
+        const len = Math.max(0, seg.share - seg.gap)
+        return <circle key={seg.key} data-testid={`donut-${seg.key}`} cx="21" cy="21" r="17" fill="none" strokeWidth="5" pathLength="100"
+          className={cn('stroke-current', seg.color)} strokeDasharray={`${len} ${100 - len}`} strokeDashoffset={-seg.start} />
+      })}
       <text x="21" y="21" transform="rotate(90 21 21)" textAnchor="middle" dominantBaseline="central" className="fill-foreground text-[9px] font-semibold">{totals.percent}%</text>
     </svg>
   )
 }
 
-export function UnitsBar({ totals, className }: { totals: Totals; className?: string }) {
+/** Barra a fette sulle unità (o sulle unità da studiare, nelle righe per lezione). */
+export function SegmentsBar({ segments, units, className }: { segments: readonly StudySegment[]; units: number; className?: string }) {
+  const parts = drawn(segments, units)
+  const head = parts.filter(seg => seg.key !== 'ignorata')
+  const tail = parts.find(seg => seg.key === 'ignorata')
   return (
-    <div className={cn('flex h-2 overflow-hidden rounded-full bg-study-track', className)} role="img"
-      aria-label={`${totals.learned} unità apprese, ${totals.learning} in apprendimento, ${totals.toLearn} da imparare, ${totals.ignored} ignorate`}>
-      <span className="bg-study-learned" style={{ width: `${totals.shares.learned}%` }} />
-      <span className="bg-study-learning" style={{ width: `${totals.shares.learning}%` }} />
+    <div className={cn('flex h-2 gap-px overflow-hidden rounded-full bg-study-track', className)} role="img" aria-label={segmentsLabel(segments)}>
+      {head.map(seg => <span key={seg.key} data-testid={`bar-${seg.key}`} className={cn('shrink-0 bg-current', seg.color)} style={{ width: `${seg.share}%` }} />)}
       <span className="flex-1" />
-      <span className="bg-study-ignored" style={{ width: `${totals.shares.ignored}%` }} />
+      {tail && <span data-testid="bar-ignorata" className={cn('shrink-0 bg-current', tail.color)} style={{ width: `${tail.share}%` }} />}
+    </div>
+  )
+}
+
+export function UnitsBar({ totals, className }: { totals: Totals; className?: string }) {
+  return <SegmentsBar segments={totals.segments} units={totals.units} className={className} />
+}
+
+/** Legenda su una riga sola che scorre: con tanti stati non va a capo e non sposta il resto. */
+export function StudyLegend({ segments, className }: { segments: readonly StudySegment[]; className?: string }) {
+  const shown = segments.filter(seg => seg.count > 0 || seg.key === 'appreso' || seg.key === 'da-imparare')
+  const ref = useRef<HTMLDivElement>(null)
+  // Sfumatura sul bordo da cui c'è ancora da scorrere: si capisce che la riga continua.
+  const [fade, setFade] = useState({ start: false, end: false })
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const update = () => setFade({ start: el.scrollLeft > 1, end: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 })
+    update()
+    el.addEventListener('scroll', update, { passive: true })
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    observer?.observe(el)
+    return () => { el.removeEventListener('scroll', update); observer?.disconnect() }
+  }, [shown.length])
+  const mask = fade.start || fade.end
+    ? `linear-gradient(to right, ${fade.start ? 'transparent, black 24px' : 'black'}, ${fade.end ? 'black calc(100% - 24px), transparent' : 'black'})`
+    : undefined
+  return (
+    <div ref={ref} style={{ maskImage: mask, WebkitMaskImage: mask }}
+      className={cn('-mb-1 flex gap-3 overflow-x-auto whitespace-nowrap pb-1 text-meta text-muted-foreground [scrollbar-width:thin]', className)} data-testid="study-legend">
+      {shown.map(seg => (
+        <span key={seg.key} className="inline-flex shrink-0 items-center gap-1.5">
+          <i aria-hidden className={cn('size-2 rounded-sm', seg.color ? cn('bg-current', seg.color) : 'bg-study-track')} />{seg.count} {seg.label}
+        </span>
+      ))}
     </div>
   )
 }
@@ -131,7 +186,7 @@ function ForecastCard({ summary, totals }: { summary: StudySummary; totals: Tota
   )
 }
 
-function LessonsProgress({ lessons }: { lessons: readonly Lesson[] }) {
+function LessonsProgress({ lessons, statuses }: { lessons: readonly Lesson[]; statuses: readonly CustomStudyStatus[] }) {
   const rows = useMemo(() => lessonRows(lessons), [lessons])
   return (
     <section className="rounded-lg border p-4" data-testid="study-lessons">
@@ -143,10 +198,8 @@ function LessonsProgress({ lessons }: { lessons: readonly Lesson[] }) {
               <span className="min-w-0">
                 <span className="block truncate text-body">{row.title}</span>
               </span>
-              <span className="flex h-1.5 overflow-hidden rounded-full bg-study-track max-sm:hidden" aria-hidden>
-                <span className="bg-study-learned" style={{ width: `${row.total ? row.learned / row.total * 100 : 0}%` }} />
-                <span className="bg-study-learning" style={{ width: `${row.total ? Math.min(row.learning, row.total - row.learned) / row.total * 100 : 0}%` }} />
-              </span>
+              <SegmentsBar segments={studySegments([row.lesson], statuses).filter(seg => seg.key !== 'ignorata')} units={row.total}
+                className="h-1.5 max-sm:hidden" />
               <span className={cn('text-right text-meta tabular-nums', row.finished && 'font-medium text-success')}>
                 {row.lesson.unit_count == null ? '—' : row.finished ? <><Check className="inline size-3.5" aria-hidden /> finita</> : `${row.learned}/${row.total}`}
               </span>
@@ -260,24 +313,8 @@ export function StudyHeatmap({ summary }: { summary: StudySummary }) {
   )
 }
 
-function CustomStatusChips({ lessons }: { lessons: readonly Lesson[] }) {
-  const statuses = (useSettings().data?.stati_studio as CustomStudyStatus[] | undefined) ?? []
-  const counts = statuses.map(status => ({ status, count: lessons.reduce((n, lesson) => n + (lesson.study_custom?.[status.id] ?? 0), 0) }))
-    .filter(entry => entry.count > 0)
-  if (!counts.length) return null
-  return (
-    <div className="flex flex-wrap items-center gap-1.5 text-meta">
-      {counts.map(({ status, count }) => (
-        <span key={status.id} className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1">
-          <i aria-hidden className={cn('size-2 rounded-full bg-current', status.colore)} />{status.nome} {count}
-        </span>
-      ))}
-    </div>
-  )
-}
-
 /** Indicatori reali (testa del pannello completo e della selezione). */
-export function StudyHeader({ lessons, totals, summary }: { lessons: readonly Lesson[]; totals: Totals; summary?: StudySummary }) {
+export function StudyHeader({ totals, summary }: { totals: Totals; summary?: StudySummary }) {
   const f = summary?.forecast
   return (
     <div className="flex flex-col gap-3">
@@ -286,7 +323,7 @@ export function StudyHeader({ lessons, totals, summary }: { lessons: readonly Le
         <div className="grid min-w-0 flex-1 grid-cols-2 gap-2.5">
           <Stat label="Lezioni finite" value={totals.finished} of={totals.lessons} />
           <Stat label="Unità apprese" value={totals.learned} of={totals.toStudy}
-            note={[totals.learning && `${totals.learning} in apprendimento`, totals.ignored && `${totals.ignored} ignorate`].filter(Boolean).join(' · ') || undefined} />
+            note={totals.ignored ? `${totals.ignored} ${totals.ignored === 1 ? 'ignorata' : 'ignorate'}` : undefined} />
           <Stat label="Da imparare" value={totals.toLearn} note={totals.lastStudy ? `ultimo studio ${studyDate(totals.lastStudy)}` : undefined} />
           {f?.status === 'ok' && f.eta
             ? <Stat label="Fine prevista" value={etaLabel(f.eta)} note={`${num(f.per_week)} unità a settimana`} tone="success" />
@@ -294,26 +331,23 @@ export function StudyHeader({ lessons, totals, summary }: { lessons: readonly Le
         </div>
       </div>
       <UnitsBar totals={totals} />
-      <div className="flex flex-wrap gap-3 text-meta text-muted-foreground">
-        {([['bg-study-learned', `${totals.learned} apprese`], ['bg-study-learning', `${totals.learning} in apprendimento`], ['bg-study-track', `${totals.toLearn} da imparare`], ['bg-study-ignored', `${totals.ignored} ignorate`]] as const)
-          .map(([color, label]) => <span key={color} className="inline-flex items-center gap-1.5"><i aria-hidden className={`size-2 rounded-sm ${color}`} />{label}</span>)}
-      </div>
-      <CustomStatusChips lessons={lessons} />
+      <StudyLegend segments={totals.segments} />
     </div>
   )
 }
 
 /** Corpo del pannello completo (B) e della scheda Studio della selezione (C). */
 export function StudyOverview({ lessons }: { lessons: readonly Lesson[] }) {
-  const totals = useMemo(() => studyTotals(lessons), [lessons])
+  const statuses = useStudyStatuses()
+  const totals = useMemo(() => studyTotals(lessons, statuses), [lessons, statuses])
   const summary = useStudySummary(lessons.map(lesson => lesson.id))
   return (
     <div className="flex flex-col gap-4" data-testid="study-overview">
-      <StudyHeader lessons={lessons} totals={totals} summary={summary.data} />
+      <StudyHeader totals={totals} summary={summary.data} />
       {summary.isError && <Alert tone="danger">{errorMessage(summary.error)}</Alert>}
       {summary.isPending && <div className="h-40 animate-pulse rounded-lg bg-muted" aria-label="Caricamento" />}
       {summary.data && <ForecastCard summary={summary.data} totals={totals} />}
-      <LessonsProgress lessons={lessons} />
+      <LessonsProgress lessons={lessons} statuses={statuses} />
       {summary.data && <>
         <RecallCard summary={summary.data} lessons={lessons} />
         <StudyHeatmap summary={summary.data} />

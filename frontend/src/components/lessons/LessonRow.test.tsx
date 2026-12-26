@@ -14,8 +14,9 @@ export const lesson = { id: 15, titolo: 'Emogasanalisi', materia: '', data: '', 
 it('l’anello usa i colori dello studio con stacchi fra gli archi', () => {
   render(<MemoryRouter><StudyRing lesson={lesson} /></MemoryRouter>)
   const ring = screen.getByTestId('lesson-study-ring')
-  for (const color of ['track', 'learned', 'learning', 'ignored']) expect(ring.querySelector(`.stroke-study-${color}`)).toBeInTheDocument()
-  expect(ring.querySelector('.stroke-study-learned')).toHaveAttribute('stroke-dasharray', '27 73')
+  expect(ring.querySelector('.stroke-study-track')).toBeInTheDocument()
+  for (const color of ['learned', 'learning', 'ignored']) expect(ring.querySelector(`.text-study-${color}`)).toBeInTheDocument()
+  expect(ring.querySelector('.text-study-learned')).toHaveAttribute('stroke-dasharray', '27 73')
 })
 
 it('l’anello mostra gli stati personalizzati col loro colore, dopo «in apprendimento»', () => {
@@ -27,7 +28,7 @@ it('l’anello mostra gli stati personalizzati col loro colore, dopo «in appren
   expect(custom).toHaveClass('stroke-current', 'text-blue-500')
   expect(custom).toHaveAttribute('stroke-dasharray', '27 73')
   expect(custom).toHaveAttribute('stroke-dashoffset', '-50')
-  expect(ring).toHaveAttribute('aria-label', '3 apprese · 3 ripasso · 6 da apprendere · 1 ignorata')
+  expect(ring).toHaveAttribute('aria-label', '3 apprese · 2 in apprendimento · 3 Ripasso · 1 da imparare · 1 ignorata')
 })
 
 
@@ -42,7 +43,7 @@ it.each([
   expect(document.querySelector('a a')).toBeNull()
   expect(screen.getByRole('link', { name: 'Emogasanalisi' })).toHaveAttribute('href', '/lezioni/15')
   expect(screen.getByTestId('lesson-study-ring')).toHaveAttribute('href', '/studio/lezione/15')
-  expect(screen.getByTestId('lesson-study-ring')).toHaveAttribute('aria-label', '3 apprese · 6 da apprendere · 1 ignorata')
+  expect(screen.getByTestId('lesson-study-ring')).toHaveAttribute('aria-label', '3 apprese · 2 in apprendimento · 4 da imparare · 1 ignorata')
   expect(screen.getByTestId('lesson-study-ring')).toHaveTextContent('')
   expect(screen.queryByTestId('lesson-review-shield')).not.toBeInTheDocument()
   if (verified) {
@@ -150,6 +151,6 @@ it('in selezione mostra ancora pallino di stato e anello, senza link dentro la c
   expect(screen.getByTestId('lesson-status')).toBeInTheDocument()
   const ring = screen.getByTestId('lesson-study-ring')
   expect(ring).not.toHaveAttribute('href')
-  expect(ring).toHaveAttribute('aria-label', '3 apprese · 6 da apprendere · 1 ignorata')
+  expect(ring).toHaveAttribute('aria-label', '3 apprese · 2 in apprendimento · 4 da imparare · 1 ignorata')
   expect(screen.getByRole('checkbox', { name: 'Seleziona Emogasanalisi' }).closest('label')?.querySelector('a')).toBeNull()
 })

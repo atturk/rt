@@ -10,7 +10,8 @@ import { studyTotals } from '@/lib/studyOverview'
 import { useClickExpand } from '@/lib/useClickExpand'
 import { cn } from '@/lib/utils'
 
-import { Stat, StudyActions, StudyDonut, StudyOverview, UnitsBar } from './StudyOverview'
+import { Stat, StudyActions, StudyDonut, StudyLegend, StudyOverview, UnitsBar } from './StudyOverview'
+import { useStudyStatuses } from './useStudyStatuses'
 
 /**
  * Pulsante «i» accanto al pin del gruppo: un pannello rapido con soli indicatori reali
@@ -19,7 +20,8 @@ import { Stat, StudyActions, StudyDonut, StudyOverview, UnitsBar } from './Study
 export function GroupStudyInfo({ label, lessons, className }: { label: string; lessons: Lesson[]; className?: string }) {
   const { open, setOpen, ref } = useClickExpand<HTMLDivElement>({ closeOnOutside: true })
   const [full, setFull] = useState(false)
-  const totals = useMemo(() => studyTotals(lessons), [lessons])
+  const statuses = useStudyStatuses()
+  const totals = useMemo(() => studyTotals(lessons, statuses), [lessons, statuses])
   // Il riepilogo (prossima unità) si chiede solo quando il pannello è aperto.
   const summary = useStudySummary(lessons.map(lesson => lesson.id), open || full)
   return (
@@ -49,11 +51,7 @@ export function GroupStudyInfo({ label, lessons, className }: { label: string; l
           </div>
           <div>
             <UnitsBar totals={totals} />
-            <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-meta text-muted-foreground">
-              <span>{totals.learning} in apprendimento</span>
-              <span>{totals.toLearn} da imparare</span>
-              {totals.ignored > 0 && <span>{totals.ignored} ignorate</span>}
-            </div>
+            <StudyLegend segments={totals.segments.filter(seg => seg.key !== 'appreso')} className="mt-1.5" />
           </div>
         </div>
       )}

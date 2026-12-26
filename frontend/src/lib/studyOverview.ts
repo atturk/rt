@@ -10,8 +10,46 @@ export function lessonFinished(lesson: Lesson): boolean {
   return (lesson.unit_count ?? 0) > 0 && (lesson.study_learned ?? 0) >= studyTotal(lesson)
 }
 
+/** Stato personalizzato come lo salva Impostazioni › Stati delle unità (colore = classe text-*). */
+export type StatusStyle = { id: string; nome: string; colore: string }
+
+/** Una fetta di anelli, barre e legenda: colore come classe text-* (si usa con bg/stroke-current). */
+export type StudySegment = { key: string; label: string; count: number; color: string }
+
+/** Unità per stato, senza doppi conteggi: gli stati personalizzati escono da «in apprendimento»
+ *  (il server li conta lì) e prendono nome e colore; quelli eliminati restano in apprendimento.
+ *  Ordine: apprese, in apprendimento, personalizzati nell'ordine delle Impostazioni, da imparare,
+ *  ignorate. Da imparare ha color vuoto: è la traccia. */
+export function studySegments(lessons: readonly Lesson[], statuses: readonly StatusStyle[] = []): StudySegment[] {
+  let units = 0, learned = 0, learning = 0, ignored = 0
+  for (const lesson of lessons) {
+    units += lesson.unit_count ?? 0
+    learned += lesson.study_learned ?? 0
+    learning += lesson.study_learning ?? 0
+    ignored += lesson.study_ignored ?? 0
+  }
+  const custom = statuses.map(status => ({
+    key: status.id, label: status.nome, color: status.colore,
+    count: lessons.reduce((n, lesson) => n + (lesson.study_custom?.[status.id] ?? 0), 0),
+  }))
+  const plainLearning = Math.max(0, learning - custom.reduce((n, entry) => n + entry.count, 0))
+  return [
+    { key: 'appreso', label: learned === 1 ? 'appresa' : 'apprese', count: learned, color: 'text-study-learned' },
+    { key: 'in-apprendimento', label: 'in apprendimento', count: plainLearning, color: 'text-study-learning' },
+    ...custom,
+    { key: 'da-imparare', label: 'da imparare', count: Math.max(0, units - learned - learning - ignored), color: '' },
+    { key: 'ignorata', label: ignored === 1 ? 'ignorata' : 'ignorate', count: ignored, color: 'text-study-ignored' },
+  ]
+}
+
+/** Etichetta per lettori di schermo e tooltip: «6 apprese · 12 Carte create · 0 da imparare». */
+export function segmentsLabel(segments: readonly StudySegment[]): string {
+  return segments.filter(seg => seg.count > 0 || seg.key === 'appreso' || seg.key === 'da-imparare')
+    .map(seg => `${seg.count} ${seg.label}`).join(' · ')
+}
+
 /** Indicatori reali del gruppo o della selezione: solo conteggi, nessuna stima. */
-export function studyTotals(lessons: readonly Lesson[]) {
+export function studyTotals(lessons: readonly Lesson[], statuses: readonly StatusStyle[] = []) {
   let units = 0, learned = 0, learning = 0, ignored = 0, pending = 0, questions = 0, withUnits = 0
   let last: string | null = null
   for (const lesson of lessons) {
@@ -27,6 +65,7 @@ export function studyTotals(lessons: readonly Lesson[]) {
   const toStudy = Math.max(0, units - ignored)
   const finished = lessons.filter(lessonFinished).length
   return {
+    segments: studySegments(lessons, statuses),
     lessons: lessons.length, withUnits, finished, units, toStudy, learned, learning, ignored,
     toLearn: Math.max(0, units - learned - learning - ignored),
     pending, questions, lastStudy: last,

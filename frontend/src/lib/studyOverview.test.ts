@@ -1,4 +1,4 @@
-import { heatmapWeeks, lessonRows, studyTotals, wrongByUnit, wrongRecallPath } from './studyOverview'
+import { heatmapWeeks, lessonRows, segmentsLabel, studySegments, studyTotals, wrongByUnit, wrongRecallPath } from './studyOverview'
 import type { Lesson } from './format'
 
 const lesson = (id: number, units: number | null, learned: number, ignored = 0, learning = 0) => ({
@@ -43,4 +43,20 @@ it('ripasso mirato: una lezione con ?domande, più lezioni con le chiavi nella s
   const path = (ids: number[]) => `/recall/selezione/${ids.join(',')}`
   expect(wrongRecallPath(['3:q1', '3:q2'], path)).toBe('/lezioni/3/recall?domande=q1%2Cq2')
   expect(wrongRecallPath(['3:q1', '5:q9'], path)).toBe('/recall/selezione/3,5?domande=3%3Aq1%2C5%3Aq9')
+})
+
+it('gli stati personalizzati escono da «in apprendimento», ognuno col suo colore e senza doppi conteggi', () => {
+  const statuses = [
+    { id: 'carte', nome: 'Carte create', colore: 'text-indigo-500' },
+    { id: 'rivedere', nome: 'Da rivedere', colore: 'text-indigo-500' },
+    { id: 'vuoto', nome: 'Mai usato', colore: 'text-rose-500' },
+  ]
+  const a = { ...lesson(1, 18, 6, 0, 12), study_custom: { carte: 12 } } as Lesson
+  const b = { ...lesson(2, 10, 2, 1, 5), study_custom: { rivedere: 2, eliminato: 1 } } as Lesson
+  const segments = studySegments([a, b], statuses)
+  expect(segments.map(seg => [seg.key, seg.count])).toEqual([
+    ['appreso', 8], ['in-apprendimento', 3], ['carte', 12], ['rivedere', 2], ['vuoto', 0], ['da-imparare', 2], ['ignorata', 1],
+  ])
+  expect(segments.reduce((n, seg) => n + seg.count, 0)).toBe(28)
+  expect(segmentsLabel(studySegments([a], statuses))).toBe('6 apprese · 12 Carte create · 0 da imparare')
 })
