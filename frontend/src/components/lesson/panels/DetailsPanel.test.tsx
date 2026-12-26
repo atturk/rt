@@ -143,6 +143,17 @@ describe('DetailsPanel', () => {
     expect(screen.queryByTestId('lesson-topics')).toBeNull()
   })
 
+  it('la lezione d\'esempio senza materia mostra «Esempio», non la prima materia', () => {
+    render(
+      <MemoryRouter>
+        <DetailsPanel lesson={{ ...(sampleLesson as object), materia: '', is_sample: true } as never} sections={[]} editingDocument={false} />
+      </MemoryRouter>,
+    )
+    const select = screen.getByLabelText('Materia') as HTMLSelectElement
+    expect(select.value).toBe('')
+    expect(select.selectedOptions[0].textContent).toBe('Esempio')
+  })
+
   it('la materia si può spostare anche su una materia senza lezioni', () => {
     render(
       <MemoryRouter>

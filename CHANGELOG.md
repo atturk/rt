@@ -1,5 +1,14 @@
 # Novità di RT
 
+## 4.3.14b7 — 2026-12-26
+
+### Novità
+- Studio: con una parola selezionata, L o il bottone della lettura veloce la fanno partire subito da quella parola, dopo il conto alla rovescia scelto. Si spegne in Impostazioni → Aspetto e lettura → Lettura veloce.
+
+### Correzioni
+- Windows: il download del browser per i PDF rimasto «non riuscito (codice 4294967295)» dopo una chiusura forzata riparte da solo.
+- Dettagli della lezione d'esempio: il menu Materia mostra «Esempio» invece della prima materia dell'elenco.
+
 ## 4.3.14b6 — 2026-12-26
 
 ### Novità

@@ -486,6 +486,13 @@ export function DetailsPanel({
               saveMetadata({ materia: e.target.value })
             }}
           >
+            {!materia.trim() && (
+              // Senza materia (la lezione d'esempio) il menu mostrerebbe la prima materia
+              // dell'elenco come se fosse quella della lezione.
+              <option value="" disabled>
+                {l.is_sample ? 'Esempio' : '—'}
+              </option>
+            )}
             {subjectOptions.map((subj) => (
               <option key={subj} value={subj}>
                 {subj}
