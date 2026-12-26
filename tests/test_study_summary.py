@@ -90,6 +90,22 @@ def test_wrong_on_units_awaiting_verifica_are_not_offered(api_client, lessons, m
     assert keys == []
 
 
+def test_custom_status_counted_as_learned_only_when_flagged(api_client, lessons):
+    lid = lessons[0]
+    units = api_client.get(f"/api/v1/lessons/{lid}/study").json()["units"]
+    res = api_client.put("/api/v1/settings/study-statuses", json={"stati_studio": [
+        {"id": "carte", "nome": "Carte create", "appresa": False}]})
+    assert res.status_code == 200, res.text
+    assert api_client.put(f"/api/v1/lessons/{lid}/study/units/{units[0]['id']}", json={"status": "carte"}).status_code == 200
+    summary = lambda: api_client.post("/api/v1/lessons/study-summary", json={"lesson_ids": [lid]}).json()
+    assert summary()["weekly"][-1]["learned"] == 0
+    api_client.put("/api/v1/settings/study-statuses", json={"stati_studio": [
+        {"id": "carte", "nome": "Carte create", "appresa": True}]})
+    after = summary()
+    assert after["weekly"][-1]["learned"] == 1
+    assert after["next_unit"] is None or after["next_unit"]["unit_id"] != units[0]["id"]
+
+
 def test_forecast_uses_calendar_rate_and_needs_data():
     today = date(2026, 12, 25)
     # 2 unità a settimana per 8 settimane, studiando solo il lunedì: ritmo di calendario.

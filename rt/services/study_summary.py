@@ -122,6 +122,13 @@ def _weekly_cumulative(learned_days: List[Optional[date]], today: date) -> List[
     return points
 
 
+def _learned_statuses() -> set:
+    """Appresa più gli stati personalizzati con «Considera come appresa»."""
+    from rt.core.config import read_config
+    statuses = getattr(read_config().ui, "study_statuses", []) or []
+    return {LEARNED} | {s.id for s in statuses if getattr(s, "appresa", False)}
+
+
 def build_summary(lesson_ids: List[int], today: Optional[date] = None) -> Dict[str, Any]:
     from rt.core.config import read_config
     from rt.core.models import RecallQuestionStatus
@@ -140,6 +147,7 @@ def build_summary(lesson_ids: List[int], today: Optional[date] = None) -> Dict[s
         except LessonNotFound:
             continue
     rows = _study_rows(dirs)
+    learned_statuses = _learned_statuses()
     heat_start = today - timedelta(days=HEATMAP_DAYS - 1)
     activity: Dict[date, Dict[str, int]] = {}
     learned_days: List[Optional[date]] = []
@@ -155,7 +163,7 @@ def build_summary(lesson_ids: List[int], today: Optional[date] = None) -> Dict[s
         last_at = None
         for unit in units:
             status, status_at, read_at = states.get(unit["id"], ("da-imparare", None, None))
-            if status == LEARNED:
+            if status in learned_statuses:
                 day = _local_day(status_at)
                 learned_days.append(day)
                 if day and day >= heat_start:

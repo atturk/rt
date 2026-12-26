@@ -379,6 +379,7 @@ class CustomStudyStatus(BaseModel):
     colore: str = "text-amber-500"
     icona: str = "Star"
     salta: bool = Field(default=False, description="Aprendo lo Studio si salta l'unità, come Appresa e Ignorata")
+    appresa: bool = Field(default=False, description="Le unità con questo stato contano come apprese nei riepiloghi di studio")
 
 
 class UiConfig(BaseModel):

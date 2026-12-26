@@ -25,6 +25,8 @@ export interface CustomStudyStatus {
   icona: string
   /** Aprendo lo Studio le unità con questo stato si saltano, come Appresa e Ignorata. */
   salta?: boolean
+  /** Nei riepiloghi di studio le unità con questo stato contano come apprese. */
+  appresa?: boolean
 }
 
 export const PRESET_ICONS: Record<string, LucideIcon> = {

@@ -60,3 +60,17 @@ it('gli stati personalizzati escono da «in apprendimento», ognuno col suo colo
   expect(segments.reduce((n, seg) => n + seg.count, 0)).toBe(28)
   expect(segmentsLabel(studySegments([a], statuses))).toBe('6 apprese · 12 Carte create · 0 da imparare')
 })
+
+it('«Considera come appresa»: lo stato conta fra le apprese ma resta col suo nome e colore', () => {
+  const statuses = [
+    { id: 'carte', nome: 'Carte create', colore: 'text-indigo-500', appresa: true },
+    { id: 'rivedere', nome: 'Da rivedere', colore: 'text-sky-500' },
+  ]
+  const a = { ...lesson(1, 10, 4, 1, 5), study_custom: { carte: 5 } } as Lesson
+  const b = { ...lesson(2, 10, 2, 0, 6), study_custom: { carte: 2, rivedere: 3 } } as Lesson
+  const totals = studyTotals([a, b], statuses)
+  expect(totals).toMatchObject({ finished: 1, learned: 13, learning: 4, toLearn: 2, toStudy: 19 })
+  expect(totals.percent).toBe(68)
+  expect(totals.segments.map(seg => seg.key)).toEqual(['appreso', 'carte', 'in-apprendimento', 'rivedere', 'da-imparare', 'ignorata'])
+  expect(lessonRows([a, b], statuses).map(row => [row.lesson.id, row.learned, row.finished])).toEqual([[2, 4, false], [1, 9, true]])
+})

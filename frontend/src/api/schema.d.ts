@@ -6094,6 +6094,12 @@ export interface components {
         /** CustomStudyStatusIn */
         CustomStudyStatusIn: {
             /**
+             * Appresa
+             * @description Le unità con questo stato contano come apprese nei riepiloghi di studio
+             * @default false
+             */
+            appresa: boolean;
+            /**
              * Colore
              * @default text-amber-500
              */

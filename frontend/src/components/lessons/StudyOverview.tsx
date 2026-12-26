@@ -187,7 +187,7 @@ function ForecastCard({ summary, totals }: { summary: StudySummary; totals: Tota
 }
 
 function LessonsProgress({ lessons, statuses }: { lessons: readonly Lesson[]; statuses: readonly CustomStudyStatus[] }) {
-  const rows = useMemo(() => lessonRows(lessons), [lessons])
+  const rows = useMemo(() => lessonRows(lessons, statuses), [lessons, statuses])
   return (
     <section className="rounded-lg border p-4" data-testid="study-lessons">
       <h3 className="mb-1 text-body font-semibold">Lezione per lezione</h3>
