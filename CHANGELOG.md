@@ -4,6 +4,7 @@
 
 ### Novità
 - Studio: con una parola selezionata, L o il bottone della lettura veloce la fanno partire subito da quella parola, dopo il conto alla rovescia scelto. Si spegne in Impostazioni → Aspetto e lettura → Lettura veloce.
+- Stati delle unità: **Considera come appresa** fa contare uno stato tuo come appreso nell'avanzamento; colore e icona si scelgono da un pannellino aperto dall'icona dello stato.
 
 ### Correzioni
 - Studio: gli stati personalizzati hanno il loro colore e nome negli anelli, nelle barre e nella legenda dei pannelli di avanzamento e della selezione multipla, senza contarli come «in apprendimento»; la legenda scorre su una riga.
