@@ -862,6 +862,15 @@ def _component_meta(component_id: str) -> Dict[str, Any]:
     raise ComponentNotFound(f"Componente sconosciuto: {component_id}")
 
 
+def _killed_download_error(saved: Dict[str, Any]) -> bool:
+    """Errore salvato da versioni precedenti quando il download era stato ucciso da fuori.
+
+    Non è un errore vero (RT chiuso a forza): conta come interrotto, così riparte da solo.
+    """
+    error = str(saved.get("error") or "")
+    return "(codice 4294967295)" in error or "(codice -" in error
+
+
 def get_component(component_id: str) -> Dict[str, Any]:
     meta = _component_meta(component_id)
     saved = _read_all_states().get(component_id) or {}
@@ -899,7 +908,7 @@ def get_component(component_id: str) -> Dict[str, Any]:
         eta_seconds = None
         eta_label = None
         error = None
-    elif saved.get("state") == "error":
+    elif saved.get("state") == "error" and not _killed_download_error(saved):
         state = "error"
         downloaded = max(int(saved.get("downloaded_bytes") or 0), disk_bytes)
         total = saved.get("total_bytes")

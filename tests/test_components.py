@@ -1686,3 +1686,17 @@ def test_killed_browser_install_restarts_at_next_launch(api_client, isolated_dat
     monkeypatch.setattr(components, "start_download", lambda cid: started.append(cid))
     components.ensure_all_components(wait=False)
     assert started == [components.BROWSER_ID]
+
+
+def test_saved_killed_browser_error_counts_as_interrupted(isolated_data, monkeypatch):
+    """Lo stato «errore (codice 4294967295)» scritto da una versione precedente non blocca la ripresa."""
+    monkeypatch.setattr(components, "browser_available", lambda: True)
+    components._write_component_state(components.BROWSER_ID, {
+        "state": "error", "auto_resume": False,
+        "error": "Installazione browser non riuscita (codice 4294967295).",
+    })
+    assert components.get_component(components.BROWSER_ID)["state"] == "not_downloaded"
+    components._write_component_state(components.BROWSER_ID, {
+        "state": "error", "error": "Installazione browser non riuscita (codice 1).",
+    })
+    assert components.get_component(components.BROWSER_ID)["state"] == "error"
