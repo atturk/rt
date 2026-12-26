@@ -121,7 +121,41 @@ _SINGLE_BS_COMMAND = re.compile(r"(?<!\\)(?:\\\\)*\\[a-zA-Z]")
 _DOUBLE_BS_COMMAND = re.compile(r"(?<!\\)\\\\[a-zA-Z]")
 
 _INVALID_MATH_COMMANDS = re.compile(r"\\(?:trm|rm|textrm)\s*\{")
-_MATH_PREFIX_REPAIR = re.compile(r"(?<![a-zA-Z\\])ath(rm|bf|it|cal|bb|sf)\{")
+_MATH_PREFIX_REPAIR = re.compile(r"(?<![a-zA-Z])\\?ath(rm|bf|it|cal|bb|sf)\{")
+
+# Un "\u0000" o "\u0005" nel JSON al posto della barra ("\u0000mathrm"): un carattere di
+# controllo diverso da tab, backspace, form feed, a capo e ritorno carrello, seguito da lettere,
+# sta per la barra del comando. Prima veniva solo tolto e restava "mathrm{K^+}" scoperto.
+_CONTROL_AS_BACKSLASH = re.compile(r"[\x00-\x07\x0b\x0e-\x1f\x7f](?=[a-zA-Z])")
+
+# Comandi rimasti senza barra dentro una formula (lezioni salvate prima della riparazione):
+# solo nomi che in una formula non sono mai lettere qualunque, e mai dentro \text{...}.
+# Restano fuori i nomi brevi o comuni nei pedici (pi, mu, to, pm, int, in, max...).
+_BARE_BRACE_COMMANDS = r"mathrm|mathbf|mathit|mathcal|mathbb|mathsf|operatorname|text|textbf|textit|frac|dfrac|tfrac|sqrt|overline|underline"
+_BARE_WORD_COMMANDS = (
+    r"alpha|beta|gamma|delta|epsilon|varepsilon|zeta|theta|vartheta|iota|kappa|lambda|sigma|varphi|omega|"
+    r"Gamma|Delta|Theta|Lambda|Sigma|Omega|Phi|Psi|"
+    r"times|cdot|cdots|ldots|leq|geq|neq|approx|equiv|propto|infty|partial|nabla|"
+    r"rightarrow|leftarrow|Rightarrow|Leftarrow|leftrightarrow|rightleftharpoons|longrightarrow|"
+    r"sqrt|circ"
+)
+_BARE_BRACE_COMMAND = re.compile(r"(?<![a-zA-Z\\])(?:" + _BARE_BRACE_COMMANDS + r")(?=\s*\{)")
+_BARE_WORD_COMMAND = re.compile(r"(?<![a-zA-Z\\])(?:" + _BARE_WORD_COMMANDS + r")(?![a-zA-Z])")
+# Argomenti testuali (\text{beta test}): le parole lì dentro restano parole.
+_TEXT_ARGUMENT = re.compile(r"\\(?:text|textbf|textit|textrm|mathrm|operatorname|mbox)\s*\{[^{}]*\}")
+
+
+def _restore_bare_commands(content: str) -> str:
+    content = _BARE_BRACE_COMMAND.sub(lambda m: "\\" + m.group(0), content)
+    if not _BARE_WORD_COMMAND.search(content):
+        return content
+    parts, last = [], 0
+    for match in _TEXT_ARGUMENT.finditer(content):
+        parts.append(_BARE_WORD_COMMAND.sub(lambda m: "\\" + m.group(0), content[last:match.start()]))
+        parts.append(match.group(0))
+        last = match.end()
+    parts.append(_BARE_WORD_COMMAND.sub(lambda m: "\\" + m.group(0), content[last:]))
+    return "".join(parts)
 
 
 def _repair_inside_math(content: str, is_display: bool) -> str:
@@ -129,13 +163,16 @@ def _repair_inside_math(content: str, is_display: bool) -> str:
     content = _CONTROL_IN_MATH.sub(lambda m: _ESC_MAP[m.group(1)], content)
     content = _REPAIR_N_IN_MATH.sub(r"\\n", content)
     content = _REPAIR_R_IN_MATH.sub(r"\\r", content)
+    content = _CONTROL_AS_BACKSLASH.sub(lambda m: "\\", content)
     # 1b. Escape doppio: se nessun comando ha la barra singola, ogni doppia barra torna singola
     if _DOUBLE_BS_COMMAND.search(content) and not _SINGLE_BS_COMMAND.search(content):
         content = content.replace("\\\\", "\\")
     # 2. Comandi non validi più comuni: \trm{, \rm{ e \textrm{ dentro una formula diventano \mathrm{
     content = _INVALID_MATH_COMMANDS.sub(r"\\mathrm{", content)
     # 3. Rimette \m davanti a athrm{, athbf{, athit{, athcal{, athbb{, athsf{ non preceduti da lettera o barra
-    content = _MATH_PREFIX_REPAIR.sub(r"\\m\g<0>", content)
+    content = _MATH_PREFIX_REPAIR.sub(lambda m: "\\math" + m.group(1) + "{", content)
+    # 3b. Comandi noti rimasti del tutto senza barra ("mathrm{K^+}", "beta^0")
+    content = _restore_bare_commands(content)
     # 4. Ultimo controllo: togli eventuali caratteri di controllo rimasti dentro la formula
     if is_display:
         content = re.sub(r"[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]", "", content)
