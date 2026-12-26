@@ -45,10 +45,7 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scrollbar-width: none; overflow-anchor: none; }
 html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; height: 0; }
-/* scorrimento ancorato: ogni atto si ferma sul suo testo */
-@media (min-width: 901px) and (min-height: 620px) { html { scroll-snap-type: y mandatory; } }
-@media (max-height: 619px) { html { scroll-snap-type: y proximity; } }
-@media (max-width: 900px) { html { scroll-snap-type: none; } }
+/* scorrimento libero: l'aggancio "mirato" agli atti lo fa lo script (Capitoli), non il CSS */
 body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: clip; }
 /* Nessuna animazione può allargare la pagina: quello che entra da fuori viene tagliato al bordo dello schermo */
 main, .pie { overflow-x: clip; }
@@ -73,7 +70,7 @@ a { color: inherit; }
 .top nav a.gh svg { width: 21px; height: 21px; }
 
 /* Landing */
-.landing { scroll-snap-align: start; scroll-margin-top: 120px; scroll-snap-stop: always; min-height: calc(100svh - var(--testata)); display: flex; align-items: center; padding-block: 40px 64px; position: relative; overflow: clip; }
+.landing { scroll-margin-top: 120px; min-height: calc(100svh - var(--testata)); display: flex; align-items: center; padding-block: 40px 64px; position: relative; overflow: clip; }
 .landing::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px); background-size: 64px 64px; opacity: .45; -webkit-mask-image: radial-gradient(ellipse at 70% 45%, #000, transparent 65%); mask-image: radial-gradient(ellipse at 70% 45%, #000, transparent 65%); pointer-events: none; }
 .l-griglia { position: relative; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-rows: 1fr auto auto auto auto 1fr; grid-template-areas: ". v" "t v" "s v" "c v" "i v" ". v"; column-gap: clamp(32px, 5vw, 72px); width: 100%; }
 .g-t { grid-area: t; } .g-s { grid-area: s; } .g-v { grid-area: v; align-self: center; } .g-c { grid-area: c; } .g-i { grid-area: i; }
@@ -249,7 +246,7 @@ a { color: inherit; }
   .atto > .wrap > h2:has(+ .intro) { grid-column: 1; align-self: end; }
   .atto > .wrap > h2 + .intro { grid-column: 2; align-self: end; margin: 0; max-width: 56ch; }
 }
-.atto { min-height: calc(100svh - var(--testata)); display: flex; flex-direction: column; justify-content: center; padding-block: clamp(28px, 5vh, 64px); border-top: 1px solid var(--border); scroll-margin-top: var(--testata); scroll-snap-align: start; scroll-snap-stop: always; }
+.atto { min-height: calc(100svh - var(--testata)); display: flex; flex-direction: column; justify-content: center; padding-block: clamp(28px, 5vh, 64px); border-top: 1px solid var(--border); scroll-margin-top: var(--testata); }
 .atto-num { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; font: 600 12px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--acc); }
 .atto-num::after { content: ""; width: 80px; height: 1px; background: var(--border); }
 .atto h2 { margin: 0; max-width: 24ch; font-size: clamp(30px, 3.8vw, 48px); line-height: 1.03; letter-spacing: -.04em; font-weight: 700; }
@@ -308,7 +305,7 @@ a { color: inherit; }
 .ld.d .doc { opacity: 1; scale: 1; }
 .ld.reset .ld-stage > * { opacity: 0 !important; transition: opacity .45s !important; }
 
-.fine { scroll-snap-align: end; padding-block: 80px 120px; border-top: 1px solid var(--border); color: var(--faint); font: 13px/1.6 var(--mono); }
+.fine { padding-block: 80px 120px; border-top: 1px solid var(--border); color: var(--faint); font: 13px/1.6 var(--mono); }
 
 @media (max-width: 900px) {
   .l-griglia { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "t" "s" "v" "c" "i"; }
@@ -1011,7 +1008,7 @@ a { color: inherit; }
 .kofi header button:hover { background: var(--soft); color: var(--fg); }
 .kofi iframe { display: block; width: 100%; height: min(640px, calc(100svh - 90px)); border: 0; background: #f9f9f9; }
 .dona a.sec { background: transparent; color: var(--fg); border: 1px solid var(--border); }
-.pie { scroll-snap-align: end; padding-block: 40px 56px; margin-top: 24px; border-top: 1px solid var(--border); color: var(--faint); font-size: 12.5px; line-height: 1.6; }
+.pie { padding-block: 40px 56px; margin-top: 24px; border-top: 1px solid var(--border); color: var(--faint); font-size: 12.5px; line-height: 1.6; }
 .pie .wrap { display: grid; gap: 10px; }
 .pie nav { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 @media (max-width: 860px) {
@@ -1050,8 +1047,29 @@ a { color: inherit; }
 .ld-cur.su { opacity: 1; } .ld-cur.clic { transform: scale(.85); }
 .scheda.scelta { box-shadow: inset 0 0 0 2px var(--acc-strong) !important; }
 
+/* Capitoli: un trattino per atto sul bordo destro (l'attuale lungo e verde, i letti tinti); al passaggio compaiono i nomi e si salta all'atto */
+.capitoli { position: fixed; z-index: 15; right: 18px; top: 50%; transform: translateY(-50%); margin-top: calc(var(--testata) / 2); }
+.capitoli ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; justify-items: end; }
+.capitoli a { position: relative; display: flex; align-items: center; justify-content: flex-end; width: 44px; height: 18px; text-decoration: none; }
+.capitoli a::after { content: ""; width: 12px; height: 2px; border-radius: 2px; background: var(--x2); transition: width .4s var(--ease), background .3s; }
+.capitoli a.letto::after { background: color-mix(in srgb, var(--acc-strong) 55%, var(--x1)); }
+.capitoli a.ora::after { width: 30px; background: var(--acc-strong); }
+.capitoli a:hover::after { width: 22px; background: var(--fg); }
+.capitoli a.ora:hover::after { width: 30px; background: var(--acc-strong); }
+.capitoli a span { position: absolute; right: 52px; white-space: nowrap; font: 600 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--mute); padding: 6px 9px; border-radius: 7px; background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow); opacity: 0; transform: translateX(6px); transition: opacity .25s, transform .25s var(--ease); pointer-events: none; }
+.capitoli a.ora span { color: var(--acc); }
+.capitoli:hover a span, .capitoli a:focus-visible span { opacity: 1; transform: none; }
+.capitoli .cont { position: absolute; right: 0; top: -30px; font: 600 11px/1 var(--mono); color: var(--faint); white-space: nowrap; }
+.capitoli .cont b { color: var(--acc); font-weight: 600; }
+.capitoli.spinta li:has(a.ora) + li a::after { animation: allunga 1.3s var(--ease) 2; }
+@keyframes allunga { 50% { width: 22px; background: var(--acc-strong); } }
+/* dove il testo arriva vicino al bordo, i trattini si stringono */
+@media (max-width: 1260px) { .capitoli { right: 4px; } .capitoli a { width: 22px; } .capitoli a::after { width: 8px; } .capitoli a.ora::after, .capitoli a.ora:hover::after { width: 18px; } .capitoli a:hover::after { width: 14px; } .capitoli a span { right: 28px; } .capitoli .cont { display: none; } }
+@media (max-width: 900px) { .capitoli { right: 2px; } .capitoli a { width: 20px; height: 14px; } .capitoli a span { display: none; } }
+@media print { .capitoli { display: none; } }
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before { animation: none !important; transition: none !important; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 .aiuto { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 18px; }
 .aiuto a { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 12px; color: var(--fg); text-decoration: none; transition: border-color .2s; }
@@ -1664,6 +1682,8 @@ a { color: inherit; }
     </div>
   </footer>
 </main>
+
+<nav class="capitoli" id="capitoli" aria-label="Atti"><span class="cont" aria-hidden="true"></span><ol></ol></nav>
 
 <script>
 (function () {
@@ -2426,6 +2446,68 @@ a { color: inherit; }
     misura(); var lw = innerWidth;
     addEventListener('resize', function () { if (innerWidth !== lw) { lw = innerWidth; misura(); } });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(misura);
+  })();
+
+  /* Capitoli e aggancio mirato: lo scorrimento è libero; quando ti fermi a meno del 20% da un atto, l'atto si centra.
+     Frecce, spazio e Pag giù/su portano all'atto successivo o precedente. Sul telefono niente aggancio automatico. */
+  (function () {
+    var nav = document.getElementById('capitoli'), ol = nav.querySelector('ol'), cont = nav.querySelector('.cont');
+    var sez = [].slice.call(document.querySelectorAll('main > section')), N = sez.length;
+    var nomi = sez.map(function (s, k) { var n = s.querySelector('.atto-num'); return n ? n.textContent.trim() : (k ? '' : 'Inizio'); });
+    var numeri = nomi.map(function (n) { var m = n.match(/^\d+/); return m ? m[0] : ''; });
+    var ATTI = numeri.filter(Boolean).length, H = 64;
+    var link = sez.map(function (s, k) {
+      var li = document.createElement('li'), a = document.createElement('a'), sp = document.createElement('span');
+      a.href = '#' + s.id; sp.textContent = nomi[k]; a.appendChild(sp); a.setAttribute('aria-label', nomi[k]);
+      a.addEventListener('click', function (e) { e.preventDefault(); centra(k); history.replaceState(null, '', k ? '#' + s.id : location.pathname + location.search); });
+      li.appendChild(a); ol.appendChild(li); return a;
+    });
+    function alto() { return innerHeight - H; }
+    function pos(k) { // l'atto centrato nello spazio sotto la testata; se è più alto dello schermo, allineato in alto
+      var s = sez[k], top = s.getBoundingClientRect().top + scrollY - H, h = s.offsetHeight;
+      return Math.max(0, h >= alto() ? top : top - (alto() - h) / 2);
+    }
+    var auto = false, autoT;
+    function centra(k) {
+      auto = true; clearTimeout(autoT); autoT = setTimeout(function () { auto = false; }, 900);
+      window.scrollTo({ top: pos(k), behavior: riduci ? 'auto' : 'smooth' });
+    }
+    function vicino() { var y = scrollY, b = 0, d = 1e9; for (var k = 0; k < N; k++) { var x = Math.abs(pos(k) - y); if (x < d) { d = x; b = k; } } return { k: b, d: d }; }
+    var cur = -1, fermo, spT;
+    function aggiorna() {
+      var y = scrollY, c = 0;
+      for (var k = 0; k < N; k++) if (sez[k].getBoundingClientRect().top <= innerHeight * .4) c = k;
+      if (c !== cur) {
+        cur = c;
+        link.forEach(function (a, k) { a.classList.toggle('ora', k === c); a.classList.toggle('letto', k < c); if (k === c) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+        cont.innerHTML = numeri[c] ? '<b>' + numeri[c] + '</b>/' + ATTI : '';
+      }
+      // se resti fermo e c'è ancora da scorrere, il trattino dell'atto dopo si allunga per invitarti a continuare
+      nav.classList.remove('spinta'); clearTimeout(spT);
+      if (!riduci && c < N - 1) spT = setTimeout(function () { nav.classList.add('spinta'); }, 2500);
+    }
+    function finito() {
+      if (auto || riduci || innerWidth <= 900) return;
+      if (scrollY >= document.documentElement.scrollHeight - innerHeight - 4) return;   // in fondo (piè di pagina) resta libero
+      var v = vicino(); if (v.d > 2 && v.d < alto() * .2) centra(v.k);
+    }
+    addEventListener('scroll', function () { aggiorna(); clearTimeout(fermo); fermo = setTimeout(finito, 180); }, { passive: true });
+    addEventListener('resize', aggiorna);
+    ['wheel', 'touchstart', 'mousedown'].forEach(function (ev) { addEventListener(ev, function () { auto = false; }, { passive: true }); });
+    addEventListener('keydown', function (e) {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      var t = e.target; if (t.closest && t.closest('input, textarea, select, [contenteditable], dialog')) return;
+      if (e.key === ' ' && t.closest && t.closest('button, a, [role="button"], [tabindex]')) return;   // lo spazio su un pulsante lo preme
+      if (document.querySelector('dialog[open]')) return;
+      var giu = e.key === 'ArrowDown' || e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey);
+      var su = e.key === 'ArrowUp' || e.key === 'PageUp' || (e.key === ' ' && e.shiftKey);
+      if (!giu && !su) return;
+      var k = vicino().k, y = scrollY;
+      if (giu) k = pos(k) > y + 8 ? k : k + 1; else k = pos(k) < y - 8 ? k : k - 1;
+      if (k < 0 || k >= N) return;   // oltre il primo o l'ultimo atto: comportamento normale del browser
+      e.preventDefault(); centra(k);
+    });
+    aggiorna();
   })();
 })();
 </script>
