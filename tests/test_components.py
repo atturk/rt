@@ -1644,3 +1644,13 @@ def test_promote_dir_gives_up_keeping_extraction_for_retry(tmp_path, monkeypatch
     assert "Riprova" in str(info.value)
     assert "Accesso negato" in (info.value.detail or "")
     assert src.is_dir()
+
+
+def test_playwright_install_on_windows_calls_node_directly(monkeypatch):
+    """Con «python -m playwright» node.exe aprirebbe una console visibile su Windows."""
+    from playwright._impl import _driver
+
+    monkeypatch.setattr(components.sys, "platform", "win32")
+    monkeypatch.setattr(_driver, "compute_driver_executable", lambda: ("C:/rt/node.exe", "C:/rt/cli.js"))
+    assert components._playwright_install_command() == [
+        "C:/rt/node.exe", "C:/rt/cli.js", "install", "chromium", "--only-shell"]

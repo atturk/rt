@@ -1667,6 +1667,12 @@ def run_browser_download_sync(
     os.makedirs(target, exist_ok=True)
     env = {**os.environ, "PLAYWRIGHT_BROWSERS_PATH": target}
     kwargs: Dict[str, Any] = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
+    if sys.platform == "win32":
+        try:
+            from playwright._impl._driver import get_driver_env
+            env = {**get_driver_env(), "PLAYWRIGHT_BROWSERS_PATH": target}
+        except Exception:
+            pass
 
     _write_component_state(BROWSER_ID, {
         "state": "downloading",
@@ -1693,7 +1699,7 @@ def run_browser_download_sync(
     try:
         with open(log_file_path, "a", encoding="utf-8") as log_stream:
             proc = subprocess.Popen(
-                [sys.executable, "-m", "playwright", "install", "chromium", "--only-shell"],
+                _playwright_install_command(),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 stdin=subprocess.DEVNULL,
@@ -2767,6 +2773,22 @@ def engine_component_id() -> Optional[str]:
     if effective == "parakeet":
         return TRANSCRIPTION_ID
     return None
+
+
+def _playwright_install_command() -> List[str]:
+    """Comando che scarica chromium-headless-shell.
+
+    Su Windows chiama direttamente node.exe del driver: con «python -m playwright» il nodo
+    nipote non eredita CREATE_NO_WINDOW e apre una console nera accanto a RT.
+    """
+    if sys.platform == "win32":
+        try:
+            from playwright._impl._driver import compute_driver_executable
+            node, cli = compute_driver_executable()
+            return [node, cli, "install", "chromium", "--only-shell"]
+        except Exception:
+            pass
+    return [sys.executable, "-m", "playwright", "install", "chromium", "--only-shell"]
 
 
 def auto_download_targets() -> List[str]:
