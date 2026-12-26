@@ -44,7 +44,7 @@ export function StudyStatusesSection({ settings }: { settings: Settings }) {
 
   const persist = (nextStatuses: CustomStudyStatus[], nextOrder: string[]) => {
     saveStudyStatuses.mutate({
-      stati_studio: nextStatuses.map((status) => ({ ...status, salta: Boolean(status.salta) })),
+      stati_studio: nextStatuses.map((status) => ({ ...status, salta: Boolean(status.salta), appresa: Boolean(status.appresa) })),
       ordine_stati_studio: nextOrder,
     })
   }

@@ -42,7 +42,7 @@ it('permette di aggiungere uno stato personalizzato e di eliminarlo', async () =
   const putSpy = vi.spyOn(api, 'PUT').mockResolvedValue({
     data: {
       ...testSettings,
-      stati_studio: [{ id: 'c1', nome: 'Nuovo stato', colore: 'text-amber-500', icona: 'Star', salta: false }],
+      stati_studio: [{ id: 'c1', nome: 'Nuovo stato', colore: 'text-amber-500', icona: 'Star', salta: false, appresa: false }],
       ordine_stati_studio: ['da-imparare', 'in-apprendimento', 'appreso', 'ignorata', 'c1'],
     },
     response: new Response('{}', { status: 200 }),
@@ -75,7 +75,7 @@ it('permette di aggiungere uno stato personalizzato e di eliminarlo', async () =
 it('elimina uno stato personalizzato con richiesta di conferma se in uso', async () => {
   const settingsWithCustom = {
     ...testSettings,
-    stati_studio: [{ id: 'c1', nome: 'Da ripassare', colore: 'text-amber-500', icona: 'Star', salta: false }],
+    stati_studio: [{ id: 'c1', nome: 'Da ripassare', colore: 'text-amber-500', icona: 'Star', salta: false, appresa: false }],
     ordine_stati_studio: ['da-imparare', 'c1', 'in-apprendimento', 'appreso', 'ignorata'],
   }
 
@@ -194,7 +194,7 @@ it('Alt+↓ sulla maniglia sposta di una posizione', async () => {
 it('il nome dello stato si salva con Invio, non a ogni tasto', async () => {
   const settingsWithCustom = {
     ...testSettings,
-    stati_studio: [{ id: 'c1', nome: 'Da ripassare', colore: 'text-amber-500', icona: 'Star', salta: false }],
+    stati_studio: [{ id: 'c1', nome: 'Da ripassare', colore: 'text-amber-500', icona: 'Star', salta: false, appresa: false }],
     ordine_stati_studio: ['da-imparare', 'in-apprendimento', 'appreso', 'ignorata', 'c1'],
   }
   const putSpy = vi.spyOn(api, 'PUT').mockResolvedValue({
@@ -220,7 +220,7 @@ it('«Salta in Studio» si salva con lo stato personalizzato', async () => {
   const client = new QueryClient()
   const settingsWithCustom = {
     ...testSettings,
-    stati_studio: [{ id: 'c1', nome: 'Anki', colore: 'text-indigo-500', icona: 'Star', salta: false }],
+    stati_studio: [{ id: 'c1', nome: 'Anki', colore: 'text-indigo-500', icona: 'Star', salta: false, appresa: false }],
     ordine_stati_studio: ['da-imparare', 'in-apprendimento', 'appreso', 'ignorata', 'c1'],
   }
   const putSpy = vi.spyOn(api, 'PUT').mockResolvedValue({

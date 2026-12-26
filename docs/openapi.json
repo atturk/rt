@@ -4609,6 +4609,12 @@
       },
       "CustomStudyStatusIn": {
         "properties": {
+          "appresa": {
+            "default": false,
+            "description": "Le unità con questo stato contano come apprese nei riepiloghi di studio",
+            "title": "Appresa",
+            "type": "boolean"
+          },
           "colore": {
             "default": "text-amber-500",
             "title": "Colore",

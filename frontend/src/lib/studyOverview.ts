@@ -5,20 +5,27 @@ import { studyTotal } from '@/lib/lessonsPage'
 export type StudySummary = Schemas['StudySummary']
 export type WrongQuestion = Schemas['StudyWrongQuestion']
 
-/** Una lezione è finita quando ogni unità della scaletta è appresa o ignorata. */
-export function lessonFinished(lesson: Lesson): boolean {
-  return (lesson.unit_count ?? 0) > 0 && (lesson.study_learned ?? 0) >= studyTotal(lesson)
+/** Stato personalizzato come lo salva Impostazioni › Stati delle unità (colore = classe text-*;
+ *  appresa = «Considera come appresa»). */
+export type StatusStyle = { id: string; nome: string; colore: string; appresa?: boolean }
+
+/** Unità che contano come apprese: Appresa più gli stati con «Considera come appresa». */
+export function learnedOf(lesson: Lesson, statuses: readonly StatusStyle[] = []): number {
+  return statuses.reduce((n, status) => n + (status.appresa ? lesson.study_custom?.[status.id] ?? 0 : 0), lesson.study_learned ?? 0)
 }
 
-/** Stato personalizzato come lo salva Impostazioni › Stati delle unità (colore = classe text-*). */
-export type StatusStyle = { id: string; nome: string; colore: string }
+/** Una lezione è finita quando ogni unità della scaletta è appresa (o conta come tale) o ignorata. */
+export function lessonFinished(lesson: Lesson, statuses: readonly StatusStyle[] = []): boolean {
+  return (lesson.unit_count ?? 0) > 0 && learnedOf(lesson, statuses) >= studyTotal(lesson)
+}
 
 /** Una fetta di anelli, barre e legenda: colore come classe text-* (si usa con bg/stroke-current). */
 export type StudySegment = { key: string; label: string; count: number; color: string }
 
 /** Unità per stato, senza doppi conteggi: gli stati personalizzati escono da «in apprendimento»
  *  (il server li conta lì) e prendono nome e colore; quelli eliminati restano in apprendimento.
- *  Ordine: apprese, in apprendimento, personalizzati nell'ordine delle Impostazioni, da imparare,
+ *  Ordine: apprese (e personalizzati che contano come appresi), in apprendimento, gli altri
+ *  personalizzati nell'ordine delle Impostazioni, da imparare,
  *  ignorate. Da imparare ha color vuoto: è la traccia. */
 export function studySegments(lessons: readonly Lesson[], statuses: readonly StatusStyle[] = []): StudySegment[] {
   let units = 0, learned = 0, learning = 0, ignored = 0
@@ -35,8 +42,10 @@ export function studySegments(lessons: readonly Lesson[], statuses: readonly Sta
   const plainLearning = Math.max(0, learning - custom.reduce((n, entry) => n + entry.count, 0))
   return [
     { key: 'appreso', label: learned === 1 ? 'appresa' : 'apprese', count: learned, color: 'text-study-learned' },
+    // Quelli che contano come appresi subito dopo Appresa: l'arco dell'appreso resta unito.
+    ...custom.filter((_, i) => statuses[i].appresa),
     { key: 'in-apprendimento', label: 'in apprendimento', count: plainLearning, color: 'text-study-learning' },
-    ...custom,
+    ...custom.filter((_, i) => !statuses[i].appresa),
     { key: 'da-imparare', label: 'da imparare', count: Math.max(0, units - learned - learning - ignored), color: '' },
     { key: 'ignorata', label: ignored === 1 ? 'ignorata' : 'ignorate', count: ignored, color: 'text-study-ignored' },
   ]
@@ -55,15 +64,17 @@ export function studyTotals(lessons: readonly Lesson[], statuses: readonly Statu
   for (const lesson of lessons) {
     if (lesson.unit_count != null) withUnits += 1
     units += lesson.unit_count ?? 0
-    learned += lesson.study_learned ?? 0
-    learning += lesson.study_learning ?? 0
+    // Gli stati «Considera come appresa» passano da in apprendimento (dove li conta il server) ad apprese.
+    const counted = learnedOf(lesson, statuses)
+    learned += counted
+    learning += (lesson.study_learning ?? 0) - (counted - (lesson.study_learned ?? 0))
     ignored += lesson.study_ignored ?? 0
     pending += lesson.recall_pending ?? 0
     questions += lesson.recall_questions ?? 0
     if (lesson.study_last_at && (!last || Date.parse(lesson.study_last_at) > Date.parse(last))) last = lesson.study_last_at
   }
   const toStudy = Math.max(0, units - ignored)
-  const finished = lessons.filter(lessonFinished).length
+  const finished = lessons.filter(lesson => lessonFinished(lesson, statuses)).length
   return {
     segments: studySegments(lessons, statuses),
     lessons: lessons.length, withUnits, finished, units, toStudy, learned, learning, ignored,
@@ -90,14 +101,14 @@ export type LessonProgressRow = {
 }
 
 /** Righe per lezione, dalla più indietro (le finite in fondo, le senza scaletta in coda). */
-export function lessonRows(lessons: readonly Lesson[]): LessonProgressRow[] {
+export function lessonRows(lessons: readonly Lesson[], statuses: readonly StatusStyle[] = []): LessonProgressRow[] {
   return lessons.map(lesson => {
     const total = studyTotal(lesson)
-    const learned = lesson.study_learned ?? 0
+    const learned = learnedOf(lesson, statuses)
     return {
       lesson, title: lessonTitle(lesson), total, learned,
-      learning: lesson.study_learning ?? 0, ignored: lesson.study_ignored ?? 0,
-      percent: total ? learned / total * 100 : 0, finished: lessonFinished(lesson),
+      learning: (lesson.study_learning ?? 0) - (learned - (lesson.study_learned ?? 0)), ignored: lesson.study_ignored ?? 0,
+      percent: total ? learned / total * 100 : 0, finished: lessonFinished(lesson, statuses),
     }
   }).sort((a, b) => Number(a.lesson.unit_count == null) - Number(b.lesson.unit_count == null)
     || Number(a.finished) - Number(b.finished) || a.percent - b.percent || a.lesson.data.localeCompare(b.lesson.data))
