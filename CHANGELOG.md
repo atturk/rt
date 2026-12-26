@@ -6,6 +6,8 @@
 - Studio: con una parola selezionata, L o il bottone della lettura veloce la fanno partire subito da quella parola, dopo il conto alla rovescia scelto. Si spegne in Impostazioni → Aspetto e lettura → Lettura veloce.
 
 ### Correzioni
+- Studio: gli stati personalizzati hanno il loro colore e nome negli anelli, nelle barre e nella legenda dei pannelli di avanzamento e della selezione multipla, senza contarli come «in apprendimento»; la legenda scorre su una riga.
+- Formule: comandi come \mathrm o \beta rimasti senza barra rovesciata si vedono di nuovo giusti, anche nelle lezioni già salvate.
 - Windows: il download del browser per i PDF rimasto «non riuscito (codice 4294967295)» dopo una chiusura forzata riparte da solo.
 - Dettagli della lezione d'esempio: il menu Materia mostra «Esempio» invece della prima materia dell'elenco.
 
