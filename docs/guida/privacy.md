@@ -59,6 +59,10 @@ Per togliere tutto disinstalla RT e cancella la cartella dati (**Impostazioni �
 
 La trascrizione usa [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) di NVIDIA (licenza [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)), adattato da RT (quantizzazione int8). Su Mac usa [macparakeet](https://github.com/moona3k/macparakeet) (GPL-3.0) e [FluidAudio](https://github.com/FluidInference/FluidAudio). NVIDIA non è affiliata a RT e non approva questo prodotto.
 
+## Il sito di RT
+
+Il sito (atturk.github.io/rt) conta le visite con [Umami](https://umami.is/privacy), un servizio di statistiche che non usa cookie e non salva l'indirizzo IP. Vede quali pagine vengono aperte, fino a quale sezione della pagina principale si arriva, quali pulsanti vengono premuti (per esempio Scarica o Discord), da quale sito si arriva, e tipo di dispositivo, browser e paese. Sono numeri aggregati: non servono a riconoscere chi visita e non vengono incrociati con altri dati o venduti. Se il browser ha attivo «Do Not Track», il sito non conta niente. Il sito è ospitato da GitHub Pages, che come ogni server vede l'indirizzo IP di chi lo apre.
+
 ## Contatti
 
 Domande o segnalazioni sulla privacy: usa **Impostazioni › Bug e feedback** oppure apri una segnalazione (issue) su GitHub nel repository di RT.
