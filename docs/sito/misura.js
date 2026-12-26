@@ -22,6 +22,8 @@
     coda.splice(0).forEach(function (e) { segna(e[0], e[1]); });
   });
 
+  var ultimoSalto = { id: '', t: 0 };
+
   // Atti guardati: una volta per visita della pagina, quando l'atto resta a metà schermo per almeno un secondo
   // (così un salto dall'indice o uno scorrimento veloce non contano gli atti attraversati).
   if ('IntersectionObserver' in window) {
@@ -30,15 +32,22 @@
       voci.forEach(function (v) {
         var el = v.target, id = el.id;
         if (v.isIntersecting) {
-          attesa[id] = setTimeout(function () { segna('atto', { atto: id }); oss.unobserve(el); }, 1000);
+          attesa[id] = setTimeout(function () {
+            // «salto»: ci è arrivato da un pulsante o dall'indice negli ultimi 5 secondi, non scorrendo.
+            var salto = ultimoSalto.id === id && Date.now() - ultimoSalto.t < 5000;
+            segna('atto', { atto: id, arrivo: salto ? 'salto' : 'scorrendo' });
+            oss.unobserve(el);
+          }, 1000);
         } else clearTimeout(attesa[id]);
       });
     }, { threshold: 0.5 });
     document.querySelectorAll('section.atto[id]').forEach(function (el) { oss.observe(el); });
   }
 
-  // Clic sui pulsanti che contano: Scarica, donazioni, community, feedback, guida, GitHub.
+  // Clic sui pulsanti che contano: salti interni (indice, «Scarica RT», «Guarda come funziona»…), Scarica, donazioni, community, feedback, guida, GitHub.
   function verso(a) {
+    var interno = a.getAttribute('href');
+    if (interno && interno.charAt(0) === '#' && interno.length > 1) return 'salto-' + interno.slice(1);
     var f = a.getAttribute('data-file');
     if (f) return 'scarica-' + f;
     var h = a.href || '';
@@ -57,6 +66,10 @@
     var a = e.target.closest && e.target.closest('a[href]');
     if (!a) return;
     var dove = verso(a);
-    if (dove) segna('clic', { verso: dove });
+    if (!dove) return;
+    if (dove.indexOf('salto-') === 0) ultimoSalto = { id: dove.slice(6), t: Date.now() };
+    // da dove parte il clic: indice laterale, testata, apertura o resto della pagina
+    var zona = a.closest('.capitoli') ? 'indice' : a.closest('header') ? 'testata' : a.closest('.landing') ? 'apertura' : 'pagina';
+    segna('clic', { verso: dove, da: zona });
   }, true);
 })();
