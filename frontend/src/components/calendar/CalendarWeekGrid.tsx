@@ -52,9 +52,10 @@ export function CalendarWeekGrid({
   return (
     <div
       ref={containerRef}
-      className={`grid w-full min-w-[700px] select-none grid-cols-[52px_repeat(5,1fr)] ${
+      className={`grid w-full min-w-[700px] select-none ${
         editing ? 'editing-grid' : ''
       }`}
+      style={{ gridTemplateColumns: `52px repeat(${Math.max(1, days.length)}, minmax(0, 1fr))` }}
     >
       {/* Cella d'angolo in alto a sinistra */}
       <div className="sticky top-0 z-10 border-b border-border bg-background h-12" />

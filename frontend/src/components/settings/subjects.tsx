@@ -7,6 +7,9 @@ import { Alert } from '@/components/ui/alert'
 import { IconButton } from '@/components/ui/icon-button'
 import { Input } from '@/components/ui/input'
 import { usePreference } from '@/lib/preferences'
+import { ALL_CALENDAR_DAYS, CALENDAR_DAY_LETTERS, CALENDAR_DAY_NAMES, useCalendarDays } from '@/lib/calendarDays'
+import { Tooltip } from '@/components/ui/tooltip'
+import { cn } from '@/lib/utils'
 import { CalendarScheduleSettings } from './CalendarScheduleSettings'
 import { SettingsGroup, SettingsPage, SettingsRow, SettingsSwitch } from './ui'
 
@@ -181,6 +184,7 @@ export function SubjectsCalendarSection() {
           checked={enabled}
           onChange={setEnabled}
         />
+        <CalendarDaysRow />
         <CalendarScheduleSettings onError={setCalendarError} />
         {calendarError && (
           <div className="px-4 py-3">
@@ -189,5 +193,44 @@ export function SubjectsCalendarSection() {
         )}
       </SettingsGroup>
     </SettingsPage>
+  )
+}
+
+/** Giorni mostrati nel calendario: chi non ha lezione nel fine settimana toglie sabato e domenica. */
+function CalendarDaysRow() {
+  const [days, setDays] = useCalendarDays()
+  return (
+    <SettingsRow
+      label="Giorni nel calendario"
+      info="Giorni della settimana mostrati nel calendario. Almeno uno resta acceso."
+      testId="calendar-days"
+      control={
+        <div className="flex gap-1" role="group" aria-label="Giorni nel calendario">
+          {ALL_CALENDAR_DAYS.map(day => {
+            const on = days.includes(day)
+            return (
+              <Tooltip key={day} content={CALENDAR_DAY_NAMES[day]}>
+                {trigger => (
+                  <button
+                    {...trigger}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={CALENDAR_DAY_NAMES[day]}
+                    disabled={on && days.length === 1}
+                    onClick={() => setDays(on ? days.filter(d => d !== day) : [...days, day])}
+                    className={cn(
+                      'size-8 rounded-md border text-meta font-medium transition-colors disabled:cursor-not-allowed',
+                      on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:bg-muted',
+                    )}
+                  >
+                    {CALENDAR_DAY_LETTERS[day]}
+                  </button>
+                )}
+              </Tooltip>
+            )
+          })}
+        </div>
+      }
+    />
   )
 }

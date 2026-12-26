@@ -49,6 +49,11 @@ vi.mock('@/api/calendar', async (importOriginal) => {
   }
 })
 
+vi.mock('@/lib/calendarDays', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/calendarDays')>()
+  return { ...actual, useCalendarDays: () => [[0, 1, 2, 3, 4, 5, 6], () => {}] }
+})
+
 vi.mock('@/api/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/hooks')>()
   return { ...actual, useLessons: () => ({ data: [] }) }

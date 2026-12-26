@@ -728,8 +728,8 @@ def _event_end(ev: schemas.CalendarEventView) -> datetime.datetime:
 def get_week_view(target_date_str: str, db=None) -> schemas.CalendarWeekView:
     target = parse_date(target_date_str)
     monday = target - datetime.timedelta(days=target.weekday())
-    friday = monday + datetime.timedelta(days=4)
-    week_dates = [monday + datetime.timedelta(days=i) for i in range(5)]
+    sunday = monday + datetime.timedelta(days=6)
+    week_dates = [monday + datetime.timedelta(days=i) for i in range(7)]
     # "Da recuperare" guarda anche la settimana precedente, come nel riepilogo ⓘ.
     previous_dates = [d - datetime.timedelta(days=7) for d in week_dates]
 
@@ -772,10 +772,10 @@ def get_week_view(target_date_str: str, db=None) -> schemas.CalendarWeekView:
                     )
 
         # Costruzione label settimana (es. "12–16 ottobre" oppure "28 settembre – 2 ottobre")
-        if monday.month == friday.month:
-            label = f"{monday.day}–{friday.day} {MESI[monday.month - 1]}"
+        if monday.month == sunday.month:
+            label = f"{monday.day}–{sunday.day} {MESI[monday.month - 1]}"
         else:
-            label = f"{monday.day} {MESI[monday.month - 1]} – {friday.day} {MESI[friday.month - 1]}"
+            label = f"{monday.day} {MESI[monday.month - 1]} – {sunday.day} {MESI[sunday.month - 1]}"
 
         summary = schemas.CalendarWeekSummary(
             is_period_start=_period_start(session) == monday.isoformat(),
@@ -789,7 +789,7 @@ def get_week_view(target_date_str: str, db=None) -> schemas.CalendarWeekView:
         return schemas.CalendarWeekView(
             week_number=f"{monday.isocalendar()[1]:02d}",
             start_date=monday.isoformat(),
-            end_date=friday.isoformat(),
+            end_date=sunday.isoformat(),
             label=label,
             days=days,
             summary=summary,
@@ -836,13 +836,13 @@ def get_year_view(start: str, db=None) -> List[schemas.CalendarYearWeek]:
         raise Invalid('invalid_year_start', "Indica il lunedì della prima settimana di settembre.")
     september = datetime.date((monday + datetime.timedelta(days=3)).year + 1, 9, 4)
     end = september - datetime.timedelta(days=september.weekday())
-    dates = [monday + datetime.timedelta(days=i) for i in range((end - monday).days) if i % 7 < 5]
+    dates = [monday + datetime.timedelta(days=i) for i in range((end - monday).days)]
     with read_scope(db or get_database()) as session:
         resolved = _resolve_dates(session, dates, datetime.datetime.now())
         weeks = []
-        for offset in range(0, len(dates), 5):
+        for offset in range(0, len(dates), 7):
             days = []
-            for day in dates[offset:offset + 5]:
+            for day in dates[offset:offset + 7]:
                 events, state = resolved[day.isoformat()]
                 days.append(schemas.CalendarYearDay(date=day.isoformat(), status=state.status if state else '', events=[
                     schemas.CalendarYearEvent(**event.model_dump(include={'start_hour', 'end_hour', 'materia', 'status', 'is_recorded'}))
