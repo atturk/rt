@@ -2,7 +2,7 @@
    Conta le visite, fino a quale atto arriva chi legge e i clic sui pulsanti principali.
    Rispetta «Do Not Track» del browser. Finché UMAMI_ID è vuoto non carica niente. */
 (function () {
-  var UMAMI_ID = '';
+  var UMAMI_ID = 'fefd36ca-c173-42eb-8a4e-aff462f29c18';
   if (!UMAMI_ID) return;
 
   var s = document.createElement('script');
