@@ -39,7 +39,8 @@ function build(state: EditorState, options: Options | null): DecorationSet {
     while (next <= state.doc.lines && state.doc.line(next).from <= unit.to && !state.doc.line(next).text.trim()) next++
     const line = next <= state.doc.lines && state.doc.line(next).from <= unit.to ? state.doc.line(next) : null
     const position = line && timecodeSeconds(line.text) !== null ? line.to : heading.to
-    ranges.push(Decoration.widget({ widget: new Shortcuts(options, unit.id), side: 1 }).range(position))
+    // side 2: dopo la graffetta (side 1), che deve stare attaccata al timecode.
+    ranges.push(Decoration.widget({ widget: new Shortcuts(options, unit.id), side: 2 }).range(position))
   }
   return Decoration.set(ranges, true)
 }

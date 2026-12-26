@@ -61,6 +61,20 @@ def list_lessons(
     return lesson_service.list_lessons(materia=materia, state=state, text=q)
 
 
+@router.post("/lessons/study-summary", response_model=schemas.StudySummary,
+             summary="Riepilogo di studio di un gruppo o di una selezione di lezioni")
+def study_summary(body: schemas.StudySummaryRequest, _actor: Actor):
+    from rt.services.study_summary import build_summary
+    return build_summary(body.lesson_ids)
+
+
+@router.post("/lessons/recall-wrong/restore", response_model=schemas.WrongRestoreResult,
+             summary="Rimette da porre le domande sbagliate delle lezioni, per ripassarle")
+def restore_wrong(body: schemas.WrongRestoreRequest, _actor: Actor):
+    from rt.services.study_summary import restore_wrong as restore
+    return {"keys": restore(body.lesson_ids, body.keys)}
+
+
 @router.post("/lessons/batch/pipeline", response_model=schemas.BatchPipelineResult, status_code=202,
              summary="Accoda la pipeline per una selezione di lezioni")
 def batch_pipeline(body: schemas.BatchPipelineRequest, actor: Actor):
@@ -230,7 +244,9 @@ def acquire_document_lease(lesson_id: int, lesson_dir: LessonDir, _actor: Actor,
 @router.delete("/lessons/{lesson_id}/document/lease", status_code=204)
 def release_document_lease(lesson_id: int, lesson_dir: LessonDir, _actor: Actor, token: str):
     from rt.services.document_edit_lease import release
-    release(lesson_id, token)
+    from rt.services.documents_service import flush_pending_documents
+    if release(lesson_id, token):
+        flush_pending_documents(lesson_dir)
 
 
 @router.put("/lessons/{lesson_id}/document/draft", response_model=schemas.DocumentEditResult,
@@ -347,11 +363,11 @@ def _stamp_first_page(pdf: bytes, stamp: bytes) -> bytes:
                     copied_link = True
             if not copied_link:
                 mm = 72.0 / 25.4
-                x1 = first.rect.width - 18.0 * mm
+                x1 = first.rect.width - 1.5 * mm
                 x0 = x1 - 14.0 * mm
                 first.insert_link({
                     "kind": pymupdf.LINK_URI,
-                    "from": pymupdf.Rect(x0, 3.0 * mm, x1, 17.0 * mm),
+                    "from": pymupdf.Rect(x0, 1.0 * mm, x1, 15.0 * mm),
                     "uri": RT_SITE_URL,
                 })
             return doc.tobytes(garbage=3, deflate=True)
@@ -481,7 +497,7 @@ def _render_pdf_pages(lesson_id: int, port: int) -> bytes:
                             f"{stamp_data.get('css', '')}\n"
                             "@page { size: A4; margin: 0; }\n"
                             "html, body { margin: 0; padding: 0; background: transparent; }\n"
-                            ".stamp { position: absolute; top: 3mm; right: 18mm; }\n"
+                            ".stamp { position: absolute; top: 1mm; right: 1.5mm; }\n"
                             "</style></head>"
                             f"<body><div class='stamp'>{stamp_data['html']}</div></body></html>"
                         )
@@ -532,8 +548,11 @@ async def export_lesson(
 ):
     from urllib.parse import quote
     from starlette.concurrency import run_in_threadpool
+    from rt.services.documents_service import flush_pending_documents
     from rt.storage.export import ExportError, export_zip_to_tempfile, final_markdown, zip_name
     try:
+        if format in ("markdown", "pdf") or (format == "zip" and scope in ("final", "all")):
+            await run_in_threadpool(lambda: flush_pending_documents(lesson_dir, only_if_final_exists=True))
         # Zip e anteprima leggono e comprimono file anche grandi: fuori dal ciclo degli eventi,
         # altrimenti tutta l'API (eventi live, altre pagine) resta ferma finché non finiscono.
         if format == "markdown":

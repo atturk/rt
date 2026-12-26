@@ -1,4 +1,5 @@
 import { useSearchParams } from 'react-router'
+import { shiftVisibleDay, useCalendarDays } from '@/lib/calendarDays'
 import { errorMessage } from '@/api/client'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import {
@@ -68,13 +69,6 @@ function shiftDate(isoDate: string, daysOffset: number): string {
   const d = fromLocalIso(isoDate)
   d.setDate(d.getDate() + daysOffset)
   return toLocalIso(d)
-}
-
-// Un giorno avanti o indietro saltando sabato e domenica (il calendario mostra lun–ven).
-function shiftWeekday(isoDate: string, step: 1 | -1): string {
-  let next = shiftDate(isoDate, step)
-  while ([0, 6].includes(fromLocalIso(next).getDay())) next = shiftDate(next, step)
-  return next
 }
 
 function getTodayIso(): string {
@@ -167,7 +161,14 @@ export function CalendarPage() {
   const linkLessonMutation = useLinkLesson()
 
   const week = weekQuery.data
-  const days = week?.days ?? []
+  const [visibleDays] = useCalendarDays()
+  const days = (week?.days ?? []).filter((d) => visibleDays.includes(d.day_of_week))
+  // L'etichetta segue i giorni mostrati (lun–ven se sabato e domenica sono nascosti).
+  const first = days[0], last = days[days.length - 1]
+  const weekLabel = !first || !last || visibleDays.length === 7 ? week?.label
+    : first === last ? `${first.day_number} ${first.month_name}`
+    : first.month_name === last.month_name ? `${first.day_number}–${last.day_number} ${first.month_name}`
+    : `${first.day_number} ${first.month_name} – ${last.day_number} ${last.month_name}`
   const outsideRange = editing === 'range' && (!week || !rangeEdit.some(r => week.start_date >= r.from && week.start_date < r.to))
   const gridEditing = outsideRange ? null : editing
   const targetRanges: Array<{ from: string; to?: string }> = editing === 'range' ? rangeEdit : week ? [{ from: week.start_date }] : []
@@ -198,12 +199,12 @@ export function CalendarPage() {
 
   function handlePrev() {
     closeAllPopups()
-    setCurrentDate((cur) => annual ? academicWeeks(Math.max(2025, year - 1))[0] : dayMode ? shiftWeekday(cur, -1) : shiftDate(cur, -7))
+    setCurrentDate((cur) => annual ? academicWeeks(Math.max(2025, year - 1))[0] : dayMode ? shiftVisibleDay(cur, -1, visibleDays) : shiftDate(cur, -7))
   }
 
   function handleNext() {
     closeAllPopups()
-    setCurrentDate((cur) => annual ? academicWeeks(Math.min(2035, year + 1))[0] : dayMode ? shiftWeekday(cur, 1) : shiftDate(cur, 7))
+    setCurrentDate((cur) => annual ? academicWeeks(Math.min(2035, year + 1))[0] : dayMode ? shiftVisibleDay(cur, 1, visibleDays) : shiftDate(cur, 7))
   }
 
   function handleToday() {
@@ -324,7 +325,7 @@ export function CalendarPage() {
 
         <div className="min-w-[130px] sm:min-w-[160px] text-center max-md:min-w-0 max-md:flex-1">
           <span data-testid="calendar-week-label" className="block truncate font-mono text-sm font-semibold text-foreground max-md:text-[11px]">
-            {annual ? `${year}/${String(year + 1).slice(-2)}` : week?.label || 'Caricamento…'}
+            {annual ? `${year}/${String(year + 1).slice(-2)}` : weekLabel || 'Caricamento…'}
           </span>
           {editing === 'range' && rangeEdit.length > 0 && <button type="button" onClick={openRange}
             className="mx-auto block max-w-40 truncate rounded-full bg-muted px-2 text-[10px]" aria-label="Cambia intervallo di settimane">
@@ -422,7 +423,7 @@ export function CalendarPage() {
         {annual && <>
           {yearQuery.isPending && <span className="sr-only" role="status">Caricamento calendario</span>}
           {yearQuery.isError && <p role="alert" className="p-4 text-danger">Errore nel caricamento del calendario</p>}
-          <CalendarYearView weeks={yearQuery.data ?? []} selected={selectedWeeks} onSelect={monday => {
+          <CalendarYearView weeks={yearQuery.data ?? []} visibleDays={visibleDays} selected={selectedWeeks} onSelect={monday => {
             setSelectedWeeks(current => multiple ? current.includes(monday) ? current.filter(w => w !== monday) : [...current, monday] : current.length === 1 && current[0] === monday ? [] : [monday])
           }} onOpen={monday => { setCurrentDate(monday); setView('week'); setMultiple(false) }} />
         </>}
@@ -546,7 +547,7 @@ export function CalendarPage() {
         <WeekInfoPopup
           onPeriodStart={date => periodStart.mutate(date)}
           periodError={periodStart.isError ? errorMessage(periodStart.error) : undefined}
-          weekLabel={week.label}
+          weekLabel={weekLabel ?? week.label}
           weekStart={week.start_date}
           weekNumber={week.week_number}
           summary={week.summary}

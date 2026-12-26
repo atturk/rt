@@ -34,7 +34,7 @@ class UnitImagesButton extends WidgetType {
   }
   toDOM(view: EditorView) {
     const button = buildUnitImagesButton(this.unitId, this.count, this.open, () => view.dispatch({ effects: toggleUnitImages.of(this.unitId) }))
-    if (!this.below) return button
+    if (!this.below) { button.classList.add('rt-unit-images-after'); return button }
     const row = document.createElement('div')
     row.className = 'rt-unit-images-row'
     row.classList.toggle('empty', this.count === 0)
@@ -89,7 +89,9 @@ export function lessonImageStrips(lessonId: number): Extension {
       // Senza timecode (le sezioni, ## N.) il bottone sta in una riga sotto il titolo.
       const below = section.timecode === state.doc.lineAt(section.from).to
       const widget = new UnitImagesButton(section.id, section.images.length, open.has(section.id), below)
-      ranges.push((below ? Decoration.widget({ widget, block: true, side: 1 }) : Decoration.widget({ widget, side: -1 })).range(section.timecode))
+      // Nelle unità la graffetta segue il timecode, in fondo alla sua riga.
+      if (below) ranges.push(Decoration.widget({ widget, block: true, side: 1 }).range(section.timecode))
+      else ranges.push(Decoration.widget({ widget, side: 1 }).range(state.doc.lineAt(section.timecode).to))
     }
     for (const strip of findMarkdownImageStrips(state, lessonId)) {
       ranges.push(Decoration.replace({ widget: new ImageStripWidget(strip.unitId, strip.images, open.has(strip.unitId)), block: true }).range(strip.from, strip.to))

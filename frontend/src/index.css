@@ -48,6 +48,10 @@
   --warning-soft: #fff3df;
   --danger: #a04232;
   --danger-soft: #ffe9e3;
+  --idea-interactive: var(--m1);
+  --idea-interactive-soft: color-mix(in oklch, var(--m1) var(--tint), transparent);
+  --idea-image: var(--warning);
+  --idea-image-soft: var(--warning-soft);
   /* Sfondi dei gruppi in Lezioni, a rotazione (Preferenze: colori). */
   --group-1: rgb(21 95 82 / 6%);
   --group-2: rgb(59 111 160 / 7%);
@@ -98,6 +102,10 @@
   --warning-soft: #3a2c14;
   --danger: #ff9f8c;
   --danger-soft: #3d1d17;
+  --idea-interactive: var(--m1);
+  --idea-interactive-soft: color-mix(in oklch, var(--m1) var(--tint), transparent);
+  --idea-image: var(--warning);
+  --idea-image-soft: var(--warning-soft);
   --group-1: rgb(111 211 179 / 8%);
   --group-2: rgb(130 175 230 / 8%);
   --group-3: rgb(241 194 122 / 8%);
@@ -147,6 +155,10 @@
   --color-warning-soft: var(--warning-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-idea-interactive: var(--idea-interactive);
+  --color-idea-interactive-soft: var(--idea-interactive-soft);
+  --color-idea-image: var(--idea-image);
+  --color-idea-image-soft: var(--idea-image-soft);
   /* Caratteri di sistema (nessun font scaricato): SF Mono sul Mac, poi i caratteri del sistema. */
   --font-sans: SFMono, 'SF Mono', system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
   --font-mono: SFMono, 'SF Mono', ui-monospace, Menlo, monospace;
@@ -511,8 +523,24 @@ input[type="number"].no-spinner {
   animation: none;
 }
 
+@keyframes rt-unit-chip-blink {
+  0%, 100% {
+    box-shadow: 0 0 0 0 transparent;
+    background-color: var(--muted);
+  }
+  30%, 70% {
+    box-shadow: 0 0 0 2px var(--primary);
+    background-color: color-mix(in srgb, var(--primary) 20%, transparent);
+  }
+}
+
+.rt-unit-chip-flash {
+  animation: rt-unit-chip-blink 600ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .rt-media-flash {
+  .rt-media-flash,
+  .rt-unit-chip-flash {
     animation: none;
   }
 }
@@ -810,6 +838,37 @@ input[type="number"].no-spinner {
 .rt-skeleton,
 .rt-shimmer {
   background-color: var(--muted);
+}
+
+/* Segnaposto delle idee dell'arricchimento: shimmer leggero in generazione e azioni visibili su touch. */
+@keyframes rt-idea-shine {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+.rt-idea-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--skeleton-shine) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: rt-idea-shine 1.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rt-idea-shimmer {
+    animation: none;
+    background: none;
+  }
+}
+@media (hover: none) {
+  .rt-idea-actions {
+    opacity: 1 !important;
+  }
 }
 
 /* Quando la finestra è nascosta, sospende eventuali animazioni residue per azzerare il lavoro grafico. */
@@ -1276,6 +1335,7 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
 .rt-strip .thumb { flex: none; width: 136px; height: 90px; border: 1px solid var(--border); border-radius: 8px; padding: 0; background: var(--muted); overflow: hidden; scroll-snap-align: start; position: relative; cursor: pointer; display: block; }
 .rt-strip .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .rt-strip .thumb:hover { border-color: var(--accent-foreground); }
+.rt-strip .thumb .macro { position: absolute; left: 4px; top: 4px; background: var(--foreground); color: var(--background); font-size: 10px; padding: 1px 5px; border-radius: 4px; font-variant-numeric: tabular-nums; line-height: 1.2; font-weight: 600; opacity: 0.85; }
 .rt-strip .thumb .pg { position: absolute; right: 4px; bottom: 4px; background: var(--foreground); color: var(--background); font-size: 10px; padding: 1px 5px; border-radius: 4px; font-variant-numeric: tabular-nums; line-height: 1.2; font-weight: 500; }
 
 .rt-strip .rail::before, .rt-strip .rail::after { content: ''; position: absolute; top: 0; bottom: 4px; width: 28px; pointer-events: none; opacity: 0; transition: opacity .15s ease; z-index: 1; }
@@ -1291,90 +1351,34 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
 @media (hover: none) { .rt-strip .rail .nav { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { .rt-strip-head .chev { transition: none; } }
 
-/* Visore a schermo pieno (IM1d) */
+/* Visore a schermo pieno (IM1d + Z2) */
 .rt-viewer-overlay {
   position: fixed;
   inset: 0;
-  background: rgb(10 10 10 / 0.88);
-  backdrop-filter: blur(4px);
-  display: grid;
-  place-items: center;
-  z-index: 60;
-  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
-}
-.rt-viewer-box {
-  width: min(900px, 100%);
-  display: grid;
-  gap: 12px;
-  color: #ffffff;
-  min-width: 0;
-}
-.rt-vtop {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-.rt-vtop .cap {
-  flex: 1;
-  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-}
-.rt-vtop .cap-title {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  font-weight: 500;
-  opacity: 0.95;
-}
-.rt-vtop .cap-ref {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 11px;
-  color: #9ca3af;
-}
-.rt-vtop .count {
-  font-variant-numeric: tabular-nums;
-  opacity: 0.75;
-}
-.rt-viewer-box .vb {
-  width: 34px;
-  height: 34px;
-  border: 0;
-  border-radius: 50%;
-  background: rgb(255 255 255 / 0.15);
+  z-index: 60;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   color: #ffffff;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: background 0.15s ease;
 }
-.rt-viewer-box .vb:hover {
-  background: rgb(255 255 255 / 0.3);
-}
-.rt-viewer-box .vb svg {
-  width: 18px;
-  height: 18px;
+.rt-viewer-dots {
+  background-color: #111318;
+  background-image: radial-gradient(rgb(255 255 255 / 0.12) 1px, transparent 1px);
+  background-size: 20px 20px;
 }
 .rt-vmain {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-}
-.rt-slide-wrapper {
+  position: relative;
   display: flex;
-  justify-content: center;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
   align-items: center;
-  max-height: min(65vh, 600px);
+  justify-content: center;
+  overflow: hidden;
 }
 .rt-viewer-slide {
-  max-width: min(640px, 100%);
-  max-height: min(65vh, 600px);
+  max-width: calc(100vw - 4rem);
+  max-height: calc(100vh - 8rem);
   object-fit: contain;
   border-radius: 6px;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
@@ -1383,19 +1387,12 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
   display: flex;
   gap: 6px;
   overflow-x: auto;
-  padding-bottom: 4px;
   scrollbar-width: thin;
-}
-.rt-vstrip button:first-child {
-  margin-left: auto;
-}
-.rt-vstrip button:last-child {
-  margin-right: auto;
 }
 .rt-vstrip button {
   flex: none;
-  width: 64px;
-  height: 42px;
+  width: 56px;
+  height: 36px;
   border: 2px solid transparent;
   border-radius: 5px;
   padding: 0;
@@ -1414,14 +1411,6 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
   border-color: #ffffff;
   opacity: 1;
 }
-@media (max-width: 520px) {
-  .rt-vmain {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .rt-vmain .vb {
-    display: none;
-  }
-}
 
 /* Le formule selezionate mostrano il sorgente senza sostituire i nodi del Range. */
 .rt-math-src { display: none; font-family: var(--font-mono); font-size: .92em; }
@@ -1438,6 +1427,23 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
   vertical-align: middle; cursor: pointer;
 }
 .rt-unit-images-button svg { width: 16px; height: 16px; flex-shrink: 0; }
+/* Nell'editor la graffetta segue il timecode sulla stessa riga. */
+.rt-unit-images-button.rt-unit-images-after { margin-right: 0; margin-left: 6px; }
+
+/* Barra di vista sull'elemento interattivo (Z1) */
+.rt-enrichment-toolbar {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.group:hover .rt-enrichment-toolbar,
+.group:focus-within .rt-enrichment-toolbar {
+  opacity: 1;
+}
+@media (hover: none) {
+  .rt-enrichment-toolbar {
+    opacity: 1;
+  }
+}
 .rt-unit-images-button.active { background: var(--accent); color: var(--accent-foreground); }
 .rt-unit-images-button.empty, .rt-unit-images-row.empty { display: none; }
 .rt-dragging-images .rt-unit-images-row.empty { display: block; }

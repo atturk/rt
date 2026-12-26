@@ -369,7 +369,8 @@ export function NewLessonDialog({
   // Senza registrazione non c'è niente da trascrivere: l'opzione si spegne da sola.
   const solo = soloChosen && (audioFiles.length > 0 || !!initialJob)
   const [review, setReview] = useState(!!options?.with_review)
-  const [enrichment, setEnrichment] = useState(!!options?.with_enrichment)
+  // null = l'utente non ha toccato l'interruttore: vale la modalità «automatica» delle impostazioni.
+  const [enrichmentChoice, setEnrichment] = useState<boolean | null>(options?.with_enrichment === undefined ? null : !!options.with_enrichment)
   const [unisciAudio, setUnisciAudio] = useState(true)
   const [problem, setProblem] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -394,6 +395,7 @@ export function NewLessonDialog({
 
   const subjectsQuery = useSubjects()
   const settingsQuery = useSettings()
+  const enrichment = enrichmentChoice ?? settingsQuery.data?.preferences?.modalita_arricchimento === 'automatica'
   const componentsQuery = useComponents({ enabled: open && hasAudio })
   const effectiveEngine = settingsQuery.data?.transcription?.effective_engine ?? 'parakeet'
   const requiredCompId = effectiveEngine === 'macparakeet' ? 'macparakeet' : effectiveEngine === 'parakeet' ? 'transcription' : null

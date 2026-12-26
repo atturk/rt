@@ -21,11 +21,11 @@ import threading
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Dict, Iterator, List, Optional, Protocol, Sequence, Tuple, Union
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from rt.db.engine import Database
@@ -46,6 +46,10 @@ def _enqueue_time():
         now = max(utcnow(), _last_enqueue[0] + timedelta(microseconds=1))
         _last_enqueue[0] = now
         return now
+
+
+def _epoch_utc(dt: datetime) -> float:
+    return dt.replace(tzinfo=timezone.utc).timestamp() if dt.tzinfo is None else dt.timestamp()
 
 
 class JobState(str, Enum):
@@ -302,17 +306,33 @@ class DbJobQueue:
             return self._with_retries(s, [JobInfo.from_row(row)])[0] if row is not None else None
 
     def list(self, state: Optional[Union[str, Sequence[str]]] = None, lesson_id: LessonRef = None,
-             limit: int = 50, job_type: Optional[str] = None) -> List[JobInfo]:
+             limit: int = 50, job_type: Optional[str] = None,
+             exclude_non_failed_documents: bool = False) -> List[JobInfo]:
         with read_scope(self.db) as s:
             stmt = select(Job).order_by(Job.created_at.desc(), Job.id).limit(limit)
             if job_type:
                 stmt = stmt.where(Job.type == job_type)
+            if exclude_non_failed_documents:
+                stmt = stmt.where(or_(Job.type != "documents", Job.state == JobState.FAILED.value))
             if state:
                 states = [state] if isinstance(state, str) else list(state)
                 stmt = stmt.where(Job.state.in_(states))
             if lesson_id is not None:
                 stmt = stmt.where(Job.lesson_path == self._lesson_path(s, lesson_id))
             return self._with_retries(s, [JobInfo.from_row(r) for r in s.scalars(stmt)])
+
+    def set_not_before(self, job_id: str, not_before: Optional[float]) -> None:
+        """Aggiorna payload.not_before su un job ancora in coda (debounce senza duplicare job)."""
+        with session_scope(self.db) as s:
+            row = s.get(Job, job_id)
+            if row is None or row.state != JobState.QUEUED.value:
+                return
+            payload = dict(row.payload or {})
+            if not_before is None:
+                payload.pop("not_before", None)
+            else:
+                payload["not_before"] = float(not_before)
+            row.payload = json_safe(payload)
 
     def cancel(self, job_id: str) -> JobInfo:
         """Un job in coda, in attesa di decisione o in attesa del provider si annulla subito;
@@ -514,10 +534,11 @@ class DbJobQueue:
         condizionato di fatto); su Postgres SELECT ... FOR UPDATE SKIP LOCKED. Comunque
         il vincolo UNIQUE su active_lesson è l'ultima garanzia."""
         now = now or utcnow()
+        now_ts = _epoch_utc(now)
         self.requeue_expired(now)
         try:
             with session_scope(self.db) as s:
-                stmt = select(Job).where(Job.state == JobState.QUEUED.value).order_by(Job.created_at, Job.id).limit(50)
+                stmt = select(Job).where(Job.state == JobState.QUEUED.value).order_by(Job.created_at, Job.id).limit(200)
                 if job_types:
                     stmt = stmt.where(Job.type.in_(list(job_types)))
                 if s.get_bind().dialect.name == "postgresql":
@@ -528,6 +549,13 @@ class DbJobQueue:
                     Job.lesson_path.is_not(None),
                 )))
                 for row in s.scalars(stmt).all():
+                    not_before = (row.payload or {}).get("not_before")
+                    if not_before is not None:
+                        try:
+                            if now_ts < float(not_before):
+                                continue
+                        except (TypeError, ValueError):
+                            pass
                     shared = row.type in SHARED_LESSON_JOB_TYPES
                     if not shared and row.lesson_path and row.lesson_path in busy:
                         continue
@@ -615,13 +643,17 @@ class DbJobQueue:
                 row.result = {"skipped": True, "reason": "documents_already_written"}
                 s.add(JobEvent(job_id=row.id, type="job_finished", payload={"state": row.state}))
 
-    def release(self, job_id: str, worker_id: str, reason: str) -> bool:
+    def release(self, job_id: str, worker_id: str, reason: str, *, not_before: Optional[float] = None) -> bool:
         """Rimette in coda un job preso ma non eseguito (lezione occupata, worker che si
-        ferma): non conta come tentativo."""
+        ferma, debounce): non conta come tentativo."""
         with session_scope(self.db) as s:
             row = s.get(Job, job_id)
             if row is None or row.state != JobState.RUNNING.value or row.worker_id != worker_id:
                 return False
+            if not_before is not None:
+                payload = dict(row.payload or {})
+                payload["not_before"] = float(not_before)
+                row.payload = json_safe(payload)
             row.state = JobState.QUEUED.value
             row.worker_id = None
             row.lease_until = None

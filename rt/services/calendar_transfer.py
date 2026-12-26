@@ -26,8 +26,11 @@ def paste_week(data: schemas.CalendarPasteRequest, db=None):
             raise Invalid('invalid_week', 'Le settimane devono iniziare di lunedì.')
     for entry in data.entries:
         _check_entry(entry)
+    # Solo i giorni mostrati: l'orario dei giorni nascosti resta intatto.
+    days = sorted({d for d in data.days if 0 <= d <= 6}) if data.days else list(range(7))
+    entries = [entry for entry in data.entries if entry.day_of_week in days]
     with session_scope(db or get_database()) as session:
-        dates = [calendar.parse_date(week) + datetime.timedelta(days=i) for week in weeks for i in range(7)]
+        dates = [calendar.parse_date(week) + datetime.timedelta(days=i) for week in weeks for i in days]
         resolved = calendar._resolve_dates(session, dates, datetime.datetime.now())
         kept = set()
         for date, (events, _) in resolved.items():
@@ -44,13 +47,13 @@ def paste_week(data: schemas.CalendarPasteRequest, db=None):
                     session.add(CalendarOverride(date=date, action='removed', template_entry_id=event.template_entry_id))
         session.flush()
         for week in weeks:
-            for entry in data.entries:
+            for entry in entries:
                 date = (calendar.parse_date(week) + datetime.timedelta(days=entry.day_of_week)).isoformat()
                 # Un'ora rimasta al suo posto identica a quella incollata non si duplica.
                 if (date, entry.start_time, entry.end_time, entry.materia.casefold()) in kept:
                     continue
                 session.add(CalendarOverride(date=date, action='added', **entry.model_dump(exclude={'day_of_week'})))
-        for materia, docente in dict.fromkeys((entry.materia, entry.docente) for entry in data.entries):
+        for materia, docente in dict.fromkeys((entry.materia, entry.docente) for entry in entries):
             register_teacher(session, materia, docente)
             register_subject(session, materia)
         session.flush()

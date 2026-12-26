@@ -1,4 +1,4 @@
-import { ChevronRight, ExternalLink, Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
+import { ChevronRight, ExternalLink, Eye, EyeOff, FlaskConical, Loader2, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
@@ -7,8 +7,10 @@ import { ApiError, api, errorMessage, unwrap } from '@/api/client'
 import {
   useAssignPhase,
   useClearPhase,
+  useConnectionCatalog,
   useCreateConnection,
   useDeleteConnection,
+  useDeleteRoute,
   useRoute,
   useSaveRoute,
   useTestModel,
@@ -20,6 +22,7 @@ import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
+import { IconButton } from '@/components/ui/icon-button'
 import { Input } from '@/components/ui/input'
 import { Modal } from '@/components/ui/modal'
 import { SecretInput } from '@/components/ui/secret-input'
@@ -40,6 +43,8 @@ import {
   SettingsSwitch,
 } from './ui'
 import { useAutoSave } from './useAutoSave'
+import { PhaseTemperature } from './phase-temperature'
+import { ModelCombobox, type ModelOption } from './model-combobox'
 
 type Connection = Settings['connections'][number]
 type Phase = Settings['phases'][number]
@@ -287,6 +292,7 @@ const PHASE_HINTS: Record<string, string> = {
   image_description: 'Descrive slide e immagini. Il modello selezionato deve supportare Vision.',
   enrichment_writer: 'Prepara idee e prompt JSON da una singola subunità, senza generare contenuti.',
   enrichment_visualizer: 'Genera HTML/SVG/JavaScript autonomo per grafici, matrici, diagrammi e simulazioni.',
+  enrichment_judge: "Facoltativo, spento se non scegli un modello. Guarda lo screenshot degli elementi generati quando i controlli automatici sono già puliti: costa un giro in più per elemento.",
   enrichment_image: 'Generatore di immagini tramite Images API. Usa un modello con output immagine su OpenRouter o OpenAI-compatible.',
   study_chat: 'Risponde alle domande nella chat dello Studio. Se non scelto, usa il modello della Verifica.',
 }
@@ -303,7 +309,7 @@ export function PhasesSection({ settings }: { settings: Settings }) {
     <SettingsGroup
       id="fasi"
       title="Modelli per fase"
-      description="Connessione e modello usati da ciascuna fase. Un modello nuovo viene aggiunto alla connessione. Prova fa una chiamata minima."
+      titleInfo="Connessione e modello usati da ciascuna fase. Un modello scelto dall'elenco viene aggiunto alla connessione. La provetta fa una chiamata minima per provare il modello."
     >
       {estimate.data && (
         <div className="px-4 py-2.5 text-meta text-muted-foreground" data-testid="cost-estimate">
@@ -334,40 +340,83 @@ export function PhasesSection({ settings }: { settings: Settings }) {
 /** Le fasi, ognuna con connessione, modello, salvataggio automatico e Prova. Usate anche dalla configurazione guidata. */
 const BATCH_INELIGIBLE_PHASES = new Set(['image_description', 'enrichment_image'])
 
-export function PhaseRows({ settings }: { settings: Settings }) {
+/** Connessione 1/3, modello 2/3, Prova a icona. */
+const PHASE_GRID = '@lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_2.25rem]'
+
+export function PhaseRows({ settings, hideJobs, showTemperature = true }: { settings: Settings; hideJobs?: ReadonlySet<string>; showTemperature?: boolean }) {
   return (
     <div className="@container divide-y divide-border/60">
-      <div className="hidden bg-muted/30 px-4 py-2 text-meta font-medium text-muted-foreground @2xl:grid @2xl:grid-cols-[minmax(0,1fr)_14rem_14rem_5.5rem] @2xl:gap-x-3">
-        <span>Fase</span>
+      <div className={cn('hidden bg-muted/30 px-4 py-2 text-meta font-medium text-muted-foreground @lg:grid @lg:gap-x-2.5', PHASE_GRID)}>
         <span>Connessione</span>
         <span>Modello</span>
         <span className="sr-only">Prova</span>
       </div>
-      {settings.phases.map((phase) => (
+      {settings.phases.filter((phase) => !hideJobs?.has(phase.job)).map((phase) => (
         <PhaseRow
           key={`${phase.job}:${phase.connection ?? ''}:${phase.model ?? ''}:${phase.batch ? 'batch' : 'sync'}`}
           phase={phase}
           connections={settings.connections}
+          showTemperature={showTemperature}
         />
       ))}
     </div>
   )
 }
 
-function PhaseRow({ phase, connections }: { phase: Phase; connections: Connection[] }) {
+/** Voci del menu modelli: catalogo, modelli già usati dalla connessione, modello salvato e varianti batch subito dopo il loro modello. */
+function phaseModelOptions(catalog: ModelOption[], used: string[], saved: string | null | undefined, batchModels: string[]): ModelOption[] {
+  const options: ModelOption[] = []
+  const seen = new Set<string>()
+  const push = (option: ModelOption) => {
+    if (!option.id || seen.has(option.id)) return
+    seen.add(option.id)
+    options.push(option)
+  }
+  for (const item of catalog) push(item)
+  for (const id of used) push({ id, name: id })
+  if (saved) push({ id: saved, name: saved })
+  for (const bm of batchModels) {
+    const base = bm.replace(/:batch$/, '')
+    const id = `${base}:batch`
+    if (seen.has(id)) continue
+    const baseIndex = options.findIndex((o) => o.id === base)
+    const ref = baseIndex >= 0 ? options[baseIndex] : undefined
+    const option: ModelOption = {
+      id,
+      name: ref?.name ?? base,
+      prompt_price: ref?.prompt_price != null ? ref.prompt_price / 2 : null,
+      supports_temperature: ref?.supports_temperature,
+      batch: true,
+    }
+    seen.add(id)
+    if (baseIndex >= 0) options.splice(baseIndex + 1, 0, option)
+    else options.push(option)
+  }
+  return options
+}
+
+function PhaseRow({ phase, connections, showTemperature }: { phase: Phase; connections: Connection[]; showTemperature: boolean }) {
   const assign = useAssignPhase()
   const clear = useClearPhase()
   const isStudyChat = phase.job === 'study_chat'
+  // Fasi con un'opzione predefinita al posto della connessione: la Chat dello Studio usa la Verifica,
+  // il Controllo visivo è spento.
+  const isJudge = phase.job === 'enrichment_judge'
+  const clearable = isStudyChat || isJudge
+  const emptyLabel = isStudyChat ? 'Come la Verifica' : isJudge ? 'Spento' : 'Scegli…'
   const savedDisplay = phase.batch && phase.model && !phase.model.endsWith(':batch') ? `${phase.model}:batch` : (phase.model ?? '')
   const [connection, setConnection] = useState(phase.connection ?? '')
   const [model, setModel] = useState(savedDisplay)
   const selectedConn = connections.find((c) => c.name === connection)
+  const catalogPhase = phase.job === 'image_description' || phase.job === 'enrichment_image' ? phase.job : undefined
+  const catalog = useConnectionCatalog(connection || undefined, catalogPhase)
+  const catalogItems = catalog.data?.items ?? []
   const models = selectedConn?.models ?? []
   const batchEligible = !isStudyChat && !BATCH_INELIGIBLE_PHASES.has(phase.job) && !!selectedConn?.supports_batch
   const batchModels = batchEligible ? (selectedConn?.batch_models ?? []) : []
+  const modelOptions = phaseModelOptions(catalogItems, models, phase.model, batchModels)
   const trimmedModel = model.trim()
   const isBatchSelected = batchEligible && trimmedModel.endsWith(':batch')
-  const listId = `modelli-${phase.job}`
 
   const autoSave = useAutoSave(
     assign,
@@ -397,14 +446,14 @@ function PhaseRow({ phase, connections }: { phase: Phase; connections: Connectio
     setConnection(next)
     setModel('')
     autoSave.reset()
-    if (isStudyChat && !next && phase.connection) {
+    if (clearable && !next && phase.connection) {
       clear.mutate(phase.job)
     }
   }
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    if (isStudyChat && !connection) {
+    if (clearable && !connection) {
       clear.mutate(phase.job)
       return
     }
@@ -416,34 +465,24 @@ function PhaseRow({ phase, connections }: { phase: Phase; connections: Connectio
   return (
     <form
       onSubmit={submit}
-      className="px-4 py-3"
+      className="px-4 pb-3 pt-2"
       data-testid="phase-row"
       data-job={phase.job}
       aria-label={`Fase ${phase.label}`}
     >
-      <div className="grid grid-cols-1 items-center gap-x-3 gap-y-2 @2xl:grid-cols-[minmax(0,1fr)_14rem_14rem_5.5rem]">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <div className="min-w-0">
-            <span className="text-body font-medium text-foreground">
-              <LabelWithInfo label={phase.label} info={PHASE_HINTS[phase.job]} infoLabel={phase.label} />
-            </span>
-          </div>
-          {phase.model ? (
-            <span className="min-w-0 break-words text-meta text-muted-foreground" data-testid="phase-saved">
-              {phase.connection} · {phase.model}{phase.batch ? ' · batch' : ''}
-            </span>
-          ) : isStudyChat ? (
-            <span className="text-meta text-muted-foreground" data-testid="phase-saved">
-              Come la Verifica
-            </span>
-          ) : (
-            <Badge tone="warning" className="w-fit">
-              Non assegnato
-            </Badge>
-          )}
-        </div>
+      <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-2">
+        <span className="text-body font-medium text-foreground">
+          <LabelWithInfo label={phase.label} info={PHASE_HINTS[phase.job]} infoLabel={phase.label} />
+        </span>
+        {!phase.model && !clearable && (
+          <Badge tone="warning" className="w-fit">
+            Non assegnato
+          </Badge>
+        )}
+      </div>
+      <div className={cn('grid grid-cols-1 items-center gap-x-2.5 gap-y-2', PHASE_GRID)}>
         <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor={`fase-${phase.job}-connessione`} className="text-meta text-muted-foreground @2xl:sr-only">Connessione</label>
+          <label htmlFor={`fase-${phase.job}-connessione`} className="text-meta text-muted-foreground @lg:sr-only">Connessione</label>
           <Select
             id={`fase-${phase.job}-connessione`}
             aria-label="Connessione"
@@ -451,7 +490,7 @@ function PhaseRow({ phase, connections }: { phase: Phase; connections: Connectio
             value={connection}
             onChange={(e) => handleConnectionChange(e.target.value)}
           >
-            <option value="">{isStudyChat ? 'Come la Verifica' : 'Scegli…'}</option>
+            <option value="">{emptyLabel}</option>
             {connections.map((c) => (
               <option key={c.name} value={c.name}>
                 {c.name}
@@ -460,39 +499,47 @@ function PhaseRow({ phase, connections }: { phase: Phase; connections: Connectio
           </Select>
         </div>
         <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor={`fase-${phase.job}-modello`} className="text-meta text-muted-foreground @2xl:sr-only">Modello</label>
-          <Input
+          <label htmlFor={`fase-${phase.job}-modello`} className="text-meta text-muted-foreground @lg:sr-only">Modello</label>
+          <ModelCombobox
             id={`fase-${phase.job}-modello`}
-            className="h-9 w-full"
-            list={listId}
+            ariaLabel={`Modello per ${phase.label}`}
+            size="md"
+            items={modelOptions}
             value={model}
+            selectedModel={trimmedModel}
+            freeField
+            loading={Boolean(connection) && catalog.isPending}
             disabled={!connection}
-            placeholder="es. openai/gpt-4.1"
-            onChange={(e) => setModel(e.target.value)}
-            onBlur={autoSave.flush}
+            placeholder={connection ? 'Cerca o scegli un modello…' : ''}
+            temperatureColumn={showTemperature && phase.job !== 'enrichment_image'}
+            trailing={showTemperature && phase.model && phase.job !== 'enrichment_image' ? <PhaseTemperature phase={phase} /> : undefined}
+            onInputChange={setModel}
+            onSelect={(id) => {
+              setModel(id)
+              if (connection && id.trim()) autoSave.saveNow({ connection, model: id.trim() })
+            }}
+            onBlur={() => {
+              // Un nome scritto a metà non si salva: si salva solo un modello dell'elenco
+              // (o uno nuovo confermato con Invio); altrimenti torna quello salvato.
+              if (modelOptions.some((option) => option.id === trimmedModel)) autoSave.flush()
+              else setModel(savedDisplay)
+            }}
           />
-          <datalist id={listId}>
-            {models.map((m) => (
-              <option key={m} value={m} />
-            ))}
-            {batchModels.map((bm) => {
-              const value = bm.endsWith(':batch') ? bm : `${bm}:batch`
-              return <option key={value} value={value} label={`${bm} · batch (−50%, risposte entro 24 h)`} />
-            })}
-          </datalist>
         </div>
-        {!phase.job.startsWith('enrichment_') ? (
+        {/* I modelli di immagini non rispondono a una chiamata di testo: per loro niente Prova. */}
+        {phase.job !== 'enrichment_image' ? (
           <ModelTest
             connection={connection}
             model={trimmedModel.replace(/:batch$/, '')}
             label={phase.label}
-            vision={phase.job === 'image_description'}
+            vision={phase.job === 'image_description' || phase.job === 'enrichment_judge'}
+            iconOnly
             className="contents"
-            buttonClassName="w-full @2xl:w-full"
-            resultClassName="@2xl:col-span-4"
+            buttonClassName="justify-self-end @lg:justify-self-auto"
+            resultClassName="@lg:col-span-3"
           />
         ) : (
-          <div className="hidden @2xl:block" aria-hidden="true" />
+          <div className="hidden @lg:block" aria-hidden="true" />
         )}
       </div>
       {autoSave.status !== 'idle' && (
@@ -527,11 +574,13 @@ export function ModelTest({
   className,
   buttonClassName,
   resultClassName,
+  iconOnly = false,
 }: {
   connection: string
   model: string
   label?: string
   vision?: boolean
+  iconOnly?: boolean
   className?: string
   buttonClassName?: string
   resultClassName?: string
@@ -566,12 +615,14 @@ export function ModelTest({
       <Button
         type="button"
         variant="outline"
+        size={iconOnly ? 'icon' : undefined}
         className={buttonClassName}
+        title={iconOnly ? 'Prova il modello' : undefined}
         aria-label={label ? `Prova il modello di ${label}` : 'Prova il modello'}
         disabled={!connection || !model.trim() || (current && test.isPending)}
         onClick={() => test.mutate({ connection, model: model.trim(), vision })}
       >
-        Prova
+        {!iconOnly ? 'Prova' : current && test.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <FlaskConical aria-hidden />}
       </Button>
       {outcome && (
         <div className={resultClassName}>{outcome}</div>
@@ -592,6 +643,7 @@ export function ConnectionsSection({ settings }: { settings: Settings }) {
   const orphanProviders = Object.keys(settings.pricing ?? {}).filter(
     (provider) => !settings.connections.some((c) => c.provider === provider),
   )
+  const [adding, setAdding] = useState(settings.connections.length === 0)
 
   return (
     <SettingsGroup
@@ -614,22 +666,28 @@ export function ConnectionsSection({ settings }: { settings: Settings }) {
       {orphanProviders.length > 0 && (
         <OrphanPricingRow settings={settings} providers={orphanProviders} />
       )}
-      <div className="px-4 py-3">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="text-link hover:text-link"
-          onClick={() => {
-            document.getElementById('nuova-connessione')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-            const input = document.getElementById('conn-name')
-            if (input instanceof HTMLElement) input.focus({ preventScroll: true })
-          }}
-        >
-          <Plus className="size-4" aria-hidden />
-          Nuova connessione
-        </Button>
-      </div>
+      {/* «Nuova connessione» compare una volta sola: il pulsante apre il modulo al suo posto. */}
+      {adding ? (
+        <section id="nuova-connessione" aria-label="Nuova connessione" className="border-t border-border/60">
+          <NewConnectionForm existingNames={settings.connections.map((c) => c.name)} onCreated={() => setAdding(false)} />
+        </section>
+      ) : (
+        <div className="px-4 py-3">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-link hover:text-link"
+            onClick={() => {
+              setAdding(true)
+              requestAnimationFrame(() => document.getElementById('conn-name')?.focus())
+            }}
+          >
+            <Plus className="size-4" aria-hidden />
+            Nuova connessione
+          </Button>
+        </div>
+      )}
     </SettingsGroup>
   )
 }
@@ -885,7 +943,11 @@ function ConnectionItem({
           <ConnectionSubSection
             id={costsId}
             title="Modelli e costi"
-            info="USD per milione di token: input, output, ragionamento. Vuoto = costo non stimato."
+            info={
+              connection.provider === 'openrouter'
+                ? 'USD per milione di token: input, output, ragionamento. In grigio il prezzo automatico di OpenRouter; scrivi un valore per sostituirlo.'
+                : 'USD per milione di token: input, output, ragionamento. Vuoto = costo non stimato.'
+            }
             chip={<Badge tone="neutral">{modelsLabel}</Badge>}
             open={modelsOpen}
             onToggle={() => setModelsOpen((v) => !v)}
@@ -1443,14 +1505,6 @@ export function NewConnectionForm({
   )
 }
 
-export function NewConnectionSection() {
-  return (
-    <SettingsGroup id="nuova-connessione" title="Nuova connessione">
-      <NewConnectionForm />
-    </SettingsGroup>
-  )
-}
-
 // ------------------------------------------------------------------ route avanzate
 
 export function RoutesSection({ settings }: { settings: Settings }) {
@@ -1513,6 +1567,7 @@ function RouteForm({ route, settings, save }: { route: RouteOut; settings: Setti
   const [model, setModel] = useState(route.model)
   const [baseUrl, setBaseUrl] = useState(route.base_url)
   const [roundRobin, setRoundRobin] = useState(route.round_robin)
+  const deletion = useDeleteRoute()
   const credentials = settings.credentials.filter((c) => c.provider === provider)
 
   const state = { provider, credential, model, baseUrl, roundRobin }
@@ -1599,16 +1654,32 @@ function RouteForm({ route, settings, save }: { route: RouteOut; settings: Setti
         htmlFor="route-model"
         status={autoSave}
         control={
-          <Input
-            id="route-model"
-            className="w-full @sm:w-60"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            onBlur={autoSave.flush}
-            placeholder="es. deepseek/deepseek-v4-flash"
-          />
+          <div className="flex w-full items-center gap-1 @sm:w-auto">
+            <Input
+              id="route-model"
+              className="w-full @sm:w-60"
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              onBlur={autoSave.flush}
+              placeholder="es. deepseek/deepseek-v4-flash"
+            />
+            {route.role === 'secondary' && route.model && (
+              <IconButton
+                label="Elimina il modello secondario"
+                icon={Trash2}
+                className="text-muted-foreground hover:text-danger"
+                unavailable={save.isPending ? 'salvataggio in corso' : deletion.isPending ? 'eliminazione in corso' : null}
+                onClick={() => deletion.mutate({ job: route.job, role: route.role })}
+              />
+            )}
+          </div>
         }
       />
+      {deletion.isError && (
+        <div className="px-4 py-3">
+          <Alert tone="danger">{errorMessage(deletion.error)}</Alert>
+        </div>
+      )}
       <SettingsRow
         label="Base URL della route"
         htmlFor="route-base-url"

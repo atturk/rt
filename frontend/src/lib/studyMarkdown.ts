@@ -9,7 +9,11 @@ export function formatUnitAsMarkdown(unit: { id?: string; title: string; markdow
   let raw = unit.markdown || ''
 
   // Togli commenti interni di RT (<!-- ... -->)
-  raw = raw.replace(/<!--[\s\S]*?-->/g, '')
+  // Ripetuta finché cambia: un commento spezzato da un altro («<!-<!-- x -->- y -->») non lascia resti.
+  for (let prev = ''; prev !== raw;) {
+    prev = raw
+    raw = raw.replace(/<!--[\s\S]*?-->/g, '')
+  }
 
   // Dividi per righe e filtra le righe delle immagini e degli allegati
   const lines = raw.split('\n')

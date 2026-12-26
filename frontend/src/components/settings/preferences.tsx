@@ -19,6 +19,8 @@ import { useGeneralPreference } from './useGeneralPreference'
 
 export function AppearanceSection({ settings }: { settings: Settings }) {
   const [theme, setTheme] = usePreference<ThemePreference>('theme', 'sistema')
+  const [ideasInlineStyle, setIdeasInlineStyle] = usePreference<'segnaposto' | 'riga'>('enrichment.idee-nel-testo', 'segnaposto')
+  const [ideasShown, setIdeasShown] = usePreference<'arricchimento' | 'sempre'>('enrichment.idee-visibili', 'arricchimento')
   const [rsvp, setRsvp] = useRsvpPrefs()
   const [copy, setCopy] = useCopyFormat()
   const [rate, setRate] = usePreference('audio.rate', 1)
@@ -81,6 +83,30 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
             value={theme}
             onChange={setTheme}
             options={[{ value: 'sistema', label: 'Sistema' }, { value: 'chiaro', label: 'Chiaro' }, { value: 'scuro', label: 'Scuro' }]}
+          />
+        }
+      />
+      <SettingsRow
+        label="Idee nel testo"
+        info="Come compaiono le idee dell'arricchimento in fondo alle unità"
+        control={
+          <SlideToggle
+            label="Idee nel testo"
+            value={ideasInlineStyle}
+            onChange={setIdeasInlineStyle}
+            options={[{ value: 'segnaposto', label: 'Segnaposto' }, { value: 'riga', label: 'Riga' }]}
+          />
+        }
+      />
+      <SettingsRow
+        label="Proposte nel testo"
+        info="Le idee non ancora generate compaiono in fondo alle unità solo col pannello Arricchimento aperto, oppure sempre"
+        control={
+          <SlideToggle
+            label="Proposte nel testo"
+            value={ideasShown}
+            onChange={setIdeasShown}
+            options={[{ value: 'arricchimento', label: 'Con Arricchimento' }, { value: 'sempre', label: 'Sempre' }]}
           />
         }
       />
@@ -235,6 +261,7 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
           />
         }
       />
+      <SettingsSwitch id="rsvp-autostart" label="Parti subito dalla parola selezionata" checked={rsvp.autoStartSelection} onChange={autoStartSelection => setRsvp({ ...rsvp, autoStartSelection })} />
       <SettingsSwitch id="rsvp-dyslexic" label="Font per dislessia" checked={rsvp.dyslexic} onChange={dyslexic => setRsvp({ ...rsvp, dyslexic })} />
       <SettingsSwitch id="rsvp-sound" label="Suono a ogni parola" checked={rsvp.sound} onChange={sound => setRsvp({ ...rsvp, sound })} />
     </SettingsGroup>

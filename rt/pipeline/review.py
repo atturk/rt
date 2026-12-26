@@ -181,8 +181,8 @@ def _localize_claim_segment(claim: str, unit, seg_by_id: dict) -> Optional[str]:
 def finding_to_issue(finding, unit: DraftUnit, seg_by_id: dict, *,
                      origin: Literal["verifica", "parte", "studio"] = "verifica") -> ScienceIssue:
     """Converte il contratto del modello usando solo il testo dell'unità esaminata."""
-    from rt.pipeline.anchors import find_quote, make_anchor
-    found = find_quote(unit.content, finding.citazione)
+    from rt.pipeline.anchors import find_quote_near, make_anchor
+    found = find_quote_near(unit.content, finding.citazione)
     anchor = make_anchor(unit.content, found.start, found.end) if found else None
     claim = anchor.quote if anchor else finding.citazione
     return ScienceIssue(
@@ -623,7 +623,6 @@ def _apply_second_pass_review(
         elif resp.classificazione == "possibile_errore_del_docente":
             issue.origine = "docente"
             issue.prova = resp.prova
-            issue.suggested_fix = None
             if resp.nota and resp.nota.strip():
                 issue.nota = resp.nota.strip()
             final_issues.append(issue)

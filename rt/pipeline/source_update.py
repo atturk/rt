@@ -220,11 +220,14 @@ def prepare_source_update(lesson_dir, *, mock=False, ctx=None, reingest=False):
         # Audio storico mancante: la durata è la fine dell'ultimo segmento già preparato.
         duration = _duration(legacy_path) if fs.isfile(legacy_path) else previous[-1].end_seconds
         cache[legacy.id] = {"segments": [s.model_dump() for s in originals], "duration": duration}
+    # Lezioni nate da un solo testo (come la lezione di esempio): i segmenti storici non hanno
+    # una fonte da cui rifarli, quindi restano sempre in testa, anche con Ricostruisci.
+    orphans = _sourceless_segments(lesson_dir, previous)
     from rt.core.source_selection import selection
     primary = selection(lesson_dir)["principale"]
     in_segments = segment_source_ids(sources, state, primary)
-    offset = 0.0
-    ordered = []
+    ordered = [s.model_copy(update={"index": i + 1}) for i, s in enumerate(orphans)]
+    offset = max((s.end_seconds for s in orphans), default=0.0)
     source_offsets = {}
     # Un solo hash per fonte, condiviso con material_pages tramite checked=True.
     for source in sources:
@@ -432,6 +435,15 @@ def changed_units(previous_outline, previous_segments, outline, segments):
     return [uid for uid, signature in signatures(outline, segments).items() if old.get(uid) != signature]
 
 
+def _sourceless_segments(lesson_dir, previous):
+    """Segmenti storici senza fonte registrata: la lezione non ha mai avuto la fonte originale."""
+    registered = {s.id for s in load_sources(lesson_dir, include_removed=True, readonly=True)}
+    if "src_000001" in registered:
+        return []
+    # source_file può essere vuoto o il nome del file da cui è nato il testo (es. «trascritto grezzo.md»).
+    return [s for s in previous if s.source_file not in registered]
+
+
 def _check_extend_keeps_units(lesson_dir, outline):
     """Prima di scrivere qualsiasi cosa: Estendi non può svuotare un'unità esistente."""
     from rt.pipeline.validator import ValidationError
@@ -445,6 +457,7 @@ def _check_extend_keeps_units(lesson_dir, outline):
         elif source.id == "src_000001":
             # Come in prepare_source_update: la prima volta i segmenti storici sono della fonte originale.
             surviving.update(s.id for s in previous)
+    surviving.update(s.id for s in _sourceless_segments(lesson_dir, previous))
     positions = {s.id: i for i, s in enumerate(previous)}
     for macro in outline.macro_sections:
         for unit in macro.units:
@@ -466,55 +479,105 @@ def _record_starting_version(lesson_dir, old_outline, previously_used):
                    new=sum(len(m.units) for m in old_outline.macro_sections))
 
 
-def run_source_update(lesson_dir, *, mode="extend", mock=False, ctx=None, reingest=False, with_review=False):
+class UpdateInterrupted(RuntimeError):
+    """Aggiornamento fallito con il lavoro fatto messo da parte per «Riprendi»."""
+
+    def __init__(self, done, total):
+        self.done, self.total = done, total
+        super().__init__(f"Aggiornamento incompleto: la lezione è tornata com'era, ma {done} unità su {total} "
+                         "sono già fatte. Premi Riprendi per completare solo quelle mancanti.")
+
+
+def run_source_update(lesson_dir, *, mode="extend", mock=False, ctx=None, reingest=False, with_review=False,
+                      resume=False):
     from rt.pipeline.outline import load_outline
     from rt.core.update_history import begin_update, finish_update, abort_update
+    from rt.pipeline import update_resume
+    resume_meta = None
+    if resume:
+        resume_meta = update_resume.load(lesson_dir)
+        if resume_meta is None:
+            raise ValueError("Non c'è un aggiornamento da riprendere: le fonti o la lezione sono cambiate.")
+        mode, reingest, with_review = resume_meta["mode"], resume_meta["reingest"], resume_meta["with_review"]
+    else:
+        # Un aggiornamento nuovo («Ricomincia da capo») sostituisce il lavoro messo da parte.
+        update_resume.discard(lesson_dir)
     if mode not in ("extend", "rebuild"):
         raise ValueError("Modalità di aggiornamento non valida")
-    if reingest:
+    if reingest and not resume_meta:
         if mode != "rebuild":
             raise ValueError("Per rileggere le fonti usa Ricostruisci.")
         available = reingest_availability(lesson_dir)
         if not available["reingest_available"]:
             raise ValueError(available["reingest_reason"])
     from rt.core.source_selection import selection
-    if mode == "extend" and selection(lesson_dir)["solo_ricostruzione"]:
+    if mode == "extend" and not resume_meta and selection(lesson_dir)["solo_ricostruzione"]:
         raise ValueError("Ordine, principale o uso Integra cambiati: usa Ricostruisci")
     old_outline = load_outline(lesson_dir) if fs.isfile(lesson_path(lesson_dir, "outline.json")) else None
     load_sources(lesson_dir)
-    if mode == "extend" and old_outline:
+    if mode == "extend" and old_outline and not resume_meta:
         _check_extend_keeps_units(lesson_dir, old_outline)
     previously_used = _read_state(lesson_dir).get("used", [s.id for s in load_sources(lesson_dir) if s.id == "src_000001"])
     _record_starting_version(lesson_dir, old_outline, previously_used)
     # Negli aggiornamenti normali una nuova conversione resta riutilizzabile dopo un errore.
     previous_snapshot = begin_update(lesson_dir, include_material_cache=reingest)
+    progress = {}
     try:
-        if reingest:
-            state = _read_state(lesson_dir)
-            # Anche gli appunti hanno una cache: si rileggono tutti gli originali, senza riusare ID.
-            state["sources"] = {}
-            _write_state(lesson_dir, state)
         options = {"reingest": reingest, "with_review": with_review} if reingest or with_review else {}
-        result = _run_source_update(lesson_dir, old_outline, mode=mode, mock=mock, ctx=ctx, **options)
+        if resume_meta:
+            result = _resume_source_update(lesson_dir, old_outline, resume_meta, mock=mock, ctx=ctx,
+                                           progress=progress, **options)
+        else:
+            if reingest:
+                state = _read_state(lesson_dir)
+                # Anche gli appunti hanno una cache: si rileggono tutti gli originali, senza riusare ID.
+                state["sources"] = {}
+                _write_state(lesson_dir, state)
+            result = _run_source_update(lesson_dir, old_outline, mode=mode, mock=mock, ctx=ctx,
+                                        progress=progress, **options)
         from rt.core.update_history import record_version
         summary = _read_state(lesson_dir)["ultimo_aggiornamento"]
         record_version(lesson_dir, mode,
             added=[s.id for s in load_sources(lesson_dir) if s.id not in previously_used],
             new=summary["unita_nuove"], changed=summary["unita_cambiate"])
-    except BaseException:
+    except BaseException as exc:
         # Qualsiasi errore (anche annullamento) riporta la lezione com'era prima dell'aggiornamento:
         # fonti nuove ancora da usare e fotografia dell'aggiornamento precedente per Annulla.
+        # Scaletta e unità già fatte restano da parte, per «Riprendi».
+        saved = None
+        if "selected" in progress:
+            try:
+                saved = update_resume.save_progress(lesson_dir, mode=mode, reingest=reingest,
+                                                    with_review=with_review, selected=progress["selected"])
+            except Exception:
+                logging.getLogger(__name__).exception("Lavoro dell'aggiornamento non messo da parte")
+                update_resume.discard(lesson_dir)
         try:
             abort_update(lesson_dir, previous_snapshot)
         except Exception:
-            import logging
             logging.getLogger(__name__).exception("Ripristino dopo aggiornamento fallito non riuscito")
+            update_resume.discard(lesson_dir)
+            saved = None
+        if saved:
+            try:
+                update_resume.seal(lesson_dir, saved)
+                logging.getLogger(__name__).warning(
+                    "Aggiornamento fallito: %d/%d unità messe da parte per «Riprendi»", saved["done"], saved["total"])
+            except Exception:
+                logging.getLogger(__name__).exception("Lavoro dell'aggiornamento non legato alla lezione")
+                update_resume.discard(lesson_dir)
+                saved = None
+        if saved and type(exc) is RuntimeError and str(exc).startswith("Aggiornamento incompleto"):
+            # Il messaggio dice che il lavoro non è perso e come riprenderlo.
+            raise UpdateInterrupted(saved["done"], saved["total"]) from exc
         raise
+    update_resume.discard(lesson_dir)
     finish_update(lesson_dir, previous_snapshot)
+    result["applied_options"] = {"mode": mode, "reingest": reingest, "with_review": with_review}
     return result
 
 
-def _run_source_update(lesson_dir, old_outline, *, mode, mock, ctx, reingest=False, with_review=False):
+def _run_source_update(lesson_dir, old_outline, *, mode, mock, ctx, reingest=False, with_review=False, progress=None):
     from rt.pipeline.outline import load_outline, run_outline
     from rt.pipeline.outline_extension import extend_outline
     from rt.pipeline.rewrite import run_rewrite
@@ -555,8 +618,36 @@ def _run_source_update(lesson_dir, old_outline, *, mode, mock, ctx, reingest=Fal
     approve_outline(lesson_dir, actor="source_update", channel="server", resume=False)
     outline = load_outline(lesson_dir)
     selected = changed_units(old_outline, prepared["previous_segments"], outline, prepared["segments"])
+    if progress is not None:
+        # Da qui in poi il lavoro fatto si può riprendere: fonti lette, scaletta pronta.
+        progress["selected"] = selected
     result = run_rewrite(lesson_dir, force_mock=mock, ctx=ctx,
                          changed_unit_ids=selected if mode == "extend" else None, force=mode == "rebuild")
+    return _complete_source_update(lesson_dir, old_outline, outline, selected, result, mode=mode, mock=mock,
+                                   ctx=ctx, reingest=reingest, with_review=with_review)
+
+
+def _resume_source_update(lesson_dir, old_outline, meta, *, mock, ctx, reingest=False, with_review=False,
+                          progress=None):
+    """Riprende dal lavoro messo da parte: niente lettura delle fonti né scaletta, solo le unità mancanti."""
+    from rt.pipeline.outline import load_outline
+    from rt.pipeline.rewrite import run_rewrite
+    from rt.pipeline import update_resume
+    missing = update_resume.restore_progress(lesson_dir, meta)
+    selected = meta["selected"]
+    if progress is not None:
+        progress["selected"] = selected
+    if ctx:
+        ctx.progress("rewrite", message=f"Ripresa: {meta['done']} unità su {meta['total']} già fatte", track="rewrite")
+    outline = load_outline(lesson_dir)
+    result = run_rewrite(lesson_dir, force_mock=mock, ctx=ctx, changed_unit_ids=missing, assign_materials=False)
+    result["resumed_units"] = meta["done"]
+    return _complete_source_update(lesson_dir, old_outline, outline, selected, result, mode=meta["mode"],
+                                   mock=mock, ctx=ctx, reingest=reingest, with_review=with_review)
+
+
+def _complete_source_update(lesson_dir, old_outline, outline, selected, result, *, mode, mock, ctx,
+                            reingest=False, with_review=False):
     if result["status"] != "draft_validated" or result.get("failed_units"):
         raise RuntimeError("Aggiornamento incompleto: la lezione è tornata com'era, puoi riprovare.")
     if reingest or with_review:

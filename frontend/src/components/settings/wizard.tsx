@@ -1,11 +1,12 @@
 import { Check, Loader2, Plus, Sparkles } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { api, errorMessage, unwrap } from '@/api/client'
 import { useDismissNotice } from '@/api/documentEdit'
 import {
+  decisionCatalogItems,
   useAssignAllPhases,
   useAssignPhase,
   useConnectionCatalog,
@@ -21,10 +22,12 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { SecretInput } from '@/components/ui/secret-input'
+import { Tooltip } from '@/components/ui/tooltip'
 import { localImpl } from '@/lib/sttEngine'
 import { cn } from '@/lib/utils'
 import { SettingsDisclosure, SettingsInfoButton, SettingsRow, SettingsSelect as Select } from './ui'
 import { NewConnectionForm, PhaseRows } from './models'
+import { ModelCombobox } from './model-combobox'
 import { CloudPanel } from './cloud'
 import { useCloudStatus } from '@/api/cloud'
 import { useComponents, useDownloadComponent } from '@/api/components'
@@ -34,7 +37,9 @@ import { ComponentActions, ComponentProgressDetails } from './components'
  * il passo corrente sta nell'URL, così una ricarica riprende da dove si era. */
 
 const STEPS = ['Connessione', 'Modello', 'Pronto'] as const
-const OPTIONAL_JOBS = new Set(['image_description', 'enrichment_image', 'study_chat'])
+const OPTIONAL_JOBS = new Set(['image_description', 'enrichment_image', 'enrichment_judge', 'study_chat'])
+/** Fasi che la configurazione guidata non mostra: si impostano solo dalle impostazioni dei modelli. */
+const WIZARD_HIDDEN_JOBS = new Set(['enrichment_judge'])
 
 function stepDone(settings: Settings, index: number): boolean {
   switch (index) {
@@ -207,171 +212,20 @@ function ConnectionChoice({
   )
 }
 
-function formatTokenPrice(price: number | null | undefined): string | null {
-  if (price == null || !Number.isFinite(price)) return null
-  const formatted = price >= 10 ? price.toFixed(2) : Number(price.toFixed(4)).toString()
-  return `$${formatted} / M token`
+/** Il modello decisionale conta come impostato solo se la sua credenziale ha una chiave OpenRouter:
+ * il modello predefinito (Jev) c'è sempre nella configurazione, anche senza chiave. */
+function decisionModelInUse(settings: Settings, classifier?: { model?: string | null; credential?: string | null }): string | null {
+  const model = classifier?.model?.trim()
+  const credential = classifier?.credential?.trim().toLowerCase()
+  if (!model || !credential) return null
+  const keys = settings.connections.filter((c) => c.provider === 'openrouter').flatMap((c) => c.credentials).filter((c) => c.set)
+  const usable = keys.some((c) => c.name.toLowerCase() === credential) || (credential === 'openrouter' && keys.length > 0)
+  return usable ? model : null
 }
 
-function ModelCombobox({
-  id,
-  ariaLabel,
-  items,
-  value,
-  selectedModel,
-  onInputChange,
-  onSelect,
-  freeField = false,
-  loading = false,
-  placeholder = 'Cerca o scegli un modello…',
-}: {
-  id: string
-  ariaLabel?: string
-  items: CatalogModel[]
-  value: string
-  selectedModel: string
-  onInputChange: (text: string) => void
-  onSelect: (modelId: string) => void
-  freeField?: boolean
-  loading?: boolean
-  placeholder?: string
-}) {
-  const listboxId = useId()
-  const [open, setOpen] = useState(false)
-  const [typing, setTyping] = useState(false)
-  const [activeIndex, setActiveIndex] = useState(0)
+type OptionalJobKey = 'image_description' | 'enrichment_image' | 'classifier'
 
-  const query = typing ? value.trim().toLowerCase() : ''
-  const filtered = items
-    .filter((item) => !query || item.id.toLowerCase().includes(query) || item.name.toLowerCase().includes(query))
-    .slice(0, 50)
-  const clampedActive = filtered.length > 0 ? Math.min(activeIndex, filtered.length - 1) : -1
-
-  function choose(modelId: string) {
-    onSelect(modelId)
-    setTyping(false)
-    setOpen(false)
-  }
-
-  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      if (!open) {
-        setOpen(true)
-        setActiveIndex(0)
-      } else if (filtered.length > 0) {
-        setActiveIndex((i) => (i + 1) % filtered.length)
-      }
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      if (!open) {
-        setOpen(true)
-        setActiveIndex(Math.max(0, filtered.length - 1))
-      } else if (filtered.length > 0) {
-        setActiveIndex((i) => (i - 1 + filtered.length) % filtered.length)
-      }
-    } else if (e.key === 'Enter') {
-      if (open && clampedActive >= 0 && filtered[clampedActive]) {
-        e.preventDefault()
-        choose(filtered[clampedActive].id)
-      } else if (freeField && value.trim()) {
-        e.preventDefault()
-        choose(value.trim())
-      }
-    } else if (e.key === 'Escape') {
-      if (open) {
-        e.preventDefault()
-        setOpen(false)
-      }
-    }
-  }
-
-  return (
-    <div
-      className="relative"
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-          setOpen(false)
-          setTyping(false)
-        }
-      }}
-    >
-      <Input
-        id={id}
-        role="combobox"
-        aria-label={ariaLabel}
-        aria-autocomplete="list"
-        aria-expanded={open}
-        aria-controls={listboxId}
-        aria-activedescendant={open && clampedActive >= 0 ? `${listboxId}-opt-${clampedActive}` : undefined}
-        autoComplete="off"
-        autoCorrect="off"
-        autoCapitalize="off"
-        spellCheck={false}
-        className="h-11 w-full"
-        value={value}
-        placeholder={loading ? 'Carico i modelli…' : placeholder}
-        onFocus={() => {
-          setOpen(true)
-          setActiveIndex(0)
-        }}
-        onClick={() => setOpen(true)}
-        onChange={(e) => {
-          setTyping(true)
-          setOpen(true)
-          setActiveIndex(0)
-          onInputChange(e.target.value)
-        }}
-        onKeyDown={handleKeyDown}
-      />
-      {open && (
-        <ul
-          id={listboxId}
-          role="listbox"
-          className="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border bg-card p-1 shadow-panel"
-        >
-          {loading && filtered.length === 0 && (
-            <li className="px-3 py-2 text-meta text-muted-foreground">Caricamento elenco modelli…</li>
-          )}
-          {!loading && filtered.length === 0 && (
-            <li className="px-3 py-2 text-meta text-muted-foreground">
-              {freeField ? 'Nessun modello in elenco: premi Invio o Continua per usare questo ID.' : 'Nessun modello trovato.'}
-            </li>
-          )}
-          {filtered.map((item, idx) => {
-            const isActive = idx === clampedActive
-            const isSelected = item.id === selectedModel
-            const priceLabel = formatTokenPrice(item.prompt_price)
-            return (
-              <li
-                key={item.id}
-                id={`${listboxId}-opt-${idx}`}
-                role="option"
-                aria-selected={isSelected || isActive}
-                onMouseDown={(e) => e.preventDefault()}
-                onMouseEnter={() => setActiveIndex(idx)}
-                onClick={() => choose(item.id)}
-                className={cn(
-                  'flex cursor-pointer items-center justify-between gap-2 rounded-md px-3 py-2 text-body',
-                  isActive ? 'bg-muted text-foreground' : 'hover:bg-muted/60',
-                )}
-              >
-                <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  <span className="truncate font-medium">{item.name}</span>
-                  {item.name !== item.id && <span className="truncate text-meta text-muted-foreground">{item.id}</span>}
-                  {item.recommended && <Badge tone="success">Consigliato</Badge>}
-                </span>
-                {priceLabel && <span className="shrink-0 text-meta tabular-nums text-muted-foreground">{priceLabel}</span>}
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </div>
-  )
-}
-
-const OPTIONAL_MODEL_ROWS: ReadonlyArray<{ job: 'image_description' | 'enrichment_image'; label: string; info: string }> = [
+const OPTIONAL_MODEL_ROWS: ReadonlyArray<{ job: OptionalJobKey; label: string; info: string }> = [
   {
     job: 'image_description',
     label: 'Descrizione immagini',
@@ -381,6 +235,11 @@ const OPTIONAL_MODEL_ROWS: ReadonlyArray<{ job: 'image_description' | 'enrichmen
     job: 'enrichment_image',
     label: 'Generazione immagini',
     info: "Serve solo per creare immagini nell'arricchimento. Se non lo imposti, RT te lo chiederà quando serve.",
+  },
+  {
+    job: 'classifier',
+    label: 'Modello decisionale',
+    info: "Serve per collocare le immagini guardandole, per l'arricchimento e per il classificatore. Se non lo imposti, RT colloca le immagini dal testo.",
   },
 ]
 
@@ -570,28 +429,201 @@ function WizardTranscriptionCard({ settings, autoDownload = true }: { settings: 
   )
 }
 
+function ensureModelOption(items: CatalogModel[], modelId: string | null | undefined): CatalogModel[] {
+  const clean = modelId?.trim()
+  if (!clean || items.some((item) => item.id === clean)) return items
+  return [
+    ...items,
+    {
+      id: clean,
+      name: clean,
+      prompt_price: null,
+      completion_price: null,
+      recommended: false,
+      recommended_rank: null,
+      input_modalities: null,
+      output_modalities: null,
+    },
+  ]
+}
+
+function OptionalModelRow({
+  row,
+  connection,
+  savedModel,
+  isEditing,
+  disabled = false,
+  disabledReason,
+  saving = false,
+  error = null,
+  onToggle,
+  onClose,
+  onAssign,
+}: {
+  row: (typeof OPTIONAL_MODEL_ROWS)[number]
+  connection: Settings['connections'][number] | undefined
+  savedModel: string | null
+  isEditing: boolean
+  disabled?: boolean
+  disabledReason?: string
+  saving?: boolean
+  error?: string | null
+  onToggle: () => void
+  onClose: () => void
+  onAssign: (modelId: string) => void
+}) {
+  const isDecision = row.job === 'classifier'
+  const [optInput, setOptInput] = useState(savedModel ?? '')
+  const [optSelected, setOptSelected] = useState(savedModel ?? '')
+  const rowCatalog = useConnectionCatalog(isEditing && !disabled ? connection?.name : undefined, row.job)
+  const rowFallback = isDecision || rowCatalog.isError || Boolean(rowCatalog.data?.fallback)
+  const baseItems: CatalogModel[] = isDecision
+    ? decisionCatalogItems(rowCatalog.data?.items, savedModel)
+    : rowCatalog.data?.items?.length
+      ? rowCatalog.data.items
+      : rowFallback
+        ? (connection?.models ?? []).map((id) => ({
+            id,
+            name: id,
+            prompt_price: null,
+            completion_price: null,
+            recommended: false,
+            recommended_rank: null,
+            input_modalities: null,
+            output_modalities: null,
+          }))
+        : []
+  const rowItems = isDecision ? baseItems : ensureModelOption(baseItems, savedModel)
+
+  const actionButton = (
+    <button
+      type="button"
+      disabled={disabled || saving}
+      onClick={() => {
+        if (disabled) return
+        setOptInput(savedModel ?? '')
+        setOptSelected(savedModel ?? '')
+        onToggle()
+      }}
+      className={cn(
+        'font-medium',
+        disabled ? 'cursor-not-allowed text-muted-foreground opacity-60' : 'cursor-pointer text-link hover:underline',
+      )}
+    >
+      {savedModel ? (isEditing ? 'Chiudi' : 'Cambia') : isEditing ? 'Chiudi' : 'Aggiungi'}
+    </button>
+  )
+
+  return (
+    <div
+      className="flex flex-col gap-2 px-4 py-3"
+      data-testid={`optional-model-${row.job}`}
+      data-disabled={disabled ? 'true' : undefined}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1 text-body font-medium text-foreground">
+          {row.label}
+          <SettingsInfoButton label={row.label} info={row.info} />
+        </span>
+        <div className="flex items-center gap-2 text-meta">
+          {disabled && disabledReason ? (
+            <Tooltip content={disabledReason}>
+              {(tooltipProps) => (
+                <span
+                  {...tooltipProps}
+                  tabIndex={0}
+                  aria-disabled="true"
+                  className="inline-flex cursor-not-allowed items-center gap-2 rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  {savedModel ? (
+                    <span className="font-medium text-muted-foreground">{savedModel}</span>
+                  ) : (
+                    <span className="text-muted-foreground">Non impostato ·</span>
+                  )}
+                  {actionButton}
+                </span>
+              )}
+            </Tooltip>
+          ) : savedModel ? (
+            <>
+              <span className="font-medium text-foreground">{savedModel}</span>
+              {actionButton}
+            </>
+          ) : (
+            <>
+              <span className="text-muted-foreground">Non impostato ·</span>
+              {actionButton}
+            </>
+          )}
+        </div>
+      </div>
+      {isEditing && !disabled && (
+        <>
+          <ModelCombobox
+            id={`wizard-optional-${row.job}`}
+            ariaLabel={`Modello per ${row.label}`}
+            items={rowItems}
+            value={optInput}
+            selectedModel={optSelected}
+            freeField={rowFallback}
+            loading={rowCatalog.isPending}
+            disabled={saving}
+            onInputChange={(text) => {
+              setOptInput(text)
+              if (text !== optSelected) setOptSelected('')
+            }}
+            onSelect={(modelId) => {
+              setOptInput(modelId)
+              setOptSelected(modelId)
+              onAssign(modelId)
+              if (!isDecision) onClose()
+            }}
+          />
+          {saving && (
+            <p className="inline-flex items-center gap-1.5 text-meta text-muted-foreground" role="status">
+              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              Verifica…
+            </p>
+          )}
+          {error && <Alert tone="danger">{error}</Alert>}
+        </>
+      )}
+    </div>
+  )
+}
+
 function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: () => void; onDone: () => void }) {
   const [params, setParams] = useSearchParams()
   const [perPhase, setPerPhase] = useState(params.get('modelli') === 'per-fase')
+  const queryClient = useQueryClient()
   const assignAll = useAssignAllPhases()
   const assignOptional = useAssignPhase()
+  const classifierQuery = useQuery({
+    queryKey: ['classifier-settings'],
+    queryFn: () => unwrap(api.GET('/api/v1/settings/classifier')),
+  })
+  const [classifierSaving, setClassifierSaving] = useState(false)
+  const [classifierError, setClassifierError] = useState<string | null>(null)
 
   const firstAssigned = settings.phases.find((p) => p.connection && !OPTIONAL_JOBS.has(p.job)) ?? null
   const [connection, setConnection] = useState(firstAssigned?.connection ?? settings.connections[0]?.name ?? '')
   const selectedConn = settings.connections.find((c) => c.name === connection) ?? settings.connections[0]
+  // Il modello decisionale chiama l'endpoint decisions di OpenRouter con una chiave della connessione.
+  const decisionCredential = selectedConn?.provider === 'openrouter'
+    ? selectedConn.credentials.find((c) => c.set)?.name ?? null
+    : null
+  const isOpenRouter = decisionCredential !== null
 
   const initialModel = firstAssigned?.model ?? ''
   const [inputValue, setInputValue] = useState(initialModel)
   const [selectedModel, setSelectedModel] = useState(initialModel)
   const [useForAll, setUseForAll] = useState(true)
 
-  const [editingOptional, setEditingOptional] = useState<'image_description' | 'enrichment_image' | null>(null)
-  const [optInput, setOptInput] = useState('')
-  const [optSelected, setOptSelected] = useState('')
+  const [editingOptional, setEditingOptional] = useState<OptionalJobKey | null>(null)
 
   const catalog = useConnectionCatalog(selectedConn?.name)
   const fallbackMode = catalog.isError || Boolean(catalog.data?.fallback)
-  const catalogItems: CatalogModel[] = catalog.data?.items?.length
+  const baseCatalogItems: CatalogModel[] = catalog.data?.items?.length
     ? catalog.data.items
     : (selectedConn?.models ?? []).map((id) => ({
         id,
@@ -599,7 +631,11 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
         prompt_price: null,
         completion_price: null,
         recommended: false,
+        recommended_rank: null,
+        input_modalities: null,
+        output_modalities: null,
       }))
+  const catalogItems = ensureModelOption(baseCatalogItems, initialModel)
 
   const effectiveMainModel = fallbackMode ? inputValue.trim() : selectedModel
   const selectedCatalogItem = catalogItems.find((m) => m.id === effectiveMainModel)
@@ -623,12 +659,55 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
     setInputValue('')
     setSelectedModel('')
     setEditingOptional(null)
+    setClassifierError(null)
+  }
+
+  async function saveClassifierModel(modelId: string) {
+    if (!selectedConn) return
+    setClassifierSaving(true)
+    setClassifierError(null)
+    try {
+      const current = classifierQuery.data?.jobs
+        ? classifierQuery.data
+        : await unwrap(api.GET('/api/v1/settings/classifier'))
+      await unwrap(
+        api.POST('/api/v1/settings/classifier/probe', {
+          body: {
+            mode: 'manual',
+            model: modelId,
+            credential: decisionCredential ?? selectedConn.name,
+            base_url: current.base_url ?? null,
+            timeout_seconds: current.timeout_seconds ?? 30,
+            request_type: 'choice',
+            threshold: 0.8,
+            with_image: false,
+          },
+        }),
+      )
+      const saved = await unwrap(
+        api.PUT('/api/v1/settings/classifier', {
+          body: {
+            ...current,
+            model: modelId,
+            credential: decisionCredential ?? selectedConn.name,
+          },
+        }),
+      )
+      queryClient.setQueryData(['classifier-settings'], saved)
+      void queryClient.invalidateQueries({ queryKey: ['decision-model'] })
+      setEditingOptional(null)
+    } catch (err) {
+      setClassifierError(errorMessage(err))
+    } finally {
+      setClassifierSaving(false)
+    }
   }
 
   function handleContinue() {
     if (!selectedConn) return
     if (useForAll && effectiveMainModel) {
-      const jobs = settings.phases.filter((p) => !['image_description', 'enrichment_image'].includes(p.job)).map((p) => p.job)
+      // Il Controllo visivo resta spento: si accende solo scegliendogli un modello in Impostazioni → Modelli.
+      const jobs = settings.phases.filter((p) => !['image_description', 'enrichment_image', 'enrichment_judge'].includes(p.job)).map((p) => p.job)
       assignAll.mutate({ jobs, connection: selectedConn.name, model: effectiveMainModel }, { onSuccess: onDone })
       return
     }
@@ -737,7 +816,7 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
 
       {perPhase && (
         <div className="rounded-lg border">
-          <PhaseRows settings={settings} />
+          <PhaseRows settings={settings} hideJobs={WIZARD_HIDDEN_JOBS} showTemperature={false} />
         </div>
       )}
 
@@ -747,76 +826,41 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
         </div>
         <div className="divide-y divide-border/60">
           {OPTIONAL_MODEL_ROWS.map((row) => {
-            const phase = settings.phases.find((p) => p.job === row.job)
+            const isClassifier = row.job === 'classifier'
+            const phase = isClassifier ? undefined : settings.phases.find((p) => p.job === row.job)
+            const savedModel = isClassifier
+              ? decisionModelInUse(settings, classifierQuery.data)
+              : (phase?.model ?? null)
             const isEditing = editingOptional === row.job
-            const savedModel = phase?.model ?? null
+            const disabled = isClassifier && !isOpenRouter
             return (
-              <div key={row.job} className="flex flex-col gap-2 px-4 py-3" data-testid={`optional-model-${row.job}`}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1 text-body font-medium text-foreground">
-                    {row.label}
-                    <SettingsInfoButton label={row.label} info={row.info} />
-                  </span>
-                  <div className="flex items-center gap-2 text-meta">
-                    {savedModel ? (
-                      <>
-                        <span className="font-medium text-foreground">{savedModel}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingOptional(isEditing ? null : row.job)
-                            setOptInput(savedModel)
-                            setOptSelected(savedModel)
-                          }}
-                          className="font-medium text-link hover:underline cursor-pointer"
-                        >
-                          {isEditing ? 'Chiudi' : 'Cambia'}
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-muted-foreground">Non impostato ·</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingOptional(isEditing ? null : row.job)
-                            setOptInput('')
-                            setOptSelected('')
-                          }}
-                          className="font-medium text-link hover:underline cursor-pointer"
-                        >
-                          {isEditing ? 'Chiudi' : 'Aggiungi'}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-                {isEditing && (
-                  <ModelCombobox
-                    id={`wizard-optional-${row.job}`}
-                    ariaLabel={`Modello per ${row.label}`}
-                    items={catalogItems}
-                    value={optInput}
-                    selectedModel={optSelected}
-                    freeField={fallbackMode}
-                    loading={catalog.isPending}
-                    onInputChange={(text) => {
-                      setOptInput(text)
-                      if (text !== optSelected) setOptSelected('')
-                    }}
-                    onSelect={(modelId) => {
-                      setOptInput(modelId)
-                      setOptSelected(modelId)
-                      if (selectedConn) {
-                        assignOptional.mutate(
-                          { job: row.job, connection: selectedConn.name, model: modelId, batch: false },
-                          { onSuccess: () => setEditingOptional(null) },
-                        )
-                      }
-                    }}
-                  />
-                )}
-              </div>
+              <OptionalModelRow
+                key={row.job}
+                row={row}
+                connection={selectedConn}
+                savedModel={savedModel}
+                isEditing={isEditing}
+                disabled={disabled}
+                disabledReason={disabled ? 'Serve una connessione OpenRouter' : undefined}
+                saving={isClassifier ? classifierSaving : false}
+                error={isClassifier ? classifierError : null}
+                onToggle={() => {
+                  if (isClassifier) setClassifierError(null)
+                  setEditingOptional(isEditing ? null : row.job)
+                }}
+                onClose={() => {
+                  if (isClassifier) setClassifierError(null)
+                  setEditingOptional(null)
+                }}
+                onAssign={(modelId) => {
+                  if (!selectedConn) return
+                  if (isClassifier) {
+                    void saveClassifierModel(modelId)
+                  } else {
+                    assignOptional.mutate({ job: row.job, connection: selectedConn.name, model: modelId, batch: false })
+                  }
+                }}
+              />
             )
           })}
         </div>
@@ -888,6 +932,10 @@ function ProntoStep({ settings, onComplete }: { settings: Settings; onComplete: 
   const queryClient = useQueryClient()
   const openNewLesson = useOpenNewLesson()
   const components = useComponents()
+  const classifierQuery = useQuery({
+    queryKey: ['classifier-settings'],
+    queryFn: () => unwrap(api.GET('/api/v1/settings/classifier')),
+  })
   const [importing, setImporting] = useState(false)
   const [sampleError, setSampleError] = useState<string | null>(null)
 
@@ -895,6 +943,7 @@ function ProntoStep({ settings, onComplete }: { settings: Settings; onComplete: 
   const keyCount = conn?.credentials.length ?? 0
   const mainPhase = settings.phases.find((p) => p.model && !OPTIONAL_JOBS.has(p.job)) ?? settings.phases.find((p) => p.model)
   const imageDescPhase = settings.phases.find((p) => p.job === 'image_description')
+  const classifierModel = decisionModelInUse(settings, classifierQuery.data)
 
   const compItems = Array.isArray(components.data) ? components.data : []
   const sttImpl = localImpl(settings.transcription)
@@ -1063,6 +1112,15 @@ function ProntoStep({ settings, onComplete }: { settings: Settings; onComplete: 
                 </Link>
               </>
             )}
+          </span>
+        </li>
+        <li className="flex items-center gap-2">
+          <span className={classifierModel ? 'text-success font-semibold' : 'text-muted-foreground'}>
+            {classifierModel ? '✓' : '–'}
+          </span>
+          {' '}
+          <span>
+            Modello decisionale (facoltativo) — {classifierModel ?? 'non impostato'}
           </span>
         </li>
       </ul>

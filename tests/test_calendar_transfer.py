@@ -142,3 +142,28 @@ def test_calendar_transfer_api_returns_validation_errors(api_client, rt_db):
     assert api_client.post('/api/v1/calendar/import', json={'data': {'format': 'wrong'}, 'dry_run': True}).status_code == 422
     assert api_client.post('/api/v1/calendar/paste', json={'weeks': ['2026-10-13'], 'entries': []}).status_code == 422
     assert api_client.post('/api/v1/calendar/import', json={'data': exported.json(), 'dry_run': True}).json()['conflicts'] == 1
+
+
+def test_paste_with_days_keeps_hidden_days_schedule(rt_db):
+    """Incollando con sabato nascosto, l'ora del sabato nella settimana di arrivo resta."""
+    future = (datetime.date.today() + datetime.timedelta(days=14))
+    monday = (future - datetime.timedelta(days=future.weekday())).isoformat()
+    calendar.create_template_entry(schemas.CalendarTemplateEntryCreate(day_of_week=5, start_time='09:00',
+        end_time='11:00', materia='Sabato', valid_from='2026-09-01'), db=rt_db)
+    paste_week(schemas.CalendarPasteRequest(weeks=[monday], days=[0, 1, 2, 3, 4], entries=[
+        schemas.CalendarPasteEntry(day_of_week=0, start_time='08:00', end_time='09:00', materia='Nuova'),
+        schemas.CalendarPasteEntry(day_of_week=5, start_time='08:00', end_time='09:00', materia='Ignorata')]), db=rt_db)
+    week = calendar.get_week_view(monday, db=rt_db)
+    assert [e.materia for e in week.days[0].events] == ['Nuova']
+    assert [e.materia for e in week.days[5].events] == ['Sabato']
+
+
+def test_hidden_days_do_not_count_in_week_summary(rt_db):
+    from rt.db.models import Setting
+    monday = '2026-10-12'
+    calendar.create_template_entry(schemas.CalendarTemplateEntryCreate(day_of_week=5, start_time='09:00',
+        end_time='11:00', materia='Sabato', valid_from='2026-09-01'), db=rt_db)
+    assert calendar.get_week_view(monday, db=rt_db).summary.hours_total == 0  # di partenza lun–ven
+    with session_scope(rt_db) as s:
+        s.merge(Setting(key='pref:calendar.giorni', value=[0, 1, 2, 3, 4, 5, 6]))
+    assert calendar.get_week_view(monday, db=rt_db).summary.hours_total == 2

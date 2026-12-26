@@ -226,8 +226,9 @@ def _build_default_jobs() -> Dict[str, "JobRoutingConfig"]:
         "review": empty_shell(max_tokens=8192, timeout=180),
         "image_description": empty_shell(max_tokens=2048, timeout=120),
         "image_unit_judge": empty_shell(max_tokens=8192, timeout=180),
-        "enrichment_writer": empty_shell(max_tokens=2048, timeout=120),
-        "enrichment_visualizer": empty_shell(max_tokens=16384, timeout=240),
+        "enrichment_writer": empty_shell(max_tokens=12288, timeout=240),
+        "enrichment_visualizer": empty_shell(max_tokens=24576, timeout=300),
+        "enrichment_judge": empty_shell(max_tokens=8192, timeout=180),
         "enrichment_image": empty_shell(timeout=300),
         "recall": empty_shell(max_tokens=8192, timeout=180),
         "study_chat": empty_shell(max_tokens=8192, timeout=180),
@@ -378,6 +379,7 @@ class CustomStudyStatus(BaseModel):
     colore: str = "text-amber-500"
     icona: str = "Star"
     salta: bool = Field(default=False, description="Aprendo lo Studio si salta l'unità, come Appresa e Ignorata")
+    appresa: bool = Field(default=False, description="Le unità con questo stato contano come apprese nei riepiloghi di studio")
 
 
 class UiConfig(BaseModel):
@@ -458,6 +460,9 @@ class EnrichmentConfig(BaseModel):
     decision_credential: str = "openrouter"
     decision_base_url: str = "https://openrouter.ai/api/alpha/decisions"
     decision_timeout: float = Field(default=30, ge=1, le=300)
+    scout: Literal["llm", "decision"] = "llm"
+    # Non più letto dalla 4.3.15: il Controllo visivo è acceso se ha un modello (vedi _migrate_visual_judge).
+    visual_judge: bool = False
 
     @model_validator(mode="before")
     @classmethod
@@ -924,7 +929,76 @@ def _load_config_dir(config_dir: str) -> RTConfig:
     if jobs_data:
         merged_data["jobs"] = jobs_data
 
-    return RTConfig.model_validate(merged_data)
+    return _validate_tolerant(merged_data)
+
+
+_STRICT = threading.local()
+
+
+def load_config_strict(config_path: Optional[str] = None) -> RTConfig:
+    """Come load_config, ma senza cache e senza ignorare i valori non validi: serve a chi
+    deve segnalare gli errori (validazione delle impostazioni)."""
+    _STRICT.on = True
+    try:
+        return _load_config_uncached(config_path)
+    finally:
+        _STRICT.on = False
+
+
+def _has_key(node: Any, key: Any) -> bool:
+    if isinstance(node, dict):
+        return key in node
+    return isinstance(node, list) and isinstance(key, int) and 0 <= key < len(node)
+
+
+def _validate_tolerant(data: Dict[str, Any]) -> RTConfig:
+    """Valida la configurazione; se contiene campi o valori che questa versione non conosce
+    (per esempio scritti da una RT più nuova), li ignora con un avviso nel log invece di
+    impedire l'avvio. Il file su disco non viene modificato."""
+    import copy
+    import logging
+    from pydantic import ValidationError
+
+    if getattr(_STRICT, "on", False):
+        return RTConfig.model_validate(data)
+    try:
+        return RTConfig.model_validate(data)
+    except ValidationError as exc:
+        first = error = exc
+    work = copy.deepcopy(data)
+    all_dropped: List[str] = []
+    for _ in range(50):
+        dropped: List[str] = []
+        for item in sorted(error.errors(), key=lambda e: [str(k) for k in e.get("loc") or ()], reverse=True):
+            loc = list(item.get("loc") or ())
+            # Tolgo il valore indicato; se manca (campo obbligatorio assente), tolgo l'elemento che lo contiene.
+            while loc:
+                node: Any = work
+                for key in loc[:-1]:
+                    if isinstance(node, (dict, list)) and _has_key(node, key):
+                        node = node[key]
+                    else:
+                        node = None
+                        break
+                if node is not None and _has_key(node, loc[-1]):
+                    node.pop(loc[-1])
+                    dropped.append(".".join(str(k) for k in loc))
+                    break
+                loc = loc[:-1]
+            if dropped:
+                break  # un valore alla volta: gli altri errori vanno ricalcolati
+        if not dropped:
+            raise first
+        all_dropped += dropped
+        try:
+            cfg = RTConfig.model_validate(work)
+        except ValidationError as again:
+            error = again
+            continue
+        logging.getLogger(__name__).warning(
+            "Configurazione: ignoro valori non riconosciuti da questa versione di RT: %s", ", ".join(all_dropped))
+        return cfg
+    raise first
 
 
 def _load_config_uncached(config_path: Optional[str] = None) -> RTConfig:
@@ -980,6 +1054,7 @@ def _migrate_general_locked(path):
             data = migrate_exercise_prompt(path, data)
             _migrate_image_threshold(path, data)
             _drop_web_search(path, data)
+            _migrate_visual_judge(path, data)
         except Exception as exc:  # una migrazione non riuscita non deve fermare l'app: si riprova al prossimo avvio
             import logging
             logging.getLogger(__name__).warning("Migrazione dei tipi di domanda non riuscita: %s", exc)
@@ -997,6 +1072,29 @@ def _migrate_image_threshold(path, data):
     if isinstance(images, dict) and images.get('threshold') == 0.8:
         images['threshold'] = 0.7
     migrations['images_threshold_07'] = True
+    from rt.services.config_service import write_yaml_atomic
+    write_yaml_atomic(path, data)
+
+
+def _migrate_visual_judge(path, data):
+    """4.3.15: il Controllo visivo è acceso se e solo se ha un modello. Fino alla 4.3.14 la configurazione
+    guidata gli assegnava il modello principale ma restava spento per `enrichment.visual_judge: false`:
+    una sola volta, se il flag non era acceso, si toglie quel modello, così non si accende da solo."""
+    migrations = data.setdefault('_migrations', {})
+    if not isinstance(migrations, dict) or migrations.get('visual_judge_route'):
+        return
+    enrichment = data.get('enrichment') if isinstance(data.get('enrichment'), dict) else {}
+    if enrichment.get('visual_judge') is not True:
+        paths = find_job_yaml_paths(os.path.dirname(path))
+        if 'enrichment_judge' in paths:
+            try:
+                os.remove(paths['enrichment_judge'])
+            except OSError:
+                return  # si riprova al prossimo avvio
+    enrichment.pop('visual_judge', None)
+    if 'enrichment' in data:
+        data['enrichment'] = enrichment
+    migrations['visual_judge_route'] = True
     from rt.services.config_service import write_yaml_atomic
     write_yaml_atomic(path, data)
 

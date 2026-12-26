@@ -1,6 +1,6 @@
 # Calendario
 
-L'orario settimanale delle tue lezioni, dal lunedì al venerdì. Lo apri con **Calendario** nella barra laterale.
+L'orario settimanale delle tue lezioni, dal lunedì al venerdì. Se hai lezione anche nel fine settimana, accendi sabato e domenica in **Impostazioni › Materie e calendario › Giorni nel calendario**. Un giorno nascosto tiene il suo orario: riaccendendolo ricompare. Lo apri con **Calendario** nella barra laterale.
 
 ## Barra in alto
 

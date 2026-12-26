@@ -146,7 +146,8 @@ def install_windows(window, base_url: str) -> None:
 
     def configure():
         window.native.browser.webview.CoreWebView2.PermissionRequested += permission
-    window.native.Invoke(Action(configure))
+    # BeginInvoke: non aspetta il thread dell'interfaccia (un Invoke dentro 'loaded' può bloccarlo).
+    window.native.BeginInvoke(Action(configure))
 
 
 def request_mic_sync(timeout: float = 60.0) -> dict:

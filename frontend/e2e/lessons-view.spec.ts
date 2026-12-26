@@ -32,12 +32,12 @@ test('Avanzamento dello studio e ordinamento anche dal pulsante a ciclo su iPhon
   try {
     await page.reload()
     const row = page.locator(`[data-testid=lesson-row][data-lesson-id="${l.id}"]`)
-    await expect(row.getByTestId('lesson-study-ring')).toHaveAttribute('aria-label', '1 appresa · 1 da apprendere · 0 ignorate')
+    await expect(row.getByTestId('lesson-study-ring')).toHaveAttribute('aria-label', '1 appresa · 1 da imparare')
     await expect(row.getByTestId('lesson-subtitle')).not.toContainText('apprese')
     const second = study.units[1]
     await page.request.put(`/api/v1/lessons/${l.id}/study/units/${second.id}`, { headers: authHeaders(), data: { status: 'ignorata' } })
     await page.reload()
-    await expect(row.getByTestId('lesson-study-ring')).toHaveAttribute('aria-label', '1 appresa · 0 da apprendere · 1 ignorata')
+    await expect(row.getByTestId('lesson-study-ring')).toHaveAttribute('aria-label', '1 appresa · 0 da imparare · 1 ignorata')
     await expect(row.getByTestId('lesson-study-ring')).toHaveText('')
     await expect(row.getByTestId('lesson-subtitle')).not.toContainText('ignorate')
     await page.getByRole('button', { name: 'Per docente' }).click()
@@ -45,7 +45,8 @@ test('Avanzamento dello studio e ordinamento anche dal pulsante a ciclo su iPhon
     await page.getByRole('menuitemradio', { name: 'Più avanti nello studio' }).click()
     await expect(page.getByTestId('lesson-row').first()).toHaveAttribute('data-lesson-id', String(l.id))
     await page.getByRole('button', { name: 'Seleziona', exact: true }).click()
-    await expect(page.getByTestId('lesson-study-ring')).toHaveCount(0)
+    // In selezione l'anello resta visibile ma non è un link.
+    await expect(page.getByTestId('lesson-study-ring')).toHaveCount(1)
     await page.getByTestId('selection-bar').getByRole('button', { name: 'Annulla', exact: true }).click()
     await page.setViewportSize({ width: 390, height: 844 })
     const sort = page.getByRole('button', { name: /Ordina: Avanti/ })
@@ -133,6 +134,7 @@ test('selezione per gruppo: recall sulle lezioni scelte e scaricamento zip', asy
     await bar.getByRole('button', { name: 'Dettagli della selezione' }).click()
     const details = page.getByTestId('selection-details')
     await expect(details).toBeVisible()
+    await details.getByRole('radio', { name: 'Lavorazione e costi' }).click()
     await expect(details.getByRole('row')).toHaveCount(bio.length + 1)
     await expect(details.getByRole('columnheader', { name: 'Costo' })).toHaveAttribute('aria-sort', 'descending')
     await expect(details).toContainText('Materie')

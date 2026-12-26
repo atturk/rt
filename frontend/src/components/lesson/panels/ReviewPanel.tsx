@@ -288,7 +288,7 @@ function IssueCard({ item, failure, busy, editing, onEditing, onDecide, onSeek, 
       </div>
     )}
     {issue.type === 'ERR_ASR_ST' && <ASRSegments segments={item.context?.asr_segments ?? [{ segment_id: issue.segment_id ?? '', text_raw: issue.claim, start_s: item.context?.start_s, end_s: item.context?.end_s }]} onSeek={!readOnly ? onSeek : undefined} />}
-    {!paragraph && issue.origine !== 'docente' && <div ref={box}>
+    {!paragraph && <div ref={box}>
       <div className="mb-1 flex items-center justify-between gap-2"><h3 className="text-meta font-semibold">{paragraph ? 'Testo del paragrafo' : 'Correzione proposta'}</h3>
         {editing && <IconButton label="Ripristina la correzione proposta" icon={RotateCcw} disabled={!modified || busy} onClick={() => setText(proposed)} className="size-7 min-w-7" />}
       </div>
@@ -315,7 +315,7 @@ function IssueCard({ item, failure, busy, editing, onEditing, onDecide, onSeek, 
       {issue.unit_id && <Button size="sm" variant="outline" disabled={busy} onClick={onReverify}>Verifica di nuovo l'unità</Button>}
       {listen}
     </div> : <div ref={controls} className="flex gap-2 max-md:[&_button]:h-12 max-md:[&_button]:min-w-12">
-      {paragraph ? <Button size="sm" variant="outline" disabled={busy} onClick={() => onDecide('accepted')}><Check />Ho controllato</Button> : !cannotApply && (!suggestion || editing) && issue.origine !== 'docente' && <IconButton label={editing && modified || suggestion ? 'Applica la tua correzione' : item.needs_reconfirmation ? 'Riconferma la correzione' : paragraph ? 'Accetta il testo' : 'Accetta la correzione'} icon={Check} variant="solid" disabled={busy || (editing && modified && !text.trim())} onClick={() => editing ? apply() : onDecide('accepted')} />}
+      {paragraph ? <Button size="sm" variant="outline" disabled={busy} onClick={() => onDecide('accepted')}><Check />Ho controllato</Button> : !cannotApply && (!suggestion || editing) && <IconButton label={editing && modified || suggestion ? 'Applica la tua correzione' : item.needs_reconfirmation ? 'Riconferma la correzione' : paragraph ? 'Accetta il testo' : 'Accetta la correzione'} icon={Check} variant="solid" disabled={busy || (editing && modified && !text.trim())} onClick={() => editing ? apply() : onDecide('accepted')} />}
       {!paragraph && <IconButton label={issue.unanchored ? 'Rifiuta' : 'Mantieni il testo attuale'} icon={X} className="border" disabled={busy} onClick={() => { cancelEdit(); onDecide('rejected') }} />}
       {listen}
     </div>}

@@ -365,3 +365,24 @@ def test_prepare_reads_photos_in_parallel_with_wall_clock_timing(tmp_path, monke
         timing = json.load(stream)
     assert len(timing['materials']) == 3
     assert 1.0 <= timing['materials_seconds'] < 2.5
+
+
+
+def test_extend_sample_lesson_keeps_its_text(tmp_path, monkeypatch):
+    """La lezione di esempio non ha fonti registrate: Estendi aggiunge senza svuotare le unità."""
+    import zipfile
+    from scripts.make_sample_lesson import build_sample_lesson
+    from rt.pipeline.source_update import run_source_update
+    monkeypatch.setenv("RT_DATA_DIR", str(tmp_path / "data"))
+    archive = build_sample_lesson(str(tmp_path / "sample.zip"), screenshot_dir=None)
+    lesson_root = tmp_path / "lesson"
+    with zipfile.ZipFile(archive) as zf:
+        zf.extractall(lesson_root)
+    lesson = str(next(p for p in lesson_root.rglob("info.yaml")).parent)
+    before = [s.text_raw for s in load_segments_json(lesson_path(lesson, "segments.json")).segments]
+    monkeypatch.setattr("rt.services.classifier.classify_units", lambda *a, **k: None)
+    add_source(lesson, "appunti", "notes.txt", b"notes")
+    result = run_source_update(lesson, mode="extend", mock=True)
+    assert result["status"] == "draft_validated"
+    after = [s.text_raw for s in load_segments_json(lesson_path(lesson, "segments.json")).segments]
+    assert after == before + ["notes"]

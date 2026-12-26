@@ -194,11 +194,6 @@ def enrichment_generate_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
         get_element(state, job.payload["element_id"]).job_id = job.id
         save(_lesson_dir(job), state)
     with ctx.activate():
-        if job.payload.get("write"):
-            # Richiesta dall'editor: prima il regista scrive il prompt, poi si genera.
-            from rt.services.enrichment_service import write_request_prompt
-            ctx.progress("enrichment_generate", 0, 2, "Scrivo il prompt per il generatore")
-            write_request_prompt(_lesson_dir(job), job.payload["element_id"], mock=bool(job.payload.get("mock")))
         result = generate(_lesson_dir(job), job.payload["element_id"], mock=bool(job.payload.get("mock")), ctx=ctx)
     return JobOutcome(state=JobState.SUCCEEDED, result=result)
 

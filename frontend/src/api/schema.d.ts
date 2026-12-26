@@ -544,7 +544,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Vista settimanale del calendario (lun–ven) con stati, lezioni e riassunto */
+        /** Vista settimanale del calendario (lun–dom) con stati, lezioni e riassunto */
         get: operations["get_week_view_api_v1_calendar_week_get"];
         put?: never;
         post?: never;
@@ -1142,6 +1142,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lessons/recall-wrong/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rimette da porre le domande sbagliate delle lezioni, per ripassarle */
+        post: operations["restore_wrong_api_v1_lessons_recall_wrong_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lessons/sample": {
         parameters: {
             query?: never;
@@ -1153,6 +1170,23 @@ export interface paths {
         put?: never;
         /** Importa la lezione di esempio inclusa in RT */
         post: operations["import_sample_lesson_api_v1_lessons_sample_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lessons/study-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Riepilogo di studio di un gruppo o di una selezione di lezioni */
+        post: operations["study_summary_api_v1_lessons_study_summary_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2380,6 +2414,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lessons/{lesson_id}/recall/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trascrive un audio vocale per la risposta del ripasso */
+        post: operations["transcribe_recall_audio_api_v1_lessons__lesson_id__recall_transcribe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lessons/{lesson_id}/recall/units": {
         parameters: {
             query?: never;
@@ -3355,6 +3406,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/phases/{job}/temperature": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Temperatura di una fase (null = valore consigliato da RT) */
+        put: operations["put_phase_temperature_api_v1_settings_phases__job__temperature_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/preferences": {
         parameters: {
             query?: never;
@@ -3611,7 +3679,8 @@ export interface paths {
         /** Salva la route di un job LLM */
         put: operations["put_route_api_v1_settings_routes__job___role__put"];
         post?: never;
-        delete?: never;
+        /** Elimina la route secondaria di un job LLM (la primaria non si elimina) */
+        delete: operations["delete_route_api_v1_settings_routes__job___role__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4549,6 +4618,27 @@ export interface components {
             /** Titolo */
             titolo: string;
         };
+        /** AutoModelPricing */
+        AutoModelPricing: {
+            /** Cached Input Per Million */
+            cached_input_per_million?: number | null;
+            /** Input Per Million */
+            input_per_million?: number | null;
+            /** Output Per Million */
+            output_per_million?: number | null;
+            /**
+             * Per Image
+             * @default false
+             */
+            per_image: boolean;
+            /** Reasoning Per Million */
+            reasoning_per_million?: number | null;
+            /**
+             * Source
+             * @default openrouter
+             */
+            source: string;
+        };
         /** BatchIn */
         BatchIn: {
             /** Lesson Ids */
@@ -4813,6 +4903,11 @@ export interface components {
         };
         /** Body_transcribe_chat_audio_api_v1_lessons__lesson_id__chat_transcribe_post */
         Body_transcribe_chat_audio_api_v1_lessons__lesson_id__chat_transcribe_post: {
+            /** Audio */
+            audio: string;
+        };
+        /** Body_transcribe_recall_audio_api_v1_lessons__lesson_id__recall_transcribe_post */
+        Body_transcribe_recall_audio_api_v1_lessons__lesson_id__recall_transcribe_post: {
             /** Audio */
             audio: string;
         };
@@ -5134,6 +5229,11 @@ export interface components {
         };
         /** CalendarPasteRequest */
         CalendarPasteRequest: {
+            /**
+             * Days
+             * @description Giorni (0 = lunedì) da riscrivere: gli altri, nascosti nel calendario, restano com'erano. Vuoto = tutta la settimana.
+             */
+            days?: number[] | null;
             /** Entries */
             entries: components["schemas"]["CalendarPasteEntry"][];
             /** Weeks */
@@ -5359,8 +5459,12 @@ export interface components {
             completion_price?: number | null;
             /** Id */
             id: string;
+            /** Input Modalities */
+            input_modalities?: string[] | null;
             /** Name */
             name: string;
+            /** Output Modalities */
+            output_modalities?: string[] | null;
             /** Prompt Price */
             prompt_price?: number | null;
             /**
@@ -5368,6 +5472,10 @@ export interface components {
              * @default false
              */
             recommended: boolean;
+            /** Recommended Rank */
+            recommended_rank?: number | null;
+            /** Supports Temperature */
+            supports_temperature?: boolean | null;
         };
         /** ChangelogGroup */
         ChangelogGroup: {
@@ -5986,6 +6094,12 @@ export interface components {
         /** CustomStudyStatusIn */
         CustomStudyStatusIn: {
             /**
+             * Appresa
+             * @description Le unità con questo stato contano come apprese nei riepiloghi di studio
+             * @default false
+             */
+            appresa: boolean;
+            /**
              * Colore
              * @default text-amber-500
              */
@@ -6426,6 +6540,11 @@ export interface components {
              */
             changed: boolean;
             /**
+             * Markdown
+             * @description Markdown normalizzato come lo conserva il server
+             */
+            markdown?: string | null;
+            /**
              * Orphan Issues
              * @description Issue il cui testo non è più nella bozza
              */
@@ -6512,6 +6631,19 @@ export interface components {
             asset_image?: string | null;
             /** Asset Mode */
             asset_mode?: ("static" | "interactive") | null;
+            /** Brief */
+            brief?: {
+                [key: string]: unknown;
+            } | null;
+            /** Check */
+            check?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Concept
+             * @default
+             */
+            concept: string;
             /** Context Unit Ids */
             context_unit_ids?: string[];
             /** Description */
@@ -6523,6 +6655,8 @@ export interface components {
             edited: boolean;
             /** Error */
             error?: string | null;
+            /** Form */
+            form?: ("grafico" | "funzione" | "schema" | "passaggi" | "simulazione") | null;
             /** Id */
             id: string;
             /** Job Id */
@@ -6531,7 +6665,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "infographic" | "visualization" | "image";
+            kind: "interactive" | "image";
             /**
              * Manual
              * @default false
@@ -6544,7 +6678,12 @@ export interface components {
              */
             mode: "static" | "interactive";
             /** Prompt */
-            prompt: string;
+            prompt?: string | null;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
             /** Request */
             request?: string | null;
             /** Selection */
@@ -6577,21 +6716,26 @@ export interface components {
         };
         /** ElementEdit */
         ElementEdit: {
+            /**
+             * Concept
+             * @default
+             */
+            concept: string;
             /** Description */
             description: string;
+            /** Form */
+            form?: ("grafico" | "funzione" | "schema" | "passaggi" | "simulazione") | null;
             /**
              * Kind
              * @enum {string}
              */
-            kind: "infographic" | "visualization" | "image";
+            kind: "interactive" | "image";
             /**
              * Mode
              * @default static
              * @enum {string}
              */
             mode: "static" | "interactive";
-            /** Prompt */
-            prompt: string;
             /** Title */
             title: string;
         };
@@ -6645,10 +6789,21 @@ export interface components {
              */
             mode: "disabled" | "manual" | "automatic";
             /**
+             * Scout
+             * @default llm
+             * @enum {string}
+             */
+            scout: "llm" | "decision";
+            /**
              * Utility Threshold
              * @default 0.65
              */
             utility_threshold: number;
+            /**
+             * Visual Judge
+             * @default false
+             */
+            visual_judge: boolean;
         };
         /** EnrichmentView */
         EnrichmentView: {
@@ -6711,18 +6866,25 @@ export interface components {
         /** GenerateIn */
         GenerateIn: {
             /**
+             * Concept
+             * @default
+             */
+            concept: string;
+            /**
              * Description
              * @default Generazione manuale
              */
             description: string;
             /** Element Id */
             element_id?: string | null;
+            /** Form */
+            form?: ("grafico" | "funzione" | "schema" | "passaggi" | "simulazione") | null;
             /**
              * Kind
-             * @default visualization
+             * @default interactive
              * @enum {string}
              */
-            kind: "infographic" | "visualization" | "image";
+            kind: "interactive" | "image";
             /**
              * Mock
              * @default false
@@ -6741,7 +6903,7 @@ export interface components {
             prompt: string;
             /**
              * Request
-             * @description Genera dall'editor: cosa vuole vedere lo studente (il prompt lo scrive il regista enrichment_writer)
+             * @description Genera dall'editor: cosa vuole vedere lo studente (la scheda la scrive il regista enrichment_writer)
              * @default
              */
             request: string;
@@ -7575,6 +7737,12 @@ export interface components {
              */
             descritta: boolean;
             /**
+             * Foreign Source
+             * @description True se il file sorgente sembra appartenere a un'altra lezione
+             * @default false
+             */
+            foreign_source: boolean;
+            /**
              * In Assets
              * @description True se il file è già presente in assets/images
              * @default true
@@ -8210,6 +8378,21 @@ export interface components {
             label: string;
             /** Model */
             model?: string | null;
+            /**
+             * Recommended Temperature
+             * @description Temperatura che RT manda se la fase non ne ha una (None = predefinita del modello)
+             */
+            recommended_temperature?: number | null;
+            /**
+             * Temperature
+             * @description Temperatura scelta per la fase (None = consigliata)
+             */
+            temperature?: number | null;
+            /**
+             * Temperature Supported
+             * @description False se il modello non usa la temperatura (listino OpenRouter); None se non si sa
+             */
+            temperature_supported?: boolean | null;
         };
         /** PhaseIn */
         PhaseIn: {
@@ -8259,6 +8442,14 @@ export interface components {
              * @description Solo per build: avvisi di integrità della revisione (review non aggiornata o incompleta, issue da valutare, issue orfane). Non bloccano il build: la web li mostra nel dialogo di conferma.
              */
             warnings?: components["schemas"]["PhaseWarning"][];
+        };
+        /** PhaseTemperatureIn */
+        PhaseTemperatureIn: {
+            /**
+             * Temperature
+             * @description None = torna alla consigliata
+             */
+            temperature?: number | null;
         };
         /** PhaseValidationResult */
         PhaseValidationResult: {
@@ -9150,6 +9341,11 @@ export interface components {
              */
             quiz_answered: number;
         };
+        /** RecallTranscribeResponse */
+        RecallTranscribeResponse: {
+            /** Text */
+            text: string;
+        };
         /** RecallTypeInfo */
         RecallTypeInfo: {
             /**
@@ -9543,6 +9739,15 @@ export interface components {
         };
         /** Settings */
         Settings: {
+            /**
+             * Auto Pricing
+             * @description Prezzi automatici letti dal listino del provider (solo OpenRouter)
+             */
+            auto_pricing?: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["AutoModelPricing"];
+                };
+            };
             /** Connections */
             connections: components["schemas"]["Connection"][];
             /** Credentials */
@@ -9722,6 +9927,7 @@ export interface components {
             reingest_available: boolean;
             /** Reingest Reason */
             reingest_reason?: string | null;
+            ripresa?: components["schemas"]["UpdateResume"] | null;
             /** Solo Ricostruzione */
             solo_ricostruzione: boolean;
             /** Sources */
@@ -9789,6 +9995,33 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** StudyForecast */
+        StudyForecast: {
+            /** Active Days Per Week */
+            active_days_per_week?: number | null;
+            /** Eta */
+            eta?: string | null;
+            /** Eta Max */
+            eta_max?: string | null;
+            /** Eta Min */
+            eta_min?: string | null;
+            /**
+             * Per Week
+             * @description Unità apprese a settimana (ritmo di calendario)
+             */
+            per_week?: number | null;
+            /**
+             * Remaining
+             * @default 0
+             */
+            remaining: number;
+            /**
+             * Status
+             * @description ok: stima; few_data: dati insufficienti; far: oltre due anni; done: niente da studiare
+             * @enum {string}
+             */
+            status: "ok" | "few_data" | "far" | "done";
+        };
         /** StudyLesson */
         StudyLesson: {
             /** Has Audio */
@@ -9807,6 +10040,17 @@ export interface components {
             suggestions: boolean;
             /** Units */
             units: components["schemas"]["StudyUnit"][];
+        };
+        /** StudyNextUnit */
+        StudyNextUnit: {
+            /** Lesson Id */
+            lesson_id: number;
+            /** Lesson Title */
+            lesson_title: string;
+            /** Unit Id */
+            unit_id: string;
+            /** Unit Title */
+            unit_title: string;
         };
         /** StudyNoteApplyResponse */
         StudyNoteApplyResponse: {
@@ -9910,6 +10154,17 @@ export interface components {
             /** Unit Id */
             unit_id: string;
         };
+        /** StudyRecallTotals */
+        StudyRecallTotals: {
+            /** Answered Questions */
+            answered_questions: number;
+            /** Answers */
+            answers: number;
+            /** Correct */
+            correct: number;
+            /** Wrong */
+            wrong: number;
+        };
         /** StudyStatusUpdate */
         StudyStatusUpdate: {
             /** Status */
@@ -9928,6 +10183,59 @@ export interface components {
              */
             stati_studio?: components["schemas"]["CustomStudyStatusIn"][];
         };
+        /** StudySummary */
+        StudySummary: {
+            /** Active Days */
+            active_days: number;
+            /** Days */
+            days: components["schemas"]["StudySummaryDay"][];
+            forecast: components["schemas"]["StudyForecast"];
+            /** Heatmap Start */
+            heatmap_start: string;
+            next_unit?: components["schemas"]["StudyNextUnit"] | null;
+            recall: components["schemas"]["StudyRecallTotals"];
+            /** Streak */
+            streak: number;
+            /** Today */
+            today: string;
+            /** Weekly */
+            weekly: components["schemas"]["StudySummaryWeek"][];
+            /** Wrong */
+            wrong: components["schemas"]["StudyWrongQuestion"][];
+        };
+        /** StudySummaryDay */
+        StudySummaryDay: {
+            /**
+             * Answers
+             * @description Risposte date ai ripassi quel giorno
+             */
+            answers: number;
+            /** Date */
+            date: string;
+            /**
+             * Units
+             * @description Unità diventate apprese quel giorno (fra quelle apprese oggi)
+             */
+            units: number;
+        };
+        /** StudySummaryRequest */
+        StudySummaryRequest: {
+            /** Lesson Ids */
+            lesson_ids: number[];
+        };
+        /** StudySummaryWeek */
+        StudySummaryWeek: {
+            /**
+             * Date
+             * @description Fine della settimana
+             */
+            date: string;
+            /**
+             * Learned
+             * @description Unità apprese a quella data
+             */
+            learned: number;
+        };
         /** StudyUnit */
         StudyUnit: {
             /**
@@ -9944,6 +10252,8 @@ export interface components {
             id: string;
             /** Immagini Sezione */
             immagini_sezione?: string[];
+            /** Immagini Sezione Macro */
+            immagini_sezione_macro?: string[];
             /**
              * Key Concepts
              * @description Keywords dell'unità dalla scaletta (vuoto se la scaletta manca)
@@ -9986,6 +10296,23 @@ export interface components {
             suggested_qtype?: string | null;
             /** Title */
             title: string;
+        };
+        /** StudyWrongQuestion */
+        StudyWrongQuestion: {
+            /** Answered At */
+            answered_at?: string | null;
+            /** Lesson Id */
+            lesson_id: number;
+            /** Lesson Title */
+            lesson_title: string;
+            /** Question Id */
+            question_id: string;
+            /** Question Text */
+            question_text: string;
+            /** Unit Id */
+            unit_id: string;
+            /** Unit Title */
+            unit_title: string;
         };
         /** SubjectCreate */
         SubjectCreate: {
@@ -10566,10 +10893,32 @@ export interface components {
              */
             reingest: boolean;
             /**
+             * Resume
+             * @default false
+             */
+            resume: boolean;
+            /**
              * With Review
              * @default false
              */
             with_review: boolean;
+        };
+        /**
+         * UpdateResume
+         * @description Aggiornamento fallito a metà: lavoro messo da parte che «Riprendi» completa.
+         */
+        UpdateResume: {
+            /** Il */
+            il?: string | null;
+            /**
+             * Modo
+             * @enum {string}
+             */
+            modo: "extend" | "rebuild";
+            /** Unita Fatte */
+            unita_fatte: number;
+            /** Unita Totali */
+            unita_totali: number;
         };
         /** UploadInventoryItem */
         UploadInventoryItem: {
@@ -10651,6 +11000,21 @@ export interface components {
              * @default 0
              */
             running: number;
+        };
+        /** WrongRestoreRequest */
+        WrongRestoreRequest: {
+            /**
+             * Keys
+             * @description Solo queste domande, come <id lezione>:<id domanda>
+             */
+            keys?: string[] | null;
+            /** Lesson Ids */
+            lesson_ids: number[];
+        };
+        /** WrongRestoreResult */
+        WrongRestoreResult: {
+            /** Keys */
+            keys: string[];
         };
     };
     responses: never;
@@ -13969,6 +14333,8 @@ export interface operations {
                 state?: string | null;
                 lesson_id?: number | null;
                 limit?: number;
+                /** @description Include i job automatici 'documents' non falliti */
+                include_documents?: boolean;
             };
             header?: never;
             path?: never;
@@ -15267,6 +15633,75 @@ export interface operations {
             };
         };
     };
+    restore_wrong_api_v1_lessons_recall_wrong_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WrongRestoreRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WrongRestoreResult"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     import_sample_lesson_api_v1_lessons_sample_post: {
         parameters: {
             query?: never;
@@ -15283,6 +15718,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SampleLessonOut"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    study_summary_api_v1_lessons_study_summary_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudySummaryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudySummary"];
                 };
             };
             /** @description Autenticazione mancante o non valida */
@@ -20923,6 +21427,78 @@ export interface operations {
             };
         };
     };
+    transcribe_recall_audio_api_v1_lessons__lesson_id__recall_transcribe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_transcribe_recall_audio_api_v1_lessons__lesson_id__recall_transcribe_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecallTranscribeResponse"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     recall_units_api_v1_lessons__lesson_id__recall_units_get: {
         parameters: {
             query?: never;
@@ -23653,6 +24229,8 @@ export interface operations {
                 order?: "mescolato" | "alternato" | "sequenziale" | "casuale";
                 /** @description Domanda appena saltata, come <id lezione>:<id domanda> */
                 exclude?: string | null;
+                /** @description Solo queste domande (ripasso mirato), come <id lezione>:<id domanda> separate da virgola */
+                questions?: string | null;
                 /** @description Rifornimento del pool in mock */
                 mock?: boolean;
             };
@@ -24464,7 +25042,10 @@ export interface operations {
     };
     get_connection_catalog_api_v1_settings_connections__name__catalog_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Fase per cui filtrare e ordinare i modelli consigliati */
+                phase?: string | null;
+            };
             header?: never;
             path: {
                 name: string;
@@ -25502,6 +26083,77 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_phase_temperature_api_v1_settings_phases__job__temperature_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhaseTemperatureIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -27002,6 +27654,74 @@ export interface operations {
                 "application/json": components["schemas"]["RouteIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOut"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_route_api_v1_settings_routes__job___role__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: string;
+                role: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

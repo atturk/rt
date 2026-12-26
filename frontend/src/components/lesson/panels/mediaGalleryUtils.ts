@@ -7,6 +7,7 @@ export type MediaGroup = {
   unplacedCount: number
   totalCount: number
   flatStartIndex: number
+  hasForeignSource: boolean
 }
 
 export type MediaGrouping = 'file' | 'section'
@@ -29,6 +30,8 @@ export function photoCaption(fileName: string): string {
   return fileName.replace(PHOTO_FILE, '')
 }
 
+export type DocUnit = { id: string; title: string }
+
 /** Titoli delle macro sezioni dal Markdown della lezione: «## 2. Titolo» → { '2': 'Titolo' }. */
 export function sectionTitlesFromMarkdown(markdown?: string): Record<string, string> {
   const titles: Record<string, string> = {}
@@ -37,6 +40,24 @@ export function sectionTitlesFromMarkdown(markdown?: string): Record<string, str
     if (m && !(m[1] in titles)) titles[m[1]] = m[2]
   }
   return titles
+}
+
+/** Tutte le unità del documento in ordine: sezioni «## N. Titolo» e sottounità «### N.M Titolo». */
+export function unitsFromMarkdown(markdown?: string): DocUnit[] {
+  const units: DocUnit[] = []
+  const seen = new Set<string>()
+  for (const rawLine of (markdown ?? '').split(/\r?\n/)) {
+    const line = rawLine.trimEnd()
+    const sub = /^###\s+(\d+(?:\.\d+)+)\.?\s*(.*)$/.exec(line)
+    const macro = sub ? null : /^##\s+(\d+)\.\s*(.*)$/.exec(line)
+    const match = sub ?? macro
+    if (!match) continue
+    const id = match[1]
+    if (seen.has(id)) continue
+    seen.add(id)
+    units.push({ id, title: match[2].trim() })
+  }
+  return units
 }
 
 function sectionKey(img: LessonImage, titles: Record<string, string>): { key: string; order: number } {
@@ -87,6 +108,7 @@ export function groupMediaImages(
   for (const [name, imgs] of entries) {
     const usedCount = imgs.filter((i) => i.in_document).length
     const unplacedCount = imgs.filter((i) => i.unplaced && !i.in_document).length
+    const hasForeignSource = imgs.some((i) => Boolean(i.foreign_source))
     groups.push({
       name,
       images: imgs,
@@ -94,6 +116,7 @@ export function groupMediaImages(
       unplacedCount,
       totalCount: imgs.length,
       flatStartIndex: runningIndex,
+      hasForeignSource,
     })
     runningIndex += imgs.length
   }

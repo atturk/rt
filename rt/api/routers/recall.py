@@ -3,6 +3,7 @@ aperte valutate da un job, voti. La generazione di nuove domande è un job."""
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, File, Form, Query, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from rt.api import schemas
 from rt.api.deps import Actor, LessonDir
@@ -11,6 +12,7 @@ from rt.api.jobs import enqueue_job
 
 router = APIRouter(tags=["recall"])
 VOICE_SUFFIXES = {".m4a", ".mp3", ".wav", ".ogg", ".oga", ".opus", ".webm", ".aac", ".flac"}
+MAX_RECALL_AUDIO_BYTES = 50 * 1024 * 1024
 
 
 def _refill_later(lesson_dir: str, question, mock: bool, actor: str, *, allowed=None, _has_allowed: bool = False) -> None:
@@ -355,6 +357,26 @@ def answer(lesson_id: int, body: schemas.RecallAnswer, lesson_dir: LessonDir, ac
     return JSONResponse(status_code=202, content=accepted)
 
 
+@router.post("/lessons/{lesson_id}/recall/transcribe", response_model=schemas.RecallTranscribeResponse,
+             summary="Trascrive un audio vocale per la risposta del ripasso")
+async def transcribe_recall_audio(
+    lesson_id: int,
+    _lesson_dir: LessonDir,
+    _actor: Actor,
+    audio: UploadFile = File(...),
+):
+    from rt.services.study_chat_service import transcribe_audio
+
+    try:
+        raw = await audio.read(MAX_RECALL_AUDIO_BYTES + 1)
+        if len(raw) > MAX_RECALL_AUDIO_BYTES:
+            raise ApiError(413, "payload_too_large", "File audio troppo grande.")
+        text = await run_in_threadpool(transcribe_audio, raw, audio.filename)
+        return {"text": text}
+    finally:
+        await audio.close()
+
+
 @router.post("/lessons/{lesson_id}/recall/answer-voice", response_model=schemas.JobAccepted, status_code=202,
              summary="Risposta vocale a una domanda aperta: trascrizione e valutazione in un job")
 def answer_voice(lesson_id: int, lesson_dir: LessonDir, actor: Actor,
@@ -480,18 +502,21 @@ def subject_next(actor: Actor, materia: str = Query(...),
                  qtype: schemas.NextQuestionType = Query("quiz", description="Tipo, oppure mista (tutti a turno)"),
                  order: Literal["mescolato", "alternato", "sequenziale", "casuale"] = Query("mescolato"),
                  exclude: Optional[str] = Query(None, description="Domanda appena saltata, come <id lezione>:<id domanda>"),
+                 questions: Optional[str] = Query(None, description="Solo queste domande (ripasso mirato), come <id lezione>:<id domanda> separate da virgola"),
                  mock: bool = Query(False, description="Rifornimento del pool in mock")):
     from rt.services.pipeline_service import lesson_title
     from rt.services.recall_service import question_resume_view
-    from rt.services.recall_subject import next_subject_question
+    from rt.services.recall_subject import next_subject_question, parse_question_keys
     from rt.services.recall_vasta_split import maybe_enqueue_vasta_split_for_subject
     if qtype != "mista" and qtype not in {t['id'] for t in recall_types(actor, lesson_id=None, materia=materia)}:
         raise ApiError(422, "validation_error", "Tipo di domanda non disponibile nella materia.")
     maybe_enqueue_vasta_split_for_subject(materia, force_mock=mock, actor=actor)
-    picked = _subject_call(next_subject_question, materia, qtype, order=order, exclude=exclude)
+    picked = _subject_call(next_subject_question, materia, qtype, order=order, exclude=exclude,
+                           only=parse_question_keys(questions))
     if picked is None:
         raise ApiError(404, "no_questions", "Nessuna domanda di questo tipo da porre nelle lezioni della materia: generane altre.")
-    _refill_later(picked["lesson_dir"], picked["question"], mock, actor)
+    if questions is None:  # il ripasso mirato non genera domande nuove
+        _refill_later(picked["lesson_dir"], picked["question"], mock, actor)
     title = lesson_title(picked["lesson_dir"])
     q_view = question_resume_view(picked["lesson_dir"], picked["question"], actor)
     q_view["lesson_title"] = title

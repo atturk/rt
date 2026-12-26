@@ -31,6 +31,13 @@ from rt.llm.prompts import (
     SCIENCE_REVIEW_SYSTEM_PROMPT,
     SECOND_PASS_REVIEW_SYSTEM_PROMPT,
     STUDY_CHAT_SYSTEM_PROMPT,
+    ENRICHMENT_SCOUT_SYSTEM_PROMPT,
+    ENRICHMENT_DIRECTOR_INTERACTIVE_SYSTEM_PROMPT,
+    ENRICHMENT_DIRECTOR_IMAGE_SYSTEM_PROMPT,
+    ENRICHMENT_BUILDER_CORE,
+    ENRICHMENT_BUILDER_MODULES,
+    ENRICHMENT_VISUAL_JUDGE_SYSTEM_PROMPT,
+    ENRICHMENT_SCHEMA_SPEC_SYSTEM_PROMPT,
 )
 
 MAX_PROMPT_LENGTH = 20_000
@@ -122,6 +129,56 @@ PROMPTS: Dict[str, PromptSpec] = {
         label="Pagine dei materiali",
         group="Modello decisionale",
         default=_attr("rt.pipeline.material_attachments", "INSTRUCTIONS"),
+    ),
+    "enrichment_scout": PromptSpec(
+        label="Esploratore",
+        group="Arricchimento",
+        default=ENRICHMENT_SCOUT_SYSTEM_PROMPT,
+    ),
+    "enrichment_director_interactive": PromptSpec(
+        label="Regista (interattivo)",
+        group="Arricchimento",
+        default=ENRICHMENT_DIRECTOR_INTERACTIVE_SYSTEM_PROMPT,
+    ),
+    "enrichment_director_image": PromptSpec(
+        label="Regista (immagine)",
+        group="Arricchimento",
+        default=ENRICHMENT_DIRECTOR_IMAGE_SYSTEM_PROMPT,
+    ),
+    "enrichment_builder_core": PromptSpec(
+        label="Costruttore (nucleo)",
+        group="Arricchimento",
+        default=ENRICHMENT_BUILDER_CORE,
+    ),
+    "enrichment_builder_grafico": PromptSpec(
+        label="Costruttore (grafico)",
+        group="Arricchimento",
+        default=ENRICHMENT_BUILDER_MODULES["grafico"],
+    ),
+    "enrichment_builder_funzione": PromptSpec(
+        label="Costruttore (funzione)",
+        group="Arricchimento",
+        default=ENRICHMENT_BUILDER_MODULES["funzione"],
+    ),
+    "enrichment_builder_schema_spec": PromptSpec(
+        label="Costruttore (schema)",
+        group="Arricchimento",
+        default=ENRICHMENT_SCHEMA_SPEC_SYSTEM_PROMPT,
+    ),
+    "enrichment_builder_passaggi": PromptSpec(
+        label="Costruttore (passaggi)",
+        group="Arricchimento",
+        default=ENRICHMENT_BUILDER_MODULES["passaggi"],
+    ),
+    "enrichment_builder_simulazione": PromptSpec(
+        label="Costruttore (simulazione)",
+        group="Arricchimento",
+        default=ENRICHMENT_BUILDER_MODULES["simulazione"],
+    ),
+    "enrichment_visual_judge": PromptSpec(
+        label="Giudice visivo",
+        group="Arricchimento",
+        default=ENRICHMENT_VISUAL_JUDGE_SYSTEM_PROMPT,
     ),
 }
 

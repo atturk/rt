@@ -49,7 +49,7 @@ it('la vista annuale seleziona, copia e incolla su più settimane con conferma',
   expect(screen.getByText('2 settimane hanno già un orario. Sostituirlo?')).toBeInTheDocument()
   expect(mocks.paste).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Sostituisci' }))
-  await waitFor(() => expect(mocks.paste).toHaveBeenCalledWith({ weeks: ['2026-10-26', '2026-11-02'], entries: [expect.objectContaining({ materia: 'Biologia' })] }))
+  await waitFor(() => expect(mocks.paste).toHaveBeenCalledWith({ weeks: ['2026-10-26', '2026-11-02'], entries: [expect.objectContaining({ materia: 'Biologia' })], days: [0, 1, 2, 3, 4] }))
   expect(sessionStorage.getItem('rt:calendar-view')).toBe('year')
   fireEvent.click(screen.getByRole('button', { name: 'Fatto' }))
   fireEvent.keyDown(row('2026-11-02'), { key: 'Enter' })

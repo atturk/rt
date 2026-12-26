@@ -455,14 +455,18 @@ def test_credential(body: schemas.CredentialTest, actor: Actor):
 
 @router.get("/jobs", response_model=List[schemas.Job], summary="Job recenti")
 def list_jobs(_actor: Actor, state: Optional[str] = Query(None), lesson_id: Optional[int] = Query(None),
-              limit: int = Query(50, ge=1, le=500)):
+              limit: int = Query(50, ge=1, le=500),
+              include_documents: bool = Query(False, description="Include i job automatici 'documents' non falliti")):
     from rt.services.jobs import ACTIVE_STATES
     lesson_path = None
     if lesson_id is not None:
         from rt.api.deps import lesson_dir as resolve
         lesson_path = resolve(lesson_id)
     state_filter = list(ACTIVE_STATES) if state == "active" else state
-    return [job_view(j) for j in queue().list(state=state_filter, lesson_id=lesson_path, limit=limit)]
+    return [job_view(j) for j in queue().list(
+        state=state_filter, lesson_id=lesson_path, limit=limit,
+        exclude_non_failed_documents=not include_documents,
+    )]
 
 
 def _get(job_id: str):

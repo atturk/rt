@@ -56,3 +56,82 @@ it('aggiunge una nuova chiave tramite endpoint dedicato', async () => {
     body: { api_key: 'sk-nuova-chiave-999999' },
   })
 })
+
+it('mostra i prezzi automatici OpenRouter come placeholder senza salvarli, per_image come «per img» e fa vincere il valore utente', async () => {
+  const settings = {
+    ...testSettings,
+    connections: [
+      {
+        name: 'OR',
+        provider: 'openrouter',
+        base_url: 'https://openrouter.ai/api/v1',
+        models: ['openai/gpt-6-luna', 'meta/muse-image'],
+        supports_batch: false,
+        batch_models: [],
+        credentials: [{ name: 'or_1', set: true }],
+      },
+    ],
+    credentials: [{ name: 'or_1', provider: 'openrouter', env_var: 'RT_OR_1', set: true }],
+    phases: [],
+    pricing: {},
+    auto_pricing: {
+      openrouter: {
+        'openai/gpt-6-luna': {
+          input_per_million: 0.123456,
+          output_per_million: 0.4,
+          reasoning_per_million: null,
+          cached_input_per_million: null,
+          per_image: false,
+          source: 'openrouter',
+        },
+        'meta/muse-image': {
+          input_per_million: null,
+          output_per_million: null,
+          reasoning_per_million: null,
+          cached_input_per_million: null,
+          per_image: true,
+          source: 'openrouter',
+        },
+      },
+    },
+  }
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(['settings'], settings)
+  const put = vi.spyOn(api, 'PUT').mockResolvedValue({ data: settings, response: new Response('{}', { status: 200 }) } as never)
+  render(
+    <QueryClientProvider client={client}>
+      <PricingSection settings={settings} connection={settings.connections[0]} />
+    </QueryClientProvider>,
+  )
+
+  const in1 = screen.getByLabelText('IN 1') as HTMLInputElement
+  const out1 = screen.getByLabelText('OUT 1') as HTMLInputElement
+  const r1 = screen.getByLabelText('R 1') as HTMLInputElement
+  expect(in1.value).toBe('')
+  expect(in1.placeholder).toBe('0.1235')
+  expect(out1.value).toBe('')
+  expect(out1.placeholder).toBe('0.4')
+  expect(r1.placeholder).toBe('R')
+
+  const in2 = screen.getByLabelText('IN 2') as HTMLInputElement
+  const out2 = screen.getByLabelText('OUT 2') as HTMLInputElement
+  const r2 = screen.getByLabelText('R 2') as HTMLInputElement
+  expect(in2.placeholder).toBe('per img')
+  expect(out2.placeholder).toBe('per img')
+  expect(r2.placeholder).toBe('per img')
+
+  // Un blur sui campi vuoti con placeholder non deve salvare nulla
+  fireEvent.blur(in1)
+  await new Promise((r) => setTimeout(r, 700))
+  expect(put).not.toHaveBeenCalled()
+
+  // Se l'utente scrive valori propri, vincono sui placeholder e vengono salvati
+  await userEvent.type(in1, '1.5')
+  await userEvent.type(out1, '6')
+  fireEvent.blur(out1)
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith('/api/v1/settings/pricing', {
+      body: { openrouter: { 'openai/gpt-6-luna': { input_per_million: 1.5, output_per_million: 6 } } },
+    }),
+  )
+})

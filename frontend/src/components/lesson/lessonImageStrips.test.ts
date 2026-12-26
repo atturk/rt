@@ -62,6 +62,11 @@ describe('lessonImageStrips', () => {
     expect(button).toHaveClass('empty')
     expect(button.textContent).toBe('')
     expect(button.dataset.unitImages).toBe('1.1')
+    // La graffetta segue il timecode, in fondo alla sua riga.
+    const line = button.closest('.cm-line')!
+    expect(line.textContent!.startsWith('00:00')).toBe(true)
+    expect(line.firstChild?.textContent).toBe('00:00')
+    expect(line.firstChild).not.toBe(button)
     view.destroy()
   })
   it('sezione con due immagini: nessuna cm-atomic-image visibile per quei file sia con sezione chiusa che aperta', () => {

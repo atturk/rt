@@ -232,6 +232,7 @@ class CalendarPasteEntry(BaseModel):
 class CalendarPasteRequest(BaseModel):
     weeks: List[IsoDate] = Field(min_length=1, max_length=53)
     entries: List[CalendarPasteEntry] = Field(max_length=2000)
+    days: Optional[List[int]] = Field(None, max_length=7, description="Giorni (0 = lunedì) da riscrivere: gli altri, nascosti nel calendario, restano com'erano. Vuoto = tutta la settimana.")
 
 
 class CalendarPasteResult(BaseModel):

@@ -42,7 +42,7 @@ it('permette di aggiungere uno stato personalizzato e di eliminarlo', async () =
   const putSpy = vi.spyOn(api, 'PUT').mockResolvedValue({
     data: {
       ...testSettings,
-      stati_studio: [{ id: 'c1', nome: 'Nuovo stato', colore: 'text-amber-500', icona: 'Star', salta: false }],
+      stati_studio: [{ id: 'c1', nome: 'Nuovo stato', colore: 'text-amber-500', icona: 'Star', salta: false, appresa: false }],
       ordine_stati_studio: ['da-imparare', 'in-apprendimento', 'appreso', 'ignorata', 'c1'],
     },
     response: new Response('{}', { status: 200 }),
@@ -75,7 +75,7 @@ it('permette di aggiungere uno stato personalizzato e di eliminarlo', async () =
 it('elimina uno stato personalizzato con richiesta di conferma se in uso', async () => {
   const settingsWithCustom = {
     ...testSettings,
-    stati_studio: [{ id: 'c1', nome: 'Da ripassare', colore: 'text-amber-500', icona: 'Star', salta: false }],
+    stati_studio: [{ id: 'c1', nome: 'Da ripassare', colore: 'text-amber-500', icona: 'Star', salta: false, appresa: false }],
     ordine_stati_studio: ['da-imparare', 'c1', 'in-apprendimento', 'appreso', 'ignorata'],
   }
 
@@ -194,7 +194,7 @@ it('Alt+↓ sulla maniglia sposta di una posizione', async () => {
 it('il nome dello stato si salva con Invio, non a ogni tasto', async () => {
   const settingsWithCustom = {
     ...testSettings,
-    stati_studio: [{ id: 'c1', nome: 'Da ripassare', colore: 'text-amber-500', icona: 'Star', salta: false }],
+    stati_studio: [{ id: 'c1', nome: 'Da ripassare', colore: 'text-amber-500', icona: 'Star', salta: false, appresa: false }],
     ordine_stati_studio: ['da-imparare', 'in-apprendimento', 'appreso', 'ignorata', 'c1'],
   }
   const putSpy = vi.spyOn(api, 'PUT').mockResolvedValue({
@@ -220,7 +220,7 @@ it('«Salta in Studio» si salva con lo stato personalizzato', async () => {
   const client = new QueryClient()
   const settingsWithCustom = {
     ...testSettings,
-    stati_studio: [{ id: 'c1', nome: 'Anki', colore: 'text-indigo-500', icona: 'Star', salta: false }],
+    stati_studio: [{ id: 'c1', nome: 'Anki', colore: 'text-indigo-500', icona: 'Star', salta: false, appresa: false }],
     ordine_stati_studio: ['da-imparare', 'in-apprendimento', 'appreso', 'ignorata', 'c1'],
   }
   const putSpy = vi.spyOn(api, 'PUT').mockResolvedValue({
@@ -236,5 +236,38 @@ it('«Salta in Studio» si salva con lo stato personalizzato', async () => {
   await waitFor(() => expect(putSpy).toHaveBeenCalled())
   const body = (putSpy.mock.calls[0][1] as { body: { stati_studio: { salta: boolean }[] } }).body
   expect(body.stati_studio[0].salta).toBe(true)
+  putSpy.mockRestore()
+})
+
+it('colore e icona si scelgono dal pannellino che apre l’icona; «Considera come appresa» si salva', async () => {
+  const client = new QueryClient()
+  const settingsWithCustom = {
+    ...testSettings,
+    stati_studio: [{ id: 'c1', nome: 'Anki', colore: 'text-indigo-500', icona: 'Star', salta: false, appresa: false }],
+    ordine_stati_studio: ['da-imparare', 'in-apprendimento', 'appreso', 'ignorata', 'c1'],
+  }
+  const putSpy = vi.spyOn(api, 'PUT').mockResolvedValue({
+    data: settingsWithCustom, response: new Response('{}', { status: 200 }),
+  } as never)
+  render(
+    <QueryClientProvider client={client}>
+      <StudyStatusesSection settings={settingsWithCustom} />
+    </QueryClientProvider>,
+  )
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  expect(screen.queryByTestId('status-style-panel')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByTestId('status-style-c1'))
+  expect(screen.getByTestId('status-style-panel')).toBeVisible()
+  expect(screen.getByRole('radio', { name: 'Indaco' })).toHaveAttribute('aria-checked', 'true')
+  fireEvent.click(screen.getByRole('radio', { name: 'Rosa' }))
+  await waitFor(() => expect(putSpy).toHaveBeenCalledTimes(1))
+  const colorBody = (putSpy.mock.calls[0][1] as { body: { stati_studio: { colore: string }[] } }).body
+  expect(colorBody.stati_studio[0].colore).toBe('text-rose-500')
+  fireEvent.keyDown(document, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByTestId('status-style-panel')).not.toBeInTheDocument())
+  fireEvent.click(screen.getByRole('switch', { name: 'Considera come appresa le unità «Anki»' }))
+  await waitFor(() => expect(putSpy).toHaveBeenCalledTimes(2))
+  const body = (putSpy.mock.calls[1][1] as { body: { stati_studio: { appresa: boolean }[] } }).body
+  expect(body.stati_studio[0].appresa).toBe(true)
   putSpy.mockRestore()
 })

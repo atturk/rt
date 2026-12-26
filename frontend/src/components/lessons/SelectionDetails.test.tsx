@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { vi } from 'vitest'
 import { api } from '@/api/client'
 import type { Lesson } from '@/lib/format'
@@ -9,10 +10,16 @@ const lessons = [1, 2, 3].map(id => ({ id, folder_name: String(id), path: '', ti
 const ok = (data: unknown) => ({ data, response: new Response('{}', { status: 202 }) }) as never
 function setup(busy: number[] = []) {
   vi.spyOn(api, 'GET').mockResolvedValue(ok(busy.map(lesson_id => ({ lesson_id, type: 'run_pipeline', state: 'running' }))))
-  const post = vi.spyOn(api, 'POST').mockResolvedValue(ok({ queued: [{ lesson_id: 1, job_id: 'a' }, { lesson_id: 2, job_id: 'b' }], skipped: [{ lesson_id: 3, motivo: 'Lezione in lavorazione' }] }))
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  const post = vi.spyOn(api, 'POST').mockImplementation(((path: string) => Promise.resolve(path === '/api/v1/lessons/study-summary'
+    ? ok(null)
+    : ok({ queued: [{ lesson_id: 1, job_id: 'a' }, { lesson_id: 2, job_id: 'b' }], skipped: [{ lesson_id: 3, motivo: 'Lezione in lavorazione' }] }))) as never)
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>
     <SelectionDetails lessons={lessons} open onClose={vi.fn()} />
-  </QueryClientProvider>)
+  </MemoryRouter></QueryClientProvider>)
+  // Le azioni di lavorazione stanno nella seconda scheda; la prima è lo Studio.
+  expect(screen.getByTestId('study-overview')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('radio', { name: 'Lavorazione e costi' }))
+  post.mockClear()
   return post
 }
 afterEach(() => vi.restoreAllMocks())
@@ -40,5 +47,5 @@ it('disattiva le azioni solo quando tutte le lezioni sono occupate', async () =>
 it('lascia avviare le lezioni libere in una selezione mista', async () => {
   const post = setup([1, 2])
   fireEvent.click(screen.getByRole('button', { name: 'Fai le fasi mancanti' }))
-  await waitFor(() => expect(post).toHaveBeenCalledOnce())
+  await waitFor(() => expect((post.mock.calls as unknown as [string][]).filter(([path]) => path === '/api/v1/lessons/batch/pipeline')).toHaveLength(1))
 })

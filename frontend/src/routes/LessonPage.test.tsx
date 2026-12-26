@@ -7,7 +7,14 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { FileStatusBar } from '@/components/ui/file-status'
 import { LessonPage } from './lessons'
 
-const workflow = vi.hoisted(() => ({ outline: undefined as Schemas['Outline'] | undefined, document: undefined as Schemas['LessonDocument'] | undefined, jobs: [] as Schemas['Job'][], ready: false, notices: [] as NonNullable<Schemas['LessonDetail']['notices']> }))
+const workflow = vi.hoisted(() => ({
+  outline: undefined as Schemas['Outline'] | undefined,
+  document: undefined as Schemas['LessonDocument'] | undefined,
+  jobs: [] as Schemas['Job'][],
+  ready: false,
+  notices: [] as NonNullable<Schemas['LessonDetail']['notices']>,
+  onSaveStatusChange: undefined as undefined | ((status: { kind: string; message?: string; fading?: boolean }) => void),
+}))
 const mockDeleteLesson = vi.fn()
 const mockDismissNotice = vi.fn()
 const mockRetryJob = vi.fn()
@@ -34,9 +41,9 @@ vi.mock('@/components/jobs/PhaseProgress', () => ({ PhaseProgress: () => null })
 vi.mock('@/components/lesson/panels/QuestionsPanel', () => ({ QuestionsPanel: () => null }))
 vi.mock('@/components/lesson/panels/EnrichmentPanel', () => ({ EnrichmentPanel: () => null }))
 vi.mock('@/components/lesson/panels/ClassifierPanel', () => ({ ClassifierPanel: () => null }))
-vi.mock('@/components/lesson/LessonEditor', () => ({ LessonEditor: ({ document, locked, unitTasks }: { document: Schemas['LessonDocument']; locked: boolean; unitTasks?: Record<string, string> }) => <><textarea aria-label="Editor" value={document.markdown} readOnly={locked} onChange={() => undefined} /><output aria-label="Stati unità">{JSON.stringify(unitTasks)}</output></> }))
+vi.mock('@/components/lesson/LessonEditor', () => ({ LessonEditor: ({ document, locked, unitTasks, onSaveStatusChange }: { document: Schemas['LessonDocument']; locked: boolean; unitTasks?: Record<string, string>; onSaveStatusChange?: (status: { kind: string; message?: string; fading?: boolean }) => void }) => { workflow.onSaveStatusChange = onSaveStatusChange; return <><textarea aria-label="Editor" value={document.markdown} readOnly={locked} onChange={() => undefined} /><output aria-label="Stati unità">{JSON.stringify(unitTasks)}</output></> } }))
 
-beforeEach(() => { localStorage.clear(); workflow.outline = undefined; workflow.document = undefined; workflow.jobs = []; workflow.ready = false; workflow.notices = []; mockDismissNotice.mockReset() })
+beforeEach(() => { localStorage.clear(); workflow.outline = undefined; workflow.document = undefined; workflow.jobs = []; workflow.ready = false; workflow.notices = []; workflow.onSaveStatusChange = undefined; mockDismissNotice.mockReset() })
 afterEach(() => vi.restoreAllMocks())
 
 it('la preferenza sul server controlla lo stato di studio nell esportazione ZIP', async () => {
@@ -418,4 +425,50 @@ it('details-dot presente con fonti nuove, sparisce alla X e resta con solo_ricos
 
   expect(await screen.findByTestId('details-dot')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Dettagli · fonti nuove' })).toBeInTheDocument()
+})
+
+it('mostra lo stato del salvataggio come icona fissa nella barra senza nota Bozza sopra il testo', async () => {
+  const { act } = await import('@testing-library/react')
+  workflow.ready = true
+  workflow.document = { markdown: 'Testo iniziale', html: '', sections: [], final: false, pending: false }
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const tree = () => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/lezioni/1']}>
+        <Routes>
+          <Route path="/lezioni/:lessonId" element={<LessonPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+  const view = render(tree())
+  const header = document.querySelector('header')!
+  const editor = screen.getByLabelText('Editor')
+  const aboveContainer = editor.parentElement!
+
+  // Nessun paragrafo "Bozza" né quando final è false né quando diventa true
+  expect(screen.queryByTestId('document-preview-note')).toBeNull()
+  const initialChildrenCount = aboveContainer.children.length
+
+  const statusSlot = within(header).getByTestId('editor-status')
+  expect(statusSlot).toHaveAttribute('data-status', 'idle')
+  expect(statusSlot.className).toContain('size-(--control-size)')
+
+  for (const [kind, label] of [
+    ['pending', 'Modifiche da salvare'],
+    ['saving', 'Salvo…'],
+    ['saved', 'Salvato'],
+  ] as const) {
+    act(() => { workflow.onSaveStatusChange?.({ kind }) })
+    const icon = within(header).getByTestId('editor-status')
+    expect(icon).toHaveAttribute('data-status', kind)
+    expect(icon).toHaveAttribute('aria-label', label)
+    expect(icon.parentElement!.className).toContain('size-(--control-size)')
+    expect(aboveContainer.children.length).toBe(initialChildrenCount)
+  }
+
+  workflow.document = { markdown: 'Testo iniziale', html: '', sections: [], final: true, pending: false }
+  view.rerender(tree())
+  expect(screen.queryByTestId('document-preview-note')).toBeNull()
+  expect(aboveContainer.children.length).toBe(initialChildrenCount)
 })

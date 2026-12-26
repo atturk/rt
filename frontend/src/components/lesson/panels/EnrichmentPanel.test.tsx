@@ -24,15 +24,16 @@ const sampleImages = [
 ]
 
 const sampleElements = [
-  { id: 'el-1', kind: 'infographic', unit_id: '1.3', title: 'Formula del gap', status: 'proposed' },
-  { id: 'el-2', kind: 'visualization', unit_id: '2.2', title: 'Diagramma di flusso', status: 'dismissed' },
+  { id: 'el-1', kind: 'interactive', form: 'schema', unit_id: '1.3', title: 'Formula del gap', status: 'proposed' },
+  { id: 'el-2', kind: 'interactive', unit_id: '2.2', title: 'Diagramma di flusso', status: 'dismissed' },
   {
     id: 'el-3',
-    kind: 'infographic',
+    kind: 'interactive', form: 'schema',
     unit_id: '1.1',
     title: 'Infografica 1.1',
     description: 'Rappresentazione del gap anionico',
     mode: 'static',
+    concept: 'Genera un diagramma del gap anionico',
     prompt: 'Genera un diagramma del gap anionico',
     status: 'ready',
     asset_image: 'assets/enrichment/gap.png',
@@ -154,7 +155,7 @@ describe('EnrichmentPanel', () => {
     expect(within(modal).getByTestId('enrichment-info')).toBeInTheDocument()
 
     // Mostra tipo, unità, titolo, descrizione, modalità e prompt
-    expect(within(modal).getByText('Infografica')).toBeInTheDocument()
+    expect(within(modal).getByText('Elemento interattivo')).toBeInTheDocument()
     expect(within(modal).getByText('Unità 1.1')).toBeInTheDocument()
     expect(within(modal).getByText('Statica')).toBeInTheDocument()
     expect(within(modal).getByText('Infografica 1.1')).toBeInTheDocument()
@@ -171,11 +172,12 @@ describe('EnrichmentPanel', () => {
     const interactiveElements = [
       {
         id: 'el-interactive',
-        kind: 'visualization',
+        kind: 'interactive',
         unit_id: '1.1',
         title: 'Visualizzazione Vie apoptosi',
         description: 'Vie intrinseca ed estrinseca',
         mode: 'interactive',
+        concept: 'Simulatore vie apoptosi',
         prompt: 'Simulatore vie apoptosi',
         status: 'ready',
         asset_image: 'assets/enrichment/apoptosi.png',
@@ -214,7 +216,7 @@ describe('EnrichmentPanel', () => {
 
     expect(viewerListener).toHaveBeenCalledTimes(1)
     const customEvent = viewerListener.mock.calls[0][0] as CustomEvent
-    expect(customEvent.detail.images[0].interactiveUrl).toBe('/api/v1/lessons/5/assets/enrichment/apoptosi.html')
+    expect(customEvent.detail.images[0].interactiveUrl).toBe('/api/v1/lessons/5/assets/enrichment/apoptosi.html?v=vista1')
 
     window.removeEventListener('rt-image-viewer-open', viewerListener)
   })
@@ -250,11 +252,13 @@ describe('EnrichmentPanel', () => {
       ),
     )
 
-    // Mostra ignorate
-    expect(screen.getByRole('button', { name: /Mostra le 1 idee ignorate/i })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Mostra le 1 idee ignorate/i }))
+    // Mostra ignorate (ora IconButton nell'header)
+    const toggleIgnored = screen.getByRole('button', { name: 'Mostra le 1 ignorate' })
+    expect(toggleIgnored).toBeInTheDocument()
+    fireEvent.click(toggleIgnored)
     expect(screen.getByText('Diagramma di flusso')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Ripristina' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Nascondi le 1 ignorate' })).toBeInTheDocument()
   })
 })
 

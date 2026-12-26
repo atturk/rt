@@ -25,8 +25,10 @@ import { useIsPhone } from '@/lib/phone'
 import { selectionRecallPath } from '@/lib/recallView'
 import { cn } from '@/lib/utils'
 import { usePreference } from '@/lib/preferences'
-import type { CustomStudyStatus } from '@/components/study/studyProgress'
+import { segmentsLabel, studySegments } from '@/lib/studyOverview'
+import { useStudyStatuses } from './useStudyStatuses'
 import { MissingLessonsButton } from './MissingLessonsButton'
+import { GroupStudyInfo } from './GroupStudyInfo'
 import { SelectionDetails } from './SelectionDetails'
 
 const GROUP_ICONS = { data: Calendar, mese: CalendarRange, materia: Tag, docente: User, nessuno: List } as const
@@ -279,7 +281,11 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
       {selecting ? (
         <label className={cn(row, 'cursor-pointer', selected && 'bg-accent/40')}>
           <Checkbox className="mt-0.5" label={`Seleziona ${title}`} checked={selected} onChange={onSelect} />
+          <StatusDot status={lessonStatus(lesson, running, broken)} />
           {text}
+          <div className="flex shrink-0 self-center items-center gap-2" data-testid="lesson-indicators">
+            <div className="flex size-[34px] items-center justify-center max-md:size-10"><StudyRing lesson={lesson} interactive={false} /></div>
+          </div>
         </label>
       ) : (
         <div className={cn(row, highlighted ? 'bg-accent' : 'transition-colors duration-500 motion-reduce:transition-none')}>
@@ -294,37 +300,35 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
   )
 }
 
+const RING_KEYS: Record<string, string> = { appreso: 'learned', 'in-apprendimento': 'learning' }
+
 /** Anello sommato sulle unità della scaletta attuale, allineato sul margine delle righe.
  *  Ordine: apprese, in apprendimento, stati personalizzati (col loro colore), ignorate in fondo. */
-export function StudyRing({ lesson }: { lesson: Lesson }) {
-  const settings = useSettings()
-  const learned = lesson.study_learned ?? 0
-  const ignored = lesson.study_ignored ?? 0
-  const customStatuses = (settings.data?.stati_studio as CustomStudyStatus[] | undefined) ?? []
-  const custom = customStatuses
-    .map(status => ({ status, count: lesson.study_custom?.[status.id] ?? 0 }))
-    .filter(entry => entry.count > 0)
-  // gli stati personalizzati sono già contati in study_learning; quelli eliminati restano gialli
-  const learning = (lesson.study_learning ?? 0) - custom.reduce((n, entry) => n + entry.count, 0)
-  if (!learned && !learning && !ignored && !custom.length) return null
+export function StudyRing({ lesson, interactive = true }: { lesson: Lesson, interactive?: boolean }) {
+  const statuses = useStudyStatuses()
+  const all = studySegments([lesson], statuses)
   const total = lesson.unit_count ?? 0
+  // gli stati personalizzati escono da «in apprendimento»; quelli eliminati restano gialli
+  const segments = all.filter(seg => seg.color && seg.count > 0 && seg.key !== 'ignorata')
+  const ignored = lesson.study_ignored ?? 0
+  if (!segments.length && !ignored) return null
+  const learned = lesson.study_learned ?? 0
   const arc = (n: number) => total ? n / total * 100 : 0
-  const segments: { key: string, n: number, className: string }[] = [
-    { key: 'learned', n: learned, className: 'stroke-study-learned' },
-    { key: 'learning', n: learning, className: 'stroke-study-learning' },
-    ...custom.map(({ status, count }) => ({ key: status.id, n: count, className: cn('stroke-current', status.colore) })),
-  ]
-  const starts = segments.map((_, i) => segments.slice(0, i).reduce((sum, seg) => sum + arc(seg.n), 0))
-  const customLabel = custom.map(({ status, count }) => ` · ${count} ${status.nome.toLowerCase()}`).join('')
-  const label = `${learned} ${learned === 1 ? 'appresa' : 'apprese'}${customLabel} · ${Math.max(0, total - learned - ignored)} da apprendere · ${ignored} ${ignored === 1 ? 'ignorata' : 'ignorate'}`
+  const starts = segments.map((_, i) => segments.slice(0, i).reduce((sum, seg) => sum + arc(seg.count), 0))
+  const label = segmentsLabel(all)
   const dash = (a: number) => `${Math.max(0, a - 3)} ${100 - Math.max(0, a - 3)}`
-  return <Tooltip content={label} describe={false}>{trigger => <Link {...trigger} to={`/studio/lezione/${lesson.id}`} aria-label={label} data-testid="lesson-study-ring" className="relative flex size-full items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+  const ring = <>
     <svg width="19" height="19" viewBox="0 0 22 22" aria-hidden className="-rotate-90 fill-none stroke-[2.6]">
       <circle cx="11" cy="11" r="9" pathLength="100" className="stroke-study-track" />
-      {segments.map(({ key, n, className }, i) => <circle key={key} data-testid={`study-ring-${key}`} cx="11" cy="11" r="9" pathLength="100" className={className} strokeDasharray={dash(arc(n))} strokeDashoffset={-starts[i]} />)}
-      <circle cx="11" cy="11" r="9" pathLength="100" className="stroke-study-ignored" strokeDasharray={dash(arc(ignored))} strokeDashoffset={-(100 - arc(ignored))} />
+      {segments.map(({ key, count, color }, i) => <circle key={key} data-testid={`study-ring-${RING_KEYS[key] ?? key}`} cx="11" cy="11" r="9" pathLength="100" className={cn('stroke-current', color)} strokeDasharray={dash(arc(count))} strokeDashoffset={-starts[i]} />)}
+      <circle cx="11" cy="11" r="9" pathLength="100" className="stroke-current text-study-ignored" strokeDasharray={dash(arc(ignored))} strokeDashoffset={-(100 - arc(ignored))} />
     </svg>
     {total > 0 && learned + (lesson.study_learning ?? 0) + ignored >= total && <Check data-testid="lesson-study-complete" aria-hidden className="absolute size-2.5 text-study-learned" strokeWidth={1.5} />}
+  </>
+  // In selezione la riga è un'etichetta della casella: l'anello resta visibile ma non è un link.
+  if (!interactive) return <span role="img" aria-label={label} title={label} data-testid="lesson-study-ring" className="relative flex size-full items-center justify-center">{ring}</span>
+  return <Tooltip content={label} describe={false}>{trigger => <Link {...trigger} to={`/studio/lezione/${lesson.id}`} aria-label={label} data-testid="lesson-study-ring" className="relative flex size-full items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+    {ring}
   </Link>}</Tooltip>
 }
 
@@ -375,6 +379,11 @@ function GroupHeader({
           onClick={onTogglePin}
         />
       )}
+      <GroupStudyInfo
+        label={label}
+        lessons={group.lessons}
+        className="size-5 min-h-5 min-w-5 text-muted-foreground opacity-0 group-hover/header:opacity-100 group-focus-within/header:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [&_svg]:size-3.5 [@media(hover:none)]:opacity-100 max-md:size-7 max-md:min-h-7 max-md:min-w-7 max-md:opacity-100 max-md:[&_svg]:size-4"
+      />
       <h2 className="flex min-w-0 flex-1 items-center gap-1.5 text-meta font-semibold uppercase tracking-[.05em] text-muted-foreground">{label}{grouping !== 'nessuno' && <MissingLessonsButton grouping={grouping} groupKey={group.key} />}</h2>
     </div>
   )

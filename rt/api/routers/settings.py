@@ -132,6 +132,11 @@ class PhaseAssignment(BaseModel):
     connection: Optional[str] = None
     model: Optional[str] = None
     batch: bool = False
+    temperature: Optional[float] = Field(None, description="Temperatura scelta per la fase (None = consigliata)")
+    recommended_temperature: Optional[float] = Field(
+        None, description="Temperatura che RT manda se la fase non ne ha una (None = predefinita del modello)")
+    temperature_supported: Optional[bool] = Field(
+        None, description="False se il modello non usa la temperatura (listino OpenRouter); None se non si sa")
 
 
 class Transcription(BaseModel):
@@ -178,6 +183,7 @@ class CustomStudyStatusIn(BaseModel):
     colore: str = "text-amber-500"
     icona: str = "Star"
     salta: bool = Field(default=False, description="Aprendo lo Studio si salta l'unità, come Appresa e Ignorata")
+    appresa: bool = Field(default=False, description="Le unità con questo stato contano come apprese nei riepiloghi di studio")
 
 
 class PreferencesSettings(BaseModel):
@@ -199,6 +205,15 @@ class RewriteSettings(BaseModel):
     parallel_macros: int = Field(default=4, ge=1, le=8)
 
 
+class AutoModelPricing(BaseModel):
+    input_per_million: Optional[float] = None
+    output_per_million: Optional[float] = None
+    reasoning_per_million: Optional[float] = None
+    cached_input_per_million: Optional[float] = None
+    per_image: bool = False
+    source: str = "openrouter"
+
+
 class Settings(BaseModel):
     worker: WorkerSettings
     notices: NoticeSettings
@@ -208,6 +223,10 @@ class Settings(BaseModel):
     connections: List[Connection]
     credentials: List[CredentialState]
     pricing: Dict[str, Dict[str, Dict[str, Any]]]
+    auto_pricing: Dict[str, Dict[str, AutoModelPricing]] = Field(
+        default_factory=dict,
+        description="Prezzi automatici letti dal listino del provider (solo OpenRouter)",
+    )
     preferences: PreferencesSettings = Field(default_factory=PreferencesSettings, description="Preferenze generali")
     stati_studio: List[CustomStudyStatusIn] = Field(default_factory=list, description="Stati di studio personalizzati")
     ordine_stati_studio: List[str] = Field(default_factory=lambda: ["da-imparare", "in-apprendimento", "appreso", "ignorata"], description="Ordine di tutti gli stati di studio")
@@ -288,6 +307,10 @@ class CatalogModelOut(BaseModel):
     prompt_price: Optional[float] = None
     completion_price: Optional[float] = None
     recommended: bool = False
+    recommended_rank: Optional[int] = None
+    input_modalities: Optional[List[str]] = None
+    output_modalities: Optional[List[str]] = None
+    supports_temperature: Optional[bool] = None
 
 
 class ConnectionVerifyIn(BaseModel):
@@ -306,6 +329,10 @@ class PhaseIn(BaseModel):
     connection: str
     model: str
     batch: bool = False
+
+
+class PhaseTemperatureIn(BaseModel):
+    temperature: Optional[float] = Field(None, ge=0.0, le=1.5, description="None = torna alla consigliata")
 
 
 class RouteIn(BaseModel):
@@ -513,11 +540,16 @@ def verify_connection(body: ConnectionVerifyIn, _actor: Actor):
 
 @router.get("/settings/connections/{name}/catalog", response_model=List[CatalogModelOut],
             summary="Catalogo dei modelli di una connessione (cache 10 min, fallback ai modelli noti)")
-def get_connection_catalog(name: str, response: Response, _actor: Actor):
+def get_connection_catalog(
+    name: str,
+    response: Response,
+    _actor: Actor,
+    phase: Optional[str] = Query(None, description="Fase per cui filtrare e ordinare i modelli consigliati"),
+):
     from rt.services.connections_service import connection_catalog, connection_names
     if name not in connection_names(_project_root()):
         raise ApiError(404, "connection_not_found", "Connessione inesistente.")
-    items, fallback = connection_catalog(_project_root(), name)
+    items, fallback = connection_catalog(_project_root(), name, phase=phase)
     if fallback:
         response.headers["X-Catalog-Fallback"] = "1"
     return items
@@ -607,6 +639,17 @@ def put_phase(job: str, body: PhaseIn, _actor: Actor):
     return snapshot(_project_root())
 
 
+@router.put("/settings/phases/{job}/temperature", response_model=Settings,
+            summary="Temperatura di una fase (null = valore consigliato da RT)")
+def put_phase_temperature(job: str, body: PhaseTemperatureIn, _actor: Actor):
+    from rt.services.connections_service import PHASES
+    from rt.services.settings_service import save_phase_temperature, snapshot
+    if job not in dict(PHASES) or job == "enrichment_image":
+        raise ApiError(404, "phase_not_found", "Fase non riconosciuta.")
+    _call(save_phase_temperature, _project_root(), job, body.temperature)
+    return snapshot(_project_root())
+
+
 @router.delete("/settings/phases/{job}", response_model=Settings,
                summary="Ripristina il ripiego predefinito per una fase (es. Chat dello Studio come la Revisione)")
 def delete_phase(job: str, _actor: Actor):
@@ -631,6 +674,14 @@ def put_route(job: str, role: str, body: RouteIn, actor: Actor):
     from rt.services.settings_service import save_route
     _call(save_route, _project_root(), job, role, body.provider, body.credential, body.model,
           body.base_url, body.round_robin, body.round_robin_credentials, batch=body.batch)
+    return get_route(job, role, actor)
+
+
+@router.delete("/settings/routes/{job}/{role}", response_model=RouteOut,
+               summary="Elimina la route secondaria di un job LLM (la primaria non si elimina)")
+def delete_route(job: str, role: str, actor: Actor):
+    from rt.services.settings_service import clear_route
+    _call(clear_route, _project_root(), job, role)
     return get_route(job, role, actor)
 
 

@@ -128,3 +128,22 @@ test('la barra si nasconde ma Ctrl/Cmd+B continua a formattare', async ({ page }
     }
   }
 })
+
+test('scrivere, aspettare il salvataggio e continuare: cursore e posizione dell’editor non cambiano', async ({ page }) => {
+  await loginViaLink(page)
+  const chir = await lesson(page, 'CHIRURGIA')
+  await page.goto(`/lezioni/${chir.id}`)
+  const doc = page.getByTestId('lesson-document')
+  await expect(doc.locator('.cm-line').first()).toBeVisible()
+  const line = doc.locator('.cm-line', { hasText: 'MOCK Correzione #1 ' }).first()
+  await line.click()
+  await page.keyboard.press('End')
+  const top = (await doc.boundingBox())!.y
+  await page.keyboard.type(' Prima parte')
+  await expect(status(page)).toHaveAttribute('data-status', 'saved', { timeout: 10_000 })
+  await page.waitForTimeout(1500)
+  expect((await doc.boundingBox())!.y).toBe(top)
+  await page.keyboard.type(' e seconda parte.')
+  await expect(doc.locator('.cm-line', { hasText: 'Prima parte e seconda parte.' })).toHaveCount(1)
+  await expect(status(page)).toHaveAttribute('data-status', 'saved', { timeout: 10_000 })
+})

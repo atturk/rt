@@ -9,7 +9,7 @@ def test_new_model_role_can_be_saved_without_existing_yaml(tmp_path, monkeypatch
     root = Path.cwd()
     with (root / "config" / "general.yaml").open("a") as f:
         f.write("credentials:\n  - name: openrouter\n    provider: openrouter\n    env_var: OPENROUTER_API_KEY\n")
-    for job in ("enrichment_writer", "enrichment_visualizer", "enrichment_image"):
+    for job in ("enrichment_writer", "enrichment_visualizer", "enrichment_judge", "enrichment_image"):
         save_route(root, job, "primary", "openrouter", "openrouter", "chosen-model",
                    "https://openrouter.ai/api/v1", False)
         assert route_settings(root, job, "primary")[:3] == ("openrouter", "openrouter", "chosen-model")
@@ -42,3 +42,18 @@ def test_automatic_enrichment_options(tmp_path, monkeypatch):
     res2 = automatic_enrichment(str(tmp_path), mock=True, ctx=ctx, with_enrichment=True)
     assert "skipped" not in res2
 
+
+
+def test_new_lesson_toggle_runs_explorer_even_with_decision_job_off(tmp_path, monkeypatch):
+    isolated_workspace(tmp_path, monkeypatch)
+    from rt.core.config import load_config
+    from rt.services.context import RunContext
+    from rt.services.pipeline_service import automatic_enrichment
+    cfg = load_config()
+    cfg.classifier.jobs['enrichment'].mode = 'off'
+    monkeypatch.setattr('rt.core.config.load_config', lambda: cfg)
+    calls = []
+    monkeypatch.setattr('rt.services.enrichment_service.analyze', lambda *a, **k: calls.append(1) or {'ok': True})
+    assert automatic_enrichment(str(tmp_path), mock=True, ctx=RunContext())['skipped'] == 'disabled'
+    assert automatic_enrichment(str(tmp_path), mock=True, ctx=RunContext(), with_enrichment=True) == {'ok': True}
+    assert calls == [1]

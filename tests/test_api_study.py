@@ -129,13 +129,13 @@ def test_generate_from_the_editor_writes_and_saves_the_prompt(api_client, ready,
     assert _job(api_client, accepted.json())["state"] == "succeeded"
     done = api_client.get(base).json()["elements"][0]
     assert done["status"] == "ready" and done["asset_image"] and done["mode"] == "static"
-    assert done["prompt"] == "Rappresenta fedelmente: Il cuore in sezione"
-    # Rigenera riusa il prompt salvato (niente regista).
+    assert done["brief"] is not None and done["concept"] == "Il cuore in sezione"
+    # Rigenera riusa la scheda salvata (niente regista).
     again = api_client.post(base + "/generate", json={"element_id": done["id"], "mock": True}).json()
     from rt.api.jobs import queue
     assert "write" not in queue().get(again["job_id"]).payload
     _drain(worker)
-    assert api_client.get(base).json()["elements"][0]["prompt"] == done["prompt"]
+    assert api_client.get(base).json()["elements"][0]["brief"] == done["brief"]
 
 
 @pytest.mark.parametrize('qtype', ['mista', 'quiz', 'mirata'])
@@ -236,3 +236,92 @@ def test_custom_multi_unit_question_is_returned_for_every_unit_id(api_client, re
     assert res.status_code == 200
     assert res.json()["id"] == "recall_multi_1"
     assert res.json()["remaining"] == 0
+
+
+def test_study_units_inherit_macro_section_images_without_duplicates(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from rt.pipeline.image_placement import DocumentImages
+    from rt.services import study_service
+
+    units = [
+        SimpleNamespace(unit_id="1.1", title="Prima", content="Testo 1.1"),
+        SimpleNamespace(unit_id="1.2", title="Seconda", content="Testo 1.2\n![Già inline](assets/images/shared.png#w=300)"),
+        SimpleNamespace(unit_id="1.3", title="Terza", content="Testo 1.3"),
+        SimpleNamespace(unit_id="2.1", title="Altra sezione", content="Testo 2.1"),
+    ]
+    draft = SimpleNamespace(units=units)
+    doc_images = DocumentImages(
+        by_macro={
+            "1": [
+                {"filename": "assets/images/macro1.png", "alt_text": "Schema sezione 1"},
+                {"filename": "assets/images/shared.png", "alt_text": "Condivisa"},
+            ],
+        },
+        carousel=False,
+        by_unit={
+            "1.1": [{"filename": "assets/images/shared.png", "alt_text": "Propria 1.1"}],
+        },
+    )
+    sections = [
+        {"unit_id": u.unit_id, "immagini_sezione": ["shared.png"] if u.unit_id == "1.1" else [],
+         "start_seconds": 0.0, "end_seconds": 10.0, "start_formatted": "00:00"}
+        for u in units
+    ]
+
+    monkeypatch.setattr("rt.pipeline.ledger.get_pending_issues", lambda _d: ([], []))
+    monkeypatch.setattr("rt.pipeline.recall.load_recall_bank", lambda _d: SimpleNamespace(questions=[]))
+    monkeypatch.setattr("rt.pipeline.ledger.load_resolved_draft", lambda _d: draft)
+    monkeypatch.setattr("rt.services.lesson_service.document_sections", lambda _d: sections)
+    monkeypatch.setattr("rt.pipeline.document_edits.load_document_edits", lambda _d: {})
+    monkeypatch.setattr(study_service, "_load_document_images", lambda _d: doc_images)
+
+    by_id = {u["id"]: u for u in study_service.study_units(str(tmp_path))}
+
+    # 1.1: shared.png è già propria → non duplicata e non marcata macro; macro1.png ereditata in coda
+    assert by_id["1.1"]["immagini_sezione"] == ["shared.png", "macro1.png"]
+    assert by_id["1.1"]["immagini_sezione_macro"] == ["macro1.png"]
+    assert by_id["1.1"]["content"].count("assets/images/shared.png") == 1
+    assert "![Schema sezione 1](assets/images/macro1.png)" in by_id["1.1"]["content"]
+
+    # 1.2: shared.png è già inline nel contenuto → non duplicata; solo macro1.png ereditata
+    assert by_id["1.2"]["immagini_sezione"] == ["macro1.png"]
+    assert by_id["1.2"]["immagini_sezione_macro"] == ["macro1.png"]
+    assert by_id["1.2"]["content"].count("assets/images/shared.png") == 1
+
+    # 1.3: nessuna propria né inline → entrambe ereditate
+    assert by_id["1.3"]["immagini_sezione"] == ["macro1.png", "shared.png"]
+    assert by_id["1.3"]["immagini_sezione_macro"] == ["macro1.png", "shared.png"]
+
+    # 2.1: altra sezione → nessuna immagine di ## 1.
+    assert by_id["2.1"]["immagini_sezione"] == []
+    assert by_id["2.1"]["immagini_sezione_macro"] == []
+    assert "macro1.png" not in by_id["2.1"]["content"]
+
+
+def test_study_api_returns_immagini_sezione_macro_without_changing_document(api_client, ready):
+    from rt.pipeline.add_images import get_images_dir
+    from rt.pipeline.image_placement import save_image_placement
+    from rt.pipeline.outline import load_outline
+    import json
+    import os
+
+    path, lid, _worker = ready
+    outline = load_outline(path)
+    macro_id = str(outline.macro_sections[0].id)
+    unit_ids = [u.id for u in outline.macro_sections[0].units]
+    images_dir = get_images_dir(path)
+    os.makedirs(images_dir, exist_ok=True)
+    with open(os.path.join(images_dir, "descriptions.json"), "w", encoding="utf-8") as f:
+        json.dump({"h1": {"filename": "assets/images/macro_only.png", "alt_text": "Macro slide"}}, f)
+    save_image_placement(path, macros={macro_id: ["h1"]}, units={}, carousel=False)
+
+    study_units = {u["id"]: u for u in api_client.get(f"/api/v1/lessons/{lid}/study").json()["units"]}
+    for uid in unit_ids:
+        assert "macro_only.png" in study_units[uid]["immagini_sezione"]
+        assert study_units[uid]["immagini_sezione_macro"] == ["macro_only.png"]
+        assert "assets/images/macro_only.png" in study_units[uid]["markdown"]
+
+    # Il documento non copia le immagini macro sulle sottounità
+    doc_sections = {s["unit_id"]: s for s in api_client.get(f"/api/v1/lessons/{lid}/document").json()["sections"]}
+    for uid in unit_ids:
+        assert "macro_only.png" not in doc_sections[uid].get("immagini_sezione", [])

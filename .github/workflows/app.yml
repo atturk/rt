@@ -177,7 +177,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/mnt" "$RUNNER_TEMP/Applications"
           hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/mnt" "$dmg"
           visible_items=$(ls -1 "$RUNNER_TEMP/mnt")
-          expected_items=$'Applications\nRT.app'
+          expected_items=$'Applications\nRT.app\nSe RT non si apre.txt'
+          test -s "$RUNNER_TEMP/mnt/Se RT non si apre.txt"
           if [ "$visible_items" != "$expected_items" ]; then
             echo "Elementi inattesi nel DMG: $visible_items"
             exit 1

@@ -109,7 +109,7 @@ def route_settings(project_root: Path, job: str, role: str) -> tuple[str, str, s
             bool(role == "primary" and data.get("round_robin")))
 
 
-def route_batch(project_root: Path, job: str, role: str) -> bool:
+def _route_dict(project_root: Path, job: str, role: str) -> dict:
     paths = find_job_yaml_paths(str(general_config_path(project_root).parent))
     if job == "recall" and job not in paths:
         previous = _legacy_recall_path(paths)
@@ -122,7 +122,46 @@ def route_batch(project_root: Path, job: str, role: str) -> bool:
             route = data["primary_routes"][0]
     else:
         route = (data.get("fallback") or {}).get(role) or {}
-    return bool(route.get("batch", False))
+    return route
+
+
+def route_batch(project_root: Path, job: str, role: str) -> bool:
+    return bool(_route_dict(project_root, job, role).get("batch", False))
+
+
+def route_temperature(project_root: Path, job: str) -> float | None:
+    value = _route_dict(project_root, job, "primary").get("temperature")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def save_phase_temperature(project_root: Path, job: str, temperature: float | None) -> str:
+    """Temperatura della route primaria di una fase (anche di tutte le chiavi in rotazione); None = consigliata."""
+    from rt.llm.temperature import TEMPERATURE_MAX, TEMPERATURE_MIN, clamp_temperature
+    if temperature is not None and not (TEMPERATURE_MIN <= float(temperature) <= TEMPERATURE_MAX):
+        raise ValueError(f"La temperatura va da {TEMPERATURE_MIN:g} a {TEMPERATURE_MAX:g}.")
+    paths = find_job_yaml_paths(str(general_config_path(project_root).parent))
+    if job == "recall" and job not in paths:
+        previous = _legacy_recall_path(paths)
+        if previous:
+            paths[job] = str(previous)
+    if job not in paths:
+        raise ValueError("Assegna prima un modello a questa fase.")
+    path = Path(paths[job])
+    data = _read_yaml(path)
+    if not (data.get("primary") or {}).get("model"):
+        raise ValueError("Assegna prima un modello a questa fase.")
+    value = clamp_temperature(temperature)
+    for route in [data.get("primary") or {}, *(data.get("primary_routes") or [])]:
+        if value is None:
+            route.pop("temperature", None)
+        else:
+            route["temperature"] = value
+    load_config()
+    JobRoutingConfig.model_validate(data)
+    _atomic_yaml(path, data)
+    return "Temperatura salvata."
 
 
 def route_round_robin_keys(project_root: Path, job: str) -> list[str]:
@@ -139,7 +178,7 @@ def save_route(project_root: Path, job: str, role: str, provider: str,
     if role not in ROUTE_ROLES or provider not in (*KNOWN_PROVIDER_DEFAULT_BASE_URLS, "openai_compatible"):
         raise ValueError("Ruolo o provider non riconosciuto.")
     paths = find_job_yaml_paths(str(general_config_path(project_root).parent))
-    if job in {"enrichment_writer", "enrichment_visualizer", "enrichment_image", "study_chat"} and job not in paths:
+    if job in {"enrichment_writer", "enrichment_visualizer", "enrichment_judge", "enrichment_image", "study_chat"} and job not in paths:
         target = general_config_path(project_root).parent / "rt" / f"{job}.yaml"
         target.parent.mkdir(parents=True, exist_ok=True)
         _atomic_yaml(target, {"primary": {}})
@@ -199,6 +238,28 @@ def save_route(project_root: Path, job: str, role: str, provider: str,
     JobRoutingConfig.model_validate(data)
     _atomic_yaml(path, data)
     return f"Modello {role} salvato per {job}."
+
+
+def clear_route(project_root: Path, job: str, role: str) -> str:
+    """Toglie la route secondaria di un job: resta solo la primaria. La primaria non si elimina
+    (è l'assegnazione della fase)."""
+    if role != "secondary":
+        raise ValueError("Si può eliminare solo la route secondaria.")
+    paths = find_job_yaml_paths(str(general_config_path(project_root).parent))
+    if job not in paths:
+        return f"Nessun modello secondario per {job}."
+    path = Path(paths[job])
+    data = _read_yaml(path)
+    if "secondary" not in data:
+        return f"Nessun modello secondario per {job}."
+    data.pop("secondary", None)
+    # La vecchia rotazione primaria+secondaria (senza primary_routes) senza secondaria non ha senso.
+    if data.get("round_robin") and not data.get("primary_routes"):
+        data["round_robin"] = False
+    load_config()
+    JobRoutingConfig.model_validate(data)
+    _atomic_yaml(path, data)
+    return f"Modello secondario eliminato per {job}."
 
 
 # Chiavi delle vecchie versioni (bot nei gruppi con i topic): si tolgono al primo salvataggio.
@@ -390,7 +451,7 @@ def snapshot(project_root: Path) -> dict[str, Any]:
     set_by_name = {c["name"]: c["set"] for c in credentials}
     connections = []
     all_connections = list_connections(project_root)  # legge molti YAML: una volta sola
-    from rt.llm.pricing import openrouter_batch_models
+    from rt.llm.pricing import auto_pricing, openrouter_batch_models
     from rt.llm.providers import get_provider
     has_openrouter_models = any(
         (conn.get("provider") or "") == "openrouter" and conn.get("models")
@@ -423,6 +484,8 @@ def snapshot(project_root: Path) -> dict[str, Any]:
             "batch_models": batch_models,
             "credentials": [{"name": n, "set": set_by_name.get(n, False)} for n in conn.get("credentials") or []],
         })
+    from rt.llm.temperature import model_supports_temperature, recommended_temperature
+    provider_of = {c["name"]: c["provider"] for c in connections}
     phases = []
     for job, label in PHASES:
         connection, model = phase_selection(project_root, job, all_connections)
@@ -432,7 +495,25 @@ def snapshot(project_root: Path) -> dict[str, Any]:
             "connection": connection,
             "model": model,
             "batch": route_batch(project_root, job, "primary"),
+            "temperature": route_temperature(project_root, job) if model else None,
+            "recommended_temperature": recommended_temperature(job, model),
+            # le immagini non hanno temperatura; per gli altri: False solo se il listino lo dice
+            "temperature_supported": (False if job == "enrichment_image"
+                                      else model_supports_temperature(provider_of.get(connection), model)),
         })
+    or_conn_names = {c["name"] for c in connections if c["provider"] == "openrouter"}
+    or_models: list[str] = []
+    for c in connections:
+        if c["name"] in or_conn_names:
+            or_models.extend(m for m in c["models"] if m)
+    for p in phases:
+        if p["connection"] in or_conn_names and p["model"]:
+            or_models.append(p["model"])
+    auto_pricing_map: dict[str, dict[str, dict[str, Any]]] = {}
+    for model_name in dict.fromkeys(or_models):
+        info = auto_pricing("openrouter", model_name)
+        if info is not None:
+            auto_pricing_map.setdefault("openrouter", {})[model_name] = info
     return {
         "transcription": {
             "engine": "custom" if cfg.transcription.engine == "custom" else "local",
@@ -454,6 +535,7 @@ def snapshot(project_root: Path) -> dict[str, Any]:
         "connections": connections,
         "credentials": credentials,
         "pricing": general.get("pricing") or {},
+        "auto_pricing": auto_pricing_map,
         "preferences": {
             "modalita_scaletta": cfg.ui.outline_mode,
             "secondi_approvazione": cfg.ui.outline_auto_approval_seconds,

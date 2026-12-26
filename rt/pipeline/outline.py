@@ -10,6 +10,7 @@ import math
 import os
 import json
 import re
+import time
 from typing import Dict, Any, List, Optional, Set
 from rt.core.models import Outline, OutlineUnit, Segment, SegmentsData, LessonTopics
 from rt.core.segments import load_segments_json, segment_content
@@ -221,6 +222,28 @@ def save_outline(outline: Outline, lesson_dir: str) -> None:
     fs.replace(tmp_path, path)
 
 
+OUTLINE_TRANSIENT_PAUSE_SECONDS = 20.0
+
+
+def _call_with_transient_pause(client, request):
+    """Come per la rielaborazione: se la rete cade anche dopo i ritentativi rapidi del client,
+    si aspetta un po' e si ritenta la scaletta una volta, invece di far fallire la fase."""
+    from rt.llm.cancel import raise_if_cancelled
+    from rt.pipeline.unit_failures import is_transient_failure
+    try:
+        return client.call_structured(**request)
+    except Exception as exc:
+        if not is_transient_failure(exc):
+            raise
+        LOG.warning("Scaletta: errore temporaneo (%s), nuovo tentativo tra %.0f s",
+                       type(exc).__name__, OUTLINE_TRANSIENT_PAUSE_SECONDS)
+        deadline = time.monotonic() + OUTLINE_TRANSIENT_PAUSE_SECONDS
+        while time.monotonic() < deadline:
+            raise_if_cancelled()
+            time.sleep(min(1.0, max(0.0, deadline - time.monotonic())))
+    return client.call_structured(**request)
+
+
 def _generate_validated_outline(
     client: LLMClient,
     system_prompt: str,
@@ -235,14 +258,9 @@ def _generate_validated_outline(
     current_prompt = final_user_prompt
     last_error = None
     for attempt in range(max_repair_attempts + 1):
-        outline = client.call_structured(
-            prompt=current_prompt,
-            system_prompt=system_prompt,
-            response_model=Outline,
-            job_name="outline",
-            lesson_dir=lesson_dir,
-            history=history or None,
-        )
+        request = dict(prompt=current_prompt, system_prompt=system_prompt, response_model=Outline,
+                       job_name="outline", lesson_dir=lesson_dir, history=history or None)
+        outline = _call_with_transient_pause(client, request)
         try:
             report = validate_outline(outline, segments_data)
             if additional_validation:

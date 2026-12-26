@@ -189,3 +189,41 @@ def test_estimate_configured_lesson_cost_halves_when_rewrite_uses_batch():
     batch_cost, _ = pricing.estimate_configured_lesson_cost(config=batch_cfg)
     assert sync_cost is not None and batch_cost is not None
     assert batch_cost == pytest.approx(sync_cost * 0.5, rel=1e-6)
+
+
+def test_delete_secondary_route_removes_it_and_keeps_primary(api_client, settings_ws):
+    conn_snap = _create_openrouter_conn(api_client)
+    cred_name = next(c["credentials"][0]["name"] for c in conn_snap["connections"] if c["name"] == "Studio OR")
+    body = {"provider": "openrouter", "model": "google/gemini-2.5-flash", "credential": cred_name}
+    assert api_client.put("/api/v1/settings/routes/review/primary", json=body).status_code == 200
+    res = api_client.put("/api/v1/settings/routes/review/secondary", json={**body, "model": "deepseek/deepseek-chat"})
+    assert res.status_code == 200, res.text
+    assert res.json()["model"] == "deepseek/deepseek-chat"
+
+    res_del = api_client.delete("/api/v1/settings/routes/review/secondary")
+    assert res_del.status_code == 200, res_del.text
+    assert res_del.json()["model"] == ""
+    assert api_client.get("/api/v1/settings/routes/review/secondary").json()["model"] == ""
+    assert api_client.get("/api/v1/settings/routes/review/primary").json()["model"] == "google/gemini-2.5-flash"
+    # Già eliminata: nessun errore.
+    assert api_client.delete("/api/v1/settings/routes/review/secondary").status_code == 200
+    # La primaria non si elimina.
+    assert api_client.delete("/api/v1/settings/routes/review/primary").status_code == 422
+
+
+def test_estimate_configured_lesson_cost_reads_current_config(monkeypatch):
+    """Senza config esplicita la stima legge la configurazione attuale (prima importava una funzione inesistente)."""
+    import rt.core.config as config_module
+
+    cfg = SimpleNamespace(
+        pricing={"openrouter": {"openai/gpt-6-luna": {"input_per_million": 0.1, "output_per_million": 0.5}}},
+        jobs={
+            "rewrite": SimpleNamespace(
+                primary=SimpleNamespace(is_configured=True, provider="openrouter", model="openai/gpt-6-luna", batch=False)
+            )
+        },
+    )
+    monkeypatch.setattr(config_module, "load_config", lambda *args, **kwargs: cfg)
+    cost, formatted = pricing.estimate_configured_lesson_cost()
+    assert cost is not None
+    assert formatted.startswith("circa ")

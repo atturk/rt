@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { api, unwrap, type Schemas } from './client'
+import { api, CSRF_COOKIE, CSRF_HEADER, readCookie, toApiError, unwrap, type Schemas } from './client'
 import { formData } from './jobStatus'
 
 export type RecallType = string
@@ -228,6 +228,39 @@ export function useAnswer(id: number) {
   })
 }
 
+export const recallApi = {
+  transcribe: async (lessonId: number, audio: File): Promise<{ text: string }> => {
+    const form = new FormData()
+    form.append('audio', audio)
+    const csrf = readCookie(CSRF_COOKIE)
+    let response: Response
+    try {
+      response = await fetch(`/api/v1/lessons/${lessonId}/recall/transcribe`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: csrf ? { [CSRF_HEADER]: csrf } : {},
+        body: form,
+      })
+    } catch {
+      throw toApiError(0, undefined)
+    }
+    let body: unknown = undefined
+    try {
+      body = await response.json()
+    } catch {
+      // ignore non-json
+    }
+    if (!response.ok) throw toApiError(response.status, body)
+    return body as { text: string }
+  },
+}
+
+export function useTranscribeRecallAudio(lessonId: number) {
+  return useMutation({
+    mutationFn: (audio: File) => recallApi.transcribe(lessonId, audio),
+  })
+}
+
 export function useAnswerVoice(id: number) {
   return useRecallMutation(id, (vars: { questionId: string; audio: Blob; isFollowup?: boolean; round?: number; mock?: boolean }) =>
     unwrap(
@@ -412,8 +445,8 @@ function useSubjectMutation<TVars, TData>(fn: (vars: TVars) => Promise<TData>) {
 export function useSubjectNext(materia: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (vars: { qtype: RecallType | 'mista'; exclude?: string }) =>
-      unwrap(api.POST('/api/v1/recall/subject/next', { params: { query: { materia, qtype: vars.qtype, exclude: vars.exclude } } })),
+    mutationFn: (vars: { qtype: RecallType | 'mista'; exclude?: string; questions?: string }) =>
+      unwrap(api.POST('/api/v1/recall/subject/next', { params: { query: { materia, qtype: vars.qtype, exclude: vars.exclude, questions: vars.questions || undefined } } })),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: subjectKeys.all })
     },

@@ -1,5 +1,137 @@
 # Novità di RT
 
+## 4.3.14b8 — 2026-12-26
+
+### Correzioni
+- Componenti: la percentuale del download del browser per i PDF sale con continuità invece che a scatti del 10%, con dimensione e velocità giuste; dopo un aggiornamento il browser vecchio resta finché il nuovo non è scaricato.
+- Editor: una lezione estesa con una nota di testo si può di nuovo modificare e salvare.
+
+## 4.3.14b7 — 2026-12-26
+
+### Novità
+- Studio: con una parola selezionata, L o il bottone della lettura veloce la fanno partire subito da quella parola, dopo il conto alla rovescia scelto. Si spegne in Impostazioni → Aspetto e lettura → Lettura veloce.
+- Stati delle unità: **Considera come appresa** fa contare uno stato tuo come appreso nell'avanzamento; colore e icona si scelgono da un pannellino aperto dall'icona dello stato.
+
+### Correzioni
+- Studio: gli stati personalizzati hanno il loro colore e nome negli anelli, nelle barre e nella legenda dei pannelli di avanzamento e della selezione multipla, senza contarli come «in apprendimento»; la legenda scorre su una riga.
+- Formule: comandi come \mathrm o \beta rimasti senza barra rovesciata si vedono di nuovo giusti, anche nelle lezioni già salvate.
+- Windows: il download del browser per i PDF rimasto «non riuscito (codice 4294967295)» dopo una chiusura forzata riparte da solo.
+- Dettagli della lezione d'esempio: il menu Materia mostra «Esempio» invece della prima materia dell'elenco.
+
+## 4.3.14b6 — 2026-12-26
+
+### Novità
+- **Sabato e domenica nel calendario**: in Impostazioni → Materie e calendario → Giorni nel calendario scegli i giorni mostrati (di partenza da lunedì a venerdì). Un giorno nascosto tiene il suo orario e ricompare riaccendendolo.
+- Con la rete lenta, cambiando pagina compare in alto «Carico…» se la pagina nuova tarda ad arrivare.
+- Impostazioni → Modelli per fase: **Prova** anche per Arricchitore, Visualizzazione e Controllo visivo.
+
+### Modifiche
+- «Nuova connessione» compare una volta sola: il pulsante in fondo alle connessioni apre il modulo al suo posto.
+- Le spiegazioni di «Modelli per fase» e «Avanzate» sono nella «i» accanto al titolo.
+- Aggiornamento delle fonti interrotto: «N di M unità già fatte» conta solo le unità di questo aggiornamento, e il ritentativo per rete instabile continua il contatore.
+- Scaletta: se la rete cade anche dopo i ritentativi rapidi, RT aspetta 20 secondi e ritenta una volta.
+
+### Correzioni
+- Modelli per fase: un nome di modello scritto a metà non si salva più uscendo dal campo; torna il modello salvato.
+- Estendi sulla lezione di esempio non fallisce più con «Una fonte rimossa svuota un'unità».
+- Aggiornamento interrotto: il messaggio è leggibile, compare una volta sola e senza «Riprova» accanto a «Riprendi».
+- Gli errori di rete dicono che la connessione si è interrotta, senza il dettaglio tecnico.
+- Menu dei modelli: non si vedono più due voci selezionate insieme.
+- Ripassi: le domande in attesa della Verifica si contano come nel pannello Domande; con sbagliate non ancora ripassabili il pulsante resta, spento, con il motivo.
+- Modalità zen: entrando dalla lettura normale non resta più spazio vuoto in fondo alla pagina con margini zen più larghi.
+- Windows: scaricando il browser per i PDF non si apre più una finestra nera di node accanto a RT.
+- Windows: dopo un aggiornamento la finestra di RT non resta più bloccata su «Carico…» («Non risponde»).
+- Componenti: se RT viene chiuso mentre scarica il browser per i PDF, il download riparte da solo al prossimo avvio invece di restare in errore.
+
+## 4.3.14b5 — 2026-12-25
+
+### Modifiche
+- Impostazioni → Modelli e connessioni: menu dei modelli come nella configurazione guidata (prezzo, Consigliato, temperatura) e righe delle fasi più compatte, con Prova a icona.
+- Aggiornamento delle fonti: gli errori di rete brevi vengono ritentati da soli; se l'aggiornamento si ferma, «Riprendi» rifà solo le unità mancanti.
+- Editor della Lezione: la graffetta sta subito dopo il timecode, le scorciatoie dell'unità dopo la graffetta.
+
+### Correzioni
+- Avanzamento studio: «Ripassa le sbagliate» non propone più domande in attesa della Verifica; nel ripasso mirato il contatore scende e alla fine compare «Hai ripassato tutte le sbagliate».
+- Avanzamento studio: i Ripassi dicono «X corrette · Y sbagliate su Z domande», con i singolari giusti.
+- Impostazioni → Modelli per fase: il costo stimato a lezione compare di nuovo (diceva sempre «stima non disponibile»).
+- Rete debole (telefono): durante il ricaricamento automatico resta «Carico…» e, se la pagina non arriva, un messaggio chiaro con Riprova al posto di errori tecnici.
+
+## 4.3.14b4 — 2026-12-25
+
+### Novità
+- **Avanzamento dello studio nei gruppi** di Lezioni: la «i» accanto alla puntina mostra lezioni finite, unità apprese, domande da fare e ultimo studio, con ripasso e prossima unità a un clic. Il riepilogo completo aggiunge ritmo e fine prevista, lezione per lezione, ripassi con le domande sbagliate da riprendere e i giorni di studio dell'ultimo anno.
+- **Temperatura per fase** in Impostazioni → Modelli e connessioni: termometro nel campo Modello. Senza scelta RT usa un valore consigliato per fase (0.3 per scaletta e rielaborazione) invece dell'1.0 di OpenRouter; spento per i modelli che non la usano.
+- **Prezzi automatici per OpenRouter** in Modelli e costi (in grigio); il costo di ogni chiamata è quello reale addebitato.
+- **Zoom e schermo intero negli elementi interattivi** dell'arricchimento: riduci, ingrandisci, adatta alla larghezza; il visore delle immagini occupa tutta la finestra.
+
+### Modifiche
+- Dettagli della selezione in due schede, Studio e Lavorazione e costi; le azioni hanno icona e scritta.
+- Nella pagina Lezione la graffetta degli allegati sta a destra del timecode, come nello Studio.
+- Studio: la barra «punti da verificare» si chiude con la X; i pallini sulle unità restano e la barra torna solo se compaiono nuovi punti.
+- Costi della lezione: nomi in italiano anche per prefiltro della verifica, fedeltà al trascritto, classificatore e rilevanza.
+- Route avanzate: una route secondaria salvata si elimina col cestino.
+
+### Correzioni
+- Arricchimento all'import: parte anche col modello decisionale spento, i testi lunghi dell'esploratore vengono accorciati invece di fallire e un'unità che fallisce non blocca le altre; l'interruttore della Nuova lezione è acceso se la modalità è automatica.
+- Verifica: per «Possibile errore del docente» resta la correzione proposta, modificabile e applicabile con ✓ (vale per le verifiche nuove o rifatte).
+- Verifica: una citazione con un refuso del modello viene ritrovata nel testo invece di risultare orfana.
+- Lezioni: in modalità selezione restano visibili il pallino di stato e l'anello delle unità studiate.
+
+## 4.3.14b3 — 2026-12-24
+
+### Novità
+- **Risposta a voce nei ripassi**: si fa nella riga sotto il campo. Il microfono registra e mostra un'onda col timer, oppure si carica un file audio; il trascritto arriva nel campo e si corregge prima di Rispondi. Il trascritto va dove si trova il cursore e si può caricare un audio anche mentre si registra.
+
+### Modifiche
+- Ripassi: Commenta e Salta diventano icone, la domanda non è più giustificata.
+- Arricchimento: le proposte nel testo compaiono solo col pannello Arricchimento aperto; «Sempre» in Aspetto e lettura › Proposte nel testo.
+- Arricchimento: schemi interattivi disegnati da un motore di impaginazione incluso in RT, con il testo misurato e un controllo che non ci siano sovrapposizioni; il Controllo visivo è spento di default.
+
+### Correzioni
+- Trascrizione con errori chiari (motore non pronto, file troppo grande, formato non supportato), anche nella chat dello Studio.
+
+## 4.3.14b2 — 2026-12-23
+
+### Novità
+
+- **Arricchimento rinnovato**: le idee sono di due tipi, elemento interattivo (grafico, funzione, schema, passaggi, simulazione) o immagine. Le istruzioni per il modello si scrivono solo quando premi Genera, gli elementi interattivi usano librerie incluse in RT (formule, grafici, geometria) e si controllano da soli prima di comparire.
+- **Card delle idee più leggere**: righe compatte nel pannello e, in fondo alle unità, un segnaposto o una riga a scelta in Aspetto e lettura.
+- **Unità sotto le immagini** in Media della lezione: clic per andare al punto del testo, doppio clic per spostarla, × per toglierla, + per aggiungerla a un'altra unità.
+- **Copia immagine** col tasto destro nello Studio e nel visore, a piena risoluzione.
+- **Modelli consigliati** aggiornati da una lista in rete, separata per fase; Generazione immagini mostra solo modelli che creano immagini.
+- **Modello decisionale nella configurazione guidata**, facoltativo.
+
+### Modifiche
+
+- Collocazione delle immagini più precisa, con un avviso se le pagine di una fonte sembrano di un'altra lezione.
+- Nello Studio il minuto della registrazione sta prima della graffetta; gli allegati delle sezioni si vedono anche nelle loro unità.
+- Librerie aggiornate per gli avvisi di sicurezza.
+
+### Correzioni
+
+- **Pausa** nei download dei componenti funziona subito anche con la rete ferma, anche su Windows.
+- Su Windows il convertitore delle presentazioni non fallisce più con «Accesso negato» dopo l'installazione.
+- Senza modello decisionale, o se il modello rifiuta, niente errori tecnici.
+- La riga di aggiornamento della lezione non mostra più «Estendi» al posto di «Ricostruisci».
+
+## 4.3.14b1 — 2026-12-21
+
+### Novità
+
+- **Più unità insieme nello Studio**: Shift+← → o Shift+clic sulla barra delle unità selezionano più unità; S ne cambia lo stato insieme (il primo S le rende uguali all'unità di partenza), ⌘K copia le keywords di tutte senza doppioni, ⌥⌘C le copia in Markdown.
+- **Installazione su Mac più chiara**: nel .dmg c'è il file «Se RT non si apre» con i passaggi di Apri comunque e il comando per il Terminale.
+
+### Modifiche
+
+- **Modifica del testo più tranquilla**: lo stato del salvataggio è una piccola icona fissa nella barra in alto, al posto delle scritte sopra il testo che spostavano l'editor; il cursore resta dove sei dopo il salvataggio; il documento finale si aggiorna una volta quando smetti di scrivere, e «Aggiornamento documento» non riempie più Lavorazioni.
+- **Novità nell'app**: mostra le versioni stabili e solo le beta della versione in prova.
+- **Timbro nel PDF**: «Rielaborato con RT» in alto a destra, allineato al QR.
+
+### Correzioni
+
+- RT parte anche se la configurazione contiene impostazioni di una versione più nuova: le ignora con un avviso nel registro.
+- Un'altra app sulla stessa porta non viene più scambiata per RT.
+
 ## 4.3.13 — 2026-12-19
 
 Raccoglie le beta da 4.3.13b1 a 4.3.13b8 e le ultime novità: Guida riscritta in una finestra a parte, domande vaste rinnovate, modalità zen migliorata, accesso più semplice dagli altri dispositivi.

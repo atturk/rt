@@ -302,6 +302,7 @@ class DocumentEditResult(BaseModel):
     build_status: str = Field(description="Stato del documento finale dopo il salvataggio (STALE se va ricreato)")
     build_reason: str
     orphan_issues: List[str] = Field(description="Issue il cui testo non è più nella bozza")
+    markdown: Optional[str] = Field(default=None, description="Markdown normalizzato come lo conserva il server")
 
 
 class Waveform(BaseModel):
@@ -640,6 +641,7 @@ SuggestedQuestionType = str
 
 class StudyUnit(BaseModel):
     immagini_sezione: List[str] = Field(default_factory=list)
+    immagini_sezione_macro: List[str] = Field(default_factory=list)
     start_formatted: Optional[str] = None
     suggested_qtype: Optional[SuggestedQuestionType] = None
     id: str
@@ -752,6 +754,10 @@ class RecallRegenerate(BaseModel):
 
 class RecallSkip(BaseModel):
     question_id: str
+
+
+class RecallTranscribeResponse(BaseModel):
+    text: str
 
 
 class RecallQuestionEdit(BaseModel):
@@ -1033,6 +1039,78 @@ class BatchPipelineRequest(BaseModel):
     lesson_ids: List[int] = Field(min_length=1, max_length=200)
     mode: Literal["run", "force", "reingest"] = "run"
     with_review: bool = False
+
+
+class StudySummaryRequest(BaseModel):
+    lesson_ids: List[int] = Field(min_length=1, max_length=500)
+
+
+class StudySummaryDay(BaseModel):
+    date: str
+    units: int = Field(description="Unità diventate apprese quel giorno (fra quelle apprese oggi)")
+    answers: int = Field(description="Risposte date ai ripassi quel giorno")
+
+
+class StudySummaryWeek(BaseModel):
+    date: str = Field(description="Fine della settimana")
+    learned: int = Field(description="Unità apprese a quella data")
+
+
+class StudyForecast(BaseModel):
+    status: Literal["ok", "few_data", "far", "done"] = Field(
+        description="ok: stima; few_data: dati insufficienti; far: oltre due anni; done: niente da studiare")
+    remaining: int = 0
+    per_week: Optional[float] = Field(None, description="Unità apprese a settimana (ritmo di calendario)")
+    active_days_per_week: Optional[float] = None
+    eta: Optional[str] = None
+    eta_min: Optional[str] = None
+    eta_max: Optional[str] = None
+
+
+class StudyRecallTotals(BaseModel):
+    answers: int
+    answered_questions: int
+    correct: int
+    wrong: int
+
+
+class StudyWrongQuestion(BaseModel):
+    lesson_id: int
+    question_id: str
+    unit_id: str
+    unit_title: str
+    lesson_title: str
+    question_text: str
+    answered_at: Optional[str] = None
+
+
+class StudyNextUnit(BaseModel):
+    lesson_id: int
+    unit_id: str
+    unit_title: str
+    lesson_title: str
+
+
+class StudySummary(BaseModel):
+    days: List[StudySummaryDay]
+    heatmap_start: str
+    today: str
+    active_days: int
+    streak: int
+    weekly: List[StudySummaryWeek]
+    forecast: StudyForecast
+    recall: StudyRecallTotals
+    wrong: List[StudyWrongQuestion]
+    next_unit: Optional[StudyNextUnit] = None
+
+
+class WrongRestoreRequest(BaseModel):
+    lesson_ids: List[int] = Field(min_length=1, max_length=500)
+    keys: Optional[List[str]] = Field(None, max_length=2000, description="Solo queste domande, come <id lezione>:<id domanda>")
+
+
+class WrongRestoreResult(BaseModel):
+    keys: List[str]
 
 
 class BatchPipelineQueued(BaseModel):

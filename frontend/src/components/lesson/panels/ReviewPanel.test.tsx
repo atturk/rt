@@ -699,7 +699,7 @@ it('una issue con $x^2$ nella correzione e nella spiegazione rende MathML e il d
   expect(textarea).toHaveValue('La funzione vale $x^2$.')
 })
 
-it('mostra Possibile errore del docente per origine docente, senza pulsante di correzione e con la prova', () => {
+it('mostra Possibile errore del docente per origine docente, con la correzione modificabile e la prova', () => {
   const teacherIssue: Schemas['IssueItem'] = {
     quote_status: 'found',
     needs_reconfirmation: false,
@@ -710,6 +710,7 @@ it('mostra Possibile errore del docente per origine docente, senza pulsante di c
       unit_id: '1.1',
       claim: "Tutta l'energia va nel condensatore.",
       reason: 'Metà dell’energia si dissipa nel resistore.',
+      suggested_fix: 'Metà dell’energia va nel condensatore.',
       origine: 'docente',
       prova: 'slide 8 e trascritto',
       nota: "Il docente dice che tutta l'energia va nel condensatore.",
@@ -722,8 +723,8 @@ it('mostra Possibile errore del docente per origine docente, senza pulsante di c
   expect(screen.getByText('Possibile errore del docente')).toBeInTheDocument()
   expect(screen.getByText('Prova: slide 8 e trascritto')).toBeInTheDocument()
   expect(screen.getByText("Nota: Il docente dice che tutta l'energia va nel condensatore.")).toBeInTheDocument()
-  expect(screen.queryByTestId('proposed-correction')).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Accetta la correzione' })).not.toBeInTheDocument()
+  expect(screen.getByTestId('proposed-correction')).toHaveTextContent('Metà dell’energia va nel condensatore.')
+  expect(screen.getByRole('button', { name: 'Accetta la correzione' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Mantieni il testo attuale' })).toBeInTheDocument()
 })
 

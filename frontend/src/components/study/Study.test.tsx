@@ -6,6 +6,8 @@ import { vi } from 'vitest'
 import { StudyFlow, UnitText } from './Study'
 import type { Lesson } from '@/lib/format'
 import { reviewKeys } from '@/api/hooks'
+import { api } from '@/api/client'
+import { PREFERENCES_KEY } from '@/lib/preferences'
 import type { Element as EnrichmentElement } from '@/api/enrichment'
 
 const LESSON: Lesson = {
@@ -46,6 +48,7 @@ const UNITS = [
 
 let mockSuggestions = false
 let mockEnrichmentElements: EnrichmentElement[] = []
+let mockUnits: typeof UNITS = UNITS
 const mockGenerate = vi.fn()
 const progress = vi.hoisted(() => ({ status: vi.fn(), read: vi.fn() }))
 vi.mock('@/api/studyProgress', () => ({
@@ -61,7 +64,7 @@ vi.mock('@/api/enrichment', async (importOriginal) => {
     }),
   }
 })
-beforeEach(() => { vi.clearAllMocks(); mockSuggestions = false; mockEnrichmentElements = [] })
+beforeEach(() => { vi.clearAllMocks(); mockSuggestions = false; mockEnrichmentElements = []; mockUnits = UNITS })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 vi.mock('@/api/recall', async (importOriginal) => {
@@ -70,7 +73,7 @@ vi.mock('@/api/recall', async (importOriginal) => {
     ...actual,
     useRecallTypes: () => ({ data: [...actual.BASE_RECALL_TYPES, { id: 'query-sql', nome: 'Query SQL', icona: 'Database', custom: true, available: false }] }),
     useStudyLesson: () => ({
-      data: { id: 1, units: UNITS.map(u => ({ ...u, suggested_qtype: 'mirata' })), has_audio: false, suggestions: mockSuggestions },
+      data: { id: 1, units: mockUnits.map(u => ({ ...u, suggested_qtype: 'mirata' })), has_audio: false, suggestions: mockSuggestions },
       isPending: false,
       isError: false,
     }),
@@ -88,15 +91,16 @@ function renderStudy(
   lessons: Lesson[] = [LESSON],
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  render(
+  const makeElement = () => (
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
         <CurrentLocation />
         <StudyFlow lessons={lessons} back={{ to: '/', label: 'Esci' }} />
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
-  return client
+  const result = render(makeElement())
+  return Object.assign(client, { rerenderStudy: () => result.rerender(makeElement()) })
 }
 
 describe('StudyFlow unit navigation', () => {
@@ -418,6 +422,16 @@ describe('StudyFlow unit navigation', () => {
   })
 })
 
+it('zen: l\'altezza della pagina di prima si toglie dopo il ripristino, niente spazio vuoto in fondo', async () => {
+  const height = vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(5000)
+  renderStudy()
+  fireEvent.keyDown(window, { key: 'z' })
+  const study = screen.getByTestId('study')
+  expect(study).toHaveAttribute('data-zen', 'true')
+  await waitFor(() => expect(study.style.minHeight).toBe(''))
+  height.mockRestore()
+})
+
 it('D apre il ripasso classico, Tornando allo Studio la zen resta accesa', () => {
   renderStudy()
   fireEvent.keyDown(window, { key: 'z' })
@@ -515,6 +529,20 @@ describe('Segnalazioni aperte nello Studio', () => {
     expect(link).toHaveAttribute('href', '/lezioni/1?panel=verifica')
   })
 
+  it('la X chiude la barra, che torna solo se i punti aperti aumentano', async () => {
+    localStorage.clear()
+    vi.spyOn(api, 'PUT').mockResolvedValue({ response: new Response(null, { status: 204 }) } as never)
+    vi.spyOn(api, 'GET').mockImplementation((() => new Promise(() => {})) as never)
+    const client = renderStudy('/', [{ ...LESSON, pending_issues: 2 }])
+    act(() => { client.setQueryData(PREFERENCES_KEY, {}) })
+    fireEvent.click(screen.getByTestId('study-pending-issues-dismiss'))
+    await waitFor(() => expect(screen.queryByTestId('study-pending-issues-banner')).not.toBeInTheDocument())
+    expect(api.PUT).toHaveBeenCalledWith('/api/v1/preferences/{name}', expect.objectContaining({ params: { path: { name: 'study.issues-banner-dismissed.1' } }, body: 2 }))
+    act(() => { client.setQueryData(PREFERENCES_KEY, { 'study.issues-banner-dismissed.1': 1 }) })
+    expect(await screen.findByTestId('study-pending-issues-banner')).toBeInTheDocument()
+    localStorage.clear()
+  })
+
   it('mostra il contrassegno sulle unità con segnalazioni aperte', async () => {
     const client = renderStudy('/', [{ ...LESSON, pending_issues: 1 }])
     act(() => {
@@ -543,7 +571,7 @@ describe('Elementi generati dell’arricchimento nello Studio', () => {
       {
         id: 'el-ready-43',
         unit_id: '4.3',
-        kind: 'infographic',
+        kind: 'interactive',
         title: 'Infografica 4.3 Pronta',
         mode: 'static',
         status: 'ready',
@@ -552,7 +580,7 @@ describe('Elementi generati dell’arricchimento nello Studio', () => {
       {
         id: 'el-dismissed-43',
         unit_id: '4.3',
-        kind: 'visualization',
+        kind: 'interactive',
         title: 'Visualizzazione 4.3 Ignorata',
         mode: 'interactive',
         status: 'dismissed',
@@ -561,7 +589,7 @@ describe('Elementi generati dell’arricchimento nello Studio', () => {
       {
         id: 'el-other-unit',
         unit_id: '4.4',
-        kind: 'visualization',
+        kind: 'interactive',
         title: 'Visualizzazione 4.4 Pronta',
         mode: 'interactive',
         status: 'ready',
@@ -719,6 +747,243 @@ describe('Copia dell’unità e selezione', () => {
     expect(writeText).toHaveBeenCalledTimes(1)
     expect(writeText.mock.calls[0][0]).toContain('## 1.1 Continuità didattica')
 
+    localStorage.clear()
+  })
+})
+
+describe('Selezione multipla delle unità', () => {
+  const FOUR_UNITS = [
+    ...UNITS,
+    { id: '2.2', title: 'Compenso respiratorio', html: '<p>Contenuto 4</p>', markdown: 'Contenuto 4', key_concepts: ['lezione frontale', 'Compenso'], questions: 0, pending: {} },
+  ]
+
+  function dotButtons() {
+    return Array.from(screen.getByTestId('study-dots').querySelectorAll('button'))
+  }
+
+  function barThick(button: HTMLButtonElement) {
+    return button.querySelector('span[data-status]')?.classList.contains('h-[7px]') ?? false
+  }
+
+  it('Shift+→ due volte da 1 seleziona barre 1–3, lascia il testo sull’unità 1 e aria-current sull’1', () => {
+    localStorage.clear()
+    renderStudy()
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true })
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true })
+
+    const buttons = dotButtons()
+    expect(buttons.map(barThick)).toEqual([true, true, true])
+    expect(buttons[0]).toHaveAttribute('aria-current', 'step')
+    expect(buttons[0]).not.toHaveAttribute('data-selected')
+    expect(buttons[1]).not.toHaveAttribute('aria-current')
+    expect(buttons[1]).toHaveAttribute('data-selected', 'true')
+    expect(buttons[1].getAttribute('aria-label')).toMatch(/, selezionata$/)
+    expect(buttons[2]).not.toHaveAttribute('aria-current')
+    expect(buttons[2]).toHaveAttribute('data-selected', 'true')
+    expect(buttons[2].getAttribute('aria-label')).toMatch(/, selezionata$/)
+    expect(screen.getByTestId('study-text')).toHaveAttribute('data-unit-id', '1.1')
+    expect(screen.getByText('3 unità selezionate').closest('[aria-live="polite"]')).toBeInTheDocument()
+  })
+
+  it('Shift+→ poi Shift+← restringe la selezione; Shift+← dall’àncora estende a sinistra', () => {
+    localStorage.clear()
+    renderStudy('/studio/lezione/1?unita=1.2')
+
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true })
+    expect(dotButtons().map(barThick)).toEqual([false, true, true])
+    expect(screen.getByText('2 unità selezionate')).toBeInTheDocument()
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft', shiftKey: true })
+    expect(dotButtons().map(barThick)).toEqual([false, true, false])
+    expect(screen.queryByText(/unità selezionate/)).not.toBeInTheDocument()
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft', shiftKey: true })
+    expect(dotButtons().map(barThick)).toEqual([true, true, false])
+    expect(dotButtons()[1]).toHaveAttribute('aria-current', 'step')
+    expect(dotButtons()[0]).toHaveAttribute('data-selected', 'true')
+    expect(screen.getByTestId('study-text')).toHaveAttribute('data-unit-id', '1.2')
+  })
+
+  it('freccia senza Shift naviga dagli estremi della selezione e la azzera', () => {
+    localStorage.clear()
+    mockUnits = FOUR_UNITS
+    renderStudy()
+
+    // Selezione 1–3, → apre la 4
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true })
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true })
+    expect(dotButtons().map(barThick)).toEqual([true, true, true, false])
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(screen.getByTestId('study-text')).toHaveAttribute('data-unit-id', '2.2')
+    expect(dotButtons().map(barThick)).toEqual([false, false, false, true])
+
+    // Selezione 2–3, ← apre la 1
+    fireEvent.click(dotButtons()[1])
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true })
+    expect(dotButtons().map(barThick)).toEqual([false, true, true, false])
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    expect(screen.getByTestId('study-text')).toHaveAttribute('data-unit-id', '1.1')
+    expect(dotButtons().map(barThick)).toEqual([true, false, false, false])
+  })
+
+  it('Shift+clic su una barra estende la selezione senza cambiare il testo', () => {
+    localStorage.clear()
+    renderStudy()
+    fireEvent.click(dotButtons()[2], { shiftKey: true })
+    expect(dotButtons().map(barThick)).toEqual([true, true, true])
+    expect(dotButtons()[0]).toHaveAttribute('aria-current', 'step')
+    expect(screen.getByTestId('study-text')).toHaveAttribute('data-unit-id', '1.1')
+    expect(screen.getByText('3 unità selezionate')).toBeInTheDocument()
+  })
+
+  it('S con stati diversi uniforma allo stato dell’àncora e il secondo S avanza tutte', () => {
+    localStorage.clear()
+    mockUnits = UNITS.map((u, i) => ({
+      ...u,
+      status: i === 0 ? 'in-apprendimento' : 'da-imparare',
+    })) as typeof UNITS
+    progress.status.mockImplementation(({ unitId, status }: { unitId: string; status: string }) => {
+      mockUnits = mockUnits.map(u => (u.id === unitId ? { ...u, status } : u)) as typeof UNITS
+    })
+
+    const client = renderStudy()
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true })
+    expect(dotButtons().map(barThick)).toEqual([true, true, false])
+
+    // Primo S: porta entrambe a in-apprendimento (stato dell'àncora)
+    fireEvent.keyDown(window, { key: 's' })
+    expect(progress.status).toHaveBeenNthCalledWith(1, { unitId: '1.1', status: 'in-apprendimento' })
+    expect(progress.status).toHaveBeenNthCalledWith(2, { unitId: '1.2', status: 'in-apprendimento' })
+    expect(screen.getByTestId('study-text')).toHaveAttribute('data-unit-id', '1.1')
+    expect(dotButtons().map(barThick)).toEqual([true, true, false])
+
+    // Aggiorna i dati della query mockata e premi S una seconda volta
+    client.rerenderStudy()
+    progress.status.mockClear()
+    fireEvent.keyDown(window, { key: 's' })
+    expect(progress.status).toHaveBeenNthCalledWith(1, { unitId: '1.1', status: 'appreso' })
+    expect(progress.status).toHaveBeenNthCalledWith(2, { unitId: '1.2', status: 'appreso' })
+  })
+
+  it('⌘K con selezione copia le keywords unite senza doppioni e mostra l’avviso corretto', async () => {
+    localStorage.clear()
+    const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+    mockUnits = FOUR_UNITS
+
+    renderStudy()
+    fireEvent.click(dotButtons()[3], { shiftKey: true })
+    fireEvent.keyDown(window, { key: 'k', [isMac ? 'metaKey' : 'ctrlKey']: true })
+
+    expect(writeText).toHaveBeenCalledWith('Continuità, didattica\nLezione frontale\nCompenso')
+    expect(await screen.findByText('Keywords copiate (3 da 4 unità)')).toBeInTheDocument()
+
+    // Selezione di sole unità senza keywords
+    cleanup()
+    writeText.mockClear()
+    renderStudy('/studio/lezione/1?unita=1.2')
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true })
+    fireEvent.keyDown(window, { key: 'k', [isMac ? 'metaKey' : 'ctrlKey']: true })
+    expect(writeText).not.toHaveBeenCalled()
+    expect(await screen.findByText('Le unità non hanno keywords')).toBeInTheDocument()
+  })
+
+  it('⌥⌘C con selezione copia il Markdown di tutte le unità separate da riga vuota', async () => {
+    localStorage.clear()
+    const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+
+    renderStudy()
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true })
+    fireEvent.keyDown(window, { key: 'c', [isMac ? 'metaKey' : 'ctrlKey']: true, altKey: true })
+
+    expect(writeText).toHaveBeenCalledTimes(1)
+    expect(writeText.mock.calls[0][0]).toContain('## 1.1 Continuità didattica')
+    expect(writeText.mock.calls[0][0]).toContain('\n\n## 1.2 Acidosi metabolica\n\nContenuto 2')
+    expect(await screen.findByText('Unità copiate in Markdown (2)')).toBeInTheDocument()
+  })
+
+  it('mousedown sul testo, Esc e clic senza Shift su una barra azzerano la selezione', () => {
+    localStorage.clear()
+    renderStudy()
+
+    // mousedown sul testo
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true })
+    expect(dotButtons().map(barThick)).toEqual([true, true, false])
+    fireEvent.mouseDown(screen.getByTestId('study-text'))
+    expect(dotButtons().map(barThick)).toEqual([true, false, false])
+
+    // Esc
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true })
+    expect(dotButtons().map(barThick)).toEqual([true, true, false])
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(dotButtons().map(barThick)).toEqual([true, false, false])
+
+    // clic senza Shift su una barra
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true })
+    expect(dotButtons().map(barThick)).toEqual([true, true, false])
+    fireEvent.click(dotButtons()[2])
+    expect(dotButtons().map(barThick)).toEqual([false, false, true])
+    expect(screen.getByTestId('study-text')).toHaveAttribute('data-unit-id', '2.1')
+  })
+
+  it('bordo della lezione e zen: Shift+→ non seleziona e non mostra il salto lezione', () => {
+    localStorage.clear()
+    renderStudy('/studio/lezione/1?unita=2.1')
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true })
+    expect(dotButtons().map(barThick)).toEqual([false, false, true])
+    expect(screen.queryByTestId('study-edge-right')).not.toBeInTheDocument()
+
+    // Zen: Shift+→ non seleziona
+    fireEvent.click(dotButtons()[0])
+    fireEvent.keyDown(window, { key: 'z' })
+    expect(screen.getByTestId('study')).toHaveAttribute('data-zen', 'true')
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true })
+    expect(dotButtons().map(barThick)).toEqual([true, false, false])
+    expect(screen.queryByText(/unità selezionate/)).not.toBeInTheDocument()
+  })
+
+  it('con il player audio aperto Shift+→ seleziona mentre → non cambia unità', () => {
+    localStorage.setItem('rt-device:study-audio-open', 'true')
+    renderStudy()
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true })
+    expect(dotButtons().map(barThick)).toEqual([true, true, false])
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(screen.getByTestId('study-text')).toHaveAttribute('data-unit-id', '1.1')
+    localStorage.clear()
+  })
+})
+
+describe('Lettura veloce dalla parola selezionata', () => {
+  async function openFromSelection() {
+    renderStudy('/studio/lezione/1')
+    await waitFor(() => expect(screen.getByTestId('study-rsvp-btn')).not.toHaveAttribute('aria-disabled', 'true'))
+    const text = screen.getByTestId('study-text')
+    const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.textContent ?? '').trim().length > 3 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP })
+    const node = walker.nextNode()!
+    const range = document.createRange()
+    range.setStart(node, 0)
+    range.setEnd(node, 3)
+    window.getSelection()!.removeAllRanges()
+    window.getSelection()!.addRange(range)
+    fireEvent.keyDown(window, { key: 'l' })
+    await waitFor(() => expect(screen.getByTestId('speed-reader')).toBeInTheDocument())
+  }
+
+  it('di base parte subito, col conto alla rovescia', async () => {
+    localStorage.clear()
+    await openFromSelection()
+    await waitFor(() => expect(screen.getByTestId('speed-reader-countdown')).toBeInTheDocument())
+  })
+
+  it('con l’opzione spenta si apre in pausa', async () => {
+    localStorage.clear()
+    localStorage.setItem('rt-pref:study.rsvp', JSON.stringify({ autoStartSelection: false }))
+    await openFromSelection()
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.queryByTestId('speed-reader-countdown')).not.toBeInTheDocument()
     localStorage.clear()
   })
 })

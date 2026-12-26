@@ -249,6 +249,8 @@ describe('lettura veloce', () => {
   })
 
   it('seleziono una parola a metà unità, premo L → la parola corrente è quella', async () => {
+    // Qui conta la parola di partenza: in pausa resta visibile (senza conto alla rovescia).
+    localStorage.setItem('rt-pref:study.rsvp', JSON.stringify({ autoStartSelection: false }))
     renderStudy()
     await waitFor(() => expect(screen.getByTestId('study-rsvp-btn')).not.toHaveAttribute('aria-disabled', 'true'))
     const text = screen.getByTestId('study-text')
@@ -263,6 +265,8 @@ describe('lettura veloce', () => {
   })
 
   it('seleziono a metà di una parola → parte da quella parola', async () => {
+    // Qui conta la parola di partenza: in pausa resta visibile (senza conto alla rovescia).
+    localStorage.setItem('rt-pref:study.rsvp', JSON.stringify({ autoStartSelection: false }))
     renderStudy()
     await waitFor(() => expect(screen.getByTestId('study-rsvp-btn')).not.toHaveAttribute('aria-disabled', 'true'))
     const text = screen.getByTestId('study-text')
