@@ -392,7 +392,12 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       else if (readingScroll.current) window.scrollTo?.({ top: readingScroll.current })
     }
     restore()
-    const frame = requestAnimationFrame(restore)
+    const frame = requestAnimationFrame(() => {
+      restore()
+      // L'altezza di prima serve solo a ritrovare il punto entrando in zen: poi la pagina
+      // segue il testo, così con margini zen più larghi non resta spazio vuoto in fondo.
+      if (zenActive) setZenMinHeight(0)
+    })
     return () => cancelAnimationFrame(frame)
   }, [zenActive, phase])
   const [notice, setNotice] = useState<{
