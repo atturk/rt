@@ -189,9 +189,9 @@ def test_week_view_resolution(rt_db):
 
     week = calendar_service.get_week_view("2026-10-12", db=rt_db)
     assert week.start_date == "2026-10-12"
-    assert week.end_date == "2026-10-16"
-    assert week.label == "12–16 ottobre"
-    assert len(week.days) == 5
+    assert week.end_date == "2026-10-18"
+    assert week.label == "12–18 ottobre"
+    assert len(week.days) == 7
 
     # Lunedì: 2 eventi (Data Mining da template, Clinica da override)
     monday = week.days[0]
@@ -252,8 +252,8 @@ def test_api_calendar_endpoints(client, rt_db):
     res_w = client.get("/api/v1/calendar/week?date=2026-10-12")
     assert res_w.status_code == 200
     w_data = res_w.json()
-    assert w_data["label"] == "12–16 ottobre"
-    assert len(w_data["days"]) == 5
+    assert w_data["label"] == "12–18 ottobre"
+    assert len(w_data["days"]) == 7
 
     # Day view
     res_d = client.get("/api/v1/calendar/day?date=2026-10-12")
@@ -745,3 +745,19 @@ def test_import_survives_template_split(rt_db, tmp_path, removed, caplog):
         assert events[0].lesson is not None
         assert events[0].key != payload['calendar_entry_id']
         assert finish_import(outcome, payload) is outcome
+
+
+def test_week_view_includes_saturday_and_sunday(rt_db):
+    """La settimana va da lunedì a domenica: le ore del weekend compaiono anche nella vista annuale."""
+    calendar_service.create_override(
+        schemas.CalendarOverrideCreate(date="2026-10-17", action="added", start_time="09:00", end_time="11:00", materia="Laboratorio"),
+        db=rt_db,
+    )
+    week = calendar_service.get_week_view("2026-10-14", db=rt_db)
+    assert [d.date for d in week.days][-2:] == ["2026-10-17", "2026-10-18"]
+    assert [d.day_name for d in week.days][-2:] == ["Sab", "Dom"]
+    assert [e.materia for e in week.days[5].events] == ["Laboratorio"]
+    year = calendar_service.get_year_view("2026-08-31", db=rt_db)
+    assert all(len(row.days) == 7 for row in year)
+    row = next(r for r in year if r.start_date == "2026-10-12")
+    assert [e.materia for e in row.days[5].events] == ["Laboratorio"]

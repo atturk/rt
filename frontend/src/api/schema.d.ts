@@ -544,7 +544,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Vista settimanale del calendario (lun–ven) con stati, lezioni e riassunto */
+        /** Vista settimanale del calendario (lun–dom) con stati, lezioni e riassunto */
         get: operations["get_week_view_api_v1_calendar_week_get"];
         put?: never;
         post?: never;

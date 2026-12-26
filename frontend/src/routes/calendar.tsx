@@ -70,11 +70,9 @@ function shiftDate(isoDate: string, daysOffset: number): string {
   return toLocalIso(d)
 }
 
-// Un giorno avanti o indietro saltando sabato e domenica (il calendario mostra lun–ven).
+// Un giorno avanti o indietro: il calendario mostra la settimana intera, lun–dom.
 function shiftWeekday(isoDate: string, step: 1 | -1): string {
-  let next = shiftDate(isoDate, step)
-  while ([0, 6].includes(fromLocalIso(next).getDay())) next = shiftDate(next, step)
-  return next
+  return shiftDate(isoDate, step)
 }
 
 function getTodayIso(): string {

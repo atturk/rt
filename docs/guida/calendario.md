@@ -1,6 +1,6 @@
 # Calendario
 
-L'orario settimanale delle tue lezioni, dal lunedì al venerdì. Lo apri con **Calendario** nella barra laterale.
+L'orario settimanale delle tue lezioni, dal lunedì alla domenica. Lo apri con **Calendario** nella barra laterale.
 
 ## Barra in alto
 

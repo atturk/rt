@@ -94,5 +94,5 @@ export function academicWeeks(year: number): string[] {
 export function weekMonth(monday: string): string { return shiftWeekDate(monday, 3).slice(0, 7) }
 export function weekTitle(monday: string, hours: number, changed = false): string {
   const short = (value: string) => date(value).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' })
-  return `Settimana ${isoWeek(monday).number} · ${short(monday)}–${short(shiftWeekDate(monday, 4))} ${monday.slice(0, 4)} · ${hours.toLocaleString('it-IT')} ore${changed ? ' · l’orario cambia da qui' : ''}`
+  return `Settimana ${isoWeek(monday).number} · ${short(monday)}–${short(shiftWeekDate(monday, 6))} ${monday.slice(0, 4)} · ${hours.toLocaleString('it-IT')} ore${changed ? ' · l’orario cambia da qui' : ''}`
 }
