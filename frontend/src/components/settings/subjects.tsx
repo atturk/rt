@@ -7,7 +7,9 @@ import { Alert } from '@/components/ui/alert'
 import { IconButton } from '@/components/ui/icon-button'
 import { Input } from '@/components/ui/input'
 import { usePreference } from '@/lib/preferences'
-import { ALL_CALENDAR_DAYS, CALENDAR_DAY_LETTERS, CALENDAR_DAY_NAMES, useCalendarDays } from '@/lib/calendarDays'
+import { ALL_CALENDAR_DAYS, CALENDAR_DAY_LETTERS, CALENDAR_DAY_NAMES, hoursOnWeekday, useCalendarDays } from '@/lib/calendarDays'
+import { calendarTransferApi } from '@/api/calendar'
+import { ConfirmDialog } from '@/components/ui/dialog'
 import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { CalendarScheduleSettings } from './CalendarScheduleSettings'
@@ -196,41 +198,79 @@ export function SubjectsCalendarSection() {
   )
 }
 
-/** Giorni mostrati nel calendario: chi non ha lezione nel fine settimana toglie sabato e domenica. */
+/** Giorni mostrati nel calendario: chi non ha lezione nel fine settimana toglie sabato e domenica.
+ *  Nascondere un giorno cambia solo la vista: l'orario resta e ricompare riaccendendolo. */
 function CalendarDaysRow() {
   const [days, setDays] = useCalendarDays()
+  const [pending, setPending] = useState<{ day: number; hours: number } | null>(null)
+  const [checking, setChecking] = useState(false)
+  const hide = async (day: number) => {
+    setChecking(true)
+    try {
+      const hours = hoursOnWeekday(await calendarTransferApi.export(), day)
+      if (hours > 0) setPending({ day, hours })
+      else setDays(days.filter(d => d !== day))
+    } catch {
+      // Orario non leggibile: meglio chiedere comunque.
+      setPending({ day, hours: 0 })
+    } finally {
+      setChecking(false)
+    }
+  }
   return (
-    <SettingsRow
-      label="Giorni nel calendario"
-      info="Giorni della settimana mostrati nel calendario. Almeno uno resta acceso."
-      testId="calendar-days"
-      control={
-        <div className="flex gap-1" role="group" aria-label="Giorni nel calendario">
-          {ALL_CALENDAR_DAYS.map(day => {
-            const on = days.includes(day)
-            return (
-              <Tooltip key={day} content={CALENDAR_DAY_NAMES[day]}>
-                {trigger => (
-                  <button
-                    {...trigger}
-                    type="button"
-                    aria-pressed={on}
-                    aria-label={CALENDAR_DAY_NAMES[day]}
-                    disabled={on && days.length === 1}
-                    onClick={() => setDays(on ? days.filter(d => d !== day) : [...days, day])}
-                    className={cn(
-                      'size-8 rounded-md border text-meta font-medium transition-colors disabled:cursor-not-allowed',
-                      on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:bg-muted',
-                    )}
-                  >
-                    {CALENDAR_DAY_LETTERS[day]}
-                  </button>
-                )}
-              </Tooltip>
-            )
-          })}
-        </div>
-      }
-    />
+    <>
+      <SettingsRow
+        label="Giorni nel calendario"
+        info="Giorni della settimana mostrati nel calendario. Un giorno nascosto tiene il suo orario: riaccendendolo ricompare."
+        testId="calendar-days"
+        control={
+          <div className="flex gap-1" role="group" aria-label="Giorni nel calendario">
+            {ALL_CALENDAR_DAYS.map(day => {
+              const on = days.includes(day)
+              return (
+                <Tooltip key={day} content={CALENDAR_DAY_NAMES[day]}>
+                  {trigger => (
+                    <button
+                      {...trigger}
+                      type="button"
+                      aria-pressed={on}
+                      aria-label={CALENDAR_DAY_NAMES[day]}
+                      disabled={checking || (on && days.length === 1)}
+                      onClick={() => { if (on) void hide(day); else setDays([...days, day]) }}
+                      className={cn(
+                        'size-8 rounded-md border text-meta font-medium transition-colors disabled:cursor-not-allowed',
+                        on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:bg-muted',
+                      )}
+                    >
+                      {CALENDAR_DAY_LETTERS[day]}
+                    </button>
+                  )}
+                </Tooltip>
+              )
+            })}
+          </div>
+        }
+      />
+      <ConfirmDialog
+        open={pending !== null}
+        title={pending ? `Nascondere il ${CALENDAR_DAY_NAMES[pending.day]}?` : ''}
+        confirmLabel="Nascondi"
+        onCancel={() => setPending(null)}
+        onConfirm={() => {
+          if (pending) setDays(days.filter(d => d !== pending.day))
+          setPending(null)
+        }}
+      >
+        {pending && pending.hours > 0 && (
+          <p>
+            In una o più settimane ci sono ore di lezione il {CALENDAR_DAY_NAMES[pending.day]}. La scelta vale per tutto il
+            calendario: non le vedrai più.
+          </p>
+        )}
+        <p className={pending && pending.hours > 0 ? 'mt-2' : undefined}>
+          L&apos;orario del {pending ? CALENDAR_DAY_NAMES[pending.day] : ''} resta salvato: se riaccendi il giorno, ricompare com&apos;era.
+        </p>
+      </ConfirmDialog>
+    </>
   )
 }

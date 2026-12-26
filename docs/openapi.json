@@ -2377,6 +2377,22 @@
       },
       "CalendarPasteRequest": {
         "properties": {
+          "days": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 7,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Giorni (0 = lunedì) da riscrivere: gli altri, nascosti nel calendario, restano com'erano. Vuoto = tutta la settimana.",
+            "title": "Days"
+          },
           "entries": {
             "items": {
               "$ref": "#/components/schemas/CalendarPasteEntry"

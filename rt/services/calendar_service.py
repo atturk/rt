@@ -718,6 +718,19 @@ def _day_view(
     )
 
 
+
+DEFAULT_VISIBLE_DAYS = (0, 1, 2, 3, 4)
+
+
+def visible_weekdays(session) -> set:
+    """Giorni mostrati nel calendario (preferenza «calendar.giorni», 0 = lunedì). I giorni nascosti
+    tengono il loro orario ma non contano in riepilogo e lezioni mancanti."""
+    from rt.db.models import Setting
+    row = session.get(Setting, "pref:calendar.giorni")
+    value = row.value if row is not None else None
+    days = {d for d in value if isinstance(d, int) and 0 <= d <= 6} if isinstance(value, list) else set()
+    return days or set(DEFAULT_VISIBLE_DAYS)
+
 def _event_end(ev: schemas.CalendarEventView) -> datetime.datetime:
     return datetime.datetime.combine(
         datetime.date.fromisoformat(ev.date),
@@ -741,7 +754,8 @@ def get_week_view(target_date_str: str, db=None) -> schemas.CalendarWeekView:
         resolved = _resolve_dates(session, previous_dates + week_dates, now)
 
         days = [_day_view(d, *resolved[d.isoformat()], today) for d in week_dates]
-        all_week_events = [ev for day in days for ev in day.events]
+        visible = visible_weekdays(session)
+        all_week_events = [ev for day in days if day.day_of_week in visible for ev in day.events]
 
         # Calcolo riassunto settimana (ⓘ)
         hours_total = sum(
@@ -754,6 +768,8 @@ def get_week_view(target_date_str: str, db=None) -> schemas.CalendarWeekView:
         # "Da recuperare": ore passate non seguite e senza lezione, in questa settimana e nella precedente
         to_recover: List[schemas.CalendarToRecoverItem] = []
         for d in previous_dates + week_dates:
+            if d.weekday() not in visible:
+                continue
             for ev in resolved[d.isoformat()][0]:
                 if ev.status == "nonseguita" and ev.lesson is None and _event_end(ev) < now:
                     to_recover.append(
@@ -878,7 +894,10 @@ def get_missing_lessons(db=None, *, now=None):
         first = parse_date(start)
         dates = [first + datetime.timedelta(days=i) for i in range((now.date() - first).days + 1)]
         subjects = {}
+        visible = visible_weekdays(session)
         for day, (events, _) in _resolve_dates(session, dates, now).items():
+            if parse_date(day).weekday() not in visible:
+                continue
             for ev in events:
                 if ev.lesson is not None or ev.status in {'annullata', 'saltare'} or _event_end(ev) >= now:
                     continue

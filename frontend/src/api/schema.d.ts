@@ -5229,6 +5229,11 @@ export interface components {
         };
         /** CalendarPasteRequest */
         CalendarPasteRequest: {
+            /**
+             * Days
+             * @description Giorni (0 = lunedì) da riscrivere: gli altri, nascosti nel calendario, restano com'erano. Vuoto = tutta la settimana.
+             */
+            days?: number[] | null;
             /** Entries */
             entries: components["schemas"]["CalendarPasteEntry"][];
             /** Weeks */

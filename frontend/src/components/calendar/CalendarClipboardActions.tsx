@@ -4,6 +4,7 @@ import { calendarApi, usePasteCalendar, type CalendarWeekView, type CalendarYear
 import { errorMessage } from '@/api/client'
 import { IconButton } from '@/components/ui/icon-button'
 import { Button } from '@/components/ui/button'
+import { useCalendarDays } from '@/lib/calendarDays'
 import { copyWeek, useWeekClipboard } from './weekClipboard'
 import { isoWeek } from './weekRange'
 
@@ -25,6 +26,7 @@ export function CalendarClipboardActions({ week, yearWeeks, selected, annual }: 
     window.addEventListener('pointerdown', close); window.addEventListener('keydown', key)
     return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', key) }
   }, [])
+  const [visibleDays] = useCalendarDays()
   const targets = annual ? selected : week ? [week.start_date] : []
   const source = annual ? (selected.length === 1 ? selected[0] : null) : week?.start_date
   const hasHours = annual ? yearWeeks.some(w => w.start_date === source && w.days.some(d => (d.events ?? []).length)) : !!week?.days.some(d => (d.events ?? []).length)
@@ -36,7 +38,8 @@ export function CalendarClipboardActions({ week, yearWeeks, selected, annual }: 
   }
   async function save(weeks: string[], entries: NonNullable<typeof clipboard>['entries']) {
     setError(null)
-    try { await paste.mutateAsync({ weeks, entries }); setConfirm(null); showNotice('paste') }
+    // Solo i giorni mostrati: l'orario dei giorni nascosti nelle settimane di arrivo resta com'era.
+    try { await paste.mutateAsync({ weeks, entries: entries.filter(e => visibleDays.includes(e.day_of_week)), days: visibleDays }); setConfirm(null); showNotice('paste') }
     catch (error) { setError(errorMessage(error)) }
   }
   return <div ref={root} className="relative flex items-center">

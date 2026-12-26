@@ -60,7 +60,7 @@ Prima di salvare, apri **Prova su un'unità**: scegli una lezione e un'unità e 
 - **Materie**: l'elenco che RT propone nel campo Materia, ciascuna con i suoi docenti. Un docente scritto in una lezione o nel calendario si aggiunge da solo.
 - Togli una materia con la X. La X c'è solo per le materie senza lezioni; se la materia è ancora nell'orario, RT te lo dice e la lascia.
 - **Avviso lezioni mancanti**: segnala le ore dell'orario per cui non hai ancora caricato la lezione.
-- **Giorni nel calendario**: i giorni della settimana che il calendario mostra (per esempio solo da lunedì a venerdì). Almeno uno resta acceso.
+- **Giorni nel calendario**: i giorni della settimana che il calendario mostra; di partenza da lunedì a venerdì. Un giorno nascosto tiene il suo orario, non conta nelle lezioni mancanti e non cambia quando incolli uno stampo; riaccendendolo ricompare.
 - **Orario del calendario**: esporta o importa l'orario settimanale in un file .rtcal. Importando, RT avvisa se sostituisce l'orario attuale. Vedi [Calendario](/guida/calendario).
 
 ## Editor e scorciatoie
