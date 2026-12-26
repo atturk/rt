@@ -121,7 +121,7 @@ export function CalendarWeekGrid({
         ))}
       </div>
 
-      {/* 5 Colonne dei giorni con blocchi ore */}
+      {/* Colonne dei giorni scelti, con blocchi ore */}
       {days.map((day) => {
         // Slot vuoti per aggiunta in modalità modifica
         const emptySlots: number[] = []

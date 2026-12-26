@@ -18843,7 +18843,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Vista settimanale del calendario (lun–ven) con stati, lezioni e riassunto",
+        "summary": "Vista settimanale del calendario (lun–dom) con stati, lezioni e riassunto",
         "tags": [
           "calendar"
         ]

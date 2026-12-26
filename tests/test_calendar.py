@@ -745,3 +745,19 @@ def test_import_survives_template_split(rt_db, tmp_path, removed, caplog):
         assert events[0].lesson is not None
         assert events[0].key != payload['calendar_entry_id']
         assert finish_import(outcome, payload) is outcome
+
+
+def test_week_view_includes_saturday_and_sunday(rt_db):
+    """La settimana va da lunedì a domenica: le ore del weekend compaiono anche nella vista annuale."""
+    calendar_service.create_override(
+        schemas.CalendarOverrideCreate(date="2026-10-17", action="added", start_time="09:00", end_time="11:00", materia="Laboratorio"),
+        db=rt_db,
+    )
+    week = calendar_service.get_week_view("2026-10-14", db=rt_db)
+    assert [d.date for d in week.days][-2:] == ["2026-10-17", "2026-10-18"]
+    assert [d.day_name for d in week.days][-2:] == ["Sab", "Dom"]
+    assert [e.materia for e in week.days[5].events] == ["Laboratorio"]
+    year = calendar_service.get_year_view("2026-08-31", db=rt_db)
+    assert all(len(row.days) == 7 for row in year)
+    row = next(r for r in year if r.start_date == "2026-10-12")
+    assert [e.materia for e in row.days[5].events] == ["Laboratorio"]
