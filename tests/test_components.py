@@ -1654,3 +1654,35 @@ def test_playwright_install_on_windows_calls_node_directly(monkeypatch):
     monkeypatch.setattr(_driver, "compute_driver_executable", lambda: ("C:/rt/node.exe", "C:/rt/cli.js"))
     assert components._playwright_install_command() == [
         "C:/rt/node.exe", "C:/rt/cli.js", "install", "chromium", "--only-shell"]
+
+
+def test_killed_browser_install_restarts_at_next_launch(api_client, isolated_data, monkeypatch):
+    """RT chiuso a forza durante il download (codice 4294967295 su Windows): non resta in errore."""
+    monkeypatch.setattr(components, "browser_available", lambda: True)
+
+    class KilledProc:
+        def __init__(self, cmd, *a, **kw):
+            self.pid = 424243
+            self.stdout = io.BytesIO(b"Downloading Chromium\n")
+            self.returncode = 0xFFFFFFFF
+
+        def poll(self):
+            return self.returncode
+
+        def wait(self):
+            return 0xFFFFFFFF
+
+    monkeypatch.setattr(components.subprocess, "Popen", KilledProc)
+    assert api_client.post("/api/v1/components/browser/download").status_code == 202
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline and components.is_download_active(components.BROWSER_ID):
+        time.sleep(0.02)
+    status = components.get_component(components.BROWSER_ID)
+    assert status["state"] == "not_downloaded" and status["error"] is None
+
+    started = []
+    monkeypatch.setattr(components, "auto_download_targets", lambda: [components.BROWSER_ID])
+    monkeypatch.setattr(components, "auto_downloads_enabled", lambda: True)
+    monkeypatch.setattr(components, "start_download", lambda cid: started.append(cid))
+    components.ensure_all_components(wait=False)
+    assert started == [components.BROWSER_ID]

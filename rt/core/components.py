@@ -1769,6 +1769,20 @@ def run_browser_download_sync(
                 "error": None,
             })
             return False
+        if rc < 0 or rc == 0xFFFFFFFF:
+            # Processo ucciso dall'esterno (RT chiuso a forza, spegnimento): non è un errore del
+            # download, al prossimo avvio riparte da solo invece di restare «interrotto al 0%».
+            tracker.fail("interrotto")
+            _write_component_state(BROWSER_ID, {
+                "state": "interrupted",
+                "auto_resume": True,
+                "pid": None,
+                "helper_pid": None,
+                "eta_seconds": None,
+                "eta_label": None,
+                "error": None,
+            })
+            return False
         if rc != 0:
             err_msg = last_line or f"Installazione browser non riuscita (codice {rc})."
             tracker.fail(err_msg[:200])
