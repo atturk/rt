@@ -21,6 +21,7 @@
 - Menu dei modelli: non si vedono più due voci selezionate insieme.
 - Ripassi: le domande in attesa della Verifica si contano come nel pannello Domande; con sbagliate non ancora ripassabili il pulsante resta, spento, con il motivo.
 - Modalità zen: entrando dalla lettura normale non resta più spazio vuoto in fondo alla pagina con margini zen più larghi.
+- Windows: scaricando il browser per i PDF non si apre più una finestra nera di node accanto a RT.
 
 ## 4.3.14b5 — 2026-12-25
 

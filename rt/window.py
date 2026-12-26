@@ -2277,6 +2277,13 @@ def _run_window(
                 current_url = window.get_current_url() or ""
             except Exception:
                 current_url = ""
+            if not current_url:
+                # Su Windows get_current_url può tornare vuoto per la schermata di avvio:
+                # chiedi l'indirizzo alla pagina, se no la prova della CI gira sullo splash.
+                try:
+                    current_url = str(window.evaluate_js("location.href") or "")
+                except Exception:
+                    current_url = ""
             if current_url and not current_url.startswith("http"):
                 return
             current_base = api._base_url or (base_url or "")
