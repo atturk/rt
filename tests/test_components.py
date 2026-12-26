@@ -224,7 +224,7 @@ def test_browser_download_parses_progress_logs_and_deletes(api_client, isolated_
             break
         time.sleep(0.02)
     assert b["state"] == "ready"
-    assert commands == [[sys.executable, "-m", "playwright", "install", "chromium", "--only-shell"]]
+    assert commands == [components._playwright_install_command()]
     log_text = (isolated_data / "logs" / "browser-install.log").read_text(encoding="utf-8")
     assert "45% of 105.4 MiB" in log_text
 
