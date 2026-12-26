@@ -1700,3 +1700,16 @@ def test_saved_killed_browser_error_counts_as_interrupted(isolated_data, monkeyp
         "state": "error", "error": "Installazione browser non riuscita (codice 1).",
     })
     assert components.get_component(components.BROWSER_ID)["state"] == "error"
+
+
+def test_cleanup_keeps_old_shell_until_new_revision_is_installed(isolated_data, monkeypatch):
+    """Il browser vecchio resta come riserva finché quello nuovo non è scaricato."""
+    monkeypatch.setattr(components, "current_playwright_headless_revision", lambda: "1300")
+    old_shell = isolated_data / "browsers" / "chromium_headless_shell-1259"
+    old_shell.mkdir(parents=True)
+    (old_shell / "data.bin").write_bytes(b"a")
+    components.cleanup_old_browsers()
+    assert old_shell.exists()
+    (isolated_data / "browsers" / "chromium_headless_shell-1300").mkdir()
+    components.cleanup_old_browsers()
+    assert not old_shell.exists()

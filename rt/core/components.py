@@ -324,6 +324,9 @@ def cleanup_old_browsers(target: Optional[str] = None) -> int:
     if not os.path.isdir(folder):
         return 0
     current_rev = current_playwright_headless_revision()
+    # Finché la revisione nuova non c'è, la vecchia resta: è il browser di riserva per PDF e
+    # arricchimento se il download fallisce (prima si cancellava subito e RT restava senza).
+    keep_old_shell = not (current_rev and os.path.isdir(os.path.join(folder, f"chromium_headless_shell-{current_rev}")))
     freed = 0
     removed: List[str] = []
     for name in sorted(os.listdir(folder)):
@@ -334,7 +337,7 @@ def cleanup_old_browsers(target: Optional[str] = None) -> int:
             remove = True
         elif name.startswith("chromium_headless_shell-"):
             rev = name[len("chromium_headless_shell-"):]
-            if current_rev and rev != current_rev:
+            if current_rev and rev != current_rev and not keep_old_shell:
                 remove = True
         if not remove:
             continue
