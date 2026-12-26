@@ -14,7 +14,7 @@ Un pallino su **Lavorazione delle lezioni** indica che manca un componente; su *
 - **Copia**: cosa resta del formato quando copi testo da una lezione (grassetto, corsivo, evidenziazioni, colore).
 - **PDF esportati**: il logo «Rielaborato con RT» con il QR del sito nella prima pagina. È lo stesso interruttore di [Supporta RT](#supporta-rt).
 - **File salvati** (solo nell'app): apre il Finder (Esplora file su Windows) sul file appena esportato.
-- **Lettura veloce**: velocità, lettera evidenziata, pausa a fine frase, font per dislessia e suono per la lettura una parola alla volta dello [Studio](/guida/studio).
+- **Lettura veloce**: velocità, lettera evidenziata, pausa a fine frase, partenza subito dalla parola selezionata, font per dislessia e suono per la lettura una parola alla volta dello [Studio](/guida/studio).
 - **Audio**: velocità di riproduzione predefinita dell'audio delle lezioni.
 - **Avvio all'accesso** (solo Mac): RT parte quando accedi al Mac, così le lavorazioni interrotte da un riavvio ripartono da sole.
 

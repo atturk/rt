@@ -562,6 +562,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       startAt = { node: range.startContainer, offset: range.startOffset }
     }
     setReaderStartAt(startAt)
+    // Dalla parola selezionata la lettura parte da sola, se l'utente non l'ha spento.
+    resumeReader.current = Boolean(startAt) && rsvpPrefs.autoStartSelection
     savedSelectionRange.current = null
     window.getSelection()?.removeAllRanges()
 
@@ -571,7 +573,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     setReaderMounted(true)
     setIndexOpen(false)
     setDetailsOpen(false)
-  }, [textRoot, getSelectionRange, setSpeedReading, setReaderMounted, setIndexOpen, setDetailsOpen, setReaderStartAt, setReaderOpenId])
+  }, [textRoot, getSelectionRange, setSpeedReading, setReaderMounted, setIndexOpen, setDetailsOpen, setReaderStartAt, setReaderOpenId, rsvpPrefs.autoStartSelection])
 
   // Tasto P: apre e chiude il player audio, sia nello Studio sia nella lettura veloce.
   const studyHasAudio = Boolean(loaded?.has_audio)

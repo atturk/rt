@@ -80,7 +80,7 @@ La chat non si apre in modalità zen né nella lettura veloce.
 
 ## Lettura veloce
 
-**L** mostra il testo una parola alla volta al centro dello schermo. Parte dalla parola che hai selezionato, altrimenti dall'inizio dell'unità. Il player audio si mette in pausa.
+**L** mostra il testo una parola alla volta al centro dello schermo. Parte dalla parola che hai selezionato, altrimenti dall'inizio dell'unità. Se hai selezionato una parola, la lettura parte subito, dopo il conto alla rovescia. Per aprirla in pausa spegni **Parti subito dalla parola selezionata** in [Impostazioni › Aspetto e lettura](/guida/impostazioni#aspetto-e-lettura). Il player audio si mette in pausa.
 
 **Spazio** avvia e ferma, **←** e **→** saltano di una frase, **↑** e **↓** cambiano la velocità (da 100 a 900 parole al minuto). **L** o **Esc** tornano allo Studio, anche senza fermare: il testo si sposta sull'ultima parola letta, al centro dello schermo, e la evidenzia per un attimo. Gli altri tasti sono in [Scorciatoie](/guida/scorciatoie#lettura-veloce).
 

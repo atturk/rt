@@ -261,6 +261,7 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
           />
         }
       />
+      <SettingsSwitch id="rsvp-autostart" label="Parti subito dalla parola selezionata" checked={rsvp.autoStartSelection} onChange={autoStartSelection => setRsvp({ ...rsvp, autoStartSelection })} />
       <SettingsSwitch id="rsvp-dyslexic" label="Font per dislessia" checked={rsvp.dyslexic} onChange={dyslexic => setRsvp({ ...rsvp, dyslexic })} />
       <SettingsSwitch id="rsvp-sound" label="Suono a ogni parola" checked={rsvp.sound} onChange={sound => setRsvp({ ...rsvp, sound })} />
     </SettingsGroup>

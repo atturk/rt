@@ -955,3 +955,35 @@ describe('Selezione multipla delle unità', () => {
     localStorage.clear()
   })
 })
+
+describe('Lettura veloce dalla parola selezionata', () => {
+  async function openFromSelection() {
+    renderStudy('/studio/lezione/1')
+    await waitFor(() => expect(screen.getByTestId('study-rsvp-btn')).not.toHaveAttribute('aria-disabled', 'true'))
+    const text = screen.getByTestId('study-text')
+    const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.textContent ?? '').trim().length > 3 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP })
+    const node = walker.nextNode()!
+    const range = document.createRange()
+    range.setStart(node, 0)
+    range.setEnd(node, 3)
+    window.getSelection()!.removeAllRanges()
+    window.getSelection()!.addRange(range)
+    fireEvent.keyDown(window, { key: 'l' })
+    await waitFor(() => expect(screen.getByTestId('speed-reader')).toBeInTheDocument())
+  }
+
+  it('di base parte subito, col conto alla rovescia', async () => {
+    localStorage.clear()
+    await openFromSelection()
+    await waitFor(() => expect(screen.getByTestId('speed-reader-countdown')).toBeInTheDocument())
+  })
+
+  it('con l’opzione spenta si apre in pausa', async () => {
+    localStorage.clear()
+    localStorage.setItem('rt-pref:study.rsvp', JSON.stringify({ autoStartSelection: false }))
+    await openFromSelection()
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.queryByTestId('speed-reader-countdown')).not.toBeInTheDocument()
+    localStorage.clear()
+  })
+})
