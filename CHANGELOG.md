@@ -22,6 +22,7 @@
 - Ripassi: le domande in attesa della Verifica si contano come nel pannello Domande; con sbagliate non ancora ripassabili il pulsante resta, spento, con il motivo.
 - Modalità zen: entrando dalla lettura normale non resta più spazio vuoto in fondo alla pagina con margini zen più larghi.
 - Windows: scaricando il browser per i PDF non si apre più una finestra nera di node accanto a RT.
+- Windows: dopo un aggiornamento la finestra di RT non resta più bloccata su «Carico…» («Non risponde»).
 
 ## 4.3.14b5 — 2026-12-25
 

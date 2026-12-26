@@ -136,35 +136,46 @@ def _send_window_signal(action: str, pid: Optional[int] = None, timeout: float =
 
 
 def _bring_to_front_windows(window, title: str = "RT") -> None:
-    """Su Windows (riapertura dopo --after-update) porta la finestra davanti alle altre."""
+    """Su Windows (riapertura dopo --after-update) porta la finestra davanti alle altre.
+
+    Tutto passa dal thread dell'interfaccia con BeginInvoke, che non aspetta: pywebview imposta
+    TopMost direttamente dal thread chiamante, e quella chiamata incrociata, insieme agli Invoke
+    sincroni di show/restore, poteva bloccare la finestra appena riaperta («Non risponde»).
+    """
     if sys.platform != "win32":
         return
-    for method in ("show", "restore"):
-        fn = getattr(window, method, None)
-        if callable(fn):
+    try:
+        from System import Action
+        from System.Windows.Forms import FormWindowState
+        form = window.native
+
+        def front():
             try:
-                fn()
+                form.Show()
+                if form.WindowState == FormWindowState.Minimized:
+                    form.WindowState = FormWindowState.Normal
+                form.TopMost = True
+                form.TopMost = False
+                form.Activate()
             except Exception:
                 pass
-    try:
-        window.on_top = True
-        window.on_top = False
+
+        form.BeginInvoke(Action(front))
     except Exception:
         pass
     try:
+        # SetForegroundWindow non manda messaggi sincroni alla finestra: si può chiamare da qui.
         from ctypes import wintypes
         user = ctypes.windll.user32
         user.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
         user.FindWindowW.restype = wintypes.HWND
         user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
-        user.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
         user.SetForegroundWindow.argtypes = [wintypes.HWND]
         hwnd = user.FindWindowW(None, title)
         if hwnd:
             owner = wintypes.DWORD()
             user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
             if owner.value == os.getpid():
-                user.ShowWindow(hwnd, 9)  # SW_RESTORE
                 user.SetForegroundWindow(hwnd)
     except Exception:
         pass
