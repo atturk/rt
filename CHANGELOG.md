@@ -1,5 +1,39 @@
 # Novità di RT
 
+## 4.3.14 — 2026-12-26
+
+Raccoglie le beta da 4.3.14b1 a 4.3.14b7: avanzamento dello studio nei gruppi con gli stati personalizzati, arricchimento rinnovato, risposta a voce nei ripassi, temperatura per fase e prezzi automatici, sabato e domenica nel calendario.
+
+### Novità
+
+- **Avanzamento dello studio nei gruppi** di Lezioni: la «i» accanto alla puntina mostra lezioni finite, unità apprese, domande da fare e ultimo studio, con ripasso e prossima unità a un clic. Il riepilogo completo aggiunge ritmo e fine prevista, lezione per lezione, ripassi con le domande sbagliate da riprendere e i giorni di studio dell'ultimo anno.
+- **Arricchimento rinnovato**: le idee sono di due tipi, elemento interattivo (grafico, funzione, schema, passaggi, simulazione) o immagine. Le istruzioni per il modello si scrivono solo quando premi Genera; gli elementi interattivi usano librerie incluse in RT, si controllano da soli prima di comparire e hanno zoom e schermo intero. Card delle idee più leggere, proposte nel testo solo col pannello aperto (o sempre, da Aspetto e lettura).
+- **Risposta a voce nei ripassi**: microfono con onda e timer, oppure un file audio; il trascritto arriva nel campo e si corregge prima di Rispondi.
+- **Temperatura per fase** e **prezzi automatici per OpenRouter** in Impostazioni → Modelli e connessioni; il costo di ogni chiamata è quello reale addebitato.
+- **Sabato e domenica nel calendario**: in Impostazioni → Materie e calendario → Giorni nel calendario scegli i giorni mostrati (di partenza da lunedì a venerdì). Un giorno nascosto tiene il suo orario.
+- **Più unità insieme nello Studio**: Shift+← → o Shift+clic selezionano più unità; S ne cambia lo stato insieme, ⌘K copia le keywords di tutte.
+- **Unità sotto le immagini** in Media della lezione: clic per andare al punto del testo, doppio clic per spostarla, × per toglierla, + per aggiungerla a un'altra unità.
+- **Lettura veloce che parte subito**: dallo Studio, selezionando una parola e premendo L, la lettura veloce parte da lì senza premere Spazio (con il timer scelto). Si può spegnere dalle Impostazioni.
+- **Stati personalizzati nei grafici di avanzamento**, ognuno col suo colore e nome; con «Considera come appresa» uno stato tuo conta come appreso.
+- **Copia immagine** col tasto destro nello Studio e nel visore, a piena risoluzione.
+- **Modelli consigliati** aggiornati da una lista in rete, separata per fase; **modello decisionale facoltativo** nella configurazione guidata.
+- **Installazione su Mac più chiara**: nel .dmg c'è il file «Se RT non si apre».
+
+### Modifiche
+
+- Impostazioni → Modelli e connessioni: menu dei modelli come nella configurazione guidata (prezzo, Consigliato, temperatura), righe delle fasi compatte con Prova a icona (anche per Arricchitore, Visualizzazione e Controllo visivo), «Nuova connessione» una volta sola.
+- Aggiornamento delle fonti: gli errori di rete vengono ritentati da soli, anche durante la scaletta; se l'aggiornamento si ferma, «Riprendi» rifà solo le unità mancanti.
+- Modifica del testo più tranquilla: lo stato del salvataggio è una piccola icona fissa nella barra in alto e il cursore resta dove sei.
+- Dettagli della selezione in due schede, Studio e Lavorazione e costi.
+- La graffetta degli allegati sta subito dopo il timecode, nella Lezione e nello Studio.
+- Ripassi: Commenta e Salta diventano icone. Studio: la barra «punti da verificare» si chiude con la X.
+- Collocazione delle immagini più precisa; timbro «Rielaborato con RT» nel PDF; Novità mostra le versioni stabili e solo le beta della versione in prova.
+- Con la rete lenta, cambiando pagina compare «Carico…».
+
+### Correzioni
+
+- Su Windows la finestra non resta più bloccata su «Carico…» dopo un aggiornamento, non compare più la console di node e il browser per i PDF riparte da solo se il download si interrompe (il vecchio resta finché il nuovo non c'è); formule con \mathrm o \beta senza barra rovesciata di nuovo giuste, anche nelle lezioni salvate; una lezione estesa con una nota di testo si può di nuovo modificare; costo stimato a lezione di nuovo visibile; un nome di modello scritto a metà non si salva più; Pausa nei download dei componenti funziona anche con la rete ferma; su Windows il convertitore delle presentazioni non fallisce più con «Accesso negato»; Verifica: citazioni con refusi ritrovate e correzione proposta per «Possibile errore del docente»; Estendi sulla lezione di esempio funziona; messaggi di rete e di aggiornamento interrotto leggibili; modalità zen senza spazio vuoto in fondo; RT parte anche con impostazioni di una versione più nuova; altre piccole correzioni.
+
 ## 4.3.14b7 — 2026-12-26
 
 ### Novità
