@@ -2467,11 +2467,36 @@ a { color: inherit; }
       var s = sez[k], top = s.getBoundingClientRect().top + scrollY - H, h = s.offsetHeight;
       return Math.max(0, h >= alto() ? top : top - (alto() - h) / 2);
     }
-    var auto = false, autoT;
+    // movimento di aggancio: parte piano, accelera e frena piano (non lineare); si ferma se l'utente tocca rotellina, trackpad o tasti
+    var auto = false, raf = 0, H0 = document.documentElement;
+    function ferma() { if (raf) cancelAnimationFrame(raf); raf = 0; auto = false; H0.style.scrollBehavior = ''; }
+    function morbido(t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
     function centra(k) {
-      auto = true; clearTimeout(autoT); autoT = setTimeout(function () { auto = false; }, 900);
-      window.scrollTo({ top: pos(k), behavior: riduci ? 'auto' : 'smooth' });
+      ferma();
+      var da = scrollY, a = pos(k), d = a - da;
+      if (riduci || Math.abs(d) < 2) { H0.style.scrollBehavior = 'auto'; window.scrollTo(0, a); H0.style.scrollBehavior = ''; return; }
+      var dur = Math.min(1000, 520 + Math.abs(d) * .35), t0 = performance.now();
+      auto = true; H0.style.scrollBehavior = 'auto';
+      (function passo(ora) {
+        var t = Math.min(1, (ora - t0) / dur);
+        window.scrollTo(0, da + d * morbido(t));
+        if (t < 1) raf = requestAnimationFrame(passo); else { raf = 0; auto = false; H0.style.scrollBehavior = ''; }
+      })(t0);
     }
+    /* Trackpad: il browser non dice se le dita sono appoggiate, ma lo si capisce dal ritmo degli eventi della rotellina.
+       Dita che trascinano piano = spostamenti piccoli e irregolari, quindi si aspetta di più prima di agganciare;
+       dita sollevate = scia d'inerzia che si spegne (spostamenti che calano fino a 1-3 px), quindi si aggancia appena finisce;
+       rotellina del mouse = scatti grandi e staccati, quindi si aggancia presto. */
+    var ultimaRot = 0, scia = [], attesaRot = 0;
+    addEventListener('wheel', function (e) {
+      ferma();
+      var dy = Math.abs(e.deltaMode ? e.deltaY * 16 : e.deltaY), ora = performance.now();
+      if (ora - ultimaRot > 300) scia = [];
+      scia.push(dy); if (scia.length > 8) scia.shift(); ultimaRot = ora;
+      var n = scia.length, cala = n >= 5;
+      for (var i = n - 4; cala && i < n; i++) if (scia[i] > scia[i - 1] + .5) cala = false;
+      attesaRot = (cala && dy <= 3) ? 160 : dy >= 40 ? 260 : 700;
+    }, { passive: true });
     function vicino() { var y = scrollY, b = 0, d = 1e9; for (var k = 0; k < N; k++) { var x = Math.abs(pos(k) - y); if (x < d) { d = x; b = k; } } return { k: b, d: d }; }
     var cur = -1, fermo, spT;
     function aggiorna() {
@@ -2488,12 +2513,14 @@ a { color: inherit; }
     }
     function finito() {
       if (auto || riduci || innerWidth <= 900) return;
+      var resta = attesaRot - (performance.now() - ultimaRot);
+      if (resta > 0) { clearTimeout(fermo); fermo = setTimeout(finito, resta); return; }   // dita forse ancora sul trackpad: aspetta
       if (scrollY >= document.documentElement.scrollHeight - innerHeight - 4) return;   // in fondo (piè di pagina) resta libero
       var v = vicino(); if (v.d > 2 && v.d < alto() * .2) centra(v.k);
     }
-    addEventListener('scroll', function () { aggiorna(); clearTimeout(fermo); fermo = setTimeout(finito, 180); }, { passive: true });
+    addEventListener('scroll', function () { aggiorna(); if (auto) return; clearTimeout(fermo); fermo = setTimeout(finito, 180); }, { passive: true });
     addEventListener('resize', aggiorna);
-    ['wheel', 'touchstart', 'mousedown'].forEach(function (ev) { addEventListener(ev, function () { auto = false; }, { passive: true }); });
+    ['touchstart', 'mousedown'].forEach(function (ev) { addEventListener(ev, ferma, { passive: true }); });
     addEventListener('keydown', function (e) {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       var t = e.target; if (t.closest && t.closest('input, textarea, select, [contenteditable], dialog')) return;
