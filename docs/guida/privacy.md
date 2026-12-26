@@ -61,7 +61,7 @@ La trascrizione usa [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakee
 
 ## Il sito di RT
 
-Il sito (atturk.github.io/rt) conta le visite con [Umami](https://umami.is/privacy), un servizio di statistiche che non usa cookie e non salva l'indirizzo IP. Vede quali pagine vengono aperte, fino a quale sezione della pagina principale si arriva, quali pulsanti vengono premuti (per esempio Scarica o Discord), da quale sito si arriva, e tipo di dispositivo, browser e paese. Sono numeri aggregati: non servono a riconoscere chi visita e non vengono incrociati con altri dati o venduti. Se il browser ha attivo «Do Not Track», il sito non conta niente. Il sito è ospitato da GitHub Pages, che come ogni server vede l'indirizzo IP di chi lo apre.
+Il sito (atturk.github.io/rt) conta le visite con [Umami](https://umami.is/privacy), un servizio di statistiche che non usa cookie e non salva l'indirizzo IP: lo usa solo, insieme al tipo di browser, per calcolare un codice anonimo che distingue una visita dall'altra. Vede quali pagine vengono aperte, fino a quale sezione della pagina principale si arriva, quali pulsanti vengono premuti (per esempio Scarica o Discord), da quale sito si arriva, e tipo di dispositivo, browser e paese. Sono numeri aggregati: non servono a riconoscere chi visita e non vengono incrociati con altri dati o venduti. Se il browser ha attivo «Do Not Track», il sito non conta niente. Il sito è ospitato da GitHub Pages, che come ogni server vede l'indirizzo IP di chi lo apre.
 
 ## Contatti
 
