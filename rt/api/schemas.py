@@ -174,8 +174,17 @@ class LessonDetail(LessonSummary):
     notices: List[LessonNotice] = Field(default_factory=list, description="Avvisi sulla lezione chiudibili dall'utente")
 
 
+class UnitState(BaseModel):
+    unit_id: str
+    state: Literal["valid", "stale", "missing", "excluded"]
+    edited_at: Optional[str] = Field(None, description="Data dell'ultima modifica a mano del testo")
+
+
 class PhaseReport(BaseModel):
     phases: List[PhaseState]
+    unit_states: Dict[str, List[UnitState]] = Field(
+        default_factory=dict,
+        description="Per 'rewrite' e 'review': stato di ogni unità (da aggiornare o valida) e modifiche a mano")
     outline_validation: Optional[Dict[str, Any]] = Field(None, description="Come 'rt validate-outline'")
     draft_validation: Optional[Dict[str, Any]] = Field(None, description="Come 'rt validate-draft'")
     validation_error: Optional[str] = None

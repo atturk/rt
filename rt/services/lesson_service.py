@@ -689,6 +689,8 @@ def phase_report(lesson_dir: str, *, include_validation: bool = True) -> Dict[st
                 report["draft_validation"] = validate_draft(load_draft(lesson_dir), outline, segments)
     except Exception as exc:
         report["validation_error"] = str(exc)
+    from rt.services.unit_states import unit_states
+    report["unit_states"] = unit_states(lesson_dir)
     return report
 
 

@@ -9467,6 +9467,17 @@
             "title": "Phases",
             "type": "array"
           },
+          "unit_states": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/UnitState"
+              },
+              "type": "array"
+            },
+            "description": "Per 'rewrite' e 'review': stato di ogni unità (da aggiornare o valida) e modifiche a mano",
+            "title": "Unit States",
+            "type": "object"
+          },
           "validation_error": {
             "anyOf": [
               {
@@ -15457,6 +15468,42 @@
           }
         },
         "title": "UnitRelevanceSummary",
+        "type": "object"
+      },
+      "UnitState": {
+        "properties": {
+          "edited_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Data dell'ultima modifica a mano del testo",
+            "title": "Edited At"
+          },
+          "state": {
+            "enum": [
+              "valid",
+              "stale",
+              "missing",
+              "excluded"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "unit_id": {
+            "title": "Unit Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unit_id",
+          "state"
+        ],
+        "title": "UnitState",
         "type": "object"
       },
       "UnplacedMaterial": {

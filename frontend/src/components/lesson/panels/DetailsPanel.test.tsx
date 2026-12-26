@@ -14,7 +14,7 @@ const mutateMetadata = vi.fn()
 const mutateRestore = vi.fn()
 const mutateDelete = vi.fn()
 
-const phases = vi.hoisted(() => ({ list: [] as Record<string, unknown>[], outline_validation: null as Record<string, unknown> | null, draft_validation: null as Record<string, unknown> | null }))
+const phases = vi.hoisted(() => ({ list: [] as Record<string, unknown>[], outline_validation: null as Record<string, unknown> | null, draft_validation: null as Record<string, unknown> | null, unit_states: {} as Record<string, unknown[]> }))
 const sourceState = vi.hoisted(() => ({ available: true, reason: null as string | null, mutate: vi.fn(), start: vi.fn(), running: false }))
 vi.mock('@/api/sources', () => ({ useSources: () => ({ data: { reingest_available: sourceState.available, reingest_reason: sourceState.reason } }), useUpdateLesson: () => ({ mutate: sourceState.mutate, isPending: false, isError: false }), useSourcesJob: () => ({ start: sourceState.start, running: sourceState.running, error: null }) }))
 const pipelineVersion = vi.hoisted(() => ({ available: true, modified_units: 3 }))
@@ -51,7 +51,7 @@ vi.mock('@/api/hooks', () => ({
   useWorkers: () => ({ data: [{}] }),
   useRunJob: () => ({ mutate: mutateRun, isPending: false }),
   useValidatePhase: () => ({ mutate: mutateValidate, reset: vi.fn(), isPending: false, isError: false }),
-  usePhases: () => ({ data: { phases: phases.list, outline_validation: phases.outline_validation, draft_validation: phases.draft_validation } }),
+  usePhases: () => ({ data: { phases: phases.list, outline_validation: phases.outline_validation, draft_validation: phases.draft_validation, unit_states: phases.unit_states } }),
   useUpdateLessonMetadata: () => ({ mutate: mutateMetadata, isPending: false, isError: false }),
   usePipelineVersion: () => ({ data: pipelineVersion }),
   useRestorePipeline: () => ({ mutate: mutateRestore, isPending: false, isError: false }),
@@ -61,6 +61,7 @@ vi.mock('@/api/hooks', () => ({
 beforeEach(() => {
   phases.outline_validation = null
   phases.draft_validation = null
+  phases.unit_states = {}
   sourceState.available = true
   sourceState.reason = null
   sourceState.mutate.mockReset()
@@ -196,19 +197,59 @@ describe('DetailsPanel', () => {
     const checkbox12 = within(dialog).getByLabelText('1.2 Due')
     expect(checkbox12.closest('label')).toHaveClass('min-w-0')
     expect(within(dialog).getByLabelText('Istruzioni aggiuntive')).toBeInTheDocument()
-    expect(within(dialog).getByLabelText('anche se è già valida')).toBeInTheDocument()
+    expect(within(dialog).queryByLabelText('anche se è già valida')).not.toBeInTheDocument()
+    // Nessuna unità da aggiornare: «Da aggiornare» spenta, si parte da «Scelte» con il pulsante spento.
+    expect(within(dialog).getByTestId('rerun-mode-stale')).toBeDisabled()
+    expect(within(dialog).getByTestId('rerun-mode-chosen')).toHaveAttribute('aria-pressed', 'true')
+    expect(within(dialog).getByTestId('rerun-submit')).toBeDisabled()
     fireEvent.click(checkbox12)
 
-    const runBtn = screen.getByRole('button', { name: /Riesegui 1 unità/i })
-    fireEvent.click(runBtn)
-
+    // Le unità scelte si rifanno sempre, anche se valide.
+    fireEvent.click(screen.getByRole('button', { name: /Rifai 1/i }))
     expect(mutateRun).toHaveBeenCalledWith(
-      expect.objectContaining({
-        phase: 'rewrite',
-        units: ['1.2'],
-      }),
+      expect.objectContaining({ phase: 'rewrite', units: ['1.2'], force: true }),
       expect.anything(),
     )
+  })
+
+  it('riesegui con opzioni: da aggiornare, tutte e conferma per le unità modificate a mano', () => {
+    phases.unit_states = {
+      rewrite: [
+        { unit_id: '1.1', state: 'valid', edited_at: '2026-12-26T23:58:00' },
+        { unit_id: '1.2', state: 'missing', edited_at: null },
+      ],
+    }
+    render(
+      <MemoryRouter>
+        <DetailsPanel lesson={sampleLesson} sections={[{ unit_id: '1.1', title: 'Uno' } as never]} editingDocument={false} />
+      </MemoryRouter>,
+    )
+    fireEvent.click(within(row('rewrite')).getByRole('button', { name: /Azioni su Rielaborazione/i }))
+    // La fase è valida: «Riesegui» semplice non farebbe niente.
+    expect(screen.getByRole('menuitem', { name: /^Riesegui: Già aggiornata/ })).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByRole('menuitem', { name: /Riesegui con opzioni/i }))
+    const dialog = screen.getByRole('dialog', { name: 'Riesegui rielaborazione' })
+
+    expect(within(dialog).getByTestId('rerun-mode-stale')).toHaveAttribute('aria-pressed', 'true')
+    expect(within(dialog).getByLabelText('1.2 Due')).toBeChecked()
+    fireEvent.click(within(dialog).getByRole('button', { name: /Rifai 1/i }))
+    expect(mutateRun).toHaveBeenLastCalledWith(
+      expect.objectContaining({ phase: 'rewrite', units: ['1.2'], force: false }),
+      expect.anything(),
+    )
+
+    // «Tutte» include la 1.1 modificata a mano: prima di sovrascriverla chiede conferma.
+    mutateRun.mockReset()
+    fireEvent.click(within(dialog).getByTestId('rerun-mode-all'))
+    fireEvent.click(within(dialog).getByRole('button', { name: /Rifai 2/i }))
+    expect(mutateRun).not.toHaveBeenCalled()
+    expect(screen.getByText('L’unità 1.1 ha modifiche fatte a mano.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Sovrascrivi' }))
+    expect(mutateRun).toHaveBeenLastCalledWith(
+      expect.objectContaining({ phase: 'rewrite', force: true }),
+      expect.anything(),
+    )
+    expect(mutateRun.mock.lastCall?.[0].units).toBeUndefined()
   })
 
   it('il menu permette di validare a mano una fase STALE con conferma', () => {

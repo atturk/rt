@@ -8424,6 +8424,13 @@ export interface components {
             } | null;
             /** Phases */
             phases: components["schemas"]["PhaseState"][];
+            /**
+             * Unit States
+             * @description Per 'rewrite' e 'review': stato di ogni unità (da aggiornare o valida) e modifiche a mano
+             */
+            unit_states?: {
+                [key: string]: components["schemas"]["UnitState"][];
+            };
             /** Validation Error */
             validation_error?: string | null;
         };
@@ -10818,6 +10825,21 @@ export interface components {
              * @default 0
              */
             total: number;
+        };
+        /** UnitState */
+        UnitState: {
+            /**
+             * Edited At
+             * @description Data dell'ultima modifica a mano del testo
+             */
+            edited_at?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "valid" | "stale" | "missing" | "excluded";
+            /** Unit Id */
+            unit_id: string;
         };
         /** UnplacedMaterial */
         UnplacedMaterial: {

@@ -29,7 +29,6 @@ import { Card } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { fetchExport, saveFile } from '@/lib/fileExport'
 import { LinkMenuButton } from '@/components/ui/menu'
-import { Modal } from '@/components/ui/modal'
 import { useMenuPosition } from '@/lib/useMenuPosition'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
@@ -37,13 +36,14 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tooltip } from '@/components/ui/tooltip'
 import { PHASE_LABELS, PHASE_ORDER, STATE_LABELS, formatCost, formatDateTime, phaseTone } from '@/lib/format'
 import { copyFromRequest } from '@/lib/copyText'
-import { JOB_STATE_LABELS, formatBytes } from '@/lib/jobs'
+import { JOB_STATE_LABELS, formatBytes, jobRedidNothing } from '@/lib/jobs'
 import { formatDuration } from '@/lib/lessonsPage'
 import { lessonTopics, topicsAndKeywordsText } from '@/lib/lessonTopics'
 import { CostPanel } from '../CostPanel'
 import { JobsPanel } from '../JobsPanel'
 import { LessonUpdateBar } from '../LessonUpdateBar'
 import { SourcesSection } from './SourcesSection'
+import { PhaseRerunDialog } from './PhaseRerunDialog'
 
 type Section = Schemas['DocumentSection']
 type Phase = 'prepare' | 'outline' | 'rewrite' | 'review' | 'build'
@@ -348,9 +348,6 @@ export function DetailsPanel({
 
   const [withReview, setWithReview] = useState(false)
   const [openOptionsPhase, setOpenOptionsPhase] = useState<Phase | null>(null)
-  const [selectedUnits, setSelectedUnits] = useState<Record<string, string[]>>({})
-  const [extraPrompts, setExtraPrompts] = useState<Record<string, string>>({})
-  const [forcePhase, setForcePhase] = useState<Record<string, boolean>>({})
   const [confirmValidate, setConfirmValidate] = useState<Phase | null>(null)
 
   const busy = editingDocument || (jobs.data ?? []).some((j) => j.type !== 'documents' && isActiveJob(j.state)) || run.isPending || validate.isPending || updateSources.isPending || sourceJob.running
@@ -371,25 +368,7 @@ export function DetailsPanel({
       { onSuccess: onQueued },
     )
 
-  const runPhase = (phase: Phase, force = false) => {
-    const chosen = selectedUnits[phase] ?? []
-    start(
-      {
-        type: 'run_phase',
-        phase,
-        units: (phase === 'rewrite' || phase === 'review') && chosen.length ? chosen : undefined,
-        extra_prompt: phase in extraPrompts ? extraPrompts[phase] : undefined,
-        force,
-      },
-      () => {
-        setExtraPrompts((old) => {
-          const { [phase]: _used, ...rest } = old
-          return rest
-        })
-        setOpenOptionsPhase(null)
-      },
-    )
-  }
+  const runPhase = (phase: Phase) => start({ type: 'run_phase', phase })
 
   // Costi e Job expand
   const [showCostDetail, setShowCostDetail] = useState(false)
@@ -435,13 +414,14 @@ export function DetailsPanel({
     }
   }
 
-  // Riepilogo job status
+  // Riepilogo job status (i job di singole unità non hanno la fase nel payload)
+  const UNIT_JOB_PHASE: Record<string, string> = { rewrite_unit: 'rewrite', review_unit: 'review' }
   const runningJob = (jobs.data ?? []).find((j) => isActiveJob(j.state))
   const lastFinishedJob = (jobs.data ?? []).find((j) => !isActiveJob(j.state))
   const jobSummary = runningJob
-    ? `In corso: ${PHASE_LABELS[runningJob.payload?.phase as string] ?? (runningJob.type === 'documents' ? 'Aggiornamento documento' : runningJob.type)}`
+    ? `In corso: ${PHASE_LABELS[(runningJob.payload?.phase as string) ?? UNIT_JOB_PHASE[runningJob.type]] ?? (runningJob.type === 'documents' ? 'Aggiornamento documento' : runningJob.type)}`
     : lastFinishedJob
-      ? `Nessun job in corso. L'ultimo: ${PHASE_LABELS[lastFinishedJob.payload?.phase as string] ?? (lastFinishedJob.type === 'documents' ? 'Aggiornamento documento' : lastFinishedJob.type)} (${JOB_STATE_LABELS[lastFinishedJob.state] ?? lastFinishedJob.state})`
+      ? `Nessun job in corso. L'ultimo: ${PHASE_LABELS[(lastFinishedJob.payload?.phase as string) ?? UNIT_JOB_PHASE[lastFinishedJob.type]] ?? (lastFinishedJob.type === 'documents' ? 'Aggiornamento documento' : lastFinishedJob.type)} (${JOB_STATE_LABELS[lastFinishedJob.state] ?? lastFinishedJob.state})`
       : 'Nessun job registrato.'
 
   return (
@@ -818,7 +798,7 @@ export function DetailsPanel({
                       buttonClassName="size-7 min-w-7"
                       unavailable={busy ? 'Lavorazione in corso' : null}
                       items={[
-                        { label: 'Riesegui', onSelect: () => runPhase(phase) },
+                        { label: 'Riesegui', unavailable: p.status === 'VALID' ? 'Già aggiornata' : null, onSelect: () => runPhase(phase) },
                         ...(phase === 'outline' || phase === 'rewrite' || phase === 'review'
                           ? [{ label: 'Riesegui con opzioni…', onSelect: () => setOpenOptionsPhase(phase) }]
                           : []),
@@ -852,88 +832,16 @@ export function DetailsPanel({
         </ul>
 
         {/* Opzioni avanzate della fase: popup centrale, così l'elenco delle unità non esce dal pannello. */}
-        {openOptionsPhase && (() => {
-          const phase = openOptionsPhase
-          return (
-            <Modal
-              open
-              onClose={() => setOpenOptionsPhase(null)}
-              title={`Riesegui ${PHASE_LABELS[phase].toLowerCase()}`}
-              testId="phase-options-dialog"
-              className="w-[min(440px,calc(100vw-32px))]"
-            >
-              <div className="mt-3 flex min-w-0 flex-col gap-2.5">
-                {(phase === 'rewrite' || phase === 'review') && unitsFor(phase).length > 0 && (
-                  <fieldset className="min-w-0 max-h-60 overflow-y-auto rounded-md border p-2 text-meta">
-                    <legend className="px-1 text-muted-foreground">Unità (nessuna = tutte)</legend>
-                    {unitsFor(phase).map((u) => {
-                      const isChecked = (selectedUnits[phase] ?? []).includes(u.id)
-                      return (
-                        <label key={u.id} className="flex min-w-0 items-center gap-2 py-0.5" title={`${u.id} ${u.title}`}>
-                          <input
-                            type="checkbox"
-                            className="shrink-0"
-                            checked={isChecked}
-                            onChange={(e) =>
-                              setSelectedUnits((old) => {
-                                const current = old[phase] ?? []
-                                return {
-                                  ...old,
-                                  [phase]: e.target.checked
-                                    ? [...current, u.id]
-                                    : current.filter((id) => id !== u.id),
-                                }
-                              })
-                            }
-                          />
-                          <span className="min-w-0 flex-1 truncate">
-                            {u.id} {u.title}
-                          </span>
-                        </label>
-                      )
-                    })}
-                  </fieldset>
-                )}
-
-                <div className="flex flex-col gap-1">
-                  <label htmlFor={`extra-${phase}`} className="text-meta text-muted-foreground">
-                    Istruzioni aggiuntive
-                  </label>
-                  <Textarea
-                    id={`extra-${phase}`}
-                    rows={3}
-                    className="p-2 text-meta"
-                    value={extraPrompts[phase] ?? ''}
-                    onChange={(e) => setExtraPrompts((old) => ({ ...old, [phase]: e.target.value }))}
-                    placeholder="Facoltativo"
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <label className="flex items-center gap-1.5 text-meta text-muted-foreground">
-                    <input
-                      type="checkbox"
-                      checked={forcePhase[phase] ?? false}
-                      onChange={(e) => setForcePhase((old) => ({ ...old, [phase]: e.target.checked }))}
-                    />
-                    anche se è già valida
-                  </label>
-                  <Button
-                    size="sm"
-                    variant="default"
-                    onClick={() => runPhase(phase, forcePhase[phase] ?? false)}
-                  >
-                    <Play className="size-3" />
-                    Riesegui
-                    {(selectedUnits[phase] ?? []).length > 0
-                      ? ` ${(selectedUnits[phase] ?? []).length} unità`
-                      : ''}
-                  </Button>
-                </div>
-              </div>
-            </Modal>
-          )
-        })()}
+        {openOptionsPhase && (
+          <PhaseRerunDialog
+            key={openOptionsPhase}
+            phase={openOptionsPhase as 'outline' | 'rewrite' | 'review'}
+            units={unitsFor(openOptionsPhase)}
+            states={phases.data?.unit_states?.[openOptionsPhase]}
+            onClose={() => setOpenOptionsPhase(null)}
+            onRun={(request) => start({ type: 'run_phase', phase: openOptionsPhase, ...request }, () => setOpenOptionsPhase(null))}
+          />
+        )}
 
         {phases.data?.validation_error && <Alert tone="danger">{phases.data.validation_error}</Alert>}
         <ConfirmDialog open={confirmPipeline !== null} title={confirmPipeline === 'reingest' ? 'Rieseguire tutto da capo?' : 'Rifare tutte le fasi?'}
@@ -967,7 +875,12 @@ export function DetailsPanel({
             ultimi 5 {showJobsDetail ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
           </button>
         </div>
-        <p className="text-meta text-muted-foreground">{jobSummary}</p>
+        <p className="text-meta text-muted-foreground">
+          {jobSummary}
+          {!runningJob && lastFinishedJob && jobRedidNothing(lastFinishedJob) && (
+            <span data-testid="job-nothing-redone" className="ml-1.5 rounded bg-warning/15 px-1.5 py-0.5 text-warning">nessuna unità rifatta</span>
+          )}
+        </p>
         {showJobsDetail && <JobsPanel lessonId={l.id} />}
       </div>
 
