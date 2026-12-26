@@ -1,5 +1,27 @@
 # Novità di RT
 
+## 4.3.14b6 — 2026-12-26
+
+### Novità
+- **Sabato e domenica nel calendario**: in Impostazioni → Materie e calendario → Giorni nel calendario scegli i giorni mostrati (di partenza da lunedì a venerdì). Un giorno nascosto tiene il suo orario e ricompare riaccendendolo.
+- Con la rete lenta, cambiando pagina compare in alto «Carico…» se la pagina nuova tarda ad arrivare.
+- Impostazioni → Modelli per fase: **Prova** anche per Arricchitore, Visualizzazione e Controllo visivo.
+
+### Modifiche
+- «Nuova connessione» compare una volta sola: il pulsante in fondo alle connessioni apre il modulo al suo posto.
+- Le spiegazioni di «Modelli per fase» e «Avanzate» sono nella «i» accanto al titolo.
+- Aggiornamento delle fonti interrotto: «N di M unità già fatte» conta solo le unità di questo aggiornamento, e il ritentativo per rete instabile continua il contatore.
+- Scaletta: se la rete cade anche dopo i ritentativi rapidi, RT aspetta 20 secondi e ritenta una volta.
+
+### Correzioni
+- Modelli per fase: un nome di modello scritto a metà non si salva più uscendo dal campo; torna il modello salvato.
+- Estendi sulla lezione di esempio non fallisce più con «Una fonte rimossa svuota un'unità».
+- Aggiornamento interrotto: il messaggio è leggibile, compare una volta sola e senza «Riprova» accanto a «Riprendi».
+- Gli errori di rete dicono che la connessione si è interrotta, senza il dettaglio tecnico.
+- Menu dei modelli: non si vedono più due voci selezionate insieme.
+- Ripassi: le domande in attesa della Verifica si contano come nel pannello Domande; con sbagliate non ancora ripassabili il pulsante resta, spento, con il motivo.
+- Modalità zen: entrando dalla lettura normale non resta più spazio vuoto in fondo alla pagina con margini zen più larghi.
+
 ## 4.3.14b5 — 2026-12-25
 
 ### Modifiche
