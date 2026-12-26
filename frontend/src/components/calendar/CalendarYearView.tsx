@@ -3,9 +3,11 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { getSubjectColor } from './subjectColor'
 import { shiftWeekDate, weekMonth, weekTitle } from './weekRange'
+import { ALL_CALENDAR_DAYS } from './calendarDays'
 
-export function CalendarYearView({ weeks, selected, onSelect, onOpen }: {
+export function CalendarYearView({ weeks, selected, onSelect, onOpen, shownDays = ALL_CALENDAR_DAYS }: {
   weeks: CalendarYearWeek[]; selected: string[]; onSelect: (monday: string) => void; onOpen: (monday: string) => void
+  shownDays?: readonly number[]
 }) {
   const months = [...new Set(weeks.map(week => weekMonth(week.start_date)))]
   const allEvents = weeks.flatMap(week => week.days.flatMap(day => day.events))
@@ -25,7 +27,7 @@ export function CalendarYearView({ weeks, selected, onSelect, onOpen }: {
           const current = week.start_date <= today && shiftWeekDate(week.start_date, 7) > today
           const past = shiftWeekDate(week.start_date, 7) <= today
           const hours = week.days.flatMap(day => day.events).reduce((n, e) => n + (e.status === 'annullata' ? 0 : e.end_hour - e.start_hour), 0)
-          const title = weekTitle(week.start_date, hours, changed)
+          const title = weekTitle(week.start_date, hours, changed, shownDays)
           const isSelected = selected.includes(week.start_date)
           // Barretta del cambio d'orario e anello della selezione sono entrambi box-shadow: vanno uniti.
           const shadows = [changed && 'inset 3px 0 0 var(--study-learning)', isSelected && '0 0 0 2px var(--success)'].filter(Boolean)

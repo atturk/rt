@@ -92,7 +92,9 @@ export function academicWeeks(year: number): string[] {
   return weeks
 }
 export function weekMonth(monday: string): string { return shiftWeekDate(monday, 3).slice(0, 7) }
-export function weekTitle(monday: string, hours: number, changed = false): string {
+/** shown: giorni mostrati (0 = lunedì); il titolo va dal primo all'ultimo. */
+export function weekTitle(monday: string, hours: number, changed = false, shown: readonly number[] = [0, 1, 2, 3, 4, 5, 6]): string {
   const short = (value: string) => date(value).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' })
-  return `Settimana ${isoWeek(monday).number} · ${short(monday)}–${short(shiftWeekDate(monday, 6))} ${monday.slice(0, 4)} · ${hours.toLocaleString('it-IT')} ore${changed ? ' · l’orario cambia da qui' : ''}`
+  const first = shiftWeekDate(monday, shown[0] ?? 0), last = shiftWeekDate(monday, shown[shown.length - 1] ?? 6)
+  return `Settimana ${isoWeek(monday).number} · ${first === last ? short(first) : `${short(first)}–${short(last)}`} ${monday.slice(0, 4)} · ${hours.toLocaleString('it-IT')} ore${changed ? ' · l’orario cambia da qui' : ''}`
 }

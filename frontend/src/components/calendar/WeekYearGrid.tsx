@@ -4,6 +4,7 @@ import type { CalendarTemplateEntryView } from '@/api/calendar'
 import { IconButton } from '@/components/ui/icon-button'
 import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { ALL_CALENDAR_DAYS } from './calendarDays'
 import { academicYear, academicWeeks, isoWeek, shiftWeekDate, weekMonday, weekMonth, weekOccupancy, weekTitle, type WeekRange } from './weekRange'
 
 export type WeekSelectModifiers = { mod: boolean; shift: boolean }
@@ -19,6 +20,7 @@ export function WeekYearGrid({
   onDragStart,
   onDragMove,
   onToday,
+  shownDays = ALL_CALENDAR_DAYS,
 }: {
   currentDate: string
   entries: CalendarTemplateEntryView[]
@@ -30,6 +32,7 @@ export function WeekYearGrid({
   onDragStart?: (week: string) => void
   onDragMove?: (startWeek: string, currentWeek: string) => void
   onToday?: () => void
+  shownDays?: readonly number[]
 }) {
   const [year, setYear] = useState(() => Math.max(2025, Math.min(2035, academicYear(currentDate))))
   const root = useRef<HTMLDivElement>(null)
@@ -85,7 +88,7 @@ export function WeekYearGrid({
           const changed = value.fingerprint !== weekOccupancy(entries, shiftWeekDate(monday, -7)).fingerprint
           const isSelected = selectedSet ? selectedSet.has(monday) : range ? monday >= range.from && monday < range.to : monday === first
           const past = monday < today, current = monday === today
-          const title = weekTitle(monday, value.hours, changed)
+          const title = weekTitle(monday, value.hours, changed, shownDays)
           return <Tooltip key={monday} content={title} describe={false}>{trigger => <button
             {...trigger}
             type="button"

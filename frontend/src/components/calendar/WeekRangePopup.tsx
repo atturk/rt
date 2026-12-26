@@ -15,6 +15,7 @@ type CommonProps = {
   entries: CalendarTemplateEntryView[]
   initial?: WeekRange | WeekRange[] | null
   onClose: () => void
+  shownDays?: readonly number[]
 }
 
 export type WeekRangePopupProps =
@@ -83,6 +84,7 @@ export function WeekRangePopup(props: WeekRangePopupProps) {
       <WeekYearGrid
         currentDate={currentDate}
         entries={entries}
+        shownDays={props.shownDays}
         onToday={() => {
           const now = new Date()
           const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
@@ -95,6 +97,7 @@ export function WeekRangePopup(props: WeekRangePopupProps) {
         <WeekYearGrid
           currentDate={currentDate}
           entries={entries}
+          shownDays={props.shownDays}
           selected={selected}
           onWeekSelect={handleWeekSelect}
           onDragStart={handleDragStart}

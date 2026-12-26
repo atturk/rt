@@ -50,7 +50,8 @@ import { CalendarDayList } from '@/components/calendar/CalendarDayList'
 import { CalendarYearView } from '@/components/calendar/CalendarYearView'
 import { CalendarClipboardActions } from '@/components/calendar/CalendarClipboardActions'
 import { WeekRangePopup } from '@/components/calendar/WeekRangePopup'
-import { academicYear, academicWeeks, weekRangesLabel, type WeekRange } from '@/components/calendar/weekRange'
+import { academicYear, academicWeeks, shiftWeekDate, weekRangesLabel, type WeekRange } from '@/components/calendar/weekRange'
+import { isoWeekday, shiftVisibleDay, useCalendarDays, visibleWeekLabel } from '@/components/calendar/calendarDays'
 import { useClickExpand } from '@/lib/useClickExpand'
 
 // Date in ora locale: toISOString() passa per UTC e sbaglia giorno vicino a mezzanotte e al cambio d'ora.
@@ -68,11 +69,6 @@ function shiftDate(isoDate: string, daysOffset: number): string {
   const d = fromLocalIso(isoDate)
   d.setDate(d.getDate() + daysOffset)
   return toLocalIso(d)
-}
-
-// Un giorno avanti o indietro: il calendario mostra la settimana intera, lun–dom.
-function shiftWeekday(isoDate: string, step: 1 | -1): string {
-  return shiftDate(isoDate, step)
 }
 
 function getTodayIso(): string {
@@ -165,7 +161,13 @@ export function CalendarPage() {
   const linkLessonMutation = useLinkLesson()
 
   const week = weekQuery.data
-  const days = week?.days ?? []
+  // Solo i giorni scelti in Impostazioni › Materie e calendario.
+  const [shownDays] = useCalendarDays()
+  const days = (week?.days ?? []).filter(d => shownDays.includes(d.day_of_week))
+  // Con tutti i giorni vale l'etichetta di RT; altrimenti va dal primo all'ultimo giorno mostrato.
+  const weekLabel = !week ? '' : shownDays.length === 7 ? week.label
+    : visibleWeekLabel(shownDays.map(i => shiftWeekDate(week.start_date, i)))
+  const yearWeeks = (yearQuery.data ?? []).map(w => ({ ...w, days: w.days.filter(d => shownDays.includes(isoWeekday(d.date))) }))
   const outsideRange = editing === 'range' && (!week || !rangeEdit.some(r => week.start_date >= r.from && week.start_date < r.to))
   const gridEditing = outsideRange ? null : editing
   const targetRanges: Array<{ from: string; to?: string }> = editing === 'range' ? rangeEdit : week ? [{ from: week.start_date }] : []
@@ -196,12 +198,12 @@ export function CalendarPage() {
 
   function handlePrev() {
     closeAllPopups()
-    setCurrentDate((cur) => annual ? academicWeeks(Math.max(2025, year - 1))[0] : dayMode ? shiftWeekday(cur, -1) : shiftDate(cur, -7))
+    setCurrentDate((cur) => annual ? academicWeeks(Math.max(2025, year - 1))[0] : dayMode ? shiftVisibleDay(cur, -1, shownDays) : shiftDate(cur, -7))
   }
 
   function handleNext() {
     closeAllPopups()
-    setCurrentDate((cur) => annual ? academicWeeks(Math.min(2035, year + 1))[0] : dayMode ? shiftWeekday(cur, 1) : shiftDate(cur, 7))
+    setCurrentDate((cur) => annual ? academicWeeks(Math.min(2035, year + 1))[0] : dayMode ? shiftVisibleDay(cur, 1, shownDays) : shiftDate(cur, 7))
   }
 
   function handleToday() {
@@ -322,7 +324,7 @@ export function CalendarPage() {
 
         <div className="min-w-[130px] sm:min-w-[160px] text-center max-md:min-w-0 max-md:flex-1">
           <span data-testid="calendar-week-label" className="block truncate font-mono text-sm font-semibold text-foreground max-md:text-[11px]">
-            {annual ? `${year}/${String(year + 1).slice(-2)}` : week?.label || 'Caricamento…'}
+            {annual ? `${year}/${String(year + 1).slice(-2)}` : weekLabel || 'Caricamento…'}
           </span>
           {editing === 'range' && rangeEdit.length > 0 && <button type="button" onClick={openRange}
             className="mx-auto block max-w-40 truncate rounded-full bg-muted px-2 text-[10px]" aria-label="Cambia intervallo di settimane">
@@ -420,7 +422,7 @@ export function CalendarPage() {
         {annual && <>
           {yearQuery.isPending && <span className="sr-only" role="status">Caricamento calendario</span>}
           {yearQuery.isError && <p role="alert" className="p-4 text-danger">Errore nel caricamento del calendario</p>}
-          <CalendarYearView weeks={yearQuery.data ?? []} selected={selectedWeeks} onSelect={monday => {
+          <CalendarYearView weeks={yearWeeks} shownDays={shownDays} selected={selectedWeeks} onSelect={monday => {
             setSelectedWeeks(current => multiple ? current.includes(monday) ? current.filter(w => w !== monday) : [...current, monday] : current.length === 1 && current[0] === monday ? [] : [monday])
           }} onOpen={monday => { setCurrentDate(monday); setView('week'); setMultiple(false) }} />
         </>}
@@ -483,10 +485,10 @@ export function CalendarPage() {
       </div>
 
       {/* Popups */}
-      {jumpAnchor && <WeekRangePopup navigate anchor={jumpAnchor} currentDate={currentDate} entries={templateQuery.data ?? []}
+      {jumpAnchor && <WeekRangePopup shownDays={shownDays} navigate anchor={jumpAnchor} currentDate={currentDate} entries={templateQuery.data ?? []}
         onClose={() => setJumpAnchor(null)} onConfirm={range => { closeAllPopups(); setCurrentDate(range.from); if (annual) setView('week') }} />}
 
-      {rangeAnchor && <WeekRangePopup anchor={rangeAnchor} currentDate={currentDate} entries={templateQuery.data ?? []} initial={rangeEdit}
+      {rangeAnchor && <WeekRangePopup shownDays={shownDays} anchor={rangeAnchor} currentDate={currentDate} entries={templateQuery.data ?? []} initial={rangeEdit}
         onClose={() => setRangeAnchor(null)} onConfirm={ranges => {
           closeAllPopups(); setRangeEdit(ranges); setEditing('range'); setCurrentDate(ranges[0].from)
         }} />}
@@ -544,7 +546,7 @@ export function CalendarPage() {
         <WeekInfoPopup
           onPeriodStart={date => periodStart.mutate(date)}
           periodError={periodStart.isError ? errorMessage(periodStart.error) : undefined}
-          weekLabel={week.label}
+          weekLabel={weekLabel}
           weekStart={week.start_date}
           weekNumber={week.week_number}
           summary={week.summary}

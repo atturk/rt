@@ -52,9 +52,10 @@ export function CalendarWeekGrid({
   return (
     <div
       ref={containerRef}
-      className={`grid w-full min-w-[700px] select-none grid-cols-[52px_repeat(7,1fr)] ${
+      className={`grid w-full min-w-[700px] select-none ${
         editing ? 'editing-grid' : ''
       }`}
+      style={{ gridTemplateColumns: `52px repeat(${Math.max(1, days.length)}, 1fr)` }}
     >
       {/* Cella d'angolo in alto a sinistra */}
       <div className="sticky top-0 z-10 border-b border-border bg-background h-12" />
@@ -120,7 +121,7 @@ export function CalendarWeekGrid({
         ))}
       </div>
 
-      {/* 7 colonne dei giorni con blocchi ore */}
+      {/* Una colonna per ogni giorno mostrato, con i blocchi delle ore */}
       {days.map((day) => {
         // Slot vuoti per aggiunta in modalità modifica
         const emptySlots: number[] = []

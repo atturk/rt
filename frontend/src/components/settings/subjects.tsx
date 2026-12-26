@@ -4,6 +4,8 @@ import { Plus, X } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import { useCreateSubject, useDeleteSubject, useSubjects, useSubjectTeachers, type SubjectItem } from '@/api/subjects'
 import { Alert } from '@/components/ui/alert'
+import { Chip } from '@/components/ui/chip'
+import { ALL_CALENDAR_DAYS, CALENDAR_DAY_LONG, CALENDAR_DAY_SHORT, useCalendarDays } from '@/components/calendar/calendarDays'
 import { IconButton } from '@/components/ui/icon-button'
 import { Input } from '@/components/ui/input'
 import { usePreference } from '@/lib/preferences'
@@ -163,6 +165,33 @@ export function SubjectsSettingsSection() {
   )
 }
 
+function CalendarDaysRow() {
+  const [days, setDays] = useCalendarDays()
+  const toggle = (day: number) => setDays(days.includes(day) ? days.filter(d => d !== day) : [...days, day])
+  return (
+    <SettingsRow
+      label="Giorni mostrati"
+      testId="calendar-days"
+      control={
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Giorni mostrati nel calendario">
+          {ALL_CALENDAR_DAYS.map(day => {
+            const on = days.includes(day)
+            const last = on && days.length === 1
+            return (
+              <Chip key={day} size="sm" active={on} aria-pressed={on} disabled={last}
+                aria-label={`${on ? 'Nascondi' : 'Mostra'} ${CALENDAR_DAY_LONG[day]}`}
+                title={last ? 'Almeno un giorno resta visibile' : undefined}
+                onClick={() => toggle(day)}>
+                {CALENDAR_DAY_SHORT[day]}
+              </Chip>
+            )
+          })}
+        </div>
+      }
+    />
+  )
+}
+
 export function SubjectsCalendarSection() {
   const [enabled, setEnabled] = usePreference('calendar.missing-warning', true)
   const [calendarError, setCalendarError] = useState<string | null>(null)
@@ -181,6 +210,7 @@ export function SubjectsCalendarSection() {
           checked={enabled}
           onChange={setEnabled}
         />
+        <CalendarDaysRow />
         <CalendarScheduleSettings onError={setCalendarError} />
         {calendarError && (
           <div className="px-4 py-3">

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { getSubjectColor } from './subjectColor'
 import { StatusIcon } from './StatusIcon'
 import { CalendarWeekGrid } from './CalendarWeekGrid'
@@ -324,9 +325,11 @@ describe('CalendarPage: modifica di un\'ora', () => {
 
   function renderPage() {
     render(
-      <MemoryRouter>
-        <CalendarPage />
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <CalendarPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
     )
   }
 
@@ -572,7 +575,7 @@ describe('CalendarPage: intervallo di settimane', () => {
     calendarMocks.template = []
     for (const mock of [calendarMocks.createTemplate, calendarMocks.deleteTemplate, calendarMocks.createOverride, calendarMocks.deleteOverride]) mock.mockReset().mockResolvedValue({})
   })
-  function renderPage() { render(<MemoryRouter><CalendarPage /></MemoryRouter>) }
+  function renderPage() { render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><CalendarPage /></MemoryRouter></QueryClientProvider>) }
   function chooseRange() {
     fireEvent.click(screen.getByRole('button', { name: 'Modifica la settimana tipo in un intervallo di settimane' }))
     // L'anno non dipende dal giorno in cui viene eseguita la suite.
