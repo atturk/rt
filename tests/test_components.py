@@ -234,6 +234,57 @@ def test_browser_download_parses_progress_logs_and_deletes(api_client, isolated_
     assert not components.browser_ready()
 
 
+def test_browser_download_progress_follows_partial_zip_between_playwright_steps(isolated_data, monkeypatch, tmp_path):
+    """Senza terminale Playwright scrive il % solo ogni 10%: i byte vengono dallo zip parziale."""
+    monkeypatch.setattr(components, "browser_available", lambda: True)
+    tmp = tmp_path / "tmp"
+    for name in ("TMPDIR", "TEMP", "TMP"):
+        monkeypatch.setenv(name, str(tmp))
+    zip_dir = tmp / "playwright-download-abc"
+    zip_dir.mkdir(parents=True)
+    zip_path = zip_dir / "playwright-download-chromium-headless-shell-mac-arm64-1260.zip"
+    seen = []
+
+    class SlowStdout:
+        def __init__(self):
+            self.step = 0
+
+        def read(self, _n):
+            self.step += 1
+            if self.step == 1:
+                return b"|          |   0% of 10 MiB\n"
+            if self.step == 2:
+                zip_path.write_bytes(b"x" * (3 * 1024 * 1024))
+                deadline = time.monotonic() + 3.0
+                while time.monotonic() < deadline:
+                    st = components._read_all_states().get(components.BROWSER_ID) or {}
+                    if (st.get("downloaded_bytes") or 0) > 0:
+                        seen.append(st)
+                        break
+                    time.sleep(0.05)
+                return b"|==========| 100% of 10 MiB\n"
+            return b""
+
+    class FakeProc:
+        def __init__(self, cmd, *a, **kw):
+            self.pid = 4242
+            self.stdout = SlowStdout()
+
+        def poll(self):
+            return 0
+
+        def wait(self):
+            target = isolated_data / "browsers" / "chromium_headless_shell-1260"
+            target.mkdir(parents=True, exist_ok=True)
+            (target / "chrome-headless-shell").write_bytes(b"binary")
+            return 0
+
+    monkeypatch.setattr(components.subprocess, "Popen", FakeProc)
+    assert components.run_browser_download_sync() is True
+    assert seen and seen[0]["downloaded_bytes"] == 3 * 1024 * 1024
+    assert seen[0]["percent"] == 30 and seen[0]["total_bytes"] == 10 * 1024 * 1024
+
+
 def test_resume_interrupted_downloads_restarts_only_auto_resume(isolated_data, monkeypatch):
     monkeypatch.setattr(onnx_stt, "available", lambda: True)
     started = []

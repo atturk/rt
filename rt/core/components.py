@@ -13,6 +13,7 @@ pausa/ripresa (.part) e eliminazione.
 """
 from __future__ import annotations
 
+import glob
 import hashlib
 import importlib.util
 import json
@@ -55,7 +56,7 @@ MACPARAKEET_MODEL_APPROX_BYTES = 480 * 1024 * 1024
 MACPARAKEET_APPROX_BYTES = MACPARAKEET_TARBALL_BYTES + MACPARAKEET_MODEL_APPROX_BYTES
 
 TRANSCRIPTION_APPROX_BYTES = 900 * 1024 * 1024
-BROWSER_APPROX_BYTES = 110 * 1024 * 1024
+BROWSER_APPROX_BYTES = 139 * 1024 * 1024
 
 # Versione fissa e collaudata con RT: si cambia solo in una beta. Serve il numero completo
 # della build perché l'archivio di LibreOffice usa quello (old/26.8.3.1/…), mentre la cartella
@@ -1644,6 +1645,23 @@ def _parse_playwright_progress(line: str) -> Tuple[Optional[int], Optional[int]]
     return pct, total_bytes
 
 
+def _playwright_partial_zip_bytes(env: Dict[str, str], since: float) -> int:
+    """Byte già scaricati dello zip temporaneo di Playwright (tmp/playwright-download-*/…zip).
+
+    Senza terminale Playwright scrive l'avanzamento solo ogni 10%: lo zip parziale dà i byte veri.
+    """
+    tmp = env.get("TMPDIR") or env.get("TEMP") or env.get("TMP") or tempfile.gettempdir()
+    best = 0
+    for zip_path in glob.glob(os.path.join(tmp, "playwright-download-*", "playwright-download-chromium*.zip")):
+        try:
+            st = os.stat(zip_path)
+        except OSError:
+            continue
+        if st.st_mtime >= since - 5:
+            best = max(best, int(st.st_size))
+    return best
+
+
 def run_browser_download_sync(
     cancel_event: Optional[threading.Event] = None,
     active_entry: Optional[_ActiveDownload] = None,
@@ -1707,6 +1725,48 @@ def run_browser_download_sync(
     known_total = BROWSER_APPROX_BYTES
     tracker = onnx_stt.DownloadLogTracker("browser", BROWSER_APPROX_BYTES)
     tracker.start()
+    started_wall = time.time()
+    progress_lock = threading.Lock()
+    last_bytes = 0
+    poll_stop = threading.Event()
+
+    def emit_progress(done_bytes: int, force: bool = False) -> None:
+        nonlocal last_emit, last_pct, last_bytes
+        with progress_lock:
+            done_bytes = max(last_bytes, min(int(done_bytes), known_total))
+            pct = min(100, int(done_bytes * 100 / known_total)) if known_total else 0
+            tracker.update(done_bytes, total_bytes=known_total)
+            now = time.monotonic()
+            if not force and (done_bytes == last_bytes or now - last_emit < 0.5):
+                return
+            last_emit = now
+            last_pct = pct
+            last_bytes = done_bytes
+            elapsed = now - started
+            eta_seconds = None
+            eta_label = None
+            if elapsed >= 2.0 and 0 < done_bytes < known_total:
+                eta_seconds = elapsed * (known_total - done_bytes) / done_bytes
+                eta_label = onnx_stt._format_eta_short(eta_seconds)
+            _write_component_state(BROWSER_ID, {
+                "state": "downloading",
+                "auto_resume": True,
+                "downloaded_bytes": done_bytes,
+                "total_bytes": known_total,
+                "percent": pct,
+                "eta_seconds": eta_seconds,
+                "eta_label": eta_label,
+                "error": None,
+            })
+
+    def poll_partial_zip() -> None:
+        while not poll_stop.wait(1.0):
+            try:
+                size = _playwright_partial_zip_bytes(env, started_wall)
+                if size > 0:
+                    emit_progress(min(size, int(known_total * 0.99)))
+            except Exception:
+                pass
 
     try:
         with open(log_file_path, "a", encoding="utf-8") as log_stream:
@@ -1721,6 +1781,7 @@ def run_browser_download_sync(
             if active_entry is not None:
                 active_entry.process = proc
             _write_component_state(BROWSER_ID, {"pid": proc.pid, "helper_pid": os.getpid()})
+            threading.Thread(target=poll_partial_zip, daemon=True).start()
 
             buf = b""
             assert proc.stdout is not None
@@ -1747,28 +1808,9 @@ def run_browser_download_sync(
                     if total_b:
                         known_total = total_b
                     if pct is not None:
-                        tracker.update(int(known_total * pct / 100), total_bytes=known_total)
-                        now = time.monotonic()
-                        if pct != last_pct and (now - last_emit >= 0.5 or pct in (0, 100)):
-                            last_emit = now
-                            last_pct = pct
-                            elapsed = now - started
-                            eta_seconds = None
-                            eta_label = None
-                            if elapsed >= 2.0 and 0 < pct < 100:
-                                eta_seconds = elapsed * (100 - pct) / pct
-                                eta_label = onnx_stt._format_eta_short(eta_seconds)
-                            _write_component_state(BROWSER_ID, {
-                                "state": "downloading",
-                                "auto_resume": True,
-                                "downloaded_bytes": int(known_total * pct / 100),
-                                "total_bytes": known_total,
-                                "percent": pct,
-                                "eta_seconds": eta_seconds,
-                                "eta_label": eta_label,
-                                "error": None,
-                            })
+                        emit_progress(int(known_total * pct / 100), force=pct in (0, 100))
             rc = proc.wait()
+            poll_stop.set()
         if cancelled or (cancel_event is not None and cancel_event.is_set()):
             tracker.fail("annullato")
             _write_component_state(BROWSER_ID, {
@@ -1824,6 +1866,7 @@ def run_browser_download_sync(
         })
         return True
     except BaseException as exc:
+        poll_stop.set()
         tracker.fail(onnx_stt.download_fail_reason(exc))
         if proc is not None and proc.poll() is None:
             try:
