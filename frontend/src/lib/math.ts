@@ -26,6 +26,36 @@ const ESC_MAP: Record<string, string> = {
 const REPAIR_N = /\n(?=(?:abla|eq|otin|ot|eg|ewline|leq|geq|mid|exists|parallel|subseteq|cong|sim)(?![a-zA-Z]))/g
 const REPAIR_R = /\r(?=(?:ho|ight|angle|ceil|floor)(?![a-zA-Z])|m\{)/g
 
+// "\u0000mathrm" nel JSON del modello: un carattere di controllo (non tab, backspace, form feed,
+// a capo o ritorno carrello) davanti a lettere sta per la barra del comando.
+// oxlint-disable-next-line no-control-regex
+const CONTROL_AS_BACKSLASH = /[\x00-\x07\x0b\x0e-\x1f\x7f](?=[a-zA-Z])/g
+const MATH_PREFIX = /(?<![a-zA-Z])\\?ath(rm|bf|it|cal|bb|sf)\{/g
+// Comandi rimasti senza barra nelle lezioni già salvate ("mathrm{K^+}", "beta^0"): stessi elenchi
+// di rt/core/encoding.py, solo nomi che in una formula non sono mai lettere qualunque.
+const BARE_BRACE =
+  /(?<![a-zA-Z\\])(?:mathrm|mathbf|mathit|mathcal|mathbb|mathsf|operatorname|text|textbf|textit|frac|dfrac|tfrac|sqrt|overline|underline)(?=\s*\{)/g
+const BARE_WORD = new RegExp(
+  '(?<![a-zA-Z\\\\])(?:' +
+    'alpha|beta|gamma|delta|epsilon|varepsilon|zeta|theta|vartheta|iota|kappa|lambda|sigma|varphi|omega|' +
+    'Gamma|Delta|Theta|Lambda|Sigma|Omega|Phi|Psi|' +
+    'times|cdot|cdots|ldots|leq|geq|neq|approx|equiv|propto|infty|partial|nabla|' +
+    'rightarrow|leftarrow|Rightarrow|Leftarrow|leftrightarrow|rightleftharpoons|longrightarrow|' +
+    'sqrt|circ' +
+    ')(?![a-zA-Z])',
+  'g',
+)
+// Argomenti testuali (\text{beta test}): le parole lì dentro restano parole.
+const TEXT_ARGUMENT = /(\\(?:text|textbf|textit|textrm|mathrm|operatorname|mbox)\s*\{[^{}]*\})/
+
+function restoreBareCommands(source: string): string {
+  return source
+    .replace(BARE_BRACE, '\\$&')
+    .split(TEXT_ARGUMENT)
+    .map((part, i) => (i % 2 ? part : part.replace(BARE_WORD, '\\$&')))
+    .join('')
+}
+
 /**
  * Nel JSON dell'LLM "\frac" o "\theta" con una sola barra diventano form feed o tab seguiti
  * dal resto del comando: dentro una formula si rimette la barra (come rt/core/encoding.py).
@@ -35,14 +65,17 @@ export function repairLatexEscapes(source: string, display: boolean = false): st
     display ||
     (source.startsWith('$$') && source.endsWith('$$')) ||
     (source.startsWith('\\[') && source.endsWith('\\]'))
-  return source
+  const repaired = source
     // oxlint-disable-next-line no-control-regex
     .replace(/([\t\x08\x0c])(?=[a-zA-Z])/g, (_, ch) => ESC_MAP[ch] ?? ch)
     .replace(REPAIR_N, '\\n')
     .replace(REPAIR_R, '\\r')
+    .replace(CONTROL_AS_BACKSLASH, '\\')
     .replace(/\\(?:trm|rm|textrm)\s*\{/g, '\\mathrm{')
+    .replace(MATH_PREFIX, (_, kind) => `\\math${kind}{`)
     // oxlint-disable-next-line no-control-regex
     .replace(isDisplay ? /[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]/g : /[\x00-\x1f\x7f]/g, '')
+  return restoreBareCommands(repaired)
 }
 
 export function mathElement(temml: Temml, rawSource: string, display: boolean, original: string): Node {
