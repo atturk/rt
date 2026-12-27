@@ -19,6 +19,8 @@ from rt.services.pipeline_service import emit_stt_progress
 def _playwright_revision(monkeypatch):
     # I test usano chromium_headless_shell-1243: la revisione non dipende dal playwright installato.
     monkeypatch.setattr(components, "current_playwright_headless_revision", lambda: "1243")
+    # Di base il download passa da Playwright; i test della ripresa forniscono il proprio elenco.
+    monkeypatch.setattr(components, "_playwright_dry_run_downloads", lambda env, kwargs: None)
 
 
 @pytest.fixture
@@ -283,6 +285,171 @@ def test_browser_download_progress_follows_partial_zip_between_playwright_steps(
     assert components.run_browser_download_sync() is True
     assert seen and seen[0]["downloaded_bytes"] == 3 * 1024 * 1024
     assert seen[0]["percent"] == 30 and seen[0]["total_bytes"] == 10 * 1024 * 1024
+
+
+def test_parse_playwright_dry_run_lists_urls_with_fallbacks():
+    text = (
+        "Chrome Headless Shell 161 (playwright chromium-headless-shell v1260)\n"
+        "  Install location:    /b/chromium_headless_shell-1260\n"
+        "  Download url:        https://cdn.example/builds/cft/161/mac-arm64/chrome-headless-shell-mac-arm64.zip\n"
+        "\n"
+        "FFmpeg (playwright ffmpeg v1013)\n"
+        "  Install location:    /b/ffmpeg-1013\n"
+        "  Download url:        https://cdn.example/a/builds/ffmpeg/1013/ffmpeg-mac-arm64.zip\n"
+        "  Download fallback 1: https://mirror.example/a/builds/ffmpeg/1013/ffmpeg-mac-arm64.zip\n"
+    )
+    items = components._parse_playwright_dry_run(text)
+    assert [it["dir"] for it in items] == ["/b/chromium_headless_shell-1260", "/b/ffmpeg-1013"]
+    assert len(items[1]["urls"]) == 2
+
+
+def _range_server(files):
+    """Server HTTP locale con Range (206/416), come il CDN di Playwright."""
+    import http.server
+    import re as _re
+
+    hits = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            data = files.get(self.path)
+            if data is None:
+                self.send_error(404)
+                return
+            hits.append((self.path, self.headers.get("Range")))
+            start = 0
+            m = _re.match(r"bytes=(\d+)-", self.headers.get("Range") or "")
+            if m:
+                start = int(m.group(1))
+                if start >= len(data):
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{len(data)}")
+                    self.end_headers()
+                    return
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")
+            else:
+                self.send_response(200)
+            self.send_header("Content-Length", str(len(data) - start))
+            self.end_headers()
+            self.wfile.write(data[start:])
+
+        def log_message(self, *_a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, f"http://127.0.0.1:{srv.server_address[1]}", hits
+
+
+def test_browser_download_resumes_partial_zip_and_installs_from_local_copy(isolated_data, monkeypatch):
+    """Dopo Pausa RT riprende lo zip da dove era (Range) e Playwright lo installa dalla copia locale."""
+    import urllib.request
+
+    monkeypatch.setattr(components, "browser_available", lambda: True)
+    payload = bytes(range(256)) * 4096  # 1 MiB
+    path = "/builds/cft/161/mac-arm64/chrome-headless-shell-mac-arm64.zip"
+    srv, base, hits = _range_server({path: payload})
+    browsers = isolated_data / "browsers"
+    monkeypatch.setattr(components, "_playwright_dry_run_downloads", lambda env, kwargs: [
+        {"dir": str(browsers / "chromium_headless_shell-1243"), "urls": [base + path]},
+    ])
+    # Pausa precedente: metà zip già scaricata, annotata come lo fa RT
+    part = browsers / ".rt-download" / "chrome-headless-shell-mac-arm64.zip.part"
+    part.parent.mkdir(parents=True)
+    part.write_bytes(payload[:400_000])
+    components._write_part_meta(str(part), "url:" + base + path, None)
+    assert components.get_component("browser")["state"] == "paused"
+    assert components.get_component("browser")["downloaded_bytes"] >= 400_000
+
+    served = {}
+
+    class FakeProc:
+        def __init__(self, cmd, *a, env=None, **kw):
+            host = env["PLAYWRIGHT_DOWNLOAD_HOST"]
+            assert host.startswith("http://127.0.0.1:") and host != base
+            assert "127.0.0.1" in env["NO_PROXY"]
+            with urllib.request.urlopen(host + path) as resp:
+                served["bytes"] = resp.read()
+            self.pid = 4243
+            self.stdout = io.BytesIO(b"|==========| 100% of 1 MiB\n")
+
+        def poll(self):
+            return 0
+
+        def wait(self):
+            target = browsers / "chromium_headless_shell-1243"
+            target.mkdir(parents=True, exist_ok=True)
+            (target / "chrome-headless-shell").write_bytes(b"binary")
+            return 0
+
+    monkeypatch.setattr(components.subprocess, "Popen", FakeProc)
+    try:
+        assert components.run_browser_download_sync() is True
+    finally:
+        srv.shutdown()
+    assert hits == [(path, "bytes=400000-")]
+    assert served["bytes"] == payload
+    assert not (browsers / ".rt-download").exists()
+    assert components.get_component("browser")["state"] == "ready"
+
+
+def test_browser_download_pause_keeps_partial_zip(isolated_data, monkeypatch):
+    monkeypatch.setattr(components, "browser_available", lambda: True)
+    browsers = isolated_data / "browsers"
+    monkeypatch.setattr(components, "_playwright_dry_run_downloads", lambda env, kwargs: [
+        {"dir": str(browsers / "chromium_headless_shell-1243"), "urls": ["https://cdn.example/x/shell.zip"]},
+    ])
+    cancel = threading.Event()
+
+    def fake_download(url, part_path, **kw):
+        with open(part_path, "wb") as fh:
+            fh.write(b"x" * 1000)
+        kw["on_bytes"](1000, 5000)
+        cancel.set()
+        raise RuntimeError(kw["cancel_message"])
+
+    monkeypatch.setattr(components, "_download_resumable_file", fake_download)
+    monkeypatch.setattr(components.subprocess, "Popen", lambda *a, **kw: pytest.fail("Playwright non deve partire"))
+    assert components.run_browser_download_sync(cancel_event=cancel) is False
+    st = components.get_component("browser")
+    assert st["state"] == "paused"
+    assert st["downloaded_bytes"] == 1000
+    assert (browsers / ".rt-download" / "shell.zip.part").exists()
+
+    components.delete_component("browser")
+    assert not (browsers / ".rt-download").exists()
+
+
+def test_browser_network_error_keeps_partial_zip_with_clear_message(isolated_data, monkeypatch):
+    monkeypatch.setattr(components, "browser_available", lambda: True)
+    browsers = isolated_data / "browsers"
+    monkeypatch.setattr(components, "_playwright_dry_run_downloads", lambda env, kwargs: [
+        {"dir": str(browsers / "chromium_headless_shell-1243"),
+         "urls": ["https://cdn.example/x/shell.zip", "https://mirror.example/x/shell.zip"]},
+    ])
+    tried = []
+
+    def fake_download(url, part_path, **kw):
+        tried.append(url)
+        with open(part_path, "ab") as fh:
+            fh.write(b"x" * 500)
+        raise components.ComponentError("Download di browser non riuscito: getaddrinfo ENOTFOUND")
+
+    monkeypatch.setattr(components, "_download_resumable_file", fake_download)
+    assert components.run_browser_download_sync() is False
+    st = components.get_component("browser")
+    assert tried == ["https://cdn.example/x/shell.zip", "https://mirror.example/x/shell.zip"]
+    assert st["state"] == "error" and st["error"] == components.BROWSER_NETWORK_ERROR
+    assert "ENOTFOUND" in st["error_detail"]
+    assert st["downloaded_bytes"] == 1000  # Riprova riparte da qui
+
+
+def test_playwright_error_message_skips_node_stack():
+    lines = ["|■■■■      |  53% of 139 MiB", "Error: getaddrinfo ENOTFOUND cdn.playwright.dev",
+             "    at ClientRequest.<anonymous>", "at ChildProcess._handle.onexit (node:internal/child_process:324:12)"]
+    assert components._playwright_error_message(lines, 1) == components.BROWSER_NETWORK_ERROR
+    assert components._playwright_error_message(["Error: spazio esaurito", "at x (y:1:2)"], 1) == "spazio esaurito"
 
 
 def test_resume_interrupted_downloads_restarts_only_auto_resume(isolated_data, monkeypatch):

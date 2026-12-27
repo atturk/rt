@@ -235,3 +235,14 @@ def test_formula_repair_leaves_correct_text_and_formulas_alone():
     ]
     for text in unchanged:
         assert repair_llm_text(text) == text, text
+
+
+def test_headings_to_bold_outside_code_blocks():
+    """Titoli di una nota di testo (Estendi) → grassetto: nel testo delle unità sembrerebbero unità in più."""
+    from rt.core.encoding import headings_to_bold
+
+    text = "## Definizione\nTesto.\n### **Già grassetto** ###\n#hashtag resta\n```\n# commento\n```\n  # Rientrato"
+    assert headings_to_bold(text).split("\n") == [
+        "**Definizione**", "Testo.", "**Già grassetto**", "#hashtag resta", "```", "# commento", "```", "**Rientrato**",
+    ]
+    assert headings_to_bold("Nessun titolo") == "Nessun titolo"

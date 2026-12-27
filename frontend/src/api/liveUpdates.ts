@@ -73,6 +73,7 @@ function invalidateJobQueries(client: QueryClient) {
   // I checkpoint prodotti durante una disconnessione devono comparire anche senza un evento nuovo.
   void client.invalidateQueries({ predicate: (query) => query.queryKey[0] === 'lesson' && query.queryKey[2] === 'document' })
   void client.invalidateQueries({ queryKey: ['outline'] })
+  void client.invalidateQueries({ queryKey: ['classifier'] })
   void client.invalidateQueries({ queryKey: ['recall-subject'] })
 }
 

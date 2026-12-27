@@ -847,7 +847,100 @@ def _migrate_platform_data_dir(say: Callable[[str], None],
     bundle.apply_env()
     from rt.services.backup_service import cleanup_local_backups
     cleanup_local_backups(new_dir)
+    try:
+        paths.write_marker(new_dir, data_dir=new_dir)  # i percorsi sono già riscritti qui sopra
+    except OSError:
+        pass
     say(f"📦 Cartella dati spostata in {new_dir} (rimando lasciato in {old_dir}).")
+    return True
+
+
+def _same_dir(a: str, b: str) -> bool:
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+
+
+def data_dir_relocation() -> Optional[Tuple[str, str]]:
+    """(vecchio, nuovo) se la cartella dati è stata copiata o spostata fuori da RT (altro Mac o
+    PC, altro utente, ripristino): il database ha ancora i percorsi assoluti della vecchia.
+    Legge solo rt-data.json: costa poco e si può chiamare a ogni avvio."""
+    current = paths.active_data_dir()
+    if not current:
+        return None
+    marker = paths.read_marker(current)
+    recorded = marker.get("data_dir")
+    if marker.get("location") or not isinstance(recorded, str) or not recorded:
+        return None
+    if _same_dir(recorded, current):
+        return None
+    return os.path.abspath(os.path.expanduser(recorded)), current
+
+
+def realign_data_dir_paths(say: Callable[[str], None] = print) -> bool:
+    """Riallinea al posto attuale i percorsi della cartella dati salvati nel database e nella
+    configurazione, come fa lo spostamento automatico. Annota in rt-data.json dove sta la
+    cartella: al primo avvio non cambia nulla, scrive solo l'annotazione. Prima di toccare il
+    database ne salva una copia in backups/. False se il riallineamento non è riuscito."""
+    from rt.core.config import _cached_config
+    from rt.db.engine import current_database_url, reset_database_cache, sqlite_file
+
+    current = paths.active_data_dir()
+    if not current or not os.path.isdir(current):
+        return True
+    try:
+        if platform_move_pending():
+            return True  # lo spostamento nella cartella di sistema riscrive i percorsi da sé
+    except Exception:  # noqa: BLE001
+        pass
+    marker = paths.read_marker(current)
+    if marker.get("location"):
+        return True
+    reloc = data_dir_relocation()
+    if reloc is None:
+        if not isinstance(marker.get("data_dir"), str) or not marker.get("data_dir"):
+            paths.write_marker(current, data_dir=current)
+        return True
+    old_dir, new_dir = reloc
+    say(f"📦 Cartella dati copiata o spostata da {old_dir}: aggiorno i percorsi delle lezioni...")
+    reset_database_cache()
+    _cached_config.cache_clear()
+    db_url = current_database_url()
+    db_file = sqlite_file(db_url) if db_url else None
+    old_prefixes = _prefix_variants(old_dir)
+    if db_file:
+        db_file = os.path.abspath(os.path.expanduser(db_file))
+        if not _inside(db_file, new_dir):
+            # La configurazione copiata indica ancora il database nella cartella vecchia
+            # (es. database_url assoluto in general.yaml): è la sua copia qui dentro.
+            for prefix in old_prefixes:
+                if _inside(db_file, prefix):
+                    db_file = os.path.join(new_dir, os.path.relpath(db_file, prefix))
+                    db_url = f"sqlite:///{db_file}"
+                    break
+    if db_file and not _inside(db_file, new_dir):
+        db_file = None  # database fuori dalla cartella dati (es. server): non è nostro da riscrivere
+    if db_file and os.path.isfile(db_file):
+        backup = os.path.join(new_dir, "backups",
+                              f"prima-del-riallineamento-{time.strftime('%Y%m%d-%H%M%S')}.db")
+        try:
+            sqlite_copy(db_file, backup)
+        except Exception as exc:
+            say(f"⚠️  Percorsi delle lezioni non aggiornati (copia del database non riuscita: {exc}).")
+            return False
+    saved_files_rel: Dict[str, bytes] = {}
+    try:
+        _rewrite_config_and_env(new_dir, old_prefixes, saved_files_rel)
+        if db_file and os.path.isfile(db_file):
+            _rewrite_db_paths(db_url, old_prefixes, new_dir)
+    except Exception as exc:
+        for rel, content in saved_files_rel.items():
+            _write_atomic_bytes(os.path.join(new_dir, rel), content)
+        say(f"⚠️  Percorsi delle lezioni non aggiornati: {exc}. Il database non è stato modificato.")
+        return False
+    finally:
+        reset_database_cache()
+        _cached_config.cache_clear()
+    paths.write_marker(new_dir, data_dir=new_dir, relocated_from=old_dir, relocated_at=_now())
+    say("📦 Percorsi delle lezioni aggiornati.")
     return True
 
 
@@ -875,6 +968,8 @@ def post_update(say: Callable[[str], None] = print,
             say(f"⚠️  {exc}")
             ok = False
         from_3x = plan is not None and bool(plan.steps or plan.redirect_from)
+        if not realign_data_dir_paths(say=say):
+            ok = False
         from rt.core.config import _cached_config, load_env_file
         from rt.db.bootstrap import ensure_database
         from rt.db.engine import DatabaseUnavailable, reset_database_cache

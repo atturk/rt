@@ -1190,6 +1190,22 @@ def _is_shift_pressed() -> bool:
     return False
 
 
+def _window_background() -> Optional[str]:
+    """Colore della finestra prima che WebView2 disegni la pagina (Windows): con il bianco di base
+    la finestra resta bianca per qualche secondo sui PC lenti. Stesso fondo dello splash, chiaro
+    o scuro come Windows. None altrove (il fondo di base va bene)."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
+            light, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
+        return "#fafafa" if light else "#141414"
+    except Exception:
+        return "#fafafa"
+
+
 def build_splash_html(
     first_open: bool = False,
     show_details: bool = False,
@@ -2221,11 +2237,13 @@ def _run_window(
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
         webview.settings["OPEN_DEVTOOLS_IN_DEBUG"] = False
         api = DesktopApi(None, base_url=base_url or "")
+        background = _window_background()
+        bg_kwargs = {"background_color": background} if background else {}
         if prepare_fn is None:
             from rt.api import auth
             url = f"{base_url}/login?code={auth.create_login_code()}&app=1"
             window = webview.create_window("RT", url, width=1280, height=820, min_size=(480, 500),
-                                           text_select=True, zoomable=True, js_api=api)
+                                           text_select=True, zoomable=True, js_api=api, **bg_kwargs)
         else:
             show_details = _is_shift_pressed() if shift_pressed is None else bool(shift_pressed)
             initial_phase = "Preparo i dati…" if first_open else "Avvio il motore…"
@@ -2235,7 +2253,7 @@ def _run_window(
                 initial_phase=initial_phase,
             )
             window = webview.create_window("RT", html=splash_html, width=1280, height=820, min_size=(480, 500),
-                                           text_select=True, zoomable=True, js_api=api)
+                                           text_select=True, zoomable=True, js_api=api, **bg_kwargs)
         api._window = window
         from rt import window_reveal
         window_reveal.install_download_hooks()

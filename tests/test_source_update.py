@@ -60,6 +60,15 @@ def test_notes_use_paragraphs_and_do_not_shift_audio(tmp_path):
     assert [s.index for s in load_segments_json(str(tmp_path / "segments.json")).segments] == [1, 2, 3]
 
 
+def test_note_headings_become_bold_text(tmp_path):
+    """I titoli di una nota aggiunta con Estendi non devono diventare titoli nel testo delle unità."""
+    legacy(tmp_path)
+    lesson = str(tmp_path)
+    add_source(lesson, "appunti", "notes.md", "## Glicolisi\nTesto della nota.\n\n### Bilancio\n\nDue ATP".encode(), ordine=1)
+    result = prepare_source_update(lesson)["segments"]
+    assert [s.text_raw for s in result[:3]] == ["**Glicolisi**\nTesto della nota.", "**Bilancio**", "Due ATP"]
+
+
 def test_integra_before_audio_is_appended_without_changing_audio_time(tmp_path):
     legacy(tmp_path)
     lesson = str(tmp_path)
