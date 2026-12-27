@@ -2776,6 +2776,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lessons/{lesson_id}/unit-media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Immagini dell'utente nelle unità: contesto della rielaborazione e possibili fonti */
+        get: operations["unit_media_api_v1_lessons__lesson_id__unit_media_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lessons/{lesson_id}/update": {
         parameters: {
             query?: never;
@@ -7380,6 +7397,12 @@ export interface components {
              */
             unit?: string | null;
             /**
+             * Unit Media
+             * @description Rielaborazione: usa come contesto le immagini messe dall'utente nelle unità
+             * @default true
+             */
+            unit_media: boolean;
+            /**
              * Units
              * @description Rewrite o review: unità selezionate (lista multipla)
              */
@@ -8186,6 +8209,24 @@ export interface components {
         Me: {
             /** Actor */
             actor: string;
+        };
+        /**
+         * MediaSource
+         * @description Documento (impronta d'archivio) o immagine singola (impronta) dell'arricchimento che diventa fonte.
+         */
+        MediaSource: {
+            /** Affidabilita */
+            affidabilita?: ("alta" | "normale" | "bassa") | null;
+            /** Chiave */
+            chiave: string;
+            /** Estrai */
+            estrai?: ("testo" | "immagini" | "solo_immagini") | null;
+            /** Nota */
+            nota?: string | null;
+            /** Pagine */
+            pagine?: string | null;
+            /** Uso */
+            uso?: ("guida" | "contesto" | "integra") | null;
         };
         /** Message */
         Message: {
@@ -10664,6 +10705,63 @@ export interface components {
             /** Title */
             title: string;
         };
+        /**
+         * UnitMedia
+         * @description Immagini messe dall'utente nelle unità senza passare dalle fonti.
+         */
+        UnitMedia: {
+            /**
+             * Documenti
+             * @description PDF caricati nel pannello, ritrovati nell'archivio
+             */
+            documenti: components["schemas"]["UnitMediaDocument"][];
+            /**
+             * Immagini
+             * @description Immagini singole (anche pagine di PDF non più in archivio)
+             */
+            immagini: components["schemas"]["UnitMediaImage"][];
+            /**
+             * Macro
+             * @description Macro unità → numero di immagini (valgono per tutte le sottounità)
+             */
+            macro: {
+                [key: string]: number;
+            };
+            /**
+             * Unita
+             * @description Sottounità → numero di immagini
+             */
+            unita: {
+                [key: string]: number;
+            };
+        };
+        /** UnitMediaDocument */
+        UnitMediaDocument: {
+            /** Impronta */
+            impronta: string;
+            /** Nome */
+            nome: string;
+            /** Pagine */
+            pagine: components["schemas"]["UnitMediaPage"][];
+            /** Pagine Totali */
+            pagine_totali?: number | null;
+        };
+        /** UnitMediaImage */
+        UnitMediaImage: {
+            /** Chiave */
+            chiave: string;
+            /** Nome */
+            nome: string;
+            /** Unita */
+            unita: string[];
+        };
+        /** UnitMediaPage */
+        UnitMediaPage: {
+            /** Pagina */
+            pagina: number;
+            /** Unita */
+            unita: string[];
+        };
         /** UnitRelevanceItem */
         UnitRelevanceItem: {
             /**
@@ -10898,6 +10996,8 @@ export interface components {
         };
         /** UpdateRequest */
         UpdateRequest: {
+            /** Media Sources */
+            media_sources?: components["schemas"]["MediaSource"][] | null;
             /**
              * Mock
              * @default false
@@ -10919,6 +11019,11 @@ export interface components {
              * @default false
              */
             resume: boolean;
+            /**
+             * Unit Media
+             * @default true
+             */
+            unit_media: boolean;
             /**
              * With Review
              * @default false
@@ -23225,6 +23330,74 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unit_media_api_v1_lessons__lesson_id__unit_media_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitMedia"];
+                };
             };
             /** @description Autenticazione mancante o non valida */
             401: {

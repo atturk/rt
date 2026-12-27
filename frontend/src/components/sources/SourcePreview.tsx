@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, LayoutGrid, RectangleHorizontal } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import type { FileFacts } from '@/api/archive'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -171,6 +171,9 @@ type SourcePreviewProps = {
   pagine: string | number[] | null | undefined
   pending: PendingMark | null
   onChangeRange: (pagine: string | null, pending: PendingMark | null) => void
+  archiveOnly?: boolean
+  badges?: Record<number, ReactNode>
+  className?: string
 }
 
 function SourcePreviewBody({
@@ -182,6 +185,9 @@ function SourcePreviewBody({
   pagine,
   pending,
   onChangeRange,
+  archiveOnly = false,
+  badges,
+  className,
   expanded,
   onToggleExpanded,
   view,
@@ -201,7 +207,7 @@ function SourcePreviewBody({
   const isPlainText = /\.(txt|md)$/i.test(file.name)
   const isDocx = /\.docx$/i.test(file.name)
   const isPaged = hasPages(file.name)
-  const isPdf = /\.pdf$/i.test(file.name)
+  const isPdf = !archiveOnly && /\.pdf$/i.test(file.name)
 
   useEffect(() => {
     if (!isPdf) return
@@ -235,7 +241,7 @@ function SourcePreviewBody({
   return (
     <div
       data-testid="source-preview"
-      className="border-t bg-muted/20 px-3 py-2"
+      className={cn('border-t bg-muted/20 px-3 py-2', className)}
       onKeyDown={(event) => {
         if (!expanded || !isPaged || view !== 'singola' || !knownTotal || knownTotal <= 1) return
         if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
@@ -307,7 +313,7 @@ function SourcePreviewBody({
           ref={setScrollEl}
           className={isPaged && view === 'singola' ? 'mt-2' : 'mt-2 max-h-[320px] overflow-y-auto pr-1'}
         >
-          {isImage && <ImagePreview file={file} />}
+          {isImage && !archiveOnly && <ImagePreview file={file} />}
           {isPlainText && <BrowserTextPreview file={file} />}
           {isDocx && <DocxPreview facts={facts} loading={factsLoading} />}
           {isPaged && (
@@ -327,6 +333,8 @@ function SourcePreviewBody({
               scrollToPage={scrollTarget?.page ?? null}
               scrollSeq={scrollTarget?.seq ?? 0}
               onChangeRange={onChangeRange}
+              archiveOnly={archiveOnly}
+              badges={badges}
             />
           )}
         </div>

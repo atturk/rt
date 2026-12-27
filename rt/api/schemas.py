@@ -487,6 +487,7 @@ class JobRequest(BaseModel):
         None, description="Obbligatoria per run_phase")
     unit: Optional[str] = Field(None, description="Rewrite o review: una sola unità")
     units: Optional[List[str]] = Field(None, description="Rewrite o review: unità selezionate (lista multipla)")
+    unit_media: bool = Field(True, description="Rielaborazione: usa come contesto le immagini messe dall'utente nelle unità")
     extra_prompt: Optional[str] = Field(None, max_length=10000, description="Istruzioni aggiuntive per outline, rewrite o review")
     force: bool = False
     skip_prefilter: bool = Field(False, description="Review: esegue il revisore senza il classificatore preventivo")

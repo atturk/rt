@@ -4,6 +4,7 @@ vi.mock('../LessonUpdateBar', () => ({ LessonUpdateBar: ({ lessonId, inPanel }: 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
 import { DetailsPanel } from './DetailsPanel'
@@ -16,7 +17,8 @@ const mutateDelete = vi.fn()
 
 const phases = vi.hoisted(() => ({ list: [] as Record<string, unknown>[], outline_validation: null as Record<string, unknown> | null, draft_validation: null as Record<string, unknown> | null, unit_states: {} as Record<string, unknown[]> }))
 const sourceState = vi.hoisted(() => ({ available: true, reason: null as string | null, mutate: vi.fn(), start: vi.fn(), running: false }))
-vi.mock('@/api/sources', () => ({ useSources: () => ({ data: { reingest_available: sourceState.available, reingest_reason: sourceState.reason } }), useUpdateLesson: () => ({ mutate: sourceState.mutate, isPending: false, isError: false }), useSourcesJob: () => ({ start: sourceState.start, running: sourceState.running, error: null }) }))
+const mediaState = vi.hoisted(() => ({ data: undefined as unknown }))
+vi.mock('@/api/sources', () => ({ useUnitMedia: () => ({ data: mediaState.data }), useSources: () => ({ data: { reingest_available: sourceState.available, reingest_reason: sourceState.reason } }), useUpdateLesson: () => ({ mutate: sourceState.mutate, isPending: false, isError: false }), useSourcesJob: () => ({ start: sourceState.start, running: sourceState.running, error: null }) }))
 const pipelineVersion = vi.hoisted(() => ({ available: true, modified_units: 3 }))
 
 vi.mock('@/api/jobs', () => ({
@@ -65,6 +67,7 @@ beforeEach(() => {
   sourceState.available = true
   sourceState.reason = null
   sourceState.mutate.mockReset()
+  mediaState.data = undefined
   sourceState.start.mockReset()
   sourceState.running = false
   phases.list = [
@@ -203,6 +206,23 @@ describe('DetailsPanel', () => {
       expect.objectContaining({ phase: 'rewrite', units: ['1.2'], force: true }),
       expect.anything(),
     )
+  })
+
+  it('riesegui rielaborazione: usa come contesto vale se le unità scelte hanno immagini', () => {
+    phases.unit_states = { rewrite: [{ unit_id: '1.1', state: 'valid', edited_at: null }, { unit_id: '1.2', state: 'valid', edited_at: null }] }
+    mediaState.data = { unita: { '1.2': 2 }, macro: {}, documenti: [], immagini: [] }
+    render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
+    fireEvent.click(within(row('rewrite')).getByRole('button', { name: 'Rifai con opzioni…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Riesegui rielaborazione' })
+    const icon = within(dialog).getByTestId('rerun-unit-media')
+    expect(within(dialog).getAllByTestId('unit-media')).toHaveLength(1)
+    fireEvent.click(within(dialog).getByLabelText('1.1 Uno'))
+    expect(icon).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(within(dialog).getByLabelText('1.2 Due'))
+    expect(icon).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(icon)
+    fireEvent.click(within(dialog).getByRole('button', { name: /Rifai 2/i }))
+    expect(mutateRun).toHaveBeenLastCalledWith(expect.objectContaining({ units: ['1.1', '1.2'], unit_media: false }), expect.anything())
   })
 
   it('riesegui con opzioni: da aggiornare, tutte e conferma per le unità modificate a mano', () => {
@@ -367,10 +387,65 @@ it('Rifai la lezione: tutto da capo passa rilettura fonti e revisione al job esi
   fireEvent.click(within(dialog).getByRole('button', { name: 'Includi la Verifica' }))
   fireEvent.click(within(dialog).getByTestId('rebuild-mode-zero'))
   fireEvent.click(within(dialog).getByTestId('rebuild-start'))
-  expect(sourceState.mutate).toHaveBeenCalledWith({ mode: 'rebuild', reingest: true, with_review: true }, expect.objectContaining({ onSuccess: expect.any(Function) }))
+  expect(sourceState.mutate).toHaveBeenCalledWith({ mode: 'rebuild', reingest: true, with_review: true, unit_media: true }, expect.objectContaining({ onSuccess: expect.any(Function) }))
   sourceState.mutate.mock.calls[0][1].onSuccess({ job_id: 'nuovo-job' })
   expect(sourceState.start).toHaveBeenCalledWith('nuovo-job')
   expect(mutateRun).not.toHaveBeenCalled()
+})
+
+const UNIT_MEDIA = {
+  unita: { '1.2': 1 },
+  macro: { '1': 1 },
+  documenti: [{ impronta: 'a'.repeat(64), nome: 'piede.pdf', pagine_totali: 4, pagine: [{ pagina: 2, unita: ['1.2'] }] }],
+  immagini: [{ chiave: 'b'.repeat(64), nome: 'schema.png', unita: ['1'] }],
+}
+
+it('Rifai la lezione: usa come contesto acceso di default, spegnibile, e usa come fonti solo con tutto da capo', () => {
+  mediaState.data = UNIT_MEDIA
+  vi.spyOn(api, 'GET').mockResolvedValue({ data: {}, error: undefined, response: new Response() } as never)
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>
+    </QueryClientProvider>,
+  )
+  const dialog = openRebuild()
+  const context = within(dialog).getByTestId('rebuild-unit-media')
+  const asSources = within(dialog).getByTestId('rebuild-as-sources')
+  fireEvent.click(within(dialog).getByTestId('rebuild-mode-all'))
+  expect(context).toHaveAttribute('aria-pressed', 'true')
+  expect(asSources).toHaveAttribute('aria-disabled', 'true')
+  fireEvent.click(context)
+  fireEvent.click(within(dialog).getByTestId('rebuild-start'))
+  expect(mutateRun).toHaveBeenCalledWith(expect.objectContaining({ type: 'run_pipeline', force: true, unit_media: false }), expect.anything())
+
+  fireEvent.click(within(dialog).getByTestId('rebuild-mode-zero'))
+  expect(asSources).not.toHaveAttribute('aria-disabled')
+  fireEvent.click(asSources)
+  expect(context).toHaveAttribute('aria-disabled', 'true')
+  const section = within(dialog).getByTestId('media-sources')
+  expect(within(section).getAllByTestId('media-source-item')).toHaveLength(2)
+  expect(within(section).getByTestId('page-unit')).toHaveTextContent('1.2')
+  fireEvent.click(within(section).getByRole('button', { name: 'Intervallo di pagine' }))
+  fireEvent.click(within(section).getAllByTestId('media-source-item')[1])
+  fireEvent.click(within(section).getByRole('button', { name: /Affidabilità alta|Alta/ }))
+  fireEvent.click(within(dialog).getByTestId('rebuild-start'))
+  expect(sourceState.mutate).toHaveBeenCalledWith(expect.objectContaining({
+    mode: 'rebuild', reingest: true, unit_media: true,
+    media_sources: [
+      expect.objectContaining({ chiave: 'a'.repeat(64), pagine: '1-4', uso: 'contesto' }),
+      expect.objectContaining({ chiave: 'b'.repeat(64), affidabilita: 'alta' }),
+    ],
+  }), expect.anything())
+  expect(sourceState.mutate.mock.calls[0][0].media_sources[1]).not.toHaveProperty('pagine')
+})
+
+it('Rifai la lezione: senza immagini nelle unità le due icone sono indisponibili', () => {
+  mediaState.data = { unita: {}, macro: {}, documenti: [], immagini: [] }
+  render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
+  const dialog = openRebuild()
+  fireEvent.click(within(dialog).getByTestId('rebuild-mode-zero'))
+  expect(within(dialog).getByTestId('rebuild-unit-media')).toHaveAttribute('aria-disabled', 'true')
+  expect(within(dialog).getByTestId('rebuild-as-sources')).toHaveAttribute('aria-disabled', 'true')
 })
 
 it('Rifai la lezione: tutto da capo spiega perché un originale mancante lo rende indisponibile', async () => {

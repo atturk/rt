@@ -7403,6 +7403,12 @@
             "description": "Rewrite o review: una sola unità",
             "title": "Unit"
           },
+          "unit_media": {
+            "default": true,
+            "description": "Rielaborazione: usa come contesto le immagini messe dall'utente nelle unità",
+            "title": "Unit Media",
+            "type": "boolean"
+          },
           "units": {
             "anyOf": [
               {
@@ -8942,6 +8948,94 @@
           "actor"
         ],
         "title": "Me",
+        "type": "object"
+      },
+      "MediaSource": {
+        "description": "Documento (impronta d'archivio) o immagine singola (impronta) dell'arricchimento che diventa fonte.",
+        "properties": {
+          "affidabilita": {
+            "anyOf": [
+              {
+                "enum": [
+                  "alta",
+                  "normale",
+                  "bassa"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Affidabilita"
+          },
+          "chiave": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Chiave",
+            "type": "string"
+          },
+          "estrai": {
+            "anyOf": [
+              {
+                "enum": [
+                  "testo",
+                  "immagini",
+                  "solo_immagini"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estrai"
+          },
+          "nota": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota"
+          },
+          "pagine": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pagine"
+          },
+          "uso": {
+            "anyOf": [
+              {
+                "enum": [
+                  "guida",
+                  "contesto",
+                  "integra"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uso"
+          }
+        },
+        "required": [
+          "chiave"
+        ],
+        "title": "MediaSource",
         "type": "object"
       },
       "Message": {
@@ -15120,6 +15214,135 @@
         "title": "Unit",
         "type": "object"
       },
+      "UnitMedia": {
+        "description": "Immagini messe dall'utente nelle unità senza passare dalle fonti.",
+        "properties": {
+          "documenti": {
+            "description": "PDF caricati nel pannello, ritrovati nell'archivio",
+            "items": {
+              "$ref": "#/components/schemas/UnitMediaDocument"
+            },
+            "title": "Documenti",
+            "type": "array"
+          },
+          "immagini": {
+            "description": "Immagini singole (anche pagine di PDF non più in archivio)",
+            "items": {
+              "$ref": "#/components/schemas/UnitMediaImage"
+            },
+            "title": "Immagini",
+            "type": "array"
+          },
+          "macro": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Macro unità → numero di immagini (valgono per tutte le sottounità)",
+            "title": "Macro",
+            "type": "object"
+          },
+          "unita": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Sottounità → numero di immagini",
+            "title": "Unita",
+            "type": "object"
+          }
+        },
+        "required": [
+          "unita",
+          "macro",
+          "documenti",
+          "immagini"
+        ],
+        "title": "UnitMedia",
+        "type": "object"
+      },
+      "UnitMediaDocument": {
+        "properties": {
+          "impronta": {
+            "title": "Impronta",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "pagine": {
+            "items": {
+              "$ref": "#/components/schemas/UnitMediaPage"
+            },
+            "title": "Pagine",
+            "type": "array"
+          },
+          "pagine_totali": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pagine Totali"
+          }
+        },
+        "required": [
+          "impronta",
+          "nome",
+          "pagine"
+        ],
+        "title": "UnitMediaDocument",
+        "type": "object"
+      },
+      "UnitMediaImage": {
+        "properties": {
+          "chiave": {
+            "title": "Chiave",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "unita": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unita",
+            "type": "array"
+          }
+        },
+        "required": [
+          "chiave",
+          "nome",
+          "unita"
+        ],
+        "title": "UnitMediaImage",
+        "type": "object"
+      },
+      "UnitMediaPage": {
+        "properties": {
+          "pagina": {
+            "title": "Pagina",
+            "type": "integer"
+          },
+          "unita": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unita",
+            "type": "array"
+          }
+        },
+        "required": [
+          "pagina",
+          "unita"
+        ],
+        "title": "UnitMediaPage",
+        "type": "object"
+      },
       "UnitRelevanceItem": {
         "properties": {
           "answer": {
@@ -15624,6 +15847,21 @@
       },
       "UpdateRequest": {
         "properties": {
+          "media_sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MediaSource"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Sources"
+          },
           "mock": {
             "default": false,
             "title": "Mock",
@@ -15646,6 +15884,11 @@
           "resume": {
             "default": false,
             "title": "Resume",
+            "type": "boolean"
+          },
+          "unit_media": {
+            "default": true,
+            "title": "Unit Media",
             "type": "boolean"
           },
           "with_review": {
@@ -32716,6 +32959,90 @@
         "summary": "Segna l'ultima lettura di un'unità",
         "tags": [
           "studio"
+        ]
+      }
+    },
+    "/api/v1/lessons/{lesson_id}/unit-media": {
+      "get": {
+        "operationId": "unit_media_api_v1_lessons__lesson_id__unit_media_get",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitMedia"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "summary": "Immagini dell'utente nelle unità: contesto della rielaborazione e possibili fonti",
+        "tags": [
+          "lezioni"
         ]
       }
     },

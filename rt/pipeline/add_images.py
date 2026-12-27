@@ -796,7 +796,18 @@ def run_add_images(
         prepare_uploaded_images(lesson_dir, uploaded, force_mock=force_mock,
                                 progress=report(30, 20, "Leggo le pagine"), **tolerant)
         from rt.core.image_extract import update_archived_descriptions
-        update_archived_descriptions(uploaded, load_image_descriptions(lesson_dir))
+        descriptions_now = load_image_descriptions(lesson_dir)
+        update_archived_descriptions(uploaded, descriptions_now)
+        # Il PDF resta nell'archivio: con «Usa come fonti» lo si ritrova dalla sua impronta.
+        archived = False
+        for img in uploaded:
+            entry = descriptions_now.get(compute_image_hash(img.image_bytes))
+            if entry is not None and img.source_label.startswith("pdf:") and img.file_fingerprint \
+                    and entry.get("archivio") != img.file_fingerprint:
+                entry["archivio"] = img.file_fingerprint
+                archived = True
+        if archived:
+            save_image_descriptions(lesson_dir, descriptions_now)
 
     uploaded_units, uploaded_macros = place_uploaded_images(
         lesson_dir, outline, uploaded, force_mock=force_mock, ctx=ctx,

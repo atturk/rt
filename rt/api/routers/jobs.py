@@ -379,6 +379,8 @@ def start_job(lesson_id: int, body: schemas.JobRequest, lesson_dir: LessonDir, a
     if body.extra_prompt is not None and (body.type != "run_phase" or body.phase not in ("outline", "rewrite", "review")):
         raise ApiError(422, "validation_error", "Le istruzioni aggiuntive sono disponibili solo per outline, rewrite e review.")
     extra = {"mock_fail_once": body.mock_fail_once} if body.mock_fail_once else {}
+    if not body.unit_media:
+        extra["unit_media"] = False
     if body.type == "review_part":
         from rt.pipeline.review import prepare_review_parts
         try:
@@ -406,7 +408,8 @@ def start_job(lesson_id: int, body: schemas.JobRequest, lesson_dir: LessonDir, a
                 raise ApiError(422, "validation_error", "Seleziona unità valide.")
             context = {"parent_context": True} if body.parent_context and body.phase == "review" else {}
             return enqueue_job("rewrite_unit" if body.phase == "rewrite" else "review_unit", lesson_dir,
-                               {"units": units, "options": options, **prompt_payload, **context}, actor)
+                               {"units": units, "options": options, **prompt_payload, **context,
+                                **({"unit_media": False} if not body.unit_media else {})}, actor)
         return enqueue_job("run_phase", lesson_dir, {"phase": body.phase, "options": options, **extra, **prompt_payload}, actor)
     options = {"force": body.force, "mock": body.mock, "with_review": body.with_review,
                "with_enrichment": body.with_enrichment,
