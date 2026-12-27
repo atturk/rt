@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Flag, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { PdfSession } from '@/lib/pdf'
 import { cn } from '@/lib/utils'
@@ -30,6 +30,10 @@ type PdfPagesProps = {
   scrollToPage?: number | null
   scrollSeq?: number
   onChangeRange: (pagine: string | null, pending: PendingMark | null) => void
+  /** Il file non è sul computer: le pagine vengono dall'archivio di RT. */
+  archiveOnly?: boolean
+  /** Segni sull'angolo delle pagine (es. unità in cui stava, «usata»). */
+  badges?: Record<number, ReactNode>
 }
 
 function PageTileContent({
@@ -91,7 +95,7 @@ function PageTileContent({
 
   const pdfUrl = rendered && rendered.key === tileKey ? rendered.url : null
   const archiveImgUrl = !isPdf && archiveSha && imgFailed !== tileKey
-    ? `/api/v1/archive/${archiveSha}/pages/${pageNumber}.png`
+    ? `/api/v1/archive/${archiveSha}/pages/${pageNumber}/thumb.webp`
     : null
 
   return (
@@ -318,8 +322,10 @@ export function PdfPages({
   scrollToPage,
   scrollSeq = 0,
   onChangeRange,
+  archiveOnly = false,
+  badges,
 }: PdfPagesProps) {
-  const isPdf = /\.pdf$/i.test(file.name)
+  const isPdf = !archiveOnly && /\.pdf$/i.test(file.name)
   const [pdfMeta, setPdfMeta] = useState<{ file: File; numPages: number | null; failed: boolean } | null>(null)
   const [blockedHint, setBlockedHint] = useState(false)
   const tileRefs = useRef<Map<number, HTMLDivElement>>(new Map())
@@ -481,6 +487,9 @@ export function PdfPages({
                       <X className="size-2.5" aria-hidden />
                     </button>
                   </span>
+                )}
+                {badges?.[pageNumber] && (
+                  <span className="absolute top-1.5 right-1.5 z-10">{badges[pageNumber]}</span>
                 )}
                 <button
                   type="button"

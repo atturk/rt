@@ -489,7 +489,7 @@ class UpdateInterrupted(RuntimeError):
 
 
 def run_source_update(lesson_dir, *, mode="extend", mock=False, ctx=None, reingest=False, with_review=False,
-                      resume=False):
+                      resume=False, media_sources=None):
     from rt.pipeline.outline import load_outline
     from rt.core.update_history import begin_update, finish_update, abort_update
     from rt.pipeline import update_resume
@@ -523,6 +523,12 @@ def run_source_update(lesson_dir, *, mode="extend", mock=False, ctx=None, reinge
     previous_snapshot = begin_update(lesson_dir, include_material_cache=reingest)
     progress = {}
     try:
+        if media_sources and not resume_meta:
+            if mode != "rebuild":
+                raise ValueError("I documenti dell'arricchimento diventano fonti solo ricostruendo la lezione.")
+            # «Usa come fonti»: come toglierli dal pannello e aggiungerli alle fonti prima di Ricostruisci.
+            from rt.pipeline.unit_media import become_sources
+            become_sources(lesson_dir, media_sources)
         options = {"reingest": reingest, "with_review": with_review} if reingest or with_review else {}
         if resume_meta:
             result = _resume_source_update(lesson_dir, old_outline, resume_meta, mock=mock, ctx=ctx,

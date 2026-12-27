@@ -319,6 +319,17 @@ def _run_rewrite(
     # Rigenerando una sola unità si riusa l'assegnazione già fatta (niente immagini rimesse).
     from rt.pipeline.material_mapping import assign_material_pages, clear_material_context, material_context_for_unit
     from rt.llm.cancel import RunCancelled
+    from rt.pipeline import unit_media
+    try:
+        # Scaletta nuova: le immagini messe dall'utente vanno nelle unità che ne parlano ora.
+        moved = unit_media.replace_if_needed(lesson_dir, outline, force_mock=force_mock, ctx=ctx)
+        if moved:
+            LOG.info("Immagini dell'utente ricollocate sulla nuova scaletta: %d", moved)
+        unit_media.describe_missing(lesson_dir, force_mock=force_mock)
+    except RunCancelled:
+        raise
+    except Exception as exc:
+        LOG.warning("Immagini delle unità non preparate come contesto: %s", exc)
     if not target_unit_id and assign_materials:
         try:
             assign_material_pages(lesson_dir, outline, mock=force_mock, ctx=ctx)

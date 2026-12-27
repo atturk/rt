@@ -81,8 +81,10 @@ def run_pipeline_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
         if reason:
             raise TranscriptionUnavailable(reason)
     from rt.services.materials_lesson_service import finish_import, link_after_failure
+    from rt.pipeline.unit_media import context_scope
     with _mock_failure(job, options), link_after_failure(ctx, job.payload,
-                                                        enabled=is_audio_input(job.payload.get("inputs") or [])):
+                                                        enabled=is_audio_input(job.payload.get("inputs") or [])), \
+            context_scope(job.lesson_path or "", job.payload.get("unit_media", True) is not False):
         outcome = outcome_from_pipeline(run_pipeline(inputs, options, ctx, notifiers=build_notifiers()))
     if is_audio_input(job.payload.get("inputs") or []):
         return finish_import(outcome, job.payload)
@@ -117,7 +119,9 @@ def run_phase_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
     options = pipeline_options(job.payload.get("options") or {})
     if extra:
         options.force = True  # istruzioni nuove: la fase va rifatta anche se è già valida
-    with extra_scope(lesson_dir, phase, job.payload), _mock_failure(job, options):
+    from rt.pipeline.unit_media import context_scope
+    with extra_scope(lesson_dir, phase, job.payload), _mock_failure(job, options), \
+            context_scope(lesson_dir, job.payload.get("unit_media", True) is not False):
         return outcome_from_pipeline(run_phase(lesson_dir, phase, options, ctx,
                                                notifiers=build_notifiers()))
 
