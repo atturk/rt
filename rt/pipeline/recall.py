@@ -296,6 +296,8 @@ def _repair_question_texts(question: RecallQuestion) -> RecallQuestion:
     question.question_text = repair_llm_text(question.question_text)
     if question.pregenerated_material is not None:
         question.pregenerated_material = repair_llm_text(question.pregenerated_material)
+    if question.risposta_attesa is not None:
+        question.risposta_attesa = repair_llm_text(question.risposta_attesa)
     if question.options:
         question.options = [repair_llm_text(opt) for opt in question.options]
     if question.punti:
@@ -1530,6 +1532,7 @@ def evaluate_recall_answer(lesson_dir: str, question_id: str, answer_text: str, 
             answer_2=answer_text,
             dont_know=is_dont_know,
             parte_mancante=parte_mancante,
+            risposta_attesa=question.risposta_attesa if question.type == RecallQuestionType.MIRATA else None,
         )
         result: "RecallEvalMirataResult" = checked_evaluation(
             client,
@@ -1608,6 +1611,7 @@ def evaluate_recall_answer(lesson_dir: str, question_id: str, answer_text: str, 
             unit_content=unit_content,
             answer_text=answer_text,
             dont_know=is_dont_know,
+            risposta_attesa=question.risposta_attesa,
         )
         res_m: "RecallEvalMirataResult" = checked_evaluation(client, dont_know=is_dont_know,
             prompt=user_prompt,

@@ -78,6 +78,10 @@ def edit_question(lesson_dir: str, question_id: str, *, question_text: str,
         if duplicate:
             from rt.services.errors import Conflict
             raise Conflict("question_duplicate", "C'è già una domanda uguale nel pool.")
+        if question.question_text.strip() != candidate["question_text"]:
+            # La risposta attesa era della domanda vecchia: con un testo nuovo non vale più.
+            question.risposta_attesa = None
+            question.concetti_chiave = None
         question.question_text = candidate["question_text"]
         question.options = candidate["options"]
         question.correct_index = candidate["correct_index"]

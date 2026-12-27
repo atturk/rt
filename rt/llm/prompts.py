@@ -445,11 +445,13 @@ Genera zero, una o più domande mirate distinte (risposta aperta su concetto ato
 REGOLE CATEGORICHE:
 1. Un concetto per domanda: copri i concetti distinti dell'unità, senza parafrasi tra domande.
 2. Privilegia la comprensione rispetto al riconoscimento letterale: almeno metà delle domande deve chiedere il perché, il come, una relazione causa-effetto o un confronto tra concetti della lezione (il resto può riguardare definizioni, fatti o valori importanti). Evita domande su frasi introduttive generiche o di contorno (es. «che cosa costituisce il sistema vascolare»).
-3. Niente indizi nella domanda, niente negazioni («quale NON…»), niente riempitivi come «secondo l'unità», «nella lezione», «come descritto nel testo», ed evita domande vaghe ("Cosa tratta questa unità?"): formula la domanda in modo diretto sul concetto.
-4. Formulazione in italiano accademico corretto, concisa (1-2 righe, di norma entro 600 caratteri), livello universitario. Nessun "pregenerated_material" (`null`): la valutazione avviene a runtime tramite LLM.
+3. La domanda non contiene la risposta. Scrivi prima "risposta_attesa" (1-3 frasi: ciò che lo studente deve dire) e "concetti_chiave" (1-4 concetti brevi, i passaggi che lo studente deve trovare da solo), poi la domanda: nomina solo il punto di partenza e ciò che va spiegato, MAI un concetto chiave, nemmeno come sinonimo o passaggio intermedio di una catena causale. Se la risposta è una catena A → B → C → D, chiedi come A porta a D, non «come B collega A a D». Allo stesso modo, se si chiede una formula, una definizione o una legge, la domanda non elenca le grandezze o i termini che la compongono; se si chiede una causa, non nomina il meccanismo intermedio. Ciò che la domanda nomina è un dato e non fa parte della risposta attesa; i concetti_chiave sono solo ciò che lo studente deve aggiungere, mai parole della domanda.
+   Esempio: SBAGLIATO «Come potrebbe l'alterazione della barriera intestinale collegare la disbiosi all'autoimmunità contro le cellule beta?» (barriera e disbiosi sono già i passaggi della risposta) / GIUSTO «In che modo un'alterazione del microbiota intestinale potrebbe favorire l'autoimmunità contro le cellule beta?» con risposta_attesa «La disbiosi altera la barriera e ne aumenta la permeabilità; gli antigeni batterici raggiungono il sistema immunitario e, per mimetismo molecolare, attivano linfociti che riconoscono anche epitopi delle cellule beta.» e concetti_chiave ["permeabilità della barriera intestinale", "mimetismo molecolare"].
+4. Niente altri indizi nella domanda, niente negazioni («quale NON…»), niente riempitivi come «secondo l'unità», «nella lezione», «come descritto nel testo», ed evita domande vaghe ("Cosa tratta questa unità?"): formula la domanda in modo diretto sul concetto.
+5. Formulazione in italiano accademico corretto, concisa (1-2 righe, di norma entro 600 caratteri), livello universitario. "pregenerated_material" è sempre `null`.
 
 OUTPUT JSON RICHIESTO (conforme a RecallGenerationResult):
-{"questions": [{"type": "mirata", "question_text": "domanda", "options": null, "correct_index": null, "pregenerated_material": null}]}
+{"questions": [{"type": "mirata", "risposta_attesa": "cosa deve dire lo studente", "concetti_chiave": ["concetto 1", "concetto 2"], "question_text": "domanda", "options": null, "correct_index": null, "pregenerated_material": null}]}
 Se non trovi informazioni rilevanti restituisci {"questions": []}. Zero domande è un esito valido, nessuna quota obbligatoria.
 Non assegnare ID, stato o timestamp.""" + "\n" + LATEX_WRITING_RULE
 
@@ -478,7 +480,7 @@ CONTENUTO:
 {unit_content}
 >>>{extra}
 
-Restituisci il contenitore JSON questions conforme a RecallGenerationResult (type=mirata) con question_text compilato per ciascuna domanda (options=null, correct_index=null, pregenerated_material=null)."""
+Restituisci il contenitore JSON questions conforme a RecallGenerationResult (type=mirata) con risposta_attesa, concetti_chiave e question_text compilati per ciascuna domanda (options=null, correct_index=null, pregenerated_material=null). Prima di emettere ogni domanda controlla che non nomini nessuno dei suoi concetti_chiave."""
 
 
 # ----------------------------------------------------------------------
@@ -632,6 +634,8 @@ _RECALL_EVAL_FOLLOWUP_BASE_RULES = """DOMANDA DI APPROFONDIMENTO (domanda_follow
 - Proponila SOLO SE la risposta va nella direzione giusta ma serve chiarire o completare (risposta parzialmente corretta, corretta ma poco attinente, oppure corretta ma incompleta).
 - Non proporla MAI se la risposta è "sbagliata" o se lo studente ha detto "Non lo so".
 - Non proporla MAI se la risposta è già del tutto completa e corretta.
+- Non chiedere MAI qualcosa che la domanda originale già nomina: se manca solo ciò che la domanda dava, la risposta è completa.
+- Punta al passaggio che manca davvero, in modo che ripetere la domanda originale non basti a rispondere: se il passaggio mancante è il legame tra un dato della domanda e ciò che lo studente ha detto, chiedi di quel legame (es. «che cosa permette a quel dato di produrre ciò che hai descritto?»), non quale fosse il dato.
 - Comportati come un professore all'orale che vede lo studente nella direzione giusta e vuole fargli trovare da solo ciò che ha dimenticato. La domanda non deve contenere la risposta né le sue parole chiave (es. se manca il ruolo del calcio, non nominare il calcio): parti da ciò che lo studente ha detto o da una conseguenza osservabile e chiedigli di proseguire il ragionamento. Una sola domanda, breve."""
 
 _RECALL_EVAL_TECHNICAL_FOLLOWUP_RULE = """- Nelle materie tecniche e scientifiche non nominare la grandezza, la variabile, la formula o la legge che manca: chiedi cosa succede al risultato se cambia una condizione, o da cosa dipende ciò che lo studente ha scritto.
@@ -649,6 +653,11 @@ CRITERI DI VALUTAZIONE (tre percentuali 0-100):
 1. "correttezza" (0-100): correttezza scientifica e concettuale generale della risposta dello studente, anche in base a conoscenze proprie (non solo strettamente limitata all'unità).
 2. "completezza" (0-100): quanto la risposta copre gli elementi essenziali richiesti dalla domanda.
 3. "attinenza" (0-100): quanto la risposta corrisponde specificamente a ciò che è spiegato nell'unità di riferimento (una risposta può essere corretta e completa in generale, ma poco attinente se l'unità affronta l'argomento da un'altra prospettiva, con un altro metodo o con un altro livello di dettaglio).
+
+CIÒ CHE LA DOMANDA GIÀ DICE:
+- Prima di valutare separa ciò che la domanda fornisce (i dati: concetti, cause, passaggi già nominati nel testo della domanda) da ciò che chiede di spiegare.
+- I dati della domanda non sono mai una mancanza: non abbassano la completezza, non si citano nel commento come assenti e non si chiedono nell'approfondimento. Lo studente non deve ripeterli.
+- La completezza si misura solo su ciò che la domanda chiede. Se è indicata una RISPOSTA ATTESA, usala come metro della completezza; l'unità serve a verificare correttezza e attinenza, non ad aggiungere richieste che la domanda non fa.
 
 ESITO (outcome):
 - Dipende ESCLUSIVAMENTE da "correttezza" e "completezza" (NON dall'attinenza):
@@ -674,12 +683,18 @@ DONT_KNOW_NOTE = (
 )
 
 
+def expected_answer_block(risposta_attesa: Optional[str]) -> str:
+    """La risposta attesa salvata alla generazione: metro della completezza, mai mostrata prima."""
+    return f"\n\nRISPOSTA ATTESA (ciò che la domanda chiede; i dati della domanda non ne fanno parte):\n{risposta_attesa.strip()}" if (risposta_attesa or "").strip() else ""
+
+
 def build_recall_eval_mirata_user_prompt(
-    question_text: str, unit_title: str, unit_content: str, answer_text: str, dont_know: bool = False
+    question_text: str, unit_title: str, unit_content: str, answer_text: str, dont_know: bool = False,
+    risposta_attesa: Optional[str] = None,
 ) -> str:
     note = DONT_KNOW_NOTE if dont_know else ""
     return f"""DOMANDA POSTA:
-{question_text}
+{question_text}{expected_answer_block(risposta_attesa)}
 
 RIFERIMENTO (unità didattica "{unit_title}"):
 {unit_content}
@@ -874,6 +889,10 @@ CRITERI DI VALUTAZIONE (tre percentuali 0-100 sul colloquio complessivo):
 2. "completezza" (0-100): completezza finale complessiva dell'argomento.
 3. "attinenza" (0-100): attinenza rispetto al riferimento didattico fornito.
 
+CIÒ CHE LA DOMANDA ORIGINALE GIÀ DICE:
+- I concetti e i passaggi già nominati nella domanda originale sono dati: non contano come mancanti e ripeterli nella seconda risposta non aumenta la completezza.
+- Se è indicata una RISPOSTA ATTESA, la completezza finale si misura su quella.
+
 ESITO FINALE (outcome):
 - Dipende ESCLUSIVAMENTE da "correttezza" e "completezza" (NON dall'attinenza): "corretta" | "parziale" | "sbagliata".
 
@@ -894,11 +913,12 @@ def build_recall_eval_followup_user_prompt(
     answer_2: str,
     dont_know: bool = False,
     parte_mancante: Optional[str] = None,
+    risposta_attesa: Optional[str] = None,
 ) -> str:
     note = DONT_KNOW_NOTE if dont_know else ""
     missing_block = f"\n\nPARTE MANCANTE (non ancora mostrata allo studente):\n{parte_mancante}" if parte_mancante else ""
     return f"""DOMANDA ORIGINALE:
-{question_text}
+{question_text}{expected_answer_block(risposta_attesa)}
 
 RIFERIMENTO:
 {reference_text}

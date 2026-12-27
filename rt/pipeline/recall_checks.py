@@ -48,6 +48,26 @@ _OUTLINE_LEAK_PHRASES = re.compile(
 _OUTLINE_LEAK_LIST = re.compile(r"(?:[^,]+,\s*){3,}[^,]+?\s+e\s+\S+", re.I)
 
 
+# Concetto da trovare scritto nella domanda: confronto per radice (prime 5 lettere) delle parole
+# di almeno 4 lettere, così «permeabilità»/«permeabile» o «mimetismo»/«mimetico» coincidono.
+ANSWER_STEM_CHARS = 5
+ANSWER_MIN_WORD_CHARS = 4
+
+
+def _stems(text):
+    return {w[:ANSWER_STEM_CHARS] for w in words(text) if len(w) >= ANSWER_MIN_WORD_CHARS and w not in COMMON}
+
+
+def answer_leak(question_text: str, concepts) -> str | None:
+    """Il primo concetto chiave che la domanda nomina già (tutte le sue parole piene), oppure None."""
+    question = _stems(question_text or '')
+    for concept in concepts or ():
+        stems = _stems(str(concept))
+        if stems and stems <= question:
+            return str(concept)
+    return None
+
+
 def outline_leak(text: str) -> bool:
     """Rileva se il testo della domanda anticipa la scaletta (frasi guida o elenchi lunghi)."""
     if not text:
@@ -88,6 +108,8 @@ def question_issue(question, unit_text='', previous=(), *, variant=False):
     if grams and max(grams.values()) >= MAX_NGRAM_REPEATS:
         return 'ripetizione'
     material = data.get('pregenerated_material') or ''
+    if data.get('type') == 'mirata' and answer_leak(text, data.get('concetti_chiave')):
+        return 'risposta nella domanda'
     if data.get('type') == 'vasta':
         if not material.strip():
             return 'scaletta vuota'

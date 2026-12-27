@@ -1,0 +1,71 @@
+"""Mirate: la domanda non contiene la risposta e la valutazione non chiede ciò che la domanda dà."""
+from rt.core.models import GeneratedRecallQuestion, RecallQuestion, RecallQuestionType
+from rt.llm.prompts import (
+    RECALL_EVAL_FOLLOWUP_SYSTEM_PROMPT, RECALL_EVAL_MIRATA_SYSTEM_PROMPT, RECALL_MIRATA_SYSTEM_PROMPT,
+    build_recall_eval_followup_user_prompt, build_recall_eval_mirata_user_prompt,
+)
+from rt.pipeline.recall_checks import answer_leak, question_issue
+
+LEAKY = ("Come potrebbe l'alterazione della barriera intestinale collegare la disbiosi "
+         "all'attivazione di una risposta autoimmune contro le cellule beta?")
+GOOD = "In che modo un'alterazione del microbiota intestinale potrebbe favorire l'autoimmunità contro le cellule beta?"
+CONCEPTS = ["permeabilità della barriera intestinale", "mimetismo molecolare"]
+
+
+def test_mirata_tiene_risposta_attesa_e_concetti():
+    q = GeneratedRecallQuestion.model_validate({"type": "mirata", "question_text": GOOD,
+        "risposta_attesa": "  Permeabilità aumentata e mimetismo molecolare. ", "concetti_chiave": CONCEPTS + [" ", "a", "b", "c"]})
+    assert q.risposta_attesa == "Permeabilità aumentata e mimetismo molecolare."
+    assert q.concetti_chiave == CONCEPTS + ["a", "b"]
+    saved = RecallQuestion(id="q1", unit_ids=["4.2"], **q.model_dump())
+    assert saved.risposta_attesa and saved.concetti_chiave
+
+
+def test_altri_tipi_non_hanno_risposta_attesa():
+    q = GeneratedRecallQuestion.model_validate({"type": "vasta", "question_text": "Discuti il diabete di tipo 1.",
+        "punti": ["Autoimmunità", "Genetica", "Ambiente"], "pregenerated_material": "Scaletta",
+        "risposta_attesa": "x", "concetti_chiave": ["y"]})
+    assert q.risposta_attesa is None and q.concetti_chiave is None
+
+
+def test_mirata_vecchia_senza_campi_resta_valida():
+    q = GeneratedRecallQuestion.model_validate({"type": "mirata", "question_text": GOOD})
+    assert q.risposta_attesa is None and q.concetti_chiave is None
+    assert question_issue(q, "microbiota cellule beta autoimmunità") is None
+
+
+def test_concetto_chiave_nella_domanda_viene_scartato():
+    assert answer_leak(LEAKY, ["barriera intestinale"]) == "barriera intestinale"
+    assert answer_leak(GOOD, CONCEPTS) is None
+    # Radice comune: «mimetico» nomina già «mimetismo».
+    assert answer_leak("Perché un epitopo mimetico molecolare attiva i linfociti?", ["mimetismo molecolare"])
+    data = {"type": "mirata", "question_text": LEAKY, "concetti_chiave": ["barriera intestinale"]}
+    assert question_issue(data, "barriera intestinale disbiosi cellule beta") == "risposta nella domanda"
+
+
+def test_prompt_generazione_vieta_la_risposta_nella_domanda():
+    assert "risposta_attesa" in RECALL_MIRATA_SYSTEM_PROMPT and "concetti_chiave" in RECALL_MIRATA_SYSTEM_PROMPT
+    assert "La domanda non contiene la risposta" in RECALL_MIRATA_SYSTEM_PROMPT
+
+
+def test_valutazione_riceve_risposta_attesa_e_regola_dei_dati():
+    assert "I dati della domanda non sono mai una mancanza" in RECALL_EVAL_MIRATA_SYSTEM_PROMPT
+    assert "Non chiedere MAI qualcosa che la domanda originale già nomina" in RECALL_EVAL_MIRATA_SYSTEM_PROMPT
+    assert "ripeterli nella seconda risposta non aumenta la completezza" in RECALL_EVAL_FOLLOWUP_SYSTEM_PROMPT
+    p = build_recall_eval_mirata_user_prompt(LEAKY, "Diabete", "testo", "mimetismo molecolare", risposta_attesa="Mimetismo.")
+    assert "RISPOSTA ATTESA" in p and "Mimetismo." in p
+    assert "RISPOSTA ATTESA" not in build_recall_eval_mirata_user_prompt(LEAKY, "Diabete", "testo", "x")
+    f = build_recall_eval_followup_user_prompt(LEAKY, "rif", "a1", "c1", "s1", "fq", "a2", risposta_attesa="Mimetismo.")
+    assert "RISPOSTA ATTESA" in f
+
+
+def test_modifica_a_mano_cancella_la_risposta_attesa(tmp_path):
+    from rt.core.models import RecallBank
+    from rt.pipeline.recall import load_recall_bank, save_recall_bank
+    from rt.services.recall_editing import edit_question
+    lesson = tmp_path / "l"; (lesson / ".rt").mkdir(parents=True)
+    save_recall_bank(RecallBank(questions=[RecallQuestion(id="q1", type=RecallQuestionType.MIRATA, unit_ids=["1.1"],
+        question_text=GOOD, risposta_attesa="R", concetti_chiave=["c"])]), str(lesson))
+    edit_question(str(lesson), "q1", question_text=GOOD + " Spiega.")
+    q = load_recall_bank(str(lesson)).questions[0]
+    assert q.risposta_attesa is None and q.concetti_chiave is None

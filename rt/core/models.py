@@ -280,6 +280,10 @@ class RecallQuestion(BaseModel):
     original_question_text: Optional[str] = None
     vasta_split_failed: bool = False
     pregenerated_material: Optional[str] = None
+    # Solo mirate: cosa deve dire lo studente (mai mostrato prima della risposta) e i concetti
+    # che la domanda non deve contenere. Guidano la valutazione: ciò che la domanda dà non manca.
+    risposta_attesa: Optional[str] = None
+    concetti_chiave: Optional[List[str]] = None
     content_fingerprint: Optional[str] = None
     generation_version: Optional[str] = None
     generation_fingerprint: Optional[str] = None
@@ -325,6 +329,10 @@ class GeneratedRecallQuestion(BaseModel):
     correct_index: Optional[int] = Field(default=None, strict=True)
     punti: Optional[List[str]] = None
     pregenerated_material: Optional[str] = None
+    risposta_attesa: Optional[str] = Field(default=None, max_length=1500,
+        description="Solo mirate: cosa deve dire lo studente per una risposta completa (1-3 frasi), escluso ciò che la domanda già dice")
+    concetti_chiave: Optional[List[str]] = Field(default=None,
+        description="Solo mirate: 1-4 concetti brevi che lo studente deve trovare da solo e che la domanda non nomina")
 
     @model_validator(mode="after")
     def validate_style(self):
@@ -353,6 +361,13 @@ class GeneratedRecallQuestion(BaseModel):
                 self.punti = validate_vasta_punti(self.punti)
             elif self.punti is not None:
                 raise ValueError("Solo le domande vaste hanno i punti")
+        if self.type != RecallQuestionType.MIRATA:
+            self.risposta_attesa = None
+            self.concetti_chiave = None
+        else:
+            self.risposta_attesa = (self.risposta_attesa or "").strip() or None
+            concepts = [str(c).strip() for c in (self.concetti_chiave or []) if str(c).strip()]
+            self.concetti_chiave = concepts[:4] or None
         return self
 
 
