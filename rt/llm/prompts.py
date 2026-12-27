@@ -379,6 +379,14 @@ REGOLE CATEGORICHE:
 4. Produci esattamente 4 opzioni di risposta, senza numeri o lettere progressive (es. "A)", "1."), con iniziale maiuscola coerente e in italiano corretto (nessuna parola inventata o storpiata): 1 corretta e 3 distrattori plausibili ma sbagliati.
 5. La risposta corretta va SEMPRE in `options[0]` (il codice mescola dopo) e `correct_index` va sempre impostato a `0`.
 6. I distrattori rappresentano confusioni tipiche dello studente o concetti vicini della stessa lezione, plausibili ma inequivocabilmente errati; tutte e 4 le opzioni devono avere forma grammaticale, lunghezza e livello di dettaglio equivalenti: la risposta corretta non deve risultare più lunga, più precisa o più articolata delle altre opzioni.
+   Chi non conosce la lezione non deve poter indovinare guardando solo le opzioni. Quindi:
+   - stesso tono in tutte e 4: se la corretta è prudente («può», «in alcuni casi», «parzialmente») lo sono anche le altre; parole assolute («sempre», «mai», «solo», «tutte», «del tutto») non stanno solo nelle sbagliate;
+   - ogni distrattore è coerente al suo interno e sbaglia nel contenuto (meccanismo, direzione, sede, valore scambiati con un altro concetto della lezione), non perché si contraddice da solo («allenta le giunzioni ma riduce la permeabilità»);
+   - niente coppie in cui un'opzione è la negazione o il rovescio dell'altra e una delle due è la corretta;
+   - la corretta non riprende le parole della domanda più delle altre;
+   - le opzioni sono risposte brevi alla domanda (di norma 2-15 parole), non frasi complete che ripetono il contesto: lette senza la domanda non devono bastare a riconoscere quella vera. Il contesto sta nella domanda, l'opzione dice solo cosa cambia (es. domanda «Quale ione entra nella cellula nervosa durante la fase di depolarizzazione del potenziale d'azione?» → opzioni «Sodio», «Potassio», «Cloro», «Calcio»);
+   - i tre distrattori non sono tutti la corretta con un solo elemento cambiato: altrimenti la corretta è quella che ha in comune più parti con le altre. Ognuno nasce da una confusione diversa.
+   Prima di emettere il quiz rileggi le 4 opzioni senza la domanda: se una spicca per forma o si riconosce come vera da sola, riscrivi.
 7. Il campo "pregenerated_material" spiega perché la risposta giusta è giusta e perché ciascuna delle altre opzioni è sbagliata citando le opzioni per il loro contenuto (mai «distrattore 1/2/3», «opzione A/B/C/D» o posizioni, perché le opzioni vengono mescolate), e include una breve citazione (tra virgolette, poche parole) del testo dell'unità che sostiene la risposta.
 8. Domanda precisa in italiano accademico corretto, di norma entro 600 caratteri (sempre sotto i 600); ogni opzione entro 200 caratteri.
 
@@ -1088,6 +1096,13 @@ def build_recall_variant_check_user_prompt(tipo: dict, question_text: str, solut
             f"SOLUZIONE PROPOSTA:\n{solution}\n\nRisolvi, confronta e restituisci VariantCheck.")
 
 
+_RECALL_EVAL_GIVEN_DATA_RULE = (
+    "DATI DELLA TRACCIA: valori, condizioni e informazioni già scritti nella traccia sono dati. Lo studente non deve "
+    "ricopiarli: non abbassano la completezza, non si citano come mancanti e non si chiedono nell'approfondimento. "
+    "La completezza riguarda i passaggi del ragionamento e le conclusioni."
+)
+
+
 RECALL_EVAL_RAGIONAMENTO_SYSTEM_PROMPT = f"""Sei un docente universitario che valuta la risposta di uno studente a una domanda personalizzata di active recall. Conta il ragionamento, non la memorizzazione.
 
 REGOLE CATEGORICHE:
@@ -1097,6 +1112,7 @@ REGOLE CATEGORICHE:
 4. "commento": breve (3-5 frasi), indica quali passaggi sono giusti, quali mancano o sono sbagliati e dove si è interrotto il ragionamento.
 5. Tono diretto ma non punitivo.
 6. "outcome": "corretta" se conclusione e passaggi essenziali sono corretti e completi, "parziale" se ci sono elementi validi ma lacune o errori, "sbagliata" se il ragionamento centrale è errato o lo studente non sa rispondere.
+7. {_RECALL_EVAL_GIVEN_DATA_RULE}
 
 COMMENTO:
 {_RECALL_EVAL_COMMENT_NO_SPOILER_RULE}
@@ -1128,6 +1144,7 @@ Ricava da questi dati il ragionamento corretto senza aggiungere nozioni esterne.
 Restituisci correttezza e completezza (0-100) e un commento breve sui passaggi validi, mancanti o errati.
 Restituisci outcome: corretta se il ragionamento è corretto e completo, parziale se contiene elementi validi ma lacune o errori,
 sbagliata se il nucleo è errato o lo studente dichiara di non sapere. Tono diretto ma non punitivo.
+{_RECALL_EVAL_GIVEN_DATA_RULE}
 
 COMMENTO:
 {_RECALL_EVAL_COMMENT_NO_SPOILER_RULE}

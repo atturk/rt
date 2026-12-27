@@ -982,6 +982,10 @@ def generate_recall_batch(
                 group_results.append(question)
             try:
                 group_results = recall_rules.filter_group(group_results, rules, mock=mock, summary=summary, lesson_dir=lesson_dir)
+                existing = [q.question_text for q in bank.questions if question_key(q) == type_key(qtype)
+                            and q.status != RecallQuestionStatus.DISCARDED]
+                group_results = recall_rules.filter_duplicates(group_results, existing, mock=mock, summary=summary,
+                                                               lesson_dir=lesson_dir, unit_id=", ".join(grp_ids))
             except Exception as filter_exc:
                 from rt.llm.errors import DeferredCall, DeferredPhase
                 if isinstance(filter_exc, (DeferredCall, DeferredPhase)):

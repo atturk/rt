@@ -19,6 +19,19 @@ class RuleCheck(BaseModel):
     rejected: list[int] = Field(default_factory=list)
 
 
+class DuplicateCheck(BaseModel):
+    rejected: list[int] = Field(default_factory=list, description="Indici delle domande NUOVE da scartare, da zero")
+
+
+DUPLICATE_SYSTEM = (
+    "Ricevi domande ESISTENTI di una lezione e domande NUOVE dello stesso tipo. Scarta una domanda nuova solo se "
+    "chiede la stessa conoscenza (la stessa risposta attesa) di una domanda esistente o di una nuova che la precede "
+    "nell'elenco, anche con parole diverse o nel verso opposto della stessa relazione. Domande sullo stesso argomento "
+    "che chiedono cose diverse restano. Restituisci DuplicateCheck con gli indici delle nuove da scartare.")
+# Testo massimo delle domande esistenti passate al controllo (le più recenti).
+MAX_EXISTING_CHARS = 12000
+
+
 def path():
     return os.path.join(load_config().telegram.state_dir, 'recall_rules.json')
 
@@ -124,6 +137,46 @@ def filter_group(questions, rules, *, mock=False, summary=None, lesson_dir=None)
     rejected = set(i for i in result.rejected if 0 <= i < len(questions))
     if summary is not None:
         summary['presave_discarded'] = summary.get('presave_discarded', 0) + len(rejected)
+    return [q for i, q in enumerate(questions) if i not in rejected]
+
+
+def filter_duplicates(questions, existing, *, mock=False, summary=None, lesson_dir=None, unit_id=None):
+    """Toglie le domande nuove che chiedono la stessa cosa di un'altra (nuova o già nel pool).
+
+    Le unità si generano in parallelo e ciascuna vede solo le proprie domande: i doppioni tra
+    unità vicine (stesso concetto ripreso) si trovano solo qui. Se il controllo fallisce si tiene tutto.
+    """
+    if mock or not questions or (len(questions) < 2 and not existing):
+        return questions
+    if os.environ.get('RT_RECALL_DUPLICATE_CHECK') == '0':  # i test che contano le chiamate lo spengono
+        return questions
+    kept, total = [], 0
+    for text in reversed(existing):
+        total += len(text)
+        if total > MAX_EXISTING_CHARS:
+            break
+        kept.append(text)
+    from rt.llm.client import LLMClient
+    from rt.llm.cancel import RunCancelled
+    try:
+        # Chiamata immediata anche con la modalità batch: un controllo da pochi centesimi di
+        # millesimo non deve sospendere la generazione in attesa del provider.
+        result = LLMClient(force_mock=False, interactive=True).call_structured(
+            system_prompt=DUPLICATE_SYSTEM,
+            prompt=json.dumps({'esistenti': list(reversed(kept)),
+                               'nuove': [f'{i}. {q.question_text}' for i, q in enumerate(questions)]}, ensure_ascii=False),
+            response_model=DuplicateCheck, job_name='recall', unit_id=unit_id, lesson_dir=lesson_dir)
+    except RunCancelled:
+        raise
+    except Exception as exc:  # controllo non riuscito: le domande generate si tengono
+        from rt.llm.errors import DeferredCall, DeferredPhase
+        if isinstance(exc, (DeferredCall, DeferredPhase)):
+            raise
+        _LOG.warning("Controllo dei doppioni non riuscito: %s", exc)
+        return questions
+    rejected = set(i for i in result.rejected if 0 <= i < len(questions))
+    if summary is not None and rejected:
+        summary['local_discarded'] = summary.get('local_discarded', 0) + len(rejected)
     return [q for i, q in enumerate(questions) if i not in rejected]
 
 

@@ -4,6 +4,7 @@ Schemi dati Pydantic per il workflow accademico RT.
 Tutti i contratti tra codice deterministico, LLM e ledger umano sono definiti qui.
 """
 
+import logging
 import re
 from typing import List, Optional, Dict, Any, Literal
 from enum import Enum
@@ -385,29 +386,45 @@ class GeneratedVasta(GeneratedRecallQuestion):
     pregenerated_material: str
 
 
-def _first_questions(items):
-    """Un elenco oltre le 12 domande non fa fallire la risposta: si tengono le prime 12."""
-    return items[:12] if isinstance(items, list) else items
+def _first_questions(cls, items):
+    """Un elenco oltre le 12 domande non fa fallire la risposta: si tengono le prime 12.
+    Una domanda non valida (es. un'opzione troppo lunga) scarta solo sé stessa; se nessuna
+    è valida l'errore resta, così l'unità si riprova invece di risultare esaurita."""
+    if not isinstance(items, list):
+        return items
+    from typing import get_args
+    item_type = get_args(cls.model_fields["questions"].annotation)[0]
+    valid, first_error = [], None
+    for item in items:
+        try:
+            valid.append(item_type.model_validate(item))
+        except Exception as exc:  # ValidationError o ValueError del validatore di stile
+            first_error = first_error or exc
+    if items and not valid and first_error is not None:
+        raise first_error
+    if len(valid) < len(items):
+        logging.getLogger(__name__).warning("Recall: %d domande non valide scartate su %d", len(items) - len(valid), len(items))
+    return valid[:12]
 
 
 class RecallGenerationResult(BaseModel):
     questions: List[GeneratedRecallQuestion]
-    _cap = field_validator("questions", mode="before")(_first_questions)
+    _cap = field_validator("questions", mode="before")(classmethod(_first_questions))
 
 
 class RecallQuizGenerationResult(RecallGenerationResult):
     questions: List[GeneratedQuiz]
-    _cap = field_validator("questions", mode="before")(_first_questions)
+    _cap = field_validator("questions", mode="before")(classmethod(_first_questions))
 
 
 class RecallMirataGenerationResult(RecallGenerationResult):
     questions: List[GeneratedMirata]
-    _cap = field_validator("questions", mode="before")(_first_questions)
+    _cap = field_validator("questions", mode="before")(classmethod(_first_questions))
 
 
 class RecallVastaGenerationResult(RecallGenerationResult):
     questions: List[GeneratedVasta]
-    _cap = field_validator("questions", mode="before")(_first_questions)
+    _cap = field_validator("questions", mode="before")(classmethod(_first_questions))
 
 
 class TemplateVariable(BaseModel):

@@ -69,3 +69,36 @@ def test_modifica_a_mano_cancella_la_risposta_attesa(tmp_path):
     edit_question(str(lesson), "q1", question_text=GOOD + " Spiega.")
     q = load_recall_bank(str(lesson)).questions[0]
     assert q.risposta_attesa is None and q.concetti_chiave is None
+
+
+def test_doppioni_tolti_tra_unita_e_controllo_fallito_tiene_tutto(monkeypatch):
+    from unittest.mock import patch
+    from rt.core.models import GeneratedRecallQuestion
+    from rt.services import recall_rules
+    monkeypatch.setenv("RT_RECALL_DUPLICATE_CHECK", "1")
+    qs = [GeneratedRecallQuestion.model_validate({"type": "mirata", "question_text": t})
+          for t in ("Come si definisce la capacità?", "Da cosa dipende la capacità?", "Che cos'è la capacità di un condensatore?")]
+    with patch("rt.llm.client.LLMClient.call_structured", return_value=recall_rules.DuplicateCheck(rejected=[2, 7])) as called:
+        kept = recall_rules.filter_duplicates(qs, ["Quale rapporto definisce la capacità?"])
+    assert [q.question_text for q in kept] == [qs[0].question_text, qs[1].question_text]
+    assert "Quale rapporto definisce la capacità?" in called.call_args.kwargs["prompt"]
+    with patch("rt.llm.client.LLMClient.call_structured", side_effect=ValueError("json")):
+        assert recall_rules.filter_duplicates(qs, []) == qs
+    assert recall_rules.filter_duplicates(qs[:1], []) == qs[:1]  # una sola e pool vuoto: niente chiamata
+
+
+def test_quiz_con_indizi_di_forma_scartato():
+    base = dict(type='quiz', question_text="Quale ione entra durante la depolarizzazione?", correct_index=0)
+    assert question_issue({**base, 'options': ['Può entrare il sodio', 'Entra il potassio', 'Entra il cloro', 'Entra il calcio']}) == 'prudenza solo nella corretta'
+    assert question_issue({**base, 'options': ['Sodio', 'Sempre il potassio', 'Cloro', 'Calcio']}) == 'assoluti solo nelle sbagliate'
+    assert question_issue({**base, 'options': ['Sodio', 'Potassio', 'Cloro', 'Calcio']}) is None
+
+
+def test_una_domanda_non_valida_non_fa_fallire_le_altre():
+    import pytest
+    from rt.core.models import RecallGenerationResult
+    ok = {"type": "mirata", "question_text": GOOD}
+    bad = {"type": "quiz", "question_text": "x?", "options": ["a" * 300, "b", "c", "d"], "correct_index": 0, "pregenerated_material": "m"}
+    assert len(RecallGenerationResult.model_validate({"questions": [ok, bad]}).questions) == 1
+    with pytest.raises(Exception):
+        RecallGenerationResult.model_validate({"questions": [bad]})
