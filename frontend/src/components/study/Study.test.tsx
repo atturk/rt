@@ -1056,6 +1056,15 @@ describe('Previsioni prima dello studio', () => {
     expect(screen.queryByText(/rifai/i)).not.toBeInTheDocument()
   })
 
+  it('B apre le previsioni e B di nuovo torna all’unità', () => {
+    renderStudy()
+    fireEvent.keyDown(window, { key: 'b' })
+    expect(screen.getByTestId('study-predictions')).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'b' })
+    expect(screen.queryByTestId('study-predictions')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /1\.1 Continuità didattica/ })).toBeInTheDocument()
+  })
+
   it('«Ora dillo tu» non c’è finché non si accende nelle impostazioni', () => {
     renderStudy()
     expect(screen.queryByTestId('recall-after-unit')).not.toBeInTheDocument()

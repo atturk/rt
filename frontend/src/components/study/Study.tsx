@@ -600,6 +600,22 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- setAudioPlayerOpen usa solo setState
   }, [phase, studyHasAudio])
 
+  // B apre le previsioni (la bussola) e, da lì, torna all'unità.
+  useEffect(() => {
+    if (phase !== 'lettura' || speedReading || onlyUnits) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'b') return
+      const target = e.target instanceof Element ? e.target : null
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]')) return
+      e.preventDefault()
+      setSelection(null)
+      setPredictionsOpen((open) => !open)
+      window.scrollTo?.({ top: 0 })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [phase, speedReading, onlyUnits])
+
   // Tasti ← / → per cambiare unità nella sola fase di lettura (disattivabili da study.highlighter.arrows)
   useEffect(() => {
     if (phase !== 'lettura' || speedReading || predictionsOpen) return
@@ -1457,8 +1473,9 @@ function Dots({
   const customStatuses = (settingsQuery.data?.stati_studio as CustomStudyStatus[]) ?? []
   return (
     <div className="mb-6 mt-1 flex items-center gap-1">
-      {predictions && <Tooltip content={`${predictions.label} · previsioni`}>{(trigger) => <button {...trigger} type="button"
+      {predictions && <Tooltip content={`${predictions.label} · previsioni · B`}>{(trigger) => <button {...trigger} type="button"
         aria-label={`${predictions.label}: previsioni`}
+        aria-keyshortcuts="B"
         aria-current={predictions.open ? 'step' : undefined}
         onClick={predictions.onOpen}
         data-testid="study-predictions-dot"
@@ -1672,7 +1689,7 @@ function PredictionChip({ prediction }: { prediction: StudyPrediction }) {
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         data-testid="unit-prediction-chip"
-        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-accent bg-accent/40 px-2.5 text-meta text-accent-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-accent px-2.5 text-meta font-semibold text-accent-foreground hover:opacity-85 focus-visible:outline-2 focus-visible:outline-ring">
         <Compass className="size-4" aria-hidden />{prediction.scores.copertura}
       </button>}</Tooltip>
       {open && (

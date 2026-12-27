@@ -21,7 +21,7 @@ test('previsioni: dalla bussola si scrive, si confronta, si rivede; nell’unit�
 
   await page.goto(`/studio/lezione/${l.id}`)
   // Una lezione già cominciata parte dal testo; la bussola in alto apre le previsioni.
-  const clean = study.units.every(u => !u.last_read_at && (u.status ?? 'da-imparare') === 'da-imparare')
+  const clean = study.units.every(u => (u.status ?? 'da-imparare') === 'da-imparare')
   if (!clean) {
     await expect(page.getByTestId('study-text')).toBeVisible()
     await page.getByTestId('study-predictions-dot').click()

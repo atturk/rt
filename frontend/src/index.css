@@ -1159,18 +1159,29 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
 /* Pausa della lettura veloce: stesse righe sopra e sotto (o fino al bordo), nitide vicino alla parola e poi sfumate. */
 .rt-rsvp-lines {
   --rsvp-lines: 4; --rsvp-sharp: 1;
-  display: flex; flex-direction: column; flex: none;
+  position: relative; display: flex; flex-direction: column; flex: none;
   width: min(640px, 92%); height: calc(var(--rsvp-lines) * 1.75em); overflow: hidden;
-  font-size: var(--text-body); line-height: 1.75; color: var(--muted-foreground); text-align: left;
+  font-size: var(--text-body); line-height: 1.75; color: var(--muted-foreground);
 }
 .rt-rsvp-lines[data-edge] { flex: 1 1 0; height: auto; min-height: 0; }
-.rt-rsvp-lines p { margin: 0; flex: none; }
 .rt-rsvp-lines[data-side="before"] { justify-content: flex-end; mask-image: linear-gradient(to top, #000 calc(var(--rsvp-sharp) * 1.75em), transparent); }
 .rt-rsvp-lines[data-side="after"] { justify-content: flex-start; mask-image: linear-gradient(to bottom, #000 calc(var(--rsvp-sharp) * 1.75em), transparent); }
 .rt-rsvp-lines[data-sharp="all"] { mask-image: none; }
-.rt-rsvp-lines[data-align="centrato"] { text-align: center; }
-.rt-rsvp-lines[data-align="giustificato"] { text-align: justify; text-align-last: center; hyphens: auto; }
 @media (max-width: 767px) { .rt-rsvp-lines { font-size: var(--text-meta); } }
+/* Righe del muro: piene e tutte larghe uguali (le parole si distribuiscono sulla riga). */
+.rt-rsvp-wall-line { display: flex; flex: none; height: 1.75em; align-items: baseline; white-space: nowrap; }
+.rt-rsvp-wall-measure.rt-rsvp-lines { position: absolute; display: block; width: auto; height: auto; overflow: visible; mask-image: none; visibility: hidden; pointer-events: none; white-space: nowrap; top: 0; left: 0; }
+.rt-rsvp-wall-measure > * { display: inline-block; }
+.rt-rsvp-pilcrow { opacity: .45; }
+.rt-rsvp-wall-focus { color: var(--rsvp-focus, var(--link)); font-weight: 600; }
+/* Pausa da scorrere: tutto il testo dell'unità, sfumato ai bordi. */
+.rt-rsvp-browse {
+  flex: 1 1 0; min-height: 0; width: 100%; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; outline: none;
+  display: flex; flex-direction: column; align-items: center;
+  mask-image: linear-gradient(to bottom, transparent, #000 4em, #000 calc(100% - 4em), transparent);
+}
+.rt-rsvp-browse::-webkit-scrollbar { display: none; }
+.rt-rsvp-browse-text { height: auto; overflow: visible; padding: 4em 0; }
 .rt-rsvp-math-context { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: middle; }
 
 /* Conto alla rovescia nella lettura veloce (4.3.3b3 piano 7) */

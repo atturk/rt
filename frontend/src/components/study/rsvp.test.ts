@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   adaptWord, endsSentence, fitFormula, focusIndex, formulaMetrics, graveWord, isFullStop, nextSentence, previousSentence, readUnitWords, remainingSeconds,
   surrounding, wordDelay, type Word,
+  wallLines,
 } from './rsvp'
 
 const words = (text: string): Word[] => text.split(' ').map((t) => ({ text: t, para: 0 }))
@@ -223,5 +224,20 @@ describe('pauseFlow', () => {
     expect(pauseFlow(words, 2).after.map((w) => w.text)).toEqual(['d'])
     expect(pauseFlow(words, 0).before).toEqual([])
     expect(pauseFlow(words, 3, 1).before.map((w) => w.text)).toEqual(['c.'])
+  })
+})
+
+describe('wallLines', () => {
+  it('riempie le righe fino alla larghezza, in avanti e all’indietro dalla parola ferma', () => {
+    const widths = [30, 30, 30, 30, 30]
+    // larghezza 100, spazio 5: stanno 3 parole (30+5+30+5+30 = 100)
+    expect(wallLines(widths, 5, 100, true)).toEqual([[0, 1, 2], [3, 4]])
+    // all'indietro la riga piena è quella attaccata alla parola: la corta resta in cima
+    expect(wallLines(widths, 5, 100, false)).toEqual([[2, 3, 4], [0, 1]])
+    expect(wallLines(widths, 5, 100, false, 1)).toEqual([[2, 3, 4]])
+  })
+
+  it('una parola più larga della riga sta da sola', () => {
+    expect(wallLines([30, 200, 30], 5, 100, true)).toEqual([[0], [1], [2]])
   })
 })

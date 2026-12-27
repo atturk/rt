@@ -229,14 +229,14 @@ it('comunica la parola mostrata allo Studio, che sa ritrovarla nel testo', () =>
   expect(wordRange(word)).toBeNull()
 })
 
-it('in pausa mostra le righe prima e dopo oltre la frase, con un a capo tra i paragrafi', () => {
+it('in pausa mostra le righe prima e dopo oltre la frase, con ¶ al posto dell’a capo', () => {
   const source = document.createElement('div')
   source.innerHTML = '<p>Uno due. Tre quattro.</p><p>Cinque sei.</p>'
   render(<SpeedReader source={source} active settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} startAt={{ node: source.querySelector('p')!.firstChild!, offset: 9 }} />)
   expect(screen.getByTestId('speed-reader-word')).toHaveTextContent('Tre')
   expect(screen.getByTestId('speed-reader-before')).toHaveTextContent('Uno due.')
   const after = screen.getByTestId('speed-reader-after')
-  expect(after.querySelectorAll('p')).toHaveLength(2)
-  expect(after).toHaveTextContent('quattro. Cinque sei.')
+  expect(after.querySelectorAll('p')).toHaveLength(0)
+  expect(after).toHaveTextContent('quattro. ¶ Cinque sei.')
   expect(screen.queryByTestId('speed-reader-context')).toBeNull()
 })

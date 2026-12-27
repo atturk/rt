@@ -22,7 +22,7 @@ Lo Studio si apre sulla prima unità che non è **Appresa** o **Ignorata**. Se t
 
 ## Barra delle unità
 
-Sotto la barra in alto c'è un trattino per ogni unità, preceduto dall'icona della bussola che apre le previsioni. Il colore è lo stato, il trattino più spesso è l'unità aperta. Un pallino giallo segna un punto ancora da verificare. Clicca un trattino per andare a quell'unità.
+Sotto la barra in alto c'è un trattino per ogni unità, preceduto dall'icona della bussola che apre le previsioni (tasto **B**). Il colore è lo stato, il trattino più spesso è l'unità aperta. Un pallino giallo segna un punto ancora da verificare. Clicca un trattino per andare a quell'unità.
 
 Se la lezione ha segnalazioni aperte nella Verifica, compare la banda **N punti da verificare** con **Apri Verifica**.
 
@@ -101,7 +101,7 @@ La chat non si apre in modalità zen né nella lettura veloce.
 
 **Spazio** avvia e ferma, **←** e **→** saltano di una frase, **↑** e **↓** cambiano la velocità (da 100 a 900 parole al minuto). **L** o **Esc** tornano allo Studio, anche senza fermare: il testo si sposta sull'ultima parola letta, al centro dello schermo, e la evidenzia per un attimo. Gli altri tasti sono in [Scorciatoie](/guida/scorciatoie#lettura-veloce).
 
-In pausa, sopra e sotto la parola compaiono le righe del testo intorno, che sfumano verso i bordi. Le **Impostazioni della lettura veloce** (icona dei cursori) regolano pause, righe in pausa (allineamento a sinistra, centrato o giustificato, quante righe, quante nitide prima della sfumatura, margini), formule, lettera di fuoco, font per dislessia, sfondo Irlen, suono, rumore di fondo e conto alla rovescia. Il conto alla rovescia (3 secondi di base) parte all'avvio e dopo una pausa di più di 5 secondi.
+In pausa, sopra e sotto la parola compare il testo intorno, a righe piene tutte della stessa larghezza, che sfumano verso i bordi; gli a capo diventano **¶**. Con la rotella, il trackpad o il dito scorri tutta l'unità: un clic su una parola sposta lì la lettura; senza clic, **Spazio** o **Play** riprendono dalla parola dove ti eri fermato. Le **Impostazioni della lettura veloce** (icona dei cursori) regolano pause, righe in pausa (quante, da 1 fino al bordo, quante nitide prima della sfumatura, margini), formule, lettera di fuoco, font per dislessia, sfondo Irlen, suono, rumore di fondo e conto alla rovescia. Il conto alla rovescia (3 secondi di base) parte all'avvio e dopo una pausa di più di 5 secondi.
 
 ## Modalità zen
 

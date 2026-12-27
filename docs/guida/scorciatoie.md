@@ -61,6 +61,7 @@ Personalizzabili, tranne Annulla, Ripeti e Cerca.
 | S | Stato successivo dell'unità |
 | Z | Modalità zen (Esc per uscire) |
 | L | Lettura veloce |
+| B | Apre le previsioni (la bussola); di nuovo B torna all'unità |
 | D | Domande su questa unità |
 | P | Player audio, se la lezione ha l'audio |
 | M | Mostra o nasconde le immagini dell'unità |
