@@ -1,5 +1,17 @@
 # Novità di RT
 
+## 4.3.15b2 — 2026-12-27
+
+### Modifiche
+- Interattivi: RT controlla che le linee delle etichette arrivino sulla parte giusta del disegno e non si incrocino, e fa correggere il disegno se serve.
+- Se la cartella dati viene copiata o spostata (altro computer, altro utente, ripristino), RT aggiorna da solo i percorsi delle lezioni, dopo una copia del database.
+
+### Correzioni
+- Browser per PDF e catture: Pausa, chiusura di RT o un calo di rete non fanno più ripartire il download da zero; «Riprova» riprende da dove era e l'errore di rete ha un messaggio chiaro.
+- Estendi con una nota di testo: i titoli della nota diventano grassetto e non sembrano più unità in più.
+- Windows: all'avvio la finestra non è più bianca, Esci non lascia errori nel registro, LibreOffice mostra i MB estratti invece di restare fermo al 99%.
+- Una lezione aperta non interroga più il classificatore ogni 5 secondi.
+
 ## 4.3.15b1 — 2026-12-27
 
 ### Novità
