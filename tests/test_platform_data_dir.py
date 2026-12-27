@@ -758,3 +758,54 @@ def test_desktop_retries_pending_move_without_version_change(sandbox, monkeypatc
     assert desktop._move_pending()
     monkeypatch.setattr(bundle, "kind", lambda _r=None: None)
     assert not desktop._move_pending()
+
+
+def test_copied_data_dir_realigns_lesson_paths_and_leaves_the_original_alone(sandbox, tmp_path, monkeypatch):
+    """Cartella dati copiata su un altro computer (o ripristinata altrove): i percorsi assoluti nel
+    database puntano ancora alla vecchia. RT li riallinea dopo una copia del database; al primo
+    avvio scrive solo dove sta la cartella; l'originale non si tocca."""
+    import shutil
+
+    _root, home, _local, _agents = sandbox
+    old_dir, folder_lesson, db_lesson_path, external_lesson_path = _seed_legacy_app_data(home)
+
+    def lesson_paths(data_dir):
+        eng = create_db_engine("sqlite:///" + str(data_dir / "rt.db"))
+        try:
+            with Session(eng) as session:
+                return sorted(session.scalars(select(Lesson.path)))
+        finally:
+            eng.dispose()
+
+    before = lesson_paths(old_dir)
+    assert data_service.realign_data_dir_paths(say=lambda _m: None)
+    assert paths.read_marker(str(old_dir))["data_dir"] == str(old_dir)
+    assert lesson_paths(old_dir) == before
+    assert not list((old_dir / "backups").glob("prima-del-riallineamento-*"))
+    assert data_service.data_dir_relocation() is None
+
+    new_dir = tmp_path / "altro-computer" / "RT"
+    shutil.copytree(old_dir, new_dir)
+    monkeypatch.setenv("RT_DATA_DIR", str(new_dir))
+    reset_database_cache()
+    assert data_service.data_dir_relocation() == (str(old_dir), str(new_dir))
+    assert desktop.needs_setup("qualsiasi") is True
+
+    messages = []
+    assert data_service.realign_data_dir_paths(say=messages.append)
+    after = lesson_paths(new_dir)
+    assert str(new_dir / "lessons" / "[2026-10-02] ANATOMIA") in after
+    assert str(new_dir / "lessons" / folder_lesson.name) in after
+    assert external_lesson_path in after  # fuori dalla cartella dati: resta com'è
+    assert lesson_paths(old_dir) == before  # l'originale non cambia
+    assert str(new_dir / "lessons") in (new_dir / "config" / "general.yaml").read_text(encoding="utf-8")
+    assert str(old_dir) in (old_dir / "config" / "general.yaml").read_text(encoding="utf-8")
+    assert len(list((new_dir / "backups").glob("prima-del-riallineamento-*.db"))) == 1
+    marker = paths.read_marker(str(new_dir))
+    assert marker["data_dir"] == str(new_dir) and marker["relocated_from"] == str(old_dir)
+    assert data_service.data_dir_relocation() is None
+    assert any("aggiornati" in m for m in messages)
+
+    # secondo avvio: niente da fare, nessuna nuova copia del database
+    assert data_service.realign_data_dir_paths(say=lambda _m: None)
+    assert len(list((new_dir / "backups").glob("prima-del-riallineamento-*.db"))) == 1
