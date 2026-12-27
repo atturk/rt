@@ -41,7 +41,8 @@ def _serve(results):
     loop._make_socket_transport = lambda conn, protocol, extra=None, server=None: made.append(conn)
     loop.set_exception_handler(lambda _l, ctx: errors.append(ctx))
     try:
-        win_asyncio._resilient_start_serving(loop, lambda: object(), sock)
+        # Stessa chiamata di asyncio (base_events.Server._start_serving): tutti gli argomenti posizionali.
+        win_asyncio._resilient_start_serving(loop, lambda: object(), sock, None, None, 100, 60.0, 30.0)
         loop.run_until_complete(asyncio.sleep(0.2))
     finally:
         loop.close()
@@ -64,3 +65,10 @@ def test_socket_closes_after_too_many_errors_in_a_row(monkeypatch):
 def test_patch_only_on_windows(monkeypatch):
     monkeypatch.setattr(win_asyncio.sys, "platform", "linux")
     assert win_asyncio.patch_proactor_accept() is False
+
+
+def test_signature_matches_asyncio():
+    import inspect
+    from asyncio import proactor_events
+    original = inspect.signature(proactor_events.BaseProactorEventLoop._start_serving)
+    assert list(inspect.signature(win_asyncio._resilient_start_serving).parameters) == list(original.parameters)
