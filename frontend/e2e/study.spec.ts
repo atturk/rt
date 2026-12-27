@@ -457,8 +457,8 @@ test('Zen desktop e iPhone: navigazione nascosta, indice, Irlen su tutta la fine
     await expect(page.getByTestId('speed-reader-word')).toHaveText(/\S/)
     await expect(header).toContainText('1.2')
     await expect(navigation).toBeHidden()
-    await page.getByRole('button', { name: 'Contesto', exact: true }).click()
-    await expect(page.getByTestId('speed-reader-context')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Contesto', exact: true })).toHaveCount(0)
+    await expect(page.getByTestId('speed-reader-context')).toHaveCount(0)
     await page.getByRole('button', { name: 'Impostazioni della lettura veloce' }).click()
     await page.getByRole('switch', { name: 'Modalità Irlen' }).click()
     await expect(header).toHaveCSS('background-color', 'rgb(246, 220, 200)')
@@ -542,7 +542,7 @@ test('impostazioni zen laterali: X, Esc e icona chiudono salvando subito; su iPh
   await expect(panel).toHaveCount(0)
 })
 
-test('la formula dell’unità è resa anche nella lettura veloce e nel Contesto', async ({ page }) => {
+test('la formula dell’unità è resa anche nella lettura veloce e nelle righe della pausa', async ({ page }) => {
   await loginViaLink(page)
   const l = await lesson(page, 'STUDIO')
   await page.goto(`/studio/lezione/${l.id}`)
@@ -557,8 +557,8 @@ test('la formula dell’unità è resa anche nella lettura veloce e nel Contesto
   await page.getByRole('button', { name: 'Pausa', exact: true }).click()
   await expect(page.getByTestId('speed-reader-word')).toHaveAttribute('data-math', 'true')
   await expect(page.getByTestId('speed-reader-word').locator('.orp')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Contesto', exact: true }).click()
-  await expect(page.getByTestId('speed-reader-context').locator('math').first()).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByTestId('speed-reader-before').locator('math').first()).toBeVisible()
   await page.getByRole('button', { name: 'Impostazioni della lettura veloce' }).click()
   await page.getByRole('radio', { name: 'Personalizzata', exact: true }).click()
   const slider = page.getByRole('slider', { name: 'Formule complesse' })
@@ -567,7 +567,7 @@ test('la formula dell’unità è resa anche nella lettura veloce e nel Contesto
   await expect(slider).toHaveAttribute('step', '250')
 })
 
-test('una parola evidenziata nello Studio ha la stessa fascia in zen e nel Contesto', async ({ page }) => {
+test('una parola evidenziata nello Studio ha la stessa fascia in zen e nelle righe della pausa', async ({ page }) => {
   await loginViaLink(page)
   const l = await lesson(page, 'PATOLOGIA')
   const study = await apiGet<Study>(page.request, `/lessons/${l.id}/study`)
@@ -599,8 +599,8 @@ test('una parola evidenziata nello Studio ha la stessa fascia in zen e nel Conte
     expect(bg).not.toBe('rgba(0, 0, 0, 0)')
     await expect(word.locator('.pre > span')).toHaveCSS('background-color', bg)
     await expect(word.locator('.post > span')).toHaveCSS('background-color', bg)
-    await page.getByRole('button', { name: 'Contesto', exact: true }).click()
-    await expect(page.getByTestId('speed-reader-context').locator('.rt-rsvp-hl').first()).toHaveCSS('background-color', bg)
+    await page.keyboard.press('ArrowRight')
+    await expect(page.getByTestId('speed-reader-before').locator('.rt-rsvp-hl').first()).toHaveCSS('background-color', bg)
     await page.getByRole('button', { name: 'Impostazioni della lettura veloce' }).click()
     await page.getByRole('switch', { name: 'Mostra le evidenziazioni' }).click()
     await expect(word).not.toHaveAttribute('data-hl')
@@ -761,9 +761,9 @@ test('a 390 px un’impostazione si divide e resta dentro la finestra', async ({
     expect(box!.x).toBeGreaterThanOrEqual(0)
     expect(box!.x + box!.width).toBeLessThanOrEqual(390)
   }
-  await page.getByRole('button', { name: 'Contesto', exact: true }).click()
-  await expect(page.getByTestId('speed-reader-context')).toContainText('un’impostazione')
-  await expect(page.getByTestId('speed-reader-context')).not.toContainText('imposta-')
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByTestId('speed-reader-before')).toContainText('un’impostazione')
+  await expect(page.getByTestId('speed-reader-before')).not.toContainText('imposta-')
 })
 
 test('il clic destro toglie un’evidenziazione salvata anche dopo il ricaricamento', async ({ page }) => {

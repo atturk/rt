@@ -658,6 +658,33 @@ function SaveStatusIndicator({ status }: { status: EditorSaveStatus }) {
 }
 
 /** Azioni della lezione nell’ordine del wireframe Main. */
+const LESSON_KEYS: Record<string, PanelView> = { d: 'domande', i: 'dettagli', v: 'verifica' }
+
+/** S Studio, D Domande, I Dettagli, V Verifica: non mentre si scrive (testo della lezione, campi) né sopra finestre e menu. */
+function useLessonKeys(lessonId: number, studyAvailable: boolean, onToggle: (view: PanelView) => void) {
+  const navigate = useNavigate()
+  const latest = useRef({ studyAvailable, onToggle })
+  useEffect(() => { latest.current = { studyAvailable, onToggle } })
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+      const key = event.key.toLowerCase()
+      if (key !== 's' && !(key in LESSON_KEYS)) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest?.('[contenteditable=""], [contenteditable="true"], input, textarea, select, [role="menu"], [role="dialog"], dialog')) return
+      if (window.document.querySelector('dialog[open], [role="menu"], [role="dialog"][aria-modal="true"]')) return
+      event.preventDefault()
+      if (key === 's') {
+        if (latest.current.studyAvailable) navigate(`/studio/lezione/${lessonId}`)
+        return
+      }
+      latest.current.onToggle(LESSON_KEYS[key])
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [lessonId, navigate])
+}
+
 function LessonHeaderActions({ lesson: l, panel, onToggle, saveStatus }: { lesson: Schemas['LessonDetail']; panel: PanelView | null; onToggle: (view: PanelView) => void; saveStatus: EditorSaveStatus }) {
   const [exportStudy, setExportStudy] = usePreference('export.study', true)
   const sourcesQuery = useSources(l.id)
@@ -676,16 +703,18 @@ function LessonHeaderActions({ lesson: l, panel, onToggle, saveStatus }: { lesso
       shareTitle: l.titolo || l.folder_name,
     })
   }
+  useLessonKeys(l.id, a.recall.available, onToggle)
   return (
     <div className="relative flex items-center gap-0.5" data-testid="lesson-actions">
       <SaveStatusIndicator status={saveStatus} />
-      <IconButton label="Domande" icon={Brain} active={panel === 'domande'} aria-expanded={panel === 'domande'} aria-controls={PANEL_ID} onClick={() => onToggle('domande')} />
-      <IconLink label="Studio" icon={BookOpen} to={`/studio/lezione/${l.id}`} unavailable={reason(a.recall)} />
+      <IconButton label="Domande" shortcut="D" icon={Brain} active={panel === 'domande'} aria-expanded={panel === 'domande'} aria-controls={PANEL_ID} onClick={() => onToggle('domande')} />
+      <IconLink label="Studio" shortcut="S" icon={BookOpen} to={`/studio/lezione/${l.id}`} unavailable={reason(a.recall)} />
       <IconButton label="Arricchimento" icon={Image} active={panel === 'arricchimento'} aria-expanded={panel === 'arricchimento'} aria-controls={PANEL_ID} onClick={() => onToggle('arricchimento')} />
-      <IconButton label="Verifica" icon={ShieldCheck} active={panel === 'verifica'} aria-expanded={panel === 'verifica'} aria-controls={PANEL_ID} onClick={() => onToggle('verifica')} />
+      <IconButton label="Verifica" shortcut="V" icon={ShieldCheck} active={panel === 'verifica'} aria-expanded={panel === 'verifica'} aria-controls={PANEL_ID} onClick={() => onToggle('verifica')} />
       <div className="relative">
         <IconButton
           label={hasDot ? 'Dettagli · fonti nuove' : 'Dettagli'}
+          shortcut="I"
           icon={Info}
           active={panel === 'dettagli'}
           aria-expanded={panel === 'dettagli'}

@@ -214,3 +214,14 @@ describe('fitFormula · adattamento formule nella lettura veloce (4.3.3b3 piano 
     })
   })
 })
+
+describe('pauseFlow', () => {
+  it('prende le parole prima e dopo senza fermarsi alla frase', async () => {
+    const { pauseFlow } = await import('./rsvp')
+    const words = ['A.', 'b', 'c.', 'd'].map((text) => ({ text, para: 0 })) as Parameters<typeof pauseFlow>[0]
+    expect(pauseFlow(words, 2).before.map((w) => w.text)).toEqual(['A.', 'b'])
+    expect(pauseFlow(words, 2).after.map((w) => w.text)).toEqual(['d'])
+    expect(pauseFlow(words, 0).before).toEqual([])
+    expect(pauseFlow(words, 3, 1).before.map((w) => w.text)).toEqual(['c.'])
+  })
+})

@@ -43,11 +43,10 @@ afterEach(() => {
 it('rilegge le evidenziazioni modificate mentre il lettore è aperto', async () => {
   const source = document.createElement('div')
   source.innerHTML = '<p>Prima parola.</p>'
-  render(<SpeedReader source={source} active context settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
+  render(<SpeedReader source={source} active settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
   expect(screen.getByTestId('speed-reader-word')).not.toHaveAttribute('data-hl')
   await act(async () => { source.innerHTML = '<p><span class="rt-hl rt-hl-4">Prima</span> parola.</p>' })
   await waitFor(() => expect(screen.getByTestId('speed-reader-word')).toHaveAttribute('data-hl', '4'))
-  expect(screen.getByTestId('speed-reader-context').querySelector('.rt-rsvp-hl')).toHaveTextContent('Prima')
   await act(async () => { source.querySelector('span')!.className = '' })
   await waitFor(() => expect(screen.getByTestId('speed-reader-word')).not.toHaveAttribute('data-hl'))
 })
@@ -55,7 +54,7 @@ it('rilegge le evidenziazioni modificate mentre il lettore è aperto', async () 
 it('la parola verde ha data-hl="1"', async () => {
   const source = document.createElement('div')
   source.innerHTML = '<p><span class="rt-hl rt-hl-1">Verde</span> parola.</p>'
-  render(<SpeedReader source={source} active context settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
+  render(<SpeedReader source={source} active settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
   expect(screen.getByTestId('speed-reader-word')).toHaveAttribute('data-hl', '1')
 })
 
@@ -64,12 +63,12 @@ it('startAt inizializza index con la parola che contiene il punto o che viene su
   source.innerHTML = '<p>Prima seconda terza quarta.</p>'
   const textNode = source.querySelector('p')!.firstChild!
   // offset 7 è l'inizio di "seconda"
-  const { unmount } = render(<SpeedReader source={source} active context settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} startAt={{ node: textNode, offset: 7 }} />)
+  const { unmount } = render(<SpeedReader source={source} active settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} startAt={{ node: textNode, offset: 7 }} />)
   expect(screen.getByTestId('speed-reader-word')).toHaveTextContent('seconda')
   unmount()
 
   // offset 9 è a metà di "seconda" -> deve comunque partire da "seconda"
-  render(<SpeedReader source={source} active context settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} startAt={{ node: textNode, offset: 9 }} />)
+  render(<SpeedReader source={source} active settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} startAt={{ node: textNode, offset: 9 }} />)
   expect(screen.getByTestId('speed-reader-word')).toHaveTextContent('seconda')
 })
 
@@ -77,7 +76,7 @@ it('avviso Irlen: compare con evidenziazione rosa, non ricompare con "Non mostra
   mockPrefs = { ...RSVP_DEFAULT, irlen: 'pesca', irlenHighlightWarning: true, sound: false }
   const sourceRosa = document.createElement('div')
   sourceRosa.innerHTML = '<p><span class="rt-hl rt-hl-3">Rosa</span> testo.</p>'
-  const { unmount } = render(<SpeedReader source={sourceRosa} active context settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
+  const { unmount } = render(<SpeedReader source={sourceRosa} active settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
 
   expect(screen.getByText('Con la modalità Irlen alcuni colori delle evidenziazioni potrebbero vedersi poco.')).toBeInTheDocument()
 
@@ -89,21 +88,21 @@ it('avviso Irlen: compare con evidenziazione rosa, non ricompare con "Non mostra
   unmount()
 
   mockPrefs = { ...RSVP_DEFAULT, irlen: 'pesca', irlenHighlightWarning: false, sound: false }
-  const view2 = render(<SpeedReader source={sourceRosa} active context settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
+  const view2 = render(<SpeedReader source={sourceRosa} active settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
   expect(screen.queryByText('Con la modalità Irlen alcuni colori delle evidenziazioni potrebbero vedersi poco.')).not.toBeInTheDocument()
   view2.unmount()
 
   mockPrefs = { ...RSVP_DEFAULT, irlen: 'pesca', irlenHighlightWarning: true, sound: false }
   const sourceGiallo = document.createElement('div')
   sourceGiallo.innerHTML = '<p><span class="rt-hl rt-hl-0">Giallo</span> testo.</p>'
-  render(<SpeedReader source={sourceGiallo} active context settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
+  render(<SpeedReader source={sourceGiallo} active settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
   expect(screen.queryByText('Con la modalità Irlen alcuni colori delle evidenziazioni potrebbero vedersi poco.')).not.toBeInTheDocument()
 })
 
 it('con autoStart vero avvia la lettura e mostra il pannello attenuato', async () => {
   const source = document.createElement('div')
   source.innerHTML = '<p>Prima parola di test.</p>'
-  render(<SpeedReader source={source} active context settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={true} canNextUnit={true} autoStart={true} />)
+  render(<SpeedReader source={source} active settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={true} canNextUnit={true} autoStart={true} />)
   expect(screen.getByTestId('speed-reader-panel')).toHaveClass('opacity-25')
   expect(screen.getByRole('button', { name: 'Pausa' })).toBeInTheDocument()
 })
@@ -113,7 +112,7 @@ describe('conto alla rovescia e rumore con dissolvenza (4.3.3b3 piano 7)', () =>
     mockPrefs = { ...RSVP_DEFAULT, countdown: 0, sound: false }
     const source = document.createElement('div')
     source.innerHTML = '<p>Prima parola di test.</p>'
-    render(<SpeedReader source={source} active context settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
+    render(<SpeedReader source={source} active settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Avvia' }))
     expect(screen.queryByTestId('speed-reader-countdown')).not.toBeInTheDocument()
@@ -125,7 +124,7 @@ describe('conto alla rovescia e rumore con dissolvenza (4.3.3b3 piano 7)', () =>
     mockPrefs = { ...RSVP_DEFAULT, countdown: 3, noise: 'rosa', sound: false }
     const source = document.createElement('div')
     source.innerHTML = '<p>Prima parola di test.</p>'
-    render(<SpeedReader source={source} active context settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
+    render(<SpeedReader source={source} active settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Avvia' }))
     // Il rumore parte subito al Play
@@ -153,7 +152,7 @@ describe('conto alla rovescia e rumore con dissolvenza (4.3.3b3 piano 7)', () =>
     mockPrefs = { ...RSVP_DEFAULT, countdown: 3, noise: 'rosa', sound: false }
     let source = document.createElement('div')
     source.innerHTML = '<p>Prima parola di test.</p>'
-    const { rerender } = render(<SpeedReader source={source} active context settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
+    const { rerender } = render(<SpeedReader source={source} active settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
 
     // 1. Avvia e completa il primo countdown
     fireEvent.click(screen.getByRole('button', { name: 'Avvia' }))
@@ -183,7 +182,7 @@ describe('conto alla rovescia e rumore con dissolvenza (4.3.3b3 piano 7)', () =>
     // 6. Nuova unità: resetta e fa il conto alla rovescia di nuovo
     source = document.createElement('div')
     source.innerHTML = '<p>Nuova unità con altro testo.</p>'
-    rerender(<SpeedReader source={source} active context settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
+    rerender(<SpeedReader source={source} active settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Avvia' }))
     expect(screen.getByTestId('speed-reader-countdown')).toHaveTextContent('3')
@@ -194,7 +193,7 @@ describe('conto alla rovescia e rumore con dissolvenza (4.3.3b3 piano 7)', () =>
     mockPrefs = { ...RSVP_DEFAULT, countdown: 3, sound: false }
     const source = document.createElement('div')
     source.innerHTML = '<p>Prima parola di test.</p>'
-    render(<SpeedReader source={source} active context settings={true} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
+    render(<SpeedReader source={source} active settings={true} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} questions={0} onReview={vi.fn()} onGenerate={vi.fn()} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} />)
 
     const slider = screen.getByLabelText('Conto alla rovescia')
     expect(slider).toHaveAttribute('min', '0')
@@ -220,7 +219,7 @@ it('comunica la parola mostrata allo Studio, che sa ritrovarla nel testo', () =>
   source.innerHTML = '<p>Prima seconda. Terza quarta.</p>'
   document.body.append(source)
   const onWord = vi.fn()
-  render(<SpeedReader source={source} active context={false} settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} onWord={onWord} />)
+  render(<SpeedReader source={source} active settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} onWord={onWord} />)
   expect(onWord).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'Prima' }))
   fireEvent.keyDown(window, { key: 'ArrowRight' })
   const word = onWord.mock.lastCall![0]
@@ -228,4 +227,16 @@ it('comunica la parola mostrata allo Studio, che sa ritrovarla nel testo', () =>
   expect(wordRange(word)!.toString()).toBe('Terza')
   source.remove()
   expect(wordRange(word)).toBeNull()
+})
+
+it('in pausa mostra le righe prima e dopo oltre la frase, con un a capo tra i paragrafi', () => {
+  const source = document.createElement('div')
+  source.innerHTML = '<p>Uno due. Tre quattro.</p><p>Cinque sei.</p>'
+  render(<SpeedReader source={source} active settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} startAt={{ node: source.querySelector('p')!.firstChild!, offset: 9 }} />)
+  expect(screen.getByTestId('speed-reader-word')).toHaveTextContent('Tre')
+  expect(screen.getByTestId('speed-reader-before')).toHaveTextContent('Uno due.')
+  const after = screen.getByTestId('speed-reader-after')
+  expect(after.querySelectorAll('p')).toHaveLength(2)
+  expect(after).toHaveTextContent('quattro. Cinque sei.')
+  expect(screen.queryByTestId('speed-reader-context')).toBeNull()
 })

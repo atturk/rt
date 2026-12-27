@@ -1,4 +1,4 @@
-import { Focus, Slash, BookOpen, Brain, Check, SlidersHorizontal, TextQuote, ChevronDown, Eraser, Gauge, Headphones, Highlighter as HighlighterIcon, Info, List, SkipBack, SkipForward, Trash2, X, PencilRuler, AlertTriangle } from 'lucide-react'
+import { Focus, Slash, BookOpen, Brain, Check, SlidersHorizontal, ChevronDown, Eraser, Gauge, Headphones, Highlighter as HighlighterIcon, Info, List, SkipBack, SkipForward, Trash2, X, PencilRuler, AlertTriangle } from 'lucide-react'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useLessons, useIssues } from '@/api/hooks'
@@ -335,7 +335,6 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const [textRoot, setTextRoot] = useState<HTMLElement | null>(null)
   const [speedReading, setSpeedReading] = useState(false)
   const [readerMounted, setReaderMounted] = useState(false)
-  const [readerContext, setReaderContext] = useState(false)
   const [readerSettings, setReaderSettings] = useState(false)
   const [tint, setTint] = useState<RsvpPreference['irlen']>(null)
   const settingsButton = useRef<HTMLDivElement>(null)
@@ -1008,7 +1007,6 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       />
     )}
     <div ref={settingsButton}><IconButton label="Impostazioni della lettura veloce" icon={SlidersHorizontal} aria-expanded={readerSettings} active={readerSettings} onClick={() => setReaderSettings(!readerSettings)} /></div>
-    <IconButton label="Contesto" icon={TextQuote} aria-pressed={readerContext} active={readerContext} onClick={() => setReaderContext(!readerContext)} />
     <UnitIndexMenu units={liveUnits} unitIndex={unitIndex} open={indexOpen} onOpenChange={setIndexOpen} onSelectUnit={goToUnit} pendingUnitIds={pendingUnitIds} />
   </div>
 
@@ -1092,7 +1090,6 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
               source={textRoot}
               active={speedReading}
               startAt={readerStartAt}
-              context={readerContext}
               settings={readerSettings}
               onSettingsChange={setReaderSettings}
               settingsButton={settingsButton}

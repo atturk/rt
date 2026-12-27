@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 
 import { isMacKeyboard } from '@/components/lesson/markdownShortcuts'
 import { useIsPhone } from '@/lib/phone'
-import { useRsvpPrefs, type RsvpPreference } from '@/lib/studyPrefs'
+import { PAUSE_SHARP_ALL, useRsvpPrefs, type RsvpPreference } from '@/lib/studyPrefs'
 import { IrlenWarningModal } from './IrlenWarningModal'
 import { Checkbox } from '@/components/settings/common'
 import { Button } from '@/components/ui/button'
@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import { createSound } from './rsvpSound'
 import {
   MAX_WPM, MIN_WPM, adaptWord, type DisplayWord, findWordIndexAt, fitFormula, type FitFormulaResult, focusIndex, graveWord, formatRemaining, isFullStop, nextSentence, previousSentence, readUnitWords,
-  remainingSeconds, surroundingEntries, wordDelay, type Word,
+  remainingSeconds, pauseFlow, wordDelay, type Word,
 } from './rsvp'
 
 const RING = 2 * Math.PI * 50
@@ -22,12 +22,38 @@ const TINTS = [['pesca', 'Pesca'], ['menta', 'Menta'], ['pergamena', 'Pergamena'
 const ORPS = [['prima', 'Prima'], ['bilanciata', 'Bilanciata'], ['dopo', 'Dopo']] as const
 const STEPS = [1, 3, 5, 10]
 
+/**
+ * In pausa: lo stesso numero di righe sopra e sotto la parola, a corpo piccolo, che sfumano verso i bordi.
+ * Sopra le righe si allineano in basso (finiscono sulla parola prima), sotto partono dalla parola dopo;
+ * un cambio di paragrafo va a capo.
+ */
+function PauseLines({ side, words, prefs }: { side: 'before' | 'after'; words: Word[]; prefs: RsvpPreference }) {
+  const highlights = prefs.highlights
+  const blocks: Word[][] = []
+  for (const word of words) {
+    const last = blocks.at(-1)
+    if (last && last[0].para === word.para) last.push(word)
+    else blocks.push([word])
+  }
+  return (
+    <div data-testid={`speed-reader-${side}`} data-side={side} className="rt-rsvp-lines"
+      data-edge={prefs.pauseLines === 0 || undefined} data-sharp={prefs.pauseSharp >= PAUSE_SHARP_ALL ? 'all' : undefined}
+      style={{ '--rsvp-lines': prefs.pauseLines || 4, '--rsvp-sharp': Math.min(prefs.pauseSharp, PAUSE_SHARP_ALL), ...(prefs.pauseMargin ? { width: `${100 - 2 * prefs.pauseMargin}%` } : {}) } as CSSProperties}>
+      {blocks.map((block, b) => (
+        <p key={b}>
+          {block.map((entry, i) => <span key={i} className={entry.hl !== undefined && highlights ? cn('rt-rsvp-hl', `rt-rsvp-hl-${entry.hl}`) : undefined}>{entry.math ? <span className="rt-rsvp-math-context" dangerouslySetInnerHTML={{ __html: entry.math.html }} /> : entry.text}{' '}</span>)}
+        </p>
+      ))}
+    </div>
+  )
+}
+
 /** Lettura veloce integrata nello Studio: conserva suoni, tasti e preferenze. */
 export function SpeedReader({
-  source, active, context, settings, onSettingsChange, settingsButton, blocked, onTintChange, onClose,
+  source, active, settings, onSettingsChange, settingsButton, blocked, onTintChange, onClose,
   onUnit, canPrevUnit, canNextUnit, autoStart, onStatus, startAt, onWord,
 }: {
-  source: Element; active: boolean; context: boolean; settings: boolean; onSettingsChange: (open: boolean) => void
+  source: Element; active: boolean; settings: boolean; onSettingsChange: (open: boolean) => void
   settingsButton: RefObject<HTMLElement | null>; blocked: boolean
   questions?: number; onReview?: () => void; onGenerate?: () => void
   onTintChange: (tint: RsvpPreference['irlen']) => void; onClose: () => void
@@ -42,7 +68,7 @@ export function SpeedReader({
 }) {
   const [saved, save] = useRsvpPrefs()
   const [prefs, setPrefs] = useState<RsvpPreference>(saved)
-  const [{ words, paragraphs }, setText] = useState(() => readUnitWords(source))
+  const [{ words }, setText] = useState(() => readUnitWords(source))
   useEffect(() => {
     const observer = new MutationObserver(() => setText(readUnitWords(source)))
     observer.observe(source, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] })
@@ -291,12 +317,11 @@ export function SpeedReader({
 
   const closeSettings = () => { onSettingsChange(false); settingsButton.current?.querySelector('button')?.focus() }
 
-  const around = surroundingEntries(words, index)
+  const around = pauseFlow(words, index, prefs.pauseLines === 0 ? 260 : 25 * prefs.pauseLines)
   const k = word ? focusIndex(word, prefs.orp) : 0
   const remaining = remainingSeconds(words.length, index, prefs.wpm)
   const progress = words.length ? (index + 1) / words.length : 0
   const animate = playing && full && !matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  const para = paragraphs[words[index]?.para ?? 0] ?? []
   const mac = isMacKeyboard()
   const prevLabel = mac ? 'Unità precedente (⌥←)' : 'Unità precedente (Alt+←)'
   const nextLabel = mac ? 'Unità successiva (⌥→)' : 'Unità successiva (Alt+→)'
@@ -314,19 +339,7 @@ export function SpeedReader({
     >
       <div ref={readingArea} className="rt-rsvp-reading-area relative flex min-h-0 flex-1 flex-col items-center justify-center gap-[18px]">
         <span ref={probe} aria-hidden className={cn('rt-rsvp-word rt-rsvp-measure', prefs.dyslexic && 'dyslexic')} style={{ '--rsvp-size': `${phone ? Math.round(prefs.size * .6) : prefs.size}px` } as CSSProperties}>M</span>
-        {context && (
-          <div data-testid="speed-reader-context" className="absolute left-1/2 top-0 z-[2] max-h-[45%] w-[min(680px,100%)] -translate-x-1/2 overflow-auto rounded-xl border border-border bg-card px-3.5 py-2.5 text-body leading-[1.7] text-muted-foreground">
-            {para.map((piece, i) => (
-              <span key={i} className={cn(piece.index !== null && piece.index < index && 'text-foreground',
-                piece.index === index && 'font-semibold text-(--rsvp-focus)', piece.hl !== undefined && prefs.highlights && cn('rt-rsvp-hl', `rt-rsvp-hl-${piece.hl}`))} data-current={piece.index === index || undefined}>
-                {piece.math ? <span className="rt-rsvp-math-context" dangerouslySetInnerHTML={{ __html: piece.math.html }} /> : piece.text}{' '}
-              </span>
-            ))}
-          </div>
-        )}
-        <div className="min-h-[1.5em] max-w-[92%] text-center text-heading leading-normal text-muted-foreground max-md:text-body" data-testid="speed-reader-before">
-          {playing ? '' : around.before.map((entry, i) => <span key={i} className={entry.hl !== undefined && prefs.highlights ? cn('rt-rsvp-hl', `rt-rsvp-hl-${entry.hl}`) : undefined}>{entry.math ? <span className="rt-rsvp-math-context" dangerouslySetInnerHTML={{ __html: entry.math.html }} /> : entry.text}{' '}</span>)}
-        </div>
+        <PauseLines side="before" words={playing ? [] : around.before} prefs={prefs} />
         {countdownValue !== null ? (
           <div
             data-testid="speed-reader-countdown"
@@ -364,9 +377,7 @@ export function SpeedReader({
             {words[index]?.math ? <FormulaWord html={words[index].math!.html} readingArea={readingArea} phone={phone} onScale={setFormulaScale} /> : <><span className="pre"><span>{word.slice(0, k)}</span></span><span className="orp">{word.charAt(k)}</span><span className="post"><span>{word.slice(k + 1)}</span></span></>}
           </div>
         )}
-        <div className="min-h-[1.5em] max-w-[92%] text-center text-heading leading-normal text-muted-foreground max-md:text-body" data-testid="speed-reader-after">
-          {playing ? '' : around.after.map((entry, i) => <span key={i} className={entry.hl !== undefined && prefs.highlights ? cn('rt-rsvp-hl', `rt-rsvp-hl-${entry.hl}`) : undefined}>{entry.math ? <span className="rt-rsvp-math-context" dangerouslySetInnerHTML={{ __html: entry.math.html }} /> : entry.text}{' '}</span>)}
-        </div>
+        <PauseLines side="after" words={playing ? [] : around.after} prefs={prefs} />
         {!words.length && <p className="text-body text-muted-foreground">Questa unità non ha testo da leggere.</p>}
       </div>
 
@@ -625,6 +636,18 @@ function SettingsPanel({ anchor, phone, prefs, update, onDone, onPreviewNoise, o
       <Row><span>Lettera di fuoco</span><Segments label="Lettera di fuoco" value={prefs.orp} options={ORPS} onChange={(orp) => update({ orp })} /></Row>
       <Row><span>Passo indietro: <b className="font-normal">{prefs.step}</b> parole</span>
         <Segments label="Passo indietro" value={prefs.step} options={STEPS.map((n) => [n, `−${n}`] as const)} onChange={(step) => update({ step })} />
+      </Row>
+      {section('In pausa')}
+      <Row><span>Righe sopra e sotto</span>
+        <Segments label="Righe sopra e sotto" value={prefs.pauseLines} options={[[2, '2'], [4, '4'], [6, '6'], [0, 'Al bordo']]} onChange={(pauseLines) => update({ pauseLines })} />
+      </Row>
+      <Row>
+        <span>Righe nitide prima della sfumatura <b className="font-normal">{prefs.pauseSharp >= PAUSE_SHARP_ALL ? 'tutte' : prefs.pauseSharp}</b></span>
+        <input type="range" min={0} max={PAUSE_SHARP_ALL} step={1} value={prefs.pauseSharp} aria-label="Righe nitide prima della sfumatura" onChange={(e) => update({ pauseSharp: Number(e.target.value) })} />
+      </Row>
+      <Row>
+        <span>Margini delle righe <b className="font-normal">{prefs.pauseMargin ? `${prefs.pauseMargin}%` : 'automatici'}</b></span>
+        <input type="range" min={0} max={30} step={2} value={prefs.pauseMargin} aria-label="Margini delle righe" onChange={(e) => update({ pauseMargin: Number(e.target.value) })} />
       </Row>
       {section('Aspetto')}
       <Row><div className="flex items-center justify-between">
