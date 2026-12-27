@@ -1,4 +1,4 @@
-import { Focus, Slash, BookOpen, Brain, Check, SlidersHorizontal, TextQuote, ChevronDown, Eraser, Gauge, Headphones, Highlighter as HighlighterIcon, Info, List, SkipBack, SkipForward, Trash2, X, PencilRuler, AlertTriangle } from 'lucide-react'
+import { Focus, Slash, BookOpen, Brain, Check, SlidersHorizontal, ChevronDown, Eraser, Gauge, Headphones, Highlighter as HighlighterIcon, Info, List, SkipBack, SkipForward, Trash2, X, PencilRuler, AlertTriangle, Compass } from 'lucide-react'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useLessons, useIssues } from '@/api/hooks'
@@ -36,6 +36,8 @@ import {
 import { useQueryClient, QueryClientContext } from '@tanstack/react-query'
 import { ChatSparkIcon } from './ChatSparkIcon'
 import { StudyChat } from './StudyChat'
+import { PREDICTIONS_HELP, RecallAfterUnit, ScoreBars, StudyPredictions } from './StudyPredictions'
+import { predictionDate, useStudyPredictions, type StudyPrediction } from '@/api/studyPredictions'
 import { PageHeader } from '@/components/shell/PageHeader'
 import { LightweightSession } from '@/components/recall/LightweightSession'
 import { Alert } from '@/components/ui/alert'
@@ -105,6 +107,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const { audioRef, currentTime, seek } = useLessonAudio()
   const [shortcutPrefs] = usePreference<ShortcutPreferences>('editor.shortcuts', DEFAULT_SHORTCUTS)
   const [playerFollowsUnit] = usePreference('study.player-follows-unit', true)
+  const [recallAfterUnit] = usePreference('study.ora-dillo-tu', false)
+  const [startFromPredictions] = usePreference('study.parti-da-previsioni', true)
   const [audioPlayerOpen, setAudioPlayerOpenState] = useState(getStudyAudioOpen)
   const setAudioPlayerOpen = (value: boolean | ((prev: boolean) => boolean)) => {
     setAudioPlayerOpenState((prev) => {
@@ -137,6 +141,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const [phase, setPhase] = useState<'lettura' | 'domande'>(onlyUnits ? 'domande' : 'lettura')
   const [indexOpen, setIndexOpen] = useState(false)
   const [finished, setFinished] = useState(false)
+  // Prima pagina dello Studio: titoli delle unità e previsioni dello studente.
+  const [predictionsOpen, setPredictionsOpen] = useState(false)
   const lesson = lessons[lessonIndex] ?? null
   const issuesQuery = useIssues(lesson?.id ?? 0, Boolean(lesson?.id))
   const pendingItems = (issuesQuery.data?.items ?? []).filter(item => !item.decision || item.needs_reconfirmation)
@@ -150,6 +156,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       .filter(Boolean)
   ), [pendingItems])
   const study = useStudyLesson(lesson?.id ?? null)
+  const predictionsQuery = useStudyPredictions(onlyUnits ? null : lesson?.id)
   // Le unità della lezione nell'ordine: con onlyUnits quelle della parte.
   const [units, setUnits] = useState<StudyUnit[] | null>(null)
   const loaded = study.data && study.data.id === lesson?.id ? study.data : null
@@ -164,12 +171,14 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       setUnits(onlyUnits ? loaded.units.filter((u) => onlyUnits.includes(u.id)) : loaded.units)
       const requested = onlyUnits ? -1 : loaded.units.findIndex(u => u.id === new URLSearchParams(location.search).get('unita'))
       autoStart.current = !(requested >= 0 || enterLast.current || onlyUnits || enterFirst.current)
+      // Lezione «pulita» (nessuna unità letta o segnata): si comincia dalle previsioni, se l'opzione è accesa.
+      setPredictionsOpen(autoStart.current && startFromPredictions && loaded.units.every(u => !u.last_read_at && (u.status ?? 'da-imparare') === 'da-imparare'))
       setUnitIndex(requested >= 0 ? requested : enterLast.current ? Math.max(0, loaded.units.length - 1) : onlyUnits || enterFirst.current ? 0 : initialStudyUnit(loaded.units, customStatuses))
       setSelection(null)
       enterLast.current = false
       enterFirst.current = false
     }
-  }, [loaded, units, onlyUnits, location.search, customStatuses])
+  }, [loaded, units, onlyUnits, location.search, customStatuses]) // oxlint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!settingsQuery.data || !units) return
     if (autoStart.current) {
@@ -269,10 +278,10 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   }, [selection])
 
   useEffect(() => {
-    if (!unit || finished || phase !== 'lettura') return
+    if (!unit || finished || phase !== 'lettura' || predictionsOpen) return
     const timer = window.setTimeout(() => markRead(unit.id), 3000)
     return () => window.clearTimeout(timer)
-  }, [lesson?.id, unit?.id, phase, finished, markRead]) // oxlint-disable-line react-hooks/exhaustive-deps
+  }, [lesson?.id, unit?.id, phase, finished, markRead, predictionsOpen]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   const goToUnit = (idx: number) => {
     anchor.current = null
@@ -280,6 +289,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     setZenMinHeight(0)
     lessonJump.close()
     setSelection(null)
+    setPredictionsOpen(false)
     setUnitIndex(idx)
     setPhase('lettura')
     window.scrollTo?.({ top: 0 })
@@ -335,7 +345,6 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const [textRoot, setTextRoot] = useState<HTMLElement | null>(null)
   const [speedReading, setSpeedReading] = useState(false)
   const [readerMounted, setReaderMounted] = useState(false)
-  const [readerContext, setReaderContext] = useState(false)
   const [readerSettings, setReaderSettings] = useState(false)
   const [tint, setTint] = useState<RsvpPreference['irlen']>(null)
   const settingsButton = useRef<HTMLDivElement>(null)
@@ -593,7 +602,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
 
   // Tasti ← / → per cambiare unità nella sola fase di lettura (disattivabili da study.highlighter.arrows)
   useEffect(() => {
-    if (phase !== 'lettura' || speedReading) return
+    if (phase !== 'lettura' || speedReading || predictionsOpen) return
     const prevCmd = editorCommands.find(c => c.id === 'study-prev-unit')
     const nextCmd = editorCommands.find(c => c.id === 'study-next-unit')
     const copyMdCmd = editorCommands.find(c => c.id === 'study-copy-unit-markdown')
@@ -800,7 +809,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [phase, unitIndex, units, selection, selRange, liveUnits, lessonIndex, lessons.length, speedReading, arrows, live?.status, hlMode, highlighterPrefs, zenActive, zenSettings, indexOpen, detailsOpen, textRoot, openReader, textScale, showScaleNotice, audioPlayerOpen, audioRef, currentTime, seek, shortcutPrefs]) // oxlint-disable-line react-hooks/exhaustive-deps
+  }, [phase, unitIndex, units, selection, selRange, liveUnits, lessonIndex, lessons.length, speedReading, arrows, live?.status, hlMode, highlighterPrefs, zenActive, zenSettings, indexOpen, detailsOpen, textRoot, openReader, textScale, showScaleNotice, audioPlayerOpen, audioRef, currentTime, seek, shortcutPrefs, predictionsOpen]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   // Gestione swipe touch fra le unità nella fase di lettura (F1)
   const swipeStartRef = useRef<{ x: number; y: number; time: number; id: number } | null>(null)
@@ -891,6 +900,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   }
   const hasAudio = Boolean(loaded?.has_audio)
   const reading = phase === 'lettura'
+  const unitPrediction = predictionsQuery.data?.units?.[unit.id]
 
   const titleButton = (
     <Tooltip content="Dettagli della lezione">{(trigger) => <button
@@ -1008,7 +1018,6 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       />
     )}
     <div ref={settingsButton}><IconButton label="Impostazioni della lettura veloce" icon={SlidersHorizontal} aria-expanded={readerSettings} active={readerSettings} onClick={() => setReaderSettings(!readerSettings)} /></div>
-    <IconButton label="Contesto" icon={TextQuote} aria-pressed={readerContext} active={readerContext} onClick={() => setReaderContext(!readerContext)} />
     <UnitIndexMenu units={liveUnits} unitIndex={unitIndex} open={indexOpen} onOpenChange={setIndexOpen} onSelectUnit={goToUnit} pendingUnitIds={pendingUnitIds} />
   </div>
 
@@ -1022,7 +1031,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
         <StudyShell
           title={speedReading ? rsvpTitle : titleButton}
           back={speedReading ? undefined : studyBack}
-          actions={speedReading ? rsvpActions : headerActions}
+          actions={speedReading ? rsvpActions : predictionsOpen ? undefined : headerActions}
           rsvp={speedReading}
           zen={zenActive}
           zenMinHeight={zenMinHeight}
@@ -1092,7 +1101,6 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
               source={textRoot}
               active={speedReading}
               startAt={readerStartAt}
-              context={readerContext}
               settings={readerSettings}
               onSettingsChange={setReaderSettings}
               settingsButton={settingsButton}
@@ -1153,7 +1161,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
           <div hidden={zenActive}>
             <Dots
               units={liveUnits}
-              current={unitIndex}
+              current={predictionsOpen ? -1 : unitIndex}
+              predictions={onlyUnits ? undefined : { open: predictionsOpen, label: title, onOpen: () => { setSelection(null); setPredictionsOpen(true); window.scrollTo?.({ top: 0 }) } }}
               onSelect={goToUnit}
               selected={selRange ?? undefined}
               onExtend={(idx) => setSelection(current => extendSelection(current, unitIndex, idx, units.length))}
@@ -1167,6 +1176,9 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
                 ? <span key={`${selRange.from}-${selRange.to}`}>{`${selRange.count} unità selezionate`}</span>
                 : null}
           </span>
+          {predictionsOpen ? (
+            <StudyPredictions lessonId={lesson!.id} title={title} units={liveUnits} onStart={() => goToUnit(initialStudyUnit(liveUnits, customStatuses))} />
+          ) : (
           <UnitText
             key={`${lesson!.id}-${unit.id}`}
             lessonId={lesson!.id}
@@ -1175,7 +1187,12 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             onReady={setTextRoot}
             textScale={textScale}
             fontFamily={studyFontStack(textFont)}
+            prediction={unitPrediction}
           />
+          )}
+          {!predictionsOpen && recallAfterUnit && !onlyUnits && (
+            <RecallAfterUnit key={`${lesson!.id}-${unit.id}-dillo`} lessonId={lesson!.id} unitId={unit.id} prediction={unitPrediction} recall={predictionsQuery.data?.recalls?.[unit.id]} />
+          )}
         </StudyShell>
       </div>
               {toast && (
@@ -1425,9 +1442,12 @@ function Dots({
   selected,
   onExtend,
   pendingUnitIds,
+  predictions,
 }: {
   units: StudyUnit[]
   current: number
+  /** Primo segmento con la bussola: apre le previsioni della lezione. */
+  predictions?: { open: boolean; label: string; onOpen: () => void }
   onSelect: (index: number) => void
   selected?: { from: number; to: number }
   onExtend?: (index: number) => void
@@ -1436,7 +1456,17 @@ function Dots({
   const settingsQuery = useSettings()
   const customStatuses = (settingsQuery.data?.stati_studio as CustomStudyStatus[]) ?? []
   return (
-    <div className="mb-6 mt-1 flex items-center gap-1" data-testid="study-dots">
+    <div className="mb-6 mt-1 flex items-center gap-1">
+      {predictions && <Tooltip content={`${predictions.label} · previsioni`}>{(trigger) => <button {...trigger} type="button"
+        aria-label={`${predictions.label}: previsioni`}
+        aria-current={predictions.open ? 'step' : undefined}
+        onClick={predictions.onOpen}
+        data-testid="study-predictions-dot"
+        className={cn('inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-ring',
+          predictions.open ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted')}>
+        <Compass className="size-[18px]" aria-hidden />
+      </button>}</Tooltip>}
+      <div className="flex min-w-0 flex-1 items-center gap-1" data-testid="study-dots">
       {units.map((u, i) => {
         const hasPending = pendingUnitIds?.has(u.id)
         const def = resolveStudyStatus(u.status ?? 'da-imparare', customStatuses)
@@ -1464,6 +1494,7 @@ function Dots({
           )}
         </button>}</Tooltip>
       })}
+      </div>
     </div>
   )
 }
@@ -1488,7 +1519,9 @@ function clipToRoot(range: Range, root: HTMLElement): Range | null {
 }
 
 /** Testo dell'unità: HTML sanificato dall'API, immagini della lezione e formule. */
-export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1, fontFamily }: {
+export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1, fontFamily, prediction }: {
+  /** Previsione fatta sulla prima pagina: si guarda accanto al titolo, non si rifà da qui. */
+  prediction?: StudyPrediction
   lessonId: number
   unit: StudyUnit
   highlightMode: HighlightMode
@@ -1598,7 +1631,10 @@ export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1
 
   return (
     <section aria-labelledby="study-unit-title" data-testid="study-unit" onCopy={handleCopy} style={fontFamily ? { fontFamily } : undefined}>
-      <h2 id="study-unit-title" className="mb-3.5 text-heading font-semibold leading-snug">{unit.id} {unit.title}</h2>
+      <div className="mb-3.5 flex items-start gap-3">
+        <h2 id="study-unit-title" className="min-w-0 flex-1 text-heading font-semibold leading-snug">{unit.id} {unit.title}</h2>
+        {prediction && <PredictionChip prediction={prediction} />}
+      </div>
       <div
         ref={ref}
         className="rt-document rt-reading"
@@ -1614,6 +1650,40 @@ export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1
       />
       <UnitEnrichmentElements lessonId={lessonId} unitId={unit.id} />
     </section>
+  )
+}
+
+/** Chip della previsione accanto al titolo dell'unità: apre il riquadro con testo e punteggi (sola lettura). */
+function PredictionChip({ prediction }: { prediction: StudyPrediction }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false) } }
+    window.addEventListener('mousedown', close)
+    window.addEventListener('keydown', esc, true)
+    return () => { window.removeEventListener('mousedown', close); window.removeEventListener('keydown', esc, true) }
+  }, [open])
+  return (
+    <div ref={ref} className="relative shrink-0">
+      <Tooltip content={PREDICTIONS_HELP} disabled={open}>{(trigger) => <button {...trigger} type="button"
+        aria-label={`La tua previsione: copertura ${prediction.scores.copertura}`}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        data-testid="unit-prediction-chip"
+        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-accent bg-accent/40 px-2.5 text-meta text-accent-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+        <Compass className="size-4" aria-hidden />{prediction.scores.copertura}
+      </button>}</Tooltip>
+      {open && (
+        <div role="dialog" aria-label="La tua previsione" data-testid="unit-prediction-popup"
+          className="absolute right-0 top-10 z-30 grid w-[min(360px,80vw)] gap-3 rounded-xl border bg-card p-4 shadow-panel">
+          <div className="flex items-center justify-between gap-2"><b className="text-body font-semibold">La tua previsione</b><span className="text-meta text-muted-foreground">{predictionDate(prediction)}</span></div>
+          <p className="whitespace-pre-wrap text-meta leading-relaxed">{prediction.text}</p>
+          <ScoreBars prediction={prediction} />
+        </div>
+      )}
+    </div>
   )
 }
 

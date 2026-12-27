@@ -1156,6 +1156,21 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
 }
 .rt-rsvp-math math, .rt-rsvp-math .katex { font-size: 1em; margin: 0; }
 .rt-rsvp-math .katex-display { margin: 0; }
+/* Pausa della lettura veloce: stesse righe sopra e sotto (o fino al bordo), nitide vicino alla parola e poi sfumate. */
+.rt-rsvp-lines {
+  --rsvp-lines: 4; --rsvp-sharp: 1;
+  display: flex; flex-direction: column; flex: none;
+  width: min(640px, 92%); height: calc(var(--rsvp-lines) * 1.75em); overflow: hidden;
+  font-size: var(--text-body); line-height: 1.75; color: var(--muted-foreground); text-align: left;
+}
+.rt-rsvp-lines[data-edge] { flex: 1 1 0; height: auto; min-height: 0; }
+.rt-rsvp-lines p { margin: 0; flex: none; }
+.rt-rsvp-lines[data-side="before"] { justify-content: flex-end; mask-image: linear-gradient(to top, #000 calc(var(--rsvp-sharp) * 1.75em), transparent); }
+.rt-rsvp-lines[data-side="after"] { justify-content: flex-start; mask-image: linear-gradient(to bottom, #000 calc(var(--rsvp-sharp) * 1.75em), transparent); }
+.rt-rsvp-lines[data-sharp="all"] { mask-image: none; }
+.rt-rsvp-lines[data-align="centrato"] { text-align: center; }
+.rt-rsvp-lines[data-align="giustificato"] { text-align: justify; text-align-last: center; hyphens: auto; }
+@media (max-width: 767px) { .rt-rsvp-lines { font-size: var(--text-meta); } }
 .rt-rsvp-math-context { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: middle; }
 
 /* Conto alla rovescia nella lettura veloce (4.3.3b3 piano 7) */

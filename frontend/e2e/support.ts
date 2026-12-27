@@ -9,6 +9,9 @@ type ServerState = { base_url: string; token: string; lessons_root: string }
 export const test = base.extend<{ restorePreferences: void }>({
   restorePreferences: [async ({ page, request }, use) => {
     const previous = await apiGet<Record<string, unknown>>(request, '/preferences')
+    // Le lezioni di prova non sono mai state studiate: senza questo lo Studio partirebbe dalle previsioni.
+    // Chi prova le previsioni la riaccende.
+    await request.put('/api/v1/preferences/study.parti-da-previsioni', { headers: authHeaders(), data: false })
     await use()
     // Ferma anche i salvataggi differiti della pagina prima del ripristino.
     if (!page.isClosed()) await page.goto('about:blank')

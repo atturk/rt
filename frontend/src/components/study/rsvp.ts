@@ -156,6 +156,11 @@ export function surroundingEntries(words: Word[], i: number, max = 12): { before
   return { before, after }
 }
 
+/** Testo in pausa: le parole prima e dopo, oltre le frasi (le righe si tagliano a vista). */
+export function pauseFlow(words: Word[], i: number, max = 70): { before: Word[]; after: Word[] } {
+  return { before: words.slice(Math.max(0, i - max), Math.max(0, i)), after: words.slice(i + 1, i + 1 + max) }
+}
+
 export function surrounding(words: Word[], i: number, max = 12): { before: string; after: string } {
   const entries = surroundingEntries(words, i, max)
   return { before: entries.before.map(w => w.text).join(' '), after: entries.after.map(w => w.text).join(' ') }

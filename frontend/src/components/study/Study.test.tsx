@@ -49,12 +49,23 @@ const UNITS = [
 let mockSuggestions = false
 let mockEnrichmentElements: EnrichmentElement[] = []
 let mockUnits: typeof UNITS = UNITS
+// Lezione già aperta in passato: la pagina delle previsioni non si apre da sola.
+let mockFresh = false
 const mockGenerate = vi.fn()
 const progress = vi.hoisted(() => ({ status: vi.fn(), read: vi.fn() }))
 vi.mock('@/api/studyProgress', () => ({
   useStudyStatus: () => ({ mutate: progress.status, isPending: false }),
   useStudyRead: () => ({ mutate: progress.read }),
 }))
+const predictionsState = vi.hoisted(() => ({ units: {} as Record<string, unknown>, recalls: {} as Record<string, unknown> }))
+vi.mock('@/api/studyPredictions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/studyPredictions')>()
+  return {
+    ...actual,
+    useStudyPredictions: () => ({ data: predictionsState, isError: false }),
+    useSavePrediction: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false }),
+  }
+})
 vi.mock('@/api/enrichment', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/enrichment')>()
   return {
@@ -64,7 +75,7 @@ vi.mock('@/api/enrichment', async (importOriginal) => {
     }),
   }
 })
-beforeEach(() => { vi.clearAllMocks(); mockSuggestions = false; mockEnrichmentElements = []; mockUnits = UNITS })
+beforeEach(() => { vi.clearAllMocks(); mockFresh = false; predictionsState.units = {}; predictionsState.recalls = {}; mockSuggestions = false; mockEnrichmentElements = []; mockUnits = UNITS })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 vi.mock('@/api/recall', async (importOriginal) => {
@@ -73,7 +84,7 @@ vi.mock('@/api/recall', async (importOriginal) => {
     ...actual,
     useRecallTypes: () => ({ data: [...actual.BASE_RECALL_TYPES, { id: 'query-sql', nome: 'Query SQL', icona: 'Database', custom: true, available: false }] }),
     useStudyLesson: () => ({
-      data: { id: 1, units: mockUnits.map(u => ({ ...u, suggested_qtype: 'mirata' })), has_audio: false, suggestions: mockSuggestions },
+      data: { id: 1, units: mockUnits.map((u, i) => ({ ...u, suggested_qtype: 'mirata', last_read_at: !mockFresh && i === mockUnits.length - 1 ? '2026-12-01T10:00:00Z' : null })), has_audio: false, suggestions: mockSuggestions },
       isPending: false,
       isError: false,
     }),
@@ -985,5 +996,48 @@ describe('Lettura veloce dalla parola selezionata', () => {
     await new Promise(r => setTimeout(r, 50))
     expect(screen.queryByTestId('speed-reader-countdown')).not.toBeInTheDocument()
     localStorage.clear()
+  })
+})
+
+describe('Previsioni prima dello studio', () => {
+  const PRED = {
+    unit_id: '1.1', text: 'Parlerà di lezioni e didattica', is_voice: true, source: 'decision', created_at: '2026-12-27T10:00:00Z',
+    scores: { copertura: 64, correttezza: 88, attinenza: 92 },
+  }
+
+  it('alla prima entrata in una lezione mai studiata si apre la pagina delle previsioni', () => {
+    mockFresh = true
+    renderStudy()
+    expect(screen.getByTestId('study-predictions')).toBeInTheDocument()
+    expect(screen.getByTestId('study-predictions-dot')).toHaveAttribute('aria-current', 'step')
+    expect(progress.read).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('study-predictions-start'))
+    expect(screen.getByRole('heading', { name: /1\.1 Continuità didattica/ })).toBeInTheDocument()
+    expect(screen.queryByTestId('study-predictions')).not.toBeInTheDocument()
+  })
+
+  it('in una lezione già aperta parte dal testo, e la bussola in alto riapre le previsioni', () => {
+    renderStudy()
+    expect(screen.queryByTestId('study-predictions')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('study-predictions-dot'))
+    expect(screen.getByTestId('study-predictions')).toBeInTheDocument()
+    expect(screen.getAllByTestId('prediction-row')).toHaveLength(3)
+  })
+
+  it('nell’unità la previsione è in sola lettura: testo e punteggi, niente rifai', () => {
+    predictionsState.units = { '1.1': PRED }
+    renderStudy()
+    fireEvent.click(screen.getByTestId('unit-prediction-chip'))
+    const popup = screen.getByTestId('unit-prediction-popup')
+    expect(popup).toHaveTextContent('Parlerà di lezioni e didattica')
+    expect(popup).toHaveTextContent('a voce')
+    expect(popup).toHaveTextContent('88')
+    expect(popup.querySelector('button')).toBeNull()
+    expect(screen.queryByText(/rifai/i)).not.toBeInTheDocument()
+  })
+
+  it('«Ora dillo tu» non c’è finché non si accende nelle impostazioni', () => {
+    renderStudy()
+    expect(screen.queryByTestId('recall-after-unit')).not.toBeInTheDocument()
   })
 })

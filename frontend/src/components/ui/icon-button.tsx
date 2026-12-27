@@ -39,6 +39,12 @@ type Common = {
   /** Se c'è, il pulsante non è disponibile e il suggerimento dice perché. */
   unavailable?: string | null
   badge?: ReactNode
+  /** Tasto che fa la stessa cosa: compare nel suggerimento e in aria-keyshortcuts. */
+  shortcut?: string
+}
+
+function tip(label: string, shortcut?: string): string {
+  return shortcut ? `${label} · ${shortcut}` : label
 }
 
 export function IconButton({
@@ -50,6 +56,7 @@ export function IconButton({
   unavailable,
   hint,
   badge,
+  shortcut,
   className,
   onClick,
   disabled,
@@ -62,11 +69,12 @@ export function IconButton({
   const isUnavailable = Boolean(unavailable || disabled)
   const note = unavailable ? unavailable : (disabled ? null : hint)
   return (
-    <Tooltip content={note ? `${label}: ${note}` : label} side={side} describe={!!note}>
+    <Tooltip content={note ? `${label}: ${note}` : tip(label, shortcut)} side={side} describe={!!note}>
       {(trigger) => (
         <button
           type="button"
           aria-label={label}
+          aria-keyshortcuts={shortcut && !isUnavailable ? shortcut : undefined}
           className={iconButtonClass({ variant, active, className })}
           {...trigger}
           {...props}
@@ -91,12 +99,12 @@ export function IconButton({
   )
 }
 
-export function IconLink({ label, icon: Icon, side = 'bottom', variant, active, unavailable, badge, className, ...props }: Common & Omit<LinkProps, 'children' | 'title'>) {
+export function IconLink({ label, icon: Icon, side = 'bottom', variant, active, unavailable, badge, shortcut, className, ...props }: Common & Omit<LinkProps, 'children' | 'title'>) {
   if (unavailable) return <IconButton label={label} icon={Icon} side={side} variant={variant} unavailable={unavailable} className={className} />
   return (
-    <Tooltip content={label} side={side} describe={false}>
+    <Tooltip content={tip(label, shortcut)} side={side} describe={false}>
       {(trigger) => (
-        <Link aria-label={label} aria-current={active ? 'page' : undefined} className={iconButtonClass({ variant, active, className })} {...props} {...trigger}>
+        <Link aria-label={label} aria-keyshortcuts={shortcut} aria-current={active ? 'page' : undefined} className={iconButtonClass({ variant, active, className })} {...props} {...trigger}>
           <Icon aria-hidden />
           {badge}
         </Link>

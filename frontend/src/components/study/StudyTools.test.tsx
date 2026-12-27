@@ -37,7 +37,7 @@ const UNITS: StudyUnit[] = [
   { id: '1.1', title: 'Primo', html: '<p>Il rene filtra il sangue. Poi, riassorbe acqua e sali.</p>', questions: 0, pending: {}, status: 'da-imparare' },
   { id: '1.2', title: 'Secondo', html: '<p>Altro testo.</p>', questions: 0, pending: {}, status: 'da-imparare' },
 ]
-const unitsState: StudyUnit[] = UNITS.map(u => ({ ...u }))
+const unitsState: StudyUnit[] = UNITS.map((u, i) => ({ ...u, last_read_at: i === UNITS.length - 1 ? '2026-12-01T10:00:00Z' : null }))
 vi.mock('@/api/recall', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/recall')>()
   const { useQuery } = await import('@tanstack/react-query')

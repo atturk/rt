@@ -105,6 +105,11 @@ PROMPTS: Dict[str, PromptSpec] = {
         default=RECALL_EVAL_FOLLOWUP_SYSTEM_PROMPT,
     ),
     "study_chat": PromptSpec(label="Chat di studio", group="Studio", default=STUDY_CHAT_SYSTEM_PROMPT),
+    "study_prediction_llm": PromptSpec(
+        label="Previsioni delle unità",
+        group="Studio",
+        default=_attr("rt.services.study_prediction", "LLM_SYSTEM_PROMPT"),
+    ),
     "decision_question_type": PromptSpec(
         label="Tipo di domanda (quiz o mirata)",
         group="Modello decisionale",
@@ -114,6 +119,11 @@ PROMPTS: Dict[str, PromptSpec] = {
         label="Copertura dei punti (domande vaste)",
         group="Modello decisionale",
         default=RECALL_COVERAGE_DECISION_INSTRUCTIONS,
+    ),
+    "decision_study_prediction": PromptSpec(
+        label="Previsioni delle unità",
+        group="Modello decisionale",
+        default=_attr("rt.services.study_prediction", "DECISION_INSTRUCTIONS"),
     ),
     "decision_image_role": PromptSpec(
         label="Ruolo delle immagini",
