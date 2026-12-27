@@ -201,7 +201,7 @@ export function useDeleteSource(lessonId: number) {
 export function useUpdateLesson(lessonId: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: 'extend' | 'rebuild' | 'resume' | { mode: 'rebuild'; reingest: true; with_review: boolean }) =>
+    mutationFn: (input: 'extend' | 'rebuild' | 'resume' | { mode: 'extend' | 'rebuild'; reingest?: boolean; with_review: boolean }) =>
       input === 'resume' ? sourcesApi.updateLesson(lessonId, 'extend', { resume: true })
       : typeof input === 'string' ? sourcesApi.updateLesson(lessonId, input) : sourcesApi.updateLesson(lessonId, input.mode, { reingest: input.reingest, with_review: input.with_review }),
     onSuccess: () => {

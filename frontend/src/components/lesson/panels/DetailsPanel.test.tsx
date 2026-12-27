@@ -170,7 +170,7 @@ describe('DetailsPanel', () => {
     expect(mutateMetadata).toHaveBeenCalledWith(expect.objectContaining({ materia: 'ANATOMIA' }))
   })
 
-  it('il menu delle fasi permette di aprire le opzioni avanzate ed eseguire con unità', () => {
+  it('la riga della fase apre le opzioni avanzate ed esegue con unità', () => {
     render(
       <MemoryRouter>
         <DetailsPanel
@@ -182,14 +182,7 @@ describe('DetailsPanel', () => {
     )
 
     const rewriteRow = row('rewrite')
-    const menuBtn = within(rewriteRow).getByRole('button', { name: /Azioni su Rielaborazione/i })
-    fireEvent.click(menuBtn)
-
-    // Il menu sta in un portale fuori dal pannello (non viene tagliato in fondo).
-    const menu = screen.getByRole('menu', { name: 'Azioni su Rielaborazione' })
-    expect(rewriteRow).not.toContainElement(menu)
-    const optionsItem = within(menu).getByRole('menuitem', { name: /Riesegui con opzioni/i })
-    fireEvent.click(optionsItem)
+    fireEvent.click(within(rewriteRow).getByRole('button', { name: 'Rifai con opzioni…' }))
 
     // Opzioni aperte in un popup, con l'elenco delle unità che tronca i titoli lunghi
     const dialog = screen.getByRole('dialog', { name: 'Riesegui rielaborazione' })
@@ -224,10 +217,7 @@ describe('DetailsPanel', () => {
         <DetailsPanel lesson={sampleLesson} sections={[{ unit_id: '1.1', title: 'Uno' } as never]} editingDocument={false} />
       </MemoryRouter>,
     )
-    fireEvent.click(within(row('rewrite')).getByRole('button', { name: /Azioni su Rielaborazione/i }))
-    // La fase è valida: «Riesegui» semplice non farebbe niente.
-    expect(screen.getByRole('menuitem', { name: /^Riesegui: Già aggiornata/ })).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(screen.getByRole('menuitem', { name: /Riesegui con opzioni/i }))
+    fireEvent.click(within(row('rewrite')).getByRole('button', { name: 'Rifai con opzioni…' }))
     const dialog = screen.getByRole('dialog', { name: 'Riesegui rielaborazione' })
 
     expect(within(dialog).getByTestId('rerun-mode-stale')).toHaveAttribute('aria-pressed', 'true')
@@ -252,7 +242,7 @@ describe('DetailsPanel', () => {
     expect(mutateRun.mock.lastCall?.[0].units).toBeUndefined()
   })
 
-  it('il menu permette di validare a mano una fase STALE con conferma', () => {
+  it('la riga della fase permette di validare a mano una fase STALE con conferma', () => {
     phases.list = [
       { phase: 'outline', status: 'STALE', reason: 'segments.json modificato' },
       { phase: 'rewrite', status: 'VALID', reason: '' },
@@ -266,11 +256,7 @@ describe('DetailsPanel', () => {
       </MemoryRouter>,
     )
 
-    const outlineRow = row('outline')
-    const menuBtn = within(outlineRow).getByRole('button', { name: /Azioni su Scaletta/i })
-    fireEvent.click(menuBtn)
-
-    const validateItem = screen.getByRole('menuitem', { name: /Segna come valida/i })
+    const validateItem = within(row('outline')).getByRole('button', { name: 'Segna come valida' })
     expect(validateItem).not.toHaveAttribute('aria-disabled')
     fireEvent.click(validateItem)
 
@@ -321,105 +307,118 @@ describe('DetailsPanel', () => {
   })
 })
 
-it('il documento si aggiorna da solo: nessuna azione di build nei Dettagli', () => {
+it('ogni fase ha pallino con lo stato nel suggerimento e tre azioni, senza scritte accanto', async () => {
   phases.list = [{ phase: 'build', status: 'STALE', reason: 'Testo cambiato' }]
   render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
-  expect(row('build')).toHaveTextContent('in aggiornamento')
-  expect(within(row('build')).queryByRole('button')).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Ricrea' })).not.toBeInTheDocument()
-  expect(mutateRun).not.toHaveBeenCalled()
+  expect(row('build')).not.toHaveTextContent('in aggiornamento')
+  expect(screen.getByTestId('phase-dot-build')).toHaveAccessibleName('Da aggiornare: Testo cambiato')
+  // Documento e Preparazione non hanno opzioni; il Documento non si valida a mano.
+  expect(within(row('build')).getByRole('button', { name: 'Rifai con opzioni…' })).toHaveAttribute('aria-disabled', 'true')
+  expect(within(row('build')).getByRole('button', { name: 'Segna come valida' })).toHaveAttribute('aria-disabled', 'true')
+  fireEvent.click(within(row('build')).getByRole('button', { name: 'Rifai documento' }))
+  expect(mutateRun).toHaveBeenCalledWith(expect.objectContaining({ type: 'run_phase', phase: 'build', force: true }), expect.anything())
 })
 
-it('Segna come valida resta nel menu ma non è disponibile su una fase già valida', () => {
+it('Segna come valida non è disponibile su una fase già valida', () => {
   phases.list = [{ phase: 'outline', status: 'VALID', reason: '' }]
   render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
-  fireEvent.click(within(row('outline')).getByRole('button', { name: /Azioni su Scaletta/i }))
-  expect(screen.getByRole('menuitem', { name: /Segna come valida/i })).toHaveAttribute('aria-disabled', 'true')
+  expect(within(row('outline')).getByRole('button', { name: 'Segna come valida' })).toHaveAttribute('aria-disabled', 'true')
 })
 
-
-it('Play esegue solo le fasi necessarie e l’interruttore della revisione vale per la pipeline', () => {
-  render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
-  expect(screen.queryByText('Pipeline completa')).toBeNull()
-  expect(screen.queryByText('con la revisione')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Includi la Verifica' }))
-  expect(screen.getByRole('button', { name: 'Includi la Verifica' })).toHaveAttribute('aria-pressed', 'true')
-  fireEvent.click(screen.getByRole('button', { name: 'Fai le fasi mancanti' }))
-  expect(mutateRun).toHaveBeenCalledWith(expect.objectContaining({ type: 'run_pipeline', force: false, with_review: true }), expect.anything())
-})
-
-it('la pipeline forzata parte soltanto dopo la conferma e usa force', () => {
-  render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
-  fireEvent.click(screen.getByRole('button', { name: 'Riesegui tutte le fasi' }))
+it('Rifai la rielaborazione chiede conferma con il numero di unità e forza la fase', () => {
+  render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[{ unit_id: '1.1', title: 'Uno' } as never]} editingDocument={false} /></MemoryRouter>)
+  fireEvent.click(within(row('rewrite')).getByRole('button', { name: 'Rifai rielaborazione' }))
   expect(mutateRun).not.toHaveBeenCalled()
-  expect(screen.getByRole('dialog', { name: 'Rifare tutte le fasi?' })).toHaveTextContent("con il loro costo")
-  fireEvent.click(screen.getByRole('button', { name: 'Riesegui' }))
+  expect(screen.getByRole('dialog', { name: 'Rifare la rielaborazione?' })).toHaveTextContent('Tutte le 2 unità.')
+  fireEvent.click(screen.getByRole('button', { name: 'Rifai' }))
+  expect(mutateRun).toHaveBeenCalledWith(expect.objectContaining({ type: 'run_phase', phase: 'rewrite', force: true }), expect.anything())
+})
+
+const openRebuild = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Rifai la lezione…' }))
+  return screen.getByRole('dialog', { name: 'Rifai la lezione' })
+}
+
+it('Rifai la lezione: fasi mancanti con la Verifica, tutte le fasi con force', () => {
+  phases.list = [
+    { phase: 'prepare', status: 'VALID', reason: '' },
+    { phase: 'outline', status: 'VALID', reason: '' },
+    { phase: 'rewrite', status: 'VALID', reason: '' },
+    { phase: 'review', status: 'MISSING', reason: '' },
+    { phase: 'build', status: 'STALE', reason: '' },
+  ]
+  render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
+  const dialog = openRebuild()
+  expect(within(dialog).getByTestId('rebuild-count')).toHaveTextContent('1 fase')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Includi la Verifica' }))
+  expect(within(dialog).getByTestId('rebuild-count')).toHaveTextContent('2 fasi')
+  fireEvent.click(within(dialog).getByTestId('rebuild-start'))
+  expect(mutateRun).toHaveBeenCalledWith(expect.objectContaining({ type: 'run_pipeline', force: false, with_review: true }), expect.anything())
+
+  mutateRun.mockReset()
+  fireEvent.click(within(dialog).getByTestId('rebuild-mode-all'))
+  fireEvent.click(within(dialog).getByTestId('rebuild-start'))
   expect(mutateRun).toHaveBeenCalledWith(expect.objectContaining({ type: 'run_pipeline', force: true }), expect.anything())
 })
 
-it('da capo chiede conferma e passa rilettura fonti e revisione al job esistente', () => {
+it('Rifai la lezione: tutto da capo passa rilettura fonti e revisione al job esistente', () => {
   render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
-  fireEvent.click(screen.getByRole('button', { name: 'Includi la Verifica' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Riesegui tutto da capo' }))
-  expect(sourceState.mutate).not.toHaveBeenCalled()
-  expect(screen.getByRole('dialog', { name: 'Rieseguire tutto da capo?' })).toHaveTextContent('note di studio')
-  fireEvent.click(screen.getByRole('button', { name: 'Riesegui' }))
+  const dialog = openRebuild()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Includi la Verifica' }))
+  fireEvent.click(within(dialog).getByTestId('rebuild-mode-zero'))
+  fireEvent.click(within(dialog).getByTestId('rebuild-start'))
   expect(sourceState.mutate).toHaveBeenCalledWith({ mode: 'rebuild', reingest: true, with_review: true }, expect.objectContaining({ onSuccess: expect.any(Function) }))
   sourceState.mutate.mock.calls[0][1].onSuccess({ job_id: 'nuovo-job' })
   expect(sourceState.start).toHaveBeenCalledWith('nuovo-job')
   expect(mutateRun).not.toHaveBeenCalled()
 })
 
-it('tutte le azioni sono indisponibili durante la modifica del documento', () => {
-  render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument /></MemoryRouter>)
-  for (const label of ['Includi la Verifica', 'Fai le fasi mancanti', 'Riesegui tutte le fasi', 'Riesegui tutto da capo']) {
-    const button = screen.getByRole('button', { name: label })
-    expect(button).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(button)
-  }
-  expect(mutateRun).not.toHaveBeenCalled()
-  expect(sourceState.mutate).not.toHaveBeenCalled()
-})
-
-it('da capo spiega perché un originale mancante lo rende indisponibile', async () => {
+it('Rifai la lezione: tutto da capo spiega perché un originale mancante lo rende indisponibile', async () => {
   sourceState.available = false
   sourceState.reason = 'Audio originale non disponibile.'
   render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
-  const button = screen.getByRole('button', { name: 'Riesegui tutto da capo' })
+  const button = within(openRebuild()).getByTestId('rebuild-mode-zero')
   expect(button).toHaveAttribute('aria-disabled', 'true')
   fireEvent.mouseEnter(button)
   fireEvent.focus(button)
   expect(await screen.findByRole('tooltip')).toHaveTextContent('Audio originale non disponibile.')
   fireEvent.click(button)
-  expect(sourceState.mutate).not.toHaveBeenCalled()
+  expect(button).toHaveAttribute('aria-pressed', 'false')
 })
 
-it.each([true, false])('la validazione %s sta sulla fase e apre dettagli richiudibili', valid => {
-  phases.outline_validation = { valid, macro_count: 3, units_count: 7 }
+it('tutte le azioni sono indisponibili durante la modifica del documento', () => {
+  render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument /></MemoryRouter>)
+  const buttons = [screen.getByRole('button', { name: 'Rifai la lezione…' }), within(row('outline')).getByRole('button', { name: 'Rifai scaletta' })]
+  for (const button of buttons) {
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(button)
+  }
+  expect(mutateRun).not.toHaveBeenCalled()
+  expect(screen.queryByRole('dialog', { name: 'Rifai la lezione' })).toBeNull()
+})
+
+it('la validazione sta sulla fase solo se non è valida e apre dettagli richiudibili', () => {
+  phases.outline_validation = { valid: true, macro_count: 3, units_count: 7 }
+  const { unmount } = render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
+  expect(screen.queryByTestId('validation-outline')).toBeNull()
+  unmount()
+  phases.outline_validation = { valid: false, macro_count: 3, units_count: 7 }
   render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
   const button = screen.getByTestId('validation-outline')
   expect(row('outline')).toContainElement(button)
-  expect(button).toHaveAccessibleName(valid ? 'Scaletta valida' : 'Scaletta non valida: apri per i dettagli')
-  expect(button.querySelector('svg')).toHaveClass(valid ? 'lucide-shield-check' : 'lucide-shield-alert')
-  expect(screen.queryByText('Validazione scaletta')).toBeNull()
-  expect(screen.queryByTestId('validation-draft')).toBeNull()
+  expect(button).toHaveAccessibleName('Scaletta non valida: apri per i dettagli')
   fireEvent.click(button)
   expect(button).toHaveAttribute('aria-expanded', 'true')
   expect(screen.getByRole('dialog')).toHaveTextContent('Macro-sezioni3Unità7')
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(button).toHaveAttribute('aria-expanded', 'false')
-  fireEvent.click(button)
-  fireEvent.pointerDown(document.body)
-  expect(button).toHaveAttribute('aria-expanded', 'false')
 })
-
 
 it('le azioni restano indisponibili finché il job da capo non termina', () => {
   sourceState.running = true
   render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
-  for (const label of ['Includi la Verifica', 'Fai le fasi mancanti', 'Riesegui tutte le fasi', 'Riesegui tutto da capo']) {
-    expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-disabled', 'true')
-  }
+  expect(screen.getByRole('button', { name: 'Rifai la lezione…' })).toHaveAttribute('aria-disabled', 'true')
+  expect(within(row('rewrite')).getByRole('button', { name: 'Rifai con opzioni…' })).toHaveAttribute('aria-disabled', 'true')
 })
 
 it('i suggerimenti dei docenti seguono la materia nei Dettagli', () => {
@@ -481,7 +480,7 @@ it('mostra Copia log dopo Messaggi salvati, chiama debug-log e mostra esito ed e
 
   const notesBtn = screen.getByTestId('open-study-notes-panel')
   const copyBtn = screen.getByTestId('copy-lesson-log')
-  expect(copyBtn).toHaveTextContent('Copia log')
+  expect(copyBtn).toHaveAccessibleName('Copia log')
   expect(notesBtn.compareDocumentPosition(copyBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
   fireEvent.click(copyBtn)
@@ -491,8 +490,7 @@ it('mostra Copia log dopo Messaggi salvati, chiama debug-log e mostra esito ed e
     }),
   )
   await waitFor(() => expect(writeTextMock).toHaveBeenCalledWith('log lezione 1'))
-  expect(copyBtn).toHaveTextContent('Copiato')
-  expect(copyBtn).toHaveTextContent('340 KB')
+  await waitFor(() => expect(screen.getByTestId('copy-lesson-log')).toHaveAccessibleName('Log copiato · 340 KB'))
 
   // Caso errore
   getSpy.mockImplementation((path: string) => {
@@ -502,11 +500,7 @@ it('mostra Copia log dopo Messaggi salvati, chiama debug-log e mostra esito ed e
     return Promise.resolve({ data: [], response: new Response(null, { status: 200 }) }) as never
   })
   fireEvent.click(screen.getByTestId('copy-lesson-log'))
-  await waitFor(() => expect(screen.getByTestId('copy-lesson-log')).toHaveTextContent('Copia non riuscita'))
-  const errorBtn = screen.getByTestId('copy-lesson-log')
-  fireEvent.mouseEnter(errorBtn)
-  fireEvent.focus(errorBtn)
-  expect(await screen.findByRole('tooltip')).toHaveTextContent('API non raggiungibile: RT è avviato?')
+  await waitFor(() => expect(screen.getByTestId('copy-lesson-log')).toHaveAccessibleName(/^Copia non riuscita: API non raggiungibile: RT è avviato\?/))
 
   getSpy.mockRestore()
 })

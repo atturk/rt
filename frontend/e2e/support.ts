@@ -228,11 +228,12 @@ export async function lessonJobs(page: Page) {
   return jobs
 }
 
-/** Riesegue una fase dal menu ⋯ della sua riga nel pannello Dettagli. */
+/** Rifà una fase con l'icona della sua riga nel pannello Dettagli (Rielaborazione e Verifica chiedono conferma). */
 export async function runPhase(page: Page, label: string) {
   const details = await openLessonDetails(page)
-  await details.getByRole('button', { name: `Azioni su ${label}` }).click()
-  await page.getByRole('menu', { name: `Azioni su ${label}` }).getByRole('menuitem', { name: 'Riesegui', exact: true }).click()
+  await details.getByRole('button', { name: `Rifai ${label.toLowerCase()}`, exact: true }).click()
+  const confirm = page.getByRole('dialog', { name: /^Rifare la / })
+  if (await confirm.isVisible().catch(() => false)) await confirm.getByRole('button', { name: 'Rifai', exact: true }).click()
 }
 
 /** Esaurisce una domanda come il ripasso: risposta e, per le aperte, valutazione vista. */

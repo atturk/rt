@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { ArrowLeft, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { Schemas } from '@/api/client'
@@ -100,6 +100,19 @@ export function LessonPanel({
   }))
   const isNarrow = useIsNarrow()
   const dragRef = useRef<{ x: number; width: number } | null>(null)
+  // Classificatore e Messaggi salvati si aprono dai Dettagli: la freccia ci riporta alla stessa altezza.
+  const asideRef = useRef<HTMLElement>(null)
+  const detailsScroll = useRef(0)
+  const lastView = useRef(view)
+  useEffect(() => {
+    const aside = asideRef.current
+    if (lastView.current !== view && view === 'dettagli' && aside) {
+      const top = detailsScroll.current
+      requestAnimationFrame(() => { aside.scrollTop = top })
+    }
+    lastView.current = view
+  }, [view])
+  const backToDetails = view === 'classificatore' || view === 'note'
   const resizable = isResizableView(view)
   const activeWidth = resizable ? panelWidths[view] : getLimits().minWidth
 
@@ -229,6 +242,8 @@ export function LessonPanel({
         </div>
       )}
       <aside
+        ref={asideRef}
+        onScroll={view === 'dettagli' ? (e) => { detailsScroll.current = e.currentTarget.scrollTop } : undefined}
         id={PANEL_ID}
         aria-label={panelTitle}
         data-testid="lesson-panel"
@@ -238,6 +253,9 @@ export function LessonPanel({
         className="fixed z-10 flex flex-col overflow-y-auto bg-background px-4 pb-6 pt-3 rt-panel-container max-[899px]:z-40 max-md:max-h-[80dvh] max-md:pb-[calc(80px+env(safe-area-inset-bottom))]"
       >
         <div className="mb-3 flex items-center gap-2">
+          {backToDetails && onSwitchView && (
+            <IconButton label="Torna ai Dettagli" icon={ArrowLeft} onClick={() => onSwitchView('dettagli')} className="-ml-2" data-testid="panel-back-to-details" />
+          )}
           <h2 className="min-w-0 flex-1 text-body font-semibold">{panelTitle}</h2>
           <IconButton label="Chiudi il pannello" icon={X} onClick={onClose} className="-mr-2" />
         </div>

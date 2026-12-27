@@ -30,11 +30,9 @@ test('la vista lezione mostra documento, fasi, validazioni, costi e download', a
     await expect(li).toHaveAttribute('data-status', row.status)
   }
   expect(detail.outline_approved).toBe(true)
-  await expect(page.getByTestId('validation-outline')).toHaveAccessibleName('Scaletta valida')
-  await page.getByTestId('validation-outline').click()
-  await expect(page.getByRole('dialog', { name: 'Scaletta valida' })).toContainText('Segmenti')
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId('validation-outline')).toHaveAttribute('aria-expanded', 'false')
+  // Scaletta valida: niente scudo sulla riga, lo stato è nel pallino.
+  await expect(page.getByTestId('validation-outline')).toHaveCount(0)
+  await expect(page.getByTestId('phase-dot-outline')).toHaveAccessibleName(/^Aggiornata/)
   await page.getByTestId('details-panel').getByRole('button', { name: /^dettaglio/ }).click()
   await expect(page.getByTestId('cost-panel')).toContainText('Scaletta')
 
@@ -139,9 +137,8 @@ test('Documento con revisione non aggiornata: gli avvisi restano e il documento 
   await openLessonDetails(page)
   const build = page.locator('[data-phase-row="build"]')
   await expect(build).toHaveAttribute('data-status', 'VALID')
-  await expect(build.getByTestId('build-warnings')).toContainText('10 issue ancora da valutare')
-
-  await expect(build.getByRole('button', { name: 'Azioni su Documento' })).toHaveCount(0)
+  await expect(page.getByTestId('phase-dot-build')).toHaveAccessibleName(/10 issue ancora da valutare/)
+  await expect(build.getByRole('button', { name: 'Segna come valida' })).toHaveAttribute('aria-disabled', 'true')
   // V5: una decisione accoda i documenti anche con revisione STALE; gli avvisi restano.
   const issues = await apiGet<{ items: { issue: { id: string }; decision: unknown }[] }>(page.request, `/lessons/${id}/issues?status=all`)
   const item = issues.items.find(i => !i.decision)!
@@ -247,7 +244,7 @@ test('sezioni richiudibili: la freccia accanto al titolo chiude e riapre la sezi
 })
 
 
-test('Fasi a icone: conferme delle due riesecuzioni anche sul telefono', async ({ page }) => {
+test('Rifai la lezione: popup con le tre scelte e la Verifica, anche sul telefono', async ({ page }) => {
   await loginViaLink(page)
   const id = await lessonId(page, 'BIOCHIMICA')
   await page.goto(`/lezioni/${id}`)
@@ -255,19 +252,14 @@ test('Fasi a icone: conferme delle due riesecuzioni anche sul telefono', async (
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 })
     const phases = panel.getByTestId('phase-panel')
-    await expect(phases.getByRole('button', { name: 'Fai le fasi mancanti' })).toBeVisible()
-    await expect(phases.getByText('Lavorazione completa')).toHaveCount(0)
-    await phases.getByRole('button', { name: 'Riesegui tutte le fasi' }).click()
-    const force = page.getByRole('dialog', { name: 'Rifare tutte le fasi?' })
-    await expect(force).toBeVisible()
-    await expect(force).toContainText("con il loro costo")
-    await force.getByRole('button', { name: 'Annulla' }).click()
-    const fromSources = phases.getByRole('button', { name: 'Riesegui tutto da capo' })
-    await expect(fromSources).not.toHaveAttribute('aria-disabled', 'true')
-    await fromSources.click()
-    const restart = page.getByRole('dialog', { name: 'Rieseguire tutto da capo?' })
-    await expect(restart).toBeVisible()
-    await expect(restart).toContainText('note di studio')
-    await restart.getByRole('button', { name: 'Annulla' }).click()
+    await phases.getByRole('button', { name: 'Rifai la lezione…' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Rifai la lezione' })
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByTestId('rebuild-source').first()).toBeVisible()
+    await dialog.getByTestId('rebuild-mode-all').click()
+    await expect(dialog.getByTestId('rebuild-mode-all')).toHaveAttribute('aria-pressed', 'true')
+    await expect(dialog.getByTestId('rebuild-mode-zero')).not.toHaveAttribute('aria-disabled', 'true')
+    await dialog.getByRole('button', { name: 'Chiudi' }).click()
+    await expect(dialog).toBeHidden()
   }
 })
