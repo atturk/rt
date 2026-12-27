@@ -415,6 +415,7 @@ def test_standalone_includes_only_form_libs_and_keeps_csp_and_kit_sha256():
         ("good_schema.html", "schema", {"mode": "static", "controls": []}),
         ("good_passaggi.html", "passaggi", {"mode": "interactive", "controls": [{"type": "button", "label": "Indietro", "effect": "passo prec"}, {"type": "button", "label": "Avanti", "effect": "passo succ"}]}),
         ("good_simulazione.html", "simulazione", {"mode": "interactive", "controls": [{"type": "slider", "label": "Massa", "effect": "aggiorna forza"}]}),
+        ("good_richiami.html", "simulazione", {"mode": "static", "controls": []}),
     ],
 )
 def test_check_and_snapshot_good_fixtures(fixture_name, form, brief):
@@ -437,6 +438,8 @@ def test_check_and_snapshot_good_fixtures(fixture_name, form, brief):
         ("bad_dead_slider.html", {"mode": "interactive", "controls": [{"type": "slider", "label": "Parametro fermo", "effect": "nulla"}]}, "non cambia nulla"),
         ("bad_overlap.html", {"mode": "static", "controls": []}, "sovrapposti"),
         ("bad_undefined.html", {"mode": "static", "controls": []}, "undefined"),
+        ("bad_richiami.html", {"mode": "static", "controls": []}, "«Lume» punta alla parte «media»"),
+        ("bad_richiami.html", {"mode": "static", "controls": []}, "«Lume» e «Tonaca media» si incrociano"),
     ],
 )
 def test_check_and_snapshot_bad_fixtures(fixture_name, brief, expected_fragment):
