@@ -1,5 +1,13 @@
 # Novità di RT
 
+## 4.3.15b1 — 2026-12-27
+
+### Novità
+- Rifai la lezione: con **Usa come contesto** le immagini messe nelle unità entrano nella rielaborazione (quelle senza testo vengono descritte) e si ricollocano per contenuto dopo una scaletta nuova; con **Usa come fonti** e **Tutto da capo** i documenti dell'arricchimento diventano fonti.
+
+### Modifiche
+- Aggiungi fonte e Modifica fonte come in Nuova lezione, con Inizio e Fine sull'anteprima.
+
 ## 4.3.14 — 2026-12-27
 
 Raccoglie le beta da 4.3.14b1 a 4.3.14b9: avanzamento dello studio nei gruppi con gli stati personalizzati, arricchimento rinnovato, risposta a voce nei ripassi, temperatura per fase e prezzi automatici, sabato e domenica nel calendario.

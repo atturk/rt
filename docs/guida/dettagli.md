@@ -105,7 +105,15 @@ Se una lavorazione finisce senza aver rifatto niente, la riga del job dice **nes
 | **Tutte le fasi** | Scaletta, rielaborazione e documento, anche se aggiornati |
 | **Tutto da capo** | Anche trascrizione e lettura dei documenti, che richiedono tempo |
 
-**Includi la Verifica** aggiunge la Verifica, e puoi scrivere un commento per l'IA. Scaletta e rielaborazione rifatte costano di nuovo. Le versioni precedenti restano in **Versioni**.
+Accanto al pulsante:
+
+| Icona | Cosa fa |
+| --- | --- |
+| :icona-images: **Usa come contesto** | Le immagini che hai messo nelle unità entrano nella rielaborazione; quelle senza testo vengono prima descritte. Con una scaletta nuova si ricollocano per contenuto. |
+| :icona-folder-input: **Usa come fonti** | Con **Tutto da capo**, i documenti e le immagini dell'arricchimento diventano fonti della lezione. |
+| :icona-shield-check: **Includi la Verifica** | Aggiunge la Verifica. |
+
+Puoi anche scrivere un commento per l'IA. Scaletta e rielaborazione rifatte costano di nuovo. Le versioni precedenti restano in **Versioni**.
 
 Mentre una lavorazione è in corso, o mentre modifichi il testo, i pulsanti sono grigi.
 
@@ -127,7 +135,7 @@ L'ultima lavorazione della lezione. **ultimi 5** apre l'elenco, con **Annulla** 
 ## Aggiungere slide a una lezione già fatta
 
 1. **+** › **Materiali (PDF, slide, foto)** e scegli il file.
-2. Scegli pagine e opzioni, poi **Aggiungi**.
+2. Scegli le pagine con **Inizio** e **Fine** sull'anteprima e le opzioni, poi **Aggiungi**.
 3. Nella barra **Fonti nuove non ancora usate** premi **Aggiorna** › **Estendi**.
 
 Usa **Ricostruisci** se le slide cambiano l'ordine degli argomenti della lezione.
