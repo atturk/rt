@@ -421,6 +421,37 @@ def test_browser_download_pause_keeps_partial_zip(isolated_data, monkeypatch):
     assert not (browsers / ".rt-download").exists()
 
 
+def test_browser_network_error_keeps_partial_zip_with_clear_message(isolated_data, monkeypatch):
+    monkeypatch.setattr(components, "browser_available", lambda: True)
+    browsers = isolated_data / "browsers"
+    monkeypatch.setattr(components, "_playwright_dry_run_downloads", lambda env, kwargs: [
+        {"dir": str(browsers / "chromium_headless_shell-1243"),
+         "urls": ["https://cdn.example/x/shell.zip", "https://mirror.example/x/shell.zip"]},
+    ])
+    tried = []
+
+    def fake_download(url, part_path, **kw):
+        tried.append(url)
+        with open(part_path, "ab") as fh:
+            fh.write(b"x" * 500)
+        raise components.ComponentError("Download di browser non riuscito: getaddrinfo ENOTFOUND")
+
+    monkeypatch.setattr(components, "_download_resumable_file", fake_download)
+    assert components.run_browser_download_sync() is False
+    st = components.get_component("browser")
+    assert tried == ["https://cdn.example/x/shell.zip", "https://mirror.example/x/shell.zip"]
+    assert st["state"] == "error" and st["error"] == components.BROWSER_NETWORK_ERROR
+    assert "ENOTFOUND" in st["error_detail"]
+    assert st["downloaded_bytes"] == 1000  # Riprova riparte da qui
+
+
+def test_playwright_error_message_skips_node_stack():
+    lines = ["|■■■■      |  53% of 139 MiB", "Error: getaddrinfo ENOTFOUND cdn.playwright.dev",
+             "    at ClientRequest.<anonymous>", "at ChildProcess._handle.onexit (node:internal/child_process:324:12)"]
+    assert components._playwright_error_message(lines, 1) == components.BROWSER_NETWORK_ERROR
+    assert components._playwright_error_message(["Error: spazio esaurito", "at x (y:1:2)"], 1) == "spazio esaurito"
+
+
 def test_resume_interrupted_downloads_restarts_only_auto_resume(isolated_data, monkeypatch):
     monkeypatch.setattr(onnx_stt, "available", lambda: True)
     started = []

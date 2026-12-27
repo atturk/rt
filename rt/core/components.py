@@ -1668,6 +1668,23 @@ def _playwright_partial_zip_bytes(env: Dict[str, str], since: float) -> int:
     return best
 
 
+BROWSER_NETWORK_ERROR = "Connessione interrotta durante il download: premi Riprova, riparte da dove era arrivato."
+_NETWORK_ERROR_MARKERS = ("ENOTFOUND", "ECONNRESET", "ETIMEDOUT", "ECONNREFUSED", "EAI_AGAIN", "getaddrinfo",
+                          "socket hang up", "network", "timed out")
+
+
+def _playwright_error_message(lines: List[str], rc: int) -> str:
+    """Messaggio leggibile dall'output di Playwright: l'ultima riga è spesso lo stack di node."""
+    text = "\n".join(lines)
+    if any(marker.lower() in text.lower() for marker in _NETWORK_ERROR_MARKERS):
+        return BROWSER_NETWORK_ERROR
+    for line in lines:
+        if line.startswith("Error:") and "Download failure" not in line:
+            return line[len("Error:"):].strip()[:300]
+    meaningful = [l for l in lines if not l.startswith("at ") and "■" not in l and "% of" not in l]
+    return (meaningful[-1] if meaningful else "") or f"Installazione browser non riuscita (codice {rc})."
+
+
 def browser_partial_dir() -> str:
     """Zip del browser scaricati da RT (con ripresa) prima di passarli a Playwright."""
     return os.path.join(browsers_dir(), ".rt-download")
@@ -1762,13 +1779,11 @@ def _download_browser_zips(
                 )
                 last_exc = None
                 break
-            except RuntimeError:
-                raise
-            except ComponentError as exc:
+            except ComponentError as exc:  # prima di RuntimeError: ComponentError ne è sottoclasse
                 last_exc = exc
                 logger.info("Browser: %s non risponde (%s), provo il successivo.", url, exc)
         if last_exc is not None:
-            raise last_exc
+            raise ComponentError(BROWSER_NETWORK_ERROR, detail=str(last_exc))
         os.replace(part_path, final_path)
         _remove_part(part_path)
         done[name] = final_path
@@ -1920,6 +1935,7 @@ def run_browser_download_sync(
 
     local_server: Optional[_LocalZipServer] = None
     planned: Optional[List[Dict[str, Any]]] = None
+    recent_lines: List[str] = []
     try:
         # 1) RT scarica gli zip con ripresa (Playwright ricomincia da zero dopo ogni Pausa)
         planned = _playwright_dry_run_downloads(env, kwargs)
@@ -1983,6 +1999,8 @@ def run_browser_download_sync(
                     if not line:
                         continue
                     last_line = line
+                    recent_lines.append(line)
+                    del recent_lines[:-40]
                     if planned:
                         continue  # copia dagli zip locali: i byte veri li ha già contati il download di RT
                     pct, total_b = _parse_playwright_progress(line)
@@ -2019,8 +2037,8 @@ def run_browser_download_sync(
             })
             return False
         if rc != 0:
-            err_msg = last_line or f"Installazione browser non riuscita (codice {rc})."
-            tracker.fail(err_msg[:200])
+            err_msg = _playwright_error_message(recent_lines, rc)
+            tracker.fail((last_line or err_msg)[:200])
             _write_component_state(BROWSER_ID, {
                 "state": "error",
                 "auto_resume": False,
@@ -2029,6 +2047,7 @@ def run_browser_download_sync(
                 "eta_seconds": None,
                 "eta_label": None,
                 "error": err_msg,
+                "error_detail": last_line or None,
             })
             return False
         shutil.rmtree(browser_partial_dir(), ignore_errors=True)
@@ -2078,6 +2097,7 @@ def run_browser_download_sync(
             "eta_seconds": None,
             "eta_label": None,
             "error": str(exc),
+            "error_detail": getattr(exc, "detail", None),
         })
         return False
     finally:
