@@ -1,5 +1,13 @@
 # Novità di RT
 
+## 4.3.15b3 — 2026-12-27
+
+### Modifiche
+- Domande mirate: RT salva la risposta attesa e la usa per valutare; la domanda non contiene più la risposta.
+- Quiz: le opzioni non suggeriscono più quella giusta.
+- Le domande generate insieme non chiedono più la stessa cosa; una domanda non valida viene scartata da sola senza perdere le altre; controllo della lingua.
+- Domande vaste: nel voto finale la completezza si misura sulla scaletta della lezione.
+
 ## 4.3.15b2 — 2026-12-27
 
 ### Modifiche
