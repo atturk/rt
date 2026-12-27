@@ -1,5 +1,14 @@
 # Novità di RT
 
+## 4.3.14b9 — 2026-12-27
+
+### Novità
+- Dettagli: le fasi hanno un pallino di stato e tre icone, Rifai, Rifai con opzioni e Segna come valida. Un solo «Rifai la lezione…» permette di scegliere cosa rifare e di aggiungere documenti.
+
+### Modifiche
+- «Rifai con opzioni…» dice quante unità rifà e rifà sempre le unità scelte, anche se già valide. Se una lavorazione non rifà niente, il job lo dice.
+- Dettagli: Copia argomenti, Classificatore, Messaggi salvati e Copia log diventano icone.
+
 ## 4.3.14b8 — 2026-12-26
 
 ### Correzioni
