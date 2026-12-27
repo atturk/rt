@@ -32,7 +32,8 @@ class _Proactor:
 
 
 def _serve(results):
-    loop = asyncio.new_event_loop()
+    # Loop a selettori anche su Windows: il _proactor finto non deve sostituire quello vero.
+    loop = asyncio.SelectorEventLoop()
     sock = _Sock()
     made = []
     errors = []
