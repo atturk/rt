@@ -21,6 +21,8 @@ vi.mock('@/lib/preferences', async () => {
   const { useState } = await import('react')
   return {
     usePreference<T>(name: string, fallback: T) {
+      // Le lezioni dei test sono tutte «da imparare»: niente pagina delle previsioni all'ingresso.
+      if (name === 'study.parti-da-previsioni') fallback = false as T
       const [value, setValue] = useState<T>(() => JSON.parse(localStorage.getItem(`rt-pref:${name}`) ?? 'null') ?? fallback)
       return [value, (next: T) => { localStorage.setItem(`rt-pref:${name}`, JSON.stringify(next)); setValue(next) }]
     },
@@ -37,7 +39,7 @@ const UNITS: StudyUnit[] = [
   { id: '1.1', title: 'Primo', html: '<p>Il rene filtra il sangue. Poi, riassorbe acqua e sali.</p>', questions: 0, pending: {}, status: 'da-imparare' },
   { id: '1.2', title: 'Secondo', html: '<p>Altro testo.</p>', questions: 0, pending: {}, status: 'da-imparare' },
 ]
-const unitsState: StudyUnit[] = UNITS.map((u, i) => ({ ...u, last_read_at: i === UNITS.length - 1 ? '2026-12-01T10:00:00Z' : null }))
+const unitsState: StudyUnit[] = UNITS.map(u => ({ ...u }))
 vi.mock('@/api/recall', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/recall')>()
   const { useQuery } = await import('@tanstack/react-query')

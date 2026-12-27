@@ -171,8 +171,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       setUnits(onlyUnits ? loaded.units.filter((u) => onlyUnits.includes(u.id)) : loaded.units)
       const requested = onlyUnits ? -1 : loaded.units.findIndex(u => u.id === new URLSearchParams(location.search).get('unita'))
       autoStart.current = !(requested >= 0 || enterLast.current || onlyUnits || enterFirst.current)
-      // Lezione «pulita» (nessuna unità letta o segnata): si comincia dalle previsioni, se l'opzione è accesa.
-      setPredictionsOpen(autoStart.current && startFromPredictions && loaded.units.every(u => !u.last_read_at && (u.status ?? 'da-imparare') === 'da-imparare'))
+      // Lezione «pulita» (tutte le unità nello stato iniziale, anche se già aperte): si comincia dalle previsioni, se l'opzione è accesa.
+      setPredictionsOpen(autoStart.current && startFromPredictions && loaded.units.every(u => (u.status ?? 'da-imparare') === 'da-imparare'))
       setUnitIndex(requested >= 0 ? requested : enterLast.current ? Math.max(0, loaded.units.length - 1) : onlyUnits || enterFirst.current ? 0 : initialStudyUnit(loaded.units, customStatuses))
       setSelection(null)
       enterLast.current = false

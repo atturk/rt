@@ -192,7 +192,7 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
       <SettingsSwitch
         id="pref-study-parti-da-previsioni"
         label="Inizia dalle previsioni"
-        info="Nelle lezioni che non hai ancora cominciato, lo Studio si apre sulla pagina delle previsioni (l’icona della bussola). Spento, parte dalla prima unità e le previsioni restano a un clic."
+        info="Se tutte le unità della lezione sono ancora «Da imparare», lo Studio si apre sulla pagina delle previsioni (l’icona della bussola). Spento, parte dalla prima unità e le previsioni restano a un clic."
         checked={startFromPredictions}
         onChange={setStartFromPredictions}
       />

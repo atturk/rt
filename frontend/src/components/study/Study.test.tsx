@@ -10,6 +10,19 @@ import { api } from '@/api/client'
 import { PREFERENCES_KEY } from '@/lib/preferences'
 import type { Element as EnrichmentElement } from '@/api/enrichment'
 
+const PREDICTIONS_FIRST = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/preferences', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/preferences')>()
+  return {
+    ...actual,
+    // Le lezioni dei test sono tutte «da imparare»: le previsioni si aprono solo dove il test lo chiede.
+    usePreference: <T,>(name: string, fallback: T) => name === 'study.parti-da-previsioni'
+      ? [PREDICTIONS_FIRST.on as T, () => {}] as const
+      : actual.usePreference(name, fallback),
+  }
+})
+
+
 const LESSON: Lesson = {
   id: 1,
   materia: 'FISIOLOGIA',
@@ -49,8 +62,6 @@ const UNITS = [
 let mockSuggestions = false
 let mockEnrichmentElements: EnrichmentElement[] = []
 let mockUnits: typeof UNITS = UNITS
-// Lezione già aperta in passato: la pagina delle previsioni non si apre da sola.
-let mockFresh = false
 const mockGenerate = vi.fn()
 const progress = vi.hoisted(() => ({ status: vi.fn(), read: vi.fn() }))
 vi.mock('@/api/studyProgress', () => ({
@@ -75,7 +86,7 @@ vi.mock('@/api/enrichment', async (importOriginal) => {
     }),
   }
 })
-beforeEach(() => { vi.clearAllMocks(); mockFresh = false; predictionsState.units = {}; predictionsState.recalls = {}; mockSuggestions = false; mockEnrichmentElements = []; mockUnits = UNITS })
+beforeEach(() => { vi.clearAllMocks(); PREDICTIONS_FIRST.on = false; predictionsState.units = {}; predictionsState.recalls = {}; mockSuggestions = false; mockEnrichmentElements = []; mockUnits = UNITS })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 vi.mock('@/api/recall', async (importOriginal) => {
@@ -84,7 +95,7 @@ vi.mock('@/api/recall', async (importOriginal) => {
     ...actual,
     useRecallTypes: () => ({ data: [...actual.BASE_RECALL_TYPES, { id: 'query-sql', nome: 'Query SQL', icona: 'Database', custom: true, available: false }] }),
     useStudyLesson: () => ({
-      data: { id: 1, units: mockUnits.map((u, i) => ({ ...u, suggested_qtype: 'mirata', last_read_at: !mockFresh && i === mockUnits.length - 1 ? '2026-12-01T10:00:00Z' : null })), has_audio: false, suggestions: mockSuggestions },
+      data: { id: 1, units: mockUnits.map(u => ({ ...u, suggested_qtype: 'mirata' })), has_audio: false, suggestions: mockSuggestions },
       isPending: false,
       isError: false,
     }),
@@ -1006,7 +1017,7 @@ describe('Previsioni prima dello studio', () => {
   }
 
   it('alla prima entrata in una lezione mai studiata si apre la pagina delle previsioni', () => {
-    mockFresh = true
+    PREDICTIONS_FIRST.on = true
     renderStudy()
     expect(screen.getByTestId('study-predictions')).toBeInTheDocument()
     expect(screen.getByTestId('study-predictions-dot')).toHaveAttribute('aria-current', 'step')
@@ -1016,7 +1027,16 @@ describe('Previsioni prima dello studio', () => {
     expect(screen.queryByTestId('study-predictions')).not.toBeInTheDocument()
   })
 
-  it('in una lezione già aperta parte dal testo, e la bussola in alto riapre le previsioni', () => {
+  it('conta solo lo stato: unità già aperte ma tutte da imparare aprono le previsioni', () => {
+    PREDICTIONS_FIRST.on = true
+    mockUnits = UNITS.map(u => ({ ...u, last_read_at: '2026-12-01T10:00:00Z' }))
+    renderStudy()
+    expect(screen.getByTestId('study-predictions')).toBeInTheDocument()
+  })
+
+  it('con un’unità già segnata parte dal testo, e la bussola in alto riapre le previsioni', () => {
+    PREDICTIONS_FIRST.on = true
+    mockUnits = UNITS.map((u, i) => (i === 1 ? { ...u, status: 'in-apprendimento' } : u))
     renderStudy()
     expect(screen.queryByTestId('study-predictions')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('study-predictions-dot'))

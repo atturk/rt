@@ -658,7 +658,7 @@ function SaveStatusIndicator({ status }: { status: EditorSaveStatus }) {
 }
 
 /** Azioni della lezione nell’ordine del wireframe Main. */
-const LESSON_KEYS: Record<string, PanelView> = { d: 'domande', i: 'dettagli', v: 'verifica' }
+const LESSON_KEYS: Record<string, PanelView> = { a: 'arricchimento', d: 'domande', i: 'dettagli', v: 'verifica' }
 
 /** S Studio, D Domande, I Dettagli, V Verifica: non mentre si scrive (testo della lezione, campi) né sopra finestre e menu. */
 function useLessonKeys(lessonId: number, studyAvailable: boolean, onToggle: (view: PanelView) => void) {
@@ -709,7 +709,7 @@ function LessonHeaderActions({ lesson: l, panel, onToggle, saveStatus }: { lesso
       <SaveStatusIndicator status={saveStatus} />
       <IconButton label="Domande" shortcut="D" icon={Brain} active={panel === 'domande'} aria-expanded={panel === 'domande'} aria-controls={PANEL_ID} onClick={() => onToggle('domande')} />
       <IconLink label="Studio" shortcut="S" icon={BookOpen} to={`/studio/lezione/${l.id}`} unavailable={reason(a.recall)} />
-      <IconButton label="Arricchimento" icon={Image} active={panel === 'arricchimento'} aria-expanded={panel === 'arricchimento'} aria-controls={PANEL_ID} onClick={() => onToggle('arricchimento')} />
+      <IconButton label="Arricchimento" shortcut="A" icon={Image} active={panel === 'arricchimento'} aria-expanded={panel === 'arricchimento'} aria-controls={PANEL_ID} onClick={() => onToggle('arricchimento')} />
       <IconButton label="Verifica" shortcut="V" icon={ShieldCheck} active={panel === 'verifica'} aria-expanded={panel === 'verifica'} aria-controls={PANEL_ID} onClick={() => onToggle('verifica')} />
       <div className="relative">
         <IconButton

@@ -108,6 +108,7 @@ it('tasti: D apre e chiude Domande, ma non mentre si scrive', () => {
   fireEvent.keyDown(window, { key: 'd' })
   expect(screen.queryByRole('complementary')).toBeNull()
   expect(screen.getByRole('button', { name: 'Verifica' })).toHaveAttribute('aria-keyshortcuts', 'V')
+  expect(screen.getByRole('button', { name: 'Arricchimento' })).toHaveAttribute('aria-keyshortcuts', 'A')
   fireEvent.keyDown(window, { key: 'i', metaKey: true })
   expect(screen.queryByRole('complementary')).toBeNull()
   const field = document.createElement('textarea')

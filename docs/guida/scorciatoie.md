@@ -21,12 +21,12 @@ Tutti i tasti di RT, schermata per schermata. Su Windows **⌘** è **Ctrl** e *
 | Tasto | Cosa fa |
 | --- | --- |
 | S | Apre lo Studio della lezione |
-| D / I / V | Apre o chiude Domande, Dettagli o Verifica |
+| A / D / I / V | Apre o chiude Arricchimento, Domande, Dettagli o Verifica |
 | ← / → | Audio indietro o avanti di 5 secondi. Su telefono e tablet mostrano la linguetta per la lezione prima o dopo |
 | Clic destro (⌃clic sul Mac) | Menu del documento |
 | ⌘Invio | Nel pannello Verifica, applica la correzione che stai modificando |
 
-S, D, I e V non valgono mentre scrivi nel testo della lezione o in un campo.
+S, A, D, I e V non valgono mentre scrivi nel testo della lezione o in un campo.
 
 ## Editor
 
