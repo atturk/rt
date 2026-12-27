@@ -75,10 +75,21 @@ def asset_name(kind: str, version: str) -> str:
 
 
 def _get_json(url: str, timeout: float):
+    return _fetch_json(url, timeout)
+
+
+def _fetch_json(url: str, timeout: float):
     req = urllib.request.Request(url, headers={"User-Agent": "RT-Updater",
                                                "Accept": "application/vnd.github.v3+json"})
-    with urllib.request.urlopen(req, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except http.client.IncompleteRead:
+            # Rete instabile: la risposta si è interrotta a metà, un secondo tentativo di solito basta.
+            if attempt:
+                raise
+            time.sleep(1.0)
 
 
 def evaluate(release: Dict, kind: Optional[str], current: str, allow_prerelease: bool = False) -> UpdateCheck:
@@ -162,7 +173,7 @@ def check(timeout: float = 8.0, project_root: Optional[str] = None) -> UpdateChe
                 return info
         return UpdateCheck(supported=kind is not None, current=current, channel=channel,
                            error=f"GitHub non risponde (HTTP {exc.code}).")
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+    except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
         return UpdateCheck(supported=kind is not None, current=current, channel=channel,
                            error=f"Impossibile controllare gli aggiornamenti: {getattr(exc, 'reason', exc)}.")
     cleanup(info.asset_name if info.available else None)

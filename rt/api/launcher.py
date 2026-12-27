@@ -181,6 +181,8 @@ def run_spa(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, open_browser: bo
     try:
         # Gli stream SSE della pagina aperta non fanno aspettare Ctrl+C più di qualche secondo.
         app = create_app(spa_dir=spa_dir)
+        from rt.core.win_asyncio import patch_proactor_accept
+        patch_proactor_accept()
         server = uvicorn.Server(uvicorn.Config(app, host=bind, port=port, log_level="warning",
                                              timeout_graceful_shutdown=5))
         app.state.uvicorn_server = server

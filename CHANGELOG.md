@@ -9,6 +9,10 @@
 - «Rifai con opzioni…» dice quante unità rifà e rifà sempre le unità scelte, anche se già valide. Se una lavorazione non rifà niente, il job lo dice.
 - Dettagli: Copia argomenti, Classificatore, Messaggi salvati e Copia log diventano icone.
 
+### Correzioni
+- Windows: RT non resta più fermo sulla pagina di accesso dopo un aggiornamento, se una connessione si chiudeva proprio mentre partiva.
+- «Controlla ora» con la rete instabile riprova e, se non riesce, dice che il controllo non è riuscito invece di «RT è aggiornato».
+
 ## 4.3.14b8 — 2026-12-26
 
 ### Correzioni

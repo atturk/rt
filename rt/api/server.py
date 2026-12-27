@@ -59,6 +59,8 @@ def run(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, reset_token: bool = 
     if no_auth:
         say("⚠️  Autenticazione disattivata (--no-auth).")
     # Gli stream SSE (canale live della web app) restano aperti: allo stop si chiudono dopo pochi secondi.
+    from rt.core.win_asyncio import patch_proactor_accept
+    patch_proactor_accept()
     server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="info", timeout_graceful_shutdown=5,
                                          log_config=log_config()))
     app.state.uvicorn_server = server
