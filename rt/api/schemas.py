@@ -636,6 +636,33 @@ class StatusUsage(BaseModel):
     count: int
 
 
+class StudyPredictionScores(BaseModel):
+    copertura: int
+    correttezza: int
+    attinenza: int
+
+
+class StudyPrediction(BaseModel):
+    unit_id: str
+    text: str
+    is_voice: bool = False
+    scores: StudyPredictionScores
+    source: str = Field(description="decision | llm | mock: chi ha dato i punteggi")
+    created_at: str
+
+
+class StudyPredictionList(BaseModel):
+    units: Dict[str, StudyPrediction] = Field(default_factory=dict, description="Previsioni fatte prima di leggere")
+    recalls: Dict[str, StudyPrediction] = Field(default_factory=dict, description="Racconti a memoria dopo la lettura («Ora dillo tu»)")
+
+
+class StudyPredictionIn(BaseModel):
+    text: str = Field(min_length=1, max_length=6000)
+    is_voice: bool = False
+    kind: Literal["previsione", "richiamo"] = "previsione"
+    mock: bool = False
+
+
 class DeleteStatusResult(BaseModel):
     reassigned: int
 

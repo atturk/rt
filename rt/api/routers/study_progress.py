@@ -27,6 +27,31 @@ def mark_read(lesson_id: int, unit_id: UnitId, _dir: LessonDir, _actor: Actor):
     return Response(status_code=204)
 
 
+@router.get("/lessons/{lesson_id}/study/predictions", response_model=schemas.StudyPredictionList,
+            summary="Previsioni delle unità (prima pagina dello Studio) con i loro punteggi")
+def predictions(lesson_id: int, _dir: LessonDir, _actor: Actor):
+    from rt.services.study_prediction import load_predictions
+    return {key: {uid: {"unit_id": uid, **row} for uid, row in load_predictions(_dir, kind).items()}
+            for key, kind in (("units", "previsione"), ("recalls", "richiamo"))}
+
+
+@router.put("/lessons/{lesson_id}/study/predictions/{unit_id}", response_model=schemas.StudyPrediction,
+            summary="Salva la previsione di un'unità (sostituisce la precedente) e la confronta con il testo")
+def save_prediction(lesson_id: int, unit_id: UnitId, body: schemas.StudyPredictionIn, _dir: LessonDir, _actor: Actor):
+    from rt.api.errors import ApiError
+    from rt.services import study_prediction
+    try:
+        return study_prediction.save_prediction(_dir, unit_id, body.text, body.is_voice, force_mock=body.mock, kind=body.kind)
+    except KeyError:
+        raise ApiError(404, "unit_not_found", "Unità non trovata.")
+    except ValueError as exc:
+        raise ApiError(422, "validation_error", str(exc))
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception("Previsione non valutata")
+        raise ApiError(502, "prediction_failed", "Non sono riuscito a confrontare la previsione con il testo: riprova tra poco.")
+
+
 @router.get("/study/statuses/{status_id}/usage", response_model=schemas.StatusUsage,
             summary="Numero di unità con questo stato")
 def status_usage(status_id: str, _actor: Actor):

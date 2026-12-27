@@ -4,7 +4,7 @@ Leggi una lezione un'unità alla volta, segna a che punto sei e fai le domande d
 
 L'icona è grigia finché la lezione non è rielaborata. Nella pagina della lezione, accanto al titolo di ogni unità, **Studia questa unità** apre lo Studio lì e **Mettimi alla prova su questa unità** apre subito le sue domande.
 
-Lo Studio si apre sulla prima unità che non è **Appresa** o **Ignorata**.
+Lo Studio si apre sulla prima unità che non è **Appresa** o **Ignorata**. In una lezione che non hai ancora cominciato si apre invece sulla pagina delle previsioni (vedi [Previsioni](#previsioni)).
 
 ## Barra in alto
 
@@ -22,7 +22,7 @@ Lo Studio si apre sulla prima unità che non è **Appresa** o **Ignorata**.
 
 ## Barra delle unità
 
-Sotto la barra in alto c'è un trattino per ogni unità. Il colore è lo stato, il trattino più spesso è l'unità aperta. Un pallino giallo segna un punto ancora da verificare. Clicca un trattino per andare a quell'unità.
+Sotto la barra in alto c'è un trattino per ogni unità, preceduto dall'icona della bussola che apre le previsioni. Il colore è lo stato, il trattino più spesso è l'unità aperta. Un pallino giallo segna un punto ancora da verificare. Clicca un trattino per andare a quell'unità.
 
 Se la lezione ha segnalazioni aperte nella Verifica, compare la banda **N punti da verificare** con **Apri Verifica**.
 
@@ -33,6 +33,23 @@ Se la lezione ha segnalazioni aperte nella Verifica, compare la banda **N punti 
 3. **⌘K** copia le keywords di tutte, una per riga, senza doppioni. **⌥⌘C** copia tutte le unità in Markdown.
 
 La selezione resta nella lezione aperta. Torna a una sola unità con un clic nel testo o con **Esc**. **←** e **→** senza **⇧** vanno all'unità prima o dopo la selezione. In modalità zen non c'è.
+
+## Previsioni
+
+La prima pagina ha il titolo della lezione e mostra solo i titoli delle unità. Per ognuna scrivi (icona del testo) o di' (microfono) cosa pensi che tratterà, prima di leggerla, poi **Confronta**. RT confronta la previsione con il testo e dà tre punteggi da 0 a 100:
+
+- **Copertura**: quanto dell'unità avevi previsto.
+- **Correttezza**: quanto di ciò che hai scritto è giusto.
+- **Attinenza**: quanto sei rimasto in tema.
+
+Puoi saltare le unità che vuoi. Con l'occhio rivedi la previsione, con **Rifai la previsione** la rifai: resta solo l'ultima. **Inizia lo studio** apre le unità. Il confronto usa il modello decisionale; se non è configurato, quello che valuta i ripassi.
+
+Nell'unità, accanto al titolo, il tondino con la bussola apre la tua previsione e i punteggi, in sola lettura.
+
+In **Impostazioni › Aspetto e lettura**:
+
+- **Inizia dalle previsioni** (acceso): spento, lo Studio parte sempre dalla prima unità.
+- **«Ora dillo tu» a fine unità** (spento): in fondo a ogni unità racconti a memoria cosa ricordi. RT dà gli stessi tre punteggi e, se avevi fatto la previsione, quanto sono cambiati.
 
 ## Testo dell'unità
 
@@ -84,7 +101,7 @@ La chat non si apre in modalità zen né nella lettura veloce.
 
 **Spazio** avvia e ferma, **←** e **→** saltano di una frase, **↑** e **↓** cambiano la velocità (da 100 a 900 parole al minuto). **L** o **Esc** tornano allo Studio, anche senza fermare: il testo si sposta sull'ultima parola letta, al centro dello schermo, e la evidenzia per un attimo. Gli altri tasti sono in [Scorciatoie](/guida/scorciatoie#lettura-veloce).
 
-In pausa, sopra e sotto la parola compaiono le righe del testo intorno, che sfumano verso i bordi. Le **Impostazioni della lettura veloce** (icona dei cursori) regolano pause, righe in pausa (quante, quante nitide prima della sfumatura, margini), formule, lettera di fuoco, font per dislessia, sfondo Irlen, suono, rumore di fondo e conto alla rovescia. Il conto alla rovescia (3 secondi di base) parte all'avvio e dopo una pausa di più di 5 secondi.
+In pausa, sopra e sotto la parola compaiono le righe del testo intorno, che sfumano verso i bordi. Le **Impostazioni della lettura veloce** (icona dei cursori) regolano pause, righe in pausa (allineamento a sinistra, centrato o giustificato, quante righe, quante nitide prima della sfumatura, margini), formule, lettera di fuoco, font per dislessia, sfondo Irlen, suono, rumore di fondo e conto alla rovescia. Il conto alla rovescia (3 secondi di base) parte all'avvio e dopo una pausa di più di 5 secondi.
 
 ## Modalità zen
 

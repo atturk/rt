@@ -37,7 +37,7 @@ function PauseLines({ side, words, prefs }: { side: 'before' | 'after'; words: W
   }
   return (
     <div data-testid={`speed-reader-${side}`} data-side={side} className="rt-rsvp-lines"
-      data-edge={prefs.pauseLines === 0 || undefined} data-sharp={prefs.pauseSharp >= PAUSE_SHARP_ALL ? 'all' : undefined}
+      data-edge={prefs.pauseLines === 0 || undefined} data-align={prefs.pauseAlign} data-sharp={prefs.pauseSharp >= PAUSE_SHARP_ALL ? 'all' : undefined}
       style={{ '--rsvp-lines': prefs.pauseLines || 4, '--rsvp-sharp': Math.min(prefs.pauseSharp, PAUSE_SHARP_ALL), ...(prefs.pauseMargin ? { width: `${100 - 2 * prefs.pauseMargin}%` } : {}) } as CSSProperties}>
       {blocks.map((block, b) => (
         <p key={b}>
@@ -638,6 +638,9 @@ function SettingsPanel({ anchor, phone, prefs, update, onDone, onPreviewNoise, o
         <Segments label="Passo indietro" value={prefs.step} options={STEPS.map((n) => [n, `−${n}`] as const)} onChange={(step) => update({ step })} />
       </Row>
       {section('In pausa')}
+      <Row><span>Allineamento</span>
+        <Segments label="Allineamento delle righe" value={prefs.pauseAlign} options={[['sinistra', 'A sinistra'], ['centrato', 'Centrato'], ['giustificato', 'Giustificato']]} onChange={(pauseAlign) => update({ pauseAlign })} />
+      </Row>
       <Row><span>Righe sopra e sotto</span>
         <Segments label="Righe sopra e sotto" value={prefs.pauseLines} options={[[2, '2'], [4, '4'], [6, '6'], [0, 'Al bordo']]} onChange={(pauseLines) => update({ pauseLines })} />
       </Row>

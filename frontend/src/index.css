@@ -1168,6 +1168,8 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
 .rt-rsvp-lines[data-side="before"] { justify-content: flex-end; mask-image: linear-gradient(to top, #000 calc(var(--rsvp-sharp) * 1.75em), transparent); }
 .rt-rsvp-lines[data-side="after"] { justify-content: flex-start; mask-image: linear-gradient(to bottom, #000 calc(var(--rsvp-sharp) * 1.75em), transparent); }
 .rt-rsvp-lines[data-sharp="all"] { mask-image: none; }
+.rt-rsvp-lines[data-align="centrato"] { text-align: center; }
+.rt-rsvp-lines[data-align="giustificato"] { text-align: justify; text-align-last: center; hyphens: auto; }
 @media (max-width: 767px) { .rt-rsvp-lines { font-size: var(--text-meta); } }
 .rt-rsvp-math-context { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: middle; }
 

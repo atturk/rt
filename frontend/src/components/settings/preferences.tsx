@@ -25,6 +25,8 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
   const [copy, setCopy] = useCopyFormat()
   const [rate, setRate] = usePreference('audio.rate', 1)
   const [playerFollowsUnit, setPlayerFollowsUnit] = usePreference('study.player-follows-unit', true)
+  const [recallAfterUnit, setRecallAfterUnit] = usePreference('study.ora-dillo-tu', false)
+  const [startFromPredictions, setStartFromPredictions] = usePreference('study.parti-da-previsioni', true)
   const [highlighter, setHighlighter] = useHighlighterPrefs()
   const [pdfQr, setPdfQr] = usePreference('pdf.qr-sito', true)
   const [revealSaved, setRevealSaved] = usePreference('file.mostra-salvati', true)
@@ -186,6 +188,20 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
         label="Frecce ← → tra le unità"
         checked={highlighter.arrows}
         onChange={arrows => setHighlighter({ ...highlighter, arrows })}
+      />
+      <SettingsSwitch
+        id="pref-study-parti-da-previsioni"
+        label="Inizia dalle previsioni"
+        info="Nelle lezioni che non hai ancora cominciato, lo Studio si apre sulla pagina delle previsioni (l’icona della bussola). Spento, parte dalla prima unità e le previsioni restano a un clic."
+        checked={startFromPredictions}
+        onChange={setStartFromPredictions}
+      />
+      <SettingsSwitch
+        id="pref-study-ora-dillo-tu"
+        label="«Ora dillo tu» a fine unità"
+        info="A fine unità racconti a memoria cosa ricordi. RT lo confronta con il testo e, se l’avevi fatta, con la previsione della prima pagina."
+        checked={recallAfterUnit}
+        onChange={setRecallAfterUnit}
       />
     </SettingsGroup>
     <StudyStatusesSection settings={settings} />

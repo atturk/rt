@@ -48,7 +48,7 @@ vi.mock('@/api/recall', async (importOriginal) => {
     useStudyLesson: () => ({
       data: {
         id: 1,
-        units: UNITS.map((u) => ({ ...u, suggested_qtype: 'mirata' })),
+        units: UNITS.map((u, i) => ({ ...u, suggested_qtype: 'mirata', last_read_at: i === UNITS.length - 1 ? '2026-12-01T10:00:00Z' : null })),
         has_audio: true,
         suggestions: false,
       },

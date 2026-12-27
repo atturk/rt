@@ -2742,6 +2742,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lessons/{lesson_id}/study/predictions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Previsioni delle unità (prima pagina dello Studio) con i loro punteggi */
+        get: operations["predictions_api_v1_lessons__lesson_id__study_predictions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lessons/{lesson_id}/study/predictions/{unit_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Salva la previsione di un'unità (sostituisce la precedente) e la confronta con il testo */
+        put: operations["save_prediction_api_v1_lessons__lesson_id__study_predictions__unit_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lessons/{lesson_id}/study/units/{unit_id}": {
         parameters: {
             query?: never;
@@ -10190,6 +10224,73 @@ export interface components {
             unit_fingerprint: string;
             /** Unit Id */
             unit_id: string;
+        };
+        /** StudyPrediction */
+        StudyPrediction: {
+            /** Created At */
+            created_at: string;
+            /**
+             * Is Voice
+             * @default false
+             */
+            is_voice: boolean;
+            scores: components["schemas"]["StudyPredictionScores"];
+            /**
+             * Source
+             * @description decision | llm | mock: chi ha dato i punteggi
+             */
+            source: string;
+            /** Text */
+            text: string;
+            /** Unit Id */
+            unit_id: string;
+        };
+        /** StudyPredictionIn */
+        StudyPredictionIn: {
+            /**
+             * Is Voice
+             * @default false
+             */
+            is_voice: boolean;
+            /**
+             * Kind
+             * @default previsione
+             * @enum {string}
+             */
+            kind: "previsione" | "richiamo";
+            /**
+             * Mock
+             * @default false
+             */
+            mock: boolean;
+            /** Text */
+            text: string;
+        };
+        /** StudyPredictionList */
+        StudyPredictionList: {
+            /**
+             * Recalls
+             * @description Racconti a memoria dopo la lettura («Ora dillo tu»)
+             */
+            recalls?: {
+                [key: string]: components["schemas"]["StudyPrediction"];
+            };
+            /**
+             * Units
+             * @description Previsioni fatte prima di leggere
+             */
+            units?: {
+                [key: string]: components["schemas"]["StudyPrediction"];
+            };
+        };
+        /** StudyPredictionScores */
+        StudyPredictionScores: {
+            /** Attinenza */
+            attinenza: number;
+            /** Copertura */
+            copertura: number;
+            /** Correttezza */
+            correttezza: number;
         };
         /** StudyProgress */
         StudyProgress: {
@@ -23189,6 +23290,147 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudyNoteView"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    predictions_api_v1_lessons__lesson_id__study_predictions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPredictionList"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_prediction_api_v1_lessons__lesson_id__study_predictions__unit_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyPredictionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPrediction"];
                 };
             };
             /** @description Autenticazione mancante o non valida */

@@ -14091,6 +14091,123 @@
         "title": "StudyNoteView",
         "type": "object"
       },
+      "StudyPrediction": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "is_voice": {
+            "default": false,
+            "title": "Is Voice",
+            "type": "boolean"
+          },
+          "scores": {
+            "$ref": "#/components/schemas/StudyPredictionScores"
+          },
+          "source": {
+            "description": "decision | llm | mock: chi ha dato i punteggi",
+            "title": "Source",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "unit_id": {
+            "title": "Unit Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unit_id",
+          "text",
+          "scores",
+          "source",
+          "created_at"
+        ],
+        "title": "StudyPrediction",
+        "type": "object"
+      },
+      "StudyPredictionIn": {
+        "properties": {
+          "is_voice": {
+            "default": false,
+            "title": "Is Voice",
+            "type": "boolean"
+          },
+          "kind": {
+            "default": "previsione",
+            "enum": [
+              "previsione",
+              "richiamo"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "mock": {
+            "default": false,
+            "title": "Mock",
+            "type": "boolean"
+          },
+          "text": {
+            "maxLength": 6000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "StudyPredictionIn",
+        "type": "object"
+      },
+      "StudyPredictionList": {
+        "properties": {
+          "recalls": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StudyPrediction"
+            },
+            "description": "Racconti a memoria dopo la lettura («Ora dillo tu»)",
+            "title": "Recalls",
+            "type": "object"
+          },
+          "units": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StudyPrediction"
+            },
+            "description": "Previsioni fatte prima di leggere",
+            "title": "Units",
+            "type": "object"
+          }
+        },
+        "title": "StudyPredictionList",
+        "type": "object"
+      },
+      "StudyPredictionScores": {
+        "properties": {
+          "attinenza": {
+            "title": "Attinenza",
+            "type": "integer"
+          },
+          "copertura": {
+            "title": "Copertura",
+            "type": "integer"
+          },
+          "correttezza": {
+            "title": "Correttezza",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "copertura",
+          "correttezza",
+          "attinenza"
+        ],
+        "title": "StudyPredictionScores",
+        "type": "object"
+      },
       "StudyProgress": {
         "properties": {
           "last_read_at": {
@@ -32754,6 +32871,205 @@
           }
         ],
         "summary": "Annulla la correzione applicata per questa nota",
+        "tags": [
+          "studio"
+        ]
+      }
+    },
+    "/api/v1/lessons/{lesson_id}/study/predictions": {
+      "get": {
+        "operationId": "predictions_api_v1_lessons__lesson_id__study_predictions_get",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyPredictionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Previsioni delle unità (prima pagina dello Studio) con i loro punteggi",
+        "tags": [
+          "studio"
+        ]
+      }
+    },
+    "/api/v1/lessons/{lesson_id}/study/predictions/{unit_id}": {
+      "put": {
+        "operationId": "save_prediction_api_v1_lessons__lesson_id__study_predictions__unit_id__put",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "unit_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Unit Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudyPredictionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyPrediction"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Salva la previsione di un'unità (sostituisce la precedente) e la confronta con il testo",
         "tags": [
           "studio"
         ]
