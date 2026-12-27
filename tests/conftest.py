@@ -131,6 +131,7 @@ def _isolate_data_dir(tmp_path_factory, monkeypatch):
     # Il controllo dei doppioni fa una chiamata in più al modello: i test che contano le chiamate
     # di generazione lo vedrebbero. Lo provano i suoi test, che lo riaccendono.
     monkeypatch.setenv("RT_RECALL_DUPLICATE_CHECK", "0")
+    monkeypatch.setenv("RT_RECALL_GUESS_CHECK", "0")
     empty_data = str(tmp_path_factory.mktemp("no-data-dir"))
     monkeypatch.setattr("rt.core.paths.DEFAULT_DATA_DIR", empty_data)
     monkeypatch.setattr("rt.core.paths.PLATFORM_DATA_DIR", empty_data)
