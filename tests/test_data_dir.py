@@ -195,3 +195,21 @@ def test_post_update_restarts_services_even_if_lessons_folder_is_denied(install,
     assert install_calls, "i servizi fermati devono ripartire"
     assert "▶️  Servizi aggiornati e riavviati." in messages
     assert any("Operation not permitted" in m for m in messages)
+
+
+def test_post_update_leaves_installed_services_alone_with_rt_no_services(install, tmp_path, monkeypatch):
+    """Una copia di prova dell'app sul Mac di chi ha RT installato non tocca i suoi servizi."""
+    from rt.services import service_manager as sm
+    root, _home = install
+    lessons = tmp_path / "lezioni"
+    lessons.mkdir()
+    (root / "config").mkdir()
+    (root / "config" / "general.yaml").write_text(f"telegram:\n  lessons_root: {lessons}\n", encoding="utf-8")
+    monkeypatch.setenv("RT_NO_SERVICES", "1")
+    monkeypatch.setattr(sm, "supported", lambda: True)
+    monkeypatch.setattr(sm, "installed", lambda: ["api", "worker"])
+    calls = []
+    monkeypatch.setattr(sm, "stop", lambda *a, **k: calls.append("stop"))
+    monkeypatch.setattr(sm, "install", lambda *a, **k: calls.append("install"))
+    assert data_service.post_update(say=lambda _m: None)
+    assert calls == []

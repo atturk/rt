@@ -953,7 +953,10 @@ def post_update(say: Callable[[str], None] = print,
     from rt.core import bundle
     from rt.services import service_manager as sm
     ok = True
-    had_services = sm.supported() and bool(sm.installed())
+    # RT_NO_SERVICES: una copia di prova (app_smoke) non deve fermare né riscrivere i servizi
+    # dell'RT installato, che punterebbero poi all'app e alla cartella dati della prova
+    allow_services = os.environ.get("RT_NO_SERVICES") != "1"
+    had_services = allow_services and sm.supported() and bool(sm.installed())
     installed_before = sm.installed() if had_services else []
     if had_services:
         sm.stop()
@@ -990,7 +993,7 @@ def post_update(say: Callable[[str], None] = print,
         # i servizi fermati qui sopra ripartono anche se un passo solleva
         if had_services:
             ok = _restart_services(sm, say) and ok
-    if not had_services and from_3x and sm.supported() and os.environ.get("RT_NO_SERVICES") != "1":
+    if not had_services and from_3x and allow_services and sm.supported():
         # dalla 3.x alla 4.0: API, worker e bot diventano servizi in background (rt web li trova)
         try:
             sm.install(say=say)
