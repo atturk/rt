@@ -1480,7 +1480,7 @@ function Dots({
         onClick={predictions.onOpen}
         data-testid="study-predictions-dot"
         className={cn('inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-ring',
-          predictions.open ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted')}>
+          predictions.open ? 'bg-accent text-accent-foreground' : 'bg-muted text-foreground hover:bg-accent hover:text-accent-foreground')}>
         <Compass className="size-[18px]" aria-hidden />
       </button>}</Tooltip>}
       <div className="flex min-w-0 flex-1 items-center gap-1" data-testid="study-dots">

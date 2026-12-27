@@ -134,17 +134,21 @@ function PauseBrowse({ words, index, prefs, onPick }: { words: Word[]; index: nu
   const { box, measure, layout } = useWall(items, true, () => Infinity, prefs.highlights, [prefs.pauseMargin])
   const scroller = useRef<HTMLDivElement>(null)
   const centered = useRef(false)
+  // Mezza altezza di spazio sopra e sotto: anche la prima e l'ultima riga possono stare al centro,
+  // dove c'era la parola, così aprendo la vista il testo non salta.
+  const [pad, setPad] = useState(0)
+  useLayoutEffect(() => { setPad(Math.round((scroller.current?.clientHeight ?? 0) / 2)) }, [])
   useLayoutEffect(() => {
-    if (!layout || centered.current) return
-    const focus = scroller.current?.querySelector<HTMLElement>('.rt-rsvp-wall-focus')
-    if (focus && scroller.current) {
-      scroller.current.scrollTop = focus.offsetTop - scroller.current.clientHeight / 2
-      centered.current = true
-    }
-  }, [layout])
+    const el = scroller.current
+    const focus = el?.querySelector<HTMLElement>('.rt-rsvp-wall-focus')
+    if (!layout || centered.current || !pad || !el || !focus) return
+    el.scrollTop += focus.getBoundingClientRect().top + focus.offsetHeight / 2 - (el.getBoundingClientRect().top + el.clientHeight / 2)
+    centered.current = true
+  }, [layout, pad])
   return (
     <div ref={scroller} data-testid="speed-reader-browse" className="rt-rsvp-browse" tabIndex={-1}>
       {measure}
+      <div aria-hidden style={{ flex: 'none', height: pad }} />
       <div ref={box} className="rt-rsvp-lines rt-rsvp-browse-text" data-sharp="all"
         style={prefs.pauseMargin ? { width: `${100 - 2 * prefs.pauseMargin}%` } : undefined}>
         {layout?.lines.map((indices, l) => (
@@ -152,6 +156,7 @@ function PauseBrowse({ words, index, prefs, onPick }: { words: Word[]; index: nu
             full={l < layout.lines.length - 1} align="start" />
         ))}
       </div>
+      <div aria-hidden style={{ flex: 'none', height: pad }} />
     </div>
   )
 }

@@ -1181,7 +1181,7 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
   mask-image: linear-gradient(to bottom, transparent, #000 4em, #000 calc(100% - 4em), transparent);
 }
 .rt-rsvp-browse::-webkit-scrollbar { display: none; }
-.rt-rsvp-browse-text { height: auto; overflow: visible; padding: 4em 0; }
+.rt-rsvp-browse-text { height: auto; overflow: visible; }
 .rt-rsvp-math-context { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: middle; }
 
 /* Conto alla rovescia nella lettura veloce (4.3.3b3 piano 7) */

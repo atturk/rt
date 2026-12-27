@@ -19,7 +19,7 @@ const SCORE_LABELS = [['copertura', 'Copertura'], ['correttezza', 'Correttezza']
 export function ScoreRing({ label, value, size = 26 }: { label: string; value: number; size?: number }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-meta text-muted-foreground" data-testid="prediction-score">
-      <span aria-hidden className="relative inline-block shrink-0 rounded-full" style={{ width: size, height: size, background: `conic-gradient(var(--study-learned) ${value}%, var(--study-track) 0)` }}>
+      <span aria-hidden className="relative inline-block shrink-0 rounded-full" style={{ width: size, height: size, background: `conic-gradient(var(--study-learned) ${value}%, color-mix(in oklch, var(--foreground) 22%, transparent) 0)` }}>
         <span className="absolute inset-[4px] rounded-full bg-background" />
       </span>
       <span>{label} <b className="font-semibold text-foreground">{value}</b></span>
