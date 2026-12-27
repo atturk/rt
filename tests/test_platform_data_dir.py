@@ -809,3 +809,40 @@ def test_copied_data_dir_realigns_lesson_paths_and_leaves_the_original_alone(san
     # secondo avvio: niente da fare, nessuna nuova copia del database
     assert data_service.realign_data_dir_paths(say=lambda _m: None)
     assert len(list((new_dir / "backups").glob("prima-del-riallineamento-*.db"))) == 1
+
+
+@pytest.mark.parametrize("tilde", [False, True])
+def test_copied_data_dir_with_absolute_database_url_realigns_the_copied_database(sandbox, tmp_path, monkeypatch, tilde):
+    """general.yaml copiato con database_url assoluto nella cartella vecchia (come sui Mac veri):
+    il database da riallineare è la copia nella cartella nuova, non un database esterno."""
+    import shutil
+
+    import yaml
+
+    _root, home, _local, _agents = sandbox
+    old_dir, folder_lesson, _db_lesson_path, _external = _seed_legacy_app_data(home)
+    assert data_service.realign_data_dir_paths(say=lambda _m: None)
+    cfg_path = old_dir / "config" / "general.yaml"
+    cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+    db_path = str(old_dir / "rt.db")
+    if tilde:
+        db_path = "~/" + os.path.relpath(db_path, os.path.expanduser("~"))
+    cfg["database_url"] = f"sqlite:///{db_path}"
+    cfg_path.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
+
+    new_dir = tmp_path / "altro-computer" / "RT"
+    shutil.copytree(old_dir, new_dir)
+    monkeypatch.setenv("RT_DATA_DIR", str(new_dir))
+    reset_database_cache()
+    assert data_service.realign_data_dir_paths(say=lambda _m: None)
+
+    eng = create_db_engine("sqlite:///" + str(new_dir / "rt.db"))
+    try:
+        with Session(eng) as session:
+            after = sorted(session.scalars(select(Lesson.path)))
+    finally:
+        eng.dispose()
+    assert str(new_dir / "lessons" / folder_lesson.name) in after
+    assert not any(p.startswith(str(old_dir)) for p in after)
+    assert len(list((new_dir / "backups").glob("prima-del-riallineamento-*.db"))) == 1
+    assert str(new_dir / "rt.db") in (new_dir / "config" / "general.yaml").read_text(encoding="utf-8")

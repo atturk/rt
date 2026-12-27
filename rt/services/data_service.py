@@ -905,6 +905,17 @@ def realign_data_dir_paths(say: Callable[[str], None] = print) -> bool:
     _cached_config.cache_clear()
     db_url = current_database_url()
     db_file = sqlite_file(db_url) if db_url else None
+    old_prefixes = _prefix_variants(old_dir)
+    if db_file:
+        db_file = os.path.abspath(os.path.expanduser(db_file))
+        if not _inside(db_file, new_dir):
+            # La configurazione copiata indica ancora il database nella cartella vecchia
+            # (es. database_url assoluto in general.yaml): è la sua copia qui dentro.
+            for prefix in old_prefixes:
+                if _inside(db_file, prefix):
+                    db_file = os.path.join(new_dir, os.path.relpath(db_file, prefix))
+                    db_url = f"sqlite:///{db_file}"
+                    break
     if db_file and not _inside(db_file, new_dir):
         db_file = None  # database fuori dalla cartella dati (es. server): non è nostro da riscrivere
     if db_file and os.path.isfile(db_file):
@@ -915,7 +926,6 @@ def realign_data_dir_paths(say: Callable[[str], None] = print) -> bool:
         except Exception as exc:
             say(f"⚠️  Percorsi delle lezioni non aggiornati (copia del database non riuscita: {exc}).")
             return False
-    old_prefixes = _prefix_variants(old_dir)
     saved_files_rel: Dict[str, bytes] = {}
     try:
         _rewrite_config_and_env(new_dir, old_prefixes, saved_files_rel)
