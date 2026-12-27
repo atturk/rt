@@ -2,7 +2,14 @@
 
 ## 4.3.15b3 — 2026-12-27
 
+### Novità
+- Studio: una prima pagina con i titoli delle unità dove scrivi o dici cosa ti aspetti da ognuna; RT confronta la previsione con il testo e dà copertura, correttezza e attinenza. Si apre da sola nelle lezioni non ancora cominciate (Impostazioni › Inizia dalle previsioni).
+- «Ora dillo tu» a fine unità, da accendere in Impostazioni › Aspetto e lettura.
+- Lettura veloce: in pausa righe sfumate sopra e sotto la parola; si regolano righe, righe nitide, margini e allineamento.
+- Pagina della lezione: S, D, I e V aprono Studio, Domande, Dettagli e Verifica.
+
 ### Modifiche
+- Lettura veloce: tolto il riquadro «Contesto».
 - Domande mirate: RT salva la risposta attesa e la usa per valutare; la domanda non contiene più la risposta.
 - Quiz: le opzioni non suggeriscono più quella giusta.
 - Le domande generate insieme non chiedono più la stessa cosa; una domanda non valida viene scartata da sola senza perdere le altre; controllo della lingua.

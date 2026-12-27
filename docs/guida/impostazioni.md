@@ -9,12 +9,12 @@ Un pallino su **Lavorazione delle lezioni** indica che manca un componente; su *
 
 - **Sfondo dei gruppi in Lezioni**: colore dei riquadri che raggruppano le lezioni nell'elenco (Colori, Grigi, Niente).
 - **Zoom**: vale solo su questo dispositivo. Nell'app funzionano anche Cmd + e Cmd − (Ctrl su Windows).
-- **Testo dello Studio**: font e dimensione del testo in [Studio](/guida/studio). **Il player segue l'unità** sposta l'audio quando cambi unità.
+- **Testo dello Studio**: font e dimensione del testo in [Studio](/guida/studio). **Il player segue l'unità** sposta l'audio quando cambi unità. **Inizia dalle previsioni** apre le lezioni non ancora cominciate dalla pagina delle previsioni; **«Ora dillo tu» a fine unità** aggiunge il riepilogo a voce o per iscritto alla fine di ogni unità.
 - **Stati delle unità**: gli stati che cicli con il tasto S o con un clic sull'icona dell'unità. Rinominali, cambia colore e icona, riordinali trascinandoli (o con Alt e le frecce), aggiungine altri con **Aggiungi stato**. Colore e icona si scelgono con un clic sull'icona dello stato. Con **Salta in Studio** le unità in quello stato non compaiono nello Studio; con **Considera come appresa** contano come apprese nell'avanzamento (percentuale, lezioni finite, fine prevista).
 - **Copia**: cosa resta del formato quando copi testo da una lezione (grassetto, corsivo, evidenziazioni, colore).
 - **PDF esportati**: il logo «Rielaborato con RT» con il QR del sito nella prima pagina. È lo stesso interruttore di [Supporta RT](#supporta-rt).
 - **File salvati** (solo nell'app): apre il Finder (Esplora file su Windows) sul file appena esportato.
-- **Lettura veloce**: velocità, lettera evidenziata, pausa a fine frase, partenza subito dalla parola selezionata, font per dislessia e suono per la lettura una parola alla volta dello [Studio](/guida/studio).
+- **Lettura veloce**: velocità, lettera evidenziata, pausa a fine frase, partenza subito dalla parola selezionata, font per dislessia e suono per la lettura una parola alla volta dello [Studio](/guida/studio). In pausa: righe sopra e sotto, righe nitide prima della sfumatura, margini e allineamento.
 - **Audio**: velocità di riproduzione predefinita dell'audio delle lezioni.
 - **Avvio all'accesso** (solo Mac): RT parte quando accedi al Mac, così le lavorazioni interrotte da un riavvio ripartono da sole.
 
