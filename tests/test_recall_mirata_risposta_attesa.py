@@ -102,3 +102,28 @@ def test_una_domanda_non_valida_non_fa_fallire_le_altre():
     assert len(RecallGenerationResult.model_validate({"questions": [ok, bad]}).questions) == 1
     with pytest.raises(Exception):
         RecallGenerationResult.model_validate({"questions": [bad]})
+
+
+def test_riscrittura_quiz_indovinabili_tiene_solo_le_verificate(monkeypatch):
+    from types import SimpleNamespace
+    from rt.core.config import RTConfig, RecallConfig
+    from rt.services import recall_rules
+    monkeypatch.setenv("RT_RECALL_GUESS_CHECK", "1")
+    monkeypatch.setattr(recall_rules, "load_config", lambda: RTConfig(recall=RecallConfig(quiz_rewrite_check=True)))
+    monkeypatch.setattr("rt.pipeline.recall._random.shuffle", lambda items: None)  # ordine stabile: corretta in 0
+    q = [SimpleNamespace(type="quiz", question_text="Quale ione entra durante la depolarizzazione del neurone?",
+                         options=["Sodio", "Potassio", "Cloro", "Calcio"], correct_index=0, pregenerated_material="Il sodio.")
+         for _ in range(2)]
+    answers = iter([
+        recall_rules.GuessCheck(risposte=[recall_rules.GuessItem(n=0, scelta=0), recall_rules.GuessItem(n=1, scelta=0)]),
+        recall_rules.RewrittenQuizzes(items=[recall_rules.RewrittenQuiz(n=n, options=["Sodio", "Litio", "Magnesio", "Zinco"],
+                                     pregenerated_material="Entra il sodio; litio, magnesio e zinco no.") for n in (0, 1)]),
+        recall_rules.QuizChecks(risposte=[recall_rules.QuizCheck(n=0, scelta=0), recall_rules.QuizCheck(n=1, scelta=0, altre_corrette=[2])]),
+    ])
+    monkeypatch.setattr(recall_rules, "_llm_call", lambda **kw: next(answers))
+    recall_rules.rewrite_guessable(q, "Durante la depolarizzazione entra il sodio. ioni sodio potassio litio")
+    assert q[0].options == ["Sodio", "Litio", "Magnesio", "Zinco"]   # verificata: riscritta
+    assert q[1].options == ["Sodio", "Potassio", "Cloro", "Calcio"]  # ambigua: resta com'era
+    monkeypatch.setattr(recall_rules, "load_config", lambda: RTConfig())  # spento di default
+    monkeypatch.setattr(recall_rules, "_llm_call", lambda **kw: (_ for _ in ()).throw(AssertionError("chiamata")))
+    recall_rules.rewrite_guessable(q, "testo")
