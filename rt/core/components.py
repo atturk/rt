@@ -2668,6 +2668,28 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
             "error_detail": None,
         })
 
+        def _extract_with_progress(extract: Callable[[], str]) -> str:
+            """Estrazione (1-3 minuti su un PC lento): i MB già estratti si vedono crescere, così il 99%
+            non sembra fermo."""
+            stop = threading.Event()
+
+            def watch() -> None:
+                while not stop.wait(3.0):
+                    try:
+                        mb = _dir_size(partial_dir) / (1024 * 1024) if os.path.isdir(partial_dir) else 0
+                    except OSError:
+                        continue
+                    _write_component_state(LIBREOFFICE_ID, {"eta_label": f"Estraggo i file… {mb:.0f} MB"})
+
+            _write_component_state(LIBREOFFICE_ID, {"eta_label": "Estraggo i file…"})
+            watcher = threading.Thread(target=watch, daemon=True)
+            watcher.start()
+            try:
+                return extract()
+            finally:
+                stop.set()
+                watcher.join(timeout=3.0)
+
         def _set_warming_state() -> None:
             _write_component_state(LIBREOFFICE_ID, {
                 "state": "downloading",
@@ -2677,7 +2699,7 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
                 "total_bytes": downloaded_size,
                 "percent": 99,
                 "eta_seconds": None,
-                "eta_label": "Preparo il convertitore…",
+                "eta_label": "Provo il convertitore…",
                 "error": None,
                 "error_detail": None,
             })
@@ -2697,9 +2719,9 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
                     exe_in_partial = exe_candidate
                 except ComponentVerificationError:
                     if ext == ".dmg":
-                        exe_in_partial = _extract_libreoffice_macos(part_path, partial_dir)
+                        exe_in_partial = _extract_with_progress(lambda: _extract_libreoffice_macos(part_path, partial_dir))
                     else:
-                        exe_in_partial = _extract_libreoffice_windows(part_path, partial_dir)
+                        exe_in_partial = _extract_with_progress(lambda: _extract_libreoffice_windows(part_path, partial_dir))
                     if cancel_token is not None and getattr(cancel_token, "cancelled", False):
                         raise RuntimeError("Download annullato")
                     _set_warming_state()
@@ -2708,9 +2730,9 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
                     _verify_libreoffice_binary(exe_in_partial)
             else:
                 if ext == ".dmg":
-                    exe_in_partial = _extract_libreoffice_macos(part_path, partial_dir)
+                    exe_in_partial = _extract_with_progress(lambda: _extract_libreoffice_macos(part_path, partial_dir))
                 else:
-                    exe_in_partial = _extract_libreoffice_windows(part_path, partial_dir)
+                    exe_in_partial = _extract_with_progress(lambda: _extract_libreoffice_windows(part_path, partial_dir))
                 if cancel_token is not None and getattr(cancel_token, "cancelled", False):
                     raise RuntimeError("Download annullato")
                 _set_warming_state()
