@@ -13,6 +13,7 @@ from dataclasses import replace
 from contextlib import ExitStack
 from uuid import uuid4
 
+from rt.core.encoding import headings_to_bold
 from rt.core.models import Segment
 from rt.core.segments import (load_segments_json, parse_segments_from_json,
                               save_segments_json, export_normalized_transcript_md)
@@ -312,7 +313,7 @@ def prepare_source_update(lesson_dir, *, mock=False, ctx=None, reingest=False):
                         pages = futures[source.id].result()
                         incoming = [Segment(id="seg_000001", index=1, start_seconds=0, end_seconds=.001,
                             start_formatted="00:00", end_formatted="00:00",
-                            text_raw=page["testo"] or f"Pagina {page['numero']} senza testo leggibile",
+                            text_raw=headings_to_bold(page["testo"] or "") or f"Pagina {page['numero']} senza testo leggibile",
                             flags=["materiale"]) for page in pages]
                         duration = 0.0
                     else:
@@ -321,7 +322,7 @@ def prepare_source_update(lesson_dir, *, mock=False, ctx=None, reingest=False):
                         if not paragraphs:
                             raise ValueError("Gli appunti sono vuoti")
                         incoming = [Segment(id="seg_000001", index=1, start_seconds=0, end_seconds=.001,
-                                            start_formatted="00:00", end_formatted="00:00", text_raw=p,
+                                            start_formatted="00:00", end_formatted="00:00", text_raw=headings_to_bold(p),
                                             flags=["appunti"]) for p in paragraphs]
                         duration = 0.0
                     assigned = []

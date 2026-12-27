@@ -28,7 +28,7 @@ from rt.pipeline.validator import validate_draft
 from rt.core.lesson_paths import lesson_path
 
 
-from rt.core.encoding import sanitize_object_encoding
+from rt.core.encoding import headings_to_bold, sanitize_object_encoding
 from rt.core.idempotency import (
     PhaseStatus,
     check_phase_status,
@@ -518,6 +518,7 @@ def _run_rewrite(
                     continue
 
                 unit_draft.start_segment_id = u.start_segment_id
+                unit_draft.content = headings_to_bold(unit_draft.content)
                 unit_draft.end_segment_id = u.end_segment_id
                 unit_draft.unit_id = u.id
                 if changed_unit_ids is not None:
@@ -672,6 +673,7 @@ def _run_rewrite(
             failures.succeeded()
 
             # Forziamo rigorosamente la rispondenza della provenance prima del commit
+            unit_draft.content = headings_to_bold(unit_draft.content)
             unit_draft.start_segment_id = u.start_segment_id
             unit_draft.end_segment_id = u.end_segment_id
             unit_draft.unit_id = u.id
