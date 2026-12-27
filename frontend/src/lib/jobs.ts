@@ -339,3 +339,15 @@ export function missingModelPath(job: Pick<Job, 'result'>) {
   const path = (job.result as { details?: { path?: string } } | null)?.details?.path
   return typeof path === 'string' && path.startsWith('/impostazioni') ? path : '/impostazioni/modelli'
 }
+
+/** Vero se un job di fase è finito senza rifare nessuna unità (tutte già valide). */
+export function jobRedidNothing(job: { type: string; state: string; payload?: Record<string, unknown> | null; result?: Record<string, unknown> | null }) {
+  if (job.state !== 'succeeded' || !job.result) return false
+  if (!['run_phase', 'rewrite_unit', 'review_unit'].includes(job.type)) return false
+  const result = job.result as { units?: { status?: string; result?: { skipped?: boolean } }[]; phase_results?: Record<string, { skipped?: boolean } | undefined> }
+  if (Array.isArray(result.units)) {
+    return result.units.length > 0 && result.units.every((u) => u.status === 'skipped' || u.result?.skipped === true)
+  }
+  const phase = job.payload?.phase as string | undefined
+  return Boolean(phase && result.phase_results?.[phase]?.skipped === true)
+}

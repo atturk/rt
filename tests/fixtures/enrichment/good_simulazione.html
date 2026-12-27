@@ -1,0 +1,29 @@
+<div id="visualization">
+  <h2 style="margin:0 0 8px">Caduta con parametro massa</h2>
+  <div id="sim-formula" style="margin-bottom:8px;min-height:24px"></div>
+  <svg viewBox="0 0 400 100" width="400" height="100" role="img" aria-label="Barra proporzionale alla forza">
+    <rect x="20" y="35" width="360" height="30" rx="4" fill="#eef0f4" stroke="#98a2b3"></rect>
+    <rect id="force-bar" x="20" y="35" width="120" height="30" rx="4" fill="#1d4ed8"></rect>
+  </svg>
+  <div class="rt-controls">
+    <label for="mass-slider">Massa (kg)
+      <input id="mass-slider" type="range" min="1" max="10" step="1" value="3" aria-label="Massa">
+    </label>
+    <span id="force-val">F = 29.4 N</span>
+  </div>
+  <script>
+    const slider = document.getElementById('mass-slider');
+    const bar = document.getElementById('force-bar');
+    const out = document.getElementById('force-val');
+    const frm = document.getElementById('sim-formula');
+    function update() {
+      const m = Number(slider.value);
+      const f = (m * 9.8).toFixed(1);
+      bar.setAttribute('width', String(Math.round((m / 10) * 360)));
+      out.textContent = `F = ${f} N`;
+      katex.render(`F = ${m} \\cdot 9.8 = ${f}\\text{ N}`, frm, { throwOnError: false });
+    }
+    slider.addEventListener('input', update);
+    update();
+  </script>
+</div>

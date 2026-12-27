@@ -114,8 +114,9 @@ def _lessons(root: str) -> None:
                                       claim="Qualità dell’intera unità", reason="Issue ASR di prova"))
             save_science_issues(issues, lesson)
             # V5: soddisfa il job derivato prima della validazione della fixture.
-            from rt.services.documents_service import run_documents, mark_documents_written
-            run_documents(lesson)
+            from rt.pipeline.build import write_automatic_documents
+            from rt.services.documents_service import mark_documents_written
+            write_automatic_documents(lesson)
             mark_documents_written(lesson)
             validate_phase(lesson, "review", channel="api")
     anatomia = _plain_lesson(root, "2026-09-21", "ANATOMIA", "Cuore")

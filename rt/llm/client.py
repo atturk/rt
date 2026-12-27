@@ -13,6 +13,7 @@ import contextlib
 import contextvars
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -27,6 +28,7 @@ from rt.db.engine import get_database
 from rt.llm import deferred
 from rt.llm.deferred import current_job_id, is_batch_fallback
 from rt.llm.providers import get_provider
+from rt.llm.temperature import effective_temperature
 from rt.llm.providers.base import NormalizedResponse
 from rt.llm.pricing import calculate_cost
 from rt.llm.usage import cached_prompt_tokens, extract_usage_tokens
@@ -186,6 +188,21 @@ def _cache_lesson_prefix(messages, provider, model, enabled, parts=None):
         block["cache_control"] = {"type": "ephemeral"}
     out[1]["content"] = blocks
     return out
+
+
+def _extract_real_cost(
+    usage: Optional[Dict[str, Any]],
+    *,
+    provider_name: str,
+    served_from_batch_cache: bool = False,
+) -> Optional[float]:
+    """Costo reale riportato dal provider in usage['cost'] (sempre per OpenRouter, o batch cache)."""
+    if not usage or not (served_from_batch_cache or provider_name == "openrouter"):
+        return None
+    raw_cost = usage.get("cost")
+    if isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool) and math.isfinite(raw_cost) and raw_cost >= 0:
+        return round(float(raw_cost), 6)
+    return None
 
 
 def _is_openrouter_free_tier(provider: str, model: str) -> bool:
@@ -587,8 +604,13 @@ class LLMClient:
             MAX_SCHEMA_RETRIES = 1 if max_retries > 0 else 0
             schema_reminder = False
             force_thinking_override = False
+            # Rete instabile (connessione chiusa, SSL interrotto): stessa route dopo una pausa,
+            # prima di passare al ripiego. Senza, un singolo strappo di rete fa fallire l'unità.
+            network_retries = 0
+            MAX_NETWORK_RETRIES = 2 if max_retries > 0 else 0
+            NETWORK_BACKOFF_SECONDS = (2.0, 6.0)
 
-            while route_timeout_attempt < (total_route_timeout_attempts + MAX_LOW_EFFORT_RETRIES + MAX_OUTPUT_LIMIT_RETRIES + MAX_SCHEMA_RETRIES):
+            while route_timeout_attempt < (total_route_timeout_attempts + MAX_LOW_EFFORT_RETRIES + MAX_OUTPUT_LIMIT_RETRIES + MAX_SCHEMA_RETRIES + MAX_NETWORK_RETRIES):
                 route_timeout_attempt += 1
                 resolved_model = None
                 t_attempt_start = time.time()
@@ -606,7 +628,7 @@ class LLMClient:
                     max_tokens=route.max_tokens,
                     thinking=(True if force_thinking_override else route.thinking),
                     reasoning_effort=route.reasoning_effort,
-                    temperature=route.temperature,
+                    temperature=effective_temperature(job_name, provider_name, effective_model_name, route.temperature),
                     response_format={"type": "json_object"},
                     stream=effective_stream,
                     max_thinking_tokens=route.max_thinking_tokens,
@@ -867,16 +889,22 @@ class LLMClient:
                                         final_usage = chunk.usage
                                         cached_t = cached_prompt_tokens(final_usage)
                                         in_t, out_t, reas_t, _, reas_incl = extract_usage_tokens(final_usage)
-                                        cost_est = calculate_cost(
-                                            provider=provider_name,
-                                            model=model_name,
-                                            input_tokens=in_t,
-                                            output_tokens=out_t,
-                                            reasoning_tokens=reas_t,
-                                            cached_input_tokens=cached_t,
-                                            custom_pricing=self._resolve_custom_pricing(route, provider_name, model_name),
-                                            reasoning_included_in_output=reas_incl,
+                                        cost_est = _extract_real_cost(
+                                            final_usage,
+                                            provider_name=provider_name,
+                                            served_from_batch_cache=served_from_batch_cache,
                                         )
+                                        if cost_est is None:
+                                            cost_est = calculate_cost(
+                                                provider=provider_name,
+                                                model=model_name,
+                                                input_tokens=in_t,
+                                                output_tokens=out_t,
+                                                reasoning_tokens=reas_t,
+                                                cached_input_tokens=cached_t,
+                                                custom_pricing=self._resolve_custom_pricing(route, provider_name, model_name),
+                                                reasoning_included_in_output=reas_incl,
+                                            )
                                         monitor.on_usage(final_usage, cost_est)
 
                                     monitor.on_chunk(chunk.content_delta, chunk.reasoning_delta)
@@ -1015,6 +1043,11 @@ class LLMClient:
                             )
                             if repair_turn < max_retries:
                                 time.sleep(1.0)
+                                if finish_reason == "length" and provider_name == "openrouter" and payload.get("reasoning"):
+                                    # Ripetere con lo stesso budget ripete l'esaurimento: il ragionamento
+                                    # del nuovo tentativo si ferma a metà dei token disponibili.
+                                    budget = int(payload.get("max_tokens") or route.max_tokens or 8192)
+                                    payload["reasoning"] = {"max_tokens": max(1024, budget // 2)}
                                 payload["messages"].append({
                                     "role": "assistant",
                                     "content": ""
@@ -1091,9 +1124,11 @@ class LLMClient:
                         cached_t = cached_prompt_tokens(final_usage)
                         in_t, out_t, reas_t, tot_t, reas_incl = extract_usage_tokens(final_usage)
 
-                        cost_est = None
-                        if served_from_batch_cache and final_usage and isinstance(final_usage.get("cost"), (int, float)) and not isinstance(final_usage.get("cost"), bool):
-                            cost_est = round(float(final_usage["cost"]), 6)
+                        cost_est = _extract_real_cost(
+                            final_usage,
+                            provider_name=provider_name,
+                            served_from_batch_cache=served_from_batch_cache,
+                        )
                         if cost_est is None:
                             pricing_cfg = (
                                 self.config.pricing
@@ -1251,10 +1286,16 @@ class LLMClient:
                 if final_usage:
                     cached_t = cached_prompt_tokens(final_usage)
                     in_t, out_t, reas_t, _, reas_incl = extract_usage_tokens(final_usage)
-                    cost_est = calculate_cost(provider_name, resolved_model or model_name, in_t, out_t,
-                        reasoning_tokens=reas_t, cached_input_tokens=cached_t,
-                        custom_pricing=self._resolve_custom_pricing(route, provider_name, model_name),
-                        reasoning_included_in_output=reas_incl)
+                    cost_est = _extract_real_cost(
+                        final_usage,
+                        provider_name=provider_name,
+                        served_from_batch_cache=served_from_batch_cache,
+                    )
+                    if cost_est is None:
+                        cost_est = calculate_cost(provider_name, resolved_model or model_name, in_t, out_t,
+                            reasoning_tokens=reas_t, cached_input_tokens=cached_t,
+                            custom_pricing=self._resolve_custom_pricing(route, provider_name, model_name),
+                            reasoning_included_in_output=reas_incl)
 
                 # Attempt fallita: classificazione formale
                 t_attempt_end = time.time()
@@ -1351,6 +1392,18 @@ class LLMClient:
                     monitor.log_timeout(elapsed_att, next_attempt=call_attempt)
                     backoff = min(30.0, effective_backoff_sec * (2 ** (route_timeout_retries - 1)))
                     time.sleep(backoff)
+                    continue
+                elif (
+                    isinstance(classified_failure, NetworkFailure)
+                    and network_retries < MAX_NETWORK_RETRIES
+                ):
+                    network_retries += 1
+                    call_attempt += 1
+                    monitor.set_retry_reason("network")
+                    monitor.log_retry(reason="network_retry", elapsed=elapsed_att, next_attempt=call_attempt)
+                    if _cancel_requested():
+                        break
+                    time.sleep(NETWORK_BACKOFF_SECONDS[min(network_retries, len(NETWORK_BACKOFF_SECONDS)) - 1])
                     continue
                 elif (
                     isinstance(classified_failure, (ReasoningRequiredFailure, SuspiciousFastResponseFailure))

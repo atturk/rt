@@ -570,15 +570,18 @@ def type_value(qtype) -> str:
 
 def pending_count(lesson_dir: str, qtype, unit_id: Optional[str] = None, *, include_asked: bool = True, allowed=_UNSET, context=None, question_ids: Optional[set] = None) -> int:
     """Domande da porre del tipo (o di tutti, "mista"), eventualmente solo di un'unità o di ID scelti."""
-    from rt.pipeline.recall import _allowed_units, _question_allowed, load_recall_bank, on_unit
+    from rt.pipeline.recall import _allowed_units, _question_allowed, load_recall_bank, on_unit, pending_issue_unit_ids
     types = set(resolve_types(qtype, lesson_dir, context=context))
     from rt.services.study_progress_service import ignored_unit_ids
     if allowed is _UNSET:
         allowed = None if (unit_id is not None or question_ids is not None) else _allowed_units(lesson_dir, context=context)
     ignored = set() if (unit_id is not None or question_ids is not None) else ignored_unit_ids(lesson_dir)
+    # Come get_next_pending_question: le domande su unità in attesa della Verifica non si pongono.
+    blocked = pending_issue_unit_ids(lesson_dir)
     return sum(1 for q in load_recall_bank(lesson_dir).questions
                if question_key(q) in types and (q.status == RecallQuestionStatus.PENDING or include_asked and q.status == RecallQuestionStatus.ASKED) and _question_allowed(q, allowed)
-               and not ignored.intersection(q.unit_ids) and (unit_id is None or on_unit(q, unit_id))
+               and not ignored.intersection(q.unit_ids) and not blocked.intersection(q.unit_ids)
+               and (unit_id is None or on_unit(q, unit_id))
                and (question_ids is None or q.id in question_ids))
 
 

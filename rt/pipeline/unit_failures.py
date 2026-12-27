@@ -12,7 +12,8 @@ fila la fase si ferma lo stesso: il problema non è della singola unità.
 from dataclasses import asdict, dataclass
 from typing import Any, Dict, List, Optional
 
-from rt.llm.errors import AuthenticationFailure, LLMFailure, describe_llm_failure
+from rt.llm.errors import (AuthenticationFailure, LLMFailure, NetworkFailure, ProviderServerFailure,
+                           RateLimitFailure, TimeoutFailure, describe_llm_failure)
 
 MAX_CONSECUTIVE_FAILURES = 3
 
@@ -33,6 +34,11 @@ def is_unit_failure(exc: BaseException) -> bool:
     return isinstance(exc, LLMFailure) and not isinstance(exc, AuthenticationFailure)
 
 
+def is_transient_failure(exc: BaseException) -> bool:
+    """Rete caduta, timeout, 429 o 5xx: passano da soli, ha senso ritentare l'unità più tardi."""
+    return isinstance(exc, (NetworkFailure, TimeoutFailure, ProviderServerFailure, RateLimitFailure))
+
+
 def unit_failure(unit_id: str, label: str, exc: BaseException) -> UnitFailure:
     return UnitFailure(unit_id=unit_id, label=label, message=describe_llm_failure(exc))
 
@@ -42,11 +48,14 @@ class UnitFailureTracker:
 
     def __init__(self) -> None:
         self.failures: List[UnitFailure] = []
+        self.transient_ids: List[str] = []
         self._streak = 0
 
     def failed(self, unit_id: str, label: str, exc: BaseException) -> UnitFailure:
         failure = unit_failure(unit_id, label, exc)
         self.failures.append(failure)
+        if is_transient_failure(exc):
+            self.transient_ids.append(unit_id)
         self._streak += 1
         return failure
 
@@ -58,6 +67,9 @@ class UnitFailureTracker:
 
     def as_dicts(self) -> List[Dict[str, Any]]:
         return [f.to_dict() for f in self.failures]
+
+    def only_transient(self) -> bool:
+        return bool(self.failures) and len(self.transient_ids) == len(self.failures)
 
 
 PHASE_NAMES_IT = {

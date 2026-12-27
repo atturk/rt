@@ -1,6 +1,6 @@
 import { AtomicCodeMirrorEditor, type AtomicCodeMirrorEditorHandle } from '@atomic-editor/editor'
 import '@atomic-editor/editor/styles.css'
-import { Compartment, type EditorState } from '@codemirror/state'
+import { Compartment, Transaction, type EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { Check, Circle, LoaderCircle, Lock } from 'lucide-react'
 import { createPortal } from 'react-dom'
@@ -43,24 +43,55 @@ import { usePreference } from '@/lib/preferences'
 import { SEEK_EVENT, timecodeLock } from './timecodeLock'
 import { lessonShortcuts, setUnitShortcuts } from './lessonShortcuts'
 import { EDITOR_SCROLL_EVENT } from '@/lib/lessonPanel'
+import { imageOccurrencesSignature, normalizeMarkdown } from './markdownNormalize'
 
 // Solo su Mac ctrl+clic è un clic destro; altrove ctrl+clic aggiunge un cursore.
 const macCtrlClick = () => typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform)
 
 type Problem = Schemas['DocumentEditProblem']
+export type EditorSaveStatus =
+  | { kind: 'idle' }
+  | { kind: 'pending' }
+  | { kind: 'saving' }
+  | { kind: 'saved'; fading?: boolean }
+  | { kind: 'error'; message: string }
+
 type Status =
   | { kind: 'idle' }
   | { kind: 'pending' }
   | { kind: 'saving' }
-  | { kind: 'saved'; final: boolean }
+  | { kind: 'saved'; final: boolean; fading?: boolean }
   | { kind: 'invalid'; problems: Problem[] }
   | { kind: 'error'; message: string; busy: boolean }
 
 const DEFAULT_SHORTCUTS: ShortcutPreferences = {}
 const SAVE_DELAY_MS = 1200
+const SAVED_FADE_MS = 1600
+const SAVED_CLEAR_MS = 2200
 // Il lease blocca i job della lezione: si prende alla prima modifica e si lascia dopo un po' di quiete.
 const LEASE_IDLE_MS = 60 * 1000
 const LEASE_RENEW_MS = 4 * 60 * 1000
+
+function applyMinimalDocUpdate(view: EditorView, nextDoc: string) {
+  const current = view.state.doc.toString()
+  if (current === nextDoc) return
+  let start = 0
+  const minLen = Math.min(current.length, nextDoc.length)
+  while (start < minLen && current.charCodeAt(start) === nextDoc.charCodeAt(start)) start++
+  let endCurrent = current.length
+  let endNext = nextDoc.length
+  while (endCurrent > start && endNext > start && current.charCodeAt(endCurrent - 1) === nextDoc.charCodeAt(endNext - 1)) {
+    endCurrent--
+    endNext--
+  }
+  const sel = view.state.selection.main
+  const clamp = (pos: number) => Math.min(Math.max(pos, 0), nextDoc.length)
+  view.dispatch({
+    changes: { from: start, to: endCurrent, insert: nextDoc.slice(start, endNext) },
+    selection: { anchor: clamp(sel.anchor), head: clamp(sel.head) },
+    annotations: Transaction.addToHistory.of(false),
+  })
+}
 
 
 function problemsOf(error: unknown): Problem[] | null {
@@ -91,6 +122,8 @@ type Props = {
   locked: boolean
   /** Si sta modificando (lease preso): le fasi aspettano. */
   onEditingChange?: (editing: boolean) => void
+  /** Stato di salvataggio mostrato nella barra in alto della pagina lezione. */
+  onSaveStatusChange?: (status: EditorSaveStatus) => void
 }
 
 /**
@@ -99,26 +132,8 @@ type Props = {
  * si salvano da sole nella bozza dopo una breve pausa; i timecode sono bloccati (clic: ascolta,
  * triplo clic: modifica). Il documento finale va poi ricreato con la fase Documento.
  */
-function extractImageNames(doc: string): Set<string> {
-  const set = new Set<string>()
-  const regex = /!\[[^\]]*\]\((?:\.\/)?assets\/images\/([A-Za-z0-9_.-]+)(?:#[^)]*)?\)/g
-  let m: RegExpExecArray | null
-  while ((m = regex.exec(doc)) !== null) {
-    set.add(m[1])
-  }
-  return set
-}
-
-function areSetsEqual<T>(a: Set<T>, b: Set<T>): boolean {
-  if (a.size !== b.size) return false
-  for (const item of a) {
-    if (!b.has(item)) return false
-  }
-  return true
-}
-
 export function LessonEditor({
- lessonId, document: doc, hasAudio, ready, locked, onEditingChange, actionsRef, reviewOpen = false, classifierOpen = false, onDocumentChange, unitTasks }: Props) {
+ lessonId, document: doc, hasAudio, ready, locked, onEditingChange, onSaveStatusChange, actionsRef, reviewOpen = false, classifierOpen = false, onDocumentChange, unitTasks }: Props) {
   const handle = useRef<AtomicCodeMirrorEditorHandle | null>(null)
   const surface = useRef<HTMLDivElement>(null)
   const [showToolbar] = usePreference('editor.toolbar', false)
@@ -143,27 +158,111 @@ export function LessonEditor({
 
   // Il testo che l'editor mostra al montaggio; cambia (e l'editor riparte) solo se il documento
   // cambia sul server per altre vie (un job), non per i nostri salvataggi.
-  const [source, setSource] = useState({ key: 0, markdown: doc.markdown })
+  const [source, setSource] = useState<{ key: number; markdown: string; keepFocus?: boolean }>({ key: 0, markdown: doc.markdown })
   const [text, setText] = useState(doc.markdown)
+  const textRef = useRef(doc.markdown)
   const saved = useRef(doc.markdown)
+  const lastSavedInput = useRef(doc.markdown)
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
+  const [externalUpdate, setExternalUpdate] = useState<string | null>(null)
   const [lease, setLease] = useState<string | null>(null)
   const client = useQueryClient()
   // Ultimo Markdown visto dal server, e se la prossima novità è l'eco di un nostro salvataggio.
   const server = useRef(doc.markdown)
+  const pendingRestoreRef = useRef<{ anchor: number; head: number; focused: boolean; scrollTop: number } | null>(null)
+
+  const isDirty = useCallback((current: string) => {
+    if (current === saved.current || current === lastSavedInput.current) return false
+    return normalizeMarkdown(current) !== normalizeMarkdown(saved.current)
+  }, [])
+
+  const applyRemount = useCallback((nextMarkdown: string) => {
+    const view = viewOf(handle.current)
+    let focused = false
+    if (view) {
+      const sel = view.state.selection.main
+      focused = Boolean(view.hasFocus || (surface.current && surface.current.contains(window.document.activeElement)))
+      pendingRestoreRef.current = {
+        anchor: sel.anchor,
+        head: sel.head,
+        focused,
+        scrollTop: view.scrollDOM.scrollTop,
+      }
+    } else if (surface.current && surface.current.contains(window.document.activeElement)) {
+      focused = true
+      pendingRestoreRef.current = { anchor: 0, head: 0, focused: true, scrollTop: 0 }
+    }
+    saved.current = nextMarkdown
+    server.current = nextMarkdown
+    lastSavedInput.current = nextMarkdown
+    textRef.current = nextMarkdown
+    setText(nextMarkdown)
+    onDocumentChange?.(nextMarkdown)
+    setSource((s) => ({ key: s.key + 1, markdown: nextMarkdown, keepFocus: focused }))
+  }, [onDocumentChange])
 
   useEffect(() => {
     if (doc.markdown === server.current) return
     server.current = doc.markdown
-    if (doc.markdown === saved.current) return
-    // modifiche non ancora salvate: restano quelle dell'utente
-    if (text !== saved.current) return
-    saved.current = doc.markdown
-    // oxlint-disable-next-line react/set-state-in-effect
-    setText(doc.markdown)
-    onDocumentChange?.(doc.markdown)
-    setSource((s) => ({ key: s.key + 1, markdown: doc.markdown }))
-  }, [doc.markdown, text, onDocumentChange])
+    if (doc.markdown === saved.current) {
+      // oxlint-disable-next-line react/set-state-in-effect
+      setExternalUpdate(null)
+      return
+    }
+    const view = viewOf(handle.current)
+    const currentText = view ? view.state.doc.toString() : textRef.current
+    if (normalizeMarkdown(doc.markdown) === normalizeMarkdown(saved.current)) {
+      // Eco normalizzato dal server (a capo finali, spazi, timecode, immagini): aggiorna senza rimontare.
+      saved.current = doc.markdown
+      setExternalUpdate(null)
+      if (view && normalizeMarkdown(currentText) === normalizeMarkdown(doc.markdown)) {
+        if (currentText !== doc.markdown) applyMinimalDocUpdate(view, doc.markdown)
+        lastSavedInput.current = doc.markdown
+        textRef.current = doc.markdown
+        setText(doc.markdown)
+        onDocumentChange?.(doc.markdown)
+      }
+      return
+    }
+    const focused = Boolean(view?.hasFocus || (surface.current && surface.current.contains(window.document.activeElement)))
+    if (isDirty(currentText) || focused) {
+      setExternalUpdate(doc.markdown)
+      return
+    }
+    setExternalUpdate(null)
+    applyRemount(doc.markdown)
+  }, [doc.markdown, onDocumentChange, applyRemount, isDirty])
+
+  useEffect(() => {
+    if (!onSaveStatusChange) return
+    if (status.kind === 'invalid') {
+      onSaveStatusChange({ kind: 'error', message: 'Modifiche non compatibili con RT' })
+    } else if (status.kind === 'error') {
+      onSaveStatusChange({ kind: 'error', message: status.message })
+    } else if (status.kind === 'saved') {
+      onSaveStatusChange({ kind: 'saved', fading: status.fading })
+    } else {
+      onSaveStatusChange({ kind: status.kind })
+    }
+  }, [status, onSaveStatusChange])
+
+  useEffect(() => {
+    return () => { onSaveStatusChange?.({ kind: 'idle' }) }
+  }, [onSaveStatusChange])
+
+  useEffect(() => {
+    if (status.kind !== 'saved' || status.fading) return
+    const fadeTimer = window.setTimeout(() => {
+      setStatus((cur) => (cur.kind === 'saved' ? { ...cur, fading: true } : cur))
+    }, SAVED_FADE_MS)
+    const clearTimer = window.setTimeout(() => {
+      setStatus((cur) => (cur.kind === 'saved' ? { kind: 'idle' } : cur))
+    }, SAVED_CLEAR_MS)
+    return () => {
+      window.clearTimeout(fadeTimer)
+      window.clearTimeout(clearTimer)
+    }
+  }, [status])
 
   const leaseRef = useRef<string | null>(null)
   const acquiringRef = useRef<Promise<string> | null>(null)
@@ -224,6 +323,20 @@ export function LessonEditor({
     // Sincronizza lo stato esterno di CodeMirror dopo il suo montaggio.
     // oxlint-disable-next-line react/set-state-in-effect
     setEditor(view ? { view, state: view.state } : null)
+    const pending = pendingRestoreRef.current
+    if (view && pending) {
+      pendingRestoreRef.current = null
+      const len = view.state.doc.length
+      const clamp = (pos: number) => Math.min(Math.max(pos, 0), len)
+      view.dispatch({
+        selection: { anchor: clamp(pending.anchor), head: clamp(pending.head) },
+        annotations: Transaction.addToHistory.of(false),
+      })
+      view.scrollDOM.scrollTop = pending.scrollTop
+      if (pending.focused) view.focus()
+    } else if (pending) {
+      pendingRestoreRef.current = null
+    }
   }, [source.key])
 
   useEffect(() => {
@@ -233,18 +346,22 @@ export function LessonEditor({
   const persist = useCallback(async (markdown: string, recover = false) => {
     setStatus({ kind: 'saving' })
     try {
-      const prevImages = extractImageNames(saved.current)
-      const nextImages = extractImageNames(markdown)
+      const prevSignature = imageOccurrencesSignature(saved.current)
+      const nextSignature = imageOccurrencesSignature(markdown)
       const token = leaseRef.current ?? (await acquire(recover))
       const result = await unwrap(api.PUT('/api/v1/lessons/{lesson_id}/document/draft', {
         params: { path: { lesson_id: lessonId } }, body: { markdown, lease_token: token },
       }))
-      saved.current = markdown
+      const canonical = typeof result.markdown === 'string' ? result.markdown : markdown
+      saved.current = canonical
+      server.current = canonical
+      lastSavedInput.current = markdown
+      setExternalUpdate((cur) => (cur && normalizeMarkdown(cur) === normalizeMarkdown(canonical) ? null : cur))
       setStatus({ kind: 'saved', final: doc.final && result.changed })
       // rilegge documento, fasi e build da rifare
       void client.invalidateQueries({ queryKey: lessonKeys.all(lessonId) })
       void client.invalidateQueries({ queryKey: ['lessons'] })
-      if (!areSetsEqual(prevImages, nextImages)) {
+      if (prevSignature !== nextSignature) {
         void client.invalidateQueries({ queryKey: imageKeys.list(lessonId) })
       }
     } catch (error) {
@@ -257,11 +374,11 @@ export function LessonEditor({
 
   const save = useCallback(async (markdown: string, recover = false) => {
     if (savingRef.current) await savingRef.current.catch(() => undefined)
-    if (markdown === saved.current) return
+    if (!isDirty(markdown)) return
     const pending = persist(markdown, recover)
     savingRef.current = pending
     try { await pending } finally { if (savingRef.current === pending) savingRef.current = null }
-  }, [persist])
+  }, [persist, isDirty])
   const flush = useCallback(async () => {
     await Promise.all([...uploads.current])
     const markdown = viewOf(handle.current)?.state.doc.toString() ?? text
@@ -301,7 +418,7 @@ export function LessonEditor({
 
   // Salvataggio dopo una pausa nella scrittura.
   useEffect(() => {
-    if (text === saved.current || locked) return
+    if (!isDirty(text) || locked) return
     // oxlint-disable-next-line react/set-state-in-effect
     setStatus({ kind: 'pending' })
     const timer = window.setTimeout(() => void save(text).catch(() => undefined), SAVE_DELAY_MS)
@@ -350,11 +467,11 @@ export function LessonEditor({
 
   // Uscita con modifiche non salvate: il browser chiede conferma.
   useEffect(() => {
-    if (text === saved.current) return
+    if (!isDirty(text)) return
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [text, status])
+  }, [text, status, isDirty])
 
   // Riquadri dell'arricchimento in fondo alle unità.
   const slots = useMemo(() => Object.fromEntries(unitIds.map((id) => {
@@ -525,8 +642,8 @@ export function LessonEditor({
 
   // Torna all'ultimo testo salvato (l'editor riparte da lì).
   const restore = () => {
-    setText(saved.current)
-    setSource((s) => ({ key: s.key + 1, markdown: saved.current }))
+    applyRemount(saved.current)
+    setExternalUpdate(null)
     setStatus({ kind: 'idle' })
   }
   // Il Markdown com'è adesso, per continuare altrove; poi si ripristina.
@@ -548,6 +665,26 @@ export function LessonEditor({
     <>
       {uploadCount > 0 && <p role="status" className="mb-2 text-meta text-muted-foreground">Carico immagini…</p>}
       {uploadError && <Alert tone="danger" className="mb-2">{uploadError}</Alert>}
+      {externalUpdate !== null && (
+        <div
+          role="status"
+          className="mb-2 flex items-center gap-3 rounded-md border border-border bg-muted/40 px-3 py-1.5 text-meta text-muted-foreground"
+          data-testid="external-update-notice"
+        >
+          <span>Il testo è cambiato</span>
+          <button
+            type="button"
+            className={linkButton}
+            onClick={() => {
+              const next = externalUpdate
+              setExternalUpdate(null)
+              applyRemount(next)
+            }}
+          >
+            Aggiorna
+          </button>
+        </div>
+      )}
       <EditorStatus
         status={status}
         locked={locked}
@@ -572,18 +709,23 @@ export function LessonEditor({
             e.stopPropagation()
           }}
           onKeyDownCapture={(e) => {
-            // Esc toglie il cursore: si torna a leggere.
-            if (e.key === 'Escape') (window.document.activeElement as HTMLElement | null)?.blur()
+            // Esc toglie il cursore: si torna a leggere e si conclude la sessione di modifica.
+            if (e.key === 'Escape') {
+              (window.document.activeElement as HTMLElement | null)?.blur()
+              if (leaseRef.current || isDirty(viewOf(handle.current)?.state.doc.toString() ?? textRef.current)) {
+                void flush().catch(() => undefined)
+              }
+            }
           }}
         >
           <AtomicCodeMirrorEditor
             documentId={`lesson-${lessonId}-${source.key}`}
             markdownSource={source.markdown}
-            onMarkdownChange={(markdown) => { setText(markdown); onDocumentChange?.(markdown) }}
+            onMarkdownChange={(markdown) => { textRef.current = markdown; setText(markdown); onDocumentChange?.(markdown) }}
             editorHandleRef={handle}
             extensions={extensions}
             readOnly={locked}
-            blurEditorOnMount
+            blurEditorOnMount={!source.keepFocus}
           />
           {hasAudio && <EditorAudioLines view={editor?.view ?? null} sections={doc.sections} />}
         </div>
@@ -598,7 +740,7 @@ export function LessonEditor({
   )
 }
 
-/** Stato del salvataggio, discreto: in alto a destra sopra il testo. */
+/** Riquadri sopra il testo solo quando richiedono un'azione (sola lettura, incompatibilità, errore). */
 function EditorStatus({ status, locked, onGoToLine, onRecover, onRestore, onDownloadAndRestore }: {
   status: Status
   locked: boolean
@@ -608,7 +750,7 @@ function EditorStatus({ status, locked, onGoToLine, onRecover, onRestore, onDown
   onDownloadAndRestore: () => void
 }) {
   if (locked) {
-    return <div className="mb-3 flex justify-end text-muted-foreground" data-testid="editor-status">
+    return <div className="mb-3 flex justify-end text-muted-foreground" data-testid="editor-lock">
       <Tooltip content="Sola lettura">{(trigger) => <span tabIndex={0} {...trigger} role="img" aria-label="Sola lettura"><Lock size={16} aria-hidden /></span>}</Tooltip>
     </div>
   }
@@ -617,23 +759,13 @@ function EditorStatus({ status, locked, onGoToLine, onRecover, onRestore, onDown
   }
   if (status.kind === 'error') {
     return (
-      <p className="mb-3 text-meta text-danger" role="alert" data-testid="editor-status">
+      <p className="mb-3 text-meta text-danger" role="alert" data-testid="editor-error">
         {status.message}
         {status.busy && <Button size="sm" variant="outline" className="ml-2" onClick={onRecover}>Modifica qui</Button>}
       </p>
     )
   }
-  const label = {
-    idle: '',
-    pending: 'Modifiche non salvate…',
-    saving: 'Salvo…',
-    saved: 'Salvato nella bozza',
-  }[status.kind]
-  return (
-    <p className="mb-3 h-4 text-meta text-muted-foreground" aria-live="polite" data-testid="editor-status" data-status={status.kind}>
-      {label}
-    </p>
-  )
+  return null
 }
 
 const linkButton = 'font-semibold text-link underline-offset-2 hover:underline'

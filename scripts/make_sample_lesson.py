@@ -85,7 +85,8 @@ UNITS = [
         "1.2",
         "Correggere il testo",
         "Leggi e correggi nello stesso posto. Prova adesso: fai clic su questa parola, **prova**, e riscrivila. "
-        "Dopo un secondo, in alto a destra compare **Salvato nella bozza**. **Esc** torna alla lettura.\n\n"
+        "Dopo un secondo, nella barra in alto il pallino diventa una spunta quando il testo è salvato "
+        "(passandoci sopra si legge lo stato). **Esc** torna alla lettura.\n\n"
         "Puoi riscrivere titoli e testo. Non aggiungere, togliere o spostare sezioni e unità: "
         "sono legate all'audio e allo Studio.\n\n"
         "Sotto il titolo di ogni unità c'è il timecode, il minuto della registrazione in cui comincia. "

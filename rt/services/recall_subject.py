@@ -297,8 +297,21 @@ def _turn_order(candidates: List[Dict[str, Any]], all_ids: List[int], last: Opti
     return sorted(candidates, key=lambda s: (all_ids.index(s["id"]) <= pos, all_ids.index(s["id"])))
 
 
+def parse_question_keys(raw: Optional[str]) -> Optional[Dict[int, set]]:
+    """"3:recall_000001,7:recall_000004" -> {3: {...}, 7: {...}}; None se non indicate."""
+    if raw is None:
+        return None
+    result: Dict[int, set] = {}
+    for key in raw.split(","):
+        lesson, question = split_question_key(key.strip())
+        if lesson is not None and question:
+            result.setdefault(lesson, set()).add(question)
+    return result
+
+
 def next_subject_question(materia: str, qtype, order: str = "mescolato",
-                          exclude: Optional[str] = None, channel: str = WEB) -> Optional[Dict[str, Any]]:
+                          exclude: Optional[str] = None, channel: str = WEB,
+                          only: Optional[Dict[int, set]] = None) -> Optional[Dict[str, Any]]:
     """Prossima domanda della materia (marcata come posta e annotata nella sessione per materia):
     {"lesson_id", "lesson_dir", "question"}, o None se nessuna lezione ha domande da porre di
     quel tipo. exclude è la domanda appena saltata ("<id lezione>:<id domanda>"): si passa alla
@@ -307,18 +320,22 @@ def next_subject_question(materia: str, qtype, order: str = "mescolato",
     from rt.services.recall_service import pending_count, pick_pending_question, type_value
     subject = normalize_subject(materia)
     lessons = [s for s in subject_lessons(subject) if _ready(s)]
-    candidates = [s for s in lessons if pending_count(s["path"], qtype, include_asked=channel == WEB) > 0]
+    if only is not None:  # ripasso mirato (es. le domande sbagliate): solo queste domande
+        lessons = [s for s in lessons if s["id"] in only]
+    ids = (lambda s: only[s["id"]]) if only is not None else (lambda s: None)
+    candidates = [s for s in lessons if pending_count(s["path"], qtype, include_asked=channel == WEB, question_ids=ids(s)) > 0]
     skipped_lesson, skipped_id = split_question_key(exclude) if exclude else (None, None)
     last = _last_lesson(subject, channel)
     if skipped_lesson is not None:
         last = skipped_lesson
     ordered = _turn_order(candidates, [s["id"] for s in lessons], last, order)
     if channel == WEB:
-        ordered.sort(key=lambda s: pending_count(s["path"], qtype) ==
-                     pending_count(s["path"], qtype, include_asked=False))
+        ordered.sort(key=lambda s: pending_count(s["path"], qtype, question_ids=ids(s)) ==
+                     pending_count(s["path"], qtype, include_asked=False, question_ids=ids(s)))
     for summary in ordered:
         question = pick_pending_question(summary["path"], qtype, order=order, current=False, include_asked=channel == WEB,
-                                         exclude_id=skipped_id if summary["id"] == skipped_lesson else None)
+                                         exclude_id=skipped_id if summary["id"] == skipped_lesson else None,
+                                         question_ids=ids(summary))
         if question is None:
             continue
         record_subject_question(subject, summary["id"], question.id, type_value(qtype), channel=channel)

@@ -87,9 +87,11 @@ def assert_editable(lesson_id: int, token: str | None = None) -> None:
             raise Conflict("document_edit_invalid", "La sessione di modifica non è più attiva: riapri l'editor.")
 
 
-def release(lesson_id: int, token: str) -> None:
+def release(lesson_id: int, token: str) -> bool:
     db = get_database()
     with session_scope(db) as session:
         row = session.get(Setting, _key(lesson_id))
         if row and row.value.get("token") == token:
             session.delete(row)
+            return True
+        return False

@@ -1,4 +1,4 @@
-import { BookOpen, Brain, Download, Image, Info, SearchX, ShieldCheck } from 'lucide-react'
+import { BookOpen, Brain, Check, Download, Image, Info, LoaderCircle, SearchX, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
@@ -8,7 +8,7 @@ import { LessonPageNavigation } from '@/components/shared/LessonPageNavigation'
 import { AudioPlayer } from '@/components/lesson/AudioPlayer'
 import { AudioProvider } from '@/components/lesson/audio'
 import { LessonPanel } from '@/components/lesson/LessonPanel'
-import type { LessonEditorActions } from '@/components/lesson/LessonEditor'
+import type { EditorSaveStatus, LessonEditorActions } from '@/components/lesson/LessonEditor'
 import { LessonOutline } from '@/components/lesson/LessonOutline'
 import { isRewriting, liveRewrite } from '@/components/lesson/lessonWorkflow'
 import { isPanelView, OPEN_QUESTIONS_EVENT, PANEL_ID, usePanelView, type PanelView } from '@/lib/lessonPanel'
@@ -52,6 +52,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
 import { LinkMenuButton } from '@/components/ui/menu'
+import { Tooltip } from '@/components/ui/tooltip'
 import { lessonTitle } from '@/lib/format'
 import { usePreference } from '@/lib/preferences'
 
@@ -359,6 +360,7 @@ export function LessonPage() {
   }, [id])
   const editorActions = useRef<LessonEditorActions | null>(null)
   const [editingDocument, setEditingDocument] = useState(false)
+  const [saveStatus, setSaveStatus] = useState<EditorSaveStatus>({ kind: 'idle' })
   const [droppedSourceFiles, setDroppedSourceFiles] = useState<File[]>([])
   const [storedPanel, storePanel] = usePanelView()
   const [params, setParams] = useSearchParams()
@@ -412,7 +414,7 @@ export function LessonPage() {
   const outline = useOutline(id, {
     enabled: !!lesson.data?.phases?.outline && lesson.data.phases.outline !== 'MISSING',
   })
-  const jobs = useJobs({ lesson_id: id, limit: 20 })
+  const jobs = useJobs({ lesson_id: id, limit: 20, include_documents: true })
   const dismissJob = useDismissJob()
   const dismissNotice = useDismissLessonNotice(id)
   const latestJob = jobs.data?.[0]
@@ -453,7 +455,7 @@ export function LessonPage() {
         muted
         titleAs="p"
         back={back}
-        actions={<LessonHeaderActions lesson={l} panel={panel} onToggle={toggle} />}
+        actions={<LessonHeaderActions lesson={l} panel={panel} onToggle={toggle} saveStatus={saveStatus} />}
       />
       <div data-lesson-drop-zone className={cn('flex-1 px-7 max-md:px-4 md:[@media(hover:hover)]:px-[76px]', panel && 'min-[900px]:pr-[calc(var(--rt-panel-width)+28px)]! max-xl:min-[900px]:[@media(hover:hover)]:pl-7! xl:[@media(hover:hover)]:pr-[calc(var(--rt-panel-width)+76px)]!')}>
         <LessonPageNavigation id={id} panel={panel} title={<>
@@ -477,7 +479,8 @@ export function LessonPage() {
                 </details>
               )}
               <div className="flex flex-wrap items-center gap-2">
-                {!hasMissingModelError(failedJob) && <RetryButton jobId={failedJob.id} />}
+                {/* Aggiornamento fonti: Riprendi ed Estendi/Ricostruisci sono nella riga dell'aggiornamento. */}
+                {!hasMissingModelError(failedJob) && failedJob.type !== 'update_lesson' && <RetryButton jobId={failedJob.id} />}
                 <MissingModelAction job={failedJob} />
                 <Button
                   variant="ghost"
@@ -547,7 +550,7 @@ export function LessonPage() {
           {outline.isError && !(outline.error instanceof ApiError && outline.error.code === 'outline_not_found') && <Alert tone="danger" className="mt-5">{errorMessage(outline.error)}<Button size="sm" variant="outline" onClick={() => void outline.refetch()}>Riprova</Button></Alert>}
           {outline.data && pendingOutline
             ? <LessonOutline key={outline.data.expires_at ?? JSON.stringify(outline.data.macro_sections)} lessonId={id} outline={outline.data} busy={!!job && isActive(job.state)} mock={job?.payload.mock === true || (typeof job?.payload.options === 'object' && job.payload.options != null && 'mock' in job.payload.options && job.payload.options.mock === true)} refresh={outline.refetch} />
-            : <DocumentCard lesson={l} outline={outline.data} job={job} failed={!!failedJob} actionsRef={editorActions} reviewOpen={panel === 'verifica'} classifierOpen={panel === 'classificatore'} onEditingChange={setEditingDocument} />}
+            : <DocumentCard lesson={l} outline={outline.data} job={job} failed={!!failedJob} actionsRef={editorActions} reviewOpen={panel === 'verifica'} classifierOpen={panel === 'classificatore'} onEditingChange={setEditingDocument} onSaveStatusChange={setSaveStatus} />}
         </LessonPageNavigation>
       </div>
       {l.has_audio && <AudioPlayer lessonId={id} panelOpen={!!panel} />}
@@ -597,8 +600,65 @@ export function LessonPage() {
   )
 }
 
+/** Indicatore fisso dello stato di salvataggio nella barra in alto (spazio sempre riservato). */
+function SaveStatusIndicator({ status }: { status: EditorSaveStatus }) {
+  const slotClass = 'inline-flex size-(--control-size) min-w-(--control-size) shrink-0 items-center justify-center'
+  if (status.kind === 'idle') {
+    return (
+      <span
+        className={slotClass}
+        data-testid="editor-status"
+        data-status="idle"
+        aria-hidden="true"
+      />
+    )
+  }
+  const label = status.kind === 'pending'
+    ? 'Modifiche da salvare'
+    : status.kind === 'saving'
+      ? 'Salvo…'
+      : status.kind === 'saved'
+        ? 'Salvato'
+        : `Errore: ${status.message}`
+  return (
+    <span className={slotClass}>
+      <Tooltip content={label} side="bottom" describe={false}>
+        {(trigger) => (
+          <span
+            {...trigger}
+            tabIndex={0}
+            role="img"
+            aria-label={label}
+            aria-live="polite"
+            data-testid="editor-status"
+            data-status={status.kind}
+            className="inline-flex size-5 items-center justify-center"
+          >
+            {status.kind === 'pending' && (
+              <span className="size-2 rounded-full bg-muted-foreground" aria-hidden />
+            )}
+            {status.kind === 'saving' && (
+              <LoaderCircle size={15} className="animate-spin text-muted-foreground" aria-hidden />
+            )}
+            {status.kind === 'saved' && (
+              <Check
+                size={15}
+                className={cn('text-success transition-opacity duration-500', status.fading && 'opacity-0')}
+                aria-hidden
+              />
+            )}
+            {status.kind === 'error' && (
+              <TriangleAlert size={15} className="text-danger" aria-hidden />
+            )}
+          </span>
+        )}
+      </Tooltip>
+    </span>
+  )
+}
+
 /** Azioni della lezione nell’ordine del wireframe Main. */
-function LessonHeaderActions({ lesson: l, panel, onToggle }: { lesson: Schemas['LessonDetail']; panel: PanelView | null; onToggle: (view: PanelView) => void }) {
+function LessonHeaderActions({ lesson: l, panel, onToggle, saveStatus }: { lesson: Schemas['LessonDetail']; panel: PanelView | null; onToggle: (view: PanelView) => void; saveStatus: EditorSaveStatus }) {
   const [exportStudy, setExportStudy] = usePreference('export.study', true)
   const sourcesQuery = useSources(l.id)
   const { dismissed: unusedDismissed } = useUnusedSourcesDismissed(l.id, sourcesQuery.data)
@@ -618,6 +678,7 @@ function LessonHeaderActions({ lesson: l, panel, onToggle }: { lesson: Schemas['
   }
   return (
     <div className="relative flex items-center gap-0.5" data-testid="lesson-actions">
+      <SaveStatusIndicator status={saveStatus} />
       <IconButton label="Domande" icon={Brain} active={panel === 'domande'} aria-expanded={panel === 'domande'} aria-controls={PANEL_ID} onClick={() => onToggle('domande')} />
       <IconLink label="Studio" icon={BookOpen} to={`/studio/lezione/${l.id}`} unavailable={reason(a.recall)} />
       <IconButton label="Arricchimento" icon={Image} active={panel === 'arricchimento'} aria-expanded={panel === 'arricchimento'} aria-controls={PANEL_ID} onClick={() => onToggle('arricchimento')} />
@@ -668,7 +729,7 @@ function LessonProgress({ lessonId, job, pendingOutline }: { lessonId: number; j
 const LessonEditor = lazy(() => import('@/components/lesson/LessonEditor').then((m) => ({ default: m.LessonEditor })))
 
 /** Documento della lezione: si legge e si modifica nello stesso posto, come in Obsidian. */
-function DocumentCard({ lesson: l, outline, job, failed = false, onEditingChange, actionsRef, reviewOpen, classifierOpen }: { outline?: Schemas['Outline']; job?: Schemas['Job']; failed?: boolean; classifierOpen: boolean; reviewOpen: boolean; actionsRef: RefObject<LessonEditorActions | null>; lesson: Schemas['LessonDetail']; onEditingChange: (editing: boolean) => void }) {
+function DocumentCard({ lesson: l, outline, job, failed = false, onEditingChange, onSaveStatusChange, actionsRef, reviewOpen, classifierOpen }: { outline?: Schemas['Outline']; job?: Schemas['Job']; failed?: boolean; classifierOpen: boolean; reviewOpen: boolean; actionsRef: RefObject<LessonEditorActions | null>; lesson: Schemas['LessonDetail']; onEditingChange: (editing: boolean) => void; onSaveStatusChange: (status: EditorSaveStatus) => void }) {
   const id = l.id
   const document = useLessonDocument(id)
   const running = !!job && isActive(job.state)
@@ -686,11 +747,6 @@ function DocumentCard({ lesson: l, outline, job, failed = false, onEditingChange
       {doc && !writing && (
         <>
           <LessonUpdateBar lessonId={id} />
-          {!doc.final && !live && (
-            <p className="mb-2 text-meta text-muted-foreground" data-testid="document-preview-note">
-              Bozza
-            </p>
-          )}
           <Suspense fallback={<DocumentSkeleton />}>
             <LessonEditor
               key={id}
@@ -704,6 +760,7 @@ function DocumentCard({ lesson: l, outline, job, failed = false, onEditingChange
               ready={l.phases.rewrite === 'VALID'}
               locked={running}
               onEditingChange={onEditingChange}
+              onSaveStatusChange={onSaveStatusChange}
             />
           </Suspense>
         </>

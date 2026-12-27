@@ -79,9 +79,9 @@ def write_yaml_atomic(path: PathLike, data: Dict[str, Any]) -> None:
 def validate_config() -> List[str]:
     """Carica e valida la configurazione in uso. Ritorna l'elenco degli errori (vuoto se ok)."""
     from pydantic import ValidationError
-    from rt.core.config import load_config
+    from rt.core.config import load_config_strict
     try:
-        load_config()
+        load_config_strict()
     except ValidationError as exc:
         return [f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in exc.errors()]
     except (OSError, ValueError, yaml.YAMLError) as exc:

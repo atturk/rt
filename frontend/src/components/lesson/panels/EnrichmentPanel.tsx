@@ -1,4 +1,4 @@
-import { Archive, CircleDot, FileText, FolderOpen, Image, Layers, LayoutGrid, ListTree, MapPin, Rows3, ScanEye, Sparkles, Upload, X } from 'lucide-react'
+import { Archive, CircleDot, Eye, EyeOff, FileText, FolderOpen, Image, Layers, LayoutGrid, ListTree, MapPin, Rows3, ScanEye, Sparkles, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
@@ -37,13 +37,22 @@ import { assetUrl, kindLabel } from '@/lib/enrichment'
 import { EDITOR_SCROLL_EVENT } from '@/lib/lessonPanel'
 import { cn } from '@/lib/utils'
 import { RT_SECTION_IMAGE_DRAG_TYPE } from '../imageSections'
-import { EDITOR_REMOVE_IMAGE_OCCURRENCE_EVENT } from '../lessonImages'
+import { IdeaRow } from '../IdeaRow'
+import {
+  EDITOR_ADD_IMAGE_TO_UNIT_EVENT,
+  EDITOR_CURSOR_STATE_EVENT,
+  EDITOR_MOVE_IMAGE_TO_UNIT_EVENT,
+  EDITOR_REMOVE_IMAGE_FROM_UNIT_EVENT,
+  EDITOR_REMOVE_IMAGE_OCCURRENCE_EVENT,
+  EDITOR_REQUEST_CURSOR_STATE_EVENT,
+} from '../lessonImages'
 import { MediaGallery } from './MediaGallery'
-import { groupMediaImages, sectionTitlesFromMarkdown, type MediaGrouping } from './mediaGalleryUtils'
+import { groupMediaImages, sectionTitlesFromMarkdown, unitsFromMarkdown, type MediaGrouping } from './mediaGalleryUtils'
 import { MediaSelectionBar } from './MediaSelectionBar'
 import { ImageInfoModal, type ImageInfoTarget } from '@/components/images/ImageInfoModal'
 import { DescribeHintDialog } from '@/components/images/DescribeHintDialog'
 import { usePreference } from '@/lib/preferences'
+import { useMarkEnrichmentPanelOpen } from '@/lib/enrichmentPanelOpen'
 
 const ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp,.heic,.gif,application/pdf,image/*'
 
@@ -74,6 +83,7 @@ function scrollToMedia(target: { imageName?: string | null; unitId?: string | nu
 export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const params = useParams()
   const id = lessonId ?? Number(params.lessonId)
+  useMarkEnrichmentPanelOpen()
 
   const images = useLessonImages(id)
   const refreshImages = useRefreshImages(id)
@@ -102,6 +112,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const [sectionDragActive, setSectionDragActive] = useState(false)
   const [selectedNames, setSelectedNames] = useState<Set<string>>(new Set())
   const [canInsertAtCursor, setCanInsertAtCursor] = useState(false)
+  const [editorEditable, setEditorEditable] = useState(false)
   const navigate = useNavigate()
   const sourcesQuery = useSources(id)
   const archiveSummary = useArchiveSummary(lessonQuery.data?.materia)
@@ -204,9 +215,10 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
       setMediaDragActive(false)
     }
     const onCursorState = (e: Event) => {
-      const custom = e as CustomEvent<{ hasCursor: boolean }>
+      const custom = e as CustomEvent<{ hasCursor: boolean; editable?: boolean }>
       if (custom.detail !== undefined) {
         setCanInsertAtCursor(Boolean(custom.detail.hasCursor))
+        setEditorEditable(Boolean(custom.detail.editable ?? custom.detail.hasCursor))
       }
     }
     const onMediaSelect = (e: Event) => {
@@ -220,14 +232,14 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
     window.addEventListener('dragend', onDragEnd)
     window.addEventListener(ENRICHMENT_MEDIA_DRAG_EVENT, onMediaDrag)
     window.addEventListener(ENRICHMENT_MEDIA_DROP_EVENT, onMediaDrop)
-    window.addEventListener('rt-editor-cursor-state', onCursorState)
+    window.addEventListener(EDITOR_CURSOR_STATE_EVENT, onCursorState)
     window.addEventListener('rt-media-select', onMediaSelect)
-    window.dispatchEvent(new CustomEvent('rt-editor-request-cursor-state'))
+    window.dispatchEvent(new CustomEvent(EDITOR_REQUEST_CURSOR_STATE_EVENT))
     return () => {
       window.removeEventListener('dragend', onDragEnd)
       window.removeEventListener(ENRICHMENT_MEDIA_DRAG_EVENT, onMediaDrag)
       window.removeEventListener(ENRICHMENT_MEDIA_DROP_EVENT, onMediaDrop)
-      window.removeEventListener('rt-editor-cursor-state', onCursorState)
+      window.removeEventListener(EDITOR_CURSOR_STATE_EVENT, onCursorState)
       window.removeEventListener('rt-media-select', onMediaSelect)
     }
   }, [])
@@ -259,6 +271,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
         in_assets: true,
         page: null,
         descritta: true,
+        foreign_source: false,
         unplaced: false,
         text_excerpt: '',
         interactive: isInteractive,
@@ -298,6 +311,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
     return true
   })
   const sectionTitles = sectionTitlesFromMarkdown(docQuery.data?.markdown)
+  const docUnits = unitsFromMarkdown(docQuery.data?.markdown)
   // Stesso ordine della galleria: l'indice che la galleria passa al visore punta all'immagine giusta.
   const displayedImages = groupMediaImages(filteredImages, mediaGrouping, sectionTitles).flatMap((g) => g.images)
   const placementLabel =
@@ -379,6 +393,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   }
 
   const handleOpenViewer = (flatIndex: number) => {
+    const unitTitleById = new Map((enrichment.data?.units ?? []).map((u) => [u.id, u.title]))
     const viewerImages = displayedImages.map((img) => {
       const enrichmentEl = enrichmentByName.get(img.name)
       const isInteractive = img.interactive || Boolean(
@@ -389,9 +404,16 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
       const interactiveUrl =
         img.interactiveUrl ||
         (isInteractive && enrichmentEl?.asset_html ? assetUrl(id, enrichmentEl.asset_html) : undefined)
+      const unitTitle = enrichmentEl ? unitTitleById.get(enrichmentEl.unit_id) : undefined
+      const subtitle = enrichmentEl
+        ? (unitTitle ? `${enrichmentEl.unit_id} · ${unitTitle}` : enrichmentEl.unit_id)
+        : undefined
       return {
         src: img.url,
+        snapshotUrl: isInteractive ? img.url : undefined,
         alt: img.alt_text || img.name,
+        caption: enrichmentEl?.title || undefined,
+        subtitle,
         docName: img.source_name || img.source || 'Media',
         pageNumber: img.page ?? undefined,
         interactiveUrl,
@@ -467,6 +489,46 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
 
   // Le pagine dei materiali (non copiate o copiate) si tolgono togliendo la fonte.
   const canDelete = imageList.some((img) => selectedNames.has(img.name) && img.in_assets && !img.source?.startsWith('material:'))
+
+  const handleMoveImageToUnit = (img: LessonImage, fromUnit: string, toUnit: string) => {
+    window.dispatchEvent(
+      new CustomEvent(EDITOR_MOVE_IMAGE_TO_UNIT_EVENT, {
+        detail: { name: img.name, fromUnit, toUnit },
+      }),
+    )
+  }
+
+  const handleAddImageToUnit = async (img: LessonImage, toUnit: string) => {
+    if (!img.in_assets) {
+      const sourceId = materialSourceId(img.source)
+      if (!sourceId || img.page == null) return
+      try {
+        const copied = await copyMaterialPage(id, sourceId, img.page)
+        window.dispatchEvent(
+          new CustomEvent(EDITOR_ADD_IMAGE_TO_UNIT_EVENT, {
+            detail: { name: copied.name, toUnit, alt_text: copied.alt_text },
+          }),
+        )
+        void refreshImages()
+      } catch {
+        // Pagina non copiata (job in corso): niente riferimento rotto nel testo.
+      }
+      return
+    }
+    window.dispatchEvent(
+      new CustomEvent(EDITOR_ADD_IMAGE_TO_UNIT_EVENT, {
+        detail: { name: img.name, toUnit, alt_text: img.alt_text || img.name },
+      }),
+    )
+  }
+
+  const handleRemoveImageFromUnit = (img: LessonImage, fromUnit: string) => {
+    window.dispatchEvent(
+      new CustomEvent(EDITOR_REMOVE_IMAGE_FROM_UNIT_EVENT, {
+        detail: { name: img.name, fromUnit },
+      }),
+    )
+  }
 
   const handleRemoveFromText = async () => {
     for (const el of selectedEnrichment) {
@@ -905,6 +967,8 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
             view={mediaView}
             grouping={mediaGrouping}
             sectionTitles={sectionTitles}
+            units={docUnits}
+            editable={editorEditable}
             onToggleSelect={(name) =>
               setSelectedNames((prev) => {
                 const next = new Set(prev)
@@ -933,6 +997,9 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
             onClearSelection={() => setSelectedNames(new Set())}
             onOpenViewer={handleOpenViewer}
             onScrollToMedia={scrollToMedia}
+            onMoveImageToUnit={handleMoveImageToUnit}
+            onAddImageToUnit={(img, toUnit) => void handleAddImageToUnit(img, toUnit)}
+            onRemoveImageFromUnit={handleRemoveImageFromUnit}
           />
         )}
 
@@ -990,14 +1057,29 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
           <h3 className="text-meta font-semibold uppercase tracking-wider text-muted-foreground">
             Idee per la lezione
           </h3>
-          <IconButton
-            label="Analizza la lezione"
-            icon={Sparkles}
-            className="size-7"
-            disabled={analyze.isPending || enrichmentOff}
-            unavailable={enrichmentOff ? 'Accendi il Classificatore Arricchimento in Impostazioni › Lavorazione' : null}
-            onClick={() => analyze.mutate()}
-          />
+          <div className="flex items-center gap-1">
+            {ignoredCount > 0 && (
+              <IconButton
+                label={
+                  showIgnored
+                    ? `Nascondi le ${ignoredCount} ignorate`
+                    : `Mostra le ${ignoredCount} ignorate`
+                }
+                icon={showIgnored ? EyeOff : Eye}
+                active={showIgnored}
+                className="size-7 min-w-7 [&_svg]:size-4"
+                onClick={() => setShowIgnored((prev) => !prev)}
+              />
+            )}
+            <IconButton
+              label="Analizza la lezione"
+              icon={Sparkles}
+              className="size-7 min-w-7 [&_svg]:size-4"
+              disabled={analyze.isPending || enrichmentOff}
+              unavailable={enrichmentOff ? 'Accendi il Classificatore Arricchimento in Impostazioni › Lavorazione' : null}
+              onClick={() => analyze.mutate()}
+            />
+          </div>
         </div>
 
         {analyze.isError && <ActionErrorAlert error={analyze.error} onDismiss={analyze.reset} />}
@@ -1005,44 +1087,17 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
           <JobProgress jobId={analyze.data.job_id} label="Analisi delle idee" onFinished={refreshEnrichment} />
         )}
 
-        <ul className="flex flex-col divide-y divide-border/60" aria-label="Elenco idee">
+        <ul className="flex flex-col gap-0.5" aria-label="Elenco idee">
           {visibleIdeas.map((e: Schemas['Element']) => (
-            <li key={e.id} className="flex flex-col gap-1.5 py-2.5">
-              <p className="text-meta text-muted-foreground">
-                {kindLabel(e.kind)} · unità {e.unit_id}
-              </p>
-              <p className="text-body font-medium">{e.title || e.description}</p>
-              <div className="flex items-center gap-2 pt-0.5">
-                {e.status !== 'ready' && !e.asset_image && (
-                  <Button
-                    size="sm"
-                    variant="default"
-                    disabled={generate.isPending}
-                    onClick={() => generate.mutate({ element_id: e.id })}
-                  >
-                    <Sparkles className="size-3" /> Genera
-                  </Button>
-                )}
-                {e.status === 'dismissed' ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={action.isPending}
-                    onClick={() => action.mutate({ element: e.id, action: 'restore' })}
-                  >
-                    Ripristina
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={action.isPending}
-                    onClick={() => action.mutate({ element: e.id, action: 'dismiss' })}
-                  >
-                    Ignora
-                  </Button>
-                )}
-              </div>
+            <li key={e.id}>
+              <IdeaRow
+                element={e}
+                generatePending={generate.isPending}
+                actionPending={action.isPending}
+                onGenerate={(elementId) => generate.mutate({ element_id: elementId })}
+                onDismiss={(elementId) => action.mutate({ element: elementId, action: 'dismiss' })}
+                onRestore={(elementId) => action.mutate({ element: elementId, action: 'restore' })}
+              />
             </li>
           ))}
         </ul>
@@ -1051,16 +1106,6 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
           <p className="text-meta text-muted-foreground">
             Nessuna idea.
           </p>
-        )}
-
-        {ignoredCount > 0 && (
-          <button
-            type="button"
-            className="self-start text-meta text-link hover:underline"
-            onClick={() => setShowIgnored(!showIgnored)}
-          >
-            {showIgnored ? 'Nascondi le idee ignorate' : `Mostra le ${ignoredCount} idee ignorate`}
-          </button>
         )}
       </div>
     </div>

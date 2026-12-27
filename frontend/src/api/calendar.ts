@@ -193,7 +193,7 @@ export type CalendarPasteEntry = Schemas['CalendarPasteEntry']
 export type CalendarImportResult = Schemas['CalendarImportResult']
 export const calendarTransferApi = {
   year: (start: string): Promise<CalendarYearWeek[]> => unwrap(api.GET('/api/v1/calendar/year', { params: { query: { start } } })),
-  paste: (weeks: string[], entries: CalendarPasteEntry[]) => unwrap(api.POST('/api/v1/calendar/paste', { body: { weeks, entries } })),
+  paste: (weeks: string[], entries: CalendarPasteEntry[], days?: number[]) => unwrap(api.POST('/api/v1/calendar/paste', { body: { weeks, entries, ...(days ? { days } : {}) } })),
   export: (): Promise<CalendarSchedule> => unwrap(api.GET('/api/v1/calendar/export')),
   import: (data: Record<string, unknown>, dry_run: boolean, from?: string, to?: string): Promise<CalendarImportResult> => unwrap(api.POST('/api/v1/calendar/import', {
     body: { data, dry_run, ...(from ? { from, to } : {}) },
@@ -204,7 +204,7 @@ export function useCalendarYear(start: string, enabled = true) {
 }
 export function usePasteCalendar() {
   const client = useQueryClient()
-  return useMutation({ mutationFn: ({ weeks, entries }: { weeks: string[]; entries: CalendarPasteEntry[] }) => calendarTransferApi.paste(weeks, entries),
+  return useMutation({ mutationFn: ({ weeks, entries, days }: { weeks: string[]; entries: CalendarPasteEntry[]; days?: number[] }) => calendarTransferApi.paste(weeks, entries, days),
     onSuccess: () => { void client.invalidateQueries({ queryKey: calendarKeys.all }); void client.invalidateQueries({ queryKey: subjectsKeys.all }) },
   })
 }

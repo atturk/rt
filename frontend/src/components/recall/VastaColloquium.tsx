@@ -1,14 +1,12 @@
-import { ChevronDown, Info, Mic, X } from 'lucide-react'
+import { ChevronDown, Info, Mic } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 
 import type { RecallRoundRecord } from '@/api/recall'
 import { MathText } from '@/components/MathText'
-import { VoiceRecorder } from '@/components/VoiceRecorder'
-import { Button } from '@/components/ui/button'
-import { IconButton } from '@/components/ui/icon-button'
 import { formatVastaGrade } from '@/lib/recall'
 import { cn } from '@/lib/utils'
+import { AnswerComposer } from './AnswerComposer'
 import { PointsStepper, type PointStatus } from './PointsStepper'
 
 export interface VastaFinalState {
@@ -48,12 +46,11 @@ export function VastaIntermediateThread({
   evaluating,
   writtenAnswer,
   onWrittenAnswerChange,
-  showVoiceRecorder,
-  onShowVoiceRecorderChange,
   onSubmitWritten,
-  onSubmitVoice,
   onDontKnow,
   submitShortcut,
+  lessonId,
+  resetKey,
 }: {
   points: string[]
   rounds: RecallRoundRecord[]
@@ -62,12 +59,11 @@ export function VastaIntermediateThread({
   evaluating: boolean
   writtenAnswer: string
   onWrittenAnswerChange: (value: string) => void
-  showVoiceRecorder: boolean
-  onShowVoiceRecorderChange: (open: boolean) => void
   onSubmitWritten: () => void
-  onSubmitVoice: (audio: File) => void
   onDontKnow: () => void
   submitShortcut: string
+  lessonId: number
+  resetKey: string
 }) {
   const coveredSet = new Set(covered)
   const missingCount = Math.max(0, points.length - coveredSet.size)
@@ -132,71 +128,19 @@ export function VastaIntermediateThread({
 
               {!evaluating && (
                 <div className="border-t border-warning/25 pt-3">
-                  {!showVoiceRecorder ? (
-                    <div className="flex flex-col gap-2">
-                      <textarea
-                        value={writtenAnswer}
-                        onChange={(e) => onWrittenAnswerChange(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
-                            e.preventDefault()
-                            e.stopPropagation()
-                            if (writtenAnswer.trim() && !busy) {
-                              onSubmitWritten()
-                            }
-                          }
-                        }}
-                        placeholder="Completa la tua risposta…"
-                        rows={3}
-                        aria-label="Completa la tua risposta"
-                        disabled={busy}
-                        className="block w-full resize-y rounded-md border bg-card p-3 text-body placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                      />
-                      <div className="flex items-center justify-between gap-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => onShowVoiceRecorderChange(true)}
-                          className="text-muted-foreground hover:text-foreground"
-                        >
-                          <Mic className="mr-1.5 size-4" aria-hidden />
-                          Rispondi a voce
-                        </Button>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={busy}
-                            onClick={onDontKnow}
-                            className="text-muted-foreground hover:text-foreground"
-                          >
-                            Non lo so
-                          </Button>
-                          <Button
-                            variant="default"
-                            disabled={!writtenAnswer.trim() || busy}
-                            onClick={onSubmitWritten}
-                            title={submitShortcut}
-                          >
-                            Rispondi
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="rounded-lg border bg-card p-4">
-                      <div className="mb-2 flex items-center justify-between">
-                        <span className="text-meta font-medium">Registra o carica audio</span>
-                        <IconButton
-                          label="Annulla vocale"
-                          icon={X}
-                          onClick={() => onShowVoiceRecorderChange(false)}
-                        />
-                      </div>
-                      <VoiceRecorder onRecorded={onSubmitVoice} disabled={busy} />
-                    </div>
-                  )}
+                  <AnswerComposer
+                    value={writtenAnswer}
+                    onChange={onWrittenAnswerChange}
+                    onSubmit={onSubmitWritten}
+                    onDontKnow={onDontKnow}
+                    busy={busy}
+                    placeholder="Completa la tua risposta…"
+                    ariaLabel="Completa la tua risposta"
+                    rows={3}
+                    submitShortcut={submitShortcut}
+                    lessonId={lessonId}
+                    resetKey={resetKey}
+                  />
                 </div>
               )}
             </div>

@@ -13,6 +13,7 @@ pausa/ripresa (.part) e eliminazione.
 """
 from __future__ import annotations
 
+import glob
 import hashlib
 import importlib.util
 import json
@@ -27,7 +28,7 @@ import tarfile
 import tempfile
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape as xml_escape
@@ -55,7 +56,7 @@ MACPARAKEET_MODEL_APPROX_BYTES = 480 * 1024 * 1024
 MACPARAKEET_APPROX_BYTES = MACPARAKEET_TARBALL_BYTES + MACPARAKEET_MODEL_APPROX_BYTES
 
 TRANSCRIPTION_APPROX_BYTES = 900 * 1024 * 1024
-BROWSER_APPROX_BYTES = 110 * 1024 * 1024
+BROWSER_APPROX_BYTES = 139 * 1024 * 1024
 
 # Versione fissa e collaudata con RT: si cambia solo in una beta. Serve il numero completo
 # della build perché l'archivio di LibreOffice usa quello (old/26.8.3.1/…), mentre la cartella
@@ -110,6 +111,7 @@ class _ActiveDownload:
     thread: threading.Thread
     cancel_event: threading.Event
     process: Optional[subprocess.Popen[Any]] = None
+    aborts: List[Callable[[], None]] = field(default_factory=list)
 
     @property
     def cancelled(self) -> bool:
@@ -117,6 +119,11 @@ class _ActiveDownload:
 
     def cancel(self) -> None:
         self.cancel_event.set()
+        for abort in list(self.aborts):
+            try:
+                abort()
+            except Exception:
+                pass
         proc = self.process
         if proc is not None and proc.poll() is None:
             try:
@@ -128,9 +135,26 @@ class _ActiveDownload:
 class _CancelFlag:
     """Oggetto compatibile con cancel_token di onnx_stt (attributo .cancelled e raise_if_cancelled)."""
 
-    def __init__(self, event: threading.Event, inner: Optional[Any] = None):
+    def __init__(self, event: threading.Event, inner: Optional[Any] = None,
+                 aborts: Optional[List[Callable[[], None]]] = None):
         self._event = event
         self._inner = inner
+        self._aborts = aborts
+
+    def on_cancel(self, abort: Callable[[], None]) -> Callable[[], None]:
+        """Registra cosa interrompere subito con Pausa (es. la connessione del download)."""
+        aborts = self._aborts
+        if aborts is None:
+            return lambda: None
+        aborts.append(abort)
+        if self._event.is_set():
+            abort()
+
+        def unregister() -> None:
+            if abort in aborts:
+                aborts.remove(abort)
+
+        return unregister
 
     @property
     def cancelled(self) -> bool:
@@ -301,6 +325,9 @@ def cleanup_old_browsers(target: Optional[str] = None) -> int:
     if not os.path.isdir(folder):
         return 0
     current_rev = current_playwright_headless_revision()
+    # Finché la revisione nuova non c'è, la vecchia resta: è il browser di riserva per PDF e
+    # arricchimento se il download fallisce (prima si cancellava subito e RT restava senza).
+    keep_old_shell = not (current_rev and os.path.isdir(os.path.join(folder, f"chromium_headless_shell-{current_rev}")))
     freed = 0
     removed: List[str] = []
     for name in sorted(os.listdir(folder)):
@@ -311,7 +338,7 @@ def cleanup_old_browsers(target: Optional[str] = None) -> int:
             remove = True
         elif name.startswith("chromium_headless_shell-"):
             rev = name[len("chromium_headless_shell-"):]
-            if current_rev and rev != current_rev:
+            if current_rev and rev != current_rev and not keep_old_shell:
                 remove = True
         if not remove:
             continue
@@ -839,6 +866,15 @@ def _component_meta(component_id: str) -> Dict[str, Any]:
     raise ComponentNotFound(f"Componente sconosciuto: {component_id}")
 
 
+def _killed_download_error(saved: Dict[str, Any]) -> bool:
+    """Errore salvato da versioni precedenti quando il download era stato ucciso da fuori.
+
+    Non è un errore vero (RT chiuso a forza): conta come interrotto, così riparte da solo.
+    """
+    error = str(saved.get("error") or "")
+    return "(codice 4294967295)" in error or "(codice -" in error
+
+
 def get_component(component_id: str) -> Dict[str, Any]:
     meta = _component_meta(component_id)
     saved = _read_all_states().get(component_id) or {}
@@ -876,7 +912,7 @@ def get_component(component_id: str) -> Dict[str, Any]:
         eta_seconds = None
         eta_label = None
         error = None
-    elif saved.get("state") == "error":
+    elif saved.get("state") == "error" and not _killed_download_error(saved):
         state = "error"
         downloaded = max(int(saved.get("downloaded_bytes") or 0), disk_bytes)
         total = saved.get("total_bytes")
@@ -1154,16 +1190,24 @@ def _download_resumable_file(
             total_hint = start_at + int(content_len)
         mode = "ab" if start_at > 0 else "wb"
         downloaded = start_at
-        with open(part_path, mode) as stream:
-            for chunk in resp.iter_content(chunk_size=64 * 1024):
-                if cancel_token is not None and getattr(cancel_token, "cancelled", False):
-                    raise RuntimeError(cancel_message)
-                if not chunk:
-                    continue
-                stream.write(chunk)
-                downloaded += len(chunk)
-                if on_bytes:
-                    on_bytes(downloaded, total_hint)
+        cancelled = lambda: cancel_token is not None and getattr(cancel_token, "cancelled", False)  # noqa: E731
+        with open(part_path, mode) as stream, onnx_stt.abort_on_cancel(resp, cancel_token):
+            try:
+                for chunk in resp.iter_content(chunk_size=64 * 1024):
+                    if cancelled():
+                        raise RuntimeError(cancel_message)
+                    if not chunk:
+                        continue
+                    stream.write(chunk)
+                    downloaded += len(chunk)
+                    if on_bytes:
+                        on_bytes(downloaded, total_hint)
+            except Exception:
+                if cancelled():
+                    raise RuntimeError(cancel_message) from None
+                raise
+            if cancelled():
+                raise RuntimeError(cancel_message)
 
     def _download_from_zero() -> None:
         _remove_part(part_path)
@@ -1601,6 +1645,23 @@ def _parse_playwright_progress(line: str) -> Tuple[Optional[int], Optional[int]]
     return pct, total_bytes
 
 
+def _playwright_partial_zip_bytes(env: Dict[str, str], since: float) -> int:
+    """Byte già scaricati dello zip temporaneo di Playwright (tmp/playwright-download-*/…zip).
+
+    Senza terminale Playwright scrive l'avanzamento solo ogni 10%: lo zip parziale dà i byte veri.
+    """
+    tmp = env.get("TMPDIR") or env.get("TEMP") or env.get("TMP") or tempfile.gettempdir()
+    best = 0
+    for zip_path in glob.glob(os.path.join(tmp, "playwright-download-*", "playwright-download-chromium*.zip")):
+        try:
+            st = os.stat(zip_path)
+        except OSError:
+            continue
+        if st.st_mtime >= since - 5:
+            best = max(best, int(st.st_size))
+    return best
+
+
 def run_browser_download_sync(
     cancel_event: Optional[threading.Event] = None,
     active_entry: Optional[_ActiveDownload] = None,
@@ -1636,6 +1697,12 @@ def run_browser_download_sync(
     os.makedirs(target, exist_ok=True)
     env = {**os.environ, "PLAYWRIGHT_BROWSERS_PATH": target}
     kwargs: Dict[str, Any] = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
+    if sys.platform == "win32":
+        try:
+            from playwright._impl._driver import get_driver_env
+            env = {**get_driver_env(), "PLAYWRIGHT_BROWSERS_PATH": target}
+        except Exception:
+            pass
 
     _write_component_state(BROWSER_ID, {
         "state": "downloading",
@@ -1658,11 +1725,53 @@ def run_browser_download_sync(
     known_total = BROWSER_APPROX_BYTES
     tracker = onnx_stt.DownloadLogTracker("browser", BROWSER_APPROX_BYTES)
     tracker.start()
+    started_wall = time.time()
+    progress_lock = threading.Lock()
+    last_bytes = 0
+    poll_stop = threading.Event()
+
+    def emit_progress(done_bytes: int, force: bool = False) -> None:
+        nonlocal last_emit, last_pct, last_bytes
+        with progress_lock:
+            done_bytes = max(last_bytes, min(int(done_bytes), known_total))
+            pct = min(100, int(done_bytes * 100 / known_total)) if known_total else 0
+            tracker.update(done_bytes, total_bytes=known_total)
+            now = time.monotonic()
+            if not force and (done_bytes == last_bytes or now - last_emit < 0.5):
+                return
+            last_emit = now
+            last_pct = pct
+            last_bytes = done_bytes
+            elapsed = now - started
+            eta_seconds = None
+            eta_label = None
+            if elapsed >= 2.0 and 0 < done_bytes < known_total:
+                eta_seconds = elapsed * (known_total - done_bytes) / done_bytes
+                eta_label = onnx_stt._format_eta_short(eta_seconds)
+            _write_component_state(BROWSER_ID, {
+                "state": "downloading",
+                "auto_resume": True,
+                "downloaded_bytes": done_bytes,
+                "total_bytes": known_total,
+                "percent": pct,
+                "eta_seconds": eta_seconds,
+                "eta_label": eta_label,
+                "error": None,
+            })
+
+    def poll_partial_zip() -> None:
+        while not poll_stop.wait(1.0):
+            try:
+                size = _playwright_partial_zip_bytes(env, started_wall)
+                if size > 0:
+                    emit_progress(min(size, int(known_total * 0.99)))
+            except Exception:
+                pass
 
     try:
         with open(log_file_path, "a", encoding="utf-8") as log_stream:
             proc = subprocess.Popen(
-                [sys.executable, "-m", "playwright", "install", "chromium", "--only-shell"],
+                _playwright_install_command(),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 stdin=subprocess.DEVNULL,
@@ -1672,6 +1781,7 @@ def run_browser_download_sync(
             if active_entry is not None:
                 active_entry.process = proc
             _write_component_state(BROWSER_ID, {"pid": proc.pid, "helper_pid": os.getpid()})
+            threading.Thread(target=poll_partial_zip, daemon=True).start()
 
             buf = b""
             assert proc.stdout is not None
@@ -1698,33 +1808,28 @@ def run_browser_download_sync(
                     if total_b:
                         known_total = total_b
                     if pct is not None:
-                        tracker.update(int(known_total * pct / 100), total_bytes=known_total)
-                        now = time.monotonic()
-                        if pct != last_pct and (now - last_emit >= 0.5 or pct in (0, 100)):
-                            last_emit = now
-                            last_pct = pct
-                            elapsed = now - started
-                            eta_seconds = None
-                            eta_label = None
-                            if elapsed >= 2.0 and 0 < pct < 100:
-                                eta_seconds = elapsed * (100 - pct) / pct
-                                eta_label = onnx_stt._format_eta_short(eta_seconds)
-                            _write_component_state(BROWSER_ID, {
-                                "state": "downloading",
-                                "auto_resume": True,
-                                "downloaded_bytes": int(known_total * pct / 100),
-                                "total_bytes": known_total,
-                                "percent": pct,
-                                "eta_seconds": eta_seconds,
-                                "eta_label": eta_label,
-                                "error": None,
-                            })
+                        emit_progress(int(known_total * pct / 100), force=pct in (0, 100))
             rc = proc.wait()
+            poll_stop.set()
         if cancelled or (cancel_event is not None and cancel_event.is_set()):
             tracker.fail("annullato")
             _write_component_state(BROWSER_ID, {
                 "state": "paused",
                 "auto_resume": False,
+                "pid": None,
+                "helper_pid": None,
+                "eta_seconds": None,
+                "eta_label": None,
+                "error": None,
+            })
+            return False
+        if rc < 0 or rc == 0xFFFFFFFF:
+            # Processo ucciso dall'esterno (RT chiuso a forza, spegnimento): non è un errore del
+            # download, al prossimo avvio riparte da solo invece di restare «interrotto al 0%».
+            tracker.fail("interrotto")
+            _write_component_state(BROWSER_ID, {
+                "state": "interrupted",
+                "auto_resume": True,
                 "pid": None,
                 "helper_pid": None,
                 "eta_seconds": None,
@@ -1761,6 +1866,7 @@ def run_browser_download_sync(
         })
         return True
     except BaseException as exc:
+        poll_stop.set()
         tracker.fail(onnx_stt.download_fail_reason(exc))
         if proc is not None and proc.poll() is None:
             try:
@@ -1817,7 +1923,7 @@ def _run_transcription_thread(active_entry: _ActiveDownload) -> None:
                 "error": None,
             })
             return
-        _download_transcription_under_lock(cancel_token=_CancelFlag(active_entry.cancel_event))
+        _download_transcription_under_lock(cancel_token=_CancelFlag(active_entry.cancel_event, aborts=active_entry.aborts))
     except RuntimeError as exc:
         if "annullat" in str(exc).lower():
             _write_component_state(TRANSCRIPTION_ID, {
@@ -1880,7 +1986,7 @@ def _run_macparakeet_thread(active_entry: _ActiveDownload) -> None:
             })
             return
         _download_macparakeet_under_lock(
-            cancel_token=_CancelFlag(active_entry.cancel_event),
+            cancel_token=_CancelFlag(active_entry.cancel_event, aborts=active_entry.aborts),
             active_entry=active_entry,
         )
     except RuntimeError as exc:
@@ -1987,6 +2093,30 @@ def ensure_libreoffice_vc_runtime(program_dir: str) -> None:
                 shutil.copy2(source, dest)
             except OSError as exc:
                 logger.warning("Copia di %s per LibreOffice non riuscita: %s", name, exc)
+
+
+def _promote_dir_with_retry(src: str, dst: str, timeout: float = 30.0) -> None:
+    """Sposta la cartella estratta al suo posto. Su Windows la rinomina fallisce («Accesso negato»)
+    finché un file dentro è aperto: il soffice.bin della conversione di prova che si sta chiudendo
+    o l'antivirus che controlla i file appena estratti. Si riprova per un po' prima di arrendersi."""
+    deadline = time.monotonic() + timeout
+    delay = 0.25
+    while True:
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError as exc:
+            if time.monotonic() >= deadline:
+                logger.warning("Spostamento di %s in %s non riuscito: %s", src, dst, exc)
+                # Verifica: l'estrazione resta su disco e Riprova la riusa.
+                raise ComponentVerificationError(
+                    "Windows sta ancora usando i file del convertitore (forse l'antivirus li sta "
+                    "controllando). Riprova tra qualche secondo.",
+                    detail=str(exc),
+                ) from None
+            time.sleep(delay)
+            delay = min(delay * 2, 2.0)
+            shutil.rmtree(dst, ignore_errors=True)
 
 
 def _extract_libreoffice_windows(msi_path: str, partial_dir: str) -> str:
@@ -2382,7 +2512,7 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
                 _verify_libreoffice_binary(exe_in_partial)
             shutil.rmtree(final_dir, ignore_errors=True)
             os.makedirs(os.path.dirname(final_dir), exist_ok=True)
-            os.replace(partial_dir, final_dir)
+            _promote_dir_with_retry(partial_dir, final_dir)
         except ComponentVerificationError:
             # Se la verifica fallisce, non cancelliamo subito l'estrazione né il .part: su Riprova si riusano.
             raise
@@ -2440,7 +2570,7 @@ def _run_libreoffice_thread(active_entry: _ActiveDownload) -> None:
                 "error_detail": None,
             })
             return
-        _download_libreoffice_under_lock(cancel_token=_CancelFlag(active_entry.cancel_event))
+        _download_libreoffice_under_lock(cancel_token=_CancelFlag(active_entry.cancel_event, aborts=active_entry.aborts))
     except RuntimeError as exc:
         if "annullat" in str(exc).lower():
             _write_component_state(LIBREOFFICE_ID, {
@@ -2568,6 +2698,16 @@ def cancel_download(component_id: str) -> Dict[str, Any]:
 
     if entry is not None and entry.thread.is_alive():
         entry.thread.join(timeout=2.0)
+    if entry is not None and not entry.thread.is_alive():
+        # Windows: la rimozione del lock può fallire per un attimo (file in uso, antivirus) e il
+        # lock rimasto farebbe sembrare il download ancora attivo per 30 s.
+        lpath = lock_path_for(component_id)
+        for _ in range(10):
+            if not os.path.exists(lpath) or _lock_owner_pid(lpath) != os.getpid():
+                break
+            release_file_lock(lpath)
+            if os.path.exists(lpath):
+                time.sleep(0.1)
 
     if component_id == TRANSCRIPTION_ID:
         ready = onnx_stt.model_ready()
@@ -2702,6 +2842,22 @@ def engine_component_id() -> Optional[str]:
     if effective == "parakeet":
         return TRANSCRIPTION_ID
     return None
+
+
+def _playwright_install_command() -> List[str]:
+    """Comando che scarica chromium-headless-shell.
+
+    Su Windows chiama direttamente node.exe del driver: con «python -m playwright» il nodo
+    nipote non eredita CREATE_NO_WINDOW e apre una console nera accanto a RT.
+    """
+    if sys.platform == "win32":
+        try:
+            from playwright._impl._driver import compute_driver_executable
+            node, cli = compute_driver_executable()
+            return [node, cli, "install", "chromium", "--only-shell"]
+        except Exception:
+            pass
+    return [sys.executable, "-m", "playwright", "install", "chromium", "--only-shell"]
 
 
 def auto_download_targets() -> List[str]:

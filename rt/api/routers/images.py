@@ -40,6 +40,7 @@ class LessonImage(BaseModel):
     unplaced: bool = Field(False, description="True se la pagina dei materiali non è stata collocata automaticamente")
     suggested_macro: Optional[str] = Field(None, description="Macro unità più probabile per i materiali non collocati")
     text_excerpt: str = Field("", description="Estratto di testo per pagine dei materiali senza immagine")
+    foreign_source: bool = Field(False, description="True se il file sorgente sembra appartenere a un'altra lezione")
 
 
 class LessonImages(BaseModel):
@@ -172,6 +173,22 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
 
     images: list[LessonImage] = []
     processed_desc_hashes = set()
+    covered_by_group: dict[str, dict[str, float]] = {}
+    try:
+        from rt.pipeline.image_decision import load_cache as load_image_decisions
+        decisions = load_image_decisions(lesson_dir)
+    except Exception:
+        decisions = {}
+
+    def _record_covered(group_name: str, source_tag: str, image_hash: str) -> None:
+        if not source_tag.startswith(("pdf:", "folder:", "material:")):
+            return
+        entry = decisions.get(image_hash)
+        if not isinstance(entry, dict):
+            return
+        cov = entry.get("covered")
+        if isinstance(cov, (int, float)) and not isinstance(cov, bool):
+            covered_by_group.setdefault(group_name, {})[image_hash] = float(cov)
 
     # 1. Pagine delle fonti materiali
     from rt.core.archive import file_type
@@ -215,10 +232,12 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
                     if (is_unplaced and unplaced_entry and unplaced_entry.get("macro_id") is not None)
                     else None
                 )
+                img_source = str(found_desc.get("source") or f"material:{src.id}:{num}")
+                _record_covered(src_name, img_source, found_hash)
                 images.append(LessonImage(
                     name=name,
                     url=_asset_url(lesson_id, name),
-                    source=str(found_desc.get("source") or f"material:{src.id}:{num}"),
+                    source=img_source,
                     source_name=src_name,
                     page=num,
                     in_assets=True,
@@ -325,6 +344,8 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
             if (is_unplaced and unplaced_entry and unplaced_entry.get("macro_id") is not None)
             else None
         )
+        if not desc.get("crop_of"):
+            _record_covered(group_name, s_tag, h)
         images.append(LessonImage(
             name=name,
             url=_asset_url(lesson_id, name),
@@ -343,6 +364,16 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
             unplaced=is_unplaced,
             suggested_macro=suggested_macro,
         ))
+
+    foreign_groups = {
+        group_name
+        for group_name, scores in covered_by_group.items()
+        if len(scores) >= 5 and sum(1 for c in scores.values() if c < 0.5) * 10 > len(scores) * 7
+    }
+    if foreign_groups:
+        for img in images:
+            if img.source.startswith(("pdf:", "folder:", "material:")) and img.source_name in foreign_groups:
+                img.foreign_source = True
 
     def sort_key(img: LessonImage):
         priority = 0

@@ -16,6 +16,7 @@ const mockImage: LessonImage = {
   units: ['1.2'],
   in_assets: true,
   descritta: true,
+  foreign_source: false,
   unplaced: false,
   text_excerpt: '',
 }

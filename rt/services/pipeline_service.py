@@ -327,8 +327,8 @@ def automatic_enrichment(lesson_dir: str, mock: bool, ctx: RunContext,
     cfg = load_config()
     from rt.core.config import classifier_job
     enrichment_mode = classifier_job(cfg, "enrichment").mode
-    if enrichment_mode == "off":
-        return {"skipped": "disabled"}
+    # Chi attiva «Arricchimento» nella Nuova lezione lo chiede esplicitamente: l'esploratore è un modello
+    # normale (Arricchitore), quindi la modalità del modello decisionale non lo spegne.
     should_run = (with_enrichment is True) or (with_enrichment is None and enrichment_mode == "pipeline")
     if not should_run:
         return {"skipped": "manual" if enrichment_mode == "manual" else "disabled"}

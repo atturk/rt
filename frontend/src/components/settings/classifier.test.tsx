@@ -54,3 +54,29 @@ it('salva subito la lettura delle pagine delle fonti come immagine', async () =>
   await userEvent.click(screen.getByRole('menuitemradio', { name: 'Immagine' }))
   await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/settings/classifier', { body: expect.objectContaining({ material_pages_reader: 'image' }) }))
 })
+
+it('propone il modello decisionale consigliato nel campo condiviso tramite datalist', async () => {
+  const initial = { model: 'typesafe/jev-1.13', credential: 'OpenRouter', timeout_seconds: 30, jobs: { images: { mode: 'manual' } } }
+  vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+    if (path.endsWith('/classifier')) return Promise.resolve(ok(initial))
+    if (path === '/api/v1/settings/connections/{name}/catalog') {
+      return Promise.resolve(ok([
+        { id: 'typesafe/jev-1.13', name: 'Jev 1.13', recommended: true, recommended_rank: 0, output_modalities: ['decisions'] },
+        { id: 'typesafe/jev-1.14', name: 'Jev 1.14', recommended: true, recommended_rank: 1, output_modalities: ['decisions'] },
+      ]))
+    }
+    return Promise.resolve(ok({
+      credentials: [{ name: 'OpenRouter', set: true }],
+      connections: [{ name: 'OpenRouter', provider: 'openrouter', base_url: 'https://openrouter.ai/api/v1', models: [], credentials: [{ name: 'OpenRouter', set: true }], supports_batch: false }],
+    }))
+  }) as never)
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ClassifierSettingsSection /></QueryClientProvider>)
+  const input = await screen.findByLabelText('Modello condiviso')
+  const listId = input.getAttribute('list')
+  expect(listId).toBeTruthy()
+  const datalist = document.getElementById(listId!)
+  await waitFor(() => {
+    const values = Array.from(datalist!.querySelectorAll('option')).map(opt => opt.getAttribute('value'))
+    expect(values).toEqual(['typesafe/jev-1.13', 'typesafe/jev-1.14'])
+  })
+})

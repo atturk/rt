@@ -14,7 +14,7 @@ router = APIRouter(tags=["calendar"])
 @router.get(
     "/calendar/week",
     response_model=schemas.CalendarWeekView,
-    summary="Vista settimanale del calendario (lun–ven) con stati, lezioni e riassunto",
+    summary="Vista settimanale del calendario (lun–dom) con stati, lezioni e riassunto",
 )
 def get_week_view(
     _actor: Actor,

@@ -26,9 +26,17 @@ Sotto la barra in alto c'è un trattino per ogni unità. Il colore è lo stato, 
 
 Se la lezione ha segnalazioni aperte nella Verifica, compare la banda **N punti da verificare** con **Apri Verifica**.
 
+### Più unità insieme
+
+1. Tieni premuto **⇧** e usa **←** o **→**, oppure **⇧clic** su un trattino. I trattini selezionati diventano spessi; il testo resta quello dell'unità da cui sei partito.
+2. **S** cambia lo stato di tutte. Se gli stati sono diversi, il primo **S** li rende uguali a quello dell'unità di partenza; i successivi li cambiano insieme.
+3. **⌘K** copia le keywords di tutte, una per riga, senza doppioni. **⌥⌘C** copia tutte le unità in Markdown.
+
+La selezione resta nella lezione aperta. Torna a una sola unità con un clic nel testo o con **Esc**. **←** e **→** senza **⇧** vanno all'unità prima o dopo la selezione. In modalità zen non c'è.
+
 ## Testo dell'unità
 
-Sotto il titolo c'è il minuto della registrazione in cui comincia l'unità. Se all'unità sono state collocate immagini dei materiali, **Mostra le immagini** (tasto **M**) le apre in una striscia. In fondo all'unità trovi le immagini generate dall'[Arricchimento](/guida/arricchimento).
+Sotto il titolo c'è il minuto della registrazione in cui comincia l'unità. Se all'unità sono state collocate immagini dei materiali, **Mostra le immagini** (tasto **M**) le apre in una striscia. In fondo all'unità trovi le immagini generate dall'[Arricchimento](/guida/arricchimento). Tasto destro su un'immagine, qui o nel visore, › **Copia immagine** la copia a piena risoluzione.
 
 **+** e **−** cambiano la grandezza del testo, dall'80% al 200%. Font e grandezza di partenza sono in **Impostazioni › Aspetto e lettura › Testo dello Studio**.
 
@@ -72,7 +80,7 @@ La chat non si apre in modalità zen né nella lettura veloce.
 
 ## Lettura veloce
 
-**L** mostra il testo una parola alla volta al centro dello schermo. Parte dalla parola che hai selezionato, altrimenti dall'inizio dell'unità. Il player audio si mette in pausa.
+**L** mostra il testo una parola alla volta al centro dello schermo. Parte dalla parola che hai selezionato, altrimenti dall'inizio dell'unità. Se hai selezionato una parola, la lettura parte subito, dopo il conto alla rovescia. Per aprirla in pausa spegni **Parti subito dalla parola selezionata** in [Impostazioni › Aspetto e lettura](/guida/impostazioni#aspetto-e-lettura). Il player audio si mette in pausa.
 
 **Spazio** avvia e ferma, **←** e **→** saltano di una frase, **↑** e **↓** cambiano la velocità (da 100 a 900 parole al minuto). **L** o **Esc** tornano allo Studio, anche senza fermare: il testo si sposta sull'ultima parola letta, al centro dello schermo, e la evidenzia per un attimo. Gli altri tasti sono in [Scorciatoie](/guida/scorciatoie#lettura-veloce).
 

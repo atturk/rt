@@ -21,11 +21,14 @@ export function JobProgress({
   jobId,
   label,
   onFinished,
+  compact = false,
 }: {
   jobId: string
   label: string
   /** Chiamata una volta quando il job finisce: di solito invalida le query toccate dal job. */
   onFinished?: (state: string) => void
+  /** Versione compatta per spazi fissi (es. segnaposto di un'idea in generazione). */
+  compact?: boolean
 }) {
   const job = useJobStatus(jobId)
   const workers = useWorkers()
@@ -43,6 +46,36 @@ export function JobProgress({
   const progress = data?.progress as { phase?: string; message?: string; current?: number; total?: number } | null | undefined
   const percent = progress?.total ? Math.round(((progress.current ?? 0) / progress.total) * 100) : null
   const tone = state === 'failed' ? 'danger' : state === 'succeeded' ? 'neutral' : 'warning'
+  if (compact) {
+    return (
+      <div className="flex w-full max-w-64 flex-col items-center gap-1.5" data-testid="job-progress" data-state={state}>
+        <p
+          role="status"
+          aria-live="polite"
+          className="max-w-full truncate text-meta font-medium text-muted-foreground"
+        >
+          {STATE_TEXT[state] ?? state}
+          {percent !== null && !jobFinished(data) ? ` · ${percent}%` : ''}
+          {progress?.message && !jobFinished(data) ? ` · ${progress.message}` : ''}
+        </p>
+        {!jobFinished(data) && (
+          <div
+            role="progressbar"
+            aria-label={label}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent ?? undefined}
+            className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+          >
+            <div
+              className={percent === null ? 'rt-track-indeterminate h-full w-1/3 rounded-full bg-success/75' : 'h-full rounded-full bg-success transition-[width] duration-300'}
+              style={percent === null ? undefined : { width: `${percent}%` }}
+            />
+          </div>
+        )}
+      </div>
+    )
+  }
   return (
     <div className="flex min-w-0 flex-col gap-2" data-testid="job-progress" data-state={state}>
       <Alert tone={tone} className="min-w-0 [overflow-wrap:anywhere]">

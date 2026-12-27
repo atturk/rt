@@ -141,10 +141,11 @@ def test_latex_formula_repairs_and_invalid_commands():
     # 5. Comandi \m mangiati: athrm{, athbf{, athit{, athcal{, athbb{, athsf{
     assert repair_latex_escapes("$athrm{Ca^{2+}}$") == "$\\mathrm{Ca^{2+}}$"
     assert repair_latex_escapes("$athbf{v} + athit{x} + athcal{O} + athbb{R} + athsf{S}$") == "$\\mathbf{v} + \\mathit{x} + \\mathcal{O} + \\mathbb{R} + \\mathsf{S}$"
-    # Se già preceduti da \ o da lettera non vengono toccati
+    # Se già corretti o preceduti da lettera non vengono toccati
     assert repair_latex_escapes("$\\mathrm{Ca^{2+}}$") == "$\\mathrm{Ca^{2+}}$"
     assert repair_latex_escapes("$pathrm{test}$") == "$pathrm{test}$"
-    assert repair_latex_escapes("$\\athrm{test}$") == "$\\athrm{test}$"
+    # "\u0000athrm" dal modello (barra al posto del NUL, "m" persa): \athrm non esiste, torna \mathrm
+    assert repair_latex_escapes("$\\athrm{test}$") == "$\\mathrm{test}$"
     # Fuori dalle formule non vengono toccati
     assert repair_latex_escapes("athrm{Ca^{2+}} fuori formula") == "athrm{Ca^{2+}} fuori formula"
 
@@ -197,3 +198,40 @@ def test_display_formula_does_not_cross_blank_line():
     from rt.core.encoding import MATH_REGEX
     text = "angolare $$ dalla relazione.\n\n$$\\Delta E$$\n\nTesto con\nnext riga"
     assert [m.group(0) for m in MATH_REGEX.finditer(text)] == ["$$\\Delta E$$"]
+
+
+def test_control_char_in_place_of_backslash_restores_command():
+    # Lezioni sull'Air (gpt-6-luna, 2026-10/11): "\u0000mathrm", "\u0005beta" nel JSON al posto
+    # della barra. Il carattere di controllo veniva tolto e restava "mathrm{K^+}" scoperto.
+    import json
+    raw = r'{"t":"ioni $\u0000mathrm{K^+}$, $\u0005beta^0$, $\u0005geq 50$ e $\u0000athrm{CO_2}$; $\\times$"}'
+    text = sanitize_object_encoding(json.loads(raw), repair_latex=True)["t"]
+    assert text == r"ioni $\mathrm{K^+}$, $\beta^0$, $\geq 50$ e $\mathrm{CO_2}$; $\times$"
+
+
+def test_bare_commands_inside_formula_get_backslash():
+    from rt.core.encoding import repair_llm_text
+    saved = "ioni $mathrm{K^+}$, talassemia $beta^0/beta^0$, $Q_{mathrm{cor}}$ e $frac{a}{b} times 2$"
+    assert repair_llm_text(saved) == (
+        r"ioni $\mathrm{K^+}$, talassemia $\beta^0/\beta^0$, $Q_{\mathrm{cor}}$ e $\frac{a}{b} \times 2$"
+    )
+
+
+def test_formula_repair_leaves_correct_text_and_formulas_alone():
+    from rt.core.encoding import repair_llm_text
+    unchanged = [
+        # formule già corrette, anche con doppia barra legittima (a capo nelle matrici)
+        r"$\mathrm{K^+}$ e $\beta^0$ e $$\frac{a}{b} \times \sqrt{2}$$",
+        r"$$\begin{pmatrix} a & b \\ c & d \end{pmatrix}$$",
+        # parole dentro \text{...} e \mathrm{...} restano parole
+        r"$\text{beta test} + \mathrm{alpha}$",
+        # nomi brevi o comuni nei pedici non sono toccati
+        r"$T_{int}$, $x_{max}$, $a to b$, $p_m$, $pi r^2$, $E_{in}$",
+        # parole intere che contengono un nome di comando
+        r"$betacarotene + alphabet + timestamp$",
+        # fuori dalle formule il testo non cambia, anche con le stesse parole
+        "La beta talassemia e il mathrm del docente, times e frac{a}{b} fuori dalle formule.",
+        "Costa 5$ e 10$, oppure da $5 a $10.",
+    ]
+    for text in unchanged:
+        assert repair_llm_text(text) == text, text

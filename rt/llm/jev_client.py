@@ -106,9 +106,10 @@ class JevResponse(BaseModel):
 class JevError(Exception):
     """Sollevata per qualunque fallimento della chiamata Jev (rete, auth, formato risposta)."""
 
-    def __init__(self, message: str, http_status: Optional[int] = None):
+    def __init__(self, message: str, http_status: Optional[int] = None, refused: bool = False):
         super().__init__(message)
         self.http_status = http_status
+        self.refused = refused
 
 
 def _parse_answer(name: str, raw: Dict) -> JevAnswer:
@@ -119,6 +120,9 @@ def _parse_answer(name: str, raw: Dict) -> JevAnswer:
         return JevScoreAnswer.model_validate(raw)
     if a_type == "noul":
         return JevNoulAnswer.model_validate(raw)
+    if a_type == "refusal":
+        # Un LLM adattato (modelli «-decisions» di OpenRouter) può rifiutarsi di rispondere.
+        raise JevError(f"Il modello decisionale non ha voluto rispondere alla domanda '{name}'.", refused=True)
     raise JevError(f"Tipo di risposta del classificatore sconosciuto per la domanda '{name}': {a_type!r}")
 
 
@@ -240,6 +244,8 @@ def call_jev(
         raise JevError("Risposta del modello decisionale incompleta.")
     try:
         answers = {name: _parse_answer(name, raw) for name, raw in resp_json["answers"].items()}
+    except JevError:
+        raise
     except (ValueError, TypeError, AttributeError) as e:  # ValidationError è un ValueError
         raise JevError(f"Risposta del modello decisionale non valida: {e}") from e
     for name, question in questions.items():
@@ -260,6 +266,17 @@ def call_jev(
 
 
 _ORIG_CALL_JEV = call_jev
+
+DECISION_MODEL_MISSING = ("Manca il modello decisionale: sceglilo in Impostazioni › Avanzate › Modelli decisionali "
+                          "(serve una connessione OpenRouter).")
+
+
+def ensure_classifier_job(job) -> None:
+    """Conflict leggibile se un'azione manuale chiede un job del classificatore che non può partire."""
+    ready, _reason = classifier_job_available(job)
+    if not ready and getattr(job, "mode", "off") != "off":
+        from rt.services.errors import Conflict
+        raise Conflict("decision_model_missing", DECISION_MODEL_MISSING)
 
 
 def classifier_job_available(job) -> Tuple[bool, Optional[str]]:

@@ -296,7 +296,12 @@ def plan_document_edit(lesson_dir: str, markdown: str) -> Dict[str, Any]:
                         chosen = s
                     else:
                         break
-            if previous_start is not None and chosen.start_seconds <= previous_start:
+            # Pari merito ammesso solo se il timecode non è stato toccato: le unità nate da una fonte
+            # di testo (Estendi con una nota) hanno lo stesso tempo della precedente, e prima ogni
+            # salvataggio della lezione veniva rifiutato.
+            moved = chosen.id != start_id
+            if previous_start is not None and (chosen.start_seconds < previous_start
+                                               or (moved and chosen.start_seconds == previous_start)):
                 errors.append({"line": unit.timecode_line,
                                "message": f"Il timecode dell'unità {uid} ({format_timestamp(chosen.start_seconds)}) deve "
                                           f"venire dopo quello dell'unità {previous_label}."})
@@ -403,15 +408,17 @@ def save_document_edit(lesson_dir: str, markdown: str) -> Dict[str, Any]:
         _clear_unplaced_for_hashes(lesson_dir, placed_hashes)
     changed = bool(changed_units or edits_changed or plan["placement_changed"])
     if changed:
-        from rt.services.documents_service import request_documents
-        request_documents(lesson_dir)
+        from rt.services import documents_service
+        documents_service.request_documents(lesson_dir, delay=documents_service.EDIT_DEBOUNCE_SECONDS)
     build_status, build_reason = check_phase_status(lesson_dir, "build")
+    from rt.services.lesson_service import load_markdown_preview
     return {
         "changed": changed,
         "units_changed": changed_units,
         "build_status": build_status.value,
         "build_reason": build_reason,
         "orphan_issues": orphan_issue_ids(lesson_dir),
+        "markdown": load_markdown_preview(lesson_dir),
     }
 
 

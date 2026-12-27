@@ -31,6 +31,14 @@ class UnplacedMaterial(BaseModel):
     immagini: list[str] = []
 
 
+class UpdateResume(BaseModel):
+    """Aggiornamento fallito a metà: lavoro messo da parte che «Riprendi» completa."""
+    modo: Literal["extend", "rebuild"]
+    unita_fatte: int
+    unita_totali: int
+    il: str | None = None
+
+
 class SourcesView(BaseModel):
     sources: list[SourceView]
     has_unused_sources: bool
@@ -44,6 +52,7 @@ class SourcesView(BaseModel):
     solo_ricostruzione: bool
     fonti_tolte_usate: list[str] = []
     unplaced: list[UnplacedMaterial] = []
+    ripresa: UpdateResume | None = None
 
 
 class UpdateRequest(BaseModel):
@@ -51,6 +60,8 @@ class UpdateRequest(BaseModel):
     mock: bool = False
     reingest: bool = False
     with_review: bool = False
+    # Completa l'aggiornamento fallito con il lavoro messo da parte (modalità e opzioni sono quelle salvate).
+    resume: bool = False
 
     @model_validator(mode="after")
     def validate_reingest_mode(self):
@@ -209,6 +220,12 @@ def update_lesson(lesson_id: int, body: UpdateRequest, lesson_dir: LessonDir, ac
     with source_mutation(lesson_id, lesson_dir):
         if not load_sources(lesson_dir):
             raise ApiError(422, "sources_empty", "Aggiungi almeno una fonte prima di aggiornare.")
+        if body.resume:
+            from rt.pipeline import update_resume
+            if update_resume.load(lesson_dir) is None:
+                raise ApiError(409, "resume_unavailable",
+                               "Non c'è un aggiornamento da riprendere: le fonti o la lezione sono cambiate.")
+            return enqueue_job("update_lesson", lesson_dir, {"mode": body.mode, "mock": body.mock, "resume": True}, actor)
         if body.reingest:
             available = reingest_availability(lesson_dir)
             if not available["reingest_available"]:
@@ -216,7 +233,7 @@ def update_lesson(lesson_id: int, body: UpdateRequest, lesson_dir: LessonDir, ac
         from rt.core.source_selection import selection
         if body.mode == "extend" and selection(lesson_dir)["solo_ricostruzione"]:
             raise ApiError(409, "rebuild_required", "Ordine o principale cambiati: usa Ricostruisci.")
-        return enqueue_job("update_lesson", lesson_dir, body.model_dump(), actor)
+        return enqueue_job("update_lesson", lesson_dir, body.model_dump(exclude={"resume"}), actor)
 
 
 @router.post("/lessons/{lesson_id}/update/undo", response_model=UndoUpdateResult,

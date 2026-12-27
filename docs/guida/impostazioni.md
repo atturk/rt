@@ -10,11 +10,11 @@ Un pallino su **Lavorazione delle lezioni** indica che manca un componente; su *
 - **Sfondo dei gruppi in Lezioni**: colore dei riquadri che raggruppano le lezioni nell'elenco (Colori, Grigi, Niente).
 - **Zoom**: vale solo su questo dispositivo. Nell'app funzionano anche Cmd + e Cmd − (Ctrl su Windows).
 - **Testo dello Studio**: font e dimensione del testo in [Studio](/guida/studio). **Il player segue l'unità** sposta l'audio quando cambi unità.
-- **Stati delle unità**: gli stati che cicli con il tasto S o con un clic sull'icona dell'unità. Rinominali, cambia colore e icona, riordinali trascinandoli (o con Alt e le frecce), aggiungine altri con **Aggiungi stato**. Con **Salta in Studio** le unità in quello stato non compaiono nello Studio.
+- **Stati delle unità**: gli stati che cicli con il tasto S o con un clic sull'icona dell'unità. Rinominali, cambia colore e icona, riordinali trascinandoli (o con Alt e le frecce), aggiungine altri con **Aggiungi stato**. Colore e icona si scelgono con un clic sull'icona dello stato. Con **Salta in Studio** le unità in quello stato non compaiono nello Studio; con **Considera come appresa** contano come apprese nell'avanzamento (percentuale, lezioni finite, fine prevista).
 - **Copia**: cosa resta del formato quando copi testo da una lezione (grassetto, corsivo, evidenziazioni, colore).
 - **PDF esportati**: il logo «Rielaborato con RT» con il QR del sito nella prima pagina. È lo stesso interruttore di [Supporta RT](#supporta-rt).
 - **File salvati** (solo nell'app): apre il Finder (Esplora file su Windows) sul file appena esportato.
-- **Lettura veloce**: velocità, lettera evidenziata, pausa a fine frase, font per dislessia e suono per la lettura una parola alla volta dello [Studio](/guida/studio).
+- **Lettura veloce**: velocità, lettera evidenziata, pausa a fine frase, partenza subito dalla parola selezionata, font per dislessia e suono per la lettura una parola alla volta dello [Studio](/guida/studio).
 - **Audio**: velocità di riproduzione predefinita dell'audio delle lezioni.
 - **Avvio all'accesso** (solo Mac): RT parte quando accedi al Mac, così le lavorazioni interrotte da un riavvio ripartono da sole.
 
@@ -60,6 +60,7 @@ Prima di salvare, apri **Prova su un'unità**: scegli una lezione e un'unità e 
 - **Materie**: l'elenco che RT propone nel campo Materia, ciascuna con i suoi docenti. Un docente scritto in una lezione o nel calendario si aggiunge da solo.
 - Togli una materia con la X. La X c'è solo per le materie senza lezioni; se la materia è ancora nell'orario, RT te lo dice e la lascia.
 - **Avviso lezioni mancanti**: segnala le ore dell'orario per cui non hai ancora caricato la lezione.
+- **Giorni nel calendario**: i giorni della settimana che il calendario mostra; di partenza da lunedì a venerdì. Un giorno nascosto tiene il suo orario, non conta nelle lezioni mancanti e non cambia quando incolli uno stampo; riaccendendolo ricompare.
 - **Orario del calendario**: esporta o importa l'orario settimanale in un file .rtcal. Importando, RT avvisa se sostituisce l'orario attuale. Vedi [Calendario](/guida/calendario).
 
 ## Editor e scorciatoie
@@ -105,7 +106,7 @@ Una **connessione** è un fornitore con le tue chiavi. Come ottenere una chiave 
 
 ### Modelli per fase
 
-Per ogni fase scegli connessione e modello. **Prova** fa una chiamata minima per controllare che il modello risponda.
+Per ogni fase scegli connessione e modello. Il menu dei modelli è lo stesso della configurazione guidata: prezzo, **Consigliato** e temperatura. L'icona **Prova** fa una chiamata minima per controllare che il modello risponda (non c'è per **Generazione immagini IA**: una prova costerebbe un'immagine). Il modello si salva quando lo scegli dall'elenco, o quando scrivi un ID nuovo e premi Invio; un nome lasciato a metà non si salva e il campo torna al modello di prima.
 
 | Fase | Cosa fa |
 | --- | --- |
@@ -117,17 +118,23 @@ Per ogni fase scegli connessione e modello. **Prova** fa una chiamata minima per
 | **Arricchitore**, **Visualizzazione**, **Generazione immagini IA** | L'[arricchimento](/guida/arricchimento). |
 | **Chat dello Studio** | La chat dello Studio. Se non la scegli, usa il modello della Verifica. |
 
+Il termometro nel campo Modello regola la **temperatura**: più bassa, testo più prevedibile e fedele. Senza una scelta RT usa un valore consigliato per la fase (0.3 per Scaletta e Rielaborazione). È sbiadito sui modelli che non accettano la temperatura.
+
 Alcuni modelli compaiono anche come «batch (−50%, risposte entro 24 h)»: costano la metà, ma la risposta può arrivare dopo ore. Con il batch, lascia RT in background.
+
+L'etichetta **Consigliato** e l'ordine nel selettore arrivano da una lista che RT aggiorna da internet al massimo una volta al giorno.
+**Generazione immagini IA** mostra solo modelli che creano immagini, **Descrizione immagine** solo modelli che leggono immagini.
+Se l'elenco non si scarica, il selettore mostra tutti i modelli noti.
 
 ### Connessioni
 
 - **Chiavi**: una o più. Con più chiavi RT le alterna. Una chiave salvata non si rilegge: si sostituisce o si elimina.
-- **Modelli e costi**: il prezzo in dollari per milione di token di ogni modello. Se manca, RT non stima il costo.
-- **Nuova connessione**: OpenRouter, Google AI Studio, DeepSeek o un servizio OpenAI-compatible (con la sua Base URL).
+- **Modelli e costi**: il prezzo in dollari per milione di token di ogni modello. Per OpenRouter i prezzi si compilano da soli (in grigio) e il costo di ogni chiamata è quello addebitato davvero. Per gli altri servizi, se manca il prezzo, RT non stima il costo.
+- **Nuova connessione**: il pulsante in fondo all'elenco apre il modulo. OpenRouter, Google AI Studio, DeepSeek o un servizio OpenAI-compatible (con la sua Base URL).
 
 ### Avanzate
 
-**Route avanzate**, **Modelli decisionali** e **Istruzioni dei prompt** servono a chi vuole cambiare come RT instrada le chiamate o il testo dei prompt.
+**Route avanzate**, **Modelli decisionali** e **Istruzioni dei prompt** servono a chi vuole cambiare come RT instrada le chiamate o il testo dei prompt. In **Route avanzate** il cestino accanto al modello elimina una route secondaria salvata.
 Per usare RT non serve toccarle. Un prompt modificato si riporta all'originale con **Ripristina predefinito**.
 
 ## Telegram

@@ -183,8 +183,8 @@ def test_second_pass_definizione_del_corso_discards(tmp_path):
             assert len(all_issues) == 0
 
 
-def test_second_pass_possibile_errore_docente_keeps_with_origin_no_fix(tmp_path):
-    """possibile_errore_del_docente la tiene, con origine e senza correzione automatica."""
+def test_second_pass_possibile_errore_docente_keeps_with_origin_and_fix(tmp_path):
+    """possibile_errore_del_docente la tiene, con origine e con la correzione proposta."""
     lesson_dir = str(tmp_path)
     client = LLMClient(force_mock=True)
 
@@ -253,7 +253,7 @@ def test_second_pass_possibile_errore_docente_keeps_with_origin_no_fix(tmp_path)
             assert len(all_issues) == 1
             issue = all_issues[0]
             assert issue.origine == "docente"
-            assert issue.suggested_fix is None  # Nessuna correzione automatica
+            assert issue.suggested_fix and "Metà" in issue.suggested_fix  # La correzione resta, decide lo studente
             assert issue.prova == "trascritto e slide 8"
             assert issue.nota and "metà si dissipa nel resistore" in issue.nota
             assert issue.reason == "Metà dell'energia viene dissipata nel resistore."

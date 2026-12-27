@@ -1545,68 +1545,78 @@ def test_after_update_brings_windows_window_to_front(monkeypatch):
     assert desktop.main(["--after-update"]) == 0
     assert seen == [True]
 
-    # _bring_to_front_windows fa show + on_top temporaneo + SetForegroundWindow su Windows
+    # _bring_to_front_windows: tutto via BeginInvoke (mai Invoke o TopMost dal thread chiamante)
     events = []
+
+    class State:
+        Minimized = "min"
+        Normal = "normal"
+
+    class FakeForm:
+        WindowState = State.Minimized
+
+        def __init__(self):
+            self._top = False
+
+        def BeginInvoke(self, action):
+            events.append("BeginInvoke")
+            action()
+
+        def Invoke(self, action):  # pragma: no cover - non deve servire
+            events.append("Invoke")
+
+        def Show(self):
+            events.append("Show")
+
+        def Activate(self):
+            events.append("Activate")
+
+        @property
+        def TopMost(self):
+            return self._top
+
+        @TopMost.setter
+        def TopMost(self, val):
+            self._top = val
+            events.append(("TopMost", val))
 
     class FakeWin:
         def __init__(self):
-            self._on_top = False
+            self.native = FakeForm()
 
-        def show(self):
-            events.append("show")
-
-        def restore(self):
-            events.append("restore")
-
-        @property
-        def on_top(self):
-            return self._on_top
-
-        @on_top.setter
-        def on_top(self, val):
-            self._on_top = val
-            events.append(("on_top", val))
+    forms = types.ModuleType("System.Windows.Forms")
+    forms.FormWindowState = State
+    system = types.ModuleType("System")
+    system.Action = lambda fn: fn
+    monkeypatch.setitem(sys.modules, "System", system)
+    monkeypatch.setitem(sys.modules, "System.Windows", types.ModuleType("System.Windows"))
+    monkeypatch.setitem(sys.modules, "System.Windows.Forms", forms)
 
     import ctypes
-    fake_user32 = types.SimpleNamespace(
-        FindWindowW=SimpleNamespace(argtypes=None, restype=None, __call__=lambda *a: 12345),
-        GetWindowThreadProcessId=SimpleNamespace(argtypes=None, __call__=lambda hwnd, ref: setattr(ref._obj, "value", os.getpid()) if hasattr(ref, "_obj") else None),
-        ShowWindow=SimpleNamespace(argtypes=None, __call__=lambda hwnd, cmd: events.append(("ShowWindow", hwnd, cmd))),
-        SetForegroundWindow=SimpleNamespace(argtypes=None, __call__=lambda hwnd: events.append(("SetForegroundWindow", hwnd))),
-    )
-    # Usa mock funzioni reali per ctypes
-    def find_win(cls, title):
-        return 12345
-    def get_pid(hwnd, ptr):
-        ctypes.cast(ptr, ctypes.POINTER(ctypes.c_uint32))[0] = os.getpid()
-    def show_win(hwnd, cmd):
-        events.append(("ShowWindow", hwnd, cmd))
-    def set_fg(hwnd):
-        events.append(("SetForegroundWindow", hwnd))
-    fake_user32 = types.SimpleNamespace(
-        FindWindowW=SimpleNamespace(argtypes=None, restype=None),
-        GetWindowThreadProcessId=SimpleNamespace(argtypes=None),
-        ShowWindow=SimpleNamespace(argtypes=None),
-        SetForegroundWindow=SimpleNamespace(argtypes=None),
-    )
-    # Rimpiazza con callable che mantengono .argtypes/.restype
+
     class CallableWinFn:
         def __init__(self, fn):
             self.fn = fn
             self.argtypes = None
             self.restype = None
+
         def __call__(self, *args):
             return self.fn(*args)
+
+    def get_pid(hwnd, ptr):
+        ctypes.cast(ptr, ctypes.POINTER(ctypes.c_uint32))[0] = os.getpid()
+
     fake_user32 = types.SimpleNamespace(
-        FindWindowW=CallableWinFn(find_win),
+        FindWindowW=CallableWinFn(lambda cls, title: 12345),
         GetWindowThreadProcessId=CallableWinFn(get_pid),
-        ShowWindow=CallableWinFn(show_win),
-        SetForegroundWindow=CallableWinFn(set_fg),
+        SetForegroundWindow=CallableWinFn(lambda hwnd: events.append(("SetForegroundWindow", hwnd))),
     )
     monkeypatch.setattr(window.ctypes, "windll", types.SimpleNamespace(user32=fake_user32), raising=False)
-    window._bring_to_front_windows(FakeWin())
-    assert ("on_top", True) in events and ("on_top", False) in events
-    assert events.index(("on_top", True)) < events.index(("on_top", False))
+    fake = FakeWin()
+    window._bring_to_front_windows(fake)
+    assert "Invoke" not in events and events[0] == "BeginInvoke"
+    assert events.index(("TopMost", True)) < events.index(("TopMost", False))
+    assert fake.native.WindowState == State.Normal
     assert ("SetForegroundWindow", 12345) in events
 
     # macOS invariato: non fa nulla

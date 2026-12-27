@@ -422,3 +422,30 @@ def test_document_and_study_report_section_images_from_placement(api_client, roo
     first = study.json()['units'][0]
     assert first['immagini_sezione'] == ['a.png', 'b.png']
     assert first['html'].index('a.png') < first['html'].index('b.png') < first['html'].index("Testo")
+
+
+def test_units_with_the_same_untouched_timecode_still_save(root):
+    """Estendi con una nota di testo crea unità con lo stesso tempo della precedente:
+    la lezione deve restare modificabile; spostare a mano un timecode su un pari resta un errore."""
+    from rt.pipeline.document_edits import save_document_edits
+    lesson_dir = _synthetic_lesson(root)
+    lines, units = _unit_lines(_preview(lesson_dir))
+    (first_i, first_id), (second_i, second_id) = units[0], units[1]
+    edits = load_document_edits(lesson_dir)
+    from rt.pipeline.rewrite import load_draft as _ld
+    draft = {u.unit_id: u for u in _ld(lesson_dir).units}
+    edits["units"].setdefault(second_id, {})["start_segment_id"] = draft[first_id].start_segment_id
+    save_document_edits(lesson_dir, edits)
+
+    lines, units = _unit_lines(_preview(lesson_dir))
+    assert lines[units[0][0] + 1] == lines[units[1][0] + 1]
+    content_i = next(i for i in range(units[0][0] + 2, len(lines)) if lines[i].strip())
+    lines[content_i] = "Testo cambiato a mano."
+    assert save_document_edit(lesson_dir, "\n".join(lines))["changed"] is True
+
+    # spostare a mano la terza unità sullo stesso tempo resta un errore
+    if len(units) >= 3:
+        bad = list(lines)
+        bad[units[2][0] + 1] = bad[units[1][0] + 1]
+        with pytest.raises(DocumentEditError):
+            save_document_edit(lesson_dir, "\n".join(bad))

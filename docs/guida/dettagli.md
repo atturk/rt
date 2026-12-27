@@ -66,10 +66,10 @@ Scrivi **Data e ora** così: `18/12/2026 · 10:30`. Se la scrivi in un altro mod
 
 - **Argomenti**: li scrive l'IA insieme alla scaletta.
 - **Costo**: stima in dollari di quanto hai speso per questa lezione. **dettaglio** lo divide per fase.
-- **Copia argomenti e keywords**: argomenti e parole chiave di ogni unità, una per riga.
-- **Classificatore**: apre il pannello ([Arricchimento e Classificatore](/guida/arricchimento)).
-- **Messaggi salvati**: le risposte che hai salvato con il segnalibro nella chat dello [Studio](/guida/studio). Ognuna mostra domanda, risposta e fonti; una correzione proposta si applica al testo con **Applica**. **Da guardare** vuol dire che il testo di partenza è cambiato dopo.
-- **Copia log**: copia negli appunti il registro di questa lezione, da incollare in una segnalazione ([Problemi](/guida/problemi)).
+- :icona-copy: **Copia argomenti e keywords**: argomenti e parole chiave di ogni unità, una per riga.
+- :icona-tags: **Classificatore**: apre il pannello ([Arricchimento e Classificatore](/guida/arricchimento)).
+- :icona-message-square: **Messaggi salvati**: le risposte che hai salvato con il segnalibro nella chat dello [Studio](/guida/studio). Ognuna mostra domanda, risposta e fonti; una correzione proposta si applica al testo con **Applica**. **Da guardare** vuol dire che il testo di partenza è cambiato dopo.
+- :icona-scroll-text: **Copia log**: copia negli appunti il registro di questa lezione, da incollare in una segnalazione ([Problemi](/guida/problemi)).
 
 ## Fasi
 
@@ -83,24 +83,29 @@ Una lezione passa per cinque fasi:
 | **Verifica** | Confronta il testo con le fonti |
 | **Documento** | Prepara il documento che esporti |
 
-Il pallino è verde se la fase è a posto, giallo se è parziale o va aggiornata, rosso se non è valida, grigio se non è ancora fatta.
+Il pallino è verde se la fase è a posto, giallo se è parziale o va aggiornata, rosso se non è valida, grigio se non è ancora fatta. Passa il mouse sul pallino per sapere perché.
 
-I pulsanti sopra le fasi:
+Accanto a ogni fase:
 
-| Pulsante | Cosa rifà |
+| Icona | Cosa fa |
 | --- | --- |
-| :icona-shield-check: **Includi la Verifica** | Interruttore: aggiunge la Verifica ai pulsanti che seguono |
-| :icona-play: **Fai le fasi mancanti** | Solo le fasi da fare |
-| :icona-rotate-cw: **Riesegui tutte le fasi** | Anche quelle già fatte |
-| :icona-list-restart: **Riesegui tutto da capo** | Anche trascrizione e lettura dei documenti, che richiedono tempo |
+| :icona-rotate-cw: **Rifai** | Rifà la fase, anche se è a posto. Per Rielaborazione e Verifica chiede conferma con il numero di unità. |
+| :icona-sliders-horizontal: **Rifai con opzioni…** | Scegli **Da aggiornare** (solo le unità cambiate o mancanti), **Tutte** o **Scelte** (le unità che spunti, rifatte anche se valide), e aggiungi **Istruzioni aggiuntive**. Il pulsante dice quante unità rifà. |
+| :icona-shield-check: **Segna come valida** | Per quando la differenza è voluta, per esempio dopo una modifica a mano. Le fasi che vengono dopo restano da rifare. |
 
-Scaletta e rielaborazione rifatte costano di nuovo. Le versioni precedenti restano in **Versioni**.
+Se una lavorazione finisce senza aver rifatto niente, la riga del job dice **nessuna unità rifatta**.
 
-Il menu **…** di una fase:
+### Rifai la lezione
 
-- **Riesegui**: rifà la fase.
-- **Riesegui con opzioni…**: scegli le unità (nessuna vuol dire tutte), aggiungi **Istruzioni aggiuntive**, spunta **anche se è già valida**.
-- **Segna come valida**: per quando la differenza è voluta, per esempio dopo una modifica a mano. Le fasi che vengono dopo restano da rifare.
+:icona-rotate-cw: **Rifai la lezione…**, sopra le fasi, crea una nuova versione della lezione. Mostra le fonti, con **+** per aggiungerne, e chiede cosa rifare:
+
+| Scelta | Cosa rifà |
+| --- | --- |
+| **Solo le fasi mancanti** | Solo le fasi da fare. Con fonti nuove diventa **Aggiorna con le nuove fonti**. |
+| **Tutte le fasi** | Scaletta, rielaborazione e documento, anche se aggiornati |
+| **Tutto da capo** | Anche trascrizione e lettura dei documenti, che richiedono tempo |
+
+**Includi la Verifica** aggiunge la Verifica, e puoi scrivere un commento per l'IA. Scaletta e rielaborazione rifatte costano di nuovo. Le versioni precedenti restano in **Versioni**.
 
 Mentre una lavorazione è in corso, o mentre modifichi il testo, i pulsanti sono grigi.
 

@@ -1,0 +1,31 @@
+SE RT NON SI APRE
+
+macOS blocca le app scaricate da Internet che non hanno un certificato Apple. RT non ce l'ha, quindi la prima volta va sbloccata a mano. Basta farlo una volta: gli aggiornamenti installati da RT non lo richiedono.
+
+
+MODO 1: IMPOSTAZIONI DI SISTEMA
+
+1. Trascina RT in Applicazioni e aprila da lì. Compare un avviso: premi Fine.
+2. Apri Impostazioni di Sistema › Privacy e sicurezza.
+3. In fondo alla pagina, accanto a «RT è stata bloccata», premi Apri comunque e conferma con la password o il Touch ID.
+4. Alla domanda successiva premi di nuovo Apri comunque.
+
+Apri comunque compare solo dopo che hai provato ad aprire RT, e solo per un po'. Se non lo trovi, rifai il passo 1.
+
+
+MODO 2: TERMINALE
+
+Se il modo 1 non funziona, se compare «RT è danneggiato» o se l'icona di RT saltella nel Dock senza aprirsi:
+
+1. Chiudi RT: premi Cmd-Opzione-Esc, scegli RT e premi Uscita forzata.
+2. Apri Terminale (Applicazioni › Utility › Terminale).
+3. Copia questa riga, incollala nel Terminale e premi Invio:
+
+   xattr -dr com.apple.quarantine /Applications/RT.app
+
+4. Riapri RT da Applicazioni.
+
+Il comando toglie a RT solo il segno «scaricato da Internet» e non cambia altro.
+
+
+Guida completa: https://atturk.github.io/rt/guida/installazione/

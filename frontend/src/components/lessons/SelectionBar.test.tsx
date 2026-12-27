@@ -29,6 +29,8 @@ describe('export nella barra di selezione', () => {
     renderBar()
     fireEvent.click(screen.getByRole('button', { name: 'Dettagli della selezione' }))
     const dialog = screen.getByRole('dialog', { name: '2 lezioni selezionate' })
+    expect(dialog).toHaveTextContent('Lezione per lezione')
+    fireEvent.click(screen.getByRole('radio', { name: 'Lavorazione e costi' }))
     expect(dialog).toHaveTextContent('Materie')
     expect(dialog).toHaveTextContent('Docenti')
     expect(screen.getAllByRole('row')).toHaveLength(3)

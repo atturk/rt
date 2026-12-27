@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronUp, Copy, Download, Info, Loader2, MessageSquare, MoreHorizontal, Pencil, Play, RotateCcw, RotateCw, ListRestart, ScrollText, ShieldCheck, ShieldAlert, Trash2, Tags } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Copy, Download, Info, Loader2, MessageSquare, Pencil, RotateCcw, SlidersHorizontal, RotateCw, ScrollText, ShieldCheck, ShieldAlert, Trash2, Tags } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useClassifier } from '@/api/classifier'
 import { useStudyNotes } from '@/api/studyNotes'
@@ -28,8 +28,6 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { fetchExport, saveFile } from '@/lib/fileExport'
-import { LinkMenuButton } from '@/components/ui/menu'
-import { Modal } from '@/components/ui/modal'
 import { useMenuPosition } from '@/lib/useMenuPosition'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
@@ -37,16 +35,33 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tooltip } from '@/components/ui/tooltip'
 import { PHASE_LABELS, PHASE_ORDER, STATE_LABELS, formatCost, formatDateTime, phaseTone } from '@/lib/format'
 import { copyFromRequest } from '@/lib/copyText'
-import { JOB_STATE_LABELS, formatBytes } from '@/lib/jobs'
+import { JOB_STATE_LABELS, formatBytes, jobRedidNothing } from '@/lib/jobs'
 import { formatDuration } from '@/lib/lessonsPage'
 import { lessonTopics, topicsAndKeywordsText } from '@/lib/lessonTopics'
 import { CostPanel } from '../CostPanel'
 import { JobsPanel } from '../JobsPanel'
 import { LessonUpdateBar } from '../LessonUpdateBar'
 import { SourcesSection } from './SourcesSection'
+import { PhaseRerunDialog } from './PhaseRerunDialog'
+import { RebuildDialog } from './RebuildDialog'
+import { type RebuildMode } from '@/lib/rebuild'
+import { type SourceKind } from '@/api/sources'
 
 type Section = Schemas['DocumentSection']
 type Phase = 'prepare' | 'outline' | 'rewrite' | 'review' | 'build'
+
+/** Numerino sull'icona: arancione se c'è qualcosa da guardare, grigio se è solo un conteggio. */
+function CountBadge({ value, muted = false, testId }: { value: number; muted?: boolean; testId?: string }) {
+  return (
+    <span
+      data-testid={testId}
+      aria-hidden
+      className={`absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] font-semibold leading-none tabular-nums ${muted ? 'bg-muted-foreground/30 text-foreground' : 'bg-warning text-background'}`}
+    >
+      {value > 99 ? '99+' : value}
+    </span>
+  )
+}
 
 const VALIDATABLE_STATUSES = new Set(['STALE', 'PARTIAL'])
 
@@ -344,13 +359,12 @@ export function DetailsPanel({
   const sources = useSources(l.id)
   const updateSources = useUpdateLesson(l.id)
   const sourceJob = useSourcesJob(l.id, 'update')
-  const [confirmPipeline, setConfirmPipeline] = useState<'force' | 'reingest' | null>(null)
+  const [confirmRedo, setConfirmRedo] = useState<Phase | null>(null)
+  const [rebuildOpen, setRebuildOpen] = useState(false)
+  const addSourceRef = useRef<((kind: SourceKind) => void) | null>(null)
 
   const [withReview, setWithReview] = useState(false)
   const [openOptionsPhase, setOpenOptionsPhase] = useState<Phase | null>(null)
-  const [selectedUnits, setSelectedUnits] = useState<Record<string, string[]>>({})
-  const [extraPrompts, setExtraPrompts] = useState<Record<string, string>>({})
-  const [forcePhase, setForcePhase] = useState<Record<string, boolean>>({})
   const [confirmValidate, setConfirmValidate] = useState<Phase | null>(null)
 
   const busy = editingDocument || (jobs.data ?? []).some((j) => j.type !== 'documents' && isActiveJob(j.state)) || run.isPending || validate.isPending || updateSources.isPending || sourceJob.running
@@ -371,24 +385,26 @@ export function DetailsPanel({
       { onSuccess: onQueued },
     )
 
-  const runPhase = (phase: Phase, force = false) => {
-    const chosen = selectedUnits[phase] ?? []
-    start(
-      {
-        type: 'run_phase',
-        phase,
-        units: (phase === 'rewrite' || phase === 'review') && chosen.length ? chosen : undefined,
-        extra_prompt: phase in extraPrompts ? extraPrompts[phase] : undefined,
-        force,
-      },
-      () => {
-        setExtraPrompts((old) => {
-          const { [phase]: _used, ...rest } = old
-          return rest
-        })
-        setOpenOptionsPhase(null)
-      },
-    )
+  const runPhase = (phase: Phase, force = false) => start({ type: 'run_phase', phase, force })
+
+  // «Rifai la lezione…»: con fonti nuove o con ordine cambiato passa da Estendi/Ricostruisci
+  // (nuova versione), altrimenti dalle fasi; il commento per l'IA si salva prima di partire.
+  const startRebuild = (mode: RebuildMode, comment: string) => {
+    const close = () => setRebuildOpen(false)
+    const go = () => {
+      const view = sources.data
+      if (mode === 'zero') {
+        updateSources.mutate({ mode: 'rebuild', reingest: true, with_review: withReview }, { onSuccess: (queued) => { sourceJob.start(queued.job_id); close() } })
+      } else if (view?.has_unused_sources || view?.solo_ricostruzione) {
+        const update = mode === 'all' || view.solo_ricostruzione ? 'rebuild' : 'extend'
+        updateSources.mutate({ mode: update, with_review: withReview }, { onSuccess: (queued) => { sourceJob.start(queued.job_id); close() } })
+      } else {
+        start({ type: 'run_pipeline', force: mode === 'all' }, close)
+      }
+    }
+    const next = comment.trim()
+    if (next !== (l.commento_ia || '').trim()) updateMetadata.mutate({ commento_ia: next }, { onSuccess: go })
+    else go()
   }
 
   // Costi e Job expand
@@ -435,13 +451,14 @@ export function DetailsPanel({
     }
   }
 
-  // Riepilogo job status
+  // Riepilogo job status (i job di singole unità non hanno la fase nel payload)
+  const UNIT_JOB_PHASE: Record<string, string> = { rewrite_unit: 'rewrite', review_unit: 'review' }
   const runningJob = (jobs.data ?? []).find((j) => isActiveJob(j.state))
   const lastFinishedJob = (jobs.data ?? []).find((j) => !isActiveJob(j.state))
   const jobSummary = runningJob
-    ? `In corso: ${PHASE_LABELS[runningJob.payload?.phase as string] ?? (runningJob.type === 'documents' ? 'Aggiornamento documento' : runningJob.type)}`
+    ? `In corso: ${PHASE_LABELS[(runningJob.payload?.phase as string) ?? UNIT_JOB_PHASE[runningJob.type]] ?? (runningJob.type === 'documents' ? 'Aggiornamento documento' : runningJob.type)}`
     : lastFinishedJob
-      ? `Nessun job in corso. L'ultimo: ${PHASE_LABELS[lastFinishedJob.payload?.phase as string] ?? (lastFinishedJob.type === 'documents' ? 'Aggiornamento documento' : lastFinishedJob.type)} (${JOB_STATE_LABELS[lastFinishedJob.state] ?? lastFinishedJob.state})`
+      ? `Nessun job in corso. L'ultimo: ${PHASE_LABELS[(lastFinishedJob.payload?.phase as string) ?? UNIT_JOB_PHASE[lastFinishedJob.type]] ?? (lastFinishedJob.type === 'documents' ? 'Aggiornamento documento' : lastFinishedJob.type)} (${JOB_STATE_LABELS[lastFinishedJob.state] ?? lastFinishedJob.state})`
       : 'Nessun job registrato.'
 
   return (
@@ -452,6 +469,7 @@ export function DetailsPanel({
         lessonId={l.id}
         droppedFiles={droppedFiles}
         onDroppedFilesConsumed={onDroppedFilesConsumed}
+        addRef={addSourceRef}
       />
       <hr className="border-border" />
 
@@ -486,6 +504,13 @@ export function DetailsPanel({
               saveMetadata({ materia: e.target.value })
             }}
           >
+            {!materia.trim() && (
+              // Senza materia (la lezione d'esempio) il menu mostrerebbe la prima materia
+              // dell'elenco come se fosse quella della lezione.
+              <option value="" disabled>
+                {l.is_sample ? 'Esempio' : '—'}
+              </option>
+            )}
             {subjectOptions.map((subj) => (
               <option key={subj} value={subj}>
                 {subj}
@@ -655,81 +680,50 @@ export function DetailsPanel({
         </dd>
       </dl>
 
-      <div className="grid grid-cols-1 gap-1.5">
+      {/* Strumenti della lezione: icone con il nome e il conteggio nel suggerimento. */}
+      <div className="flex w-max items-center gap-0.5 rounded-lg bg-muted p-0.5" data-testid="lesson-tools">
         {copyText && (
-          <Button
-            variant="outline"
-            className="h-auto w-full min-w-0 justify-start gap-2.5 py-2"
+          <IconButton
+            label={copied ? 'Copiati' : 'Copia argomenti e keywords'}
+            icon={copied ? Check : Copy}
+            side="top"
             onClick={() => void navigator.clipboard.writeText(copyText).then(() => setCopied(true)).catch(() => undefined)}
             data-testid="copy-topics-keywords"
-          >
-            {copied ? <Check size={16} className="shrink-0" aria-hidden /> : <Copy size={16} className="shrink-0" aria-hidden />}
-            <span className="truncate text-body font-medium">{copied ? 'Copiati' : 'Copia argomenti e keywords'}</span>
-          </Button>
+          />
         )}
-        <Button
-          variant="outline"
-          className="h-auto w-full min-w-0 justify-start gap-2.5 overflow-hidden py-2"
+        <IconButton
+          label={`Classificatore${classifier.data?.pending ? ` · ${classifier.data.pending} unità da rivedere` : ''}`}
+          icon={Tags}
+          side="top"
           onClick={() => navigate(`/lezioni/${l.id}?panel=classificatore`)}
           data-testid="open-classifier-panel"
-        >
-          <Tags size={16} className="shrink-0" aria-hidden />
-          <span className="truncate text-body font-medium">Classificatore</span>
-          <span className="ml-auto shrink-0 text-meta text-muted-foreground">
-            {classifier.data ? `${classifier.data.pending} unità da rivedere` : ''}
-          </span>
-        </Button>
-        <Button
-          variant="outline"
-          className="h-auto w-full min-w-0 justify-start gap-2.5 overflow-hidden py-2"
+          badge={classifier.data?.pending ? <CountBadge value={classifier.data.pending} /> : undefined}
+        />
+        <IconButton
+          label={`Messaggi salvati · ${notesCount} ${notesCount === 1 ? 'voce' : 'voci'}${changedCount > 0 ? ` · ${changedCount} da guardare` : ''}`}
+          icon={MessageSquare}
+          side="top"
           onClick={() => navigate(`/lezioni/${l.id}?panel=note`)}
           data-testid="open-study-notes-panel"
-        >
-          <MessageSquare size={16} className="shrink-0" aria-hidden />
-          <span className="truncate text-body font-medium">Messaggi salvati</span>
-          {changedCount > 0 && (
-            <span
-              className="size-2 shrink-0 rounded-full bg-warning inline-block"
-              title="Testo cambiato"
-              data-testid="notes-changed-dot"
-            />
-          )}
-          <span className="ml-auto shrink-0 text-meta text-muted-foreground">
-            {notesCount} {notesCount === 1 ? 'voce' : 'voci'}
-            {changedCount > 0 ? ` · ${changedCount} da guardare` : ''}
-          </span>
-        </Button>
-        <Button
-          variant="outline"
-          className="h-auto w-full min-w-0 justify-start gap-2.5 overflow-hidden py-2"
-          disabled={logCopyState.status === 'loading'}
-          title={logCopyState.status === 'error' ? logCopyState.message : undefined}
+          badge={changedCount > 0
+            ? <CountBadge value={changedCount} testId="notes-changed-dot" />
+            : notesCount > 0 ? <CountBadge value={notesCount} muted /> : undefined}
+        />
+        <IconButton
+          label={logCopyState.status === 'loading'
+            ? 'Copio il log…'
+            : logCopyState.status === 'copied'
+              ? `Log copiato · ${formatBytes(logCopyState.bytes)}${logCopyState.troncato ? ' · ridotto' : ''}`
+              : logCopyState.status === 'error'
+                ? `Copia non riuscita: ${logCopyState.message}`
+                : 'Copia log'}
+          icon={logCopyState.status === 'loading' ? Loader2 : logCopyState.status === 'copied' ? Check : ScrollText}
+          side="top"
+          className={logCopyState.status === 'loading' ? '[&_svg]:animate-spin' : undefined}
+          unavailable={logCopyState.status === 'loading' ? 'Copio il log…' : null}
           onClick={() => void handleCopyLessonLog()}
           data-testid="copy-lesson-log"
-        >
-          {logCopyState.status === 'loading' ? (
-            <Loader2 size={16} className="shrink-0 animate-spin" aria-hidden />
-          ) : logCopyState.status === 'copied' ? (
-            <Check size={16} className="shrink-0" aria-hidden />
-          ) : (
-            <ScrollText size={16} className="shrink-0" aria-hidden />
-          )}
-          <span className="truncate text-body font-medium">
-            {logCopyState.status === 'loading'
-              ? 'Copio…'
-              : logCopyState.status === 'copied'
-                ? 'Copiato'
-                : logCopyState.status === 'error'
-                  ? 'Copia non riuscita'
-                  : 'Copia log'}
-          </span>
-          {logCopyState.status === 'copied' && (
-            <span className="ml-auto shrink-0 text-meta text-muted-foreground">
-              {formatBytes(logCopyState.bytes)}
-              {logCopyState.troncato ? ' · ridotto' : ''}
-            </span>
-          )}
-        </Button>
+        />
       </div>
       {showCostDetail && <CostPanel lesson={l} />}
 
@@ -739,17 +733,8 @@ export function DetailsPanel({
       <div className="flex flex-col gap-2" data-testid="phase-panel">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-meta font-semibold uppercase tracking-wider text-muted-foreground">Fasi</h3>
-          <div className="flex items-center gap-0.5 rounded-lg bg-muted p-0.5">
-            <IconButton label="Includi la Verifica" icon={ShieldCheck} active={withReview} aria-pressed={withReview}
-              unavailable={busy ? 'Lavorazione in corso' : null} onClick={() => setWithReview(!withReview)} />
-            <IconButton label="Fai le fasi mancanti" hint="Solo le fasi da fare" icon={Play}
-              unavailable={busy ? 'Lavorazione in corso' : null} onClick={() => start({ type: 'run_pipeline' })} />
-            <IconButton label="Riesegui tutte le fasi" hint="Anche quelle già fatte" icon={RotateCw}
-              unavailable={busy ? 'Lavorazione in corso' : null} onClick={() => setConfirmPipeline('force')} />
-            <IconButton label="Riesegui tutto da capo" hint="Anche trascrizione e lettura dei documenti" icon={ListRestart}
-              unavailable={busy ? 'Lavorazione in corso' : !sources.data?.reingest_available ? sources.data?.reingest_reason ?? 'Fonti originali non disponibili' : null}
-              onClick={() => setConfirmPipeline('reingest')} />
-          </div>
+          <IconButton label="Rifai la lezione…" icon={RotateCw} data-testid="open-rebuild"
+            unavailable={busy ? 'Lavorazione in corso' : null} onClick={() => setRebuildOpen(true)} />
         </div>
 
         {editingDocument && (
@@ -780,170 +765,88 @@ export function DetailsPanel({
                     ? 'bg-danger'
                     : 'bg-muted-foreground/50'
 
-            let statusLabel = p.reason || p.status.toLowerCase()
-            if (p.phase === 'prepare' && p.status === 'VALID') statusLabel = 'aggiornata'
-            if (p.phase === 'outline' && p.status === 'VALID') statusLabel = 'approvata'
-            if (p.phase === 'rewrite' && p.status === 'VALID') statusLabel = `${sections.length} unità`
-            if (p.phase === 'review') {
-              if (l.pending_issues > 0) statusLabel = `${l.pending_issues} segnalazioni da decidere`
-              else if (p.status === 'VALID') statusLabel = 'completata'
-            }
-            if (p.phase === 'build') {
-              if (p.status !== 'VALID') statusLabel = 'in aggiornamento'
-              else statusLabel = 'aggiornato'
-            }
+            const statusWord = p.status === 'VALID' ? 'Aggiornata'
+              : p.status === 'MISSING' ? 'Da fare'
+              : p.status === 'PARTIAL' ? 'Parziale'
+              : p.status === 'INVALID' ? 'Non valida'
+              : 'Da aggiornare'
+            const tipLines = [
+              p.status === 'VALID' && phase === 'rewrite' ? `${statusWord} · ${sections.length} unità`
+                : phase === 'review' && l.pending_issues > 0 ? `${statusWord} · ${l.pending_issues} segnalazioni da decidere`
+                : p.status === 'VALID' || !p.reason ? statusWord : `${statusWord}: ${p.reason}`,
+              ...(p.manual_validation ? [`Validata a mano ${formatDateTime(p.manual_validation.at) || ''} (era ${p.manual_validation.previous_status})`] : []),
+              ...(phase === 'build' ? buildWarnings.map((w) => `⚠ ${w.message}`) : []),
+            ]
+            const label = PHASE_LABELS[phase] ?? phase
+            const hasOptions = phase === 'outline' || phase === 'rewrite' || phase === 'review'
+            const report = phase === 'outline' ? phases.data?.outline_validation : phase === 'rewrite' ? phases.data?.draft_validation : null
 
             return (
-              <li key={phase} className="flex flex-col py-1.5" data-phase-row={phase} data-status={p.status}>
-                <div className="flex items-center gap-2.5">
-                  <span className={`size-2 shrink-0 rounded-full ${dotClass}`} aria-hidden />
-                  <span className="w-28 shrink-0 text-body font-medium">{PHASE_LABELS[phase] ?? phase}</span>
-                  <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground" title={statusLabel}>
-                    {statusLabel}
-                  </span>
-                  {(phase === 'outline' || phase === 'rewrite') && <Validation
-                    title={phase === 'outline' ? 'outline' : 'draft'}
-                    report={phase === 'outline' ? phases.data?.outline_validation : phases.data?.draft_validation} />}
-                  {phase !== 'build' && (
-                    <LinkMenuButton
-                      label={`Azioni su ${PHASE_LABELS[phase] ?? phase}`}
-                      icon={MoreHorizontal}
-                      buttonClassName="size-7 min-w-7"
-                      unavailable={busy ? 'Lavorazione in corso' : null}
-                      items={[
-                        { label: 'Riesegui', onSelect: () => runPhase(phase) },
-                        ...(phase === 'outline' || phase === 'rewrite' || phase === 'review'
-                          ? [{ label: 'Riesegui con opzioni…', onSelect: () => setOpenOptionsPhase(phase) }]
-                          : []),
-                        {
-                          label: 'Segna come valida',
-                          unavailable: VALIDATABLE_STATUSES.has(p.status) ? null : 'La fase non è parziale né da aggiornare',
-                          onSelect: () => setConfirmValidate(phase),
-                        },
-                      ]}
-                    />
+              <li key={phase} className="flex items-center gap-2.5 py-1" data-phase-row={phase} data-status={p.status}>
+                <Tooltip content={<span className="whitespace-pre-line">{tipLines.join('\n')}</span>}>
+                  {(trigger) => (
+                    <span {...trigger} tabIndex={0} role="img" aria-label={tipLines.join('. ')} data-testid={`phase-dot-${phase}`}
+                      className={`relative size-2 shrink-0 rounded-full ${dotClass} before:absolute before:-inset-2 focus-visible:outline-2 focus-visible:outline-ring`} />
                   )}
+                </Tooltip>
+                <span className="min-w-0 flex-1 truncate text-body font-medium">{label}</span>
+                {report && report.valid !== true && <Validation title={phase === 'outline' ? 'outline' : 'draft'} report={report} />}
+                <div className="flex shrink-0 items-center">
+                  <IconButton label={`Rifai ${label.toLowerCase()}`} icon={RotateCw} side="top" className="size-8 min-w-8"
+                    data-testid={`phase-redo-${phase}`}
+                    unavailable={busy ? 'Lavorazione in corso' : null}
+                    onClick={() => (phase === 'rewrite' || phase === 'review' ? setConfirmRedo(phase) : runPhase(phase, true))} />
+                  <IconButton label="Rifai con opzioni…" icon={SlidersHorizontal} side="top" className="size-8 min-w-8"
+                    data-testid={`phase-options-${phase}`}
+                    unavailable={!hasOptions ? 'Nessuna opzione' : busy ? 'Lavorazione in corso' : null}
+                    onClick={() => setOpenOptionsPhase(phase)} />
+                  <IconButton label="Segna come valida" icon={ShieldCheck} side="top" className="size-8 min-w-8"
+                    data-testid={`phase-validate-${phase}`}
+                    unavailable={busy ? 'Lavorazione in corso' : VALIDATABLE_STATUSES.has(p.status) && phase !== 'build' ? null : p.status === 'VALID' ? 'Già valida' : 'La fase non è parziale né da aggiornare'}
+                    onClick={() => setConfirmValidate(phase)} />
                 </div>
-
-                {p.manual_validation && (
-                  <p className="mt-0.5 text-meta text-muted-foreground" data-testid={`manual-validation-${phase}`}>
-                    Validata a mano {formatDateTime(p.manual_validation.at) || ''} (era{' '}
-                    {p.manual_validation.previous_status}).
-                  </p>
-                )}
-
-                {phase === 'build' && buildWarnings.length > 0 && (
-                  <ul className="mt-1 flex flex-col gap-0.5 text-meta text-warning" data-testid="build-warnings">
-                    {buildWarnings.map((w) => (
-                      <li key={w.code}>⚠ {w.message}</li>
-                    ))}
-                  </ul>
-                )}
               </li>
             )
           })}
         </ul>
 
         {/* Opzioni avanzate della fase: popup centrale, così l'elenco delle unità non esce dal pannello. */}
-        {openOptionsPhase && (() => {
-          const phase = openOptionsPhase
-          return (
-            <Modal
-              open
-              onClose={() => setOpenOptionsPhase(null)}
-              title={`Riesegui ${PHASE_LABELS[phase].toLowerCase()}`}
-              testId="phase-options-dialog"
-              className="w-[min(440px,calc(100vw-32px))]"
-            >
-              <div className="mt-3 flex min-w-0 flex-col gap-2.5">
-                {(phase === 'rewrite' || phase === 'review') && unitsFor(phase).length > 0 && (
-                  <fieldset className="min-w-0 max-h-60 overflow-y-auto rounded-md border p-2 text-meta">
-                    <legend className="px-1 text-muted-foreground">Unità (nessuna = tutte)</legend>
-                    {unitsFor(phase).map((u) => {
-                      const isChecked = (selectedUnits[phase] ?? []).includes(u.id)
-                      return (
-                        <label key={u.id} className="flex min-w-0 items-center gap-2 py-0.5" title={`${u.id} ${u.title}`}>
-                          <input
-                            type="checkbox"
-                            className="shrink-0"
-                            checked={isChecked}
-                            onChange={(e) =>
-                              setSelectedUnits((old) => {
-                                const current = old[phase] ?? []
-                                return {
-                                  ...old,
-                                  [phase]: e.target.checked
-                                    ? [...current, u.id]
-                                    : current.filter((id) => id !== u.id),
-                                }
-                              })
-                            }
-                          />
-                          <span className="min-w-0 flex-1 truncate">
-                            {u.id} {u.title}
-                          </span>
-                        </label>
-                      )
-                    })}
-                  </fieldset>
-                )}
-
-                <div className="flex flex-col gap-1">
-                  <label htmlFor={`extra-${phase}`} className="text-meta text-muted-foreground">
-                    Istruzioni aggiuntive
-                  </label>
-                  <Textarea
-                    id={`extra-${phase}`}
-                    rows={3}
-                    className="p-2 text-meta"
-                    value={extraPrompts[phase] ?? ''}
-                    onChange={(e) => setExtraPrompts((old) => ({ ...old, [phase]: e.target.value }))}
-                    placeholder="Facoltativo"
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <label className="flex items-center gap-1.5 text-meta text-muted-foreground">
-                    <input
-                      type="checkbox"
-                      checked={forcePhase[phase] ?? false}
-                      onChange={(e) => setForcePhase((old) => ({ ...old, [phase]: e.target.checked }))}
-                    />
-                    anche se è già valida
-                  </label>
-                  <Button
-                    size="sm"
-                    variant="default"
-                    onClick={() => runPhase(phase, forcePhase[phase] ?? false)}
-                  >
-                    <Play className="size-3" />
-                    Riesegui
-                    {(selectedUnits[phase] ?? []).length > 0
-                      ? ` ${(selectedUnits[phase] ?? []).length} unità`
-                      : ''}
-                  </Button>
-                </div>
-              </div>
-            </Modal>
-          )
-        })()}
+        {openOptionsPhase && (
+          <PhaseRerunDialog
+            key={openOptionsPhase}
+            phase={openOptionsPhase as 'outline' | 'rewrite' | 'review'}
+            units={unitsFor(openOptionsPhase)}
+            states={phases.data?.unit_states?.[openOptionsPhase]}
+            onClose={() => setOpenOptionsPhase(null)}
+            onRun={(request) => start({ type: 'run_phase', phase: openOptionsPhase, ...request }, () => setOpenOptionsPhase(null))}
+          />
+        )}
 
         {phases.data?.validation_error && <Alert tone="danger">{phases.data.validation_error}</Alert>}
-        <ConfirmDialog open={confirmPipeline !== null} title={confirmPipeline === 'reingest' ? 'Rieseguire tutto da capo?' : 'Rifare tutte le fasi?'}
-          confirmLabel="Riesegui" onCancel={() => setConfirmPipeline(null)}
-          confirmDisabled={busy || (confirmPipeline === 'reingest' && !sources.data?.reingest_available)}
+        <ConfirmDialog open={confirmRedo !== null}
+          title={confirmRedo === 'review' ? 'Rifare la verifica?' : 'Rifare la rielaborazione?'}
+          confirmLabel="Rifai" onCancel={() => setConfirmRedo(null)} confirmDisabled={busy}
           onConfirm={() => {
-            if (busy) return
-            if (confirmPipeline === 'reingest') {
-              if (!sources.data?.reingest_available) return
-              updateSources.mutate({ mode: 'rebuild', reingest: true, with_review: withReview }, { onSuccess: queued => sourceJob.start(queued.job_id) })
-            } else start({ type: 'run_pipeline', force: true })
-            setConfirmPipeline(null)
+            if (confirmRedo) runPhase(confirmRedo, true)
+            setConfirmRedo(null)
           }}>
-          {confirmPipeline === 'reingest'
-            ? "Si rifanno anche la trascrizione degli audio e la lettura dei documenti: richiedono tempo. Scaletta e rielaborazione si rifanno con l'IA, con il loro costo. Le note di studio sui vecchi passaggi potrebbero risultare cambiate. Le versioni precedenti restano in Versioni."
-            : "Scaletta e rielaborazione si rifanno con l'IA, con il loro costo. Le versioni precedenti restano in Versioni."}
+          {`Tutte le ${unitsFor(confirmRedo ?? 'rewrite').length} unità.`}
         </ConfirmDialog>
+        {rebuildOpen && (
+          <RebuildDialog
+            sources={sources.data?.sources ?? []}
+            freshSources={!!sources.data?.has_unused_sources}
+            rebuildOnly={!!sources.data?.solo_ricostruzione}
+            reingestUnavailable={sources.data?.reingest_available ? null : sources.data?.reingest_reason ?? 'Fonti originali non disponibili'}
+            statuses={Object.fromEntries((phases.data?.phases ?? []).map((p) => [p.phase, p.status]))}
+            withReview={withReview}
+            onWithReview={setWithReview}
+            comment={l.commento_ia || ''}
+            onAddSource={(kind) => addSourceRef.current?.(kind)}
+            onClose={() => setRebuildOpen(false)}
+            onStart={startRebuild}
+          />
+        )}
       </div>
 
       <hr className="border-border" />
@@ -960,7 +863,12 @@ export function DetailsPanel({
             ultimi 5 {showJobsDetail ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
           </button>
         </div>
-        <p className="text-meta text-muted-foreground">{jobSummary}</p>
+        <p className="text-meta text-muted-foreground">
+          {jobSummary}
+          {!runningJob && lastFinishedJob && jobRedidNothing(lastFinishedJob) && (
+            <span data-testid="job-nothing-redone" className="ml-1.5 rounded bg-warning/15 px-1.5 py-0.5 text-warning">nessuna unità rifatta</span>
+          )}
+        </p>
         {showJobsDetail && <JobsPanel lessonId={l.id} />}
       </div>
 

@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MoreHorizontal } from 'lucide-react'
 import { api, unwrap, errorMessage } from '@/api/client'
 import type { components } from '@/api/schema'
-import { useSettings } from '@/api/settings'
+import { decisionCatalogItems, useConnectionCatalog, useSettings } from '@/api/settings'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
@@ -65,19 +65,31 @@ function ClassifierForm({ initial }: { initial: Config }) {
     if (immediate) autoSave.saveNow(next)
   }
   const credentials = settings.data?.credentials ?? []
+  const suggestionsId = useId()
+  const openrouterConn = settings.data?.connections?.find(
+    c => c.provider === 'openrouter' && c.name === draft.credential,
+  ) ?? settings.data?.connections?.find(c => c.provider === 'openrouter')
+  const decisionCatalog = useConnectionCatalog(openrouterConn?.name, 'classifier')
+  const recommendedDecisionModels = decisionCatalogItems(decisionCatalog.data?.items).map(item => item.id)
   return (
     <SettingsGroup id="classificatore" title="Classificatore">
       <SettingsRow
         label="Modello condiviso"
         htmlFor="classifier-model"
         control={
-          <Input
-            id="classifier-model"
-            className="w-full @sm:w-60"
-            value={draft.model ?? ''}
-            onChange={e => setDraft({ ...draft, model: e.target.value })}
-            onBlur={autoSave.flush}
-          />
+          <>
+            <Input
+              id="classifier-model"
+              list={suggestionsId}
+              className="w-full @sm:w-60"
+              value={draft.model ?? ''}
+              onChange={e => setDraft({ ...draft, model: e.target.value })}
+              onBlur={autoSave.flush}
+            />
+            <datalist id={suggestionsId}>
+              {recommendedDecisionModels.map(id => <option key={id} value={id} />)}
+            </datalist>
+          </>
         }
       />
       <SettingsRow

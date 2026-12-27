@@ -15,7 +15,7 @@ import { TypeIcon } from '@/components/recall/TypeIcon'
 
 type Cell = Schemas['ClassifierCell']
 const names: Record<string,string> = {relevance:'Rilevanza',question_types:'Tipo di domanda',prefilter:'Prefiltro errori',drift:'Deriva dal trascritto',enrichment:'Arricchimento'}
-const values: Record<string,string> = {didactic:'Didattica',organizational:'Organizzativa',no_content:'Senza contenuto',quiz:'Quiz',mirata:'Mirata',nessuno:'Nessuno',presente:'Presente',skip_review:'Corretta, salta la revisione',review:'Da rivedere',drift:'Possibile invenzione',coherent:'Coerente',none:'Nessuno',infographic:'Infografica',visualization:'Visualizzazione'}
+const values: Record<string,string> = {didactic:'Didattica',organizational:'Organizzativa',no_content:'Senza contenuto',quiz:'Quiz',mirata:'Mirata',nessuno:'Nessuno',presente:'Presente',skip_review:'Corretta, salta la revisione',review:'Da rivedere',drift:'Possibile invenzione',coherent:'Coerente',none:'Nessuno',infographic:'Infografica',visualization:'Visualizzazione',interactive:'Interattivo',image:'Immagine'}
 const states: Record<string,string> = {done:'Fatto',partial:'Parziale',stale:'Da rifare',never:'Mai',off:'Spento',fresh:'Fatto',missing:'Da classificare',error:'Errore',skipped:'Saltata'}
 export function ClassifierPanel({ lessonId }: {lessonId?:number}) {
  const params=useParams()

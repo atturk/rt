@@ -2,7 +2,7 @@ import { AddSourceDialog } from '@/components/sources/AddSourceDialog'
 import { NotaControl } from '@/components/sources/SourceControls'
 import { compressPages, type SourceOptions } from '@/api/archive'
 import { ImageInfoModal, type ImageInfoTarget } from '@/components/images/ImageInfoModal'
-import { useEffect, useState, useRef, type DragEvent, type KeyboardEvent } from 'react'
+import { useEffect, useState, useRef, type DragEvent, type KeyboardEvent, type MutableRefObject } from 'react'
 import {
   ChevronDown,
   FileText,
@@ -34,6 +34,7 @@ import {
   useVersions,
   type LessonVersion,
   type SourceItem,
+  type SourceKind,
 } from '@/api/sources'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -103,10 +104,13 @@ export function SourcesSection({
   lessonId,
   droppedFiles,
   onDroppedFilesConsumed,
+  addRef,
 }: {
   lessonId: number
   droppedFiles?: File[]
   onDroppedFilesConsumed?: () => void
+  /** «Rifai la lezione…» aggiunge le fonti con gli stessi passi di «Aggiungi fonte». */
+  addRef?: MutableRefObject<((kind: SourceKind) => void) | null>
 }) {
   const phone = useIsPhone()
   const [pendingMaterials, setPendingMaterials] = useState<File[]>([])
@@ -153,6 +157,15 @@ export function SourcesSection({
 
   const audioInputRef = useRef<HTMLInputElement>(null)
   const materialsInputRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!addRef) return
+    addRef.current = (kind) => {
+      if (kind === 'audio') audioInputRef.current?.click()
+      else if (kind === 'appunti') setNotesModalOpen(true)
+      else materialsInputRef.current?.click()
+    }
+    return () => { addRef.current = null }
+  }, [addRef])
   const { guardPptxFiles, warningDialog } = usePptxConverterGuard()
 
   const sourcesView = sourcesQuery.data

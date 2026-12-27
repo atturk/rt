@@ -69,4 +69,28 @@ describe('repairLatexEscapes', () => {
     expect(repairLatexEscapes('\nabla')).toBe('\\nabla')
     expect(repairLatexEscapes('\rho')).toBe('\\rho')
   })
+
+  it('rimette la barra al posto dei caratteri di controllo (NUL, 0x05) e ai comandi scoperti delle lezioni salvate', async () => {
+    const broken = JSON.parse(String.raw`"\u0000mathrm{K^+} + \u0005beta^0 + \u0000athrm{CO_2}"`) as string
+    expect(repairLatexEscapes(broken)).toBe(String.raw`\mathrm{K^+} + \beta^0 + \mathrm{CO_2}`)
+    expect(repairLatexEscapes('$beta^0/beta^0$')).toBe(String.raw`$\beta^0/\beta^0$`)
+    expect(repairLatexEscapes('Q_{mathrm{cor}} = frac{a}{b} times 2')).toBe(String.raw`Q_{\mathrm{cor}} = \frac{a}{b} \times 2`)
+    const root = document.createElement('p')
+    root.textContent = 'ioni $mathrm{K^+}$ e acqua'
+    await renderDelimitedMath(root)
+    expect(root.querySelector('math')?.getAttribute('aria-label')).toBe(String.raw`\mathrm{K^+}`)
+  })
+
+  it('non cambia formule già corrette né parole che non sono comandi', () => {
+    for (const source of [
+      String.raw`$\mathrm{K^+}$`,
+      String.raw`$$\begin{pmatrix} a & b \\ c & d \end{pmatrix}$$`,
+      String.raw`$\text{beta test} + \mathrm{alpha}$`,
+      '$T_{int}$',
+      '$x_{max} + a to b + pi r^2$',
+      '$betacarotene + alphabet + timestamp$',
+    ]) {
+      expect(repairLatexEscapes(source)).toBe(source)
+    }
+  })
 })

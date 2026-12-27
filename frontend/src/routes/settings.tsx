@@ -34,7 +34,7 @@ import { AvanzateSection } from '@/components/settings/advanced'
 import { ComponentNoticeDot, UpdateNoticeDot } from '@/components/settings/UpdateNoticeDot'
 import { SetupIncompleteNotice } from '@/components/settings/SetupIncompleteNotice'
 import { useComponentNotice } from '@/components/settings/useComponentNotice'
-import { ConnectionsSection, DecisionModelSection, NewConnectionSection, PhasesSection, PromptEditorSection, RoutesSection } from '@/components/settings/models'
+import { ConnectionsSection, DecisionModelSection, PhasesSection, PromptEditorSection, RoutesSection } from '@/components/settings/models'
 import { AppearanceSection, OutlineSettingsSection, SourceDefaultsSection, SpeedSection } from '@/components/settings/preferences'
 import { ClassifierSettingsSection } from '@/components/settings/classifier'
 import { EnrichmentSettingsSection } from '@/components/settings/enrichment'
@@ -299,8 +299,7 @@ export function ModelsSettingsPage() {
           <CloudSection />
           <PhasesSection settings={s} />
           <ConnectionsSection settings={s} />
-          <NewConnectionSection />
-          <SettingsGroup id="avanzate" title="Avanzate" description="Routing secondario, classificatore e testo dei prompt.">
+          <SettingsGroup id="avanzate" title="Avanzate" titleInfo="Routing secondario, classificatore e testo dei prompt.">
             <SettingsDisclosure id="route" label="Route avanzate" summary="Primaria e secondaria">
               <RoutesSection settings={s} />
             </SettingsDisclosure>

@@ -34,6 +34,8 @@ RT diventa l'app che apre i file `.rt`, `.rtdb` e `.rtcal` (vedi [Dati e backup]
 
 **Apri comunque** compare solo dopo che hai provato ad aprire RT, e solo per un po'. Se non lo trovi, rifai il passo 2.
 
+Gli stessi passi sono nel file **Se RT non si apre**, dentro il `.dmg`, insieme al comando per il Terminale.
+
 RT parte da solo quando accendi il Mac, così le lavorazioni in sospeso ripartono. Per spegnerlo: **Impostazioni › Aspetto e lettura › Avvia RT all'accesso**.
 
 ## Primo avvio
@@ -71,10 +73,11 @@ I dati restano: se reinstalli RT, ritrovi tutto. Per cancellarli, elimina a mano
 - **«Backup pre-aggiornamento non riuscito… Aggiornamento annullato.»** RT non è riuscito a salvare i dati prima di aggiornarsi. Controlla lo spazio libero sul disco e riprova.
 - **Il download dell'aggiornamento si interrompe.** Premi di nuovo **Scarica**: riprende da dove si era fermato.
 - **Mac: «RT è danneggiato».** È lo stesso blocco della prima apertura, scritto in un altro modo. Vedi sotto.
+- **Mac: l'icona di RT saltella nel Dock ma la finestra non si apre.** Il Mac aspetta ancora il via libera della prima apertura. Chiudi RT con **Cmd-Opzione-Esc › Uscita forzata** e usa il comando qui sotto.
 
 ### Per utenti esperti
 
-Sul Mac, se l'avviso «danneggiato» non sparisce, apri **Terminale**, incolla questa riga e premi Invio:
+Sul Mac, se l'avviso «danneggiato» non sparisce o RT resta ferma nel Dock, apri **Terminale** (**Applicazioni › Utility**), incolla questa riga e premi Invio. Poi riapri RT da **Applicazioni**.
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/RT.app

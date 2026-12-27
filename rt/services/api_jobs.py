@@ -48,8 +48,10 @@ def update_lesson_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
         result = run_source_update(job.lesson_path, mode=job.payload.get("mode", "extend"),
                                    mock=bool(job.payload.get("mock")), ctx=ctx,
                                    reingest=bool(job.payload.get("reingest")),
-                                   with_review=bool(job.payload.get("with_review")))
-        if not job.payload.get("reingest") and not job.payload.get("with_review"):
+                                   with_review=bool(job.payload.get("with_review")),
+                                   resume=bool(job.payload.get("resume")))
+        applied = result.get("applied_options") or job.payload
+        if not applied.get("reingest") and not applied.get("with_review"):
             write_automatic_documents(job.lesson_path)
             refresh_current_version(job.lesson_path)
     return _done(result, lesson_path=job.lesson_path)
@@ -722,6 +724,8 @@ def export_lessons_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
             for index, (lesson_id, lesson_dir) in enumerate(id_to_dir.items()):
                 ctx.check_cancelled()
                 progress(index, total, lesson_dir)
+                from rt.services.documents_service import flush_pending_documents
+                flush_pending_documents(lesson_dir, only_if_final_exists=True)
                 names = lesson_file_names(lesson_dir)
                 if export_mode(lesson_dir, names) != "final":
                     continue

@@ -358,11 +358,15 @@ def job_error_message(exc: BaseException) -> str:
     from rt.services.errors import ServiceError
     if isinstance(exc, ServiceError):
         return exc.message
-    if isinstance(exc, PhaseIncomplete):
+    from rt.pipeline.source_update import UpdateInterrupted
+    if isinstance(exc, (PhaseIncomplete, UpdateInterrupted)):
         return str(exc)
     if isinstance(exc, LLMFailure):
         where = f" (unità {exc.unit_id})" if exc.unit_id else ""
         text = describe_llm_failure(exc)
+        from rt.llm.errors import NetworkFailure
+        if isinstance(exc, NetworkFailure):
+            return f"Rete{where}: {text}"
         return f"Errore del modello{where}: {text}"
     return f"{type(exc).__name__}: {exc}"
 
@@ -701,6 +705,7 @@ class Worker:
         heartbeat.start()
         self.on_message(f"▶ job {job.id[:8]} {job.type}" + (f" · {os.path.basename(job.lesson_path)}" if job.lesson_path else ""))
         outcome: Optional[JobOutcome] = None
+        deferred_until: Optional[float] = None
         try:
             try:
                 from rt.core.config import load_env_file
@@ -710,6 +715,7 @@ class Worker:
             try:
                 from rt.llm.deferred import use_batch_fallback, use_job_id
                 from rt.llm.errors import DeferredCall, DeferredPhase
+                from rt.services.documents_service import DocumentsDeferred
                 ctx.check_cancelled()
                 if job.type in {'ingest_audio', 'ingest_sources', 'ingest_notes', 'run_pipeline'} and not job.lesson_path:
                     options = job.payload.get('options') or {}
@@ -719,6 +725,8 @@ class Worker:
                 fallback_flag = bool((job.payload or {}).get("batch_fallback"))
                 with use_job_id(job.id), use_batch_fallback(fallback_flag):
                     outcome = handler(job, ctx)
+            except DocumentsDeferred as exc:
+                deferred_until = exc.not_before
             except (DeferredCall, DeferredPhase):
                 try:
                     outcome = self._submit_deferred_job(job, ctx)
@@ -748,6 +756,10 @@ class Worker:
                 lock.__exit__(None, None, None)
         if heartbeat.lease_lost:
             self.on_message(f"⚠️ job {job.id[:8]}: lease perso, il risultato non viene registrato")
+            return
+        if deferred_until is not None:
+            self.queue.release(job.id, self.worker_id, reason="debounced", not_before=deferred_until)
+            self.on_message(f"⏸ job {job.id[:8]} {job.type}: rimandato")
             return
         self.queue.finish(job.id, self.worker_id, outcome.state, result=outcome.result, error=outcome.error,
                           decision=outcome.decision, lesson_path=outcome.lesson_path,

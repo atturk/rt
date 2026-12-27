@@ -4,8 +4,10 @@ import { cn } from '@/lib/utils'
 import { getSubjectColor } from './subjectColor'
 import { shiftWeekDate, weekMonth, weekTitle } from './weekRange'
 
-export function CalendarYearView({ weeks, selected, onSelect, onOpen }: {
+export function CalendarYearView({ weeks, selected, onSelect, onOpen, visibleDays }: {
   weeks: CalendarYearWeek[]; selected: string[]; onSelect: (monday: string) => void; onOpen: (monday: string) => void
+  /** Giorni mostrati (0 = lunedì): i giorni della settimana arrivano in ordine da lunedì. */
+  visibleDays?: readonly number[]
 }) {
   const months = [...new Set(weeks.map(week => weekMonth(week.start_date)))]
   const allEvents = weeks.flatMap(week => week.days.flatMap(day => day.events))
@@ -36,7 +38,7 @@ export function CalendarYearView({ weeks, selected, onSelect, onOpen }: {
             onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); onOpen(week.start_date) } }}>
             <span className="w-5 shrink-0 font-mono text-[10px] text-muted-foreground">{week.week_number}</span>
             <span className="flex flex-1 gap-1">
-              {week.days.map(day => <span key={day.date} className="relative block h-[14px] flex-1 overflow-hidden rounded-xs bg-muted/40" aria-hidden>
+              {week.days.filter((_, i) => !visibleDays || visibleDays.includes(i)).map(day => <span key={day.date} className="relative block h-[14px] flex-1 overflow-hidden rounded-xs bg-muted/40" aria-hidden>
                 {day.events.map((event, i) => <span key={i} className="absolute inset-y-0" style={{
                   left: `${(event.start_hour - min) / span * 100}%`, width: `${(event.end_hour - event.start_hour) / span * 100}%`,
                   backgroundColor: event.status === 'annullata' ? 'var(--muted-foreground)' : past ? getSubjectColor(event.materia) : `color-mix(in srgb, ${getSubjectColor(event.materia)} 42%, white)`,

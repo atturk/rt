@@ -224,7 +224,7 @@ def test_browser_download_parses_progress_logs_and_deletes(api_client, isolated_
             break
         time.sleep(0.02)
     assert b["state"] == "ready"
-    assert commands == [[sys.executable, "-m", "playwright", "install", "chromium", "--only-shell"]]
+    assert commands == [components._playwright_install_command()]
     log_text = (isolated_data / "logs" / "browser-install.log").read_text(encoding="utf-8")
     assert "45% of 105.4 MiB" in log_text
 
@@ -232,6 +232,57 @@ def test_browser_download_parses_progress_logs_and_deletes(api_client, isolated_
     assert deleted.status_code == 200
     assert deleted.json()["state"] == "not_downloaded"
     assert not components.browser_ready()
+
+
+def test_browser_download_progress_follows_partial_zip_between_playwright_steps(isolated_data, monkeypatch, tmp_path):
+    """Senza terminale Playwright scrive il % solo ogni 10%: i byte vengono dallo zip parziale."""
+    monkeypatch.setattr(components, "browser_available", lambda: True)
+    tmp = tmp_path / "tmp"
+    for name in ("TMPDIR", "TEMP", "TMP"):
+        monkeypatch.setenv(name, str(tmp))
+    zip_dir = tmp / "playwright-download-abc"
+    zip_dir.mkdir(parents=True)
+    zip_path = zip_dir / "playwright-download-chromium-headless-shell-mac-arm64-1260.zip"
+    seen = []
+
+    class SlowStdout:
+        def __init__(self):
+            self.step = 0
+
+        def read(self, _n):
+            self.step += 1
+            if self.step == 1:
+                return b"|          |   0% of 10 MiB\n"
+            if self.step == 2:
+                zip_path.write_bytes(b"x" * (3 * 1024 * 1024))
+                deadline = time.monotonic() + 3.0
+                while time.monotonic() < deadline:
+                    st = components._read_all_states().get(components.BROWSER_ID) or {}
+                    if (st.get("downloaded_bytes") or 0) > 0:
+                        seen.append(st)
+                        break
+                    time.sleep(0.05)
+                return b"|==========| 100% of 10 MiB\n"
+            return b""
+
+    class FakeProc:
+        def __init__(self, cmd, *a, **kw):
+            self.pid = 4242
+            self.stdout = SlowStdout()
+
+        def poll(self):
+            return 0
+
+        def wait(self):
+            target = isolated_data / "browsers" / "chromium_headless_shell-1260"
+            target.mkdir(parents=True, exist_ok=True)
+            (target / "chrome-headless-shell").write_bytes(b"binary")
+            return 0
+
+    monkeypatch.setattr(components.subprocess, "Popen", FakeProc)
+    assert components.run_browser_download_sync() is True
+    assert seen and seen[0]["downloaded_bytes"] == 3 * 1024 * 1024
+    assert seen[0]["percent"] == 30 and seen[0]["total_bytes"] == 10 * 1024 * 1024
 
 
 def test_resume_interrupted_downloads_restarts_only_auto_resume(isolated_data, monkeypatch):
@@ -1515,3 +1566,201 @@ def test_libreoffice_mac_rejects_app_without_tdf_signature(isolated_data, monkey
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_pause_is_immediate_when_download_stream_stalls(isolated_data, monkeypatch):
+    """Rete ferma a metà file: Pausa chiude la connessione e mette in pausa subito,
+    senza aspettare il timeout di lettura (prima il pulsante tornava «Pausa» e il download restava attivo)."""
+    import time as _time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from rt.core import onnx_stt
+
+    size = 4 * 1024 * 1024
+    release = threading.Event()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            try:
+                self.wfile.write(b"\0" * (256 * 1024))
+                self.wfile.flush()
+                release.wait(30)
+            except OSError:
+                pass
+
+        def log_message(self, *args):
+            pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/encoder.onnx"
+    monkeypatch.delenv("RT_ONNX_OFFLINE", raising=False)
+    monkeypatch.setattr(onnx_stt, "_model_files", lambda: [("encoder.onnx", url, size, None)])
+    try:
+        components.start_download(components.TRANSCRIPTION_ID)
+        deadline = _time.monotonic() + 10
+        # Basta che il flusso sia partito: quanti byte arrivano su disco prima dello stallo dipende dai buffer.
+        while components._transcription_partial_bytes() == 0 and _time.monotonic() < deadline:
+            _time.sleep(0.05)
+        assert components._transcription_partial_bytes() > 0
+        _time.sleep(0.2)
+
+        started = _time.monotonic()
+        status = components.cancel_download(components.TRANSCRIPTION_ID)
+        assert _time.monotonic() - started < 1.5
+        assert status["state"] == "paused"
+        assert not components.is_download_active(components.TRANSCRIPTION_ID)
+        assert components.get_component(components.TRANSCRIPTION_ID)["state"] == "paused"
+    finally:
+        release.set()
+        srv.shutdown()
+
+
+def test_pause_retries_lock_removal_that_fails_once(isolated_data, monkeypatch):
+    """Windows: la prima rimozione del lock può fallire; Pausa deve comunque lasciare il componente in pausa."""
+    import os as _os
+
+    lpath = components.lock_path_for(components.TRANSCRIPTION_ID)
+    _os.makedirs(_os.path.dirname(lpath), exist_ok=True)
+    finished = threading.Event()
+
+    def target(entry):
+        components._acquire_nonblocking(lpath)
+        finished.set()
+
+    entry = components._ActiveDownload(thread=threading.Thread(), cancel_event=threading.Event())
+    entry.thread = threading.Thread(target=target, args=(entry,), daemon=True)
+    components._active[components.TRANSCRIPTION_ID] = entry
+    entry.thread.start()
+    assert finished.wait(5)
+    entry.thread.join(5)
+
+    real_release = components.release_file_lock
+    calls = []
+
+    def flaky_release(path):
+        calls.append(path)
+        if len(calls) > 1:
+            real_release(path)
+
+    monkeypatch.setattr(components, "release_file_lock", flaky_release)
+    try:
+        status = components.cancel_download(components.TRANSCRIPTION_ID)
+    finally:
+        components._active.pop(components.TRANSCRIPTION_ID, None)
+    assert len(calls) >= 2
+    assert not _os.path.exists(lpath)
+    assert status["state"] != "downloading"
+
+
+def test_promote_dir_retries_while_windows_keeps_files_open(tmp_path, monkeypatch):
+    """Windows: la cartella estratta di LibreOffice non si rinomina finché un file è aperto
+    (soffice.bin che si chiude, antivirus): si riprova invece di fallire con «Accesso negato»."""
+    import os as _os
+
+    src = tmp_path / "libreoffice.partial"
+    dst = tmp_path / "libreoffice"
+    (src / "program").mkdir(parents=True)
+    (src / "program" / "soffice.exe").write_bytes(b"x")
+    real_replace = _os.replace
+    calls = []
+
+    def flaky_replace(a, b):
+        calls.append(a)
+        if len(calls) < 3:
+            raise PermissionError(5, "Accesso negato")
+        real_replace(a, b)
+
+    monkeypatch.setattr(components.os, "replace", flaky_replace)
+    monkeypatch.setattr(components.time, "sleep", lambda _s: None)
+    components._promote_dir_with_retry(str(src), str(dst))
+    assert len(calls) == 3
+    assert (dst / "program" / "soffice.exe").is_file()
+
+
+def test_promote_dir_gives_up_keeping_extraction_for_retry(tmp_path, monkeypatch):
+    src = tmp_path / "libreoffice.partial"
+    src.mkdir()
+
+    def always_denied(a, b):
+        raise PermissionError(5, "Accesso negato")
+
+    monkeypatch.setattr(components.os, "replace", always_denied)
+    monkeypatch.setattr(components.time, "sleep", lambda _s: None)
+    with pytest.raises(components.ComponentVerificationError) as info:
+        components._promote_dir_with_retry(str(src), str(tmp_path / "libreoffice"), timeout=0)
+    assert "Riprova" in str(info.value)
+    assert "Accesso negato" in (info.value.detail or "")
+    assert src.is_dir()
+
+
+def test_playwright_install_on_windows_calls_node_directly(monkeypatch):
+    """Con «python -m playwright» node.exe aprirebbe una console visibile su Windows."""
+    from playwright._impl import _driver
+
+    monkeypatch.setattr(components.sys, "platform", "win32")
+    monkeypatch.setattr(_driver, "compute_driver_executable", lambda: ("C:/rt/node.exe", "C:/rt/cli.js"))
+    assert components._playwright_install_command() == [
+        "C:/rt/node.exe", "C:/rt/cli.js", "install", "chromium", "--only-shell"]
+
+
+def test_killed_browser_install_restarts_at_next_launch(api_client, isolated_data, monkeypatch):
+    """RT chiuso a forza durante il download (codice 4294967295 su Windows): non resta in errore."""
+    monkeypatch.setattr(components, "browser_available", lambda: True)
+
+    class KilledProc:
+        def __init__(self, cmd, *a, **kw):
+            self.pid = 424243
+            self.stdout = io.BytesIO(b"Downloading Chromium\n")
+            self.returncode = 0xFFFFFFFF
+
+        def poll(self):
+            return self.returncode
+
+        def wait(self):
+            return 0xFFFFFFFF
+
+    monkeypatch.setattr(components.subprocess, "Popen", KilledProc)
+    assert api_client.post("/api/v1/components/browser/download").status_code == 202
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline and components.is_download_active(components.BROWSER_ID):
+        time.sleep(0.02)
+    status = components.get_component(components.BROWSER_ID)
+    assert status["state"] == "not_downloaded" and status["error"] is None
+
+    started = []
+    monkeypatch.setattr(components, "auto_download_targets", lambda: [components.BROWSER_ID])
+    monkeypatch.setattr(components, "auto_downloads_enabled", lambda: True)
+    monkeypatch.setattr(components, "start_download", lambda cid: started.append(cid))
+    components.ensure_all_components(wait=False)
+    assert started == [components.BROWSER_ID]
+
+
+def test_saved_killed_browser_error_counts_as_interrupted(isolated_data, monkeypatch):
+    """Lo stato «errore (codice 4294967295)» scritto da una versione precedente non blocca la ripresa."""
+    monkeypatch.setattr(components, "browser_available", lambda: True)
+    components._write_component_state(components.BROWSER_ID, {
+        "state": "error", "auto_resume": False,
+        "error": "Installazione browser non riuscita (codice 4294967295).",
+    })
+    assert components.get_component(components.BROWSER_ID)["state"] == "not_downloaded"
+    components._write_component_state(components.BROWSER_ID, {
+        "state": "error", "error": "Installazione browser non riuscita (codice 1).",
+    })
+    assert components.get_component(components.BROWSER_ID)["state"] == "error"
+
+
+def test_cleanup_keeps_old_shell_until_new_revision_is_installed(isolated_data, monkeypatch):
+    """Il browser vecchio resta come riserva finché quello nuovo non è scaricato."""
+    monkeypatch.setattr(components, "current_playwright_headless_revision", lambda: "1300")
+    old_shell = isolated_data / "browsers" / "chromium_headless_shell-1259"
+    old_shell.mkdir(parents=True)
+    (old_shell / "data.bin").write_bytes(b"a")
+    components.cleanup_old_browsers()
+    assert old_shell.exists()
+    (isolated_data / "browsers" / "chromium_headless_shell-1300").mkdir()
+    components.cleanup_old_browsers()
+    assert not old_shell.exists()

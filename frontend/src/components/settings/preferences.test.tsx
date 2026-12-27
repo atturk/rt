@@ -78,6 +78,23 @@ it('evento rt-zoom-change aggiorna il controllo', async () => {
   expect(screen.getByTestId('pref-zoom')).toHaveTextContent('150%')
 })
 
+it('Aspetto: Idee nel testo salva enrichment.idee-nel-testo', async () => {
+  const put = vi.spyOn(api, 'PUT').mockImplementation(((_path: string, { body }: { body: unknown }) =>
+    Promise.resolve({ data: body, response: new Response('{}') })) as never)
+  render(
+    <QueryClientProvider client={client}>
+      <AppearanceSection settings={testSettings} />
+    </QueryClientProvider>,
+  )
+  const group = screen.getByRole('radiogroup', { name: 'Idee nel testo' })
+  expect(group).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('radio', { name: 'Riga' }))
+  expect(put).toHaveBeenCalledWith('/api/v1/preferences/{name}', {
+    params: { path: { name: 'enrichment.idee-nel-testo' } },
+    body: 'riga',
+  })
+})
+
 it('Aspetto non ha più la sezione Studio né i colori dell’evidenziatore', () => {
   render(
     <QueryClientProvider client={client}>

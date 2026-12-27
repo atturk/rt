@@ -84,12 +84,24 @@ def overview(lesson_dir):
             else:
                 policy = es.analysis_policy(cfg, cfg.mock_llm)
                 unit = {"id": uid, "title": item.title, "content": item.content}
+                macro_key = f"macro:{str(uid).split('.')[0]}"
+                row = enrichment.assessment_metadata.get(uid, {})
                 assessment = enrichment.assessments.get(uid)
-                expected = digest([es.source_hash(unit),policy])
-                fresh = assessment == expected
-                row = enrichment.assessment_metadata.get(uid, {}) or ({"at": None} if assessment else {})
-                fresh = fresh or row.get("key") == expected
-                confidence = max(row.get("utilities", {}).values(), default=None)
+                if not row:
+                    macro_row = enrichment.assessment_metadata.get(macro_key, {})
+                    if macro_row and (not macro_row.get("unit_ids") or uid in macro_row.get("unit_ids", ())):
+                        row = macro_row
+                        assessment = enrichment.assessments.get(macro_key)
+                if not row and assessment:
+                    row = {"at": None}
+                expected = digest([es.source_hash(unit), policy])
+                if row.get("key") and macro_key in enrichment.assessment_metadata and row is enrichment.assessment_metadata.get(macro_key):
+                    fresh = bool(row.get("error")) or (assessment is not None and assessment == row.get("key"))
+                else:
+                    fresh = assessment == expected or row.get("key") == expected
+                utilities_map = row.get("utilities", {})
+                unit_utils = utilities_map.get(uid, {}) if isinstance(utilities_map.get(uid), dict) else utilities_map
+                confidence = max(unit_utils.values(), default=None) if unit_utils else None
                 elements = [e for e in enrichment.elements if e.unit_id == uid and not e.manual and e.utility >= cfg.enrichment.utility_threshold]
                 value = ", ".join(sorted({e.kind for e in elements})) or ("none" if assessment else None)
                 skipped = uid not in allowed

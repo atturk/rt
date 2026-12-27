@@ -174,7 +174,11 @@ describe('SetupWizard: 3 passi e Connessione', () => {
 
 const unassignedSettings: Settings = {
   ...testSettings,
-  phases: testSettings.phases.map((p) => ({ ...p, connection: null, model: null })),
+  phases: [
+    ...testSettings.phases.map((p) => ({ ...p, connection: null, model: null })),
+    // il Controllo visivo non riceve il modello principale: si imposta solo da Impostazioni → Modelli
+    { job: 'enrichment_judge', label: 'Controllo visivo', connection: null, model: null, batch: false },
+  ],
 }
 
 const catalogModels = [
@@ -279,6 +283,56 @@ describe('SetupWizard: passo Modello e combobox', () => {
     }))
   })
 
+  it('per enrichment_image chiede il catalogo con la fase e mantiene visibile il modello già scelto anche se filtrato', async () => {
+    const settingsWithImg: Settings = {
+      ...unassignedSettings,
+      phases: unassignedSettings.phases.map((p) =>
+        p.job === 'enrichment_image'
+          ? { ...p, connection: 'locale', model: 'legacy/text-only-model' }
+          : p,
+      ),
+    }
+    const imageModels = [
+      { id: 'meta/muse-image-2', name: 'Muse Image 2', prompt_price: null, completion_price: null, recommended: true, recommended_rank: 0, input_modalities: ['text'], output_modalities: ['image'] },
+      { id: 'bytedance-seed/seedream-5-5', name: 'Seedream 5.5', prompt_price: null, completion_price: null, recommended: true, recommended_rank: 1, input_modalities: ['text'], output_modalities: ['image'] },
+    ]
+    const getSpy = vi.spyOn(api, 'GET').mockImplementation(((path: string, opts?: { params?: { query?: { phase?: string } } }) => {
+      if (path === '/api/v1/settings/connections/{name}/catalog') {
+        if (opts?.params?.query?.phase === 'enrichment_image') {
+          return Promise.resolve(ok(imageModels))
+        }
+        return Promise.resolve(ok(catalogModels.slice(0, 2)))
+      }
+      if (path === '/api/v1/settings/estimate') return Promise.resolve(ok({ cost_eur: null, formatted: 'stima non disponibile' }))
+      return Promise.resolve(ok({}))
+    }) as never)
+
+    renderWizard('/impostazioni/configurazione?passo=2', settingsWithImg)
+    const user = userEvent.setup()
+
+    const imgRow = screen.getByTestId('optional-model-enrichment_image')
+    expect(imgRow).toHaveTextContent('legacy/text-only-model')
+    await user.click(within(imgRow).getByRole('button', { name: 'Cambia' }))
+
+    await waitFor(() =>
+      expect(getSpy).toHaveBeenCalledWith('/api/v1/settings/connections/{name}/catalog', {
+        params: { path: { name: 'locale' }, query: { phase: 'enrichment_image' } },
+      }),
+    )
+
+    const optCombo = screen.getByRole('combobox', { name: 'Modello per Generazione immagini' })
+    expect(optCombo).toHaveValue('legacy/text-only-model')
+    await user.click(optCombo)
+    const listbox = screen.getByRole('listbox')
+    const options = within(listbox).getAllByRole('option')
+    expect(options[0]).toHaveTextContent('Muse Image 2')
+    expect(options[0]).toHaveTextContent('Consigliato')
+    expect(options[1]).toHaveTextContent('Seedream 5.5')
+    expect(options[1]).toHaveTextContent('Consigliato')
+    expect(options[2]).toHaveTextContent('legacy/text-only-model')
+    expect(options[2]).not.toHaveTextContent('Consigliato')
+  })
+
   it('in fallback su catalogo offline accetta un modello scritto a mano', async () => {
     vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
       if (path === '/api/v1/settings/connections/{name}/catalog') {
@@ -335,6 +389,7 @@ describe('SetupWizard: passo Pronto', () => {
     expect(summary).toHaveTextContent('✓ Connessione — OpenRouter · 1 chiave')
     expect(summary).toHaveTextContent('✓ Modello — deepseek/deepseek-v4-flash')
     expect(summary).toHaveTextContent('– Immagini (facoltativo) — Aggiungi')
+    expect(summary).toHaveTextContent('– Modello decisionale (facoltativo) — non impostato')
     expect(within(summary).getByRole('link', { name: 'Aggiungi' })).toHaveAttribute('href', '/impostazioni/modelli')
 
     // Uscita 1: Prova la lezione di esempio
@@ -567,5 +622,173 @@ describe('SetupWizard: passo Pronto', () => {
     expect(within(opt).getByTestId('wizard-optional-libreoffice')).toHaveTextContent('Convertitore delle presentazioni')
     expect(within(opt).getByTestId('wizard-optional-browser')).toHaveTextContent('Browser per PDF e catture')
     expect(within(opt).getAllByRole('button', { name: 'Scarica' })).toHaveLength(2)
+  })
+})
+
+describe('SetupWizard: riga Modello decisionale', () => {
+  const openRouterSettings: Settings = {
+    ...unassignedSettings,
+    connections: [{
+      name: 'OpenRouter',
+      provider: 'openrouter',
+      base_url: 'https://openrouter.ai/api/v1',
+      models: ['deepseek/deepseek-v4-flash'],
+      credentials: [{ name: 'or_1', set: true }],
+      supports_batch: false,
+    }],
+  }
+
+  const savedClassifier = {
+    model: 'typesafe/jev-1.13',
+    credential: 'OpenRouter',
+    base_url: 'https://openrouter.ai/api/v1',
+    timeout_seconds: 30,
+    images_reader: 'decision' as const,
+    material_pages_reader: 'description' as const,
+    jobs: {
+      relevance: { mode: 'observe' as const },
+      images: { mode: 'manual' as const, threshold: 0.7 },
+    },
+  }
+
+  const decisionModels = [
+    { id: 'typesafe/jev-1.13', name: 'Jev 1.13', prompt_price: null, completion_price: null, recommended: true, recommended_rank: 0, input_modalities: ['text', 'image'], output_modalities: ['decisions'] },
+    { id: 'typesafe/jev-1.14', name: 'Jev 1.14', prompt_price: null, completion_price: null, recommended: true, recommended_rank: 1, input_modalities: ['text', 'image'], output_modalities: ['decisions'] },
+    { id: 'vendor/custom-decision', name: 'Custom Decision', prompt_price: null, completion_price: null, recommended: false, recommended_rank: null, input_modalities: ['text'], output_modalities: ['decisions'] },
+    { id: 'other/text-only', name: 'Text Only', prompt_price: null, completion_price: null, recommended: false, recommended_rank: null, input_modalities: ['text'], output_modalities: ['text'] },
+  ]
+
+  it('mostra la riga dopo Generazione immagini e la disattiva con tooltip se la connessione non è OpenRouter', async () => {
+    vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+      if (path === '/api/v1/settings/connections/{name}/catalog') return Promise.resolve(ok(catalogModels.slice(0, 2)))
+      return Promise.resolve(ok({}))
+    }) as never)
+
+    renderWizard('/impostazioni/configurazione?passo=2', unassignedSettings)
+    const section = await screen.findByRole('region', { name: 'Modelli facoltativi' })
+    const rows = Array.from(section.querySelectorAll('[data-testid^="optional-model-"]')).map((el) => el.getAttribute('data-testid'))
+    expect(rows).toEqual([
+      'optional-model-image_description',
+      'optional-model-enrichment_image',
+      'optional-model-classifier',
+    ])
+
+    const row = screen.getByTestId('optional-model-classifier')
+    expect(row).toHaveAttribute('data-disabled', 'true')
+    const btn = within(row).getByRole('button', { name: 'Aggiungi' })
+    expect(btn).toBeDisabled()
+    const described = btn.closest('[aria-describedby]')
+    expect(described).not.toBeNull()
+    const tooltipId = described!.getAttribute('aria-describedby')!
+    expect(document.getElementById(tooltipId)).toHaveTextContent('Serve una connessione OpenRouter')
+  })
+
+  it('esegue probe prima di salvare e conserva jobs e gli altri campi letti da GET', async () => {
+    const order: string[] = []
+    vi.spyOn(api, 'GET').mockImplementation(((path: string, opts?: { params?: { query?: { phase?: string } } }) => {
+      if (path === '/api/v1/settings/classifier') return Promise.resolve(ok(savedClassifier))
+      if (path === '/api/v1/settings/connections/{name}/catalog') {
+        if (opts?.params?.query?.phase === 'classifier') return Promise.resolve(ok(decisionModels))
+        return Promise.resolve(ok(catalogModels.slice(0, 2)))
+      }
+      return Promise.resolve(ok({}))
+    }) as never)
+    const post = vi.spyOn(api, 'POST').mockImplementation(((path: string) => {
+      order.push(`POST ${path}`)
+      return Promise.resolve(ok({ ok: true, choice: 'banana', confidence: 0.99, request_type: 'choice' }))
+    }) as never)
+    const put = vi.spyOn(api, 'PUT').mockImplementation(((path: string, opts?: { body?: unknown }) => {
+      order.push(`PUT ${path}`)
+      return Promise.resolve(ok(opts?.body ?? savedClassifier))
+    }) as never)
+
+    renderWizard('/impostazioni/configurazione?passo=2', openRouterSettings)
+    const user = userEvent.setup()
+
+    const row = await screen.findByTestId('optional-model-classifier')
+    await waitFor(() => expect(row).toHaveTextContent('typesafe/jev-1.13'))
+    await user.click(within(row).getByRole('button', { name: 'Cambia' }))
+
+    const combo = screen.getByRole('combobox', { name: 'Modello per Modello decisionale' })
+    await user.click(combo)
+    const listbox = screen.getByRole('listbox')
+    const optionTexts = within(listbox).getAllByRole('option').map((el) => el.textContent)
+    expect(optionTexts.some((t) => t?.includes('Jev 1.13'))).toBe(true)
+    expect(optionTexts.some((t) => t?.includes('Jev 1.14'))).toBe(true)
+    expect(optionTexts.some((t) => t?.includes('Custom Decision'))).toBe(true)
+    expect(optionTexts.some((t) => t?.includes('Text Only'))).toBe(false)
+
+    await user.click(within(listbox).getByText('Jev 1.14'))
+
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith('/api/v1/settings/classifier', {
+        body: {
+          ...savedClassifier,
+          model: 'typesafe/jev-1.14',
+          credential: 'or_1',
+        },
+      }),
+    )
+    expect(post).toHaveBeenCalledWith('/api/v1/settings/classifier/probe', {
+      body: {
+        mode: 'manual',
+        model: 'typesafe/jev-1.14',
+        credential: 'or_1',
+        base_url: 'https://openrouter.ai/api/v1',
+        timeout_seconds: 30,
+        request_type: 'choice',
+        threshold: 0.8,
+        with_image: false,
+      },
+    })
+    expect(order).toEqual([
+      'POST /api/v1/settings/classifier/probe',
+      'PUT /api/v1/settings/classifier',
+    ])
+  })
+
+  it('mostra errore nella riga e non salva se il probe fallisce', async () => {
+    vi.spyOn(api, 'GET').mockImplementation(((path: string, opts?: { params?: { query?: { phase?: string } } }) => {
+      if (path === '/api/v1/settings/classifier') return Promise.resolve(ok(savedClassifier))
+      if (path === '/api/v1/settings/connections/{name}/catalog') {
+        if (opts?.params?.query?.phase === 'classifier') return Promise.resolve(ok(decisionModels))
+        return Promise.resolve(ok(catalogModels.slice(0, 2)))
+      }
+      return Promise.resolve(ok({}))
+    }) as never)
+    vi.spyOn(api, 'POST').mockResolvedValue({
+      data: undefined,
+      error: { error: { code: 'decision_protocol_failed', message: 'Il classificatore non ha superato la verifica' } },
+      response: new Response(JSON.stringify({ error: { code: 'decision_protocol_failed', message: 'Il classificatore non ha superato la verifica' } }), { status: 422 }),
+    } as never)
+    const put = vi.spyOn(api, 'PUT').mockResolvedValue(ok(savedClassifier))
+
+    renderWizard('/impostazioni/configurazione?passo=2', openRouterSettings)
+    const user = userEvent.setup()
+
+    const row = await screen.findByTestId('optional-model-classifier')
+    await waitFor(() => expect(row).toHaveTextContent('typesafe/jev-1.13'))
+    await user.click(within(row).getByRole('button', { name: 'Cambia' }))
+
+    const combo = screen.getByRole('combobox', { name: 'Modello per Modello decisionale' })
+    await user.click(combo)
+    await user.click(within(screen.getByRole('listbox')).getByText('Jev 1.14'))
+
+    expect(await within(row).findByRole('alert')).toHaveTextContent('Il classificatore non ha superato la verifica')
+    expect(put).not.toHaveBeenCalled()
+    expect(screen.getByRole('combobox', { name: 'Modello per Modello decisionale' })).toBeVisible()
+  })
+
+  it('nel passo Pronto mostra il modello decisionale salvato nel riepilogo', async () => {
+    vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+      if (path === '/api/v1/settings/classifier') return Promise.resolve(ok({ ...savedClassifier, model: 'typesafe/jev-1.14' }))
+      return Promise.resolve(ok([]))
+    }) as never)
+
+    renderWizard('/impostazioni/configurazione?passo=3', openRouterSettings)
+    const summary = await screen.findByTestId('wizard-summary')
+    await waitFor(() =>
+      expect(summary).toHaveTextContent('✓ Modello decisionale (facoltativo) — typesafe/jev-1.14'),
+    )
   })
 })

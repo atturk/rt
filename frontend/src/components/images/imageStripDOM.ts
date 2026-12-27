@@ -75,6 +75,15 @@ export function buildImageStripDOM(images: ImageItem[], options?: StripOptions):
     imageEl.draggable = false
     thumb.append(imageEl)
 
+    if (img.macroSection) {
+      const badge = document.createElement('span')
+      badge.className = 'macro'
+      badge.textContent = `${img.macroSection}.`
+      badge.setAttribute('aria-label', `Allegato della sezione ${img.macroSection}`)
+      mountDomTooltip(badge, `Allegato della sezione ${img.macroSection}`)
+      thumb.append(badge)
+    }
+
     if (img.pageNumber !== undefined) {
       const pg = document.createElement('span')
       pg.className = 'pg'
@@ -175,7 +184,12 @@ export function buildUnitImagesButton(
   return button
 }
 
-type DocumentImageSection = { unit_id: string; immagini_sezione?: string[]; start_formatted?: string | null }
+type DocumentImageSection = {
+  unit_id: string
+  immagini_sezione?: string[]
+  immagini_sezione_macro?: string[]
+  start_formatted?: string | null
+}
 
 /** Solo i paragrafi iniziali dichiarati dall'API appartengono alla sezione. */
 export function mountDocumentImageStrips(
@@ -218,6 +232,8 @@ export function mountDocumentImageStrips(
 
     const originals: HTMLElement[] = []
     const images: ImageItem[] = []
+    const macroSet = new Set(section.immagini_sezione_macro ?? [])
+    const macroId = section.unit_id.includes('.') ? section.unit_id.split('.')[0] : undefined
     let next = unitRoot ? root.firstElementChild : heading.nextElementSibling
     // Il timecode originale è nascosto dal renderer, resta nel DOM.
     if (next?.hasAttribute('data-unit-timecode')) next = next.nextElementSibling
@@ -229,8 +245,15 @@ export function mountDocumentImageStrips(
         decodeURIComponent(img.getAttribute('src')?.split('/').pop()?.split('#')[0] ?? '') !== names[index + offset])) break
       originals.push(next as HTMLElement)
       for (const img of imgs) {
+        const src = img.getAttribute('src') ?? ''
+        const rawName = decodeURIComponent(src.split('/').pop()?.split('#')[0] ?? '')
         const alt = img.getAttribute('alt') ?? ''
-        images.push({ src: img.getAttribute('src') ?? '', alt, ...parseImageAlt(alt) })
+        images.push({
+          src,
+          alt,
+          ...parseImageAlt(alt),
+          ...(macroId && macroSet.has(rawName) ? { macroSection: macroId } : {}),
+        })
         index++
       }
       next = next.nextElementSibling
@@ -315,10 +338,13 @@ export function mountDocumentImageStrips(
       unmountDomTooltip(button)
       mountDomTooltip(button, label)
     }, { shortcut: hasShortcut })
-    meta.prepend(button)
+    // Il timecode resta al suo posto e la graffetta lo segue subito (Studio e documento della lezione).
+    const time = meta.querySelector(':scope > .rt-timecode')
+    if (time) time.after(button)
+    else meta.prepend(button)
     cleanups.push(() => {
       unmountDomTooltip(button)
-      slot.querySelectorAll<HTMLElement>('.thumb').forEach(unmountDomTooltip)
+      slot.querySelectorAll<HTMLElement>('.thumb, .thumb .macro').forEach((el) => unmountDomTooltip(el))
       button.remove()
       if (createdMeta) meta.remove()
       slot.replaceWith(...originals)

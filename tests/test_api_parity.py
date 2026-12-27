@@ -239,6 +239,9 @@ def test_row_single_phases(api, cli, pair):
         job = api.run(f"/lessons/{lesson_id}/jobs", json={"type": "run_phase", "phase": phase, "mock": True})
         assert job["state"] == "succeeded", job
     api.decide_pending(lesson_id, lambda issue: "accepted")  # come --auto-accept all
+    from rt.services.documents_service import flush_pending_documents
+    flush_pending_documents(cli_dir)
+    flush_pending_documents(api_dir)
     api.drain()  # V5: aspetta i documenti automatici di entrambe le copie prima del confronto.
     assert_same_lesson(cli_dir, api_dir)
 
@@ -283,6 +286,9 @@ def test_row_review_single_unit(api, cli, pair):
                                                        "mock": True})
     assert job["state"] == "succeeded" and job["type"] == "review_unit", job
     api.decide_pending(lesson_id, lambda issue: "accepted")  # come --auto-accept all
+    from rt.services.documents_service import flush_pending_documents
+    flush_pending_documents(cli_dir)
+    flush_pending_documents(api_dir)
     api.drain()  # V5: aspetta i documenti automatici di entrambe le copie prima del confronto.
     assert_same_lesson(cli_dir, api_dir)
 
@@ -425,7 +431,7 @@ def test_row_config_written_by_api_is_read_by_cli(api_client, tmp_path, monkeypa
                       json={"name": "Parita", "provider": "openrouter", "api_keys": ["sk-or-v1-parita-0123456789"]})
     assert res.status_code == 201, res.text
     jobs = [p["job"] for p in res.json()["phases"]]
-    assert len(jobs) == 9
+    assert len(jobs) == 10
     for n, job_name in enumerate(jobs):
         res = client.put(f"/api/v1/settings/phases/{job_name}", json={"connection": "Parita", "model": f"vendor/model-{n}"})
         assert res.status_code == 200, res.text

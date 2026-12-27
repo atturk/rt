@@ -115,7 +115,7 @@ export function PrintLessonPage() {
         .print-rt-qr {
           display: flex;
           flex-direction: row-reverse;
-          align-items: center;
+          align-items: flex-start;
           gap: 2mm;
           color: #6b7280;
           text-decoration: none;

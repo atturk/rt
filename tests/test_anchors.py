@@ -1,6 +1,6 @@
 import pytest
 from rt.core.models import Anchor
-from rt.pipeline.anchors import make_anchor, locate, find_quote, FUZZY_THRESHOLD
+from rt.pipeline.anchors import make_anchor, locate, find_quote, find_quote_near, FUZZY_THRESHOLD
 
 
 def test_repeated_quote_uses_context_before_distance():
@@ -92,3 +92,16 @@ def test_formula_source_quote_is_exact(quote):
     result = locate(make_anchor(text, start, start + len(quote)), text)
     assert result.exact
     assert (result.start, result.end) == (start, start + len(quote))
+
+
+def test_find_quote_near_accepts_one_letter_typo_and_returns_real_text():
+    text = "L'acido risale, con modifica della composizione cellulare e tissutale della mucosa."
+    found = find_quote_near(text, "modifica della composizione cellulaire e tissutale")
+    assert found and text[found.start:found.end] == "modifica della composizione cellulare e tissutale"
+    assert not found.exact
+
+
+def test_find_quote_near_rejects_different_or_short_quotes():
+    text = "L'acido risale, con modifica della composizione cellulare e tissutale della mucosa."
+    assert find_quote_near(text, "una frase completamente diversa dal testo") is None
+    assert find_quote_near(text, "cellulaire") is None

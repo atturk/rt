@@ -1,6 +1,6 @@
 # Arricchimento e Classificatore
 
-Due pannelli della lezione. **Arricchimento** raccoglie le immagini della lezione e le idee per grafici e infografiche. Si apre dall'icona immagine nella barra della lezione. Il **Classificatore** mostra come RT ha etichettato ogni unità.
+Due pannelli della lezione. **Arricchimento** raccoglie le immagini della lezione e le idee per elementi interattivi e immagini. Si apre dall'icona immagine nella barra della lezione. Il **Classificatore** mostra come RT ha etichettato ogni unità.
 
 ## Archivio
 
@@ -17,6 +17,17 @@ L'elenco comprende le pagine delle fonti, le foto, le immagini aggiunte e quelle
 | **Mostra** | **Nel testo**, **Da collocare**, **Non nel testo**. Il numero dice quante sono da collocare. |
 
 **Da collocare** sono le immagini che RT non ha saputo dove mettere: trascinale tu nel punto giusto del testo. **Non nel testo** comprende anche le pagine che restano solo nei media.
+
+Sotto ogni immagine collocata ci sono i numeri delle unità in cui compare.
+
+| Gesto | Effetto |
+| --- | --- |
+| Clic sul numero | Il testo scorre fino all'immagine in quell'unità. |
+| Doppio clic sul numero (tieni premuto su telefono e tablet) | Sposta l'immagine in un'altra unità. |
+| **×** sul numero | Toglie l'immagine da quell'unità. |
+| **+** | Aggiunge l'immagine a un'altra unità. |
+
+Un'icona di avviso accanto a una fonte vuol dire che le sue pagine sembrano di un'altra lezione.
 
 A destra cambi il raggruppamento (**per file** o **per sezione della lezione**) e la vista (**griglia** o **una pagina per riga**).
 
@@ -60,16 +71,21 @@ Se in Impostazioni un modello decisionale assegna già le immagini, **Descrivi**
 
 ## Idee per la lezione
 
-**Analizza la lezione** (scintille) chiede al Classificatore quali unità si spiegano meglio con un'infografica o una visualizzazione. Ogni idea indica il tipo e l'unità. Le unità escluse dal Classificatore non vengono analizzate.
+**Analizza la lezione** (scintille) legge la lezione per sezioni e propone dove serve un **elemento interattivo** (grafico, funzione, schema, passaggi o simulazione) o un'**immagine**. Ogni idea è una riga con il tipo, l'unità e il titolo; passa il mouse sulla riga per leggere il concetto che spiega. Le unità escluse dal Classificatore non vengono analizzate.
 
-- **Genera** crea l'elemento. Compare fra i media con fonte «Arricchimento» e nel testo, dentro la sua unità.
+- **Genera** crea l'elemento. Solo in quel momento RT scrive le istruzioni per il modello. L'elemento compare fra i media con fonte «Arricchimento» e nel testo, dentro la sua unità. Gli elementi interattivi si controllano da soli e, se qualcosa non va, RT riprova.
 - **Ignora** la nasconde. **Mostra le N idee ignorate** e poi **Ripristina** la riportano.
+- Un'icona sulla riga avvisa che il testo dell'unità è cambiato dopo l'idea; **Riprova** compare se la generazione non è riuscita.
 
-Per chiedere un elemento su un punto preciso seleziona il testo, tasto destro › **Genera**, scegli **Visualizzazione**, **Infografica** o **Immagine IA** e scrivi cosa vuoi vedere. L'elemento si prepara in questo pannello.
+Sopra ogni elemento interattivo ci sono i controlli della vista: **Riduci (−)** e **Ingrandisci (+)**, la percentuale (clic per tornare alla dimensione reale), **Adatta alla larghezza** e **Schermo intero**.
+
+Con il pannello Arricchimento aperto le idee compaiono anche in fondo alle unità, nel testo: come segnaposto oppure come riga compatta, a scelta in **Impostazioni › Aspetto e lettura › Idee nel testo**. Con **Proposte nel testo › Sempre** restano visibili anche a pannello chiuso.
+
+Per chiedere un elemento su un punto preciso seleziona il testo, tasto destro › **Genera**, scegli **Interattivo** o **Immagine** e scrivi cosa vuoi vedere. L'elemento si prepara in questo pannello.
 
 L'analisi automatica parte dopo la lezione se in **Nuova lezione** era acceso **Arricchimento**.
 
-Analisi e generazione usano i modelli **Arricchitore**, **Visualizzazione** e **Generazione immagini IA** di **Impostazioni › Modelli e connessioni**. Ogni elemento generato ha un costo.
+Analisi e istruzioni usano il modello **Arricchitore**, gli elementi interattivi il modello **Visualizzazione**, le immagini **Generazione immagini IA** (in **Impostazioni › Modelli e connessioni**). **Controllo visivo** è facoltativo: guarda l'elemento finito e lo confronta con la lezione. Ogni elemento generato ha un costo.
 
 ## Classificatore
 
@@ -85,7 +101,7 @@ Ogni riga è una domanda che il Classificatore si pone; ogni casella è un'unit�
 | **Tipo di domanda** | Il tipo consigliato per l'unità. |
 | **Prefiltro errori** | Se l'unità sembra corretta e la verifica può saltarla. |
 | **Deriva dal trascritto** | Se il testo dice cose assenti dal trascritto. |
-| **Arricchimento** | Se all'unità serve un'infografica o una visualizzazione. |
+| **Arricchimento** | Se all'unità serve un elemento interattivo o un'immagine. |
 | Tipi personalizzati | Una riga per ogni tipo di domanda personalizzato della materia, con una casella per sezione: quali sezioni gli si addicono. |
 
 Compaiono solo le righe accese in **Impostazioni › Modelli e connessioni › Avanzate › Classificatore e mappature**. Accanto al nome leggi lo stato (**Fatto**, **Parziale**, **Da rifare**, **Mai**) e la modalità. **In osservazione** vuol dire che le etichette si calcolano ma RT non le usa ancora; **Manuale** che si calcolano solo quando premi i pulsanti.

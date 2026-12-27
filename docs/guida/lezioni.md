@@ -23,6 +23,15 @@ Ogni gruppo ha un riquadro colorato. Il colore si cambia in **Impostazioni › A
 
 Passa il mouse sul titolo di un gruppo e premi la puntina: **Fissa in cima** tiene quel giorno, mese, materia o docente in testa all'elenco. Vale per il raggruppamento in cui l'hai fissato.
 
+Accanto alla puntina, :icona-info: **Avanzamento** apre un riquadro con i dati reali del gruppo: percentuale delle unità apprese, lezioni finite, unità apprese, domande da fare e ultimo studio. :icona-brain: avvia il [ripasso](/guida/ripasso) del gruppo, :icona-book-open: apre la prossima unità da studiare.
+
+L'icona del grafico apre il **Riepilogo completo**:
+
+- **Ritmo**: unità apprese settimana per settimana e, se ci sono abbastanza dati, la fine prevista. La stima conta solo i giorni in cui hai studiato davvero; con pochi dati scrive «ancora pochi dati».
+- **Lezione per lezione**: l'avanzamento di ogni lezione del gruppo.
+- **Ripassi**: risposte corrette e sbagliate. In **Da riprendere** ci sono le domande sbagliate, unità per unità: :icona-brain: le ripropone, senza generarne di nuove.
+- **Attività**: i giorni di studio dell'ultimo anno.
+
 Un triangolo giallo accanto al titolo del gruppo indica le lezioni mancanti: ore dell'orario già passate, non annullate, senza una lezione collegata. Il clic le elenca; ognuna apre il [Calendario](/guida/calendario) su quell'ora. L'avviso si spegne in **Impostazioni › Materie e calendario › Avviso lezioni mancanti**.
 
 ## Righe
@@ -65,6 +74,8 @@ Premi **Seleziona**. La casella sul titolo di un gruppo seleziona tutto il grupp
 > **Elimina** cancella le lezioni e tutti i loro file, audio compreso. Non si annulla. Se ti servono ancora, prima esportale in .rt.
 
 ## Dettagli della selezione
+
+Due schede: **Studio**, con lo stesso riepilogo dei gruppi, e **Lavorazione e costi**.
 
 In alto: durata dell'audio, unità, domande, costo totale e costo per ora di audio, ultimo studio, quante lezioni sono pronte, da verificare o con errore. Sotto, la barra dello studio e una tabella per lezione: un clic sull'intestazione di una colonna la ordina.
 

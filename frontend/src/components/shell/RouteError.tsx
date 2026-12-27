@@ -3,6 +3,7 @@ import { isRouteErrorResponse, useRouteError } from 'react-router'
 
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { isChunkLoadError } from '@/lib/chunkError'
 import { reportClientLog } from '@/lib/clientLog'
 
 /**
@@ -18,10 +19,25 @@ export function RouteError() {
       ? error.message
       : String(error)
 
+  const chunk = !notFound && isChunkLoadError(detail)
+
   useEffect(() => {
     if (notFound) return
     reportClientLog('error', `Pagina andata in errore: ${detail}`, error instanceof Error ? (error.stack ?? '') : '')
   }, [detail, error, notFound])
+
+  if (chunk) {
+    return (
+      <main className="mx-auto flex max-w-xl flex-col gap-3 p-8 text-sm" data-testid="route-error-network">
+        <h1 className="text-base font-semibold">Pagina non caricata</h1>
+        <p>La connessione con RT è troppo debole: la pagina non è arrivata completa. Riprova quando la rete è stabile.</p>
+        <div className="flex gap-2">
+          <Button onClick={() => window.location.reload()}>Riprova</Button>
+          <Button variant="outline" onClick={() => window.location.assign('/')}>Torna alle lezioni</Button>
+        </div>
+      </main>
+    )
+  }
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-3 p-8 text-sm">

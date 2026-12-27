@@ -135,6 +135,8 @@ def collect(lesson_dir: str, scope: str = "final") -> List[Tuple[str, Source]]:
         return _collect_sources(lesson_dir)
     if scope == "debug":
         return _collect_debug(lesson_dir)
+    from rt.services.documents_service import flush_pending_documents
+    flush_pending_documents(lesson_dir, only_if_final_exists=True)
     names = lesson_file_names(lesson_dir)
     mode = export_mode(lesson_dir, names)
     if scope == "all":
@@ -377,6 +379,8 @@ def _light_audio(audio: str, sources) -> Tuple[str, Source]:
 def final_markdown(lesson_dir: str) -> Tuple[str, bytes]:
     """(nome del file, contenuto) del Markdown da scaricare: il documento finale se
     aggiornato, altrimenti l'anteprima dalla bozza (nome con "(anteprima)")."""
+    from rt.services.documents_service import flush_pending_documents
+    flush_pending_documents(lesson_dir, only_if_final_exists=True)
     names = lesson_file_names(lesson_dir)
     mode = export_mode(lesson_dir, names)
     if mode == "none":
@@ -395,6 +399,8 @@ def zip_name(lesson_dir: str, scope: str = "all") -> str:
         return f"{base} - fonti.zip"
     if scope == "debug":
         return f"{_short_debug_title(lesson_dir)}-debug.zip"
+    from rt.services.documents_service import flush_pending_documents
+    flush_pending_documents(lesson_dir, only_if_final_exists=True)
     return f"{base}{PREVIEW_SUFFIX if is_preview(lesson_dir) else ''}.rt"
 
 
@@ -524,6 +530,8 @@ def export_many_to_tempfile(lesson_dirs: List[str], fmt: str,
                 if progress:
                     progress(index, len(lesson_dirs), lesson_dir)
                 if fmt == "markdown":
+                    from rt.services.documents_service import flush_pending_documents
+                    flush_pending_documents(lesson_dir, only_if_final_exists=True)
                     names = lesson_file_names(lesson_dir)
                     if export_mode(lesson_dir, names) != "final":
                         continue

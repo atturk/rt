@@ -718,6 +718,19 @@ def _day_view(
     )
 
 
+
+DEFAULT_VISIBLE_DAYS = (0, 1, 2, 3, 4)
+
+
+def visible_weekdays(session) -> set:
+    """Giorni mostrati nel calendario (preferenza «calendar.giorni», 0 = lunedì). I giorni nascosti
+    tengono il loro orario ma non contano in riepilogo e lezioni mancanti."""
+    from rt.db.models import Setting
+    row = session.get(Setting, "pref:calendar.giorni")
+    value = row.value if row is not None else None
+    days = {d for d in value if isinstance(d, int) and 0 <= d <= 6} if isinstance(value, list) else set()
+    return days or set(DEFAULT_VISIBLE_DAYS)
+
 def _event_end(ev: schemas.CalendarEventView) -> datetime.datetime:
     return datetime.datetime.combine(
         datetime.date.fromisoformat(ev.date),
@@ -728,8 +741,8 @@ def _event_end(ev: schemas.CalendarEventView) -> datetime.datetime:
 def get_week_view(target_date_str: str, db=None) -> schemas.CalendarWeekView:
     target = parse_date(target_date_str)
     monday = target - datetime.timedelta(days=target.weekday())
-    friday = monday + datetime.timedelta(days=4)
-    week_dates = [monday + datetime.timedelta(days=i) for i in range(5)]
+    sunday = monday + datetime.timedelta(days=6)
+    week_dates = [monday + datetime.timedelta(days=i) for i in range(7)]
     # "Da recuperare" guarda anche la settimana precedente, come nel riepilogo ⓘ.
     previous_dates = [d - datetime.timedelta(days=7) for d in week_dates]
 
@@ -741,7 +754,8 @@ def get_week_view(target_date_str: str, db=None) -> schemas.CalendarWeekView:
         resolved = _resolve_dates(session, previous_dates + week_dates, now)
 
         days = [_day_view(d, *resolved[d.isoformat()], today) for d in week_dates]
-        all_week_events = [ev for day in days for ev in day.events]
+        visible = visible_weekdays(session)
+        all_week_events = [ev for day in days if day.day_of_week in visible for ev in day.events]
 
         # Calcolo riassunto settimana (ⓘ)
         hours_total = sum(
@@ -754,6 +768,8 @@ def get_week_view(target_date_str: str, db=None) -> schemas.CalendarWeekView:
         # "Da recuperare": ore passate non seguite e senza lezione, in questa settimana e nella precedente
         to_recover: List[schemas.CalendarToRecoverItem] = []
         for d in previous_dates + week_dates:
+            if d.weekday() not in visible:
+                continue
             for ev in resolved[d.isoformat()][0]:
                 if ev.status == "nonseguita" and ev.lesson is None and _event_end(ev) < now:
                     to_recover.append(
@@ -772,10 +788,10 @@ def get_week_view(target_date_str: str, db=None) -> schemas.CalendarWeekView:
                     )
 
         # Costruzione label settimana (es. "12–16 ottobre" oppure "28 settembre – 2 ottobre")
-        if monday.month == friday.month:
-            label = f"{monday.day}–{friday.day} {MESI[monday.month - 1]}"
+        if monday.month == sunday.month:
+            label = f"{monday.day}–{sunday.day} {MESI[monday.month - 1]}"
         else:
-            label = f"{monday.day} {MESI[monday.month - 1]} – {friday.day} {MESI[friday.month - 1]}"
+            label = f"{monday.day} {MESI[monday.month - 1]} – {sunday.day} {MESI[sunday.month - 1]}"
 
         summary = schemas.CalendarWeekSummary(
             is_period_start=_period_start(session) == monday.isoformat(),
@@ -789,7 +805,7 @@ def get_week_view(target_date_str: str, db=None) -> schemas.CalendarWeekView:
         return schemas.CalendarWeekView(
             week_number=f"{monday.isocalendar()[1]:02d}",
             start_date=monday.isoformat(),
-            end_date=friday.isoformat(),
+            end_date=sunday.isoformat(),
             label=label,
             days=days,
             summary=summary,
@@ -836,13 +852,13 @@ def get_year_view(start: str, db=None) -> List[schemas.CalendarYearWeek]:
         raise Invalid('invalid_year_start', "Indica il lunedì della prima settimana di settembre.")
     september = datetime.date((monday + datetime.timedelta(days=3)).year + 1, 9, 4)
     end = september - datetime.timedelta(days=september.weekday())
-    dates = [monday + datetime.timedelta(days=i) for i in range((end - monday).days) if i % 7 < 5]
+    dates = [monday + datetime.timedelta(days=i) for i in range((end - monday).days)]
     with read_scope(db or get_database()) as session:
         resolved = _resolve_dates(session, dates, datetime.datetime.now())
         weeks = []
-        for offset in range(0, len(dates), 5):
+        for offset in range(0, len(dates), 7):
             days = []
-            for day in dates[offset:offset + 5]:
+            for day in dates[offset:offset + 7]:
                 events, state = resolved[day.isoformat()]
                 days.append(schemas.CalendarYearDay(date=day.isoformat(), status=state.status if state else '', events=[
                     schemas.CalendarYearEvent(**event.model_dump(include={'start_hour', 'end_hour', 'materia', 'status', 'is_recorded'}))
@@ -878,7 +894,10 @@ def get_missing_lessons(db=None, *, now=None):
         first = parse_date(start)
         dates = [first + datetime.timedelta(days=i) for i in range((now.date() - first).days + 1)]
         subjects = {}
+        visible = visible_weekdays(session)
         for day, (events, _) in _resolve_dates(session, dates, now).items():
+            if parse_date(day).weekday() not in visible:
+                continue
             for ev in events:
                 if ev.lesson is not None or ev.status in {'annullata', 'saltare'} or _event_end(ev) >= now:
                     continue

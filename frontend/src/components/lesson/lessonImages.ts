@@ -5,11 +5,15 @@ import type { Schemas } from '@/api/client'
 import { copyMaterialPage, materialSourceId } from '@/api/images'
 import { stopDragPreview } from './dragPreview'
 import { imageSections, RT_SECTION_IMAGE_DRAG_TYPE, type SectionImageDrag } from './imageSections'
+import { unitRanges } from './lessonUnits'
 
 export const EDITOR_INSERT_IMAGES_EVENT = 'rt-editor-insert-images'
 export const EDITOR_REMOVE_IMAGES_EVENT = 'rt-editor-remove-images'
 export const EDITOR_REMOVE_IMAGE_OCCURRENCE_EVENT = 'rt-editor-remove-image-occurrence'
 export const EDITOR_REPLACE_IMAGE_EVENT = 'rt-editor-replace-image'
+export const EDITOR_MOVE_IMAGE_TO_UNIT_EVENT = 'rt-editor-move-image-to-unit'
+export const EDITOR_ADD_IMAGE_TO_UNIT_EVENT = 'rt-editor-add-image-to-unit'
+export const EDITOR_REMOVE_IMAGE_FROM_UNIT_EVENT = 'rt-editor-remove-image-from-unit'
 export const EDITOR_CURSOR_STATE_EVENT = 'rt-editor-cursor-state'
 export const EDITOR_REQUEST_CURSOR_STATE_EVENT = 'rt-editor-request-cursor-state'
 export const RT_MEDIA_DRAG_TYPE = 'application/x-rt-media-image'
@@ -136,6 +140,101 @@ export function removeImageOccurrence(
     annotations: isolateHistory.of('full'),
   })
   return true
+}
+
+export type UnitImageOccurrence = { from: number; to: number; line: number; alt: string }
+
+const ANY_IMAGE_LINE_RE = /^!\[(.*)\]\((?:\.\/)?assets\/images\/([A-Za-z0-9_.-]+)(?:#[^)]*)?\)\s*$/
+
+function cleanImageName(name: string): string {
+  return name.split('/').pop()!.split('#')[0]
+}
+
+export function unitRangeForId(state: EditorState, unitId: string): { from: number; to: number } | null {
+  const section = imageSections(state).find(s => s.id === unitId)
+  if (section) return { from: section.from, to: section.to }
+  const unit = unitRanges(state).find(u => u.id === unitId)
+  return unit ? { from: unit.from, to: unit.to } : null
+}
+
+/** Prima occorrenza di sezione dell'immagine nell'unità, altrimenti prima riga immagine (anche con #w=) nel range dell'unità. */
+export function findImageOccurrenceInUnit(state: EditorState, name: string, unitId: string): UnitImageOccurrence | null {
+  const clean = cleanImageName(name)
+  const section = imageSections(state).find(s => s.id === unitId)
+  if (section) {
+    const secImg = section.images.find(img => img.name === clean)
+    if (secImg) return { from: secImg.from, to: secImg.to, line: secImg.line, alt: secImg.alt }
+  }
+  const range = unitRangeForId(state, unitId)
+  if (!range) return null
+  const startLine = state.doc.lineAt(range.from).number
+  const endPos = Math.max(range.from, range.to - (range.to > range.from && range.to < state.doc.length ? 1 : 0))
+  const endLine = state.doc.lineAt(endPos).number
+  for (let n = startLine; n <= endLine; n++) {
+    const line = state.doc.line(n)
+    if (line.from >= range.to) break
+    const m = ANY_IMAGE_LINE_RE.exec(line.text.trim())
+    if (m && m[2] === clean) return { from: line.from, to: line.to, line: n, alt: m[1] }
+  }
+  return null
+}
+
+function findAnyImageAlt(state: EditorState, name: string): string | null {
+  const clean = cleanImageName(name)
+  for (let n = 1; n <= state.doc.lines; n++) {
+    const line = state.doc.line(n)
+    const m = ANY_IMAGE_LINE_RE.exec(line.text.trim())
+    if (m && m[2] === clean) return m[1]
+  }
+  return null
+}
+
+/** Sposta un'immagine dall'unità fromUnit alla sezione immagini di toUnit in una sola transazione (un solo annulla). */
+export function moveImageToUnit(
+  view: EditorView,
+  detail: { name: string; fromUnit: string; toUnit: string },
+): boolean {
+  if (view.state.readOnly) return false
+  const clean = cleanImageName(detail.name)
+  if (!clean || !detail.fromUnit || !detail.toUnit || detail.fromUnit === detail.toUnit) return false
+  const source = findImageOccurrenceInUnit(view.state, clean, detail.fromUnit)
+  if (!source) return false
+  const target = sectionDropTarget(view.state, detail.toUnit)
+  if (!target) return false
+  if (findImageOccurrenceInUnit(view.state, clean, detail.toUnit)) {
+    return removeImageOccurrence(view, { name: clean, fromText: source.from })
+  }
+  return moveDocumentImage(view, { name: clean, fromText: source.from }, target, true)
+}
+
+/** Aggiunge un'immagine nella sezione immagini di toUnit, usando l'alt esistente se presente. */
+export function addImageToUnit(
+  view: EditorView,
+  detail: { name: string; toUnit: string; alt_text?: string },
+): boolean {
+  if (view.state.readOnly) return false
+  const clean = cleanImageName(detail.name)
+  if (!clean || !detail.toUnit) return false
+  const target = sectionDropTarget(view.state, detail.toUnit)
+  if (!target) return false
+  if (findImageOccurrenceInUnit(view.state, clean, detail.toUnit)) return false
+  const alt = findAnyImageAlt(view.state, clean) ?? detail.alt_text ?? clean
+  const insert = formatImagesMarkdown([{ path: `assets/images/${clean}`, alt_text: alt }], true)
+  view.dispatch({ changes: { from: target.insertAt, insert }, annotations: isolateHistory.of('full') })
+  return true
+}
+
+/** Rimuove la prima occorrenza di un'immagine dentro l'unità fromUnit. */
+export function removeImageFromUnit(
+  view: EditorView,
+  detail: { name: string; fromUnit: string },
+): boolean {
+  if (view.state.readOnly) return false
+  const clean = cleanImageName(detail.name)
+  if (!clean || !detail.fromUnit) return false
+  const source = findImageOccurrenceInUnit(view.state, clean, detail.fromUnit)
+  if (!source) return false
+  return removeImageOccurrence(view, { name: clean, fromText: source.from })
 }
 
 export function formatImagesMarkdown(items: Array<{ path: string; alt_text: string; width?: number }>, section = false): string {
@@ -355,6 +454,9 @@ export function lessonImageUploads(options: Options) {
       private onRemove: (e: Event) => void
       private onRemoveOccurrence: (e: Event) => void
       private onReplace: (e: Event) => void
+      private onMoveToUnit: (e: Event) => void
+      private onAddToUnit: (e: Event) => void
+      private onRemoveFromUnit: (e: Event) => void
       private onRequestCursor: () => void
 
       constructor(view: EditorView) {
@@ -389,6 +491,21 @@ export function lessonImageUploads(options: Options) {
           if (!originalName || !newName || this.view.state.readOnly) return
           replaceImageInDocument(this.view, originalName, newName, newAltText)
         }
+        this.onMoveToUnit = (e: Event) => {
+          const custom = e as CustomEvent<{ name: string; fromUnit: string; toUnit: string }>
+          if (!custom.detail || this.view.state.readOnly) return
+          moveImageToUnit(this.view, custom.detail)
+        }
+        this.onAddToUnit = (e: Event) => {
+          const custom = e as CustomEvent<{ name: string; toUnit: string; alt_text?: string }>
+          if (!custom.detail || this.view.state.readOnly) return
+          addImageToUnit(this.view, custom.detail)
+        }
+        this.onRemoveFromUnit = (e: Event) => {
+          const custom = e as CustomEvent<{ name: string; fromUnit: string }>
+          if (!custom.detail || this.view.state.readOnly) return
+          removeImageFromUnit(this.view, custom.detail)
+        }
         this.onRequestCursor = () => {
           this.notifyCursorState()
         }
@@ -397,12 +514,20 @@ export function lessonImageUploads(options: Options) {
         window.addEventListener(EDITOR_REMOVE_IMAGES_EVENT, this.onRemove)
         window.addEventListener(EDITOR_REMOVE_IMAGE_OCCURRENCE_EVENT, this.onRemoveOccurrence)
         window.addEventListener(EDITOR_REPLACE_IMAGE_EVENT, this.onReplace)
+        window.addEventListener(EDITOR_MOVE_IMAGE_TO_UNIT_EVENT, this.onMoveToUnit)
+        window.addEventListener(EDITOR_ADD_IMAGE_TO_UNIT_EVENT, this.onAddToUnit)
+        window.addEventListener(EDITOR_REMOVE_IMAGE_FROM_UNIT_EVENT, this.onRemoveFromUnit)
         window.addEventListener(EDITOR_REQUEST_CURSOR_STATE_EVENT, this.onRequestCursor)
         this.notifyCursorState()
       }
 
       update(update: ViewUpdate) {
-        if (update.selectionSet || update.focusChanged || update.docChanged) {
+        if (
+          update.selectionSet ||
+          update.focusChanged ||
+          update.docChanged ||
+          update.startState.readOnly !== update.state.readOnly
+        ) {
           this.notifyCursorState()
         }
       }
@@ -412,19 +537,23 @@ export function lessonImageUploads(options: Options) {
         window.removeEventListener(EDITOR_REMOVE_IMAGES_EVENT, this.onRemove)
         window.removeEventListener(EDITOR_REMOVE_IMAGE_OCCURRENCE_EVENT, this.onRemoveOccurrence)
         window.removeEventListener(EDITOR_REPLACE_IMAGE_EVENT, this.onReplace)
+        window.removeEventListener(EDITOR_MOVE_IMAGE_TO_UNIT_EVENT, this.onMoveToUnit)
+        window.removeEventListener(EDITOR_ADD_IMAGE_TO_UNIT_EVENT, this.onAddToUnit)
+        window.removeEventListener(EDITOR_REMOVE_IMAGE_FROM_UNIT_EVENT, this.onRemoveFromUnit)
         window.removeEventListener(EDITOR_REQUEST_CURSOR_STATE_EVENT, this.onRequestCursor)
         window.dispatchEvent(
-          new CustomEvent(EDITOR_CURSOR_STATE_EVENT, { detail: { hasCursor: false } }),
+          new CustomEvent(EDITOR_CURSOR_STATE_EVENT, { detail: { hasCursor: false, editable: false } }),
         )
       }
 
       private notifyCursorState() {
+        const editable = !this.view.state.readOnly
         const hasCursor =
-          !this.view.state.readOnly &&
+          editable &&
           this.view.state.selection.main.head !== null &&
           this.view.state.doc.length >= 0
         window.dispatchEvent(
-          new CustomEvent(EDITOR_CURSOR_STATE_EVENT, { detail: { hasCursor } }),
+          new CustomEvent(EDITOR_CURSOR_STATE_EVENT, { detail: { hasCursor, editable } }),
         )
       }
     },

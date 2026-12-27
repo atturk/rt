@@ -41,7 +41,7 @@ In **Impostazioni › Modelli e connessioni › Connessioni** apri una connessio
 
 - **Aggiungi un'altra chiave**: con più chiavi RT le usa a turno, e passa alla successiva se una finisce il credito o raggiunge i limiti.
 - Accanto a ogni chiave: **Prova chiave**, **Sostituisci chiave**, **Elimina chiave**.
-- **Modelli e costi**: i prezzi dei modelli in dollari per milione di token (IN entrata, OUT uscita, R ragionamento). RT li legge dal servizio quando può. Se restano vuoti, RT non stima il costo di quel modello.
+- **Modelli e costi**: i prezzi dei modelli in dollari per milione di token (IN entrata, OUT uscita, R ragionamento). Per OpenRouter si compilano da soli (in grigio) e il costo di ogni chiamata è quello addebitato davvero. Per gli altri servizi RT li legge dal servizio quando può; se restano vuoti, RT non stima il costo di quel modello.
 
 ## Quanto costa una lezione
 

@@ -41,6 +41,7 @@ export function JobsPage() {
     setParams(next, { replace: true })
   }
 
+  const visibleJobs = jobs.data?.filter((job) => job.type !== 'documents' || job.state === 'failed')
   return (
     <>
     <PageHeader title="Lavorazioni" back={{ to: returnAddress, label: 'Indietro' }} />
@@ -71,9 +72,9 @@ export function JobsPage() {
       <UploadList />
       {jobs.isError && <Alert tone="danger">{errorMessage(jobs.error)}</Alert>}
       {jobs.isPending && <p className="text-sm text-muted-foreground">Carico i job…</p>}
-      {jobs.data?.length === 0 && <Card className="p-6 text-sm text-muted-foreground">Nessun job.</Card>}
+      {visibleJobs?.length === 0 && <Card className="p-6 text-sm text-muted-foreground">Nessun job.</Card>}
       <ul className="flex flex-col gap-2" aria-label="Elenco dei job">
-        {jobs.data?.map((job) => {
+        {visibleJobs?.map((job) => {
           const lesson = job.lesson_id != null ? byId.get(job.lesson_id) : undefined
           const link = job.state === 'waiting_for_decision' ? decisionLink(job) : null
           return (

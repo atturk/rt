@@ -1,4 +1,4 @@
-import { BarChart3, Brain, Copy, Image, LayoutGrid, SendHorizontal, ShieldCheck, Sparkles, X, type LucideIcon } from 'lucide-react'
+import { BarChart3, Brain, Copy, Image, SendHorizontal, ShieldCheck, Sparkles, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
@@ -23,7 +23,7 @@ type Point = { x: number; y: number }
 type Part = { text: string; units: string[]; at: Point; anchor: Point; range?: Range; reviewParts?: Schemas['ReviewPartSelection'][] }
 /** La parte sotto il clic destro, per una superficie che non è l'<article> (l'editor). */
 export type PartLocator = (event: MouseEvent) => Omit<Part, 'at'> | null
-export type GenerateKind = 'visualization' | 'infographic' | 'image'
+export type GenerateKind = 'interactive' | 'image'
 
 const NO_PART = "Seleziona il testo di un'unità"
 
@@ -283,18 +283,17 @@ function ContextMenu({ at, items, onClose }: { at: Point; items: MenuItem[]; onC
 }
 
 const KINDS: { kind: GenerateKind; label: string; icon: LucideIcon; placeholder: string }[] = [
-  { kind: 'visualization', label: 'Visualizzazione', icon: BarChart3, placeholder: 'Che tipo di elemento grafico vuoi vedere?' },
-  { kind: 'infographic', label: 'Infografica', icon: LayoutGrid, placeholder: 'Quale infografica vuoi vedere?' },
-  { kind: 'image', label: 'Immagine IA', icon: Image, placeholder: 'Quale immagine vuoi vedere?' },
+  { kind: 'interactive', label: 'Interattivo', icon: BarChart3, placeholder: 'Che tipo di elemento interattivo vuoi vedere?' },
+  { kind: 'image', label: 'Immagine', icon: Image, placeholder: 'Quale immagine vuoi vedere?' },
 ]
 
 /**
  * Popup Genera (schermata 02b) vicino alla selezione: tipo con le icone, "Cosa vuoi vedere?",
- * invio. Il regista (fase enrichment_writer) scrive il prompt dalla richiesta, dalla selezione e
+ * invio. Il regista (fase enrichment_writer) scrive la scheda dalla richiesta, dalla selezione e
  * dall'unità madre; l'elemento compare dopo l'ultima subunità toccata, con il suo avanzamento.
  */
 function GeneratePopover({ lessonId, part, onClose, onQueued }: { lessonId: number; part: Part; onClose: () => void; onQueued: () => void }) {
-  const [kind, setKind] = useState<GenerateKind>('visualization')
+  const [kind, setKind] = useState<GenerateKind>('interactive')
   const [request, setRequest] = useState('')
   const { generate } = useEnrichmentActions(lessonId)
   const ref = useRef<HTMLDivElement>(null)

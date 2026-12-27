@@ -288,6 +288,12 @@ function mergeProviderPricing(
   return next
 }
 
+function formatAutoPrice(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return ''
+  if (value === 0) return '0'
+  return Number(value.toPrecision(4)).toString()
+}
+
 function PricingColumnHeaders() {
   return (
     <div className="hidden gap-2 px-1 text-meta font-medium text-muted-foreground sm:grid sm:grid-cols-[minmax(0,1fr)_5rem_5rem_5rem_2.25rem]">
@@ -432,17 +438,25 @@ export function PricingSection({ settings, connection }: { settings: Settings; c
                     </div>
                   )}
                 </div>
-                {(['input', 'output', 'reasoning'] as const).map((column, j) => (
-                  <Input
-                    key={column}
-                    aria-label={`${['IN', 'OUT', 'R'][j]} ${i + 1}`}
-                    inputMode="decimal"
-                    placeholder={['IN', 'OUT', 'R'][j]}
-                    value={row[column]}
-                    onChange={(e) => updateModelPrice(row.model, initialRows[i], { [column]: e.target.value })}
-                    onBlur={handleBlur}
-                  />
-                ))}
+                {(['input', 'output', 'reasoning'] as const).map((column, j) => {
+                  const labels = ['IN', 'OUT', 'R'] as const
+                  const auto = settings.auto_pricing?.[connection.provider]?.[row.model]
+                  const autoKeys = ['input_per_million', 'output_per_million', 'reasoning_per_million'] as const
+                  const placeholder = auto?.per_image
+                    ? 'per img'
+                    : (formatAutoPrice(auto?.[autoKeys[j]]) || labels[j])
+                  return (
+                    <Input
+                      key={column}
+                      aria-label={`${labels[j]} ${i + 1}`}
+                      inputMode="decimal"
+                      placeholder={placeholder}
+                      value={row[column]}
+                      onChange={(e) => updateModelPrice(row.model, initialRows[i], { [column]: e.target.value })}
+                      onBlur={handleBlur}
+                    />
+                  )
+                })}
                 <div className="flex justify-end">
                   {usedByPhases.length > 0 ? (
                     <Tooltip content="In uso: riassegna prima la fase">

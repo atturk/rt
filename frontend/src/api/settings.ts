@@ -10,6 +10,57 @@ export type RouteOut = Schemas['RouteOut']
 export type CatalogModel = Schemas['CatalogModelOut']
 export type ConnectionCatalog = { items: CatalogModel[]; fallback: boolean }
 
+export const DEFAULT_DECISION_MODEL = 'typesafe/jev-1.13'
+
+/** Consigliati della sezione decisionale + modelli del catalogo OpenRouter con output `decisions`. */
+export function decisionCatalogItems(
+  catalogItems: CatalogModel[] | undefined,
+  savedModel?: string | null,
+): CatalogModel[] {
+  const result: CatalogModel[] = []
+  const seen = new Set<string>()
+  const push = (item: CatalogModel) => {
+    const id = item.id.trim()
+    if (!id || seen.has(id)) return
+    seen.add(id)
+    result.push({ ...item, id })
+  }
+
+  const fromCatalog = (catalogItems ?? []).filter(
+    (item) => item.recommended || Boolean(item.output_modalities?.includes('decisions')),
+  )
+  const hasRecommended = fromCatalog.some((item) => item.recommended)
+  if (!hasRecommended) {
+    push({
+      id: DEFAULT_DECISION_MODEL,
+      name: DEFAULT_DECISION_MODEL,
+      prompt_price: null,
+      completion_price: null,
+      recommended: true,
+      recommended_rank: 0,
+      input_modalities: null,
+      output_modalities: ['decisions'],
+    })
+  }
+  for (const item of fromCatalog) {
+    push(item)
+  }
+  const cleanSaved = savedModel?.trim()
+  if (cleanSaved) {
+    push({
+      id: cleanSaved,
+      name: cleanSaved,
+      prompt_price: null,
+      completion_price: null,
+      recommended: false,
+      recommended_rank: null,
+      input_modalities: null,
+      output_modalities: null,
+    })
+  }
+  return result
+}
+
 export const settingsKeys = {
   all: ['settings'] as const,
   route: (job: string, role: string) => ['settings', 'route', job, role] as const,
@@ -84,14 +135,18 @@ export function useVerifyConnectionKey() {
   })
 }
 
-export function useConnectionCatalog(connectionName: string | undefined) {
+export function useConnectionCatalog(connectionName: string | undefined, phase?: string) {
+  const normalizedPhase = phase?.trim() || undefined
   return useQuery({
-    queryKey: ['settings', 'connection-catalog', connectionName ?? ''],
+    queryKey: ['settings', 'connection-catalog', connectionName ?? '', normalizedPhase ?? ''],
     enabled: !!connectionName,
     staleTime: 10 * 60_000,
     queryFn: async (): Promise<ConnectionCatalog> => {
       const res = await api.GET('/api/v1/settings/connections/{name}/catalog', {
-        params: { path: { name: connectionName! } },
+        params: {
+          path: { name: connectionName! },
+          ...(normalizedPhase ? { query: { phase: normalizedPhase } } : {}),
+        },
       })
       if (res.error !== undefined || !res.response.ok) {
         throw toApiError(res.response.status, res.error)
@@ -164,6 +219,12 @@ export function useAssignPhase() {
   )
 }
 
+export function useSetPhaseTemperature() {
+  return useSettingsMutation(({ job, temperature }: { job: string; temperature: number | null }) =>
+    unwrap(api.PUT('/api/v1/settings/phases/{job}/temperature', { params: { path: { job } }, body: { temperature } })),
+  )
+}
+
 export function useClearPhase() {
   return useSettingsMutation((job: string) =>
     unwrap(api.DELETE('/api/v1/settings/phases/{job}', { params: { path: { job } } })),
@@ -219,6 +280,16 @@ export function useSaveRoute() {
     mutationFn: ({ job, role, body }: { job: string; role: string; body: Schemas['RouteIn'] }) =>
       unwrap(api.PUT('/api/v1/settings/routes/{job}/{role}', { params: { path: { job, role } }, body })),
     // La route primaria è anche l'assegnazione della fase: rileggi tutto.
+    onSuccess: () => client.invalidateQueries({ queryKey: settingsKeys.all }),
+  })
+}
+
+/** Elimina la route secondaria di un job (resta solo la primaria). */
+export function useDeleteRoute() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ job, role }: { job: string; role: string }) =>
+      unwrap(api.DELETE('/api/v1/settings/routes/{job}/{role}', { params: { path: { job, role } } })),
     onSuccess: () => client.invalidateQueries({ queryKey: settingsKeys.all }),
   })
 }

@@ -2,10 +2,13 @@ export type ImageItem = {
   src: string
   alt: string
   caption?: string
+  subtitle?: string
   docName: string
   pageNumber?: number
+  macroSection?: string
   from?: number
   interactiveUrl?: string
+  snapshotUrl?: string
 }
 
 /**

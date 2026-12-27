@@ -85,10 +85,6 @@ vi.mock('@/api/recall', async (importOriginal) => {
     mutateAsync: mockAnswerMutateAsync,
     isPending: false,
   })),
-  useAnswerVoice: vi.fn(() => ({
-    mutateAsync: vi.fn(),
-    isPending: false,
-  })),
   useVote: vi.fn(() => ({
     mutate: mockVoteMutate,
     isPending: false,
@@ -314,7 +310,7 @@ describe('LightweightSession', () => {
 
     await screen.findByText("Quale valore di bicarbonato definisce l'acidosi metabolica?")
 
-    const commentBtn = screen.getByRole('button', { name: 'Commenta' })
+    const commentBtn = screen.getByRole('button', { name: 'Commenta la domanda' })
     fireEvent.click(commentBtn)
 
     expect(screen.getByRole('dialog', { name: 'Commenta la domanda' })).toBeInTheDocument()
@@ -340,7 +336,7 @@ describe('LightweightSession', () => {
 
     await screen.findByText("Quale valore di bicarbonato definisce l'acidosi metabolica?")
 
-    const saltaBtn = screen.getByRole('button', { name: 'Salta' })
+    const saltaBtn = screen.getByRole('button', { name: 'Salta la domanda' })
     fireEvent.click(saltaBtn)
 
     expect(mockSkipMutateAsync).toHaveBeenCalledWith('q100')
@@ -361,7 +357,7 @@ describe('LightweightSession', () => {
     expect(screen.getByRole('button', { name: 'Query SQL' })).toBeDisabled()
 
     // Prima della risposta si salta, "Prossima" non c'è ancora.
-    expect(screen.getByRole('button', { name: 'Salta' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Salta la domanda' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Prossima' })).not.toBeInTheDocument()
 
     // Termina conserva la domanda posta per riprenderla al rientro.
@@ -531,7 +527,7 @@ it('nasconde i pulsanti di voto quando i voti sono spenti', async () => {
     await screen.findByText(sampleQuestion.question_text)
     expect(screen.queryByRole('button', { name: 'Buona domanda' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Domanda da scartare' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Commenta' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Commenta la domanda' })).toBeInTheDocument()
   } finally { mockVotesEnabled = true }
 })
 
@@ -576,7 +572,7 @@ describe('scorciatoia di invio tastiera (⌘/Ctrl + Invio)', () => {
     renderSession()
 
     await screen.findByText(sampleQuestion.question_text)
-    fireEvent.click(screen.getByRole('button', { name: 'Commenta' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Commenta la domanda' }))
 
     const commentTextarea = await screen.findByPlaceholderText(/troppo facile/i)
     // Vuoto: non invia
@@ -600,7 +596,7 @@ describe('scorciatoia di invio tastiera (⌘/Ctrl + Invio)', () => {
     renderSession()
 
     await screen.findByText(sampleQuestion.question_text)
-    fireEvent.click(screen.getByRole('button', { name: 'Commenta' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Commenta la domanda' }))
 
     const commentTextarea = await screen.findByPlaceholderText(/troppo facile/i)
     fireEvent.change(commentTextarea, { target: { value: 'Troppo difficile' } })
@@ -698,9 +694,13 @@ it('passa questionIds a /next quando arriva ?domande=q1,q2 e parte da mista', as
       questionIds: ['q10', 'q20'],
     })
 
+    expect(screen.getByText('2 da porre')).toBeInTheDocument()
     fireEvent.click(screen.getByText('Sotto 22 mEq/L').closest('button')!)
+    expect(await screen.findByText('1 da porre')).toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: 'Prossima' }))
     expect(await screen.findByTestId('recall-empty')).toBeVisible()
+    expect(screen.getByText('Hai ripassato tutte le sbagliate')).toBeVisible()
+    expect(screen.queryByTestId('recall-empty-generation')).not.toBeInTheDocument()
   } finally {
     window.history.replaceState({}, '', '/')
   }

@@ -30,3 +30,5 @@ mkdocs.yml export-ignore
 tests/golden/** text eol=lf
 tests/fixtures/** -text
 piani-agy-*/ export-ignore
+# Il kit dell'arricchimento è controllato con lo SHA-256: niente conversione dei fine riga su Windows
+rt/assets/enrichment-kit/** -text

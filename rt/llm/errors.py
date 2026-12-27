@@ -179,6 +179,9 @@ def describe_llm_failure(exc: BaseException) -> str:
             return (f"{subject} non ha risposto con il JSON richiesto. "
                     f"Inizio della risposta: «{exc.response_excerpt}»")
         return f"{subject} ha restituito una risposta vuota o non conforme allo schema"
+    if isinstance(exc, NetworkFailure):
+        # Il dettaglio tecnico (socket, RemoteDisconnected…) resta nel log, non nel messaggio.
+        return f"la connessione con {subject} si è interrotta anche dopo i nuovi tentativi: controlla la rete e riprova"
     message = exc.message if len(exc.message) <= 300 else exc.message[:299] + "…"
     if exc.failure_class and exc.failure_class != "error":
         return f"{subject} ha dato errore ({exc.failure_class}): {message}"
@@ -207,6 +210,29 @@ def parse_retry_after(headers: Optional[Dict[str, str]] = None, text: Optional[s
             except ValueError:
                 pass
     return None
+
+
+_NETWORK_MARKERS = (
+    "connection aborted", "remotedisconnected", "connection refused", "sslerror", "ssleoferror",
+    "unexpected_eof", "eof occurred in violation", "max retries exceeded", "network is unreachable",
+    "incompleteread", "chunkedencodingerror", "protocolerror",
+)
+
+
+def _looks_like_network_error(exception, err_str: str) -> bool:
+    """Strappi di rete che requests/urllib3 non chiamano «connection»: SSL interrotto a metà
+    (SSLEOFError dentro un SSLError), risposta troncata, «Max retries exceeded»."""
+    try:
+        import requests
+        if isinstance(exception, (requests.exceptions.ConnectionError, requests.exceptions.ChunkedEncodingError)):
+            return True
+    except ImportError:
+        pass
+    import ssl
+    if isinstance(exception, (ssl.SSLError, ConnectionError)):
+        return True
+    lowered = err_str.lower()
+    return any(marker in lowered for marker in _NETWORK_MARKERS)
 
 
 def classify_failure(
@@ -300,7 +326,8 @@ def classify_failure(
         "connectionerror" in err_str.lower() or
         "broken pipe" in err_str.lower() or
         "connection reset" in err_str.lower() or
-        "name resolution" in err_str.lower()
+        "name resolution" in err_str.lower() or
+        _looks_like_network_error(exception, err_str)
     ):
         return NetworkFailure(
             err_str or "Errore di connessione di rete",

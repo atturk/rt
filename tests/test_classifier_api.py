@@ -68,6 +68,7 @@ def test_enrichment_analysis_error_is_a_cell(api_client,rt_db,tmp_path,monkeypat
     from rt.services import enrichment_service as es
     path,id,unit,cfg=fixture_lesson(api_client,tmp_path,monkeypatch)
     cfg.mock_llm=False
+    cfg.enrichment.scout="decision"
     monkeypatch.setattr(es,'load_config',lambda:cfg)
     monkeypatch.setattr(es,'units',lambda _: [{'id':unit.unit_id,'title':unit.title,'content':unit.content,'macro_id':'1'}])
     with patch.object(es,'decision',side_effect=ValueError('Modello non disponibile')):

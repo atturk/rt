@@ -7,12 +7,21 @@ const JOB_NAMES: Record<string, string> = {
   rewrite: 'Rielaborazione',
   review: 'Verifica',
   recall: 'Recall',
+  recall_coverage: 'Copertura domande',
+  question_types: 'Tipi di domanda',
+  classifier: 'Classificatore',
+  section_labels: 'Etichette tipi personalizzati',
+  relevance: 'Rilevanza unità',
+  jev_task_a: 'Prefiltro verifica',
+  jev_task_b: 'Fedeltà al trascritto',
+  study_chat: 'Studio',
   image_description: 'Descrizione immagini',
   image_unit_judge: 'Posizione immagini',
   enrichment_decision: 'Utilità arricchimento',
   enrichment_writer: 'Idee e prompt',
   enrichment_visualizer: 'Visualizzazioni',
-  enrichment_image: 'Infografiche',
+  enrichment_judge: 'Controllo visivo',
+  enrichment_image: 'Immagini IA',
 }
 
 type JobCost = { total_calls?: number; total_cost?: number; has_unknown_cost?: boolean }

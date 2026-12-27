@@ -88,8 +88,10 @@ def test_non_didactic_units_skip_types_and_enrichment(tmp_path, monkeypatch):
     assert draft.units[0].unit_id not in question_types._load(path)
     monkeypatch.setattr(es,"units",lambda _: [{"id":u.unit_id,"title":u.title,"content":u.content} for u in draft.units])
     es.analyze(path,mock=True)
-    assert draft.units[0].unit_id not in es.load(path).assessments
-    assert draft.units[1].unit_id in es.load(path).assessments
+    meta = es.load(path).assessment_metadata
+    assessed_ids = {uid for row in meta.values() for uid in row.get("unit_ids", ())}
+    assert draft.units[0].unit_id not in assessed_ids
+    assert draft.units[1].unit_id in assessed_ids
 
 
 def test_classify_units_runs_in_parallel(tmp_path, monkeypatch):

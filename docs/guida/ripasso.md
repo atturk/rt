@@ -33,7 +33,7 @@ Il clic su un'alternativa è già la risposta e non si annulla. **Non lo so** co
 
 ## Rispondere a una domanda aperta
 
-Scrivi e premi **Rispondi** (`⌘ Invio` su Mac, `Ctrl Invio` su Windows). Con **Rispondi a voce** registri dal microfono (**Registra**, poi **Ferma e invia**) oppure scegli un file con **Carica un file audio**. RT trascrive la voce come l'audio delle lezioni e manda al modello solo il testo.
+Scrivi e premi **Rispondi** (`⌘ Invio` su Mac, `Ctrl Invio` su Windows). Con l'icona del microfono (**Rispondi a voce**) registri la risposta oppure con **Carica un audio** scegli un file: la trascrizione appare nel campo (modificabile), poi premi **Rispondi**. RT trascrive la voce come l'audio delle lezioni e manda al modello solo il testo.
 
 Ogni risposta aperta, anche **Non lo so**, è una chiamata al modello: costa e richiede qualche secondo.
 

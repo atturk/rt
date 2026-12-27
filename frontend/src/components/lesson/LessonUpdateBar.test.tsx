@@ -11,7 +11,7 @@ const mockUndoMutate = vi.fn()
 const mockReorderMutate = vi.fn()
 const mockPrimaryMutate = vi.fn()
 const mockStartJob = vi.fn()
-let mockJob = { running: false, percent: null as number | null, message: null as string | null, error: null as string | null }
+let mockJob: { running: boolean; percent: number | null; message: string | null; error: string | null; mode?: string | null } = { running: false, percent: null, message: null, error: null }
 let mockUpdateError: Error | null = null
 let mockLessonData: any = {
   phases: { prepare: 'VALID', outline: 'VALID' },
@@ -326,6 +326,16 @@ describe('LessonUpdateBar', () => {
     expect(screen.queryByTestId('bar-update-main-btn')).toBeNull()
   })
 
+  it('durante il job mostra la modalità vera del job, anche se il clic era in un\'altra riga', () => {
+    mockSourcesData = {
+      sources: [], has_unused_sources: true, can_undo: false, ultimo_aggiornamento: null,
+      principale: '', ordine_usato: [], principale_usato: null, solo_ricostruzione: false,
+    }
+    mockJob = { running: true, percent: 10, message: 'Scaletta', error: null, mode: 'rebuild' }
+    renderBar()
+    expect(screen.getByText(/Aggiornamento in corso · Ricostruisci · Scaletta/)).toBeInTheDocument()
+  })
+
   it("mostra l'errore dell'aggiornamento (409)", () => {
     mockSourcesData = {
       sources: [], has_unused_sources: true, can_undo: false, ultimo_aggiornamento: null,
@@ -548,4 +558,44 @@ it('dopo l aggiornamento stato done con Annulla in pagina e nessuna riga nel pan
   expect(screen.getByTestId('lesson-update-bar')).toHaveAttribute('data-state', 'done')
   fireEvent.click(screen.getByTestId('bar-undo-btn'))
   expect(mockUndoMutate).toHaveBeenCalled()
+})
+
+describe('LessonUpdateBar · aggiornamento interrotto', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    mockJob = { running: false, percent: null, message: null, error: null }
+    mockUpdateError = null
+    mockLessonData = { phases: { prepare: 'VALID', outline: 'VALID' }, unit_count: 21 }
+    mockSourcesData = {
+      sources: [
+        { id: 's1', tipo: 'audio', file: 'p1.mp3', impronta: 'fp1', aggiunta_il: '2026-10-10', ordine: 1, nome: 'Parte 1', usata: true },
+        { id: 's2', tipo: 'materiale', file: 'shock.pdf', impronta: 'fp2', aggiunta_il: '2026-12-25', ordine: 2, nome: 'shock.pdf', usata: false },
+      ],
+      has_unused_sources: true,
+      can_undo: false,
+      ultimo_aggiornamento: null,
+      principale: 's1',
+      ordine_usato: ['s1'],
+      principale_usato: 's1',
+      solo_ricostruzione: false,
+      ripresa: { modo: 'rebuild', unita_fatte: 24, unita_totali: 25 },
+    }
+  })
+
+  it('mostra Riprendi con le unità già fatte e riprende senza ricominciare', () => {
+    renderBar(1)
+    const bar = screen.getByTestId('lesson-update-bar')
+    expect(bar).toHaveAttribute('data-state', 'resume')
+    expect(bar).toHaveTextContent('24 di 25 unità già fatte')
+    fireEvent.click(screen.getByTestId('bar-resume-btn'))
+    expect(mockUpdateMutate).toHaveBeenCalledWith('resume', expect.anything())
+  })
+
+  it('Ricomincia da capo chiede conferma e rilancia la stessa modalità', async () => {
+    renderBar(1)
+    fireEvent.click(screen.getByTestId('bar-restart-btn'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ricostruisci' }))
+    expect(mockUpdateMutate).toHaveBeenCalledWith('rebuild', expect.anything())
+  })
 })

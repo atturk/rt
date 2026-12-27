@@ -22,3 +22,22 @@ describe('RouteError', () => {
     expect(reportClientLog).toHaveBeenCalledWith('error', 'Pagina andata in errore: unità mancante', expect.stringContaining('unità mancante'))
   })
 })
+
+describe('RouteError con la rete debole', () => {
+  it('riconosce i pezzi di pagina non arrivati e mostra Riprova', async () => {
+    const { isChunkLoadError } = await import('@/lib/chunkError')
+    expect(isChunkLoadError('Importing a module script failed.')).toBe(true)
+    expect(isChunkLoadError('Failed to fetch dynamically imported module: http://x/assets/a.js')).toBe(true)
+    expect(isChunkLoadError("undefined is not an object (evaluating 'e.DashboardPage')")).toBe(true)
+    expect(isChunkLoadError('unità mancante')).toBe(false)
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    function Chunk(): never {
+      throw new TypeError('Importing a module script failed.')
+    }
+    const router = createMemoryRouter([{ path: '/', element: <Chunk />, errorElement: <RouteError /> }])
+    render(<RouterProvider router={router} />)
+    expect(await screen.findByText('Pagina non caricata')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Riprova' })).toBeInTheDocument()
+    expect(screen.queryByText('Importing a module script failed.')).not.toBeInTheDocument()
+  })
+})

@@ -570,3 +570,38 @@ def test_macos_update_refuses_app_owned_by_another_user(tmp_path, monkeypatch):
     with pytest.raises(app_update.AppUpdateError, match="altro utente"):
         app_update.install_macos(str(tmp_path / "nuova.dmg"))
     popen.assert_not_called()
+
+
+def test_interrupted_response_is_retried_once(monkeypatch):
+    import http.client
+    calls = []
+
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            calls.append(1)
+            if len(calls) == 1:
+                raise http.client.IncompleteRead(b"x" * 10, 20)
+            return b'{"tag_name": "v4.3.1"}'
+
+    monkeypatch.setattr(app_update.urllib.request, "urlopen", lambda req, timeout: _Resp())
+    monkeypatch.setattr(app_update.time, "sleep", lambda s: None)
+    assert app_update._fetch_json("https://example.invalid", 1) == {"tag_name": "v4.3.1"}
+    assert len(calls) == 2
+
+
+def test_interrupted_response_twice_is_a_check_error_not_a_crash(monkeypatch):
+    import http.client
+
+    def broken(url, timeout):
+        raise http.client.IncompleteRead(b"x" * 10, 20)
+    monkeypatch.setattr(app_update, "_get_json", broken)
+    monkeypatch.setattr(app_update, "get_current_version", lambda root: "4.3.3")
+    monkeypatch.setattr(app_update, "effective_channel", lambda current: "stable")
+    info = app_update.check()
+    assert info.error and "Impossibile controllare" in info.error and not info.available

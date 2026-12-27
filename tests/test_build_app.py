@@ -89,10 +89,10 @@ def test_dmg_background_dimensions():
     assert bg_2x.is_file()
 
     with Image.open(bg_1x) as img1:
-        assert img1.size == (660, 400)
+        assert img1.size == (660, 520)
 
     with Image.open(bg_2x) as img2:
-        assert img2.size == (1320, 800)
+        assert img2.size == (1320, 1040)
 
 
 def test_build_macos_signs_macho_then_bundle_and_runs_dmgbuild(tmp_path, monkeypatch):
@@ -239,3 +239,14 @@ def test_info_plist_contains_permission_usage_descriptions():
     assert "Wi‑Fi" in plist["NSLocalNetworkUsageDescription"] or "Wi-Fi" in plist["NSLocalNetworkUsageDescription"]
 
 
+
+
+def test_dmg_contains_unlock_help():
+    root = Path(__file__).resolve().parent.parent
+    help_file = root / "packaging" / "dmg" / "Se RT non si apre.txt"
+    assert "xattr -dr com.apple.quarantine /Applications/RT.app" in help_file.read_text(encoding="utf-8")
+    defines = {"app": "/tmp/RT.app", "dir": str(root / "packaging" / "dmg")}
+    scope = {"defines": defines}
+    exec((root / "packaging" / "dmg" / "settings.py").read_text(encoding="utf-8"), scope)
+    assert str(help_file) in scope["files"]
+    assert help_file.name in scope["icon_locations"]

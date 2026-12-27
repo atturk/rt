@@ -143,12 +143,15 @@ describe('useDesktopJobSignals', () => {
       makeJob('j1', 'run_pipeline', 'running'),
       makeJob('j2', 'run_phase', 'waiting_for_decision'),
       makeJob('j3', 'run_phase', 'succeeded'),
+      makeJob('j4', 'documents', 'queued'),
+      makeJob('j5', 'documents', 'running'),
+      makeJob('j6', 'documents', 'succeeded'),
     ]
     const uploads: UploadItem[] = [
       { id: 'u1', label: '', files: [], loaded: 0, total: null, state: 'uploading', error: null },
       { id: 'u2', label: '', files: [], loaded: 10, total: 10, state: 'failed', error: 'errore' },
     ]
-    // 1 attivo + 1 waiting + 1 upload in corso = 3
+    // 1 attivo + 1 waiting + 1 upload in corso = 3 (documents non falliti esclusi)
     expect(computeJobsBadgeCount(jobs, uploads)).toBe(3)
   })
 })

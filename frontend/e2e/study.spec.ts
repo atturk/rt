@@ -1122,3 +1122,38 @@ test('gruppo strumenti dello Studio: si apre col clic, resta aperto dopo una sce
   await expect(toggle).toBeVisible()
 })
 
+
+test('Studio: Shift+frecce selezionano due unità, S le cambia insieme, il clic nel testo la toglie', async ({ page }) => {
+  await loginViaLink(page)
+  const l = await lesson(page, 'STUDIO')
+  const study = await apiGet<Study>(page.request, `/lessons/${l.id}/study`)
+  const setStatus = async (uid: string, status: string) => {
+    const response = await page.request.put(`/api/v1/lessons/${l.id}/study/units/${uid}`, { headers: authHeaders(), data: { status } })
+    expect(response.ok()).toBeTruthy()
+  }
+  for (const unit of study.units) await setStatus(unit.id, 'da-imparare')
+  await setStatus(study.units[0].id, 'in-apprendimento')
+  try {
+    await page.goto(`/studio/lezione/${l.id}?unita=${study.units[0].id}`)
+    const heading = page.getByRole('heading', { level: 2 })
+    await expect(heading).toContainText('1.1')
+    const bars = page.getByTestId('study-dots').locator('button > span:first-child')
+    await page.keyboard.press('Shift+ArrowRight')
+    await expect(bars.nth(1)).toHaveClass(/h-\[7px\]/)
+    await expect(heading).toContainText('1.1')
+    await page.keyboard.press('s')
+    await expect(bars.nth(1)).toHaveClass(/bg-study-learning/)
+    await expect(bars.nth(0)).toHaveClass(/bg-study-learning/)
+    await page.keyboard.press('s')
+    await expect(bars.nth(0)).toHaveClass(/bg-study-learned/)
+    await expect(bars.nth(1)).toHaveClass(/bg-study-learned/)
+    await page.keyboard.press('Shift+ArrowLeft')
+    await expect(bars.nth(1)).toHaveClass(/h-\[3px\]/)
+    await page.keyboard.press('Shift+ArrowRight')
+    await page.getByTestId('study-text').click()
+    await expect(bars.nth(1)).toHaveClass(/h-\[3px\]/)
+    await expect(heading).toContainText('1.1')
+  } finally {
+    for (const unit of study.units) await setStatus(unit.id, 'da-imparare')
+  }
+})
