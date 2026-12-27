@@ -73,7 +73,7 @@ function UnitBadge({ units }: { units: string[] }) {
     <Tooltip content={`L'avevi messa ${units.length > 1 ? 'nelle unità' : "nell'unità"} ${units.join(', ')}`}>
       {(trigger) => (
         <span {...trigger} tabIndex={0} data-testid="page-unit"
-          className="rounded bg-primary/15 px-1 text-[10px] font-semibold leading-4 text-primary shadow-xs">
+          className="rounded bg-link px-1 text-[10px] font-semibold leading-4 text-background shadow-xs">
           {unitsLabel(units)}
         </span>
       )}
@@ -94,6 +94,7 @@ function MediaSourcesSection({ media, choices, onChange, hasAudio }: {
   ], [media])
   const [current, setCurrent] = useState(items[0]?.key ?? '')
   const [pending, setPending] = useState<PendingMark | null>(null)
+  const [broken, setBroken] = useState<Set<string>>(new Set())
   const pdfSession = useMemo(() => createPdfSession(), [])
   useEffect(() => () => pdfSession.destroyAll(), [pdfSession])
   const item = items.find((i) => i.key === current) ?? items[0]
@@ -125,8 +126,11 @@ function MediaSourcesSection({ media, choices, onChange, hasAudio }: {
           >
             <span className={cn('grid h-14 w-full place-items-center overflow-hidden rounded-lg border bg-card',
               entry.key === item.key && 'border-2 border-primary')}>
-              {entry.doc ? (
-                <img src={`/api/v1/archive/${entry.doc.impronta}/pages/1/thumb.webp`} alt="" className="h-full w-full object-cover" />
+              {entry.doc && !broken.has(entry.key) ? (
+                <img src={`/api/v1/archive/${entry.doc.impronta}/pages/1/thumb.webp`} alt="" className="h-full w-full object-cover"
+                  onError={() => setBroken((prev) => new Set(prev).add(entry.key))} />
+              ) : entry.doc ? (
+                <FileText className="size-5 text-muted-foreground" aria-hidden />
               ) : (
                 <ImageIcon className="size-5 text-muted-foreground" aria-hidden />
               )}

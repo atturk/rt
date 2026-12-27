@@ -80,6 +80,7 @@ export function AddSourceDialog({
   const hasPages = !isNonMaterial && /\.(pdf|pptx|docx|txt)$/i.test(name)
   const [pagine, setPagine] = useState<string | null>(pagesText(initial?.pagine))
   const [pending, setPending] = useState<PendingMark | null>(null)
+  const [thumbFailed, setThumbFailed] = useState(false)
   const pdfSession = useMemo(() => createPdfSession(), [])
   useEffect(() => () => pdfSession.destroyAll(), [pdfSession])
   // Per una fonte già salvata il file non è sul computer: le pagine vengono dall'archivio.
@@ -156,8 +157,9 @@ export function AddSourceDialog({
               <div className="relative grid h-16 w-full place-items-center overflow-hidden rounded-lg border-2 border-primary bg-card">
                 {file && pdfSession ? (
                   <MaterialThumbnail file={file} pdfSession={pdfSession} />
-                ) : source && pagedName(name) && entry ? (
-                  <img src={`/api/v1/archive/${source.impronta}/pages/1/thumb.webp`} alt="" className="h-full w-full object-cover" />
+                ) : source && pagedName(name) && entry && !thumbFailed ? (
+                  <img src={`/api/v1/archive/${source.impronta}/pages/1/thumb.webp`} alt="" className="h-full w-full object-cover"
+                    onError={() => setThumbFailed(true)} />
                 ) : (
                   <SourceFileIcon name={name} className="size-5 text-muted-foreground" />
                 )}
