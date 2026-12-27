@@ -93,7 +93,10 @@ def _touch(lesson_id: int, lesson_dir: str, unit_id: str, values: dict) -> dict:
 def set_status(lesson_id: int, lesson_dir: str, unit_id: str, status: StudyStatus) -> dict:
     if status not in valid_statuses():
         raise ValueError("Stato di studio non valido.")
-    return _touch(lesson_id, lesson_dir, unit_id, {"status": status, "status_at": utcnow()})
+    row = _touch(lesson_id, lesson_dir, unit_id, {"status": status, "status_at": utcnow()})
+    from rt.services.study_sessions import on_status
+    on_status(lesson_id, lesson_dir, unit_id, status)
+    return row
 
 
 def mark_read(lesson_id: int, lesson_dir: str, unit_id: str) -> None:

@@ -1,0 +1,156 @@
+"""Sessioni di studio della bussola: tratto di unità, pausa in fondo, tempi, riepilogo della lezione."""
+from datetime import timedelta
+
+import pytest
+
+from rt.services import study_sessions
+from tests.api_support import isolated_workspace, make_lesson, run_mock_pipeline
+
+
+@pytest.fixture
+def ready(tmp_path, monkeypatch, rt_db, api_client):
+    root = isolated_workspace(tmp_path, monkeypatch)
+    path = make_lesson(root)
+    assert not run_mock_pipeline(path).error
+    lid = api_client.get("/api/v1/lessons").json()[0]["id"]
+    from rt.core.idempotency import PhaseStatus
+    from rt.pipeline.rewrite import load_draft, save_draft
+    draft = load_draft(path)
+    for n in ("2.1", "3.1"):
+        draft.units.append(draft.units[0].model_copy(update={"unit_id": n, "title": f"Unità {n}"}))
+    save_draft(draft, path, manual=True)
+    monkeypatch.setattr("rt.core.idempotency.check_phase_status", lambda *_a, **_kw: (PhaseStatus.VALID, "ok"))
+    monkeypatch.setattr("rt.services.study_progress_service.current_unit_ids", lambda _d: {u.unit_id for u in draft.units})
+    units = [u["id"] for u in api_client.get(f"/api/v1/lessons/{lid}/study").json()["units"]]
+    assert len(units) == 3
+    sent = []
+    monkeypatch.setattr("rt.telegram.notify.send_notification", lambda kind, text, **kw: sent.append((kind, text)) or True)
+    monkeypatch.setattr(study_sessions, "_notify_later", lambda *a, **k: sent.append(("timer", a[-1])))
+    return lid, units, f"/api/v1/lessons/{lid}/study", sent
+
+
+def _status(api_client, base, uid, status):
+    r = api_client.put(f"{base}/units/{uid}", json={"status": status})
+    assert r.status_code == 200, r.text
+
+
+def test_session_pause_and_history(api_client, ready):
+    lid, units, base, sent = ready
+    plan = api_client.get(f"{base}/session").json()
+    assert plan["session"] is None and plan["compass"] == "normale"
+    assert plan["rate"] == {"wpm": 180.0, "source": "impostata", "speed": 180, "lesson_samples": 0}
+    assert set(plan["estimates"]) == set(units)
+    r = api_client.put(f"{base}/session", json={"first": units[1], "last": units[0], "pause_minutes": 10})
+    assert r.status_code == 200, r.text
+    session = r.json()["session"]
+    assert session["unit_ids"] == units[:2] and session["pause_minutes"] == 10 and session["pause"] is None
+    # Tempo attivo: conta per la sessione solo sulle sue unità.
+    assert api_client.post(f"{base}/time", json={"unit_id": units[0], "seconds": 30}).status_code == 204
+    _status(api_client, base, units[0], "in-apprendimento")
+    plan = api_client.get(f"{base}/session").json()
+    assert plan["session"]["done_unit_ids"] == [units[0]] and plan["session"]["active_seconds"] == 30
+    _status(api_client, base, units[1], "appreso")
+    plan = api_client.get(f"{base}/session").json()
+    assert plan["session"]["completed_at"] and plan["session"]["pause"]["state"] == "ready"
+    assert plan["compass"] == "pausa"
+    plan = api_client.post(f"{base}/session/pause/start").json()
+    assert plan["session"]["pause"]["state"] == "running" and plan["session"]["pause"]["ends_at"]
+    assert ("timer", 600) in sent
+    plan = api_client.post(f"{base}/session/pause/skip").json()
+    assert plan["session"] is None and plan["compass"] == "normale"
+    assert [h["unit_ids"] for h in plan["history"]] == [units[:2]] and plan["history"][0]["pause_done"] is True
+
+
+def test_already_studied_units_need_a_new_status(api_client, ready):
+    lid, units, base, _ = ready
+    _status(api_client, base, units[0], "in-apprendimento")
+    _status(api_client, base, units[1], "ignorata")
+    plan = api_client.put(f"{base}/session", json={"first": units[0], "last": units[1]}).json()
+    # La prima era già «In apprendimento» prima: la sessione non finisce subito. L'ignorata non conta.
+    assert plan["session"]["completed_at"] is None and plan["session"]["excluded_unit_ids"] == [units[1]]
+    _status(api_client, base, units[0], "in-apprendimento")  # stesso stato, dato durante la sessione
+    plan = api_client.get(f"{base}/session").json()
+    # Senza pausa la sessione finita va subito fra quelle fatte.
+    assert plan["session"] is None and len(plan["history"]) == 1
+
+
+def test_pause_ready_expires_and_new_session_drops_it(api_client, ready, monkeypatch):
+    lid, units, base, _ = ready
+    api_client.put(f"{base}/session", json={"first": units[0], "last": units[0], "pause_minutes": 5})
+    _status(api_client, base, units[0], "appreso")
+    assert api_client.get(f"{base}/session").json()["compass"] == "pausa"
+    # Una nuova sessione con la pausa ancora da fare: la pausa sparisce.
+    plan = api_client.put(f"{base}/session", json={"first": units[1], "last": units[1], "pause_minutes": 5}).json()
+    assert plan["session"]["unit_ids"] == [units[1]] and plan["session"]["pause"] is None
+    assert plan["history"][0]["pause_done"] is False
+    _status(api_client, base, units[1], "appreso")
+    assert api_client.get(f"{base}/session").json()["compass"] == "pausa"
+    later = study_sessions._now() + timedelta(hours=study_sessions.PAUSE_READY_HOURS, minutes=1)
+    monkeypatch.setattr(study_sessions, "_now", lambda: later)
+    plan = api_client.get(f"{base}/session").json()
+    assert plan["session"] is None and plan["compass"] != "pausa"
+
+
+def test_move_edges_and_remove_pause(api_client, ready):
+    lid, units, base, _ = ready
+    first = api_client.put(f"{base}/session", json={"first": units[0], "last": units[0], "pause_minutes": 10}).json()["session"]
+    moved = api_client.put(f"{base}/session", json={"first": units[0], "last": units[1]}).json()["session"]
+    assert moved["id"] == first["id"] and moved["unit_ids"] == units[:2] and moved["pause_minutes"] == 10
+    assert api_client.put(f"{base}/session/pause", json={"minutes": 0}).json()["session"]["pause_minutes"] is None
+    assert api_client.post(f"{base}/session/pause/start").status_code == 409
+    assert api_client.put(f"{base}/session", json={"first": "zzz", "last": units[0]}).status_code == 404
+    assert api_client.delete(f"{base}/session").json()["session"] is None
+
+
+def test_lesson_summary_turns_green_once(api_client, ready):
+    lid, units, base, _ = ready
+    for uid in units[:-1]:
+        _status(api_client, base, uid, "appreso")
+    _status(api_client, base, units[-1], "ignorata")
+    plan = api_client.get(f"{base}/session").json()
+    assert plan["lesson_complete"] is True and plan["compass"] == "riepilogo"
+    plan = api_client.post(f"{base}/summary/seen").json()
+    assert plan["compass"] == "normale" and plan["summary_seen"] is True
+    _status(api_client, base, units[0], "in-apprendimento")
+    _status(api_client, base, units[0], "appreso")
+    assert api_client.get(f"{base}/session").json()["compass"] == "normale"
+
+
+def test_reading_rate_from_samples(api_client, ready, monkeypatch):
+    lid, units, base, _ = ready
+    words = {u["id"]: u["words"] for u in study_sessions._units(ready_dir(api_client, lid))}
+    uid = units[0]
+    # Un ritmo esatto di 120 parole al minuto sull'unità: entra nella stima della lezione.
+    seconds = words[uid] / 120 * 60
+    while seconds > 0:
+        chunk = min(seconds, 120)
+        api_client.post(f"{base}/time", json={"unit_id": uid, "seconds": chunk})
+        seconds -= chunk
+    _status(api_client, base, uid, "appreso")
+    rate = api_client.get(f"{base}/session").json()["rate"]
+    assert rate["source"] == "lezione" and rate["lesson_samples"] == 1
+    assert rate["wpm"] == pytest.approx((120 + 3 * 180) / 4, abs=0.2)
+
+
+def ready_dir(api_client, lid):
+    from rt.services.lesson_service import resolve_lesson_dir
+    return resolve_lesson_dir(lid)
+
+
+def test_outliers_are_ignored():
+    assert study_sessions._wpm(600, 30) is None  # 1200 parole/min: sfogliata
+    assert study_sessions._wpm(100, 600) is None  # 10 parole/min: dimenticata aperta
+    assert study_sessions._wpm(300, 120) == 150
+
+
+def test_whole_set_makes_one_vasta_on_the_session():
+    from types import SimpleNamespace
+    from rt.core.models import RecallBank, RecallQuestionType
+    from rt.pipeline.recall import _generation_groups
+    units = [SimpleNamespace(unit_id=f"{i}.1") for i in range(1, 7)]
+    bank = RecallBank(questions=[])
+    assert [len(g) for g in _generation_groups(units, bank, RecallQuestionType.VASTA)] != [6]
+    assert [len(g) for g in _generation_groups(units, bank, RecallQuestionType.VASTA, whole_set=True)] == [6]
+    many = [SimpleNamespace(unit_id=f"{i}.1") for i in range(1, 12)]
+    assert [len(g) for g in _generation_groups(many, bank, RecallQuestionType.VASTA, whole_set=True)] == [6, 5]
+    assert len(_generation_groups(units, bank, RecallQuestionType.QUIZ, whole_set=True)) == 6

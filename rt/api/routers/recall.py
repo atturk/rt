@@ -127,6 +127,7 @@ def generate(lesson_id: int, body: schemas.RecallGenerate, lesson_dir: LessonDir
             "instructions": body.instructions,
             "selection": body.selection,
             "count": body.count,
+            "whole_set": body.whole_set,
         }, actor)
     if body.qtype == "consigliato":
         return enqueue_job("recall_generate", lesson_dir, {

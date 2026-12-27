@@ -619,9 +619,15 @@ def _generation_policy(qtype, few_shot_examples, force_mock=False):
             "confidence_threshold": cfg.jev.relevance_threshold, "mock": force_mock or cfg.mock_llm}
 
 
-def _generation_groups(units, bank, qtype, shuffle=False):
+def _generation_groups(units, bank, qtype, shuffle=False, whole_set=False):
     """Una chiamata per unità (quiz, mirate) o per gruppi di 4 unità consecutive (vaste).
-    Di norma prima le meno coperte; shuffle (rifornimento) in ordine casuale."""
+    Di norma prima le meno coperte; shuffle (rifornimento) in ordine casuale. whole_set (sessione
+    di studio): una sola vasta su tutte le unità, fino a 8; oltre, due vaste su metà ciascuna."""
+    if whole_set and qtype == RecallQuestionType.VASTA and units:
+        if len(units) <= 8:
+            return [list(units)]
+        half = (len(units) + 1) // 2
+        return [list(units[:half]), list(units[half:])]
     covered = {u.unit_id: 0 for u in units}
     for question in bank.questions:
         if question.type == qtype:
@@ -760,7 +766,7 @@ def generate_recall_batch(
     force_mock: bool = False, *, regenerate: bool = False, shuffle: bool = False,
     progress: Optional[Callable[..., None]] = None, unit_ids: Optional[List[str]] = None,
     instructions: Optional[str] = None, selection: Optional[str] = None,
-    summary: Optional[dict] = None, separate_sections: bool = False,
+    summary: Optional[dict] = None, separate_sections: bool = False, whole_set: bool = False,
 ) -> List[RecallQuestion]:
     """Zero o più domande per chiamata dalle unità selezionate; count è un obiettivo, mai una
     quota del modello, e None vuol dire tutte le unità (il pool dell'intera lezione).
@@ -787,7 +793,7 @@ def generate_recall_batch(
         return generate_special_batch(lesson_dir, qtype, count, force_mock=force_mock, regenerate=regenerate,
                                       shuffle=shuffle, progress=progress, unit_ids=unit_ids,
                                       instructions=instructions, selection=selection, summary=summary,
-                                      separate_sections=separate_sections)
+                                      separate_sections=separate_sections, whole_set=whole_set and unit_ids is not None)
     generation_summary(summary, count)
     if count is not None and count <= 0:
         return []
@@ -846,7 +852,7 @@ def generate_recall_batch(
     response_model = {RecallQuestionType.QUIZ: RecallQuizGenerationResult,
                       RecallQuestionType.MIRATA: RecallMirataGenerationResult,
                       RecallQuestionType.VASTA: RecallVastaGenerationResult}[qtype]
-    groups = _generation_groups(units, bank, qtype, shuffle=shuffle)
+    groups = _generation_groups(units, bank, qtype, shuffle=shuffle, whole_set=whole_set and unit_ids is not None)
     report(0, len(groups), f"{label}: {len(units)} unità selezionate, {len(groups)} "
            + ("gruppi" if qtype == RecallQuestionType.VASTA else "chiamate") + " al recaller")
     active = groups

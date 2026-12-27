@@ -2776,6 +2776,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lessons/{lesson_id}/study/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bussola: sessione aperta, pausa, sessioni fatte, stime dei tempi e riepilogo */
+        get: operations["study_plan_api_v1_lessons__lesson_id__study_session_get"];
+        /** Fissa la sessione (da un'unità a un'altra) o ne sposta gli estremi */
+        put: operations["put_session_api_v1_lessons__lesson_id__study_session_put"];
+        post?: never;
+        /** Chiude la sessione aperta */
+        delete: operations["delete_session_api_v1_lessons__lesson_id__study_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lessons/{lesson_id}/study/session/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Minuti della pausa in fondo alla sessione (0 o null la toglie) */
+        put: operations["put_pause_api_v1_lessons__lesson_id__study_session_pause_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lessons/{lesson_id}/study/session/pause/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Salta la pausa (pronta o in corso) e chiude la sessione */
+        post: operations["skip_pause_api_v1_lessons__lesson_id__study_session_pause_skip_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lessons/{lesson_id}/study/session/pause/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Avvia la pausa pronta (alla fine: messaggio Telegram, se attivo) */
+        post: operations["start_pause_api_v1_lessons__lesson_id__study_session_pause_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lessons/{lesson_id}/study/summary/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Segna letto il riepilogo della lezione (la bussola torna normale) */
+        post: operations["summary_seen_api_v1_lessons__lesson_id__study_summary_seen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lessons/{lesson_id}/study/time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tempo attivo di lettura di un'unità (a pezzi di al massimo 120 s) */
+        post: operations["study_time_api_v1_lessons__lesson_id__study_time_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lessons/{lesson_id}/study/units/{unit_id}": {
         parameters: {
             query?: never;
@@ -8940,6 +9044,12 @@ export interface components {
              * @description Solo queste unità (Domande su questa parte): quiz, mirate, casi ed esercizi, anche se l'unità non è fra quelle selezionate per il recall
              */
             unit_ids?: string[] | null;
+            /**
+             * Whole Set
+             * @description Con unit_ids, l'insieme è un tutto (sessione di studio): una sola vasta su tutte le unità (fino a 8) e i tipi personalizzati scartano le domande su unità fuori dall'insieme
+             * @default false
+             */
+            whole_set: boolean;
         };
         /** RecallHistory */
         RecallHistory: {
@@ -10225,6 +10335,63 @@ export interface components {
             /** Unit Id */
             unit_id: string;
         };
+        /** StudyPauseIn */
+        StudyPauseIn: {
+            /**
+             * Minutes
+             * @description 0 o null: toglie la pausa
+             */
+            minutes?: number | null;
+        };
+        /** StudyPauseState */
+        StudyPauseState: {
+            /** Ends At */
+            ends_at?: string | null;
+            /** Ready At */
+            ready_at?: string | null;
+            /** Started At */
+            started_at?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "running";
+        };
+        /** StudyPlan */
+        StudyPlan: {
+            /**
+             * Compass
+             * @description Colore della bussola: pausa = gialla, riepilogo = verde
+             * @enum {string}
+             */
+            compass: "normale" | "pausa" | "riepilogo";
+            /**
+             * Estimates
+             * @description Minuti stimati per unità
+             */
+            estimates?: {
+                [key: string]: number;
+            };
+            /**
+             * History
+             * @description Sessioni finite, dalla prima
+             */
+            history?: components["schemas"]["StudySessionDone"][];
+            /**
+             * Lesson Complete
+             * @description Tutte le unità che contano sono apprese (o con uno stato che vale come appresa)
+             */
+            lesson_complete: boolean;
+            /** Now */
+            now: string;
+            rate: components["schemas"]["StudyReadingRate"];
+            session?: components["schemas"]["StudySessionView"] | null;
+            /**
+             * Summary Seen
+             * @default false
+             */
+            summary_seen: boolean;
+        };
         /** StudyPrediction */
         StudyPrediction: {
             /** Created At */
@@ -10303,6 +10470,29 @@ export interface components {
             /** Unit Id */
             unit_id: string;
         };
+        /** StudyReadingRate */
+        StudyReadingRate: {
+            /**
+             * Lesson Samples
+             * @default 0
+             */
+            lesson_samples: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "impostata" | "tuo-ritmo" | "lezione";
+            /**
+             * Speed
+             * @description Velocità impostata nelle Impostazioni
+             */
+            speed: number;
+            /**
+             * Wpm
+             * @description Ritmo usato per le stime (parole al minuto)
+             */
+            wpm: number;
+        };
         /** StudyRecallTotals */
         StudyRecallTotals: {
             /** Answered Questions */
@@ -10313,6 +10503,87 @@ export interface components {
             correct: number;
             /** Wrong */
             wrong: number;
+        };
+        /** StudySessionDone */
+        StudySessionDone: {
+            /**
+             * Active Seconds
+             * @default 0
+             */
+            active_seconds: number;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Estimate Minutes */
+            estimate_minutes?: number | null;
+            /** Id */
+            id?: string | null;
+            /**
+             * Pause Done
+             * @default false
+             */
+            pause_done: boolean;
+            /** Pause Minutes */
+            pause_minutes?: number | null;
+            /** Unit Ids */
+            unit_ids?: string[];
+        };
+        /** StudySessionIn */
+        StudySessionIn: {
+            /** First */
+            first: string;
+            /** Last */
+            last: string;
+            /**
+             * Pause Minutes
+             * @description 0 o null: senza pausa (null su una sessione aperta: invariata)
+             */
+            pause_minutes?: number | null;
+        };
+        /** StudySessionView */
+        StudySessionView: {
+            /**
+             * Active Seconds
+             * @description Tempo attivo di lettura sulle unità della sessione
+             * @default 0
+             */
+            active_seconds: number;
+            /**
+             * Completed At
+             * @description Quando ogni unità ha avuto uno stato durante la sessione
+             */
+            completed_at?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /**
+             * Done Unit Ids
+             * @description Unità che hanno avuto uno stato durante la sessione
+             */
+            done_unit_ids?: string[];
+            /**
+             * Estimate Minutes
+             * @default 0
+             */
+            estimate_minutes: number;
+            /**
+             * Excluded Unit Ids
+             * @description Unità ignorate (o con stati «Salta in Studio» non appresi) già prima: non contano
+             */
+            excluded_unit_ids?: string[];
+            /** Id */
+            id: string;
+            pause?: components["schemas"]["StudyPauseState"] | null;
+            /**
+             * Pause Minutes
+             * @description Pausa in fondo alla sessione; null: senza pausa
+             */
+            pause_minutes?: number | null;
+            /**
+             * Unit Ids
+             * @description Unità della sessione, nell'ordine della lezione
+             */
+            unit_ids: string[];
         };
         /** StudyStatusUpdate */
         StudyStatusUpdate: {
@@ -10384,6 +10655,13 @@ export interface components {
              * @description Unità apprese a quella data
              */
             learned: number;
+        };
+        /** StudyTimeIn */
+        StudyTimeIn: {
+            /** Seconds */
+            seconds: number;
+            /** Unit Id */
+            unit_id: string;
         };
         /** StudyUnit */
         StudyUnit: {
@@ -23432,6 +23710,560 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["StudyPrediction"];
                 };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    study_plan_api_v1_lessons__lesson_id__study_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPlan"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_session_api_v1_lessons__lesson_id__study_session_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudySessionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPlan"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_session_api_v1_lessons__lesson_id__study_session_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPlan"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_pause_api_v1_lessons__lesson_id__study_session_pause_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyPauseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPlan"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    skip_pause_api_v1_lessons__lesson_id__study_session_pause_skip_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPlan"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_pause_api_v1_lessons__lesson_id__study_session_pause_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPlan"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    summary_seen_api_v1_lessons__lesson_id__study_summary_seen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPlan"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    study_time_api_v1_lessons__lesson_id__study_time_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyTimeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Autenticazione mancante o non valida */
             401: {

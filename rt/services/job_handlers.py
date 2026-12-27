@@ -159,6 +159,7 @@ def recall_generate_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
                                       instructions=job.payload.get("instructions"),
                                       selection=job.payload.get("selection"),
                                       count=job.payload.get("count"),
+                                      whole_set=bool(job.payload.get("whole_set")),
                                       progress=recall_progress(ctx))
             total = sum(generated.values())
             names = {"quiz": "quiz", "mirata": "mirate", "vasta": "vaste"}

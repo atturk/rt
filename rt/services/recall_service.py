@@ -75,7 +75,8 @@ def save_recall_session_state(lesson_dir: str, state: dict) -> None:
 
 
 def generate_pool(lesson_dir: str, force_mock: bool = False, qtypes=None, progress=None, unit_ids=None,
-                  instructions=None, selection=None, count=None, separate_sections=False) -> dict:
+                  instructions=None, selection=None, count=None, separate_sections=False,
+                  whole_set=False) -> dict:
     """Pool di domande dell'intera lezione: il recaller riceve tutte le unità selezionate
     (una chiamata per unità, per le vaste una per gruppo) e per ognuna genera zero, una o
     più domande nuove. Le domande già nel pool restano (il recaller le vede e non le ripete);
@@ -98,7 +99,7 @@ def generate_pool(lesson_dir: str, force_mock: bool = False, qtypes=None, progre
             for kind, uids in groups.items():
                 generated.update(generate_pool(lesson_dir, force_mock=force_mock, qtypes=[kind], progress=progress,
                                                unit_ids=uids, instructions=instructions, selection=selection, count=None,
-                                               separate_sections=True))
+                                               separate_sections=True, whole_set=whole_set))
         else:
             for kind, quota in question_types.allocate(groups, count).items():
                 generated.update(generate_pool(lesson_dir, force_mock=force_mock, qtypes=[kind], progress=progress,
@@ -112,7 +113,7 @@ def generate_pool(lesson_dir: str, force_mock: bool = False, qtypes=None, progre
         examples = load_fewshot_examples(qtype, state_dir=state_dir)
         generated[type_key(qtype)] = len(generate_recall_batch(lesson_dir, qtype, count, examples,
                                                            force_mock=force_mock, regenerate=True, progress=progress,
-                                                           unit_ids=unit_ids, separate_sections=separate_sections,
+                                                           unit_ids=unit_ids, separate_sections=separate_sections, whole_set=whole_set,
                                                            instructions=instructions, selection=selection))
     return generated
 
