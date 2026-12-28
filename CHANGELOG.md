@@ -1,5 +1,23 @@
 # Novità di RT
 
+## 4.3.15b4 — 2026-12-28
+
+### Novità
+- Studio, pagina delle previsioni: fissa la prossima sessione di studio con due clic sui mirini (inizio e fine), oppure con «Sessione da ~45 min». Ogni unità mostra la stima di lettura, presa dalla velocità impostata o dal tuo ritmo.
+- In fondo alla sessione c'è la pausa. Quando tutte le unità della sessione hanno uno stato, l'icona delle previsioni diventa gialla: puoi metterti alla prova sulla sessione, avviare la pausa con il conto alla rovescia o toglierla. A fine pausa RT suona e manda un messaggio su Telegram.
+- Quando la lezione è tutta appresa, l'icona delle previsioni diventa verde finché non apri il riepilogo con sessioni, tempi, pause e previsioni.
+- Impostazioni › Aspetto e lettura › Sessioni e pause: velocità di lettura, durata della sessione veloce, pausa di base, suono e Telegram a fine pausa.
+- Lettura veloce: in pausa un blocco di testo compatto con righe tutte della stessa larghezza e la parola al centro; con la rotella o il dito si scorre tutta l'unità e un clic su una parola riparte da lì. «Righe sopra e sotto» è uno slider.
+- Pagina della lezione: A apre e chiude Arricchimento. In Studio, B apre e chiude le previsioni.
+
+### Modifiche
+- La pagina delle previsioni si apre quando tutte le unità della lezione sono ancora «Da imparare», anche se la lezione è già stata aperta.
+- Lettura veloce: tolta la scelta dell'allineamento in pausa.
+
+### Correzioni
+- Una copia di prova dell'app non ferma più e non riscrive i servizi in background dell'RT già installato.
+- Mac: se la chiave nel portachiavi c'è ma in quel momento non si legge, RT non la sostituisce più con una vecchia (chiavi salvate illeggibili).
+
 ## 4.3.15b3 — 2026-12-27
 
 ### Novità
