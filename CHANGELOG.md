@@ -1,5 +1,20 @@
 # Novità di RT
 
+## 4.3.15b6 — 2026-12-28
+
+### Novità
+- Nuova lezione, Aggiungi fonte e Riesegui con opzioni: più intervalli di pagine per file (⌘ o Ctrl + clic, oppure scritti a mano come «1-3, 7-9»), con l'anteprima dell'intervallo al passaggio del mouse.
+- Nuova lezione: per una PPTX nuova, «Converti ora» mostra subito le slide vere; la lezione poi usa la stessa conversione.
+- Lettura veloce: il testo intorno resta visibile anche mentre leggi (Muro di testo › Mentre leggi; 0 = solo in pausa).
+
+### Modifiche
+- Nuova lezione: campi Materia, Docente, Data e Ora più leggeri.
+- Telegram: «Finisce una pausa di studio» è tra gli eventi di Impostazioni › Telegram e non più in Aspetto e lettura.
+- Bussola: finché non ci sono previsioni i titoli delle unità sono più larghi; il titolo intero è nel suggerimento.
+
+### Correzioni
+- Telegram: se la rete si interrompe, l'avviso riprova invece di perdersi.
+
 ## 4.3.15b5 — 2026-12-28
 
 ### Novità
