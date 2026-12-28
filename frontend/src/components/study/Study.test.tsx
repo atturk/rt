@@ -1049,6 +1049,26 @@ describe('Previsioni prima dello studio', () => {
     expect(screen.getAllByTestId('prediction-row')).toHaveLength(3)
   })
 
+  it('la bandierina segna la fine della sessione e segue il colore della bussola', () => {
+    const session = { id: 's1', unit_ids: ['1.1', '1.2'], completed_at: null, pause_minutes: 10, active_seconds: 0, estimate_minutes: 5,
+      done_unit_ids: [], excluded_unit_ids: [], pause: null }
+    PLAN.data = { compass: 'normale', session, history: [], estimates: {}, rate: { source: 'generale', wpm: 180 } }
+    try {
+      renderStudy()
+      const flag = screen.getByTestId('study-session-flag')
+      expect(flag).toHaveAccessibleName('Fine della sessione · poi 10 min di pausa')
+      const dots = screen.getByTestId('study-dots')
+      expect(Array.from(dots.children).indexOf(flag)).toBe(2)
+      expect(flag).not.toHaveAttribute('data-pause')
+      cleanup()
+      PLAN.data = { compass: 'pausa', session: { ...session, completed_at: '2026-12-28T09:00:00Z' }, history: [], estimates: {}, rate: { source: 'generale', wpm: 180 } }
+      renderStudy()
+      expect(screen.getByTestId('study-session-flag')).toHaveAttribute('data-pause', 'true')
+    } finally {
+      PLAN.data = undefined
+    }
+  })
+
   it('nell’unità la previsione è in sola lettura: testo e punteggi, niente rifai', () => {
     predictionsState.units = { '1.1': PRED }
     renderStudy()

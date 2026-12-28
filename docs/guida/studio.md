@@ -86,6 +86,8 @@ La barra sopra le unità dice il tratto, la stima, i minuti di pausa e l'ora in 
 
 La sessione finisce quando ogni sua unità ha ricevuto uno stato mentre la sessione era aperta: anche lo stesso di prima, per un ripasso. Lo Studio non ti sposta: la bussola diventa gialla e le frecce continuano a funzionare.
 
+Nella barra delle unità, mentre studi, la bandierina :icona-flag-triangle-right: segna la fine della sessione: dopo l'ultima unità, verde, e gialla con la bussola quando la pausa è pronta. Cliccandola apri la bussola. Si spegne da **Impostazioni › Sessioni e pause**.
+
 ### Pausa
 
 La riga della pausa sta sotto l'ultima unità della sessione. Prima della fine scrivi i minuti nel campo; :icona-x: **Togli la pausa** la toglie e :icona-plus: **Aggiungi la pausa** la rimette. A fine sessione la riga diventa gialla:
@@ -147,7 +149,7 @@ Quelli di prima restano nella versione di prima: ripristinandola da **Versioni**
 | **Aspetto e lettura › Inizia dalle previsioni** (acceso) | Spento, lo Studio parte sempre dalla prima unità, salvo con una sessione aperta. |
 | **Aspetto e lettura › Previsione nella modalità zen** (acceso) | Spento, in zen il tondino della previsione accanto al titolo non compare. |
 | **Aspetto e lettura › «Ora dillo tu» a fine unità** (spento) | In fondo a ogni unità racconti a memoria cosa ricordi; RT dà gli stessi tre punteggi e, se avevi fatto la previsione, quanto sono cambiati. |
-| **Aspetto e lettura › Sessioni e pause** | Velocità di studio (15–600 parole al minuto), durata della sessione veloce, pausa di base, suono e Telegram a fine pausa. |
+| **Aspetto e lettura › Sessioni e pause** | Velocità di studio (15–600 parole al minuto), durata della sessione veloce, pausa di base, bandierina di fine sessione, suono e Telegram a fine pausa. |
 
 ## Testo dell'unità
 
