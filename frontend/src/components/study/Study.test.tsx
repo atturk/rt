@@ -1069,6 +1069,30 @@ describe('Previsioni prima dello studio', () => {
     }
   })
 
+  it('in zen: unità che mancano alla pausa, poi la bandierina gialla che apre la bussola', () => {
+    const session = { id: 's1', unit_ids: ['1.1', '1.2'], completed_at: null, pause_minutes: 10, active_seconds: 0, estimate_minutes: 5,
+      done_unit_ids: ['1.1'], excluded_unit_ids: [], pause: null }
+    PLAN.data = { compass: 'normale', session, history: [], estimates: {}, rate: { source: 'generale', wpm: 180 } }
+    try {
+      renderStudy()
+      fireEvent.click(screen.getByRole('button', { name: /^Unità 1:/ }))
+      expect(screen.queryByTestId('zen-pause-count')).not.toBeInTheDocument()
+      fireEvent.keyDown(window, { key: 'z' })
+      expect(screen.getByTestId('zen-pause-count')).toHaveAccessibleName('Manca 1 unità alla pausa')
+      cleanup()
+      PLAN.data = { compass: 'pausa', session: { ...session, done_unit_ids: ['1.1', '1.2'], completed_at: '2026-12-28T09:00:00Z' }, history: [], estimates: {}, rate: { source: 'generale', wpm: 180 } }
+      renderStudy()
+      fireEvent.click(screen.getByRole('button', { name: /^Unità 1:/ }))
+      fireEvent.keyDown(window, { key: 'z' })
+      expect(screen.queryByTestId('zen-pause-count')).not.toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('zen-pause-ready'))
+      expect(screen.getByTestId('study')).not.toHaveAttribute('data-zen')
+      expect(screen.getByTestId('study-predictions')).toBeInTheDocument()
+    } finally {
+      PLAN.data = undefined
+    }
+  })
+
   it('nell’unità la previsione è in sola lettura: testo e punteggi, niente rifai', () => {
     predictionsState.units = { '1.1': PRED }
     renderStudy()

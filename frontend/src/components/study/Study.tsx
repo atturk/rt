@@ -110,6 +110,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const [shortcutPrefs] = usePreference<ShortcutPreferences>('editor.shortcuts', DEFAULT_SHORTCUTS)
   const [predictionInZen] = usePreference('study.previsione-in-zen', true)
   const [sessionFlag] = usePreference('study.bandierina-sessione', true)
+  const [zenPauseCount] = usePreference('study.zen-unita-alla-pausa', true)
+  const [zenPauseReady] = usePreference('study.zen-avviso-pausa', true)
   const [playerFollowsUnit] = usePreference('study.player-follows-unit', true)
   const [recallAfterUnit] = usePreference('study.ora-dillo-tu', false)
   const [startFromPredictions] = usePreference('study.parti-da-previsioni', true)
@@ -1049,6 +1051,10 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   return (
     <>
       {returnMark && !speedReading && <ReturnMark key={returnMark.id} range={returnMark.range} onDone={() => setReturnMark(null)} />}
+      {zenActive && !onlyUnits && (
+        <ZenSessionChip plan={plan} count={zenPauseCount} ready={zenPauseReady}
+          onOpen={() => { toggleZen(); setSelection(null); setPredictionsOpen(true); window.scrollTo?.({ top: 0 }) }} />
+      )}
       {reading && !zenActive && !speedReading && lessonJump.jump && <LessonJumpTab neighbors={lessonNeighbors((allLessons.data ?? lessons) as Lesson[], lesson!.id, { readyOnly: true })}
         side={lessonJump.jump.side} sequence={lessonJump.jump.sequence} paused={lessonJump.paused} onPause={lessonJump.pause} onResume={lessonJump.resume}
         onJump={(target, side) => navigate(`/studio/lezione/${target.id}`, { state: { enter: side === 'left' ? 'last' : 'first', zen: zenMode } })} />}
@@ -1480,6 +1486,43 @@ function sessionEndFlag(plan: StudyPlan | undefined): { unitId: string; label: s
     pause,
     label: session.pause_minutes ? `${session.pause_minutes} min di pausa` : 'Fine della sessione',
   }
+}
+
+/** In zen la bussola non si vede: in basso a destra quante unità mancano alla pausa, e la bandierina
+ * gialla quando la pausa è pronta (un clic esce dallo zen e apre la bussola). */
+function ZenSessionChip({ plan, count, ready, onOpen }: {
+  plan: StudyPlan | undefined; count: boolean; ready: boolean; onOpen: () => void
+}) {
+  const session = plan?.session
+  if (!session) return null
+  const pause = plan.compass === 'pausa'
+  if (pause && ready) {
+    return (
+      <Tooltip content="Pausa pronta · apri la bussola">{(trigger) => (
+        <button {...trigger} type="button" onClick={onOpen} aria-label="Pausa pronta: apri la bussola"
+          className="rt-zen-pause fixed bottom-4 right-4 z-40 inline-flex items-center gap-1.5 rounded-full bg-study-pause px-3 py-1.5 text-meta font-medium text-study-pause-foreground shadow-sm"
+          data-testid="zen-pause-ready">
+          <FlagTriangleRight className="size-4 fill-current" aria-hidden />Pausa
+        </button>
+      )}</Tooltip>
+    )
+  }
+  if (pause || !count || session.completed_at) return null
+  const done = new Set([...session.done_unit_ids, ...session.excluded_unit_ids])
+  const left = session.unit_ids.filter((id) => !done.has(id)).length
+  if (left === 0) return null
+  const label = session.pause_minutes
+    ? `${left === 1 ? 'Manca 1 unità' : `Mancano ${left} unità`} alla pausa`
+    : `${left === 1 ? 'Manca 1 unità' : `Mancano ${left} unità`} alla fine della sessione`
+  return (
+    <Tooltip content={label}>{(trigger) => (
+      <span {...trigger} aria-label={label}
+        className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-1 rounded-full bg-background/80 px-2.5 py-1 text-meta tabular-nums text-muted-foreground"
+        data-testid="zen-pause-count">
+        <FlagTriangleRight className="size-3.5" aria-hidden />{left}
+      </span>
+    )}</Tooltip>
+  )
 }
 
 function Dots({

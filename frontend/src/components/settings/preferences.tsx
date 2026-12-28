@@ -514,6 +514,8 @@ function NumberPreference({ id, name, fallback, min, max, step = 1, unit, label,
 function StudySessionsSection() {
   const [sound, setSound] = usePreference('study.pausa-suono', true)
   const [flag, setFlag] = usePreference('study.bandierina-sessione', true)
+  const [zenCount, setZenCount] = usePreference('study.zen-unita-alla-pausa', true)
+  const [zenReady, setZenReady] = usePreference('study.zen-avviso-pausa', true)
   return (
     <SettingsGroup id="sessioni" title="Sessioni e pause">
       <NumberPreference id="pref-study-velocita" name="study.velocita-lettura" fallback={180} min={15} max={600} step={5} unit="parole/min"
@@ -528,6 +530,12 @@ function StudySessionsSection() {
       <SettingsSwitch id="pref-study-bandierina-sessione" label="Bandierina di fine sessione"
         info="Nella barra delle unità dello Studio, dopo l’ultima unità della sessione. Diventa gialla con la bussola quando la pausa è pronta."
         checked={flag} onChange={setFlag} />
+      <SettingsSwitch id="pref-study-zen-unita-pausa" label="Unità alla pausa nella modalità zen"
+        info="In basso a destra, durante una sessione: quante unità mancano alla pausa."
+        checked={zenCount} onChange={setZenCount} />
+      <SettingsSwitch id="pref-study-zen-avviso-pausa" label="Avviso di pausa pronta nella modalità zen"
+        info="Quando la bussola diventa gialla compare una bandierina gialla in basso a destra: un clic apre la bussola."
+        checked={zenReady} onChange={setZenReady} />
       <SettingsSwitch id="pref-study-pausa-suono" label="Suono a fine pausa" checked={sound} onChange={setSound} />
     </SettingsGroup>
   )

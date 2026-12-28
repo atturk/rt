@@ -32,6 +32,8 @@ La sessione finisce quando ogni sua unità ha ricevuto uno stato diverso da **Da
 
 Nella barra delle unità, mentre studi, la bandierina :icona-flag-triangle-right: segna la fine della sessione: dopo l'ultima unità, verde, e gialla con la bussola quando la pausa è pronta. Cliccandola apri la bussola. Si spegne da **Impostazioni › Aspetto e lettura › Sessioni e pause**.
 
+Nella modalità zen la barra non si vede: in basso a destra :icona-flag-triangle-right: e un numero dicono quante unità mancano alla pausa. Quando la pausa è pronta diventa una bandierina gialla **Pausa**: cliccandola esci dallo zen e apri la bussola. I due avvisi si spengono separatamente da **Impostazioni › Aspetto e lettura › Sessioni e pause**.
+
 ## Pausa
 
 La riga della pausa sta sotto l'ultima unità della sessione. Prima della fine scrivi i minuti nel campo; :icona-x: **Togli la pausa** la toglie e :icona-plus: **Aggiungi la pausa** la rimette. A fine sessione la riga diventa gialla:
@@ -113,4 +115,4 @@ Quelli di prima restano nella versione di prima: ripristinandola da **Versioni**
 | **Aspetto e lettura › Inizia dalle previsioni** (acceso) | Spento, lo Studio parte sempre dalla prima unità, salvo con una sessione aperta. |
 | **Aspetto e lettura › Previsione nella modalità zen** (acceso) | Spento, in zen il tondino della previsione accanto al titolo non compare. |
 | **Aspetto e lettura › «Ora dillo tu» a fine unità** (spento) | In fondo a ogni unità racconti a memoria cosa ricordi; RT dà gli stessi tre punteggi e, se avevi fatto la previsione, quanto sono cambiati. |
-| **Aspetto e lettura › Sessioni e pause** | Velocità di studio (15–600 parole al minuto), durata della sessione veloce, pausa di base, bandierina di fine sessione, suono a fine pausa. |
+| **Aspetto e lettura › Sessioni e pause** | Velocità di studio (15–600 parole al minuto), durata della sessione veloce, pausa di base, bandierina di fine sessione, unità alla pausa e avviso di pausa pronta nella modalità zen, suono a fine pausa. |
