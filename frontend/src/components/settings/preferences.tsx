@@ -27,6 +27,7 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
   const [playerFollowsUnit, setPlayerFollowsUnit] = usePreference('study.player-follows-unit', true)
   const [recallAfterUnit, setRecallAfterUnit] = usePreference('study.ora-dillo-tu', false)
   const [startFromPredictions, setStartFromPredictions] = usePreference('study.parti-da-previsioni', true)
+  const [predictionInZen, setPredictionInZen] = usePreference('study.previsione-in-zen', true)
   const [highlighter, setHighlighter] = useHighlighterPrefs()
   const [pdfQr, setPdfQr] = usePreference('pdf.qr-sito', true)
   const [revealSaved, setRevealSaved] = usePreference('file.mostra-salvati', true)
@@ -195,6 +196,13 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
         info="Se tutte le unità della lezione sono ancora «Da imparare», lo Studio si apre sulla pagina delle previsioni (l’icona della bussola). Spento, parte dalla prima unità e le previsioni restano a un clic."
         checked={startFromPredictions}
         onChange={setStartFromPredictions}
+      />
+      <SettingsSwitch
+        id="pref-study-previsione-in-zen"
+        label="Previsione nella modalità zen"
+        info="Il tondino con la bussola accanto al titolo dell’unità, che apre la tua previsione. Spento, in zen non compare."
+        checked={predictionInZen}
+        onChange={setPredictionInZen}
       />
       <SettingsSwitch
         id="pref-study-ora-dillo-tu"

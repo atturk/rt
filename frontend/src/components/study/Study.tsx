@@ -108,6 +108,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
 }) {
   const { audioRef, currentTime, seek } = useLessonAudio()
   const [shortcutPrefs] = usePreference<ShortcutPreferences>('editor.shortcuts', DEFAULT_SHORTCUTS)
+  const [predictionInZen] = usePreference('study.previsione-in-zen', true)
   const [playerFollowsUnit] = usePreference('study.player-follows-unit', true)
   const [recallAfterUnit] = usePreference('study.ora-dillo-tu', false)
   const [startFromPredictions] = usePreference('study.parti-da-previsioni', true)
@@ -1211,7 +1212,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             onReady={setTextRoot}
             textScale={textScale}
             fontFamily={studyFontStack(textFont)}
-            prediction={unitPrediction}
+            prediction={zenActive && !predictionInZen ? undefined : unitPrediction}
           />
           )}
           {!predictionsOpen && recallAfterUnit && !onlyUnits && (

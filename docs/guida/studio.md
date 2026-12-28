@@ -145,6 +145,7 @@ Quelli di prima restano nella versione di prima: ripristinandola da **Versioni**
 | Dove | Cosa |
 | --- | --- |
 | **Aspetto e lettura › Inizia dalle previsioni** (acceso) | Spento, lo Studio parte sempre dalla prima unità, salvo con una sessione aperta. |
+| **Aspetto e lettura › Previsione nella modalità zen** (acceso) | Spento, in zen il tondino della previsione accanto al titolo non compare. |
 | **Aspetto e lettura › «Ora dillo tu» a fine unità** (spento) | In fondo a ogni unità racconti a memoria cosa ricordi; RT dà gli stessi tre punteggi e, se avevi fatto la previsione, quanto sono cambiati. |
 | **Aspetto e lettura › Sessioni e pause** | Velocità di studio (15–600 parole al minuto), durata della sessione veloce, pausa di base, suono e Telegram a fine pausa. |
 
