@@ -1,5 +1,24 @@
 # Novità di RT
 
+## 4.3.15b5 — 2026-12-28
+
+### Novità
+- Studio, chat: si usa anche in modalità zen, con C o con l'icona nella barra in alto; si allarga trascinando il bordo sinistro (RT ricorda la larghezza, doppio clic la riporta com'era); risposte e messaggi salvati mostrano le tabelle.
+- Bussola: bandierina di fine sessione nella barra delle unità, gialla quando la pausa è pronta; «Dimentica la previsione»; la previsione si può nascondere in modalità zen.
+- Visore delle immagini: ⌘C (Ctrl+C su Windows) copia l'immagine aperta a piena risoluzione; degli elementi interattivi copia l'istantanea.
+- Mentre registri una risposta, ⌘Invio ferma, trascrive e invia.
+- I costi delle previsioni compaiono in Costi.
+
+### Modifiche
+- Bussola: tutte le righe hanno la stessa altezza, con punteggi compatti (il nome è nel tooltip) e titolo a larghezza fissa che scorre col mouse.
+- «Velocità di studio per le stime», da 15 a 600 parole al minuto; «Fine verso» dice «domani» o la data quando serve.
+- Rifare la scaletta azzera bussola e stati delle unità, che restano nella versione di prima; Estendi li tiene, a meno che un'unità di prima cambi numero o titolo o sparisca.
+- Domande mirate: non rimandano più a un testo che lo studente non vede e sono più specifiche.
+- Guida: la Bussola ha una pagina sua, con un esempio.
+
+### Correzioni
+- Bussola: mirini e bordo della sessione leggibili al buio; niente sessioni fatte solo di unità ignorate; le sessioni chiuse subito senza tempo non entrano nella cronologia, quelle chiuse prima della fine restano con il loro tempo; un'unità rimessa «Da imparare» riapre la sessione se la pausa non è iniziata; tempi sotto il minuto in secondi.
+
 ## 4.3.15b4 — 2026-12-28
 
 ### Novità
