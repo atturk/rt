@@ -120,7 +120,7 @@ it('keeps exact selected pages in the add panel and closes on Cancel', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Pagina 4' }), { ctrlKey: true })
   fireEvent.click(screen.getByRole('button', { name: 'Aggiungi a una lezione…' }))
   expect(screen.getByText('1, 4')).toBeInTheDocument()
-  expect(screen.queryByLabelText('Da')).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('Pagine scelte')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Aggiungi' }))
   await waitFor(() =>
     expect(archiveFilesApi.addToLesson).toHaveBeenCalledWith(
@@ -139,8 +139,17 @@ it('keeps exact selected pages in the add panel and closes on Cancel', async () 
 it('uses continuation fields with no selection and navigates back to enrichment', async () => {
   await setup()
   fireEvent.click(screen.getByRole('button', { name: 'Aggiungi a una lezione…' }))
-  expect(screen.getByLabelText('Da')).toHaveValue(3)
-  expect(screen.getByLabelText('A')).toHaveValue(4)
+  expect(screen.getByTestId('pages-chip')).toHaveTextContent('3–4')
+  // Più intervalli scritti a mano: si mandano tutte le loro pagine.
+  fireEvent.click(screen.getByRole('button', { name: 'Togli pagine 3–4' }))
+  const field = screen.getByLabelText('Pagine scelte')
+  fireEvent.change(field, { target: { value: '1, 3-4' } })
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(screen.getAllByTestId('pages-chip').map((chip) => chip.textContent)).toEqual(['1×', '3–4×'])
+  fireEvent.click(screen.getByRole('button', { name: 'Aggiungi' }))
+  await waitFor(() =>
+    expect(archiveFilesApi.addToLesson).toHaveBeenCalledWith(detail.impronta, 7, [1, 3, 4], 'contesto', 'immagini'),
+  )
   fireEvent.click(screen.getByLabelText('Indietro'))
   expect(screen.getByTestId('location')).toHaveTextContent('/lezioni/7?panel=arricchimento')
 })
@@ -251,8 +260,7 @@ it('shows type chips with counts, filters client-side, and opens prefilled AddPa
   const continueRegion = screen.getByRole('region', { name: 'Da continuare' })
   expect(within(continueRegion).getByText('Usate pag. 1–2 di 4 · prossima: 3')).toBeInTheDocument()
   fireEvent.click(within(continueRegion).getByRole('button', { name: 'Continua' }))
-  expect(await screen.findByLabelText('Da')).toHaveValue(3)
-  expect(screen.getByLabelText('A')).toHaveValue(4)
+  expect(await screen.findByTestId('pages-chip')).toHaveTextContent('3–4')
 
   // Client-side filter without extra list() query
   const listCallsBefore = vi.mocked(archiveFilesApi.list).mock.calls.length

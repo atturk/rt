@@ -68,7 +68,7 @@ export function UseOptions({ value, onChange, unavailable = {}, off, className }
  * Pagine scelte come chip (un chip per intervallo) più un campo per scriverne altri a mano:
  * virgola, spazio o Invio chiudono il pezzo («7-9», «12»); anche «1-3, 7-9» incollato.
  */
-function RangesInput({
+export function RangesInput({
   value,
   total,
   onChange,
