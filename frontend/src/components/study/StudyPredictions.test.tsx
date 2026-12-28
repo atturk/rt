@@ -162,7 +162,7 @@ describe('Pagina delle previsioni', () => {
     wrap(<StudyPredictions lessonId={1} title="Lezione" units={UNITS} onStart={() => {}} />)
     expect(screen.getByTestId('study-predictions-summary')).toHaveTextContent('1 di 2 previste · media 75')
     const row = screen.getAllByTestId('prediction-row')[0]
-    expect(within(row).getAllByTestId('prediction-score').map(s => s.textContent)).toEqual(['Copertura 60', 'Correttezza 90', 'Attinenza 75'])
+    expect(within(row).getAllByTestId('prediction-score').map(s => s.getAttribute('aria-label'))).toEqual(['Copertura 60', 'Correttezza 90', 'Attinenza 75'])
     expect(screen.queryByTestId('prediction-text')).not.toBeInTheDocument()
     fireEvent.click(within(row).getByTestId('prediction-show'))
     expect(screen.getByTestId('prediction-text')).toHaveTextContent('Parlerà di acidi')

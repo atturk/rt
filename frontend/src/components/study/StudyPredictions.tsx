@@ -27,7 +27,20 @@ export const PREDICTIONS_HELP = 'Prima di studiare scrivi o di’ cosa ti aspett
 const SCORE_LABELS = [['copertura', 'Copertura'], ['correttezza', 'Correttezza'], ['attinenza', 'Attinenza']] as const
 
 /** Anello di un punteggio da 0 a 100. */
-export function ScoreRing({ label, value, size = 26 }: { label: string; value: number; size?: number }) {
+export function ScoreRing({ label, value, size = 26, compact = false }: { label: string; value: number; size?: number; compact?: boolean }) {
+  if (compact) {
+    // Nelle righe della bussola: anello e numero, il nome nel tooltip (righe tutte alte uguali).
+    return (
+      <Tooltip content={`${label} ${value}`}>{(trigger) => (
+        <span {...trigger} aria-label={`${label} ${value}`} className="inline-flex items-center gap-1 text-meta" data-testid="prediction-score">
+          <span aria-hidden className="relative inline-block shrink-0 rounded-full" style={{ width: 20, height: 20, background: `conic-gradient(var(--study-learned) ${value}%, color-mix(in oklch, var(--foreground) 22%, transparent) 0)` }}>
+            <span className="absolute inset-[3px] rounded-full bg-background" />
+          </span>
+          <b className="w-6 font-semibold tabular-nums">{value}</b>
+        </span>
+      )}</Tooltip>
+    )
+  }
   return (
     <span className="inline-flex items-center gap-1.5 text-meta text-muted-foreground" data-testid="prediction-score">
       <span aria-hidden className="relative inline-block shrink-0 rounded-full" style={{ width: size, height: size, background: `conic-gradient(var(--study-learned) ${value}%, color-mix(in oklch, var(--foreground) 22%, transparent) 0)` }}>
@@ -313,7 +326,7 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
           data-testid="session-target"
         />
         <span className="w-9 shrink-0 text-right text-meta text-muted-foreground">{unit.id}</span>
-        <span className="min-w-48 flex-1 text-body">{unit.title}</span>
+        <span className="min-w-40 flex-1 text-body">{unit.title}</span>
         {minutes != null && !excluded && (
           <Tooltip content={rateNote}>{(trigger) => (
             <span {...trigger} className="w-16 shrink-0 text-right text-meta text-muted-foreground" data-testid="prediction-minutes">{formatEstimate(minutes)}</span>
@@ -322,8 +335,8 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
         {save.isPending ? (
           <span role="status" className="inline-flex items-center gap-2 text-meta text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden />Confronto…</span>
         ) : prediction && !editing ? (
-          <div className="flex flex-wrap items-center gap-3.5">
-            {SCORE_LABELS.map(([key, label]) => <ScoreRing key={key} label={label} value={prediction.scores[key]} />)}
+          <div className="flex shrink-0 items-center gap-2.5">
+            {SCORE_LABELS.map(([key, label]) => <ScoreRing key={key} compact label={label} value={prediction.scores[key]} />)}
             <IconButton label={showText ? 'Nascondi la previsione' : 'Vedi la previsione'} icon={showText ? EyeOff : Eye} aria-expanded={showText} onClick={() => setShowText((v) => !v)} data-testid="prediction-show" />
             <IconButton label="Rifai la previsione" icon={RotateCcw} onClick={() => open('text')} data-testid="prediction-redo" />
           </div>
