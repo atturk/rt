@@ -229,9 +229,13 @@ def _close(data: Dict[str, Any], pause_done: bool) -> None:
     entry = {k: session.get(k) for k in ("id", "unit_ids", "created_at", "completed_at", "active_seconds",
                                          "estimate_minutes", "pause_minutes")}
     entry["pause_done"] = bool(pause_done and session.get("pause_minutes"))
-    if session.get("completed_at"):
+    studied = int(session.get("active_seconds") or 0) > 0
+    created, completed = _parse(session.get("created_at")), _parse(session.get("completed_at"))
+    # Finita all'istante senza tempo attivo (es. stati già dati altrove): non è una sessione di studio.
+    instant = bool(created and completed and completed - created < timedelta(seconds=60))
+    if completed and (studied or entry["pause_done"] or not instant):
         data["history"].append(entry)
-    elif int(session.get("active_seconds") or 0) > 0:
+    elif studied:
         # Chiusa (×, nuova sessione, unità sparite) prima della fine: resta il tempo studiato.
         entry["interrupted"] = True
         entry["closed_at"] = _iso(_now())
@@ -374,9 +378,13 @@ def set_session(lesson_id: int, lesson_dir: str, first: str, last: str, pause_mi
             # Una sessione nuova con la pausa ancora da fare: la pausa sparisce.
             _close(data, pause_done=False)
             session = None
+        out_of_count, _learned = _status_sets()
+        counted = [uid for uid in ids if ((progress.get(uid) or {}).get("status") or "da-imparare") not in out_of_count]
+        if not counted:
+            raise ValueError("Nella sessione ci sono solo unità ignorate o saltate.")
         rates = _rates(lesson_id, data, units, progress)
         words = {u["id"]: u["words"] for u in units}
-        estimate = round(sum(words[uid] for uid in ids) / rates["wpm"], 1) if rates["wpm"] else 0.0
+        estimate = round(sum(words[uid] for uid in counted) / rates["wpm"], 1) if rates["wpm"] else 0.0
         if session:
             session["unit_ids"] = ids
             session["estimate_minutes"] = estimate

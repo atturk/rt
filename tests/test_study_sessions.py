@@ -68,6 +68,7 @@ def test_already_studied_units_need_a_new_status(api_client, ready):
     plan = api_client.put(f"{base}/session", json={"first": units[0], "last": units[1]}).json()
     # La prima era già «In apprendimento» prima: la sessione non finisce subito. L'ignorata non conta.
     assert plan["session"]["completed_at"] is None and plan["session"]["excluded_unit_ids"] == [units[1]]
+    api_client.post(f"{base}/time", json={"unit_id": units[0], "seconds": 20})
     _status(api_client, base, units[0], "in-apprendimento")  # stesso stato, dato durante la sessione
     plan = api_client.get(f"{base}/session").json()
     # Senza pausa la sessione finita va subito fra quelle fatte.
@@ -77,6 +78,7 @@ def test_already_studied_units_need_a_new_status(api_client, ready):
 def test_pause_ready_expires_and_new_session_drops_it(api_client, ready, monkeypatch):
     lid, units, base, _ = ready
     api_client.put(f"{base}/session", json={"first": units[0], "last": units[0], "pause_minutes": 5})
+    api_client.post(f"{base}/time", json={"unit_id": units[0], "seconds": 20})
     _status(api_client, base, units[0], "appreso")
     assert api_client.get(f"{base}/session").json()["compass"] == "pausa"
     # Una nuova sessione con la pausa ancora da fare: la pausa sparisce.
@@ -174,3 +176,18 @@ def test_speed_setting_is_clamped_to_15(api_client, ready, monkeypatch):
     monkeypatch.setattr(study_sessions, "_preference", lambda name, default: 1 if name == "study.velocita-lettura" else default)
     plan = api_client.get(f"{base}/session").json()
     assert plan["rate"]["speed"] == 15 and plan["rate"]["wpm"] == 15
+
+
+def test_session_of_only_ignored_units_is_refused_and_instant_ones_are_not_kept(api_client, ready):
+    lid, units, base, _ = ready
+    _status(api_client, base, units[0], "ignorata")
+    r = api_client.put(f"{base}/session", json={"first": units[0], "last": units[0]})
+    assert r.status_code == 409
+    # Con un'unità ignorata dentro, la stima conta solo le altre.
+    one = api_client.put(f"{base}/session", json={"first": units[1], "last": units[1]}).json()["session"]
+    both = api_client.put(f"{base}/session", json={"first": units[0], "last": units[1]}).json()["session"]
+    assert both["estimate_minutes"] == one["estimate_minutes"]
+    # Stato dato subito, senza tempo attivo: la sessione si chiude ma non va in cronologia.
+    _status(api_client, base, units[1], "appreso")
+    plan = api_client.get(f"{base}/session").json()
+    assert plan["session"] is None and plan["history"] == []

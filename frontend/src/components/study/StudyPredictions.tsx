@@ -202,7 +202,7 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
               {h.interrupted
                 ? <Tooltip content="Chiusa prima della fine">{(trigger) => <span {...trigger} className="inline-flex"><Clock className="size-4" aria-label="Chiusa prima della fine" /></span>}</Tooltip>
                 : <Check className="size-4 text-success" aria-hidden />}
-              <span className="flex-1">Sessione {n + 1} · {rangeLabel(h.unit_ids)} · {h.unit_ids.length} unità</span>
+              <span className="flex-1">Sessione {n + 1} · {rangeLabel(h.unit_ids)}{endedLabel(h) && ` · ${endedLabel(h)}`}</span>
               <span><b className="font-semibold text-foreground">{formatDuration(h.active_seconds)}</b> (stima {formatEstimate(h.estimate_minutes ?? 0)})</span>
             </li>
           ))}
@@ -244,6 +244,19 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
 }
 
 /** «verso le 00:45»: l'ora in cui finisce la sessione partendo adesso. */
+/** «finita alle 07:08», «chiusa ieri alle 22:10», «finita il 27/12». */
+function endedLabel(h: { completed_at?: string | null; closed_at?: string | null; interrupted?: boolean }) {
+  const iso = h.completed_at ?? h.closed_at
+  if (!iso) return ''
+  const at = new Date(iso)
+  const verb = h.interrupted ? 'chiusa' : 'finita'
+  const time = at.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000)
+  if (days === 0) return `${verb} alle ${time}`
+  if (days === 1) return `${verb} ieri alle ${time}`
+  return `${verb} il ${at.toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' })}`
+}
+
 function endTime(minutes: number) {
   const now = new Date()
   const at = new Date(now.getTime() + Math.max(0, minutes) * 60_000)
