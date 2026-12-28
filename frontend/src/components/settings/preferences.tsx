@@ -513,7 +513,6 @@ function NumberPreference({ id, name, fallback, min, max, step = 1, unit, label,
 /** Sessioni di studio della bussola: stime dei tempi, sessione veloce, pausa e avvisi di fine pausa. */
 function StudySessionsSection() {
   const [sound, setSound] = usePreference('study.pausa-suono', true)
-  const [telegram, setTelegram] = usePreference('study.pausa-telegram', true)
   const [flag, setFlag] = usePreference('study.bandierina-sessione', true)
   return (
     <SettingsGroup id="sessioni" title="Sessioni e pause">
@@ -530,9 +529,6 @@ function StudySessionsSection() {
         info="Nella barra delle unità dello Studio, dopo l’ultima unità della sessione. Diventa gialla con la bussola quando la pausa è pronta."
         checked={flag} onChange={setFlag} />
       <SettingsSwitch id="pref-study-pausa-suono" label="Suono a fine pausa" checked={sound} onChange={setSound} />
-      <SettingsSwitch id="pref-study-pausa-telegram" label="Messaggio Telegram a fine pausa"
-        info="Usa il bot di Impostazioni › Telegram: arriva anche con RT chiuso, purché il Mac sia acceso."
-        checked={telegram} onChange={setTelegram} />
     </SettingsGroup>
   )
 }

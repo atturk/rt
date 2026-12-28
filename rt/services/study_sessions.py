@@ -522,8 +522,6 @@ def _pause_finished(lesson_id: int, lesson_dir: str, session_id: str) -> None:
                 _save(lesson_dir, data)
             elif not history:
                 return
-        if not bool(_preference("study.pausa-telegram", True)):
-            return
         if pause_notifier is None:
             return
         title = _lesson_title(lesson_id)

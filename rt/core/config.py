@@ -241,6 +241,7 @@ DEFAULT_TELEGRAM_NOTIFY: Dict[str, bool] = {
     "errore": True,
     "scaletta_da_approvare": True,
     "issue_da_decidere": True,
+    "pausa_finita": True,
 }
 
 
@@ -257,7 +258,7 @@ class TelegramRuntimeConfig(BaseModel):
     )
     notify: Dict[str, bool] = Field(
         default_factory=lambda: dict(DEFAULT_TELEGRAM_NOTIFY),
-        description="Eventi per cui inviare una notifica Telegram (lezione_pronta, verifica_pronta, errore, scaletta_da_approvare, issue_da_decidere)",
+        description="Eventi per cui inviare una notifica Telegram (lezione_pronta, verifica_pronta, errore, scaletta_da_approvare, issue_da_decidere, pausa_finita)",
     )
     # ------------------------------------------------------
     # Recall configuration

@@ -8455,7 +8455,7 @@ export interface components {
         Notification: {
             /**
              * Kind
-             * @description lezione_pronta, verifica_pronta, scaletta_da_approvare, issue_da_decidere, errore o prova
+             * @description lezione_pronta, verifica_pronta, scaletta_da_approvare, issue_da_decidere, pausa_finita, errore o prova
              */
             kind: string;
             /**

@@ -96,6 +96,7 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
   const [hover, setHover] = useState<number | null>(null)
   const [testing, setTesting] = useState<string[] | null>(null)
   const saved = predictions.data?.units ?? {}
+  const wide = Object.keys(saved).length > 0
   const done = units.filter((u) => saved[u.id])
   const average = done.length ? Math.round(done.reduce((sum, u) => sum + predictionAverage(saved[u.id]), 0) / done.length) : null
   const estimates = plan?.estimates ?? {}
@@ -245,6 +246,7 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
                 targetLabel={targetLabel(i)}
                 onTarget={(shift) => pick(i, shift)}
                 onHover={() => setHover(i)}
+                wide={wide}
               />
               {session && unit.id === lastInSession && (
                 <PauseRow lessonId={lessonId} session={session} onTest={() => setTesting(session.unit_ids.filter((id) => !excluded.has(id)))} />
@@ -300,24 +302,29 @@ function ScrollingTitle({ text }: { text: string }) {
   }, [text])
   const moving = hover && overflow > 0
   const seconds = Math.max(1.5, overflow / 45)
+  // Titolo lungo: scorre al passaggio del mouse e il suggerimento lo mostra intero.
   return (
-    <span
-      ref={box}
-      className="relative min-w-0 flex-1 overflow-hidden whitespace-nowrap text-body"
-      style={overflow > 0 && !moving ? { maskImage: 'linear-gradient(90deg, #000 85%, transparent)' } : undefined}
-      onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
-      data-testid="prediction-title"
-    >
+    <Tooltip content={text} disabled={overflow === 0} describe={false} delay={300}>{(trigger) => (
       <span
-        ref={inner}
-        className="inline-block motion-reduce:transition-none"
-        style={{ transform: `translateX(-${moving ? overflow : 0}px)`, transition: moving ? `transform ${seconds}s linear 0.5s` : 'transform 0.3s ease-out' }}
-      >{text}</span>
-    </span>
+        {...trigger}
+        ref={(el) => { box.current = el; trigger.ref(el) }}
+        className="relative min-w-0 flex-1 overflow-hidden whitespace-nowrap text-body"
+        style={overflow > 0 && !moving ? { maskImage: 'linear-gradient(90deg, #000 85%, transparent)' } : undefined}
+        onMouseEnter={() => { setHover(true); trigger.onMouseEnter() }}
+        onMouseLeave={() => { setHover(false); trigger.onMouseLeave() }}
+        data-testid="prediction-title"
+      >
+        <span
+          ref={inner}
+          className="inline-block motion-reduce:transition-none"
+          style={{ transform: `translateX(-${moving ? overflow : 0}px)`, transition: moving ? `transform ${seconds}s linear 0.5s` : 'transform 0.3s ease-out' }}
+        >{text}</span>
+      </span>
+    )}</Tooltip>
   )
 }
 
-function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, preview, anchored, canPredict, minutes, rateNote, targetLabel, onTarget, onHover }: {
+function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, preview, anchored, canPredict, minutes, rateNote, targetLabel, onTarget, onHover, wide }: {
   lessonId: number
   unit: StudyUnit
   prediction?: StudyPrediction
@@ -332,6 +339,8 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
   targetLabel: string
   onTarget: (shift: boolean) => void
   onHover: () => void
+  /** Almeno una previsione nella lezione: colonna destra larga per gli anelli dei punteggi. */
+  wide: boolean
 }) {
   const save = useSavePrediction(lessonId)
   const forget = useForgetPrediction(lessonId)
@@ -365,8 +374,9 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
         />
         <span className="-ml-1.5 -mr-1 w-8 shrink-0 text-meta tabular-nums text-muted-foreground">{unit.id}</span>
         <ScrollingTitle text={unit.title} />
-        {/* Colonna destra larga uguale in tutte le righe: tempi allineati, righe alte uguali. */}
-        <div className="flex w-[21.5rem] shrink-0 items-center gap-2 max-sm:w-auto">
+        {/* Colonna destra larga uguale in tutte le righe: tempi allineati, righe alte uguali.
+            Senza previsioni nella lezione non servono gli anelli: la colonna si stringe e il titolo si allarga. */}
+        <div className={cn('flex shrink-0 items-center gap-2 max-sm:w-auto', wide ? 'w-[21.5rem]' : 'w-44')} data-wide={wide || undefined} data-testid="prediction-actions">
         {minutes != null && !excluded && (
           <Tooltip content={rateNote}>{(trigger) => (
             <span {...trigger} className={cn('w-16 shrink-0 text-right text-meta text-muted-foreground', editing && 'ml-auto')} data-testid="prediction-minutes">{formatEstimate(minutes)}</span>

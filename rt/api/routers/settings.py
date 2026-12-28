@@ -276,7 +276,7 @@ class RevealOut(BaseModel):
 
 class Notification(BaseModel):
     sent_at: str
-    kind: str = Field(description="lezione_pronta, verifica_pronta, scaletta_da_approvare, issue_da_decidere, errore o prova")
+    kind: str = Field(description="lezione_pronta, verifica_pronta, scaletta_da_approvare, issue_da_decidere, pausa_finita, errore o prova")
     text: str
     ok: bool = True
 

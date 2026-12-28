@@ -115,6 +115,12 @@ def _reset_dotenv_injected():
 
 
 @pytest.fixture(autouse=True)
+def _no_telegram_retry_wait(monkeypatch):
+    """I nuovi tentativi Telegram dopo un errore di rete non aspettano nei test."""
+    monkeypatch.setattr("rt.telegram.client.NETWORK_RETRY_DELAYS", (0.0, 0.0, 0.0))
+
+
+@pytest.fixture(autouse=True)
 def _isolate_data_dir(tmp_path_factory, monkeypatch):
     """RT4-G1: nessun test legge la cartella dati reale (~/.rt con config/, .env e rt.db):
     RT_DATA_DIR è tolta e la cartella dati predefinita punta a un percorso vuoto. I test della

@@ -306,6 +306,11 @@ const NOTIFY_EVENTS: { key: string; label: string; example: string }[] = [
     label: 'Una lavorazione non riesce',
     example: '❌ Lavorazione non riuscita\n📘 Biochimica — Lipidi\nDettaglio dell’errore',
   },
+  {
+    key: 'pausa_finita',
+    label: 'Finisce una pausa di studio',
+    example: '⏰ Pausa finita: fissa la prossima sessione di «Biochimica — Lipidi».\nArriva anche con RT chiuso, purché il computer sia acceso.',
+  },
 ]
 
 const DEFAULT_NOTIFY: Record<string, boolean> = {
@@ -314,6 +319,7 @@ const DEFAULT_NOTIFY: Record<string, boolean> = {
   errore: true,
   scaletta_da_approvare: true,
   issue_da_decidere: true,
+  pausa_finita: true,
 }
 
 function TelegramChatSetup({ settings }: { settings: Settings }) {
@@ -439,6 +445,7 @@ const KIND_LABEL: Record<string, string> = {
   issue_da_decidere: 'Segnalazioni da decidere',
   decisione: 'Decisione',
   errore: 'Errore',
+  pausa_finita: 'Pausa finita',
   prova: 'Prova',
 }
 

@@ -43,7 +43,7 @@ La riga della pausa sta sotto l'ultima unità della sessione. Prima della fine s
 | :icona-skip-forward: **Salta la pausa** | Chiude la pausa in corso. |
 | :icona-x: **Togli la pausa** | Chiude la sessione senza pausa. |
 
-A fine pausa RT suona e, se Telegram è configurato, ti manda un messaggio, anche con la finestra chiusa (il computer deve essere acceso). La pausa non parte mai da sola. Una pausa pronta e non fatta sparisce dopo 3 ore, o quando fissi un'altra sessione.
+A fine pausa RT suona e, se Telegram è configurato e **Finisce una pausa di studio** è acceso in [Impostazioni › Telegram](/guida/impostazioni#telegram), ti manda un messaggio, anche con la finestra chiusa (il computer deve essere acceso). La pausa non parte mai da sola. Una pausa pronta e non fatta sparisce dopo 3 ore, o quando fissi un'altra sessione.
 
 Le sessioni fatte restano sopra le unità: tratto, ora di fine, tempo vero e stima.
 
@@ -113,4 +113,4 @@ Quelli di prima restano nella versione di prima: ripristinandola da **Versioni**
 | **Aspetto e lettura › Inizia dalle previsioni** (acceso) | Spento, lo Studio parte sempre dalla prima unità, salvo con una sessione aperta. |
 | **Aspetto e lettura › Previsione nella modalità zen** (acceso) | Spento, in zen il tondino della previsione accanto al titolo non compare. |
 | **Aspetto e lettura › «Ora dillo tu» a fine unità** (spento) | In fondo a ogni unità racconti a memoria cosa ricordi; RT dà gli stessi tre punteggi e, se avevi fatto la previsione, quanto sono cambiati. |
-| **Aspetto e lettura › Sessioni e pause** | Velocità di studio (15–600 parole al minuto), durata della sessione veloce, pausa di base, bandierina di fine sessione, suono e Telegram a fine pausa. |
+| **Aspetto e lettura › Sessioni e pause** | Velocità di studio (15–600 parole al minuto), durata della sessione veloce, pausa di base, bandierina di fine sessione, suono a fine pausa. |
