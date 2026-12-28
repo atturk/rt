@@ -15,6 +15,11 @@ const api = vi.hoisted(() => ({
   remove: vi.fn(async () => undefined),
   clear: vi.fn(async () => undefined),
 }))
+const PLAN = vi.hoisted(() => ({ data: undefined as unknown }))
+vi.mock('@/api/studySessions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/studySessions')>()
+  return { ...actual, useStudyPlan: () => ({ data: PLAN.data, isFetched: true, isError: false }) }
+})
 vi.mock('@/api/highlights', () => ({ highlightsApi: api }))
 // Le preferenze su RT qui stanno solo nella copia locale.
 vi.mock('@/lib/preferences', async () => {

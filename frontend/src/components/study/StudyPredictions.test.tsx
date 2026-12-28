@@ -3,6 +3,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { MemoryRouter } from 'react-router'
+
 import type { StudyUnit } from '@/api/recall'
 import type { StudyPrediction } from '@/api/studyPredictions'
 
@@ -12,6 +14,18 @@ const state = vi.hoisted(() => ({
   units: {} as Record<string, StudyPrediction>,
   mutate: vi.fn(),
 }))
+
+const plan = vi.hoisted(() => ({ data: undefined as unknown, setSession: vi.fn(), setPause: vi.fn(), start: vi.fn(), skip: vi.fn(), clear: vi.fn(), seen: vi.fn() }))
+vi.mock('@/api/studySessions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/studySessions')>()
+  const m = (fn: () => unknown) => ({ mutate: fn, isPending: false, error: null })
+  return {
+    ...actual,
+    useStudyPlan: () => ({ data: plan.data, isFetched: true, isError: false, error: null }),
+    useSetSession: () => m(plan.setSession), useSetPause: () => m(plan.setPause), useStartPause: () => m(plan.start),
+    useSkipPause: () => m(plan.skip), useClearSession: () => m(plan.clear), useSummarySeen: () => m(plan.seen),
+  }
+})
 
 vi.mock('@/api/studyPredictions', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/studyPredictions')>()
@@ -39,7 +53,84 @@ function wrap(node: ReactNode) {
   return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>)
 }
 
-beforeEach(() => { state.units = {}; state.mutate.mockReset() })
+beforeEach(() => {
+  state.units = {}; state.mutate.mockReset(); plan.data = undefined
+  ;[plan.setSession, plan.setPause, plan.start, plan.skip, plan.clear, plan.seen].forEach((fn) => fn.mockReset())
+})
+
+const THREE = [...UNITS, { id: '2.1', title: 'Alcalosi', html: '', markdown: '', questions: 0, pending: {} }] as unknown as StudyUnit[]
+const basePlan = (extra: object = {}) => ({
+  session: null, history: [], estimates: { '1.1': 4, '1.2': 9, '2.1': 7 },
+  rate: { wpm: 180, source: 'impostata', speed: 180, lesson_samples: 0 }, lesson_complete: false, summary_seen: false,
+  compass: 'normale', now: '2026-12-28T00:00:00Z', ...extra,
+})
+const openSession = (pause: object | null = null, extra: object = {}) => ({
+  id: 's1', unit_ids: ['1.1', '1.2'], created_at: '2026-12-28T00:00:00Z', completed_at: pause ? '2026-12-28T00:30:00Z' : null,
+  pause_minutes: 10, active_seconds: 0, estimate_minutes: 13, done_unit_ids: [], excluded_unit_ids: [], pause, ...extra,
+})
+
+describe('Sessione nella bussola', () => {
+  it('due clic sui mirini fissano inizio e fine; il tooltip dice la fine e i minuti', () => {
+    plan.data = basePlan()
+    wrap(<StudyPredictions lessonId={1} title="L" units={THREE} onStart={vi.fn()} />)
+    const targets = screen.getAllByTestId('session-target')
+    expect(targets[0]).toHaveAccessibleName('Inizio della sessione')
+    fireEvent.click(targets[0])
+    expect(screen.getByTestId('study-session-text')).toHaveTextContent('Scegli l’ultima unità della sessione')
+    expect(targets[2]).toHaveAccessibleName('Fine della sessione · ~20 min')
+    fireEvent.click(targets[2])
+    expect(plan.setSession).toHaveBeenCalledWith({ first: '1.1', last: '2.1', pauseMinutes: 10 })
+  })
+
+  it('l’icona della sessione veloce prende le unità fino a ~45 min; con la sessione un clic sposta il bordo più vicino', () => {
+    plan.data = basePlan()
+    const { unmount } = wrap(<StudyPredictions lessonId={1} title="L" units={THREE} onStart={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('study-session-quick'))
+    expect(plan.setSession).toHaveBeenCalledWith({ first: '1.1', last: '2.1', pauseMinutes: 10 })
+    unmount()
+    plan.data = basePlan({ session: openSession() })
+    wrap(<StudyPredictions lessonId={1} title="L" units={THREE} onStart={vi.fn()} />)
+    const rows = screen.getAllByTestId('prediction-row')
+    // Previsioni solo sulle unità della sessione.
+    expect(within(rows[2]).queryByTestId('prediction-voice')).not.toBeInTheDocument()
+    expect(within(rows[0]).getByTestId('prediction-voice')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByTestId('session-target')[2])
+    expect(plan.setSession).toHaveBeenLastCalledWith({ first: '1.1', last: '2.1', pauseMinutes: null })
+    expect(screen.getByTestId('session-pause')).toHaveAttribute('data-state', 'waiting')
+    expect(screen.getByTestId('session-pause-minutes')).toHaveValue(10)
+  })
+
+  it('pausa pronta: icone per mettersi alla prova, iniziare e togliere; in corso: conto alla rovescia e salta', () => {
+    plan.data = basePlan({ compass: 'pausa', session: openSession({ state: 'ready', ready_at: '2026-12-28T00:30:00Z' }) })
+    const { unmount } = wrap(<StudyPredictions lessonId={1} title="L" units={THREE} onStart={vi.fn()} />)
+    const pause = screen.getByTestId('session-pause')
+    expect(pause).toHaveAttribute('data-state', 'ready')
+    expect(within(pause).getByTestId('session-test')).toHaveAccessibleName('Mettimi alla prova sulla sessione')
+    fireEvent.click(within(pause).getByTestId('session-pause-start'))
+    expect(plan.start).toHaveBeenCalled()
+    fireEvent.click(within(pause).getByTestId('session-pause-remove'))
+    expect(plan.setPause).toHaveBeenCalledWith(0)
+    unmount()
+    const ends = new Date(Date.now() + 5 * 60_000 + 500).toISOString()
+    plan.data = basePlan({ compass: 'pausa', session: openSession({ state: 'running', ends_at: ends }) })
+    wrap(<StudyPredictions lessonId={1} title="L" units={THREE} onStart={vi.fn()} />)
+    expect(screen.getByTestId('session-pause-countdown')).toHaveTextContent(/^0[45]:\d\d$/)
+    fireEvent.click(screen.getByTestId('session-pause-skip'))
+    expect(plan.skip).toHaveBeenCalled()
+  })
+
+  it('lezione finita: riepilogo con le sessioni, e la bussola verde si spegne aprendolo', () => {
+    plan.data = basePlan({ lesson_complete: true, compass: 'riepilogo', history: [
+      { id: 'a', unit_ids: ['1.1', '1.2'], active_seconds: 2460, estimate_minutes: 13, pause_minutes: 10, pause_done: true, completed_at: '2026-12-27T20:00:00Z' },
+    ] })
+    wrap(<MemoryRouter><StudyPredictions lessonId={1} title="L" units={THREE} onStart={vi.fn()} /></MemoryRouter>)
+    const summary = screen.getByTestId('study-lesson-summary')
+    expect(summary).toHaveTextContent('Sessione 1 · 1.1–1.2')
+    expect(summary).toHaveTextContent('41 min')
+    expect(within(summary).getByTestId('study-summary-review')).toHaveAccessibleName('Ripassa la lezione')
+    expect(plan.seen).toHaveBeenCalledTimes(1)
+  })
+})
 
 describe('Pagina delle previsioni', () => {
   it('ha il titolo della lezione, la spiegazione nella bussola e un microfono e un testo per ogni unità', () => {

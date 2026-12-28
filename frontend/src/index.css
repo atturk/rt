@@ -42,6 +42,8 @@
   --study-learning: #e8a317;
   --study-ignored: #d4382a;
   --study-track: #e6e6e6;
+  --study-pause: #f2c230;
+  --study-pause-foreground: #1b1b1b;
   --success: #147464;
   --success-soft: #e4f3ed;
   --warning: #98620c;
@@ -96,6 +98,8 @@
   --study-learning: #f5c242;
   --study-ignored: #ff6b5b;
   --study-track: #333333;
+  --study-pause: #e8b931;
+  --study-pause-foreground: #1b1b1b;
   --success: #6fd3b3;
   --success-soft: #16312a;
   --warning: #f1c27a;
@@ -149,6 +153,8 @@
   --color-study-learning: var(--study-learning);
   --color-study-ignored: var(--study-ignored);
   --color-study-track: var(--study-track);
+  --color-study-pause: var(--study-pause);
+  --color-study-pause-foreground: var(--study-pause-foreground);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);

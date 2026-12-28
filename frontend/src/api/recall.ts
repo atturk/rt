@@ -99,8 +99,8 @@ export function useGenerateRecall(id: number) {
   return useRecallMutation(id, (options: GenerateRecallOptions | RecallType | null = null) => {
     const body: Schemas['RecallGenerate'] =
       typeof options === 'string' || options === null
-        ? { qtype: options ?? null, mock: false }
-        : { mock: false, ...options }
+        ? { qtype: options ?? null, mock: false, whole_set: false }
+        : { mock: false, whole_set: false, ...options }
     return unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/generate', { params: path(id), body }))
   })
 }
@@ -196,12 +196,14 @@ export function useStudyLesson(id: number | null) {
 /** Domande solo su alcune unità: Domande su questa parte e "genera ora" dallo Studio.
  *  Senza `qtype` genera di tutti i tipi, come prima. */
 export function useGenerateForUnits(id: number) {
-  return useRecallMutation(id, (vars: { unitIds: string[]; qtype?: RecallGenerateType | null; count?: number | null; instructions?: string | null }) =>
+  return useRecallMutation(id, (vars: { unitIds: string[]; qtype?: RecallGenerateType | null; count?: number | null; instructions?: string | null; wholeSet?: boolean }) =>
     unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/generate', {
       params: path(id),
       body: {
         qtype: vars.qtype ?? null, count: vars.count ?? null,
         instructions: vars.instructions?.trim() || null, mock: false, unit_ids: vars.unitIds,
+        // Sessione di studio: una sola vasta su tutte le unità, tipi personalizzati solo nell'insieme.
+        whole_set: Boolean(vars.wholeSet),
       },
     })),
   )
@@ -413,7 +415,7 @@ export function useQueueForLessons(kind: 'classify' | 'pool') {
     mutationFn: async (ids: number[]) => {
       const results = await Promise.allSettled(ids.map((id) => unwrap(kind === 'classify'
         ? api.POST('/api/v1/lessons/{lesson_id}/relevance/run', { params: path(id), body: { force: false, mock: false } })
-        : api.POST('/api/v1/lessons/{lesson_id}/recall/generate', { params: path(id), body: { mock: false } }))))
+        : api.POST('/api/v1/lessons/{lesson_id}/recall/generate', { params: path(id), body: { mock: false, whole_set: false } }))))
       const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
       if (failed.length === ids.length && failed.length > 0) throw failed[0].reason
       return { queued: ids.length - failed.length, failed: failed.length }

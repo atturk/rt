@@ -38,6 +38,8 @@ import { ChatSparkIcon } from './ChatSparkIcon'
 import { StudyChat } from './StudyChat'
 import { PREDICTIONS_HELP, RecallAfterUnit, ScoreBars, StudyPredictions } from './StudyPredictions'
 import { predictionDate, useStudyPredictions, type StudyPrediction } from '@/api/studyPredictions'
+import { useStudyPlan } from '@/api/studySessions'
+import { useActiveReading } from './useActiveReading'
 import { PageHeader } from '@/components/shell/PageHeader'
 import { LightweightSession } from '@/components/recall/LightweightSession'
 import { Alert } from '@/components/ui/alert'
@@ -157,6 +159,9 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   ), [pendingItems])
   const study = useStudyLesson(lesson?.id ?? null)
   const predictionsQuery = useStudyPredictions(onlyUnits ? null : lesson?.id)
+  const planQuery = useStudyPlan(onlyUnits ? null : lesson?.id)
+  const plan = planQuery.data
+  const planReady = Boolean(onlyUnits) || planQuery.isFetched || planQuery.isError
   // Le unità della lezione nell'ordine: con onlyUnits quelle della parte.
   const [units, setUnits] = useState<StudyUnit[] | null>(null)
   const loaded = study.data && study.data.id === lesson?.id ? study.data : null
@@ -166,19 +171,20 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const autoStart = useRef(false)
   useEffect(() => {
     // La lista si fissa all'ingresso nella lezione: dopo ogni risposta il conteggio cambia, l'ordine no.
-    if (loaded && units === null) {
+    if (loaded && units === null && planReady) {
       // oxlint-disable-next-line react/set-state-in-effect
       setUnits(onlyUnits ? loaded.units.filter((u) => onlyUnits.includes(u.id)) : loaded.units)
       const requested = onlyUnits ? -1 : loaded.units.findIndex(u => u.id === new URLSearchParams(location.search).get('unita'))
       autoStart.current = !(requested >= 0 || enterLast.current || onlyUnits || enterFirst.current)
       // Lezione «pulita» (tutte le unità nello stato iniziale, anche se già aperte): si comincia dalle previsioni, se l'opzione è accesa.
-      setPredictionsOpen(autoStart.current && startFromPredictions && loaded.units.every(u => (u.status ?? 'da-imparare') === 'da-imparare'))
+      // Con una sessione aperta (o la pausa da fare) si parte sempre dalla bussola.
+      setPredictionsOpen(autoStart.current && (Boolean(plan?.session) || (startFromPredictions && loaded.units.every(u => (u.status ?? 'da-imparare') === 'da-imparare'))))
       setUnitIndex(requested >= 0 ? requested : enterLast.current ? Math.max(0, loaded.units.length - 1) : onlyUnits || enterFirst.current ? 0 : initialStudyUnit(loaded.units, customStatuses))
       setSelection(null)
       enterLast.current = false
       enterFirst.current = false
     }
-  }, [loaded, units, onlyUnits, location.search, customStatuses]) // oxlint-disable-line react-hooks/exhaustive-deps
+  }, [loaded, units, onlyUnits, location.search, customStatuses, planReady]) // oxlint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!settingsQuery.data || !units) return
     if (autoStart.current) {
@@ -528,7 +534,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
 
   // Ultima parola della lettura veloce: tornando al testo la si centra e la si segna per un attimo.
   const readerWord = useRef<Word | undefined>(undefined)
-  const onReaderWord = useCallback((word: Word | undefined) => { readerWord.current = word }, [])
+  const readingTick = useActiveReading(lesson?.id, unit?.id, Boolean(unit) && !onlyUnits && !finished && phase === 'lettura' && !predictionsOpen, speedReading)
+  const onReaderWord = useCallback((word: Word | undefined) => { readerWord.current = word; if (word) readingTick() }, [readingTick])
   const [returnMark, setReturnMark] = useState<{ range: Range; id: number } | null>(null)
 
   const closeReader = useCallback(() => {
@@ -1178,7 +1185,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             <Dots
               units={liveUnits}
               current={predictionsOpen ? -1 : unitIndex}
-              predictions={onlyUnits ? undefined : { open: predictionsOpen, label: title, onOpen: () => { setSelection(null); setPredictionsOpen(true); window.scrollTo?.({ top: 0 }) } }}
+              predictions={onlyUnits ? undefined : { open: predictionsOpen, label: title, tone: plan?.compass ?? 'normale', onOpen: () => { setSelection(null); setPredictionsOpen(true); window.scrollTo?.({ top: 0 }) } }}
               onSelect={goToUnit}
               selected={selRange ?? undefined}
               onExtend={(idx) => setSelection(current => extendSelection(current, unitIndex, idx, units.length))}
@@ -1193,7 +1200,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
                 : null}
           </span>
           {predictionsOpen ? (
-            <StudyPredictions lessonId={lesson!.id} title={title} units={liveUnits} onStart={() => goToUnit(initialStudyUnit(liveUnits, customStatuses))} />
+            <StudyPredictions lessonId={lesson!.id} title={title} materia={lesson!.materia} units={liveUnits} customStatuses={customStatuses}
+              onStart={(unitId) => { const at = unitId ? liveUnits.findIndex((u) => u.id === unitId) : -1; goToUnit(at >= 0 ? at : initialStudyUnit(liveUnits, customStatuses)) }} />
           ) : (
           <UnitText
             key={`${lesson!.id}-${unit.id}`}
@@ -1451,6 +1459,9 @@ function StudyShell({
   )
 }
 
+/** Cosa dice la bussola: gialla = sessione finita e pausa da fare, verde = riepilogo della lezione da leggere. */
+const COMPASS_TONE = { normale: 'previsioni', pausa: 'pausa pronta', riepilogo: 'riepilogo della lezione' } as const
+
 function Dots({
   units,
   current,
@@ -1463,7 +1474,7 @@ function Dots({
   units: StudyUnit[]
   current: number
   /** Primo segmento con la bussola: apre le previsioni della lezione. */
-  predictions?: { open: boolean; label: string; onOpen: () => void }
+  predictions?: { open: boolean; label: string; tone?: 'normale' | 'pausa' | 'riepilogo'; onOpen: () => void }
   onSelect: (index: number) => void
   selected?: { from: number; to: number }
   onExtend?: (index: number) => void
@@ -1473,14 +1484,17 @@ function Dots({
   const customStatuses = (settingsQuery.data?.stati_studio as CustomStudyStatus[]) ?? []
   return (
     <div className="mb-6 mt-1 flex items-center gap-1">
-      {predictions && <Tooltip content={`${predictions.label} · previsioni · B`}>{(trigger) => <button {...trigger} type="button"
-        aria-label={`${predictions.label}: previsioni`}
+      {predictions && <Tooltip content={`${predictions.label} · ${COMPASS_TONE[predictions.tone ?? 'normale']} · B`}>{(trigger) => <button {...trigger} type="button"
+        aria-label={`${predictions.label}: ${COMPASS_TONE[predictions.tone ?? 'normale']}`}
+        data-tone={predictions.tone ?? 'normale'}
         aria-keyshortcuts="B"
         aria-current={predictions.open ? 'step' : undefined}
         onClick={predictions.onOpen}
         data-testid="study-predictions-dot"
         className={cn('inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-ring',
-          predictions.open ? 'bg-accent text-accent-foreground' : 'bg-muted text-foreground hover:bg-accent hover:text-accent-foreground')}>
+          predictions.tone === 'pausa' ? 'bg-study-pause text-study-pause-foreground hover:opacity-90'
+            : predictions.tone === 'riepilogo' ? 'bg-study-learned text-background hover:opacity-90'
+              : predictions.open ? 'bg-accent text-accent-foreground' : 'bg-muted text-foreground hover:bg-accent hover:text-accent-foreground')}>
         <Compass className="size-[18px]" aria-hidden />
       </button>}</Tooltip>}
       <div className="flex min-w-0 flex-1 items-center gap-1" data-testid="study-dots">

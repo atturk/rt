@@ -1,9 +1,20 @@
-import { ChevronRight, Compass, Eye, EyeOff, Info, LoaderCircle, Mic, RotateCcw, Type } from 'lucide-react'
-import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Brain, Check, ChevronRight, Clock, Compass, Eye, EyeOff, Info, LoaderCircle, Mic, Play, Plus, RotateCcw, SkipForward, Target, Type, X } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
 
 import { errorMessage } from '@/api/client'
-import type { StudyUnit } from '@/api/recall'
+import { jobFinished, useJobStatus } from '@/api/jobStatus'
+import { recallKeys, useBatchQuestionStatus, useGenerateForUnits, useRecallQuestions, useRecallTypes, type RecallGenerateType, type StudyUnit } from '@/api/recall'
 import { predictionAverage, predictionDate, useSavePrediction, useStudyPredictions, type StudyPrediction } from '@/api/studyPredictions'
+import {
+  formatMinutes, planKeys, quickSession, RATE_SOURCE, useClearSession, useSetPause, useSetSession, useSkipPause, useStartPause,
+  useStudyPlan, useSummarySeen, type StudyPlan, type StudySessionView,
+} from '@/api/studySessions'
+import { resolveStudyStatus, type CustomStudyStatus } from '@/components/study/studyProgress'
+import { Modal } from '@/components/ui/modal'
+import { rememberPause } from '@/lib/pauseAlarm'
+import { usePreference } from '@/lib/preferences'
 import { AnswerComposer } from '@/components/recall/AnswerComposer'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -45,19 +56,101 @@ export function ScoreBars({ prediction }: { prediction: StudyPrediction }) {
 }
 
 /**
- * Prima pagina dello Studio di una lezione: i titoli delle unità e, per ognuna, la previsione
- * dello studente (scritta o a voce) con i tre punteggi del confronto con il testo.
+ * Prima pagina dello Studio di una lezione (la bussola): i titoli delle unità con il loro stato,
+ * la stima del tempo di lettura e la previsione dello studente. Qui si fissa la sessione (un
+ * tratto continuo di unità da studiare senza pause, con la pausa in fondo), si avvia la pausa e
+ * si legge il riepilogo della lezione finita.
  */
-export function StudyPredictions({ lessonId, title, units, onStart }: {
+export function StudyPredictions({ lessonId, title, materia, units, customStatuses = [], onStart }: {
   lessonId: number
   title: string
+  materia?: string
   units: StudyUnit[]
-  onStart: () => void
+  customStatuses?: CustomStudyStatus[]
+  onStart: (unitId?: string) => void
 }) {
   const predictions = useStudyPredictions(lessonId)
+  const planQuery = useStudyPlan(lessonId)
+  const plan = planQuery.data
+  const setSession = useSetSession(lessonId)
+  const clearSession = useClearSession(lessonId)
+  const summarySeen = useSummarySeen(lessonId)
+  const [quickMinutes] = usePreference('study.sessione-minuti', 45)
+  const [pauseDefault] = usePreference('study.pausa-minuti', 10)
+  const [anchor, setAnchor] = useState<number | null>(null)
+  const [hover, setHover] = useState<number | null>(null)
+  const [testing, setTesting] = useState<string[] | null>(null)
   const saved = predictions.data?.units ?? {}
   const done = units.filter((u) => saved[u.id])
   const average = done.length ? Math.round(done.reduce((sum, u) => sum + predictionAverage(saved[u.id]), 0) / done.length) : null
+  const estimates = plan?.estimates ?? {}
+  const rateNote = plan ? `${RATE_SOURCE[plan.rate.source]}, ${Math.round(plan.rate.wpm)} parole/min` : ''
+  // Una sessione finita con la pausa da fare non si modifica più: un clic ne fissa una nuova.
+  const session = plan?.session ?? null
+  const editable = session && !session.completed_at ? session : null
+  const ids = units.map((u) => u.id)
+  const sessionIds = new Set(session?.unit_ids ?? [])
+  const excluded = new Set(session?.excluded_unit_ids ?? [])
+  const doneIds = new Set(session?.done_unit_ids ?? [])
+  const first = editable ? ids.indexOf(editable.unit_ids[0]) : -1
+  const last = editable ? ids.indexOf(editable.unit_ids[editable.unit_ids.length - 1]) : -1
+  const skippedStatuses = useMemo(() => new Set(['appreso', 'ignorata', ...customStatuses.filter((s) => s.salta).map((s) => s.id)]), [customStatuses])
+  const error = setSession.error ?? clearSession.error ?? planQuery.error
+
+  // Il riepilogo aperto una volta basta: la bussola torna normale.
+  const seenOnce = useRef(false)
+  useEffect(() => {
+    if (plan?.compass !== 'riepilogo' || seenOnce.current) return
+    seenOnce.current = true
+    summarySeen.mutate(undefined)
+  }, [plan?.compass, summarySeen])
+  useEffect(() => {
+    if (anchor === null) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setAnchor(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [anchor])
+
+  const fix = (a: number, b: number) => {
+    const [from, to] = a <= b ? [a, b] : [b, a]
+    setAnchor(null)
+    setSession.mutate({ first: ids[from], last: ids[to], pauseMinutes: editable ? null : pauseDefault })
+  }
+  const pick = (i: number, shift: boolean) => {
+    if (editable) {
+      // Con una sessione fissata un clic sposta il bordo più vicino.
+      if (i < first) return fix(i, last)
+      if (i > last) return fix(first, i)
+      if (shift || i - first > last - i) return fix(first, i)
+      return fix(i, last)
+    }
+    if (anchor === null) return setAnchor(i)
+    fix(anchor, i)
+  }
+  const minutesBetween = (a: number, b: number) => {
+    const [from, to] = a <= b ? [a, b] : [b, a]
+    return ids.slice(from, to + 1).reduce((sum, id) => sum + (skippedStatuses.has(units[ids.indexOf(id)].status ?? '') ? 0 : estimates[id] ?? 0), 0)
+  }
+  const targetLabel = (i: number) => {
+    if (editable) {
+      if (i < first) return 'Sposta qui l’inizio della sessione'
+      if (i > last) return `Sposta qui la fine della sessione · ~${formatMinutes(minutesBetween(first, i))}`
+      return i - first > last - i ? 'Sposta qui la fine della sessione' : 'Sposta qui l’inizio della sessione'
+    }
+    if (anchor === null) return 'Inizio della sessione'
+    if (i === anchor) return `Sessione di un’unità · ~${formatMinutes(minutesBetween(i, i))}`
+    return `${i > anchor ? 'Fine' : 'Inizio'} della sessione · ~${formatMinutes(minutesBetween(anchor, i))}`
+  }
+  const quick = () => {
+    const range = quickSession(units.map((u) => ({ id: u.id, skipped: skippedStatuses.has(u.status ?? '') })), estimates, quickMinutes)
+    if (range) setSession.mutate({ first: range.first, last: range.last, pauseMinutes: pauseDefault })
+  }
+  const nextUnit = session ? session.unit_ids.find((id) => !doneIds.has(id) && !excluded.has(id)) ?? session.unit_ids[0] : undefined
+  const previewFrom = anchor !== null && hover !== null ? Math.min(anchor, hover) : -1
+  const previewTo = anchor !== null && hover !== null ? Math.max(anchor, hover) : -1
+  const lastInSession = session ? session.unit_ids[session.unit_ids.length - 1] : null
+  const rangeLabel = (list: string[]) => list.length > 1 ? `${list[0]}–${list[list.length - 1]}` : list[0] ?? ''
+
   return (
     <section aria-labelledby="study-predictions-title" data-testid="study-predictions" className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -74,18 +167,102 @@ export function StudyPredictions({ lessonId, title, units, onStart }: {
         </div>
         <div className="flex items-center gap-3 text-meta text-muted-foreground">
           {average !== null && <span data-testid="study-predictions-summary">{done.length} di {units.length} previste · media {average}</span>}
-          <Button variant="outline" onClick={onStart} data-testid="study-predictions-start">Inizia lo studio<ChevronRight aria-hidden /></Button>
+          {!session && <Button variant="outline" onClick={() => onStart()} data-testid="study-predictions-start">Inizia lo studio<ChevronRight aria-hidden /></Button>}
         </div>
       </div>
-      {predictions.isError && <Alert tone="danger">{errorMessage(predictions.error)}</Alert>}
-      <ol className="overflow-hidden rounded-xl border">
-        {units.map((unit) => <PredictionRow key={unit.id} lessonId={lessonId} unit={unit} prediction={saved[unit.id]} />)}
+      {plan?.lesson_complete && <LessonSummary lessonId={lessonId} plan={plan} average={average} predicted={done.length} rangeLabel={rangeLabel} />}
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border px-4 py-2.5" data-testid="study-session-bar">
+        <Target className="size-[18px] shrink-0 text-accent-foreground" aria-hidden />
+        <span className="min-w-0 flex-1 text-body" data-testid="study-session-text">
+          {session ? (
+            <><b className="font-semibold">Sessione</b> · {rangeLabel(session.unit_ids)} · ~{formatMinutes(session.estimate_minutes)}
+              {session.pause_minutes ? `, poi ${session.pause_minutes} min di pausa` : ''}
+              {!session.completed_at && <span className="text-muted-foreground"> · fine verso le {endTime(session.estimate_minutes - session.active_seconds / 60)}</span>}</>
+          ) : anchor !== null ? (
+            <span className="text-muted-foreground">Scegli l’ultima unità della sessione</span>
+          ) : (
+            <span className="text-muted-foreground">Nessuna sessione</span>
+          )}
+        </span>
+        {session ? (
+          <div className="flex items-center gap-1">
+            {!session.completed_at && nextUnit && <IconButton label="Inizia la sessione" icon={Play} variant="solid" onClick={() => onStart(nextUnit)} data-testid="study-session-start" />}
+            <IconButton label="Chiudi la sessione" icon={X} onClick={() => clearSession.mutate(undefined)} data-testid="study-session-clear" />
+          </div>
+        ) : anchor !== null ? (
+          <IconButton label="Annulla · Esc" icon={X} onClick={() => setAnchor(null)} data-testid="study-session-cancel" />
+        ) : (
+          <IconButton label={`Sessione da ~${quickMinutes} min`} icon={Target} onClick={quick} unavailable={plan ? null : 'Carico le stime…'} data-testid="study-session-quick" />
+        )}
+      </div>
+      {plan && plan.history.length > 0 && !plan.lesson_complete && (
+        <ol className="grid gap-1 text-meta text-muted-foreground" data-testid="study-sessions-done">
+          {plan.history.map((h, n) => (
+            <li key={h.id ?? n} className="flex items-center gap-2 px-1">
+              <Check className="size-4 text-success" aria-hidden />
+              <span className="flex-1">Sessione {n + 1} · {rangeLabel(h.unit_ids)} · {h.unit_ids.length} unità</span>
+              <span><b className="font-semibold text-foreground">{formatMinutes(h.active_seconds / 60)}</b> (stima ~{formatMinutes(h.estimate_minutes ?? 0)})</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {error && <Alert tone="danger">{errorMessage(error)}</Alert>}
+      <ol className="overflow-hidden rounded-xl border" onMouseLeave={() => setHover(null)}>
+        {units.map((unit, i) => {
+          const inside = sessionIds.has(unit.id)
+          return (
+            <Fragment key={unit.id}>
+              <PredictionRow
+                lessonId={lessonId}
+                unit={unit}
+                prediction={saved[unit.id]}
+                status={resolveStudyStatus(unit.status ?? 'da-imparare', customStatuses)}
+                inside={inside}
+                excluded={excluded.has(unit.id)}
+                preview={i >= previewFrom && i <= previewTo}
+                anchored={anchor === i}
+                // Con una sessione fissata le previsioni si fanno solo sulle sue unità.
+                canPredict={!session || inside}
+                minutes={estimates[unit.id]}
+                rateNote={rateNote}
+                targetLabel={targetLabel(i)}
+                onTarget={(shift) => pick(i, shift)}
+                onHover={() => setHover(i)}
+              />
+              {session && unit.id === lastInSession && (
+                <PauseRow lessonId={lessonId} session={session} onTest={() => setTesting(session.unit_ids.filter((id) => !excluded.has(id)))} />
+              )}
+            </Fragment>
+          )
+        })}
       </ol>
+      {testing && <TestSession lessonId={lessonId} materia={materia} unitIds={testing} onClose={() => setTesting(null)} />}
     </section>
   )
 }
 
-function PredictionRow({ lessonId, unit, prediction }: { lessonId: number; unit: StudyUnit; prediction?: StudyPrediction }) {
+/** «verso le 00:45»: l'ora in cui finisce la sessione partendo adesso. */
+function endTime(minutes: number) {
+  const at = new Date(Date.now() + Math.max(0, minutes) * 60_000)
+  return at.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+}
+
+function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, preview, anchored, canPredict, minutes, rateNote, targetLabel, onTarget, onHover }: {
+  lessonId: number
+  unit: StudyUnit
+  prediction?: StudyPrediction
+  status: ReturnType<typeof resolveStudyStatus>
+  inside: boolean
+  excluded: boolean
+  preview: boolean
+  anchored: boolean
+  canPredict: boolean
+  minutes?: number
+  rateNote: string
+  targetLabel: string
+  onTarget: (shift: boolean) => void
+  onHover: () => void
+}) {
   const save = useSavePrediction(lessonId)
   const [editing, setEditing] = useState<null | 'text' | 'voice'>(null)
   const [text, setText] = useState('')
@@ -96,11 +273,32 @@ function PredictionRow({ lessonId, unit, prediction }: { lessonId: number; unit:
     if (!text.trim()) return
     save.mutate({ unitId: unit.id, text, isVoice: usedVoice }, { onSuccess: () => setEditing(null) })
   }
+  const learning = (unit.status ?? 'da-imparare') === 'da-imparare'
   return (
-    <li className={cn('border-b last:border-b-0', (editing || showText) && 'bg-muted/40')} data-testid="prediction-row" data-unit-id={unit.id}>
-      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-2.5">
+    <li
+      className={cn('border-b border-l-2 border-l-transparent last:border-b-0', (editing || showText) && 'bg-muted/40', inside && 'border-l-accent-foreground/70', preview && 'bg-accent/40', excluded && 'opacity-55')}
+      data-testid="prediction-row" data-unit-id={unit.id} data-in-session={inside || undefined} onMouseEnter={onHover}
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 pl-2.5 pr-4">
+        <Tooltip content={status.label}>{(trigger) => (
+          <span {...trigger} aria-label={status.label} className={cn('h-7 w-1 shrink-0 rounded-full bg-current', status.className, learning && 'opacity-35')} data-testid="prediction-status" />
+        )}</Tooltip>
+        <IconButton
+          label={targetLabel}
+          icon={Target}
+          onMouseDown={(e: React.MouseEvent) => { if (e.shiftKey) e.preventDefault() }}
+          onClick={(e: React.MouseEvent) => onTarget(e.shiftKey)}
+          className={cn('size-8 min-w-8', inside || anchored ? 'text-accent-foreground' : 'text-muted-foreground/60 hover:text-foreground')}
+          active={anchored}
+          data-testid="session-target"
+        />
         <span className="w-9 shrink-0 text-right text-meta text-muted-foreground">{unit.id}</span>
         <span className="min-w-0 flex-1 text-body">{unit.title}</span>
+        {minutes != null && !excluded && (
+          <Tooltip content={rateNote}>{(trigger) => (
+            <span {...trigger} className="w-16 shrink-0 text-right text-meta text-muted-foreground" data-testid="prediction-minutes">~{formatMinutes(minutes)}</span>
+          )}</Tooltip>
+        )}
         {save.isPending ? (
           <span role="status" className="inline-flex items-center gap-2 text-meta text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden />Confronto…</span>
         ) : prediction && !editing ? (
@@ -109,7 +307,7 @@ function PredictionRow({ lessonId, unit, prediction }: { lessonId: number; unit:
             <IconButton label={showText ? 'Nascondi la previsione' : 'Vedi la previsione'} icon={showText ? EyeOff : Eye} aria-expanded={showText} onClick={() => setShowText((v) => !v)} data-testid="prediction-show" />
             <IconButton label="Rifai la previsione" icon={RotateCcw} onClick={() => open('text')} data-testid="prediction-redo" />
           </div>
-        ) : !editing ? (
+        ) : !editing && canPredict && !excluded ? (
           <div className="flex items-center gap-1">
             <IconButton label="Previsione a voce" icon={Mic} onClick={() => open('voice')} data-testid="prediction-voice" />
             <IconButton label="Scrivi la previsione" icon={Type} onClick={() => open('text')} data-testid="prediction-write" />
@@ -117,13 +315,13 @@ function PredictionRow({ lessonId, unit, prediction }: { lessonId: number; unit:
         ) : null}
       </div>
       {prediction && showText && !editing && (
-        <div className="grid gap-1.5 pb-3.5 pl-[66px] pr-4" data-testid="prediction-text">
+        <div className="grid gap-1.5 pb-3.5 pl-[104px] pr-4 max-md:pl-4" data-testid="prediction-text">
           <span className="text-meta text-muted-foreground">La tua previsione · {predictionDate(prediction)}</span>
           <p className="whitespace-pre-wrap text-body">{prediction.text}</p>
         </div>
       )}
       {editing && (
-        <div className="pb-3.5 pl-[66px] pr-4 max-md:pl-4">
+        <div className="pb-3.5 pl-[104px] pr-4 max-md:pl-4">
           <AnswerComposer
             lessonId={lessonId}
             resetKey={unit.id}
@@ -147,6 +345,200 @@ function PredictionRow({ lessonId, unit, prediction }: { lessonId: number; unit:
         </div>
       )}
     </li>
+  )
+}
+
+/** Conto alla rovescia «07:42» fino a ends. */
+function useCountdown(ends?: string | null) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!ends) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [ends])
+  if (!ends) return null
+  const left = Math.max(0, Math.round((new Date(ends).getTime() - now) / 1000))
+  return { left, text: `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}` }
+}
+
+/** La pausa in fondo alla sessione: minuti modificabili, poi pronta (gialla), in corso, fatta. */
+function PauseRow({ lessonId, session, onTest }: { lessonId: number; session: StudySessionView; onTest: () => void }) {
+  const setPause = useSetPause(lessonId)
+  const start = useStartPause(lessonId)
+  const skip = useSkipPause(lessonId)
+  const client = useQueryClient()
+  const state = session.pause?.state
+  const countdown = useCountdown(state === 'running' ? session.pause?.ends_at : null)
+  const [draft, setDraft] = useState<string | null>(null)
+  const finished = countdown?.left === 0
+  useEffect(() => {
+    if (state === 'running' && session.pause?.ends_at) rememberPause({ lessonId, endsAt: session.pause.ends_at })
+  }, [state, session.pause?.ends_at, lessonId])
+  useEffect(() => {
+    if (finished) void client.invalidateQueries({ queryKey: planKeys.lesson(lessonId) })
+  }, [finished, client, lessonId])
+  const error = setPause.error ?? start.error ?? skip.error
+  const yellow = state === 'ready' || state === 'running'
+  const commit = () => {
+    if (draft === null) return
+    const minutes = Math.max(0, Math.min(180, Math.round(Number(draft) || 0)))
+    setDraft(null)
+    if (minutes !== session.pause_minutes) setPause.mutate(minutes)
+  }
+  return (
+    <li className={cn('border-b border-l-2 border-l-accent-foreground/70 last:border-b-0', yellow && 'bg-study-pause text-study-pause-foreground')} data-testid="session-pause" data-state={state ?? 'waiting'}>
+      <div className="flex items-center gap-2.5 py-1.5 pl-[58px] pr-4 text-body">
+        <Clock className="size-4 shrink-0" aria-hidden />
+        {state === 'running' ? (
+          <b className="flex-1 font-semibold tabular-nums" role="timer" aria-label="Pausa: tempo rimasto" data-testid="session-pause-countdown">{countdown?.text}</b>
+        ) : state === 'ready' ? (
+          <b className="flex-1 font-semibold">Pausa {session.pause_minutes} min</b>
+        ) : session.pause_minutes ? (
+          <span className="flex flex-1 items-center gap-1.5 text-muted-foreground">Pausa
+            <input
+              type="number" min={1} max={180} inputMode="numeric" aria-label="Minuti di pausa"
+              value={draft ?? String(session.pause_minutes)}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={commit}
+              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+              className="h-7 w-14 rounded-md border bg-background px-2 text-center text-foreground tabular-nums"
+              data-testid="session-pause-minutes"
+            /> min</span>
+        ) : (
+          <span className="flex-1 text-muted-foreground">Senza pausa</span>
+        )}
+        <div className="flex items-center gap-1">
+          {state === 'ready' && <>
+            <IconButton label="Mettimi alla prova sulla sessione" icon={Brain} onClick={onTest} className="hover:bg-black/10" data-testid="session-test" />
+            <IconButton label="Inizia la pausa" icon={Play} onClick={() => start.mutate(undefined)} className="bg-study-pause-foreground text-study-pause hover:bg-study-pause-foreground/90" data-testid="session-pause-start" />
+          </>}
+          {state === 'running' && <IconButton label="Salta la pausa" icon={SkipForward} onClick={() => skip.mutate(undefined, { onSuccess: () => rememberPause(null) })} className="hover:bg-black/10" data-testid="session-pause-skip" />}
+          {state !== 'running' && (session.pause_minutes
+            ? <IconButton label="Togli la pausa" icon={X} onClick={() => setPause.mutate(0)} className={yellow ? 'hover:bg-black/10' : undefined} data-testid="session-pause-remove" />
+            : <IconButton label="Aggiungi la pausa" icon={Plus} onClick={() => setPause.mutate(10)} data-testid="session-pause-add" />)}
+        </div>
+      </div>
+      {error && <Alert tone="danger" className="mx-4 mb-2">{errorMessage(error)}</Alert>}
+    </li>
+  )
+}
+
+/** Riepilogo della lezione finita: sessioni con tempo vero e stima, pause, previsioni. */
+function LessonSummary({ lessonId, plan, average, predicted, rangeLabel }: {
+  lessonId: number
+  plan: StudyPlan
+  average: number | null
+  predicted: number
+  rangeLabel: (ids: string[]) => string
+}) {
+  const navigate = useNavigate()
+  const pauses = plan.history.filter((h) => h.pause_done)
+  const pauseMinutes = pauses.reduce((sum, h) => sum + (h.pause_minutes ?? 0), 0)
+  return (
+    <div className="grid gap-3 rounded-xl border p-4" data-testid="study-lesson-summary">
+      <div className="flex items-center gap-2.5">
+        <Check className="size-5 text-success" aria-hidden />
+        <b className="flex-1 text-body font-semibold">Lezione finita</b>
+        <IconButton label="Ripassa la lezione" icon={Brain} onClick={() => navigate(`/lezioni/${lessonId}/sessione`)} data-testid="study-summary-review" />
+      </div>
+      {plan.history.length > 0 ? (
+        <table className="w-full text-meta">
+          <thead className="text-muted-foreground"><tr><th className="text-left font-normal" /><th className="text-left font-normal">Tempo vero</th><th className="text-left font-normal">Stima</th><th className="text-left font-normal">Giorno</th></tr></thead>
+          <tbody>
+            {plan.history.map((h, n) => (
+              <tr key={h.id ?? n}>
+                <td className="py-0.5">Sessione {n + 1} · {rangeLabel(h.unit_ids)}</td>
+                <td><b className="font-semibold">{formatMinutes(h.active_seconds / 60)}</b></td>
+                <td className="text-muted-foreground">~{formatMinutes(h.estimate_minutes ?? 0)}</td>
+                <td className="text-muted-foreground">{h.completed_at ? new Date(h.completed_at).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }) : ''}</td>
+              </tr>
+            ))}
+            {pauses.length > 0 && <tr><td className="py-0.5">Pause</td><td><b className="font-semibold">{pauses.length} · {pauseMinutes} min</b></td><td /><td /></tr>}
+          </tbody>
+        </table>
+      ) : null}
+      {average !== null && <span className="text-meta text-muted-foreground">Previsioni: {predicted} · media {average}</span>}
+    </div>
+  )
+}
+
+const MIXED = 'miste'
+
+/** «Mettimi alla prova sulla sessione»: ripasso sulle sue domande o, se non ce ne sono, scelta del tipo da generare. */
+function TestSession({ lessonId, materia, unitIds, onClose }: { lessonId: number; materia?: string; unitIds: string[]; onClose: () => void }) {
+  const navigate = useNavigate()
+  const client = useQueryClient()
+  const questions = useRecallQuestions(lessonId, false)
+  const types = useRecallTypes(lessonId, materia)
+  const batch = useBatchQuestionStatus(lessonId)
+  const generate = useGenerateForUnits(lessonId)
+  const [choice, setChoice] = useState<string>(MIXED)
+  const [jobId, setJobId] = useState<string | null>(null)
+  const job = useJobStatus(jobId)
+  const inside = useMemo(() => new Set(unitIds), [unitIds])
+  const matching = useMemo(() => (questions.data?.questions ?? []).filter((q) => q.unit_ids.length > 0 && q.unit_ids.every((u) => inside.has(u))), [questions.data, inside])
+  const started = useRef(false)
+  const review = useCallback(async (list: string[]) => {
+    if (started.current || !list.length) return
+    started.current = true
+    await batch.mutateAsync({ questionIds: list, status: 'pending' })
+    navigate(`/lezioni/${lessonId}/sessione?domande=${encodeURIComponent(list.join(','))}`)
+  }, [batch, lessonId, navigate])
+  // Ci sono già domande sulla sessione: si parte subito.
+  useEffect(() => {
+    if ((!jobId || jobFinished(job.data)) && matching.length) void review(matching.map((q) => q.id))
+  }, [jobId, job.data, matching, review])
+  const done = jobFinished(job.data)
+  useEffect(() => {
+    if (!done || job.data?.state !== 'succeeded') return
+    void client.invalidateQueries({ queryKey: recallKeys.all(lessonId) })
+  }, [done, job.data?.state, client, lessonId])
+  const options = [
+    { id: 'quiz', nome: 'Quiz' }, { id: 'mirata', nome: 'Mirate' }, { id: MIXED, nome: 'Miste', tip: 'Quiz e mirate' },
+    { id: 'vasta', nome: 'Vasta', tip: 'Una sola vasta su tutte le unità della sessione' },
+  ]
+  const custom = (types.data ?? []).filter((t) => t.custom && t.available)
+  const generating = Boolean(jobId) && !done
+  const failed = job.data?.state === 'failed'
+  const empty = done && job.data?.state === 'succeeded' && !matching.length
+  return (
+    <Modal open onClose={onClose} testId="session-test-dialog" compact
+      title={questions.isPending || matching.length ? 'Preparo il ripasso…' : 'Nessuna domanda sulla sessione'}
+      actions={<>
+        <Button variant="ghost" onClick={onClose}>Annulla</Button>
+        {!questions.isPending && !matching.length && (
+          <Button
+            disabled={generating || generate.isPending}
+            onClick={() => generate.mutate({ unitIds, qtype: choice === MIXED ? null : choice as RecallGenerateType, wholeSet: true }, { onSuccess: (accepted) => setJobId(accepted.job_id) })}
+            data-testid="session-test-generate"
+          >Genera e inizia</Button>
+        )}
+      </>}>
+      <div className="grid gap-3">
+        <p className="text-meta text-muted-foreground">{unitIds.join(' · ')}</p>
+        {!questions.isPending && !matching.length && (
+          <div className="grid gap-2" role="radiogroup" aria-label="Tipo di domande">
+            {options.map((o) => <TypeOption key={o.id} id={o.id} name={o.nome} tip={o.tip} checked={choice === o.id} onPick={setChoice} />)}
+            {custom.length > 0 && <span className="mt-1 text-meta uppercase tracking-wide text-muted-foreground">Tipi della materia</span>}
+            {custom.map((t) => <TypeOption key={t.id} id={t.id} name={t.nome} checked={choice === t.id} onPick={setChoice} />)}
+          </div>
+        )}
+        {generating && <p role="status" className="inline-flex items-center gap-2 text-meta text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden />Genero le domande…</p>}
+        {failed && <Alert tone="danger">{job.data?.error_message || job.data?.error || 'Generazione non riuscita.'}</Alert>}
+        {empty && <Alert tone="warning">Il modello non ha proposto domande su queste unità.</Alert>}
+        {(generate.error ?? batch.error) && <Alert tone="danger">{errorMessage(generate.error ?? batch.error)}</Alert>}
+      </div>
+    </Modal>
+  )
+}
+
+function TypeOption({ id, name, tip, checked, onPick }: { id: string; name: string; tip?: string; checked: boolean; onPick: (id: string) => void }) {
+  return (
+    <label className={cn('flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-body', checked && 'border-accent-foreground/60 bg-accent/40')}>
+      <input type="radio" name="session-test-type" value={id} checked={checked} onChange={() => onPick(id)} className="accent-current" />
+      <span className="flex-1">{name}</span>
+      {tip && <Tooltip content={tip}>{(trigger) => <span {...trigger} tabIndex={0} aria-label={tip} className="text-muted-foreground"><Info className="size-4" aria-hidden /></span>}</Tooltip>}
+    </label>
   )
 }
 

@@ -7,6 +7,11 @@ import { resetSessionAudioPlayer, StudyFlow } from './Study'
 import type { Lesson } from '@/lib/format'
 
 const PREDICTIONS_FIRST = vi.hoisted(() => ({ on: false }))
+const PLAN = vi.hoisted(() => ({ data: undefined as unknown }))
+vi.mock('@/api/studySessions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/studySessions')>()
+  return { ...actual, useStudyPlan: () => ({ data: PLAN.data, isFetched: true, isError: false }) }
+})
 vi.mock('@/lib/preferences', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/preferences')>()
   return {

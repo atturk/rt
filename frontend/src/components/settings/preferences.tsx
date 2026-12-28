@@ -205,6 +205,7 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
       />
     </SettingsGroup>
     <StudyStatusesSection settings={settings} />
+    <StudySessionsSection />
     <SettingsGroup id="copia" title="Copia" description="Formattazione conservata quando copi dalle lezioni.">
       <SettingsSwitch id="copy-bold" label="Grassetto" checked={copy.bold} onChange={bold => setCopy({ ...copy, bold })} />
       <SettingsSwitch id="copy-italic" label="Corsivo" checked={copy.italic} onChange={italic => setCopy({ ...copy, italic })} />
@@ -468,6 +469,58 @@ export function SpeedSection({ settings }: { settings: Settings }) {
         onChange={toggle}
         status={{ status, error, retry: () => toggle(parallel) }}
       />
+    </SettingsGroup>
+  )
+}
+
+/** Minuti o parole al minuto: si salva uscendo dal campo, dentro i limiti. */
+function NumberPreference({ id, name, fallback, min, max, step = 1, unit, label, info }: {
+  id: string; name: string; fallback: number; min: number; max: number; step?: number; unit: string; label: string; info?: string
+}) {
+  const [value, setValue] = usePreference(name, fallback)
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = () => {
+    if (draft === null) return
+    const n = Number(draft)
+    setDraft(null)
+    if (Number.isFinite(n) && draft.trim() !== '') setValue(Math.min(max, Math.max(min, Math.round(n))))
+  }
+  return (
+    <SettingsRow
+      label={label}
+      info={info}
+      htmlFor={id}
+      control={
+        <span className="flex items-center gap-2">
+          <Input id={id} type="number" min={min} max={max} step={step} className="w-full @sm:w-24"
+            value={draft ?? String(value)} onChange={e => setDraft(e.target.value)} onBlur={commit}
+            onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+          <span className="shrink-0 text-meta text-muted-foreground">{unit}</span>
+        </span>
+      }
+    />
+  )
+}
+
+/** Sessioni di studio della bussola: stime dei tempi, sessione veloce, pausa e avvisi di fine pausa. */
+function StudySessionsSection() {
+  const [sound, setSound] = usePreference('study.pausa-suono', true)
+  const [telegram, setTelegram] = usePreference('study.pausa-telegram', true)
+  return (
+    <SettingsGroup id="sessioni" title="Sessioni e pause">
+      <NumberPreference id="pref-study-velocita" name="study.velocita-lettura" fallback={180} min={60} max={600} step={10} unit="parole/min"
+        label="Velocità di lettura per le stime"
+        info="Serve solo finché RT non ha abbastanza tempi tuoi: dopo 8 unità lette in 2 lezioni usa il tuo ritmo, e in ogni lezione sempre di più il ritmo di quella lezione." />
+      <NumberPreference id="pref-study-sessione" name="study.sessione-minuti" fallback={45} min={10} max={240} step={5} unit="min"
+        label="Durata della sessione veloce"
+        info="L’icona del mirino nella bussola fissa una sessione di circa questi minuti, dalla prima unità da fare." />
+      <NumberPreference id="pref-study-pausa" name="study.pausa-minuti" fallback={10} min={0} max={180} unit="min"
+        label="Pausa di base"
+        info="La pausa che compare in fondo a ogni nuova sessione; 0 = senza pausa." />
+      <SettingsSwitch id="pref-study-pausa-suono" label="Suono a fine pausa" checked={sound} onChange={setSound} />
+      <SettingsSwitch id="pref-study-pausa-telegram" label="Messaggio Telegram a fine pausa"
+        info="Usa il bot di Impostazioni › Telegram: arriva anche con RT chiuso, purché il Mac sia acceso."
+        checked={telegram} onChange={setTelegram} />
     </SettingsGroup>
   )
 }
