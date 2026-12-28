@@ -98,6 +98,7 @@ Personalizzabili, tranne Annulla, Ripeti e Cerca.
 | --- | --- |
 | ← / → | Immagine o pagina precedente o successiva |
 | Esc | Chiude il visore delle immagini |
+| ⌘C | Nel visore copia l'immagine aperta a piena risoluzione (con del testo selezionato copia il testo) |
 
 ## Selezioni
 

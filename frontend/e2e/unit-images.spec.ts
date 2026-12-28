@@ -135,3 +135,39 @@ test('trascinamento reale dal pannello Arricchimento al testo: il rilascio inser
     })).status()).toBe(200)
   }
 })
+
+test('visore: ⌘C (Ctrl+C fuori dal Mac) copia l’immagine aperta negli appunti', async ({ page }) => {
+  const [lesson] = await apiGet<{ id: number }[]>(page.request, '/lessons?materia=CHIRURGIA')
+  const before = await apiGet<{ markdown: string; sections: { unit_id: string }[] }>(page.request, `/lessons/${lesson.id}/document`)
+  const response = await page.request.post(`/api/v1/lessons/${lesson.id}/media/images`, {
+    headers: authHeaders(), multipart: { file: { name: 'figura-copia.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') } },
+  })
+  expect(response.ok()).toBeTruthy()
+  const image = await response.json() as { name: string }
+  const unit = before.sections.find((section) => section.unit_id.includes('.'))!.unit_id
+  // Subito dopo titolo e timecode: è l'allegato della sottounità.
+  const markdown = before.markdown.replace(
+    new RegExp(`(### ${unit.replace('.', '\\.')} [^\\n]*\\n(?:\\d\\d:\\d\\d\\n)?)`),
+    `$1\n![figura](assets/images/${image.name})\n\n`,
+  )
+  expect(markdown).not.toBe(before.markdown)
+  try {
+    await expect.poll(async () => (await page.request.put(`/api/v1/lessons/${lesson.id}/document/draft`, {
+      headers: authHeaders(), data: { markdown },
+    })).status()).toBe(200)
+    await loginViaLink(page)
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.goto(`/studio/lezione/${lesson.id}?unita=${unit}`)
+    await page.getByRole('button', { name: 'Mostra le immagini · M' }).click()
+    await page.locator('.rt-unit-images-section .thumb').click()
+    await expect(page.getByRole('dialog', { name: 'Visore immagini' })).toBeVisible()
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+c' : 'Control+c')
+    await expect(page.getByTestId('image-copied')).toHaveText('Immagine copiata')
+    expect(await page.evaluate(async () => (await navigator.clipboard.read())[0]?.types ?? [])).toContain('image/png')
+  } finally {
+    await page.goto('about:blank')
+    await expect.poll(async () => (await page.request.put(`/api/v1/lessons/${lesson.id}/document/draft`, {
+      headers: authHeaders(), data: { markdown: before.markdown },
+    })).status()).toBe(200)
+  }
+})

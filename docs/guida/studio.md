@@ -153,7 +153,7 @@ Quelli di prima restano nella versione di prima: ripristinandola da **Versioni**
 
 ## Testo dell'unità
 
-Sotto il titolo c'è il minuto della registrazione in cui comincia l'unità. Se all'unità sono state collocate immagini dei materiali, **Mostra le immagini** (tasto **M**) le apre in una striscia. In fondo all'unità trovi le immagini generate dall'[Arricchimento](/guida/arricchimento). Tasto destro su un'immagine, qui o nel visore, › **Copia immagine** la copia a piena risoluzione.
+Sotto il titolo c'è il minuto della registrazione in cui comincia l'unità. Se all'unità sono state collocate immagini dei materiali, **Mostra le immagini** (tasto **M**) le apre in una striscia. In fondo all'unità trovi le immagini generate dall'[Arricchimento](/guida/arricchimento). Tasto destro su un'immagine, qui o nel visore, › **Copia immagine** la copia a piena risoluzione. Nel visore basta **⌘C**.
 
 **+** e **−** cambiano la grandezza del testo, dall'80% al 200%. Font e grandezza di partenza sono in **Impostazioni › Aspetto e lettura › Testo dello Studio**.
 
