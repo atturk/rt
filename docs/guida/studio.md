@@ -84,7 +84,7 @@ Una sessione è un tratto di unità da studiare di seguito, senza pause. In fond
 
 La barra sopra le unità dice il tratto, la stima, i minuti di pausa e l'ora in cui dovresti finire. Una sessione di sole unità **Ignorate** non si può fissare. Le unità ignorate dentro una sessione restano grigie e non contano nel tempo.
 
-La sessione finisce quando ogni sua unità ha ricevuto uno stato mentre la sessione era aperta: anche lo stesso di prima, per un ripasso. Lo Studio non ti sposta: la bussola diventa gialla e le frecce continuano a funzionare.
+La sessione finisce quando ogni sua unità ha ricevuto uno stato diverso da **Da imparare** mentre la sessione era aperta: anche lo stesso di prima, per un ripasso. Se prima di iniziare la pausa rimetti un'unità **Da imparare**, la sessione riprende e la bussola torna normale. Lo Studio non ti sposta: la bussola diventa gialla e le frecce continuano a funzionare.
 
 Nella barra delle unità, mentre studi, la bandierina :icona-flag-triangle-right: segna la fine della sessione: dopo l'ultima unità, verde, e gialla con la bussola quando la pausa è pronta. Cliccandola apri la bussola. Si spegne da **Impostazioni › Sessioni e pause**.
 

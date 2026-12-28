@@ -1478,8 +1478,7 @@ function sessionEndFlag(plan: StudyPlan | undefined): { unitId: string; label: s
   return {
     unitId: last,
     pause,
-    label: pause ? 'Fine della sessione · pausa pronta · B'
-      : session.pause_minutes ? `Fine della sessione · poi ${session.pause_minutes} min di pausa` : 'Fine della sessione',
+    label: session.pause_minutes ? `${session.pause_minutes} min di pausa` : 'Fine della sessione',
   }
 }
 

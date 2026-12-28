@@ -243,6 +243,25 @@ def _close(data: Dict[str, Any], pause_done: bool) -> None:
     data["session"] = None
 
 
+def _done_in_session(row: Dict[str, Any], created: datetime) -> bool:
+    """Un'unità è fatta se durante la sessione ha avuto uno stato; rimetterla «Da imparare» la riapre."""
+    status_at = _parse(row.get("status_at"))
+    return bool(status_at and status_at >= created and (row.get("status") or "da-imparare") != "da-imparare")
+
+
+def _session_done(session: Dict[str, Any], kept, progress, now: datetime) -> bool:
+    created = _parse(session.get("created_at")) or now
+    out_of_count, _ = _status_sets()
+    for uid in kept:
+        row = progress.get(uid) or {}
+        if _done_in_session(row, created):
+            continue
+        if (row.get("status") or "da-imparare") in out_of_count:
+            continue
+        return False
+    return True
+
+
 def _refresh(lesson_id: int, lesson_dir: str, data: Dict[str, Any], units, progress, now: datetime) -> bool:
     """Aggiorna la sessione (fine, pausa pronta/finita/scaduta). True se va salvato."""
     session = data.get("session")
@@ -257,20 +276,14 @@ def _refresh(lesson_id: int, lesson_dir: str, data: Dict[str, Any], units, progr
     if not kept:
         data["session"] = None
         return True
+    pause = session.get("pause") or {}
+    if session.get("completed_at") and pause.get("state") == "ready" and not _session_done(session, kept, progress, now):
+        # Un'unità rimessa «Da imparare» prima di iniziare la pausa: la sessione riprende, bussola normale.
+        session["completed_at"] = None
+        session["pause"] = None
+        changed = True
     if not session.get("completed_at"):
-        created = _parse(session.get("created_at")) or now
-        out_of_count, _ = _status_sets()
-        done = True
-        for uid in kept:
-            row = progress.get(uid) or {}
-            status_at = _parse(row.get("status_at"))
-            if status_at and status_at >= created:
-                continue
-            if (row.get("status") or "da-imparare") in out_of_count:
-                continue
-            done = False
-            break
-        if done:
+        if _session_done(session, kept, progress, now):
             session["completed_at"] = _iso(now)
             changed = True
             if session.get("pause_minutes"):
@@ -321,8 +334,7 @@ def _view(lesson_id: int, data, units, progress, now) -> Dict[str, Any]:
         done_ids, excluded = [], []
         for uid in session.get("unit_ids", []):
             row = progress.get(uid) or {}
-            status_at = _parse(row.get("status_at"))
-            if status_at and status_at >= created:
+            if _done_in_session(row, created):
                 done_ids.append(uid)
             elif (row.get("status") or "da-imparare") in out_of_count:
                 excluded.append(uid)

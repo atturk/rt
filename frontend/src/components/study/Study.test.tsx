@@ -1056,7 +1056,7 @@ describe('Previsioni prima dello studio', () => {
     try {
       renderStudy()
       const flag = screen.getByTestId('study-session-flag')
-      expect(flag).toHaveAccessibleName('Fine della sessione · poi 10 min di pausa')
+      expect(flag).toHaveAccessibleName('10 min di pausa')
       const dots = screen.getByTestId('study-dots')
       expect(Array.from(dots.children).indexOf(flag)).toBe(2)
       expect(flag).not.toHaveAttribute('data-pause')

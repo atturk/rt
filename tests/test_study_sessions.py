@@ -191,3 +191,19 @@ def test_session_of_only_ignored_units_is_refused_and_instant_ones_are_not_kept(
     _status(api_client, base, units[1], "appreso")
     plan = api_client.get(f"{base}/session").json()
     assert plan["session"] is None and plan["history"] == []
+
+
+def test_unit_put_back_to_learn_reopens_the_session(api_client, ready):
+    """Unità segnata, bussola gialla, poi rimessa «Da imparare» prima della pausa: la sessione riprende."""
+    lid, units, base, sent = ready
+    api_client.put(f"{base}/session", json={"first": units[0], "last": units[1], "pause_minutes": 10})
+    _status(api_client, base, units[0], "appreso")
+    _status(api_client, base, units[1], "appreso")
+    assert api_client.get(f"{base}/session").json()["compass"] == "pausa"
+    _status(api_client, base, units[0], "da-imparare")
+    plan = api_client.get(f"{base}/session").json()
+    assert plan["compass"] == "normale"
+    assert plan["session"]["completed_at"] is None and plan["session"]["pause"] is None
+    assert plan["session"]["done_unit_ids"] == [units[1]]
+    _status(api_client, base, units[0], "in-apprendimento")
+    assert api_client.get(f"{base}/session").json()["compass"] == "pausa"
