@@ -1,33 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
-import {
-  Activity,
-  Archive,
-  BookOpen,
-  Calendar,
-  ChevronRight,
-  CircleHelp,
-  Download,
-  FileArchive,
-  FileText,
-  GraduationCap,
-  Image as ImageIcon,
-  Info,
-  KeyRound,
-  Keyboard,
-  LifeBuoy,
-  List,
-  Lock,
-  Plus,
-  RotateCcw,
-  Search,
-  Settings,
-  ShieldCheck,
-  Smartphone,
-  Workflow,
-  X,
-  type LucideIcon,
-} from 'lucide-react'
+import { Activity, Archive, BookOpen, Calendar, ChevronRight, CircleHelp, Compass, Download, FileArchive, FileText, GraduationCap, Image as ImageIcon, Info, Keyboard, KeyRound, LifeBuoy, List, Lock, type LucideIcon, Plus, RotateCcw, Search, Settings, ShieldCheck, Smartphone, Workflow, X } from 'lucide-react'
 
 import { PageBody, PageHeader } from '@/components/shell/PageHeader'
 import { GuideMarkdown } from '@/components/guide/GuideMarkdown'
@@ -50,6 +23,7 @@ const PAGE_ICONS: Record<string, LucideIcon> = {
   domande: CircleHelp,
   arricchimento: ImageIcon,
   studio: GraduationCap,
+  bussola: Compass,
   scorciatoie: Keyboard,
   ripasso: RotateCcw,
   calendario: Calendar,

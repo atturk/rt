@@ -172,7 +172,7 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
         <div className="flex min-w-0 items-center gap-2.5">
           <Tooltip content={PREDICTIONS_HELP}>
             {(trigger) => (
-              <button {...trigger} type="button" aria-label="Cos’è questa pagina" data-testid="study-predictions-help" onClick={() => openGuide('studio#bussola', navigate)}
+              <button {...trigger} type="button" aria-label="Cos’è questa pagina" data-testid="study-predictions-help" onClick={() => openGuide('bussola', navigate)}
                 className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring">
                 <Compass className="size-5" aria-hidden />
               </button>

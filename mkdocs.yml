@@ -58,15 +58,16 @@ nav:
 - Nuova lezione: nuova-lezione.md
 - La pagina della lezione: lezione.md
 - Dettagli: dettagli.md
-- Verifica con LLM: verifica.md
+- Verifica: verifica.md
 - Domande: domande.md
 - Arricchimento e Classificatore: arricchimento.md
 - Studio: studio.md
+- Bussola: bussola.md
 - Scorciatoie: scorciatoie.md
 - Ripasso: ripasso.md
 - Calendario: calendario.md
 - Archivio: archivio.md
-- Job in corso: lavorazioni.md
+- Lavorazioni: lavorazioni.md
 - Impostazioni: impostazioni.md
 - Altri dispositivi: altri-dispositivi.md
 - Dati e backup: dati-e-backup.md
