@@ -1,4 +1,4 @@
-import { Focus, Slash, BookOpen, Brain, Check, SlidersHorizontal, ChevronDown, Eraser, Gauge, Headphones, Highlighter as HighlighterIcon, Info, List, SkipBack, SkipForward, Trash2, X, PencilRuler, AlertTriangle, Compass } from 'lucide-react'
+import { Focus, Slash, BookOpen, Brain, Check, SlidersHorizontal, ChevronDown, Eraser, Gauge, Headphones, Highlighter as HighlighterIcon, Info, List, SkipBack, SkipForward, Trash2, X, PencilRuler, AlertTriangle, Compass, FlagTriangleRight } from 'lucide-react'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useLessons, useIssues } from '@/api/hooks'
@@ -38,7 +38,7 @@ import { ChatSparkIcon } from './ChatSparkIcon'
 import { StudyChat } from './StudyChat'
 import { RecallAfterUnit, ScoreBars, StudyPredictions } from './StudyPredictions'
 import { predictionDate, useStudyPredictions, type StudyPrediction } from '@/api/studyPredictions'
-import { useStudyPlan } from '@/api/studySessions'
+import { useStudyPlan, type StudyPlan } from '@/api/studySessions'
 import { useActiveReading } from './useActiveReading'
 import { PageHeader } from '@/components/shell/PageHeader'
 import { LightweightSession } from '@/components/recall/LightweightSession'
@@ -108,6 +108,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
 }) {
   const { audioRef, currentTime, seek } = useLessonAudio()
   const [shortcutPrefs] = usePreference<ShortcutPreferences>('editor.shortcuts', DEFAULT_SHORTCUTS)
+  const [predictionInZen] = usePreference('study.previsione-in-zen', true)
+  const [sessionFlag] = usePreference('study.bandierina-sessione', true)
   const [playerFollowsUnit] = usePreference('study.player-follows-unit', true)
   const [recallAfterUnit] = usePreference('study.ora-dillo-tu', false)
   const [startFromPredictions] = usePreference('study.parti-da-previsioni', true)
@@ -1193,6 +1195,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
               selected={selRange ?? undefined}
               onExtend={(idx) => setSelection(current => extendSelection(current, unitIndex, idx, units.length))}
               pendingUnitIds={pendingUnitIds}
+              sessionEnd={sessionEndFlag(sessionFlag && !onlyUnits ? plan : undefined)}
             />
           </div>
           <span className="sr-only" aria-live="polite">
@@ -1214,7 +1217,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             onReady={setTextRoot}
             textScale={textScale}
             fontFamily={studyFontStack(textFont)}
-            prediction={unitPrediction}
+            prediction={zenActive && !predictionInZen ? undefined : unitPrediction}
           />
           )}
           {!predictionsOpen && recallAfterUnit && !onlyUnits && (
@@ -1465,6 +1468,21 @@ function StudyShell({
 /** Cosa dice la bussola: gialla = sessione finita e pausa da fare, verde = riepilogo della lezione da leggere. */
 const COMPASS_TONE = { normale: 'Bussola', pausa: 'Bussola · pausa pronta', riepilogo: 'Bussola · riepilogo della lezione' } as const
 
+/** La bandierina dopo l'ultima unità della sessione: segue il colore della bussola. */
+function sessionEndFlag(plan: StudyPlan | undefined): { unitId: string; label: string; pause: boolean } | undefined {
+  const session = plan?.session
+  const last = session?.unit_ids[session.unit_ids.length - 1]
+  if (!session || !last) return undefined
+  const pause = plan.compass === 'pausa'
+  if (session.completed_at && !pause) return undefined
+  return {
+    unitId: last,
+    pause,
+    label: pause ? 'Fine della sessione · pausa pronta · B'
+      : session.pause_minutes ? `Fine della sessione · poi ${session.pause_minutes} min di pausa` : 'Fine della sessione',
+  }
+}
+
 function Dots({
   units,
   current,
@@ -1473,6 +1491,7 @@ function Dots({
   onExtend,
   pendingUnitIds,
   predictions,
+  sessionEnd,
 }: {
   units: StudyUnit[]
   current: number
@@ -1482,6 +1501,7 @@ function Dots({
   selected?: { from: number; to: number }
   onExtend?: (index: number) => void
   pendingUnitIds?: Set<string>
+  sessionEnd?: { unitId: string; label: string; pause: boolean }
 }) {
   const settingsQuery = useSettings()
   const customStatuses = (settingsQuery.data?.stati_studio as CustomStudyStatus[]) ?? []
@@ -1507,7 +1527,18 @@ function Dots({
         const isSelected = Boolean(selected && i >= selected.from && i <= selected.to)
         const isSecondarySelected = isSelected && i !== current
         const label = `${u.title}, ${def.label}${hasPending ? ' · Punto da verificare' : ''}`
-        return <Tooltip key={u.id} content={label}>{(trigger) => <button {...trigger} type="button"
+        const flag = sessionEnd?.unitId === u.id && (
+          <Tooltip key={`${u.id}-fine`} content={sessionEnd.label}>{(trigger) => <button {...trigger} type="button"
+            aria-label={sessionEnd.label}
+            onClick={predictions?.onOpen}
+            data-testid="study-session-flag"
+            data-pause={sessionEnd.pause || undefined}
+            className={cn('-mx-0.5 inline-flex h-5 w-3.5 shrink-0 cursor-pointer items-center justify-center rounded focus-visible:outline-2 focus-visible:outline-ring',
+              sessionEnd.pause ? 'text-study-pause' : 'text-study-learned')}>
+            <FlagTriangleRight className="size-[15px] fill-current" aria-hidden />
+          </button>}</Tooltip>
+        )
+        const dot = <Tooltip key={u.id} content={label}>{(trigger) => <button {...trigger} type="button"
           aria-label={`Unità ${i + 1}: ${label}${isSecondarySelected ? ', selezionata' : ''}`}
           // Shift+clic estende la selezione di unità: senza preventDefault il browser estenderebbe anche quella del testo.
           onMouseDown={(e) => { if (e.shiftKey) e.preventDefault() }}
@@ -1527,6 +1558,7 @@ function Dots({
             />
           )}
         </button>}</Tooltip>
+        return flag ? [dot, flag] : dot
       })}
       </div>
     </div>

@@ -27,6 +27,7 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
   const [playerFollowsUnit, setPlayerFollowsUnit] = usePreference('study.player-follows-unit', true)
   const [recallAfterUnit, setRecallAfterUnit] = usePreference('study.ora-dillo-tu', false)
   const [startFromPredictions, setStartFromPredictions] = usePreference('study.parti-da-previsioni', true)
+  const [predictionInZen, setPredictionInZen] = usePreference('study.previsione-in-zen', true)
   const [highlighter, setHighlighter] = useHighlighterPrefs()
   const [pdfQr, setPdfQr] = usePreference('pdf.qr-sito', true)
   const [revealSaved, setRevealSaved] = usePreference('file.mostra-salvati', true)
@@ -195,6 +196,13 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
         info="Se tutte le unità della lezione sono ancora «Da imparare», lo Studio si apre sulla pagina delle previsioni (l’icona della bussola). Spento, parte dalla prima unità e le previsioni restano a un clic."
         checked={startFromPredictions}
         onChange={setStartFromPredictions}
+      />
+      <SettingsSwitch
+        id="pref-study-previsione-in-zen"
+        label="Previsione nella modalità zen"
+        info="Il tondino con la bussola accanto al titolo dell’unità, che apre la tua previsione. Spento, in zen non compare."
+        checked={predictionInZen}
+        onChange={setPredictionInZen}
       />
       <SettingsSwitch
         id="pref-study-ora-dillo-tu"
@@ -506,6 +514,7 @@ function NumberPreference({ id, name, fallback, min, max, step = 1, unit, label,
 function StudySessionsSection() {
   const [sound, setSound] = usePreference('study.pausa-suono', true)
   const [telegram, setTelegram] = usePreference('study.pausa-telegram', true)
+  const [flag, setFlag] = usePreference('study.bandierina-sessione', true)
   return (
     <SettingsGroup id="sessioni" title="Sessioni e pause">
       <NumberPreference id="pref-study-velocita" name="study.velocita-lettura" fallback={180} min={15} max={600} step={5} unit="parole/min"
@@ -517,6 +526,9 @@ function StudySessionsSection() {
       <NumberPreference id="pref-study-pausa" name="study.pausa-minuti" fallback={10} min={0} max={180} unit="min"
         label="Pausa di base"
         info="La pausa che compare in fondo a ogni nuova sessione; 0 = senza pausa." />
+      <SettingsSwitch id="pref-study-bandierina-sessione" label="Bandierina di fine sessione"
+        info="Nella barra delle unità dello Studio, dopo l’ultima unità della sessione. Diventa gialla con la bussola quando la pausa è pronta."
+        checked={flag} onChange={setFlag} />
       <SettingsSwitch id="pref-study-pausa-suono" label="Suono a fine pausa" checked={sound} onChange={setSound} />
       <SettingsSwitch id="pref-study-pausa-telegram" label="Messaggio Telegram a fine pausa"
         info="Usa il bot di Impostazioni › Telegram: arriva anche con RT chiuso, purché il Mac sia acceso."
