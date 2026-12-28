@@ -10656,6 +10656,11 @@ export interface components {
             pause_done: boolean;
             /** Pause Minutes */
             pause_minutes?: number | null;
+            /**
+             * Started At
+             * @description Primo tempo di studio contato (o, se manca, quando la sessione è stata fissata)
+             */
+            started_at?: string | null;
             /** Unit Ids */
             unit_ids?: string[];
         };

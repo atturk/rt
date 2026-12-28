@@ -272,3 +272,79 @@ def test_pause_skipped_in_the_open_session_is_kept(api_client, ready):
     plan = api_client.post(f"{base}/session/pause/skip").json()
     assert plan["session"] is None
     assert [h["pause"]["state"] for h in plan["history"] if h["id"] == sid] == ["skipped"]
+
+
+def _rate_120(api_client, base, uid, words):
+    seconds = words / 120 * 60
+    while seconds > 0:
+        chunk = min(seconds, 120)
+        api_client.post(f"{base}/time", json={"unit_id": uid, "seconds": chunk})
+        seconds -= chunk
+    _status(api_client, base, uid, "appreso")
+
+
+def test_rates_measured_before_the_anki_fix_do_not_count(api_client, ready):
+    lid, units, base, _ = ready
+    lesson_dir = ready_dir(api_client, lid)
+    words = {u["id"]: u["words"] for u in study_sessions._units(lesson_dir)}
+    _rate_120(api_client, base, units[0], words[units[0]])
+    # Come un file della 4.3.15b6: niente versione dei tempi, campioni globali senza «v».
+    data = study_sessions._load(lesson_dir)
+    for key in ("times_version", "legacy_rate_units"):
+        data.pop(key)
+    study_sessions._save(lesson_dir, data)
+    rows = study_sessions._load_global()
+    for row in rows:
+        row.pop("v")
+    from rt.services import study_files
+    study_files.write_json(study_sessions._global_path(), {"version": 1, "samples": rows})
+    plan = api_client.get(f"{base}/session").json()
+    assert plan["rate"]["source"] == "impostata" and plan["rate"]["lesson_samples"] == 0
+    assert plan["studied"][units[0]] > 0  # il tempo misurato resta
+    assert api_client.get("/api/v1/study/times").json()["samples"] == 0
+    # Le unità studiate dopo contano di nuovo.
+    _rate_120(api_client, base, units[1], words[units[1]])
+    assert api_client.get(f"{base}/session").json()["rate"]["lesson_samples"] == 1
+
+
+def test_dynamic_estimates_off_use_only_the_set_speed(api_client, ready, monkeypatch):
+    lid, units, base, _ = ready
+    words = {u["id"]: u["words"] for u in study_sessions._units(ready_dir(api_client, lid))}
+    _rate_120(api_client, base, units[0], words[units[0]])
+    assert api_client.get(f"{base}/session").json()["rate"]["source"] == "lezione"
+    real = study_sessions._preference
+    monkeypatch.setattr(study_sessions, "_preference", lambda name, default: False if name == "study.stime-dinamiche" else real(name, default))
+    rate = api_client.get(f"{base}/session").json()["rate"]
+    assert rate == {"wpm": 180.0, "source": "impostata", "speed": 180, "lesson_samples": 0}
+
+
+def test_done_session_has_its_real_start(api_client, ready):
+    lid, units, base, _ = ready
+    api_client.put(f"{base}/session", json={"first": units[0], "last": units[0]})
+    api_client.post(f"{base}/time", json={"unit_id": units[0], "seconds": 30})
+    _status(api_client, base, units[0], "appreso")
+    done = api_client.get(f"{base}/session").json()["history"][-1]
+    assert done["started_at"] and done["started_at"] >= done["created_at"]
+
+
+def test_db_lesson_keeps_sessions_and_predictions_in_the_database(tmp_path, monkeypatch, rt_db):
+    import json
+    import os
+    from rt.services import study_files, study_prediction
+    from rt.storage import fs
+    root = isolated_workspace(tmp_path, monkeypatch)
+    lesson_dir = os.path.join(root, "[2026-10-30] PATOLOGIA GENERALE 2")
+    # Il file scritto da una 4.3.15b6 al vecchio percorso: si legge ancora, poi passa nel database.
+    os.makedirs(lesson_dir)
+    with open(os.path.join(lesson_dir, "study_sessions.json"), "w", encoding="utf-8") as f:
+        json.dump({"version": 1, "session": None, "history": [], "unit_seconds": {"1.1": 42.0}}, f)
+    path = fs.create_db_lesson(lesson_dir)
+    assert fs.is_db_lesson(path)
+    assert study_sessions._load(path)["unit_seconds"] == {"1.1": 42.0}
+    study_sessions.record_time(0, path, "1.1", 8)
+    study_prediction._save(path, {"units": {"1.1": {"text": "x"}}, "recalls": {}})
+    target = os.path.join(path, "study_sessions.json")
+    assert fs.resolve(target) is not None
+    assert study_files.read_json(target)["unit_seconds"] == {"1.1": 50.0}
+    assert study_prediction.load_predictions(path) == {"1.1": {"text": "x"}}
+    assert not os.path.exists(os.path.join(path, "study_predictions.json"))

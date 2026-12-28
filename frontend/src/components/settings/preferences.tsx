@@ -534,12 +534,16 @@ function StudySessionsSection() {
   const [flag, setFlag] = usePreference('study.bandierina-sessione', true)
   const [zenCount, setZenCount] = usePreference('study.zen-unita-alla-pausa', true)
   const [zenReady, setZenReady] = usePreference('study.zen-avviso-pausa', true)
+  const [dynamic, setDynamic] = usePreference('study.stime-dinamiche', true)
   return (
     <SettingsGroup id="sessioni" title="Sessioni e pause">
       <StudyTimesRow />
+      <SettingsSwitch id="pref-study-stime-dinamiche" label="Usa stime dinamiche"
+        info="Acceso: le stime partono dalla velocità di studio e poi seguono il tuo ritmo misurato, generale e di ogni lezione. Spento: usano solo la velocità di studio."
+        checked={dynamic} onChange={setDynamic} />
       <NumberPreference id="pref-study-velocita" name="study.velocita-lettura" fallback={180} min={15} max={600} step={5} unit="parole/min"
         label="Velocità di studio per le stime"
-        info="Serve solo finché RT non ha abbastanza tempi tuoi: dopo 8 unità lette in 2 lezioni usa il tuo ritmo, e in ogni lezione sempre di più il ritmo di quella lezione." />
+        info={dynamic ? 'Con le stime dinamiche serve solo finché RT non ha abbastanza tempi tuoi: dopo 8 unità lette in 2 lezioni usa il tuo ritmo, e in ogni lezione sempre di più il ritmo di quella lezione.' : 'Le stime usano solo questa velocità.'} />
       <NumberPreference id="pref-study-sessione" name="study.sessione-minuti" fallback={45} min={10} max={240} step={5} unit="min"
         label="Durata della sessione veloce"
         info="L’icona del mirino nella bussola fissa una sessione di circa questi minuti, dalla prima unità da fare." />
@@ -550,10 +554,10 @@ function StudySessionsSection() {
         info="Nella barra delle unità dello Studio, dopo l’ultima unità della sessione. Diventa gialla con la bussola quando la pausa è pronta."
         checked={flag} onChange={setFlag} />
       <SettingsSwitch id="pref-study-zen-unita-pausa" label="Unità alla pausa nella modalità zen"
-        info="In basso a destra, durante una sessione: quante unità mancano alla pausa."
+        info="Nella barra zen, accanto allo stato: quante unità mancano alla pausa."
         checked={zenCount} onChange={setZenCount} />
       <SettingsSwitch id="pref-study-zen-avviso-pausa" label="Avviso di pausa pronta nella modalità zen"
-        info="Quando la bussola diventa gialla compare una bandierina gialla in basso a destra: un clic apre la bussola."
+        info="Quando la bussola diventa gialla la bandierina della barra zen diventa gialla: un clic apre la bussola."
         checked={zenReady} onChange={setZenReady} />
       <SettingsSwitch id="pref-study-pausa-suono" label="Suono a fine pausa" checked={sound} onChange={setSound} />
     </SettingsGroup>

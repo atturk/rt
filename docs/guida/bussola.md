@@ -91,7 +91,11 @@ La stima di ogni unità viene dal numero di parole e da una velocità di studio.
 | **Il tuo ritmo** | Dopo 8 unità studiate in almeno 2 lezioni. |
 | **Il tuo ritmo in questa lezione** | Pesa sempre di più man mano che studi unità della lezione. |
 
-RT conta solo il tempo attivo: finestra in primo piano e mouse, tastiera o rotella usati negli ultimi 90 secondi; nella lettura veloce, il tempo in Play. Con RT visibile e un'altra app davanti, per esempio Anki per scrivere le carte, il tempo va all'unità aperta finché usi mouse o tastiera in qualunque app; RT ridotto a icona o nascosto non conta. Da un altro dispositivo conta solo con RT in primo piano. Un'unità conta quando le dai uno stato. Le unità passate a più di 600 o a meno di 10 parole al minuto non contano.
+Con **Usa stime dinamiche** spento (**Impostazioni › Aspetto e lettura › Sessioni e pause**) vale sempre la velocità impostata.
+
+I ritmi misurati fino alla 4.3.15b6 non contano per le stime: allora il tempo passato in Anki con RT accanto non si contava e risultavano troppo veloci. I tempi di quelle unità restano.
+
+RT conta solo il tempo attivo: finestra in primo piano e mouse, tastiera o rotella usati negli ultimi 90 secondi; nella lettura veloce, il tempo in Play. Con RT visibile e un'altra app davanti, per esempio Anki per scrivere le carte, il tempo va all'unità aperta finché usi mouse o tastiera in qualunque app; RT ridotto a icona o nascosto non conta. Da un altro dispositivo conta solo con RT in primo piano. Nei riepiloghi delle sessioni, passa sopra il tempo per vedere l'intervallo vero, dall'inizio alla fine. Un'unità conta quando le dai uno stato. Le unità passate a più di 600 o a meno di 10 parole al minuto non contano.
 
 Il tempo misurato si vede in tre posti:
 
@@ -125,4 +129,4 @@ Quelli di prima restano nella versione di prima: ripristinandola da **Versioni**
 | **Aspetto e lettura › Inizia dalle previsioni** (acceso) | Spento, lo Studio parte sempre dalla prima unità, salvo con una sessione aperta. |
 | **Aspetto e lettura › Previsione nella modalità zen** (acceso) | Spento, in zen il tondino della previsione accanto al titolo non compare. |
 | **Aspetto e lettura › «Ora dillo tu» a fine unità** (spento) | In fondo a ogni unità racconti a memoria cosa ricordi; RT dà gli stessi tre punteggi e, se avevi fatto la previsione, quanto sono cambiati. |
-| **Aspetto e lettura › Sessioni e pause** | Velocità di studio (15–600 parole al minuto), durata della sessione veloce, pausa di base, bandierina di fine sessione, unità alla pausa e avviso di pausa pronta nella modalità zen, suono a fine pausa. |
+| **Aspetto e lettura › Sessioni e pause** | Usa stime dinamiche, velocità di studio (15–600 parole al minuto), durata della sessione veloce, pausa di base, bandierina di fine sessione, unità alla pausa e avviso di pausa pronta nella modalità zen, suono a fine pausa. |
