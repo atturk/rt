@@ -14,8 +14,9 @@ _HID_IDLE = re.compile(r'"HIDIdleTime"\s*=\s*(\d+)')
 
 
 def _mac_idle() -> Optional[float]:
+    from rt.core.win_console import win_subprocess_kwargs
     out = subprocess.run(["/usr/sbin/ioreg", "-c", "IOHIDSystem", "-d", "4"], capture_output=True,
-                         text=True, timeout=3).stdout
+                         text=True, timeout=3, **win_subprocess_kwargs()).stdout
     match = _HID_IDLE.search(out)
     return int(match.group(1)) / 1e9 if match else None
 
