@@ -4,6 +4,7 @@
 
 ### Novità
 - Nuova lezione, Aggiungi fonte e Riesegui con opzioni: più intervalli di pagine per file (⌘ o Ctrl + clic, oppure scritti a mano come «1-3, 7-9»), con l'anteprima dell'intervallo al passaggio del mouse.
+- Archivio: anche «Aggiungi a una lezione…» accetta più intervalli di pagine.
 - Nuova lezione: per una PPTX nuova, «Converti ora» mostra subito le slide vere; la lezione poi usa la stessa conversione.
 - Lettura veloce: il testo intorno resta visibile anche mentre leggi (Muro di testo › Mentre leggi; 0 = solo in pausa).
 
