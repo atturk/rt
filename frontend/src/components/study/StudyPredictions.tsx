@@ -280,6 +280,41 @@ function endTime(minutes: number) {
   return `il ${at.toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' })} alle ${time}`
 }
 
+/** Titolo su una riga in un blocco largo fisso: se non ci sta sfuma a destra; col mouse sopra scorre fino alla fine. */
+function ScrollingTitle({ text }: { text: string }) {
+  const box = useRef<HTMLSpanElement>(null)
+  const inner = useRef<HTMLSpanElement>(null)
+  const [overflow, setOverflow] = useState(0)
+  const [hover, setHover] = useState(false)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const measure = () => setOverflow(Math.max(0, (inner.current?.scrollWidth ?? 0) - el.clientWidth))
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [text])
+  const moving = hover && overflow > 0
+  const seconds = Math.max(1.5, overflow / 45)
+  return (
+    <span
+      ref={box}
+      className="relative min-w-0 flex-1 overflow-hidden whitespace-nowrap text-body"
+      style={overflow > 0 && !moving ? { maskImage: 'linear-gradient(90deg, #000 85%, transparent)' } : undefined}
+      onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
+      data-testid="prediction-title"
+    >
+      <span
+        ref={inner}
+        className="inline-block motion-reduce:transition-none"
+        style={{ transform: `translateX(-${moving ? overflow : 0}px)`, transition: moving ? `transform ${seconds}s linear 0.5s` : 'transform 0.3s ease-out' }}
+      >{text}</span>
+    </span>
+  )
+}
+
 function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, preview, anchored, canPredict, minutes, rateNote, targetLabel, onTarget, onHover }: {
   lessonId: number
   unit: StudyUnit
@@ -325,10 +360,8 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
           active={anchored}
           data-testid="session-target"
         />
-        <span className="w-9 shrink-0 text-right text-meta text-muted-foreground">{unit.id}</span>
-        <Tooltip content={unit.title}>{(trigger) => (
-          <span {...trigger} className="min-w-0 flex-1 truncate text-body" data-testid="prediction-title">{unit.title}</span>
-        )}</Tooltip>
+        <span className="-ml-1.5 -mr-1 w-8 shrink-0 text-meta tabular-nums text-muted-foreground">{unit.id}</span>
+        <ScrollingTitle text={unit.title} />
         {/* Colonna destra larga uguale in tutte le righe: tempi allineati, righe alte uguali. */}
         <div className="flex w-[21.5rem] shrink-0 items-center gap-2 max-sm:w-auto">
         {minutes != null && !excluded && (
