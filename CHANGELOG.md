@@ -1,5 +1,21 @@
 # Novità di RT
 
+## 4.3.15b7 — 2026-12-28
+
+### Novità
+- Modalità zen: in alto a sinistra una bandierina dice quante unità mancano alla pausa e diventa gialla quando la pausa è pronta; un clic apre la bussola. Domande, player e chat si aprono da tastiera (D, P, C). Nelle impostazioni zen i colori Irlen sono tondini.
+- Tempi di studio misurati nella bussola, nel pannello «i» dei gruppi e in Impostazioni: totale, per lezione e per unità. Passando sul tempo di una sessione si vede l'intervallo dall'inizio alla fine.
+- Il tempo di studio conta anche quando passi ad Anki o a un'altra app con RT accanto; con RT su un'altra scrivania o ridotto a icona conta ancora per 90 secondi se usi mouse o tastiera.
+- Impostazioni › Sessioni e pause: «Usa stime dinamiche»; spenta, le stime usano solo la velocità di studio.
+
+### Modifiche
+- Una pausa avviata resta nella bussola anche se apri un'altra sessione e poi rimane come riga, finita o saltata; una pausa saltata non manda il messaggio Telegram.
+- I ritmi misurati fino alla 4.3.15b6 non contano più per le stime, perché non contavano il tempo passato in altre app; i tempi restano.
+
+### Correzioni
+- Sessioni e previsioni delle lezioni ora finiscono nel database e nei backup, non in una cartella ricreata al vecchio percorso della lezione.
+- Se l'archivio cifrato delle chiavi non si apre, una chiave nuova si salva nel file .env invece di dare errore; in Connessioni un'icona lo segnala.
+
 ## 4.3.15b6 — 2026-12-28
 
 ### Novità
