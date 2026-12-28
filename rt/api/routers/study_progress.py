@@ -1,7 +1,7 @@
 """Stato di studio e letture delle unità."""
-from typing import Annotated
+from typing import Annotated, Optional
 
-from fastapi import APIRouter, HTTPException, Path, Request, Response
+from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
 
 from rt.api import schemas
 from rt.api.deps import Actor, LessonDir
@@ -147,10 +147,11 @@ def start_pause(lesson_id: int, _dir: LessonDir, _actor: Actor):
 
 
 @router.post("/lessons/{lesson_id}/study/session/pause/skip", response_model=schemas.StudyPlan,
-             summary="Salta la pausa (pronta o in corso) e chiude la sessione")
-def skip_pause(lesson_id: int, _dir: LessonDir, _actor: Actor):
+             summary="Salta la pausa (pronta o in corso) e chiude la sessione; con session_id, la pausa ancora in corso di una sessione chiusa")
+def skip_pause(lesson_id: int, _dir: LessonDir, _actor: Actor,
+               session_id: Annotated[Optional[str], Query(max_length=64)] = None):
     from rt.services import study_sessions
-    return _session_call(study_sessions.skip_pause, lesson_id, _dir)
+    return _session_call(study_sessions.skip_pause, lesson_id, _dir, session_id)
 
 
 @router.post("/lessons/{lesson_id}/study/summary/seen", response_model=schemas.StudyPlan,

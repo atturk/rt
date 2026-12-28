@@ -61,8 +61,11 @@ export function useStartPause(lessonId: number) {
   return usePlanMutation(lessonId, () => unwrap(api.POST('/api/v1/lessons/{lesson_id}/study/session/pause/start', path(lessonId))))
 }
 
+/** Salta la pausa della sessione aperta o, con sessionId, quella ancora in corso di una sessione chiusa. */
 export function useSkipPause(lessonId: number) {
-  return usePlanMutation(lessonId, () => unwrap(api.POST('/api/v1/lessons/{lesson_id}/study/session/pause/skip', path(lessonId))))
+  return usePlanMutation(lessonId, (sessionId?: string) => unwrap(api.POST('/api/v1/lessons/{lesson_id}/study/session/pause/skip', {
+    params: { path: { lesson_id: lessonId }, query: sessionId ? { session_id: sessionId } : {} },
+  })))
 }
 
 export function useSummarySeen(lessonId: number) {

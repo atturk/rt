@@ -58,7 +58,9 @@ def test_session_pause_and_history(api_client, ready):
     assert ("timer", 600) in sent
     plan = api_client.post(f"{base}/session/pause/skip").json()
     assert plan["session"] is None and plan["compass"] == "normale"
-    assert [h["unit_ids"] for h in plan["history"]] == [units[:2]] and plan["history"][0]["pause_done"] is True
+    # Saltata a metà: resta nella sessione fatta come pausa saltata, non come pausa fatta.
+    assert [h["unit_ids"] for h in plan["history"]] == [units[:2]] and plan["history"][0]["pause_done"] is False
+    assert plan["history"][0]["pause"]["state"] == "skipped"
 
 
 def test_already_studied_units_need_a_new_status(api_client, ready):
@@ -221,3 +223,52 @@ def test_measured_times_per_unit_lesson_and_all(api_client, ready):
     times = api_client.get("/api/v1/study/times").json()
     assert times["seconds"] == 135 and times["lessons"] == 1 and times["units"] == 2
     assert times["wpm"] is None and times["samples"] == 0
+
+
+def _finish_with_running_pause(api_client, base, units):
+    api_client.put(f"{base}/session", json={"first": units[0], "last": units[0], "pause_minutes": 10})
+    _status(api_client, base, units[0], "appreso")
+    plan = api_client.post(f"{base}/session/pause/start").json()
+    assert plan["session"]["pause"]["state"] == "running"
+    return plan["session"]["id"]
+
+
+def test_running_pause_survives_a_new_session_and_still_notifies(api_client, ready, monkeypatch):
+    lid, units, base, sent = ready
+    sid = _finish_with_running_pause(api_client, base, units)
+    plan = api_client.put(f"{base}/session", json={"first": units[1], "last": units[2]}).json()
+    assert plan["session"]["unit_ids"] == units[1:]
+    past = [h for h in plan["history"] if h["id"] == sid][0]
+    assert past["pause"]["state"] == "running" and past["pause_done"] is True
+    # A fine tempo diventa «finita» e l'avviso parte.
+    later = study_sessions._now() + timedelta(minutes=11)
+    monkeypatch.setattr(study_sessions, "_now", lambda: later)
+    plan = api_client.get(f"{base}/session").json()
+    past = [h for h in plan["history"] if h["id"] == sid][0]
+    assert past["pause"]["state"] == "done" and past["pause"]["ended_at"]
+    assert ("timer", 0) in sent
+
+
+def test_skipped_pause_stays_as_a_row_and_sends_nothing(api_client, ready, monkeypatch):
+    lid, units, base, sent = ready
+    monkeypatch.setattr(study_sessions, "_notify_later", lambda *a, **k: None)
+    sid = _finish_with_running_pause(api_client, base, units)
+    api_client.put(f"{base}/session", json={"first": units[1], "last": units[2]})
+    plan = api_client.post(f"{base}/session/pause/skip", params={"session_id": sid}).json()
+    past = [h for h in plan["history"] if h["id"] == sid][0]
+    assert past["pause"]["state"] == "skipped" and past["pause_done"] is False
+    assert plan["session"]["unit_ids"] == units[1:]
+    # L'avviso di una pausa saltata non parte.
+    notified = []
+    monkeypatch.setattr(study_sessions, "pause_notifier", lambda kind, text: notified.append(kind))
+    from rt.services.lesson_service import resolve_lesson_dir
+    study_sessions._pause_finished(lid, resolve_lesson_dir(lid), sid)
+    assert notified == []
+
+
+def test_pause_skipped_in_the_open_session_is_kept(api_client, ready):
+    lid, units, base, _ = ready
+    sid = _finish_with_running_pause(api_client, base, units)
+    plan = api_client.post(f"{base}/session/pause/skip").json()
+    assert plan["session"] is None
+    assert [h["pause"]["state"] for h in plan["history"] if h["id"] == sid] == ["skipped"]

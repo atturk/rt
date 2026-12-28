@@ -2843,7 +2843,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Salta la pausa (pronta o in corso) e chiude la sessione */
+        /** Salta la pausa (pronta o in corso) e chiude la sessione; con session_id, la pausa ancora in corso di una sessione chiusa */
         post: operations["skip_pause_api_v1_lessons__lesson_id__study_session_pause_skip_post"];
         delete?: never;
         options?: never;
@@ -10432,6 +10432,22 @@ export interface components {
             /** Unit Id */
             unit_id: string;
         };
+        /** StudyPastPause */
+        StudyPastPause: {
+            /** Ended At */
+            ended_at?: string | null;
+            /** Ends At */
+            ends_at?: string | null;
+            /** Minutes */
+            minutes?: number | null;
+            /** Started At */
+            started_at?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "done" | "skipped";
+        };
         /** StudyPauseIn */
         StudyPauseIn: {
             /**
@@ -10631,6 +10647,8 @@ export interface components {
              * @default false
              */
             interrupted: boolean;
+            /** @description La pausa partita in questa sessione: in corso, finita o saltata */
+            pause?: components["schemas"]["StudyPastPause"] | null;
             /**
              * Pause Done
              * @default false
@@ -24318,7 +24336,9 @@ export interface operations {
     };
     skip_pause_api_v1_lessons__lesson_id__study_session_pause_skip_post: {
         parameters: {
-            query?: never;
+            query?: {
+                session_id?: string | null;
+            };
             header?: never;
             path: {
                 /** @description Id della lezione (da GET /lessons) */

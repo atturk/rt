@@ -241,18 +241,27 @@ def record_time(lesson_id: int, lesson_dir: str, unit_id: str, seconds: float) -
 
 # ---------------------------------------------------------------- stato
 
-def _close(data: Dict[str, Any], pause_done: bool) -> None:
+def _close(data: Dict[str, Any], pause_done: bool = False, pause_end: Optional[str] = None) -> None:
+    """Chiude la sessione. Una pausa già partita non sparisce: resta nella sessione fatta, ancora in
+    corso se la si chiude per un altro motivo (nuova sessione, ×), «done» a fine tempo, «skipped» saltata."""
     session = data.get("session")
     if not session:
         return
     entry = {k: session.get(k) for k in ("id", "unit_ids", "created_at", "completed_at", "active_seconds",
                                          "estimate_minutes", "pause_minutes")}
+    pause = session.get("pause") or {}
+    if pause.get("state") == "running":
+        state = pause_end or "running"
+        entry["pause"] = {"state": state, "minutes": session.get("pause_minutes"), "started_at": pause.get("started_at"),
+                          "ends_at": pause.get("ends_at"), "notified": bool(pause.get("notified")),
+                          "ended_at": None if state == "running" else _iso(_now())}
+        pause_done = state != "skipped"
     entry["pause_done"] = bool(pause_done and session.get("pause_minutes"))
     studied = int(session.get("active_seconds") or 0) > 0
     created, completed = _parse(session.get("created_at")), _parse(session.get("completed_at"))
     # Finita all'istante senza tempo attivo (es. stati già dati altrove): non è una sessione di studio.
     instant = bool(created and completed and completed - created < timedelta(seconds=60))
-    if completed and (studied or entry["pause_done"] or not instant):
+    if completed and (studied or entry["pause_done"] or entry.get("pause") or not instant):
         data["history"].append(entry)
     elif studied:
         # Chiusa (×, nuova sessione, unità sparite) prima della fine: resta il tempo studiato.
@@ -281,12 +290,29 @@ def _session_done(session: Dict[str, Any], kept, progress, now: datetime) -> boo
     return True
 
 
+def _refresh_past_pauses(lesson_id: int, lesson_dir: str, data: Dict[str, Any], now: datetime) -> bool:
+    """Le pause rimaste in corso in una sessione già chiusa finiscono da sole, con l'avviso."""
+    changed = False
+    for h in data["history"]:
+        pause = h.get("pause") or {}
+        if pause.get("state") != "running":
+            continue
+        ends = _parse(pause.get("ends_at"))
+        if ends and now >= ends:
+            if not pause.get("notified") and now - ends < timedelta(minutes=10):
+                _notify_later(lesson_id, lesson_dir, h.get("id") or "", 0)
+            pause["state"] = "done"
+            pause["ended_at"] = pause.get("ends_at")
+            changed = True
+    return changed
+
+
 def _refresh(lesson_id: int, lesson_dir: str, data: Dict[str, Any], units, progress, now: datetime) -> bool:
     """Aggiorna la sessione (fine, pausa pronta/finita/scaduta). True se va salvato."""
+    changed = _refresh_past_pauses(lesson_id, lesson_dir, data, now)
     session = data.get("session")
     if not session:
-        return False
-    changed = False
+        return changed
     present = [u["id"] for u in units]
     kept = [uid for uid in session.get("unit_ids", []) if uid in present]
     if kept != session.get("unit_ids"):
@@ -322,7 +348,7 @@ def _refresh(lesson_id: int, lesson_dir: str, data: Dict[str, Any], units, progr
             late = now - ends
             if not pause.get("notified") and late < timedelta(minutes=10):
                 _notify_later(lesson_id, lesson_dir, session["id"], 0)
-            _close(data, pause_done=True)
+            _close(data, pause_done=True, pause_end="done")
             return True
     return changed
 
@@ -373,6 +399,8 @@ def _view(lesson_id: int, data, units, progress, now) -> Dict[str, Any]:
         "estimate_minutes": h.get("estimate_minutes"), "pause_minutes": h.get("pause_minutes"),
         "pause_done": bool(h.get("pause_done")), "interrupted": bool(h.get("interrupted")),
         "closed_at": h.get("closed_at"),
+        "pause": {k: (h.get("pause") or {}).get(k) for k in ("state", "minutes", "started_at", "ends_at", "ended_at")}
+        if h.get("pause") else None,
     } for h in data["history"]]
     pause_state = (view_session or {}).get("pause") or {}
     summary_seen = bool(data.get("summary_seen_at"))
@@ -478,13 +506,29 @@ def start_pause(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
     return _mutate(lesson_id, lesson_dir, change)
 
 
-def skip_pause(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
+def skip_pause(lesson_id: int, lesson_dir: str, session_id: Optional[str] = None) -> Dict[str, Any]:
+    """Salta la pausa della sessione aperta o, con session_id, quella ancora in corso di una sessione chiusa.
+    Una pausa saltata non manda l'avviso di fine pausa."""
     def change(data, now):
         session = data.get("session")
+        if session_id and (not session or session.get("id") != session_id):
+            entry = next((h for h in data["history"] if h.get("id") == session_id), None)
+            pause = (entry or {}).get("pause") or {}
+            if pause.get("state") != "running":
+                raise ValueError("Nessuna pausa da saltare.")
+            pause["state"] = "skipped"
+            pause["ended_at"] = _iso(now)
+            entry["pause_done"] = False
+            _cancel_timer(session_id)
+            return
         state = ((session or {}).get("pause") or {}).get("state")
         if state not in ("ready", "running"):
             raise ValueError("Nessuna pausa da saltare.")
-        _close(data, pause_done=state == "running")
+        if state == "running":
+            _cancel_timer(session["id"])
+            _close(data, pause_end="skipped")
+        else:
+            _close(data)
     return _mutate(lesson_id, lesson_dir, change)
 
 
@@ -512,6 +556,12 @@ def on_status(lesson_id: int, lesson_dir: str, unit_id: str, status: str) -> Non
 _TIMERS: Dict[str, threading.Timer] = {}
 
 
+def _cancel_timer(session_id: str) -> None:
+    timer = _TIMERS.pop(session_id, None)
+    if timer:
+        timer.cancel()
+
+
 def _notify_later(lesson_id: int, lesson_dir: str, session_id: str, delay: float) -> None:
     old = _TIMERS.pop(session_id, None)
     if old:
@@ -533,15 +583,16 @@ def _pause_finished(lesson_id: int, lesson_dir: str, session_id: str) -> None:
         with _lock(lesson_dir):
             data = _load(lesson_dir)
             session = data.get("session")
-            history = [h for h in data["history"] if h.get("id") == session_id]
-            pause = (session or {}).get("pause") or {}
             if session and session.get("id") == session_id:
-                if pause.get("state") != "running" or pause.get("notified"):
-                    return
-                pause["notified"] = True
-                _save(lesson_dir, data)
-            elif not history:
+                pause = session.get("pause") or {}
+            else:
+                entry = next((h for h in data["history"] if h.get("id") == session_id), None)
+                pause = (entry or {}).get("pause") or {}
+            # Saltata (o mai partita, o già avvisata): niente messaggio. A fine tempo diventa «done».
+            if pause.get("notified") or pause.get("state") not in ("running", "done"):
                 return
+            pause["notified"] = True
+            _save(lesson_dir, data)
         if pause_notifier is None:
             return
         title = _lesson_title(lesson_id)

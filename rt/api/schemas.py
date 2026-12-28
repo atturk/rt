@@ -683,6 +683,14 @@ class StudySessionView(BaseModel):
     pause: Optional[StudyPauseState] = None
 
 
+class StudyPastPause(BaseModel):
+    state: Literal["running", "done", "skipped"]
+    minutes: Optional[int] = None
+    started_at: Optional[str] = None
+    ends_at: Optional[str] = None
+    ended_at: Optional[str] = None
+
+
 class StudySessionDone(BaseModel):
     id: Optional[str] = None
     unit_ids: List[str] = Field(default_factory=list)
@@ -694,6 +702,7 @@ class StudySessionDone(BaseModel):
     pause_done: bool = False
     interrupted: bool = Field(default=False, description="Chiusa prima che tutte le sue unità avessero uno stato")
     closed_at: Optional[str] = None
+    pause: Optional["StudyPastPause"] = Field(None, description="La pausa partita in questa sessione: in corso, finita o saltata")
 
 
 class StudyReadingRate(BaseModel):

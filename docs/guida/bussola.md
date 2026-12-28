@@ -47,6 +47,8 @@ La riga della pausa sta sotto l'ultima unità della sessione. Prima della fine s
 
 A fine pausa RT suona e, se Telegram è configurato e **Finisce una pausa di studio** è acceso in [Impostazioni › Telegram](/guida/impostazioni#telegram), ti manda un messaggio, anche con la finestra chiusa (il computer deve essere acceso). La pausa non parte mai da sola. Una pausa pronta e non fatta sparisce dopo 3 ore, o quando fissi un'altra sessione.
 
+Una pausa partita non sparisce più: se fissi un'altra sessione mentre scorre, resta sotto la sua ultima unità con il conto alla rovescia e :icona-skip-forward: **Salta la pausa**, e a fine tempo arrivano suono e messaggio. Finita o saltata, resta lì come riga piccola grigia («Pausa di 10 min · finita alle 11:28», «Pausa saltata alle 11:20»). Una pausa saltata non manda il messaggio.
+
 Le sessioni fatte restano sopra le unità: tratto, ora di fine, tempo vero e stima.
 
 ## Righe delle unità

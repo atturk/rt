@@ -9,7 +9,7 @@ import { recallKeys, useBatchQuestionStatus, useGenerateForUnits, useRecallQuest
 import { predictionAverage, predictionDate, useForgetPrediction, useSavePrediction, useStudyPredictions, type StudyPrediction } from '@/api/studyPredictions'
 import {
   formatDuration, formatEstimate, planKeys, quickSession, RATE_SOURCE, useClearSession, useSetPause, useSetSession, useSkipPause, useStartPause,
-  useStudyPlan, useSummarySeen, type StudyPlan, type StudySessionView,
+  useStudyPlan, useSummarySeen, type StudyPlan, type StudySessionDone, type StudySessionView,
 } from '@/api/studySessions'
 import { resolveStudyStatus, type CustomStudyStatus } from '@/components/study/studyProgress'
 import { Modal } from '@/components/ui/modal'
@@ -167,6 +167,12 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
   const previewFrom = anchor !== null && hover !== null ? Math.min(anchor, hover) : -1
   const previewTo = anchor !== null && hover !== null ? Math.max(anchor, hover) : -1
   const lastInSession = session ? session.unit_ids[session.unit_ids.length - 1] : null
+  // Pause partite in sessioni già chiuse: restano come riga leggera dopo l'ultima unità (l'ultima per unità).
+  const pastPauses = new Map<string, StudySessionDone>()
+  for (const h of plan?.history ?? []) {
+    const last = h.unit_ids[h.unit_ids.length - 1]
+    if (h.pause && last) pastPauses.set(last, h)
+  }
   const rangeLabel = (list: string[]) => list.length > 1 ? `${list[0]}–${list[list.length - 1]}` : list[0] ?? ''
 
   return (
@@ -256,6 +262,7 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
                 onHover={() => setHover(i)}
                 wide={wide}
               />
+              {pastPauses.has(unit.id) && <PastPauseRow lessonId={lessonId} entry={pastPauses.get(unit.id)!} />}
               {session && unit.id === lastInSession && (
                 <PauseRow lessonId={lessonId} session={session} onTest={() => setTesting(session.unit_ids.filter((id) => !excluded.has(id)))} />
               )}
@@ -468,6 +475,39 @@ function useCountdown(ends?: string | null) {
 }
 
 /** La pausa in fondo alla sessione: minuti modificabili, poi pronta (gialla), in corso, fatta. */
+/** Pausa di una sessione già chiusa: in corso col suo conto alla rovescia, o finita/saltata, in piccolo. */
+function PastPauseRow({ lessonId, entry }: { lessonId: number; entry: StudySessionDone }) {
+  const pause = entry.pause!
+  const skip = useSkipPause(lessonId)
+  const client = useQueryClient()
+  const running = pause.state === 'running'
+  const countdown = useCountdown(running ? pause.ends_at : null)
+  const finished = countdown?.left === 0
+  useEffect(() => {
+    if (running && pause.ends_at) rememberPause({ lessonId, endsAt: pause.ends_at })
+  }, [running, pause.ends_at, lessonId])
+  useEffect(() => {
+    if (finished) void client.invalidateQueries({ queryKey: planKeys.lesson(lessonId) })
+  }, [finished, client, lessonId])
+  const at = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : ''
+  return (
+    <li className={cn('border-b border-l-2 border-l-transparent last:border-b-0', running && 'bg-study-pause/25')} data-testid="past-pause" data-state={pause.state}>
+      <div className="flex items-center gap-2 py-1 pl-[58px] pr-4 text-meta text-muted-foreground">
+        <Clock className="size-3.5 shrink-0" aria-hidden />
+        {running ? (
+          <span className="flex-1">Pausa · <b className="font-semibold tabular-nums text-foreground" role="timer" aria-label="Pausa: tempo rimasto">{countdown?.text}</b></span>
+        ) : pause.state === 'done' ? (
+          <span className="flex-1">Pausa di {pause.minutes} min · finita alle {at(pause.ended_at ?? pause.ends_at)}</span>
+        ) : (
+          <span className="flex-1">Pausa saltata alle {at(pause.ended_at)}</span>
+        )}
+        {running && <IconButton label="Salta la pausa" icon={SkipForward} className="size-7 min-w-7 [&_svg]:size-3.5"
+          onClick={() => skip.mutate(entry.id ?? undefined, { onSuccess: () => rememberPause(null) })} data-testid="past-pause-skip" />}
+      </div>
+    </li>
+  )
+}
+
 function PauseRow({ lessonId, session, onTest }: { lessonId: number; session: StudySessionView; onTest: () => void }) {
   const setPause = useSetPause(lessonId)
   const start = useStartPause(lessonId)

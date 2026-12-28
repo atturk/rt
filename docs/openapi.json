@@ -14157,6 +14157,68 @@
         "title": "StudyNoteView",
         "type": "object"
       },
+      "StudyPastPause": {
+        "properties": {
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "done",
+              "skipped"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "StudyPastPause",
+        "type": "object"
+      },
       "StudyPauseIn": {
         "properties": {
           "minutes": {
@@ -14589,6 +14651,17 @@
             "description": "Chiusa prima che tutte le sue unità avessero uno stato",
             "title": "Interrupted",
             "type": "boolean"
+          },
+          "pause": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudyPastPause"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "La pausa partita in questa sessione: in corso, finita o saltata"
           },
           "pause_done": {
             "default": false,
@@ -34171,6 +34244,23 @@
               "title": "Lesson Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "session_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
           }
         ],
         "responses": {
@@ -34240,7 +34330,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Salta la pausa (pronta o in corso) e chiude la sessione",
+        "summary": "Salta la pausa (pronta o in corso) e chiude la sessione; con session_id, la pausa ancora in corso di una sessione chiusa",
         "tags": [
           "studio"
         ]
