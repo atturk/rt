@@ -12,7 +12,6 @@ previsione di ogni unità, in _state/study_predictions.json.
 """
 from __future__ import annotations
 
-import json
 import logging
 import os
 import re
@@ -21,8 +20,8 @@ from typing import Any, Dict, Optional
 
 from pydantic import BaseModel, Field
 
-from rt.core.filelock import file_lock
 from rt.core.lesson_paths import lesson_path
+from rt.services import study_files
 
 _LOG = logging.getLogger(__name__)
 FILENAME = "study_predictions.json"
@@ -64,7 +63,7 @@ def _path(lesson_dir: str) -> str:
 
 
 def _lock(lesson_dir: str):
-    return file_lock(_path(lesson_dir) + ".lock")
+    return study_files.lock(_path(lesson_dir))
 
 
 # units: previsioni prima di leggere; recalls: racconto a fine unità («Ora dillo tu»), facoltativo.
@@ -72,11 +71,7 @@ KINDS = {"previsione": "units", "richiamo": "recalls"}
 
 
 def _load_all(lesson_dir: str) -> Dict[str, Dict[str, Dict[str, Any]]]:
-    try:
-        with open(_path(lesson_dir), encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        data = {}
+    data = study_files.read_json(_path(lesson_dir))
     data = data if isinstance(data, dict) else {}
     out = {}
     for key in KINDS.values():
@@ -90,11 +85,7 @@ def load_predictions(lesson_dir: str, kind: str = "previsione") -> Dict[str, Dic
 
 
 def _save(lesson_dir: str, data: Dict[str, Dict[str, Dict[str, Any]]]) -> None:
-    path = _path(lesson_dir)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"version": 1, **data}, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, path)
+    study_files.write_json(_path(lesson_dir), {"version": 1, **data}, indent=1)
 
 
 def _unit(lesson_dir: str, unit_id: str):

@@ -28,6 +28,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from rt.core.filelock import file_lock
 from rt.core.lesson_paths import lesson_path
+from rt.services import study_files
 
 LOG = logging.getLogger(__name__)
 FILENAME = "study_sessions.json"
@@ -69,15 +70,11 @@ def _path(lesson_dir: str) -> str:
 
 
 def _lock(lesson_dir: str):
-    return file_lock(_path(lesson_dir) + ".lock")
+    return study_files.lock(_path(lesson_dir))
 
 
 def _load(lesson_dir: str) -> Dict[str, Any]:
-    try:
-        with open(_path(lesson_dir), encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        data = {}
+    data = study_files.read_json(_path(lesson_dir))
     if not isinstance(data, dict):
         data = {}
     data.setdefault("session", None)
@@ -85,15 +82,14 @@ def _load(lesson_dir: str) -> Dict[str, Any]:
     data["unit_seconds"] = {k: float(v) for k, v in (data.get("unit_seconds") or {}).items()
                             if isinstance(v, (int, float))}
     data.setdefault("summary_seen_at", None)
+    if (data.get("times_version") or 1) < RATE_VERSION:
+        data["times_version"] = RATE_VERSION
+        data["legacy_rate_units"] = sorted(data["unit_seconds"])
     return data
 
 
 def _save(lesson_dir: str, data: Dict[str, Any]) -> None:
-    path = _path(lesson_dir)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"version": 1, **data}, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, path)
+    study_files.write_json(_path(lesson_dir), {"version": 1, **data}, indent=1)
 
 
 def _global_path() -> str:
@@ -116,7 +112,7 @@ def _save_global_sample(lesson_id: int, unit_id: str, wpm: Optional[float]) -> N
     with file_lock(path + ".lock"):
         rows = [r for r in _load_global() if not (r.get("lesson_id") == lesson_id and r.get("unit_id") == unit_id)]
         if wpm is not None:
-            rows.append({"lesson_id": lesson_id, "unit_id": unit_id, "wpm": round(wpm, 1), "at": _iso(_now())})
+            rows.append({"lesson_id": lesson_id, "unit_id": unit_id, "wpm": round(wpm, 1), "at": _iso(_now()), "v": RATE_VERSION})
         rows = rows[-MAX_SAMPLES:]
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -166,6 +162,15 @@ def _preference(name: str, default):
 
 # ---------------------------------------------------------------- tempi
 
+# Fino alla 4.3.15b6 il tempo con RT accanto ad Anki o a un'altra app non si contava: i ritmi
+# misurati allora sono troppo veloci. Le stime usano solo i campioni presi dopo (v 2); i tempi restano.
+RATE_VERSION = 2
+
+
+def _rate_rows() -> List[Dict[str, Any]]:
+    return [r for r in _load_global() if (r.get("v") or 1) >= RATE_VERSION]
+
+
 def _wpm(words: int, seconds: float) -> Optional[float]:
     if words <= 0 or seconds <= 0:
         return None
@@ -176,7 +181,10 @@ def _wpm(words: int, seconds: float) -> Optional[float]:
 def _lesson_samples(data, units, progress) -> List[float]:
     words = {u["id"]: u["words"] for u in units}
     out = []
+    old = set(data.get("legacy_rate_units") or [])
     for uid, seconds in data["unit_seconds"].items():
+        if uid in old:
+            continue
         status = (progress.get(uid) or {}).get("status") or "da-imparare"
         if uid in words and status != "da-imparare":
             value = _wpm(words[uid], seconds)
@@ -192,8 +200,10 @@ def _rates(lesson_id: int, data, units, progress) -> Dict[str, Any]:
         speed = DEFAULT_WPM
     speed = min(max(speed, MIN_SPEED), MAX_WPM)
     base, source = float(speed), "impostata"
+    if _preference("study.stime-dinamiche", True) is False:
+        return {"wpm": round(base, 1), "source": source, "speed": speed, "lesson_samples": 0}
     lesson = _lesson_samples(data, units, progress)
-    others = [r for r in _load_global() if r.get("lesson_id") != lesson_id]
+    others = [r for r in _rate_rows() if r.get("lesson_id") != lesson_id]
     everything = [float(r["wpm"]) for r in others] + lesson
     lessons = len({r.get("lesson_id") for r in others}) + (1 if lesson else 0)
     if len(everything) >= GLOBAL_MIN_UNITS and lessons >= GLOBAL_MIN_LESSONS:
@@ -221,7 +231,7 @@ def time_totals(lesson_dirs) -> Dict[str, Any]:
 
 def global_rate() -> Dict[str, Any]:
     """Il tuo ritmo su tutte le lezioni (mediana delle unità valide), o None se non ce n'è ancora."""
-    samples = [float(r["wpm"]) for r in _load_global()]
+    samples = [float(r["wpm"]) for r in _rate_rows()]
     return {"wpm": round(statistics.median(samples), 1) if samples else None, "samples": len(samples)}
 
 
@@ -236,6 +246,10 @@ def record_time(lesson_id: int, lesson_dir: str, unit_id: str, seconds: float) -
         session = data.get("session")
         if session and not session.get("completed_at") and unit_id in session.get("unit_ids", []):
             session["active_seconds"] = float(session.get("active_seconds") or 0) + seconds
+            if not session.get("first_at"):
+                start = _now() - timedelta(seconds=seconds)
+                created = _parse(session.get("created_at"))
+                session["first_at"] = _iso(max(start, created) if created else start)
         _save(lesson_dir, data)
 
 
@@ -247,7 +261,7 @@ def _close(data: Dict[str, Any], pause_done: bool = False, pause_end: Optional[s
     session = data.get("session")
     if not session:
         return
-    entry = {k: session.get(k) for k in ("id", "unit_ids", "created_at", "completed_at", "active_seconds",
+    entry = {k: session.get(k) for k in ("id", "unit_ids", "created_at", "first_at", "completed_at", "active_seconds",
                                          "estimate_minutes", "pause_minutes")}
     pause = session.get("pause") or {}
     if pause.get("state") == "running":
@@ -395,6 +409,7 @@ def _view(lesson_id: int, data, units, progress, now) -> Dict[str, Any]:
         }
     history = [{
         "id": h.get("id"), "unit_ids": h.get("unit_ids") or [], "created_at": h.get("created_at"),
+        "started_at": h.get("first_at") or h.get("created_at"),
         "completed_at": h.get("completed_at"), "active_seconds": round(float(h.get("active_seconds") or 0)),
         "estimate_minutes": h.get("estimate_minutes"), "pause_minutes": h.get("pause_minutes"),
         "pause_done": bool(h.get("pause_done")), "interrupted": bool(h.get("interrupted")),

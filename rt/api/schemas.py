@@ -695,6 +695,7 @@ class StudySessionDone(BaseModel):
     id: Optional[str] = None
     unit_ids: List[str] = Field(default_factory=list)
     created_at: Optional[str] = None
+    started_at: Optional[str] = Field(None, description="Primo tempo di studio contato (o, se manca, quando la sessione è stata fissata)")
     completed_at: Optional[str] = None
     active_seconds: int = 0
     estimate_minutes: Optional[float] = None

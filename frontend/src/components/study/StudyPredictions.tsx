@@ -232,7 +232,11 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
                 ? <Tooltip content="Chiusa prima della fine">{(trigger) => <span {...trigger} className="inline-flex"><Clock className="size-4" aria-label="Chiusa prima della fine" /></span>}</Tooltip>
                 : <Check className="size-4 text-success" aria-hidden />}
               <span className="flex-1">Sessione {n + 1} · {rangeLabel(h.unit_ids)}{endedLabel(h) && ` · ${endedLabel(h)}`}</span>
-              <span><b className="font-semibold text-foreground">{formatDuration(h.active_seconds)}</b> (stima {formatEstimate(h.estimate_minutes ?? 0)})</span>
+              <span>
+                <Tooltip content={sessionSpan(h)} disabled={!sessionSpan(h)}>{(trigger) => (
+                  <b {...trigger} tabIndex={sessionSpan(h) ? 0 : undefined} className="font-semibold text-foreground" data-testid="session-done-time">{formatDuration(h.active_seconds)}</b>
+                )}</Tooltip> (stima {formatEstimate(h.estimate_minutes ?? 0)})
+              </span>
             </li>
           ))}
         </ol>
@@ -273,6 +277,17 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
       {testing && <TestSession lessonId={lessonId} materia={materia} unitIds={testing} onClose={() => setTesting(null)} />}
     </section>
   )
+}
+
+/** «15:43 – 16:45 · 63 min dall'inizio alla fine»: l'intervallo vero della sessione, oltre al tempo contato. */
+function sessionSpan(h: { started_at?: string | null; created_at?: string | null; completed_at?: string | null; closed_at?: string | null }) {
+  const from = h.started_at ?? h.created_at
+  const to = h.completed_at ?? h.closed_at
+  if (!from || !to) return ''
+  const a = new Date(from), b = new Date(to)
+  const time = (d: Date) => d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+  const minutes = Math.max(0, Math.round((b.getTime() - a.getTime()) / 60_000))
+  return `${time(a)} – ${time(b)} · ${minutes} min dall'inizio alla fine`
 }
 
 /** «verso le 00:45»: l'ora in cui finisce la sessione partendo adesso. */
