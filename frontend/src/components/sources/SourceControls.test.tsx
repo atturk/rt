@@ -56,20 +56,31 @@ describe('ReliabilityOptions', () => {
 })
 
 describe('PagesOptions', () => {
-  it('mostra i campi compatti Da/A senza parole visibili solo in Intervallo', () => {
+  it('in Intervallo mostra un chip per intervallo e un campo per scriverne altri', () => {
     const onChange = vi.fn()
     const { rerender } = render(<PagesOptions value={null} total={20} onChange={onChange} />)
-    expect(screen.queryByLabelText('Da')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('A')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Pagine scelte')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Intervallo di pagine' }))
     expect(onChange).toHaveBeenCalledWith('1-20')
 
     rerender(<PagesOptions value="4-11" total={20} onChange={onChange} />)
-    expect(screen.getByLabelText('Da')).toHaveValue(4)
-    expect(screen.getByLabelText('A')).toHaveValue(11)
-    expect(screen.queryByText('Da')).not.toBeInTheDocument()
-    expect(screen.queryByText('A')).not.toBeInTheDocument()
+    expect(screen.getAllByTestId('pages-chip').map((chip) => chip.textContent)).toEqual(['4–11×'])
+    const input = screen.getByLabelText('Pagine scelte')
+    fireEvent.change(input, { target: { value: '15-16,' } })
+    expect(onChange).toHaveBeenLastCalledWith('4-11,15-16')
+
+    rerender(<PagesOptions value="4-11,15-16" total={20} onChange={onChange} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Togli pagine 4–11' }))
+    expect(onChange).toHaveBeenLastCalledWith('15-16')
+
+    // Oltre l'ultima pagina: il campo resta rosso e non salva.
+    onChange.mockClear()
+    fireEvent.change(input, { target: { value: '30' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByTestId('pages-ranges')).toHaveAttribute('title', 'Il file ha 20 pagine')
   })
 })
 

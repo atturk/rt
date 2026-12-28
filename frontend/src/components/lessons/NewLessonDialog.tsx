@@ -1090,6 +1090,7 @@ export function NewLessonDialog({
                         {reasons.showPages && focusTotal !== 1 && (
                           <OptionGroup caption="Pagine">
                             <PagesOptions
+                              key={focusItem.file.name}
                               value={focusItem.options.pagine}
                               total={focusTotal}
                               onChange={(pagine) => {

@@ -406,7 +406,7 @@ describe('Import nuovo: fonti con il layer delle opzioni', () => {
     })
   })
 
-  it('i default vengono dal tipo di file e dall’orientamento del PDF; le pagine si scelgono con Da e A', async () => {
+  it('i default vengono dal tipo di file e dall’orientamento del PDF; le pagine si scrivono a mano, anche più intervalli', async () => {
     facts.mockImplementation((file: File) => file.name === 'libro.pdf' ? { entry: null, pagine_totali: 40, estrai: 'testo' } : null)
     renderDialog()
     choose(new File(['a'], 'lezione.mp3', { type: 'audio/mpeg' }), pdf('libro.pdf'), new File(['t'], 'note.md'), new File(['i'], 'lavagna.png', { type: 'image/png' }))
@@ -419,11 +419,13 @@ describe('Import nuovo: fonti con il layer delle opzioni', () => {
     layer = screen.getByTestId('source-layer')
     await waitFor(() => expect(within(layer).getByRole('button', { name: 'Testo' })).toHaveAttribute('aria-pressed', 'true'))
     fireEvent.click(within(layer).getByRole('button', { name: 'Intervallo di pagine' }))
-    fireEvent.change(within(layer).getByLabelText('Da'), { target: { value: '5' } })
-    fireEvent.change(within(layer).getByLabelText('A'), { target: { value: '12' } })
+    fireEvent.click(within(layer).getByRole('button', { name: 'Togli pagine 1–40' }))
+    const field = within(layer).getByLabelText('Pagine scelte')
+    fireEvent.change(field, { target: { value: '5-12, 20-22' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
     await start()
     expect(sent().opzioni).toEqual({
-      'libro.pdf': { estrai: 'testo', uso: 'contesto', pagine: '5-12' },
+      'libro.pdf': { estrai: 'testo', uso: 'contesto', pagine: '5-12,20-22' },
       'note.md': { estrai: 'testo', uso: 'contesto' },
       'lavagna.png': { estrai: 'immagini', uso: 'contesto' },
     })
@@ -502,14 +504,31 @@ describe('Import nuovo: fonti con il layer delle opzioni', () => {
     expect(within(grid).getByTestId('page-mark-start')).toHaveTextContent('Inizio')
     expect(within(grid).getByTestId('page-mark-end')).toHaveTextContent('Fine')
     const layer = screen.getByTestId('source-layer')
-    expect(within(layer).getByLabelText('Da')).toHaveValue(1)
-    expect(within(layer).getByLabelText('A')).toHaveValue(3)
+    expect(within(layer).getAllByTestId('pages-chip').map((chip) => chip.textContent)).toEqual(['1–3×'])
+
+    // ⌘ + clic apre un secondo intervallo; passando col mouse si vede dove arriverà
+    fireEvent.click(within(grid).getByRole('button', { name: 'Pagina 4' }))
+    expect(screen.getByRole('status')).toHaveTextContent(/clic per aggiungere un altro intervallo/)
+    fireEvent.click(within(grid).getByRole('button', { name: 'Pagina 4' }), { metaKey: true })
+    fireEvent.mouseEnter(within(grid).getByTestId('preview-page-4'))
+    expect(within(grid).queryByTestId('page-hover-count')).toBeNull()
+    fireEvent.click(within(grid).getByRole('button', { name: 'Pagina 4' }))
+    // 1-3 e 4 si toccano: diventano un solo intervallo 1–4
+    expect(within(layer).getAllByTestId('pages-chip').map((chip) => chip.textContent)).toEqual(['1–4×'])
+    fireEvent.click(within(grid).getByRole('button', { name: 'Rimuovi Fine' }))
+    // Resta Inizio su 1 in attesa: l'anteprima on hover mostra l'intervallo e quante pagine
+    fireEvent.mouseEnter(within(grid).getByTestId('preview-page-3'))
+    expect(within(grid).getByTestId('page-mark-hover')).toHaveTextContent('Fine')
+    expect(within(grid).getByTestId('page-hover-count')).toHaveTextContent('3 pagine')
+    expect(within(grid).getByTestId('preview-page-2')).toHaveAttribute('data-preview', 'true')
+    fireEvent.click(within(grid).getByRole('button', { name: 'Pagina 3' }))
+    expect(within(grid).queryByTestId('page-mark-hover')).toBeNull()
 
     // Togli Inizio → resta Fine in attesa
     fireEvent.click(within(grid).getByRole('button', { name: 'Rimuovi Inizio' }))
     expect(within(grid).queryByTestId('page-mark-start')).toBeNull()
     expect(within(grid).getByTestId('page-mark-end')).toHaveTextContent('Fine')
-    expect(within(layer).queryByLabelText('Da')).toBeNull()
+    expect(within(layer).queryByLabelText('Pagine scelte')).toBeNull()
   })
 
   it('gerarchia guida predefinita: PDF più lungo, DOCX sopra PDF, prima foto, scelta manuale rispettata', async () => {

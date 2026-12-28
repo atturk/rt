@@ -1,10 +1,11 @@
 import { Brackets, Files, FileText, Image, Shield, StickyNote } from 'lucide-react'
-import { useId, type ReactNode, type SVGProps } from 'react'
+import { useId, useState, type ReactNode, type SVGProps } from 'react'
 
 import { textOnly, type Extraction, type SourceOptions } from '@/api/archive'
 import { IconButton } from '@/components/ui/icon-button'
-import { EXTRACTIONS, USES, isImageName, pageRange, type Reasons, type Uso } from '@/lib/sourceDefaults'
+import { EXTRACTIONS, USES, isImageName, type Reasons, type Uso } from '@/lib/sourceDefaults'
 import { cn } from '@/lib/utils'
+import { formatRanges, mergeRanges, pageCount, parseRanges, rangeLabel, rangesProblem, type PageRange } from './pageMarks'
 
 const USE_HINTS: Record<Uso, string> = {
   guida: 'Guida: fonte principale',
@@ -63,38 +64,129 @@ export function UseOptions({ value, onChange, unavailable = {}, off, className }
   )
 }
 
+/**
+ * Pagine scelte come chip (un chip per intervallo) più un campo per scriverne altri a mano:
+ * virgola, spazio o Invio chiudono il pezzo («7-9», «12»); anche «1-3, 7-9» incollato.
+ */
+function RangesInput({
+  value,
+  total,
+  onChange,
+}: {
+  value: string | number[] | null | undefined
+  total: number | null
+  onChange: (value: string | null) => void
+}) {
+  const ranges = parseRanges(value)
+  const [draft, setDraft] = useState('')
+  const draftRanges = parseRanges(draft)
+  const problem = rangesProblem([...ranges, ...draftRanges], total)
+  const commit = (text: string) => {
+    const typed = parseRanges(text)
+    if (typed.length === 0) {
+      setDraft('')
+      return
+    }
+    const next = mergeRanges([...ranges, ...typed])
+    if (rangesProblem(next, total)) {
+      setDraft(text.trim())
+      return
+    }
+    setDraft('')
+    onChange(formatRanges(next))
+  }
+  const remove = (index: number) => {
+    const next = ranges.filter((_, i) => i !== index)
+    onChange(formatRanges(next))
+  }
+  const summary = total ? `${pageCount(ranges)} di ${total} pagine` : undefined
+  return (
+    <div
+      className={cn(
+        'flex h-7 max-w-[16rem] min-w-[7.5rem] items-center gap-1 overflow-x-auto rounded-md border bg-card px-1 focus-within:outline-2 focus-within:outline-ring',
+        problem && 'border-danger',
+      )}
+      title={problem ?? summary}
+      data-testid="pages-ranges"
+    >
+      {ranges.map((range: PageRange, index) => (
+        <span
+          key={`${range[0]}-${range[1]}`}
+          className="inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full bg-primary pl-2 pr-0.5 text-[11px] font-medium tabular-nums text-primary-foreground"
+          data-testid="pages-chip"
+        >
+          {rangeLabel(range)}
+          <button
+            type="button"
+            aria-label={`Togli pagine ${rangeLabel(range)}`}
+            onClick={() => remove(index)}
+            className="inline-flex size-4 items-center justify-center rounded-full hover:bg-background/40"
+          >
+            ×
+          </button>
+        </span>
+      ))}
+      <input
+        aria-label="Pagine scelte"
+        aria-invalid={problem ? true : undefined}
+        inputMode="numeric"
+        value={draft}
+        placeholder={ranges.length ? '' : 'es. 1-3, 7'}
+        onChange={(event) => {
+          const text = event.target.value.replace(/[^0-9,;\s–-]/g, '')
+          // Virgola o spazio dopo un pezzo completo: diventa chip.
+          if (/[,;\s]$/.test(text) && parseRanges(text).length > 0) commit(text)
+          else setDraft(text)
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            commit(draft)
+          } else if (event.key === 'Backspace' && draft === '' && ranges.length > 0) {
+            event.preventDefault()
+            remove(ranges.length - 1)
+          }
+        }}
+        onBlur={() => commit(draft)}
+        onPaste={(event) => {
+          const text = event.clipboardData.getData('text')
+          if (parseRanges(text).length === 0) return
+          event.preventDefault()
+          commit(`${draft}${text}`)
+        }}
+        className="h-5 min-w-10 flex-1 bg-transparent px-0.5 text-meta tabular-nums outline-none placeholder:text-muted-foreground"
+      />
+    </div>
+  )
+}
+
 export function PagesOptions({ value, total, onChange }: { value: string | number[] | null | undefined; total: number | null; onChange: (value: string | null) => void }) {
-  const range = pageRange(value)
-  const [from, to] = range ?? [1, total ?? 1]
-  const set = (a: number, b: number) => onChange(`${a}-${b}`)
+  const ranges = parseRanges(value)
+  // Tolto l'ultimo chip il campo resta aperto, vuoto, per scrivere gli intervalli da capo.
+  const [typing, setTyping] = useState(false)
+  const some = ranges.length > 0
+  const open = some || typing
   return (
     <div className="flex items-center gap-1.5 text-meta sm:min-w-[11.25rem]">
       <Segmented label="Pagine">
-        <IconButton icon={Files} label="Tutte le pagine" active={!range} aria-pressed={!range} onClick={() => onChange(null)} />
-        <IconButton icon={Brackets} label="Intervallo di pagine" active={!!range} aria-pressed={!!range} onClick={() => set(from, to)} />
+        <IconButton icon={Files} label="Tutte le pagine" active={!open} aria-pressed={!open} onClick={() => { setTyping(false); onChange(null) }} />
+        <IconButton
+          icon={Brackets}
+          label="Intervallo di pagine"
+          active={open}
+          aria-pressed={open}
+          onClick={() => { if (!open) onChange(formatRanges([[1, total ?? 1]])) }}
+        />
       </Segmented>
-      {range && (
-        <div className="flex items-center gap-1">
-          <input
-            aria-label="Da"
-            type="number"
-            min={1}
-            max={total ?? undefined}
-            value={from}
-            onChange={(e) => set(Number(e.target.value) || 1, to)}
-            className="no-spinner h-7 w-10 rounded-md border bg-card px-1 text-center text-meta tabular-nums"
-          />
-          <span aria-hidden className="text-muted-foreground">–</span>
-          <input
-            aria-label="A"
-            type="number"
-            min={from}
-            max={total ?? undefined}
-            value={to}
-            onChange={(e) => set(from, Number(e.target.value) || from)}
-            className="no-spinner h-7 w-10 rounded-md border bg-card px-1 text-center text-meta tabular-nums"
-          />
-        </div>
+      {open && (
+        <RangesInput
+          value={value}
+          total={total}
+          onChange={(next) => {
+            setTyping(next === null)
+            onChange(next)
+          }}
+        />
       )}
     </div>
   )

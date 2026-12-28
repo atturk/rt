@@ -3,9 +3,133 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { PdfSession } from '@/lib/pdf'
 import { cn } from '@/lib/utils'
-import { clickPage, pageMarks, removeMark, type PageMarks, type PendingMark } from './pageMarks'
+import { clickPage, formatRanges, hoverRange, pageMarks, rangeLabel, removeMark, type PageMarks, type PendingMark } from './pageMarks'
 
-const BLOCKED_HINT = "Togli Inizio o Fine per cambiare l'intervallo"
+const MULTI_KEY_HINT = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl'
+const blockedHint = () => `${MULTI_KEY_HINT} + clic per aggiungere un altro intervallo`
+
+type RemoveWhich = 'start' | 'end' | 'both' | 'pending'
+
+type TileState = {
+  /** Estremo di un intervallo chiuso o in attesa: bordo pieno. */
+  edge: boolean
+  /** Dentro un intervallo chiuso. */
+  inside: boolean
+  /** Dentro l'intervallo che si sta piazzando col mouse. */
+  preview: boolean
+  tag: { label: string; ghost: boolean; which: RemoveWhich; rangeIndex: number; removeLabel: string } | null
+  count: number | null
+}
+
+/** Cosa mostra una pagina: intervalli chiusi, estremo in attesa e anteprima on hover. */
+function tileState(page: number, marks: PageMarks, hover: number | null): TileState {
+  const rangeIndex = marks.ranges.findIndex(([a, b]) => page >= a && page <= b)
+  const range = rangeIndex >= 0 ? marks.ranges[rangeIndex] : null
+  const isStart = range?.[0] === page
+  const isEnd = range?.[1] === page
+  const pendingHere = marks.pending?.page === page
+  const preview = hoverRange(marks.pending, hover)
+  const inPreview = Boolean(preview && page >= preview[0] && page <= preview[1])
+  const state: TileState = {
+    edge: isStart || isEnd || pendingHere,
+    inside: Boolean(range),
+    preview: inPreview && !pendingHere,
+    tag: null,
+    count: null,
+  }
+  if (range && (isStart || isEnd)) {
+    const both = isStart && isEnd
+    state.tag = {
+      label: both ? 'Inizio · Fine' : isStart ? 'Inizio' : 'Fine',
+      ghost: false,
+      which: both ? 'both' : isStart ? 'start' : 'end',
+      rangeIndex,
+      removeLabel: both ? 'Rimuovi intervallo' : isStart ? 'Rimuovi Inizio' : 'Rimuovi Fine',
+    }
+  }
+  if (pendingHere && marks.pending) {
+    const isPendingStart = marks.pending.kind === 'start'
+    state.tag = {
+      label: isPendingStart ? 'Inizio' : 'Fine',
+      ghost: false,
+      which: 'pending',
+      rangeIndex: -1,
+      removeLabel: isPendingStart ? 'Rimuovi Inizio' : 'Rimuovi Fine',
+    }
+  }
+  if (preview && marks.pending && hover === page && !pendingHere) {
+    state.tag = {
+      label: page > marks.pending.page ? 'Fine' : 'Inizio',
+      ghost: true,
+      which: 'pending',
+      rangeIndex: -1,
+      removeLabel: '',
+    }
+    state.count = preview[1] - preview[0] + 1
+  }
+  return state
+}
+
+function tileClass(state: TileState): string {
+  if (state.edge) return 'border-2 border-link bg-link/25'
+  if (state.preview) return 'border border-dashed border-link bg-link/10'
+  if (state.inside) return 'border-link bg-link/15'
+  return 'border-border bg-card'
+}
+
+function MarkTag({
+  tag,
+  onRemove,
+  className,
+}: {
+  tag: NonNullable<TileState['tag']>
+  onRemove: (which: RemoveWhich, rangeIndex: number) => void
+  className?: string
+}) {
+  return (
+    <span
+      className={cn(
+        'absolute z-10 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium shadow-xs',
+        tag.ghost
+          ? 'pointer-events-none border border-dashed border-link bg-card text-link'
+          : 'bg-link text-background',
+        className,
+      )}
+      data-testid={
+        tag.ghost
+          ? 'page-mark-hover'
+          : tag.which === 'both' ? 'page-mark-both' : tag.label === 'Inizio' ? 'page-mark-start' : 'page-mark-end'
+      }
+    >
+      <Flag className="size-2.5" aria-hidden />
+      <span>{tag.label}</span>
+      {!tag.ghost && (
+        <button
+          type="button"
+          aria-label={tag.removeLabel}
+          onClick={(event) => {
+            event.stopPropagation()
+            onRemove(tag.which, tag.rangeIndex)
+          }}
+          className="rounded-xs p-0.5 hover:bg-background/20"
+        >
+          <X className="size-2.5" aria-hidden />
+        </button>
+      )}
+    </span>
+  )
+}
+
+function CountBadge({ count }: { count: number }) {
+  return (
+    <span
+      className="pointer-events-none absolute top-1.5 right-1.5 z-10 rounded-full border border-link bg-card px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-link shadow-xs"
+      data-testid="page-hover-count"
+    >
+      {count === 1 ? '1 pagina' : `${count} pagine`}
+    </span>
+  )
+}
 
 export type PreviewView = 'griglia' | 'singola'
 
@@ -131,7 +255,7 @@ function SinglePageView({
   pdfSession,
   marks,
   showSelection,
-  bothSet,
+  blocked,
   onPageClick,
   onRemoveMark,
   onPageChange,
@@ -145,9 +269,9 @@ function SinglePageView({
   pdfSession: PdfSession
   marks: PageMarks
   showSelection: boolean
-  bothSet: boolean
-  onPageClick: (page: number) => void
-  onRemoveMark: (which: 'start' | 'end' | 'both') => void
+  blocked: boolean
+  onPageClick: (page: number, multi: boolean) => void
+  onRemoveMark: (which: RemoveWhich, rangeIndex: number) => void
   onPageChange: (page: number) => void
 }) {
   const boxRef = useRef<HTMLDivElement>(null)
@@ -205,50 +329,23 @@ function SinglePageView({
     ? `/api/v1/archive/${archiveSha}/pages/${pageNumber}.png`
     : null
 
-  const isStart = showSelection && marks.start === pageNumber
-  const isEnd = showSelection && marks.end === pageNumber
-  const isBoth = isStart && isEnd
-  const inRange =
-    showSelection &&
-    marks.start !== null &&
-    marks.end !== null &&
-    pageNumber >= marks.start &&
-    pageNumber <= marks.end
+  const state = showSelection ? tileState(pageNumber, marks, null) : null
 
   return (
     <div ref={boxRef} className="flex flex-col items-center gap-2" data-testid="pdf-single-page">
       <div
         data-testid={`preview-single-page-${pageNumber}`}
-        title={bothSet && showSelection ? BLOCKED_HINT : undefined}
+        title={blocked ? blockedHint() : undefined}
         className={cn(
           'relative flex w-full flex-col items-center justify-center rounded-md border p-1 transition-colors',
-          isStart || isEnd ? 'border-2 border-link bg-link/25' : inRange ? 'border-link bg-link/15' : 'border-border bg-card',
+          state ? tileClass(state) : 'border-border bg-card',
         )}
       >
-        {(isStart || isEnd) && (
-          <span
-            className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded bg-link px-1.5 py-0.5 text-[10px] font-medium text-background shadow-xs"
-            data-testid={isBoth ? 'page-mark-both' : isStart ? 'page-mark-start' : 'page-mark-end'}
-          >
-            <Flag className="size-2.5" aria-hidden />
-            <span>{isBoth ? 'Inizio · Fine' : isStart ? 'Inizio' : 'Fine'}</span>
-            <button
-              type="button"
-              aria-label={isBoth ? 'Rimuovi intervallo' : isStart ? 'Rimuovi Inizio' : 'Rimuovi Fine'}
-              onClick={(event) => {
-                event.stopPropagation()
-                onRemoveMark(isBoth ? 'both' : isStart ? 'start' : 'end')
-              }}
-              className="rounded-xs p-0.5 hover:bg-background/20"
-            >
-              <X className="size-2.5" aria-hidden />
-            </button>
-          </span>
-        )}
+        {state?.tag && <MarkTag tag={state.tag} onRemove={onRemoveMark} className="top-2 left-2" />}
         <button
           type="button"
           aria-label={`Pagina ${pageNumber}`}
-          onClick={() => onPageClick(pageNumber)}
+          onClick={(event) => onPageClick(pageNumber, event.metaKey || event.ctrlKey)}
           className={cn(
             'flex w-full items-center justify-center overflow-hidden rounded bg-muted/40',
             showSelection ? 'cursor-pointer' : 'cursor-default',
@@ -296,9 +393,9 @@ function SinglePageView({
             <ChevronRight className="size-4" aria-hidden />
           </button>
         </div>
-        {marks.start !== null && marks.end !== null && (
+        {marks.ranges.length > 0 && (
           <span className="text-[11px] tabular-nums text-muted-foreground">
-            Intervallo {marks.start}–{marks.end}
+            {marks.ranges.length === 1 ? 'Intervallo' : 'Intervalli'} {marks.ranges.map(rangeLabel).join(', ')}
           </span>
         )}
       </div>
@@ -327,7 +424,8 @@ export function PdfPages({
 }: PdfPagesProps) {
   const isPdf = !archiveOnly && /\.pdf$/i.test(file.name)
   const [pdfMeta, setPdfMeta] = useState<{ file: File; numPages: number | null; failed: boolean } | null>(null)
-  const [blockedHint, setBlockedHint] = useState(false)
+  const [showBlocked, setShowBlocked] = useState(false)
+  const [hoverPage, setHoverPage] = useState<number | null>(null)
   const tileRefs = useRef<Map<number, HTMLDivElement>>(new Map())
   const initialScrolledFileRef = useRef<File | null>(null)
   const lastScrollSeqRef = useRef(0)
@@ -353,7 +451,7 @@ export function PdfPages({
   const pdfFailed = isPdf && Boolean(activePdfMeta?.failed)
   const count = isPdf ? (activePdfMeta?.numPages ?? total) : total
   const marks = pageMarks(pagine, pending)
-  const bothSet = marks.start !== null && marks.end !== null
+  const closed = marks.ranges.length > 0 && !marks.pending
 
   useEffect(() => {
     if (view !== 'griglia' || count === null) return
@@ -393,22 +491,26 @@ export function PdfPages({
   const pageNumbers = Array.from({ length: count }, (_, i) => i + 1)
   const activePage = Math.min(Math.max(1, currentPage), count)
 
-  const handlePageClick = (pageNumber: number) => {
+  const handlePageClick = (pageNumber: number, multi: boolean) => {
     if (!showSelection) return
     userMarkedRef.current = true
-    const next = clickPage(pagine, pending, pageNumber)
+    const next = clickPage(pagine, pending, pageNumber, { multi })
     if (next.blocked) {
-      setBlockedHint(true)
+      setShowBlocked(true)
       return
     }
-    setBlockedHint(false)
+    setShowBlocked(false)
     onChangeRange(next.pagine, next.pending)
   }
 
-  const handleRemoveMark = (which: 'start' | 'end' | 'both') => {
+  const handleRemoveMark = (which: RemoveWhich, rangeIndex: number) => {
     userMarkedRef.current = true
-    setBlockedHint(false)
-    const next = removeMark(pagine, pending, which)
+    setShowBlocked(false)
+    if (which === 'pending') {
+      onChangeRange(formatRanges(marks.ranges), null)
+      return
+    }
+    const next = removeMark(pagine, pending, which, rangeIndex)
     onChangeRange(next.pagine, next.pending)
   }
 
@@ -417,9 +519,9 @@ export function PdfPages({
       {pdfFailed && (
         <p className="text-meta text-muted-foreground">Anteprima non disponibile</p>
       )}
-      {blockedHint && bothSet && showSelection && (
+      {showBlocked && closed && showSelection && (
         <p className="text-[11px] text-muted-foreground" role="status">
-          {BLOCKED_HINT}
+          {blockedHint()}
         </p>
       )}
       {view === 'singola' ? (
@@ -433,7 +535,7 @@ export function PdfPages({
           pdfSession={pdfSession}
           marks={marks}
           showSelection={showSelection}
-          bothSet={bothSet}
+          blocked={closed && showSelection}
           onPageClick={handlePageClick}
           onRemoveMark={handleRemoveMark}
           onPageChange={(next) => onPageChange?.(next)}
@@ -441,20 +543,12 @@ export function PdfPages({
       ) : (
         <div
           className="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-2"
-          title={bothSet && showSelection ? BLOCKED_HINT : undefined}
+          title={closed && showSelection ? blockedHint() : undefined}
           data-testid="pdf-pages-grid"
+          onMouseLeave={() => setHoverPage(null)}
         >
           {pageNumbers.map((pageNumber) => {
-            const isStart = showSelection && marks.start === pageNumber
-            const isEnd = showSelection && marks.end === pageNumber
-            const isBoth = isStart && isEnd
-            const inRange =
-              showSelection &&
-              marks.start !== null &&
-              marks.end !== null &&
-              pageNumber >= marks.start &&
-              pageNumber <= marks.end
-
+            const state = showSelection ? tileState(pageNumber, marks, hoverPage) : null
             return (
               <div
                 key={pageNumber}
@@ -463,38 +557,23 @@ export function PdfPages({
                   else tileRefs.current.delete(pageNumber)
                 }}
                 data-testid={`preview-page-${pageNumber}`}
+                data-preview={state?.preview ? 'true' : undefined}
+                onMouseEnter={() => setHoverPage(pageNumber)}
                 className={cn(
-                  'relative flex flex-col rounded-md border p-1 transition-colors',
-                  isStart || isEnd ? 'border-2 border-link bg-link/25' : inRange ? 'border-link bg-link/15' : 'border-border bg-card',
+                  'relative flex flex-col rounded-md border p-1 transition-colors motion-reduce:transition-none',
+                  state ? tileClass(state) : 'border-border bg-card',
                 )}
               >
-                {(isStart || isEnd) && (
-                  <span
-                    className="absolute top-1.5 left-1.5 z-10 inline-flex items-center gap-1 rounded bg-link px-1.5 py-0.5 text-[10px] font-medium text-background shadow-xs"
-                    data-testid={isBoth ? 'page-mark-both' : isStart ? 'page-mark-start' : 'page-mark-end'}
-                  >
-                    <Flag className="size-2.5" aria-hidden />
-                    <span>{isBoth ? 'Inizio · Fine' : isStart ? 'Inizio' : 'Fine'}</span>
-                    <button
-                      type="button"
-                      aria-label={isBoth ? 'Rimuovi intervallo' : isStart ? 'Rimuovi Inizio' : 'Rimuovi Fine'}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        handleRemoveMark(isBoth ? 'both' : isStart ? 'start' : 'end')
-                      }}
-                      className="rounded-xs p-0.5 hover:bg-background/20"
-                    >
-                      <X className="size-2.5" aria-hidden />
-                    </button>
-                  </span>
-                )}
-                {badges?.[pageNumber] && (
+                {state?.tag && <MarkTag tag={state.tag} onRemove={handleRemoveMark} className="top-1.5 left-1.5" />}
+                {state?.count != null ? (
+                  <CountBadge count={state.count} />
+                ) : badges?.[pageNumber] ? (
                   <span className="absolute top-1.5 right-1.5 z-10">{badges[pageNumber]}</span>
-                )}
+                ) : null}
                 <button
                   type="button"
                   aria-label={`Pagina ${pageNumber}`}
-                  onClick={() => handlePageClick(pageNumber)}
+                  onClick={(event) => handlePageClick(pageNumber, event.metaKey || event.ctrlKey)}
                   className={cn(
                     'flex w-full flex-col items-center gap-1 text-left',
                     showSelection ? 'cursor-pointer' : 'cursor-default',
