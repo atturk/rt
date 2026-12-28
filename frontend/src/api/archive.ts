@@ -92,7 +92,7 @@ export async function fileFacts(file: File): Promise<FileFacts> {
       pagine_totali: entry?.pagine_totali ?? inspected.pagine_totali,
       estrai: entry?.estrai ?? inspected.estrai,
       anteprima: inspected.anteprima ?? null,
-      slide_pronte: inspected.slide_pronte ?? false,
+      ...(inspected.slide_pronte ? { slide_pronte: true } : {}),
     }
   } catch {
     return entry

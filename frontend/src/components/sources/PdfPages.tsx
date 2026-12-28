@@ -123,7 +123,7 @@ function MarkTag({
 function CountBadge({ count }: { count: number }) {
   return (
     <span
-      className="pointer-events-none absolute top-1.5 right-1.5 z-10 rounded-full border border-link bg-card px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-link shadow-xs"
+      className="pointer-events-none absolute right-1.5 bottom-7 z-10 rounded-full border border-link bg-card px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-link shadow-xs"
       data-testid="page-hover-count"
     >
       {count === 1 ? '1 pagina' : `${count} pagine`}

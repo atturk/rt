@@ -31,7 +31,7 @@ test('audio: materia, docente, data di oggi, Avvia e si arriva alla lezione con 
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   })
   await expect(dialog.getByLabel(/^Data/)).toHaveValue(today)
-  await expect(dialog.getByText('Data · oggi')).toBeVisible()
+  await expect(dialog.getByText('oggi ·')).toBeVisible()
   await dialog.getByLabel('Materia').fill('EMBRIOLOGIA')
   await dialog.getByLabel('Docente').fill('Neri')
   await startNewLesson(page, dialog)
