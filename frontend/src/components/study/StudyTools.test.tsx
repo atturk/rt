@@ -166,7 +166,8 @@ describe('lettura veloce', () => {
     expect(screen.getByRole('button', { name: 'Impostazioni della lettura veloce' })).toHaveFocus()
   })
 
-  it('il testo intorno si vede solo in pausa', async () => {
+  it('con «Mentre leggi» a 0 il testo intorno si vede solo in pausa', async () => {
+    localStorage.setItem('rt-pref:study.rsvp', JSON.stringify({ liveWall: 0 }))
     await open()
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     expect(screen.getByTestId('speed-reader-word')).toHaveTextContent('Poi,')

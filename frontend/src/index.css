@@ -1188,6 +1188,10 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
 .rt-rsvp-wall-measure.rt-rsvp-lines { position: absolute; display: block; width: auto; height: auto; overflow: visible; mask-image: none; visibility: hidden; pointer-events: none; white-space: nowrap; top: 0; left: 0; }
 .rt-rsvp-wall-measure > * { display: inline-block; }
 .rt-rsvp-pilcrow { opacity: .45; }
+.rt-rsvp-live { transition: opacity 200ms; }
+.rt-rsvp-live-track { display: flex; flex-direction: column; flex: none; }
+.rt-rsvp-lines[data-side="before"] > .rt-rsvp-live-track { margin-top: auto; }
+.rt-rsvp-wall-hidden { visibility: hidden; }
 .rt-rsvp-wall-focus { color: var(--rsvp-focus, var(--link)); font-weight: 600; }
 /* Pausa da scorrere: tutto il testo dell'unità, sfumato ai bordi. */
 .rt-rsvp-browse {
