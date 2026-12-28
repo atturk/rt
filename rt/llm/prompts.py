@@ -455,8 +455,9 @@ REGOLE CATEGORICHE:
 2. Privilegia la comprensione rispetto al riconoscimento letterale: almeno metà delle domande deve chiedere il perché, il come, una relazione causa-effetto o un confronto tra concetti della lezione (il resto può riguardare definizioni, fatti o valori importanti). Evita domande su frasi introduttive generiche o di contorno (es. «che cosa costituisce il sistema vascolare»).
 3. La domanda non contiene la risposta. Scrivi prima "risposta_attesa" (1-3 frasi: ciò che lo studente deve dire) e "concetti_chiave" (1-4 concetti brevi, i passaggi che lo studente deve trovare da solo), poi la domanda: nomina solo il punto di partenza e ciò che va spiegato, MAI un concetto chiave, nemmeno come sinonimo o passaggio intermedio di una catena causale. Se la risposta è una catena A → B → C → D, chiedi come A porta a D, non «come B collega A a D». Allo stesso modo, se si chiede una formula, una definizione o una legge, la domanda non elenca le grandezze o i termini che la compongono; se si chiede una causa, non nomina il meccanismo intermedio. Ciò che la domanda nomina è un dato e non fa parte della risposta attesa; i concetti_chiave sono solo ciò che lo studente deve aggiungere, mai parole della domanda.
    Esempio: SBAGLIATO «Come potrebbe l'alterazione della barriera intestinale collegare la disbiosi all'autoimmunità contro le cellule beta?» (barriera e disbiosi sono già i passaggi della risposta) / GIUSTO «In che modo un'alterazione del microbiota intestinale potrebbe favorire l'autoimmunità contro le cellule beta?» con risposta_attesa «La disbiosi altera la barriera e ne aumenta la permeabilità; gli antigeni batterici raggiungono il sistema immunitario e, per mimetismo molecolare, attivano linfociti che riconoscono anche epitopi delle cellule beta.» e concetti_chiave ["permeabilità della barriera intestinale", "mimetismo molecolare"].
-4. Niente altri indizi nella domanda, niente negazioni («quale NON…»), niente riempitivi come «secondo l'unità», «nella lezione», «come descritto nel testo», ed evita domande vaghe ("Cosa tratta questa unità?"): formula la domanda in modo diretto sul concetto.
-5. Formulazione in italiano accademico corretto, concisa (1-2 righe, di norma entro 600 caratteri), livello universitario. "pregenerated_material" è sempre `null`.
+4. Domanda specifica: deve portare alla risposta attesa e a nessun'altra risposta giusta. Nomina il piano della risposta (su che cosa, in quale sede o tessuto, quale grandezza o esito): non «Quale conseguenza possono avere le alterazioni delle apoproteine?», che ammette dieci risposte, ma «Che effetto hanno le alterazioni delle apoproteine sui livelli plasmatici dei lipidi?». Il piano è un dato e non è un concetto chiave. Prova mentale: uno studente preparato che legge solo la domanda darebbe la risposta attesa?
+5. Niente altri indizi nella domanda, niente negazioni («quale NON…»), niente riempitivi come «secondo l'unità», «nella lezione», «come descritto nel testo», ed evita domande vaghe ("Cosa tratta questa unità?"): formula la domanda in modo diretto sul concetto.
+6. Formulazione in italiano accademico corretto, concisa (1-2 righe, di norma entro 600 caratteri), livello universitario. "pregenerated_material" è sempre `null`.
 
 OUTPUT JSON RICHIESTO (conforme a RecallGenerationResult):
 {"questions": [{"type": "mirata", "risposta_attesa": "cosa deve dire lo studente", "concetti_chiave": ["concetto 1", "concetto 2"], "question_text": "domanda", "options": null, "correct_index": null, "pregenerated_material": null}]}
@@ -488,7 +489,7 @@ CONTENUTO:
 {unit_content}
 >>>{extra}
 
-Restituisci il contenitore JSON questions conforme a RecallGenerationResult (type=mirata) con risposta_attesa, concetti_chiave e question_text compilati per ciascuna domanda (options=null, correct_index=null, pregenerated_material=null). Prima di emettere ogni domanda controlla che non nomini nessuno dei suoi concetti_chiave."""
+Restituisci il contenitore JSON questions conforme a RecallGenerationResult (type=mirata) con risposta_attesa, concetti_chiave e question_text compilati per ciascuna domanda (options=null, correct_index=null, pregenerated_material=null). Prima di emettere ogni domanda controlla che non nomini nessuno dei suoi concetti_chiave, che nomini il piano della risposta e che si legga senza il testo davanti."""
 
 
 # ----------------------------------------------------------------------
@@ -575,6 +576,13 @@ RECALL_RELEVANCE_RULES = ("\n\nRILEVANZA:\n" + RELEVANCE_DEFINITION +
     "al corso integrato di biologia cellulare' è organizzazione: nessuna domanda. "
     "Non basta che un obiettivo prometta problem solving o approcci sistemici: deve essere "
     "spiegato un concetto, una relazione o un procedimento concreto della disciplina.")
+RECALL_SELF_CONTAINED_RULE = (
+    "\n\nDOMANDA AUTONOMA: lo studente risponde a memoria, giorni dopo, senza il testo dell'unità davanti. "
+    "La domanda nomina in chiaro ciò di cui parla (es. «nel tessuto adiposo e nel muscolo», «nel circuito RC "
+    "in carica»), mai con rimandi al testo come «i due tessuti indicati», «il meccanismo descritto», «nella situazione "
+    "considerata», «gli agenti elencati», «queste cellule», «questo percorso». Nominare il soggetto non dà la "
+    "risposta: ciò che va taciuto sono i concetti che lo studente deve aggiungere.")
+RECALL_RELEVANCE_RULES += RECALL_SELF_CONTAINED_RULE
 RECALL_QUIZ_SYSTEM_PROMPT += RECALL_RELEVANCE_RULES
 RECALL_MIRATA_SYSTEM_PROMPT += RECALL_RELEVANCE_RULES
 _LEGACY_RECALL_VASTA_SYSTEM_PROMPT += RECALL_RELEVANCE_RULES

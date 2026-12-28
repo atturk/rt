@@ -127,3 +127,19 @@ def test_riscrittura_quiz_indovinabili_tiene_solo_le_verificate(monkeypatch):
     monkeypatch.setattr(recall_rules, "load_config", lambda: RTConfig())  # spento di default
     monkeypatch.setattr(recall_rules, "_llm_call", lambda **kw: (_ for _ in ()).throw(AssertionError("chiamata")))
     recall_rules.rewrite_guessable(q, "testo")
+
+
+def test_domanda_che_rimanda_a_un_testo_non_visto_viene_scartata():
+    from rt.pipeline.recall_checks import question_issue, unseen_text_ref
+    from rt.llm import prompts
+    assert unseen_text_ref("In che modo differisce la destinazione degli acidi grassi nei due tessuti indicati?")
+    assert unseen_text_ref("Come si ricava, per il circuito descritto, la legge della tensione?")
+    assert unseen_text_ref("Quale relazione esprime la carica totale di un'armatura nel caso considerato?")
+    assert not unseen_text_ref("Quale grandezza è indicata con τ nella soluzione del circuito RC?")
+    assert not unseen_text_ref("Come cambia il moto descritto da un'equazione del secondo ordine?")
+    assert not unseen_text_ref("In che modo differisce la destinazione degli acidi grassi tra tessuto adiposo e muscolo?")
+    q = {"type": "mirata", "question_text": "In che modo differisce la destinazione degli acidi grassi nei due tessuti indicati?",
+         "concetti_chiave": ["accumulo come trigliceridi"], "risposta_attesa": "x"}
+    assert question_issue(q) == 'rimando al testo'
+    for p in (prompts.RECALL_MIRATA_SYSTEM_PROMPT, prompts.RECALL_QUIZ_SYSTEM_PROMPT, prompts.RECALL_VASTA_SYSTEM_PROMPT):
+        assert "DOMANDA AUTONOMA" in p
