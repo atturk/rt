@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { archiveApi } from '@/api/archive'
 import { api } from '@/api/client'
 import type { PdfSession } from '@/lib/pdf'
 import { SourcePreview } from './SourcePreview'
@@ -37,6 +38,33 @@ describe('SourcePreview', () => {
       if (name) prefs[name] = opts.body
       return Promise.resolve(ok(undefined))
     }) as never)
+  })
+
+  it('PPTX nuovo: avviso con tooltip e «Converti ora» mostra le slide vere; se già convertita arrivano da sole', async () => {
+    const pdfSession = makePdfSession(3)
+    const converted = new File(['%PDF'], 'slide.pdf', { type: 'application/pdf' })
+    const convert = vi.spyOn(archiveApi, 'slidesPreview').mockResolvedValue(converted)
+    const pptx = new File(['pptx'], 'slide.pptx')
+    const facts = { entry: null, pagine_totali: 3, estrai: 'immagini' as const, anteprima: null }
+    const { unmount } = renderWithClient(
+      <SourcePreview file={pptx} selectedCount={1} facts={facts} factsLoading={false} pdfSession={pdfSession}
+        pagine={null} pending={null} onChangeRange={vi.fn()} />,
+    )
+    expect(screen.getByTestId('pptx-new-notice')).toHaveTextContent('PPTX nuovo')
+    // Le miniature senza conversione mostrano solo il numero, non «Diapositiva».
+    expect(screen.queryByText(/Diapositiva/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Converti ora per vedere le slide' }))
+    expect(convert).toHaveBeenCalledWith(pptx)
+    await waitFor(() => expect(screen.queryByTestId('pptx-new-notice')).toBeNull())
+    await waitFor(() => expect(pdfSession.getPageCount).toHaveBeenCalledWith(converted))
+    unmount()
+
+    convert.mockClear()
+    renderWithClient(
+      <SourcePreview file={new File(['pptx2'], 'altre.pptx')} selectedCount={1} facts={{ ...facts, slide_pronte: true }}
+        factsLoading={false} pdfSession={pdfSession} pagine={null} pending={null} onChangeRange={vi.fn()} />,
+    )
+    await waitFor(() => expect(convert).toHaveBeenCalledTimes(1))
   })
 
   it('mostra i pulsanti Griglia/Pagina singola solo per PDF e PPTX', () => {

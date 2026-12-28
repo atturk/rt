@@ -237,9 +237,7 @@ function PageTileContent({
           onError={() => setImgFailed(tileKey)}
         />
       ) : (
-        <span className="px-1 text-center text-[11px] text-muted-foreground">
-          {isPdf ? `Pagina ${pageNumber}` : `Diapositiva ${pageNumber}`}
-        </span>
+        isPdf && <span className="px-1 text-center text-[11px] text-muted-foreground">{`Pagina ${pageNumber}`}</span>
       )}
     </div>
   )

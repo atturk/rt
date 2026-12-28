@@ -343,3 +343,61 @@ def test_audio_without_transcript_gets_duration_and_is_playable(api_client, arch
 def test_audio_route_rejects_non_audio(api_client, archive_lesson):
     lid, directory, source, root = archive_lesson
     assert api_client.get(f'/api/v1/archive/{source.impronta}/audio').status_code == 404
+
+
+def test_slides_preview_converts_once_and_lesson_reuses_it(api_client, tmp_path, monkeypatch):
+    import os
+    from contextlib import contextmanager
+    from pptx import Presentation
+    import pymupdf as fitz
+    from rt.core import materials
+
+    data_dir = tmp_path / 'rt-data'
+    data_dir.mkdir()
+    monkeypatch.setenv('RT_DATA_DIR', str(data_dir))
+    monkeypatch.setenv('HOME', str(tmp_path))
+    deck = Presentation()
+    for _ in range(2):
+        deck.slides.add_slide(deck.slide_layouts[6])
+    path = tmp_path / 'lezione.pptx'
+    deck.save(path)
+    data = path.read_bytes()
+
+    calls = []
+    page = fitz.open()
+    page.new_page(width=80, height=60)
+    png = page[0].get_pixmap().tobytes('png')
+
+    @contextmanager
+    def fake_render(real, count):
+        calls.append(count)
+        yield (lambda i: png) if os.environ.get('RT_TEST_SLIDES') != 'no' else None
+
+    monkeypatch.setattr(materials, '_render_slides', fake_render)
+
+    before = api_client.post('/api/v1/archive/inspect', files={'file': ('lezione.pptx', data)})
+    assert before.status_code == 200 and before.json()['slide_pronte'] is False
+
+    monkeypatch.setenv('RT_TEST_SLIDES', 'no')
+    missing = api_client.post('/api/v1/archive/slides-preview', files={'file': ('lezione.pptx', data)})
+    assert missing.status_code == 409 and missing.json()['error']['code'] == 'slides_unavailable'
+
+    monkeypatch.delenv('RT_TEST_SLIDES')
+    res = api_client.post('/api/v1/archive/slides-preview', files={'file': ('lezione.pptx', data)})
+    assert res.status_code == 200, res.text
+    assert res.headers['content-type'] == 'application/pdf'
+    assert len(fitz.open(stream=res.content, filetype='pdf')) == 2
+    assert api_client.post('/api/v1/archive/inspect', files={'file': ('lezione.pptx', data)}).json()['slide_pronte'] is True
+
+    # Seconda richiesta e creazione della lezione: niente nuova conversione.
+    calls.clear()
+    assert api_client.post('/api/v1/archive/slides-preview', files={'file': ('lezione.pptx', data)}).status_code == 200
+    with materials._quicklook_slides(str(path), 2) as render:
+        assert render(0).startswith(b'\x89PNG')
+    assert calls == []
+    # Con un numero di slide diverso la copia non vale.
+    with materials._quicklook_slides(str(path), 3):
+        pass
+    assert calls == [3]
+
+    assert api_client.post('/api/v1/archive/slides-preview', files={'file': ('x.pdf', b'%PDF')}).status_code == 415

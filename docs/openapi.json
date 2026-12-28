@@ -1404,6 +1404,20 @@
         "title": "Body_post_source_api_v1_lessons__lesson_id__sources_post",
         "type": "object"
       },
+      "Body_slides_preview_api_v1_archive_slides_preview_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_slides_preview_api_v1_archive_slides_preview_post",
+        "type": "object"
+      },
       "Body_transcribe_chat_audio_api_v1_lessons__lesson_id__chat_transcribe_post": {
         "properties": {
           "audio": {
@@ -6588,6 +6602,11 @@
               }
             ],
             "title": "Pagine Totali"
+          },
+          "slide_pronte": {
+            "default": false,
+            "title": "Slide Pronte",
+            "type": "boolean"
           }
         },
         "required": [
@@ -17070,6 +17089,89 @@
           }
         ],
         "summary": "Lookup",
+        "tags": [
+          "archivio"
+        ]
+      }
+    },
+    "/api/v1/archive/slides-preview": {
+      "post": {
+        "description": "Rende le slide sul computer (convertitore di RT, Keynote, PowerPoint o LibreOffice) e\nle tiene nell'archivio: alla creazione della lezione non si convertono di nuovo.",
+        "operationId": "slides_preview_api_v1_archive_slides_preview_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_slides_preview_api_v1_archive_slides_preview_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {}
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Converte una presentazione nuova in un PDF di immagini per le anteprime",
         "tags": [
           "archivio"
         ]

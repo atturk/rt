@@ -1,7 +1,10 @@
-import { ChevronDown, ChevronUp, LayoutGrid, RectangleHorizontal } from 'lucide-react'
+import { ChevronDown, ChevronUp, Images, LayoutGrid, LoaderCircle, RectangleHorizontal, TriangleAlert } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 
-import type { FileFacts } from '@/api/archive'
+import { archiveApi, type FileFacts } from '@/api/archive'
+import { errorMessage } from '@/api/client'
+import { useConverters } from '@/api/converters'
+import { IconButton } from '@/components/ui/icon-button'
 import { Tooltip } from '@/components/ui/tooltip'
 import type { PdfSession } from '@/lib/pdf'
 import { usePreference } from '@/lib/preferences'
@@ -202,6 +205,8 @@ function SourcePreviewBody({
   const [pageChoice, setPageChoice] = useState<number | null>(null)
   const [scrollTarget, setScrollTarget] = useState<{ page: number; seq: number } | null>(null)
   const [pdfCount, setPdfCount] = useState<number | null>(null)
+  const slides = useSlidesPreview(file, facts, archiveOnly)
+  const pagesFile = slides.file ?? file
 
   const isImage = isImageName(file.name)
   const isPlainText = /\.(txt|md)$/i.test(file.name)
@@ -259,6 +264,7 @@ function SourcePreviewBody({
           {selectedCount > 1 ? `Anteprima: ${file.name}` : 'Anteprima'}
         </span>
         <div className="flex items-center gap-1">
+          {slides.isNew && !slides.file && <NewPptxNotice slides={slides} />}
           {isPaged && (
             <div role="group" aria-label="Vista anteprima" className="flex items-center gap-0.5">
               <Tooltip content="Griglia" describe={false}>
@@ -318,7 +324,7 @@ function SourcePreviewBody({
           {isDocx && <DocxPreview facts={facts} loading={factsLoading} />}
           {isPaged && (
             <PdfPages
-              file={file}
+              file={pagesFile}
               total={facts?.pagine_totali ?? null}
               factsLoading={factsLoading}
               archiveSha={facts?.entry?.impronta ?? null}
@@ -341,6 +347,83 @@ function SourcePreviewBody({
       )}
     </div>
   )
+}
+
+const PPTX_NEW_HINT =
+  'Anteprime non ancora disponibili: la presentazione è nuova e RT la converte da sola quando crei la lezione. Se vuoi vedere subito le slide, usa il pulsante qui accanto.'
+
+type SlidesPreview = {
+  /** Presentazione mai vista dall'archivio: senza conversione non ha anteprime. */
+  isNew: boolean
+  file: File | null
+  converting: boolean
+  problem: string | null
+  unavailable: string | null
+  convert: () => void
+}
+
+/** Slide di una .pptx nuova convertite al volo per l'anteprima (stesse immagini della lezione). */
+function useSlidesPreview(file: File, facts: FileFacts | undefined, archiveOnly: boolean): SlidesPreview {
+  const isNew = !archiveOnly && /\.pptx$/i.test(file.name) && Boolean(facts) && !facts?.entry
+  const converters = useConverters()
+  const [state, setState] = useState<{ file: File; pdf: File | null; converting: boolean; problem: string | null }>({
+    file,
+    pdf: null,
+    converting: false,
+    problem: null,
+  })
+  const current = state.file === file ? state : { file, pdf: null, converting: false, problem: null }
+  const convert = () => {
+    if (current.converting) return
+    setState({ file, pdf: null, converting: true, problem: null })
+    archiveApi
+      .slidesPreview(file)
+      .then((pdf) => setState((prev) => (prev.file === file ? { file, pdf, converting: false, problem: null } : prev)))
+      .catch((error: unknown) =>
+        setState((prev) => (prev.file === file ? { file, pdf: null, converting: false, problem: errorMessage(error) } : prev)),
+      )
+  }
+  const ready = isNew && Boolean(facts?.slide_pronte)
+  useEffect(() => {
+    // Già convertita in passato: le anteprime arrivano subito, senza chiedere.
+    // oxlint-disable-next-line react/set-state-in-effect -- avvia la lettura del PDF già pronto nell'archivio
+    if (ready && !current.pdf && !current.converting && !current.problem) convert()
+  }, [ready, file]) // oxlint-disable-line react-hooks/exhaustive-deps -- una volta per file
+  const pptx = converters.data?.pptx
+  const unavailable = pptx && !pptx.available ? 'Il convertitore delle slide non è ancora pronto' : null
+  return { isNew, file: current.pdf, converting: current.converting, problem: current.problem, unavailable, convert }
+}
+
+function NewPptxNotice({ slides }: { slides: SlidesPreview }) {
+  return (
+    <>
+      <Tooltip content={slides.problem ?? PPTX_NEW_HINT} describe={false}>
+        {(trigger) => (
+          <span
+            {...trigger}
+            tabIndex={0}
+            data-testid="pptx-new-notice"
+            className="inline-flex h-6 items-center gap-1 rounded-md bg-warning-soft px-1.5 text-[11px] font-medium text-warning"
+          >
+            <TriangleAlert className="size-3.5" aria-hidden />
+            PPTX nuovo
+          </span>
+        )}
+      </Tooltip>
+      <IconButton
+        label={slides.converting ? 'Conversione in corso…' : 'Converti ora per vedere le slide'}
+        icon={slides.converting ? Spinner : Images}
+        unavailable={slides.unavailable}
+        className="size-6 min-w-6 [&_svg]:size-3.5"
+        onClick={slides.convert}
+        data-testid="pptx-convert"
+      />
+    </>
+  )
+}
+
+function Spinner({ className }: { className?: string }) {
+  return <LoaderCircle className={cn('animate-spin motion-reduce:animate-none', className)} aria-hidden />
 }
 
 export function SourcePreview(props: SourcePreviewProps) {

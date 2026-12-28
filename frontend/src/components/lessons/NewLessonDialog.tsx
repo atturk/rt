@@ -11,8 +11,10 @@ import {
   Archive,
   Check,
   Ban,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Clock,
   FileAudio,
   FileText,
   Image,
@@ -122,6 +124,13 @@ function levenshteinDistance(a: string, b: string): number {
   return dp[m][n]
 }
 
+/** Fino a 3 scelte rapide che contengono il testo scritto (nessuna se coincide già). */
+function quickPicks(options: readonly string[], typed: string): string[] {
+  const text = typed.trim().toLocaleLowerCase('it')
+  if (options.some((o) => o.toLocaleLowerCase('it') === text && text)) return []
+  return options.filter((o) => !text || o.toLocaleLowerCase('it').includes(text)).slice(0, 3)
+}
+
 function findSimilarSubject(input: string, subjectsList: string[]): string | null {
   const normInput = input.toLowerCase().replace(/\s+/g, '')
   const lowerInput = input.toLowerCase()
@@ -213,9 +222,18 @@ function sharedValue<T>(values: T[]): T | 'misto' {
   return values.every((v) => v === first) ? first : 'misto'
 }
 
-const field =
-  'mt-1.5 block min-h-10 w-full rounded-md border bg-card p-2 text-body text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring'
-const labelText = 'min-w-0 flex-1 text-meta text-muted-foreground'
+// Campi «morbidi» (4.3.15): fondo pieno, etichetta dentro, bordo d'accento solo col focus.
+const softField =
+  'flex h-14 min-w-0 cursor-text flex-col justify-center gap-0.5 rounded-lg border-[1.5px] border-transparent bg-muted px-3.5 transition-[background-color,border-color,box-shadow] focus-within:border-link focus-within:bg-card focus-within:shadow-[0_0_0_4px_var(--primary)] motion-reduce:transition-none'
+const softFieldDanger = 'border-danger focus-within:border-danger'
+const softLabel = 'text-[11px] leading-none text-muted-foreground'
+const softInput =
+  'w-full min-w-0 border-0 bg-transparent p-0 text-body text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-50'
+const pillField =
+  'inline-flex h-10 cursor-text items-center gap-2 rounded-full border-[1.5px] border-transparent bg-muted px-3.5 transition-[background-color,border-color,box-shadow] focus-within:border-link focus-within:bg-card focus-within:shadow-[0_0_0_4px_var(--primary)] motion-reduce:transition-none'
+const pillInput = 'border-0 bg-transparent p-0 text-body tabular-nums text-foreground outline-none disabled:opacity-50'
+const quickChip =
+  'inline-flex h-7 max-w-full cursor-pointer items-center truncate rounded-full bg-muted px-2.5 text-meta text-foreground transition-colors hover:bg-primary hover:text-primary-foreground disabled:opacity-50'
 
 /**
  * Popup Nuova lezione (4.2.5 con wireframe RT-import.html):
@@ -427,6 +445,8 @@ export function NewLessonDialog({
     ? subjectsQuery.data.map((s) => s.nome)
     : [...new Set((lessons.data ?? []).filter((l) => !l.is_sample).map((l) => l.materia).filter(Boolean))].sort()
   const teachers = useTeacherSuggestions(materia)
+  const subjectChips = quickPicks(subjects, materia)
+  const teacherChips = materia.trim() ? quickPicks(teachers, docente) : []
 
   const calendarDayQuery = useQuery({
     queryKey: calendarKeys.day(date),
@@ -1229,59 +1249,88 @@ export function NewLessonDialog({
               </div>
             )}
 
-            {/* Campi manuali */}
+            {/* Campi manuali: etichetta dentro il campo, materie e docenti già usati come scelte rapide */}
             <div
-              className={cn(
-                'mb-3 grid grid-cols-2 gap-2 sm:grid-cols-[minmax(200px,2fr)_minmax(130px,1.2fr)_minmax(120px,1.1fr)_minmax(90px,0.8fr)]',
-                showSlots && !allRecorded && 'hidden',
-              )}
+              className={cn('mb-3 flex flex-col gap-2', showSlots && !allRecorded && 'hidden')}
               data-testid="manual-fields"
             >
-              <label className={cn(labelText, 'col-span-2 sm:col-span-1')}>
-                Materia
-                <input
-                  className={cn(field, conflict && 'border-danger')}
-                  list={`${listId}-materie`}
-                  value={materia}
-                  required
-                  disabled={busy}
-                  aria-invalid={!!conflict}
-                  onChange={(e) => { setMateria(e.target.value); clearConflict() }}
-                />
-              </label>
-              <label className={cn(labelText, 'col-span-2 sm:col-span-1')}>
-                Docente
-                <input
-                  className={field}
-                  list={`${listId}-docenti`}
-                  value={docente}
-                  disabled={busy}
-                  onChange={(e) => { setDocente(e.target.value); clearConflict() }}
-                />
-              </label>
-              <label className={labelText}>
-                Data{date === today() && ' · oggi'}
-                <input
-                  className={cn(field, conflict && 'border-danger')}
-                  type="date"
-                  value={date}
-                  required
-                  disabled={busy}
-                  aria-invalid={!!conflict}
-                  onChange={(e) => { setDate(e.target.value); clearConflict() }}
-                />
-              </label>
-              <label className={labelText}>
-                Ora
-                <input
-                  className={cn(field, conflict && 'border-danger')}
-                  type="time"
-                  value={time}
-                  disabled={busy}
-                  aria-invalid={!!conflict}
-                  onChange={(e) => { setTime(e.target.value); clearConflict() }}
-                />
-              </label>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <label className={cn(softField, conflict && softFieldDanger)}>
+                    <span className={softLabel}>Materia</span>
+                    <input
+                      className={softInput}
+                      list={`${listId}-materie`}
+                      value={materia}
+                      required
+                      disabled={busy}
+                      aria-invalid={!!conflict}
+                      onChange={(e) => { setMateria(e.target.value); clearConflict() }}
+                    />
+                  </label>
+                  {subjectChips.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5" data-testid="subject-chips">
+                      {subjectChips.map((s) => (
+                        <button key={s} type="button" disabled={busy} className={quickChip}
+                          onClick={() => { setMateria(s); clearConflict() }}>
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <label className={softField}>
+                    <span className={softLabel}>Docente</span>
+                    <input
+                      className={softInput}
+                      list={`${listId}-docenti`}
+                      value={docente}
+                      placeholder="facoltativo"
+                      disabled={busy}
+                      onChange={(e) => { setDocente(e.target.value); clearConflict() }}
+                    />
+                  </label>
+                  {teacherChips.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5" data-testid="teacher-chips">
+                      {teacherChips.map((t) => (
+                        <button key={t} type="button" disabled={busy} className={quickChip}
+                          onClick={() => { setDocente(t); clearConflict() }}>
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className={cn(pillField, conflict && softFieldDanger)}>
+                  <CalendarDays className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="sr-only">Data</span>
+                  {date === today() && <span className="text-meta text-muted-foreground" aria-hidden>oggi ·</span>}
+                  <input
+                    className={pillInput}
+                    type="date"
+                    value={date}
+                    required
+                    disabled={busy}
+                    aria-invalid={!!conflict}
+                    onChange={(e) => { setDate(e.target.value); clearConflict() }}
+                  />
+                </label>
+                <label className={cn(pillField, conflict && softFieldDanger)}>
+                  <Clock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="sr-only">Ora</span>
+                  <input
+                    className={pillInput}
+                    type="time"
+                    value={time}
+                    disabled={busy}
+                    aria-invalid={!!conflict}
+                    onChange={(e) => { setTime(e.target.value); clearConflict() }}
+                  />
+                </label>
+              </div>
               <datalist id={`${listId}-materie`}>
                 {subjects.map((s) => (
                   <option key={s} value={s} />

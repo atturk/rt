@@ -58,6 +58,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/archive/slides-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Converte una presentazione nuova in un PDF di immagini per le anteprime
+         * @description Rende le slide sul computer (convertitore di RT, Keynote, PowerPoint o LibreOffice) e
+         *     le tiene nell'archivio: alla creazione della lezione non si convertono di nuovo.
+         */
+        post: operations["slides_preview_api_v1_archive_slides_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/archive/summary": {
         parameters: {
             query?: never;
@@ -5057,6 +5078,11 @@ export interface components {
             /** Uso */
             uso?: ("guida" | "contesto" | "integra") | null;
         };
+        /** Body_slides_preview_api_v1_archive_slides_preview_post */
+        Body_slides_preview_api_v1_archive_slides_preview_post: {
+            /** File */
+            file: string;
+        };
         /** Body_transcribe_chat_audio_api_v1_lessons__lesson_id__chat_transcribe_post */
         Body_transcribe_chat_audio_api_v1_lessons__lesson_id__chat_transcribe_post: {
             /** Audio */
@@ -7181,6 +7207,11 @@ export interface components {
             estrai: "testo" | "immagini" | "solo_immagini";
             /** Pagine Totali */
             pagine_totali: number | null;
+            /**
+             * Slide Pronte
+             * @default false
+             */
+            slide_pronte: boolean;
         };
         /** IssueContext */
         IssueContext: {
@@ -11700,6 +11731,75 @@ export interface operations {
                     "application/json": {
                         [key: string]: components["schemas"]["LookupEntry"] | null;
                     };
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    slides_preview_api_v1_archive_slides_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_slides_preview_api_v1_archive_slides_preview_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
                 };
             };
             /** @description Autenticazione mancante o non valida */
