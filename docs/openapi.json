@@ -15296,6 +15296,24 @@
         "title": "SyncIn",
         "type": "object"
       },
+      "SystemIdle": {
+        "properties": {
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Secondi senza mouse e tastiera; null dove non si sa",
+            "title": "Seconds"
+          }
+        },
+        "title": "SystemIdle",
+        "type": "object"
+      },
       "SystemInfo": {
         "properties": {
           "build": {
@@ -41738,6 +41756,82 @@
           }
         ],
         "summary": "Numero di unità con questo stato",
+        "tags": [
+          "studio"
+        ]
+      }
+    },
+    "/api/v1/study/system-idle": {
+      "get": {
+        "operationId": "system_idle_api_v1_study_system_idle_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemIdle"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Da quanti secondi non si usano mouse e tastiera sul computer di RT (solo in locale)",
         "tags": [
           "studio"
         ]

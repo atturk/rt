@@ -1,7 +1,7 @@
 """Stato di studio e letture delle unità."""
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, Response
+from fastapi import APIRouter, HTTPException, Path, Request, Response
 
 from rt.api import schemas
 from rt.api.deps import Actor, LessonDir
@@ -166,3 +166,12 @@ def study_time(lesson_id: int, body: schemas.StudyTimeIn, _dir: LessonDir, _acto
     from rt.services import study_sessions
     study_sessions.record_time(lesson_id, _dir, body.unit_id, body.seconds)
     return Response(status_code=204)
+
+
+@router.get("/study/system-idle", response_model=schemas.SystemIdle,
+            summary="Da quanti secondi non si usano mouse e tastiera sul computer di RT (solo in locale)")
+def system_idle(request: Request, _actor: Actor):
+    # Da un altro dispositivo (rete locale, Tailscale) il computer di RT non è quello che si usa.
+    from rt.api.readonly_auth import is_local_request
+    from rt.core.system_idle import idle_seconds
+    return {"seconds": idle_seconds() if is_local_request(request) else None}

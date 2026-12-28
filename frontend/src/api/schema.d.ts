@@ -4050,6 +4050,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/study/system-idle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Da quanti secondi non si usano mouse e tastiera sul computer di RT (solo in locale) */
+        get: operations["system_idle_api_v1_study_system_idle_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subjects": {
         parameters: {
             query?: never;
@@ -10860,6 +10877,14 @@ export interface components {
              * @default false
              */
             assign_all: boolean;
+        };
+        /** SystemIdle */
+        SystemIdle: {
+            /**
+             * Seconds
+             * @description Secondi senza mouse e tastiera; null dove non si sa
+             */
+            seconds?: number | null;
         };
         /** SystemInfo */
         SystemInfo: {
@@ -29926,6 +29951,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatusUsage"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    system_idle_api_v1_study_system_idle_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemIdle"];
                 };
             };
             /** @description Autenticazione mancante o non valida */

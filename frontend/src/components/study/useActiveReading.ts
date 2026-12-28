@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 
-import { sendStudyTime } from '@/api/studySessions'
+import { getSystemIdle, sendStudyTime } from '@/api/studySessions'
 
 /** Senza mouse, rotella, tastiera o tocco da più di 90 s non si sta leggendo. */
 export const IDLE_MS = 90_000
@@ -8,10 +8,15 @@ export const IDLE_MS = 90_000
 const WORD_MS = 3_000
 const TICK_MS = 1_000
 const SEND_EVERY_S = 30
+/** Con un'altra app in primo piano (Anki accanto a RT) si chiede al computer ogni tanto. */
+const SYSTEM_IDLE_EVERY_MS = 10_000
 
 /**
- * Misura il tempo attivo di lettura di un'unità e lo manda al server a pezzi: solo con la
- * finestra in primo piano e visibile, e con un input recente (o una parola della lettura veloce).
+ * Misura il tempo attivo di lettura di un'unità e lo manda al server a pezzi: con la finestra
+ * visibile e un input recente (o una parola della lettura veloce). Con RT visibile ma un'altra app
+ * in primo piano (per esempio Anki, per scrivere le carte) conta finché il computer riceve input,
+ * da mouse o tastiera in qualunque app; dove il computer non lo dice (web da un altro dispositivo)
+ * quel tempo non conta.
  * Restituisce la funzione da chiamare a ogni parola della lettura veloce.
  */
 export function useActiveReading(lessonId: number | undefined, unitId: string | undefined, enabled: boolean, speedReading: boolean) {
@@ -30,10 +35,26 @@ export function useActiveReading(lessonId: number | undefined, unitId: string | 
     const onInput = () => { lastInput.current = Date.now() }
     const events = ['pointermove', 'pointerdown', 'wheel', 'keydown', 'scroll', 'touchstart'] as const
     events.forEach((name) => window.addEventListener(name, onInput, { passive: true }))
+    // Ultima risposta del computer: { a che ora, quanti secondi senza input }.
+    let systemIdle: { at: number; seconds: number | null } | null = null
+    let asking = false
+    const askSystem = () => {
+      asking = true
+      void getSystemIdle().then((seconds) => { systemIdle = { at: Date.now(), seconds }; asking = false })
+    }
     const timer = window.setInterval(() => {
       const now = Date.now()
-      const visible = document.visibilityState !== 'hidden' && (typeof document.hasFocus !== 'function' || document.hasFocus())
-      const active = speed.current ? now - lastWord.current < WORD_MS : now - lastInput.current < IDLE_MS
+      const visible = document.visibilityState !== 'hidden'
+      const focused = typeof document.hasFocus !== 'function' || document.hasFocus()
+      let active: boolean
+      if (focused) {
+        systemIdle = null
+        active = speed.current ? now - lastWord.current < WORD_MS : now - lastInput.current < IDLE_MS
+      } else {
+        if (visible && !asking && (!systemIdle || now - systemIdle.at >= SYSTEM_IDLE_EVERY_MS)) askSystem()
+        const fresh = systemIdle && now - systemIdle.at < 2 * SYSTEM_IDLE_EVERY_MS ? systemIdle.seconds : null
+        active = fresh !== null && (fresh + (now - systemIdle!.at) / 1000) * 1000 < IDLE_MS
+      }
       if (visible && active) pending += TICK_MS / 1000
       if (pending >= SEND_EVERY_S) flush()
     }, TICK_MS)

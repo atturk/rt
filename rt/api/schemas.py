@@ -724,6 +724,10 @@ class StudyPauseIn(BaseModel):
     minutes: Optional[int] = Field(None, ge=0, le=180, description="0 o null: toglie la pausa")
 
 
+class SystemIdle(BaseModel):
+    seconds: Optional[float] = Field(default=None, description="Secondi senza mouse e tastiera; null dove non si sa")
+
+
 class StudyTimeIn(BaseModel):
     unit_id: str = Field(min_length=1, max_length=64)
     seconds: float = Field(gt=0, le=120)

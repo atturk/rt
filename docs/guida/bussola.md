@@ -89,7 +89,7 @@ La stima di ogni unità viene dal numero di parole e da una velocità di studio.
 | **Il tuo ritmo** | Dopo 8 unità studiate in almeno 2 lezioni. |
 | **Il tuo ritmo in questa lezione** | Pesa sempre di più man mano che studi unità della lezione. |
 
-RT conta solo il tempo attivo: finestra in primo piano e mouse, tastiera o rotella usati negli ultimi 90 secondi; nella lettura veloce, il tempo in Play. Un'unità conta quando le dai uno stato. Le unità passate a più di 600 o a meno di 10 parole al minuto non contano.
+RT conta solo il tempo attivo: finestra in primo piano e mouse, tastiera o rotella usati negli ultimi 90 secondi; nella lettura veloce, il tempo in Play. Con RT visibile e un'altra app davanti, per esempio Anki per scrivere le carte, il tempo va all'unità aperta finché usi mouse o tastiera in qualunque app; RT ridotto a icona o nascosto non conta. Da un altro dispositivo conta solo con RT in primo piano. Un'unità conta quando le dai uno stato. Le unità passate a più di 600 o a meno di 10 parole al minuto non contano.
 
 ## Riepilogo della lezione
 

@@ -76,6 +76,11 @@ export function sendStudyTime(lessonId: number, unitId: string, seconds: number,
   })).catch(() => undefined)
 }
 
+/** Secondi senza mouse e tastiera sul computer di RT (in qualunque app); null dove non si sa. */
+export function getSystemIdle(): Promise<number | null> {
+  return unwrap(api.GET('/api/v1/study/system-idle', {})).then((r) => r.seconds ?? null).catch(() => null)
+}
+
 /** «~8 min», «<1 min». */
 export function formatMinutes(minutes: number): string {
   if (minutes < 1) return '<1 min'
