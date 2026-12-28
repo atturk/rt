@@ -9,7 +9,6 @@
 - Impostazioni › Aspetto e lettura › Sessioni e pause: velocità di lettura, durata della sessione veloce, pausa di base, suono e Telegram a fine pausa.
 - Lettura veloce: in pausa un blocco di testo compatto con righe tutte della stessa larghezza e la parola al centro; con la rotella o il dito si scorre tutta l'unità e un clic su una parola riparte da lì. «Righe sopra e sotto» è uno slider.
 - Pagina della lezione: A apre e chiude Arricchimento. In Studio, B apre e chiude le previsioni.
-- Visore delle immagini: ⌘C (Ctrl+C su Windows) copia l'immagine aperta a piena risoluzione; degli elementi interattivi copia l'istantanea.
 
 ### Modifiche
 - La pagina delle previsioni si apre quando tutte le unità della lezione sono ancora «Da imparare», anche se la lezione è già stata aperta.
