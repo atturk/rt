@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router'
 
 import { errorMessage } from '@/api/client'
 import { useRestoreWrong, useStudySummary } from '@/api/studySummary'
+import { timeAverages } from '@/api/studySessions'
 import { studyDate, type CustomStudyStatus } from '@/components/study/studyProgress'
 import { Alert } from '@/components/ui/alert'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
@@ -336,6 +337,20 @@ export function StudyHeader({ totals, summary }: { totals: Totals; summary?: Stu
   )
 }
 
+/** Tempo di studio misurato davvero (lo stesso delle stime della bussola): totale e medie. */
+export function StudyTimeStats({ summary, compact = false }: { summary?: StudySummary; compact?: boolean }) {
+  const time = summary?.time
+  if (!time || (time.seconds ?? 0) < 60) return null
+  const t = timeAverages(time)
+  return (
+    <div className="grid grid-cols-3 gap-2" data-testid="study-time-stats">
+      <Stat compact={compact} label="Tempo di studio" value={t.total} />
+      <Stat compact={compact} label="Per lezione" value={t.perLesson ?? '–'} note={compact ? undefined : `media su ${time.lessons} ${time.lessons === 1 ? 'lezione' : 'lezioni'}`} />
+      <Stat compact={compact} label="Per unità" value={t.perUnit ?? '–'} note={compact ? undefined : `media su ${time.units} unità`} />
+    </div>
+  )
+}
+
 /** Corpo del pannello completo (B) e della scheda Studio della selezione (C). */
 export function StudyOverview({ lessons }: { lessons: readonly Lesson[] }) {
   const statuses = useStudyStatuses()
@@ -347,6 +362,7 @@ export function StudyOverview({ lessons }: { lessons: readonly Lesson[] }) {
       {summary.isError && <Alert tone="danger">{errorMessage(summary.error)}</Alert>}
       {summary.isPending && <div className="h-40 animate-pulse rounded-lg bg-muted" aria-label="Caricamento" />}
       {summary.data && <ForecastCard summary={summary.data} totals={totals} />}
+      <StudyTimeStats summary={summary.data} />
       <LessonsProgress lessons={lessons} statuses={statuses} />
       {summary.data && <>
         <RecallCard summary={summary.data} lessons={lessons} />

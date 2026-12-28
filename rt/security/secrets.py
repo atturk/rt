@@ -149,8 +149,16 @@ def invalidate_master_key_cache() -> None:
         _cached_master_key = None
 
 
+# /usr/bin/security esce con 44 (errSecItemNotFound) solo se la voce non c'è; gli altri codici
+# (portachiavi bloccato, sessione senza interfaccia, accesso negato) non dicono che manchi.
+MAC_ITEM_NOT_FOUND = 44
+_mac_last_missing = False
+
+
 def _mac_get() -> Optional[str]:
     """Legge la chiave master da Keychain via /usr/bin/security (voce master_key_v2)."""
+    global _mac_last_missing
+    _mac_last_missing = False
     try:
         res = subprocess.run(
             [SECURITY_BIN, "find-generic-password", "-s", KEYRING_SERVICE, "-a", KEYRING_USERNAME_V2, "-w"],
@@ -162,6 +170,7 @@ def _mac_get() -> Optional[str]:
         logger.debug("Portachiavi macOS non disponibile: %s", type(exc).__name__)
         return None
     if res.returncode != 0:
+        _mac_last_missing = res.returncode == MAC_ITEM_NOT_FOUND
         return None
     raw = res.stdout.decode("utf-8", errors="replace") if isinstance(res.stdout, bytes) else (res.stdout or "")
     return raw.strip() or None
@@ -194,6 +203,10 @@ def keyring_get_master_key() -> Optional[str]:
         val = _mac_get()
         if val:
             return val
+        if not _mac_last_missing:
+            # La voce nuova c'è ma ora non si legge (es. sessione remota): la vecchia voce può
+            # avere una chiave superata e copiarla sopra la nuova renderebbe illeggibili i segreti.
+            return None
         try:
             import keyring
             legacy = (keyring.get_password(KEYRING_SERVICE, KEYRING_USERNAME) or "").strip() or None
@@ -459,11 +472,33 @@ def _read_cached(store: EncryptedFileSecretStore) -> Dict[str, str]:
     with _lock:
         hit = _cache.get(key)
         if hit and hit[0] == stamp:
+            if isinstance(hit[1], SecretStoreError):
+                raise hit[1]
             return hit[1]
-    values = store.get_all()
+    try:
+        values = store.get_all()
+    except SecretStoreError as exc:
+        # Anche il fallimento resta in memoria: chi chiede lo stato non rilegge il portachiavi.
+        with _lock:
+            _cache[key] = (stamp, exc)
+        raise
     with _lock:
         _cache[key] = (stamp, values)
     return values
+
+
+def store_unreadable(project_root: Optional[PathLike] = None) -> bool:
+    """True se secrets.enc c'è ma non si apre (chiave master diversa o file rovinato)."""
+    path = default_store_path(project_root)
+    if not path.is_file():
+        return False
+    try:
+        _read_cached(EncryptedFileSecretStore(path))
+    except SecretStoreError:
+        return True
+    except OSError:
+        return False
+    return False
 
 
 def _warn_once(key: str, message: str) -> None:

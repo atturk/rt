@@ -90,6 +90,39 @@ describe('StudyChat', () => {
     expect(await screen.findByTestId('chat-msg-assistant-2')).toBeInTheDocument()
   })
 
+  it('il bordo sinistro allarga la chat con trascinamento e frecce, la ricorda e il doppio clic la riporta a 380', async () => {
+    vi.spyOn(studyChatApi, 'list').mockResolvedValue([])
+    window.localStorage.removeItem('rt-device:study-chat-width')
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1600 })
+    const { unmount } = render(<StudyChat lessonId={10} unitId="1.1" onClose={vi.fn()} />, { wrapper: wrapper() })
+    const panel = screen.getByTestId('study-chat-panel')
+    const handle = screen.getByTestId('study-chat-resize')
+    expect(panel.style.width).toBe('380px')
+
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' })
+    expect(panel.style.width).toBe('420px')
+    expect(window.localStorage.getItem('rt-device:study-chat-width')).toBe('420')
+
+    fireEvent.pointerDown(handle, { button: 0, clientX: 1000, pointerId: 1 })
+    fireEvent.pointerMove(handle, { clientX: 800, pointerId: 1 })
+    expect(panel.style.width).toBe('620px')
+    fireEvent.pointerUp(handle, { clientX: 800, pointerId: 1 })
+    expect(window.localStorage.getItem('rt-device:study-chat-width')).toBe('620')
+
+    // Non toglie mai al testo più di quanto serve: si ferma a finestra − 360 px
+    fireEvent.pointerDown(handle, { button: 0, clientX: 1000, pointerId: 1 })
+    fireEvent.pointerUp(handle, { clientX: -2000, pointerId: 1 })
+    expect(panel.style.width).toBe('1240px')
+
+    unmount()
+    render(<StudyChat lessonId={10} unitId="1.1" onClose={vi.fn()} />, { wrapper: wrapper() })
+    const again = screen.getByTestId('study-chat-panel')
+    expect(again.style.width).toBe('1240px')
+    fireEvent.doubleClick(screen.getByTestId('study-chat-resize'))
+    expect(again.style.width).toBe('380px')
+    expect(window.localStorage.getItem('rt-device:study-chat-width')).toBeNull()
+  })
+
   it('gestisce incolla immagine dagli appunti e limite 4 immagini', async () => {
     vi.spyOn(studyChatApi, 'list').mockResolvedValue([])
     vi.stubGlobal('URL', {

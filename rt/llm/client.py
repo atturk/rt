@@ -236,6 +236,9 @@ class LLMClient:
             raise ValueError(
                 "Nessuna configurazione di routing trovata per il job 'study_chat' né per il ripiego 'review'."
             )
+        if not cfg and clean == "study_prediction":
+            # Previsioni dello Studio: stesso modello dei ripassi, ma costi in una riga loro.
+            cfg = self.config.jobs.get("recall") or self.config.llm.get("recall")
         if cfg:
             return cfg
         default_cfg = self.config.jobs.get("default") or self.config.llm.get("default")

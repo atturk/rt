@@ -44,12 +44,14 @@ def update_lesson_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
     from rt.pipeline.source_update import run_source_update
     from rt.pipeline.build import write_automatic_documents
     from rt.core.update_history import refresh_current_version
-    with ctx.activate():
+    from rt.pipeline.unit_media import context_scope
+    with ctx.activate(), context_scope(job.lesson_path, job.payload.get("unit_media", True) is not False):
         result = run_source_update(job.lesson_path, mode=job.payload.get("mode", "extend"),
                                    mock=bool(job.payload.get("mock")), ctx=ctx,
                                    reingest=bool(job.payload.get("reingest")),
                                    with_review=bool(job.payload.get("with_review")),
-                                   resume=bool(job.payload.get("resume")))
+                                   resume=bool(job.payload.get("resume")),
+                                   media_sources=job.payload.get("media_sources") or None)
         applied = result.get("applied_options") or job.payload
         if not applied.get("reingest") and not applied.get("with_review"):
             write_automatic_documents(job.lesson_path)
@@ -120,7 +122,9 @@ def rewrite_unit_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
     ctx.lesson_dir, ctx.force, ctx.force_mock = job.lesson_path, force, mock
     from rt.pipeline.unit_failures import raise_if_incomplete
     results = []
-    with extra_scope(job.lesson_path, "rewrite", job.payload), ctx.activate():
+    from rt.pipeline.unit_media import context_scope
+    with extra_scope(job.lesson_path, "rewrite", job.payload), ctx.activate(), \
+            context_scope(job.lesson_path, job.payload.get("unit_media", True) is not False):
         for unit in job.payload.get("units") or [job.payload["unit"]]:
             res = run_rewrite(job.lesson_path, target_unit_id=unit, force=force, force_mock=mock, ctx=ctx)
             raise_if_incomplete("rewrite", res)

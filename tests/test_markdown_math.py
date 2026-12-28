@@ -26,3 +26,26 @@ def test_prices_are_not_math_and_markdown_still_works(source, expected):
 
 def test_raw_html_stays_escaped():
     assert "<script>" not in render_markdown("<script>alert(1)</script> $x$")
+
+
+def test_chat_tables_render_wrapped_and_documents_stay_commonmark():
+    from rt.core.markdown_render import render_markdown
+
+    md = "| Lipoproteina | Sede |\n|---|:---:|\n| **VLDL** | fegato |\n"
+    html = render_markdown(md, tables=True)
+    assert '<div class="rt-table-wrap"><table>' in html
+    assert "<th>Lipoproteina</th>" in html
+    assert '<td style="text-align:center">fegato</td>' in html
+    assert "<strong>VLDL</strong>" in html
+    assert "<table>" not in render_markdown(md)
+
+
+def test_chat_table_pipes_inside_math_do_not_split_cells():
+    from rt.core.markdown_render import render_markdown
+
+    md = "| A | B |\n|---|---|\n| $|x|$ e \\(\\|v\\|\\) | 5$ |\n"
+    html = render_markdown(md, tables=True)
+    assert "<td>$\\vert{}x\\vert{}$ e \\(\\Vert{}v\\Vert{}\\)</td>" in html
+    assert "<td>5$</td>" in html
+    # Fuori dalle tabelle le formule restano come sono.
+    assert "$|x|$" in render_markdown("testo $|x|$", tables=True)

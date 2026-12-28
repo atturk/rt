@@ -9,12 +9,13 @@ Un pallino su **Lavorazione delle lezioni** indica che manca un componente; su *
 
 - **Sfondo dei gruppi in Lezioni**: colore dei riquadri che raggruppano le lezioni nell'elenco (Colori, Grigi, Niente).
 - **Zoom**: vale solo su questo dispositivo. Nell'app funzionano anche Cmd + e Cmd − (Ctrl su Windows).
-- **Testo dello Studio**: font e dimensione del testo in [Studio](/guida/studio). **Il player segue l'unità** sposta l'audio quando cambi unità.
+- **Testo dello Studio**: font e dimensione del testo in [Studio](/guida/studio). **Il player segue l'unità** sposta l'audio quando cambi unità. **Inizia dalle previsioni** apre sulla [Bussola](/guida/bussola) le lezioni con tutte le unità ancora «Da imparare»; **«Ora dillo tu» a fine unità** ti fa raccontare a memoria, in fondo a ogni unità, cosa ricordi.
 - **Stati delle unità**: gli stati che cicli con il tasto S o con un clic sull'icona dell'unità. Rinominali, cambia colore e icona, riordinali trascinandoli (o con Alt e le frecce), aggiungine altri con **Aggiungi stato**. Colore e icona si scelgono con un clic sull'icona dello stato. Con **Salta in Studio** le unità in quello stato non compaiono nello Studio; con **Considera come appresa** contano come apprese nell'avanzamento (percentuale, lezioni finite, fine prevista).
+- **Sessioni e pause**: in cima il tuo tempo di studio su tutte le lezioni, con medie e ritmo. Sotto: **Usa stime dinamiche**, velocità di studio (15–600 parole al minuto), sessione veloce (45 minuti), pausa di base (10 minuti), bandierina, avvisi della modalità zen e suono a fine pausa. Il messaggio Telegram si sceglie in [Telegram](#telegram). Vedi [Bussola](/guida/bussola#impostazioni).
 - **Copia**: cosa resta del formato quando copi testo da una lezione (grassetto, corsivo, evidenziazioni, colore).
 - **PDF esportati**: il logo «Rielaborato con RT» con il QR del sito nella prima pagina. È lo stesso interruttore di [Supporta RT](#supporta-rt).
 - **File salvati** (solo nell'app): apre il Finder (Esplora file su Windows) sul file appena esportato.
-- **Lettura veloce**: velocità, lettera evidenziata, pausa a fine frase, partenza subito dalla parola selezionata, font per dislessia e suono per la lettura una parola alla volta dello [Studio](/guida/studio).
+- **Lettura veloce**: velocità, **Lettera di fuoco**, pausa dopo la frase, partenza subito dalla parola selezionata, font per dislessia e suono a ogni parola, per la [lettura veloce](/guida/studio#lettura-veloce) dello Studio. Il muro di testo si regola nella lettura veloce, con l'icona dei cursori.
 - **Audio**: velocità di riproduzione predefinita dell'audio delle lezioni.
 - **Avvio all'accesso** (solo Mac): RT parte quando accedi al Mac, così le lavorazioni interrotte da un riavvio ripartono da sole.
 

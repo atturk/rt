@@ -80,6 +80,7 @@ describe('Telegram: notifiche nella chat personale', () => {
           errore: false,
           scaletta_da_approvare: true,
           issue_da_decidere: true,
+          pausa_finita: true,
         },
       },
     })

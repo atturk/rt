@@ -18,6 +18,7 @@ import {
 } from 'react'
 import { useEnrichmentView } from '@/components/lesson/enrichmentView'
 import { IconButton } from '@/components/ui/icon-button'
+import { copyImageToClipboard } from '@/lib/copyImage'
 import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import type { ImageItem } from './imageUtils'
@@ -28,6 +29,8 @@ const ZOOM_FACTOR = 1.25
 const MINIMAP_W = 180
 const MINIMAP_H = 96
 
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform)
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
 type ViewerState = { images: ImageItem[]; index: number }
@@ -35,6 +38,7 @@ type ImageView = { scale: number; x: number; y: number }
 
 export function ImageViewer() {
   const [state, setState] = useState<ViewerState | null>(null)
+  const [copied, setCopied] = useState<'ok' | 'error' | null>(null)
   const [imgView, setImgView] = useState<ImageView>({ scale: 1, x: 0, y: 0 })
   const [imgDragging, setImgDragging] = useState(false)
 
@@ -174,11 +178,20 @@ export function ImageViewer() {
   useEffect(() => {
     if (!state) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return
       const target = e.target as HTMLElement | null
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+      const editing = Boolean(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable))
+      // ⌘C (Ctrl+C su Windows) copia l'immagine aperta; con del testo selezionato copia il testo.
+      const mod = IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+      if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c') {
+        // Degli interattivi si copia la loro istantanea.
+        const src = current?.interactiveUrl ? current.snapshotUrl : current?.src
+        if (editing || window.getSelection()?.toString().trim() || !src) return
+        e.preventDefault()
+        copyImageToClipboard(src).then(() => setCopied('ok'), () => setCopied('error'))
         return
       }
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (editing) return
       if (['Escape', 'ArrowLeft', 'ArrowRight', '+', '=', '-', '0', '1'].includes(e.key)) {
         e.preventDefault()
         handleViewKey(e.key)
@@ -186,7 +199,13 @@ export function ImageViewer() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [state, handleViewKey])
+  }, [state, current, handleViewKey])
+
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(null), 1400)
+    return () => window.clearTimeout(timer)
+  }, [copied])
 
   // Wheel zoom (Ctrl/⌘ + rotella / pizzico) per le immagini.
   useEffect(() => {
@@ -332,6 +351,15 @@ export function ImageViewer() {
         if (e.target === e.currentTarget) close()
       }}
     >
+      {copied && (
+        <div
+          role="status"
+          data-testid="image-copied"
+          className="pointer-events-none fixed left-1/2 top-16 z-[70] -translate-x-1/2 rounded-md border bg-card px-2.5 py-1 text-meta text-foreground shadow-panel"
+        >
+          {copied === 'ok' ? 'Immagine copiata' : 'Copia non riuscita'}
+        </div>
+      )}
       {/* Barra superiore scura (Z2) */}
       <header className="flex h-12 w-full shrink-0 items-center gap-2 border-b border-white/10 bg-neutral-950/90 px-3 text-white backdrop-blur-sm">
         <IconButton

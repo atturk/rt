@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { api, unwrap } from './client'
+import { api, CSRF_COOKIE, CSRF_HEADER, readCookie, toApiError, unwrap } from './client'
 import { formData } from './jobStatus'
 
 export type Extraction = 'testo' | 'immagini' | 'solo_immagini'
@@ -24,13 +24,39 @@ export type ArchiveLookup = {
   da_continuare: string | null
   estrai?: Extraction
 }
-export type InspectedFile = { pagine_totali: number | null; estrai: Extraction; anteprima?: string | null }
+export type InspectedFile = { pagine_totali: number | null; estrai: Extraction; anteprima?: string | null; slide_pronte?: boolean }
 export const archiveApi = {
   lookup: (sha: string[]): Promise<Record<string, ArchiveLookup | null>> =>
     unwrap(api.POST('/api/v1/archive/lookup', { body: { sha } })),
   /** Pagine, modalità predefinita ed eventuale anteprima testo di un file (un PDF orizzontale sono slide). */
   inspect: (file: File): Promise<InspectedFile> =>
     unwrap(api.POST('/api/v1/archive/inspect', { body: { file: '' }, bodySerializer: () => formData({ file }) })),
+  /** Converte una presentazione nuova sul computer: un PDF di immagini, una pagina per slide. */
+  slidesPreview: async (file: File): Promise<File> => {
+    const csrf = readCookie(CSRF_COOKIE)
+    let response: Response
+    try {
+      response = await fetch('/api/v1/archive/slides-preview', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: csrf ? { [CSRF_HEADER]: csrf } : {},
+        body: formData({ file }),
+      })
+    } catch {
+      throw toApiError(0, undefined)
+    }
+    if (!response.ok) {
+      let body: unknown
+      try {
+        body = await response.json()
+      } catch {
+        body = undefined
+      }
+      throw toApiError(response.status, body)
+    }
+    const blob = await response.blob()
+    return new File([blob], file.name.replace(/\.pptx$/i, '.pdf'), { type: 'application/pdf', lastModified: file.lastModified })
+  },
 }
 
 export type FileFacts = {
@@ -38,6 +64,8 @@ export type FileFacts = {
   pagine_totali: number | null
   estrai: Extraction | null
   anteprima?: string | null
+  /** Presentazione già convertita per l'anteprima. */
+  slide_pronte?: boolean
 }
 const NO_FACTS: FileFacts = { entry: null, pagine_totali: null, estrai: null, anteprima: null }
 
@@ -64,6 +92,7 @@ export async function fileFacts(file: File): Promise<FileFacts> {
       pagine_totali: entry?.pagine_totali ?? inspected.pagine_totali,
       estrai: entry?.estrai ?? inspected.estrai,
       anteprima: inspected.anteprima ?? null,
+      ...(inspected.slide_pronte ? { slide_pronte: true } : {}),
     }
   } catch {
     return entry

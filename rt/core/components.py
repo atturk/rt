@@ -890,7 +890,7 @@ def get_component(component_id: str) -> Dict[str, Any]:
         disk_bytes = _libreoffice_ready_bytes() if ready else _libreoffice_partial_bytes()
     else:
         ready = (not active) and browser_ready()
-        disk_bytes = _browser_disk_bytes() if ready else 0
+        disk_bytes = _browser_disk_bytes() if ready else _browser_partial_bytes()
 
     if active:
         state = "downloading"
@@ -921,7 +921,7 @@ def get_component(component_id: str) -> Dict[str, Any]:
         eta_label = None
         error = saved.get("error") or "Download non riuscito."
     elif saved.get("state") == "paused" or (
-        component_id in (TRANSCRIPTION_ID, MACPARAKEET_ID, LIBREOFFICE_ID) and disk_bytes > 0
+        component_id in (TRANSCRIPTION_ID, MACPARAKEET_ID, LIBREOFFICE_ID, BROWSER_ID) and disk_bytes > 0
     ):
         state = "paused" if (saved.get("state") == "paused" or disk_bytes > 0) else "not_downloaded"
         downloaded = disk_bytes
@@ -1149,12 +1149,13 @@ def _download_resumable_file(
     url: str,
     part_path: str,
     *,
-    expected_sha256: str,
+    expected_sha256: Optional[str],
     offline_env: str,
     label: str,
     cancel_message: str,
     on_bytes: Optional[Callable[[int, Optional[int]], None]] = None,
     cancel_token: Optional[Any] = None,
+    part_key: Optional[str] = None,
 ) -> None:
     import requests
 
@@ -1162,7 +1163,8 @@ def _download_resumable_file(
         raise ComponentError(f"Download di {label} disattivato nei test.")
 
     os.makedirs(os.path.dirname(part_path), exist_ok=True)
-    expected = expected_sha256.lower()
+    # Senza hash pubblicato (browser di Playwright) il .part si riconosce dall'indirizzo.
+    expected = expected_sha256.lower() if expected_sha256 else "url:" + (part_key or url)
     resume_from = os.path.getsize(part_path) if os.path.isfile(part_path) else 0
     meta = _read_part_meta(part_path)
     if resume_from > 0 and meta.get("sha256") != expected:
@@ -1218,7 +1220,11 @@ def _download_resumable_file(
     try:
         with requests.get(url, headers=headers, stream=True, timeout=(15, 60), allow_redirects=True) as resp:
             if resp.status_code == 416 and resume_from > 0:
-                if _sha256_file(part_path) == expected:
+                if expected_sha256:
+                    complete = _sha256_file(part_path) == expected
+                else:
+                    complete = resp.headers.get("Content-Range", "") == f"bytes */{resume_from}"
+                if complete:
                     return
                 resp.close()
                 _download_from_zero()
@@ -1662,6 +1668,165 @@ def _playwright_partial_zip_bytes(env: Dict[str, str], since: float) -> int:
     return best
 
 
+BROWSER_NETWORK_ERROR = "Connessione interrotta durante il download: premi Riprova, riparte da dove era arrivato."
+_NETWORK_ERROR_MARKERS = ("ENOTFOUND", "ECONNRESET", "ETIMEDOUT", "ECONNREFUSED", "EAI_AGAIN", "getaddrinfo",
+                          "socket hang up", "network", "timed out")
+
+
+def _playwright_error_message(lines: List[str], rc: int) -> str:
+    """Messaggio leggibile dall'output di Playwright: l'ultima riga è spesso lo stack di node."""
+    text = "\n".join(lines)
+    if any(marker.lower() in text.lower() for marker in _NETWORK_ERROR_MARKERS):
+        return BROWSER_NETWORK_ERROR
+    for line in lines:
+        if line.startswith("Error:") and "Download failure" not in line:
+            return line[len("Error:"):].strip()[:300]
+    meaningful = [l for l in lines if not l.startswith("at ") and "■" not in l and "% of" not in l]
+    return (meaningful[-1] if meaningful else "") or f"Installazione browser non riuscita (codice {rc})."
+
+
+def browser_partial_dir() -> str:
+    """Zip del browser scaricati da RT (con ripresa) prima di passarli a Playwright."""
+    return os.path.join(browsers_dir(), ".rt-download")
+
+
+def _browser_partial_bytes() -> int:
+    return _dir_size(browser_partial_dir()) if os.path.isdir(browser_partial_dir()) else 0
+
+
+def _parse_playwright_dry_run(text: str) -> List[Dict[str, Any]]:
+    """Voci di «playwright install --dry-run»: cartella di installazione e indirizzi (principale + riserve)."""
+    items: List[Dict[str, Any]] = []
+    current: Optional[Dict[str, Any]] = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("Install location:"):
+            current = {"dir": line.split(":", 1)[1].strip(), "urls": []}
+            items.append(current)
+        elif current is not None and (line.startswith("Download url:") or line.startswith("Download fallback")):
+            url = line.split(":", 1)[1].strip()
+            if url.startswith(("https://", "http://")):
+                current["urls"].append(url)
+    return [it for it in items if it["urls"]]
+
+
+def _playwright_dry_run_downloads(env: Dict[str, str], kwargs: Dict[str, Any]) -> Optional[List[Dict[str, Any]]]:
+    """File che Playwright scaricherebbe (solo quelli non ancora installati); None se non si riesce a saperlo."""
+    try:
+        res = subprocess.run(
+            [*_playwright_install_command(), "--dry-run"],
+            capture_output=True, stdin=subprocess.DEVNULL, env=env, timeout=60, **kwargs,
+        )
+    except Exception as exc:
+        logger.info("Browser: elenco dei download di Playwright non disponibile (%s), uso il download di Playwright.", exc)
+        return None
+    if res.returncode != 0:
+        return None
+    items = _parse_playwright_dry_run(res.stdout.decode("utf-8", errors="replace"))
+    if not items:
+        return None
+    return [it for it in items if not os.path.isfile(os.path.join(it["dir"], "INSTALLATION_COMPLETE"))]
+
+
+def _browser_zip_name(url: str) -> str:
+    name = PurePosixPath(url.split("?", 1)[0]).name
+    return re.sub(r"[^A-Za-z0-9._-]", "_", name) or "browser.zip"
+
+
+def _download_browser_zips(
+    items: List[Dict[str, Any]],
+    *,
+    cancel_token: Optional[Any],
+    on_bytes: Callable[[int, Optional[int]], None],
+) -> Dict[str, str]:
+    """Scarica gli zip con ripresa (Range) in .rt-download: dopo Pausa o chiusura si riparte da dove era.
+
+    Restituisce nome file → percorso dello zip completo.
+    """
+    folder = browser_partial_dir()
+    os.makedirs(folder, exist_ok=True)
+    done: Dict[str, str] = {}
+    totals: Dict[str, int] = {}
+    for item in items:
+        urls = item["urls"]
+        name = _browser_zip_name(urls[0])
+        final_path = os.path.join(folder, name)
+        part_path = final_path + ".part"
+        if os.path.isfile(final_path):
+            done[name] = final_path
+            totals[name] = os.path.getsize(final_path)
+            continue
+        base = sum(totals.values())
+
+        def _bytes(n: int, total: Optional[int], _name: str = name, _base: int = base) -> None:
+            if total:
+                totals[_name] = total
+            on_bytes(_base + n, (_base + total) if total else None)
+
+        last_exc: Optional[BaseException] = None
+        for url in urls:
+            try:
+                # La chiave del .part è il primo indirizzo: le riserve servono lo stesso file.
+                _download_resumable_file(
+                    url, part_path,
+                    expected_sha256=None,
+                    offline_env="RT_BROWSER_OFFLINE",
+                    label="browser",
+                    cancel_message="Download del browser in pausa",
+                    on_bytes=_bytes,
+                    cancel_token=cancel_token,
+                    part_key=urls[0],
+                )
+                last_exc = None
+                break
+            except ComponentError as exc:  # prima di RuntimeError: ComponentError ne è sottoclasse
+                last_exc = exc
+                logger.info("Browser: %s non risponde (%s), provo il successivo.", url, exc)
+        if last_exc is not None:
+            raise ComponentError(BROWSER_NETWORK_ERROR, detail=str(last_exc))
+        os.replace(part_path, final_path)
+        _remove_part(part_path)
+        done[name] = final_path
+        totals[name] = os.path.getsize(final_path)
+    return done
+
+
+class _LocalZipServer:
+    """Serve a Playwright gli zip già scaricati (PLAYWRIGHT_DOWNLOAD_HOST): estrazione e controlli restano suoi."""
+
+    def __init__(self, files: Dict[str, str]):
+        import http.server
+
+        by_name = dict(files)
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                name = PurePosixPath(self.path.split("?", 1)[0]).name
+                path = by_name.get(name)
+                if not path or not os.path.isfile(path):
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Length", str(os.path.getsize(path)))
+                self.end_headers()
+                with open(path, "rb") as fh:
+                    shutil.copyfileobj(fh, self.wfile, 1024 * 1024)
+
+            def log_message(self, *_a):
+                pass
+
+        self._httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._httpd.daemon_threads = True
+        self.url = f"http://127.0.0.1:{self._httpd.server_address[1]}"
+        self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
+        self._thread.start()
+
+    def close(self) -> None:
+        self._httpd.shutdown()
+        self._httpd.server_close()
+
+
 def run_browser_download_sync(
     cancel_event: Optional[threading.Event] = None,
     active_entry: Optional[_ActiveDownload] = None,
@@ -1768,7 +1933,36 @@ def run_browser_download_sync(
             except Exception:
                 pass
 
+    local_server: Optional[_LocalZipServer] = None
+    planned: Optional[List[Dict[str, Any]]] = None
+    recent_lines: List[str] = []
     try:
+        # 1) RT scarica gli zip con ripresa (Playwright ricomincia da zero dopo ogni Pausa)
+        planned = _playwright_dry_run_downloads(env, kwargs)
+        if planned:
+            def on_zip_bytes(done_bytes: int, total: Optional[int]) -> None:
+                nonlocal known_total
+                if total and total > known_total:
+                    known_total = total
+                emit_progress(min(done_bytes, int(known_total * 0.99)))
+
+            already = _browser_partial_bytes()
+            if already:
+                onnx_stt._log_component(f"browser: riprendo il download da {already} byte.")
+            zips = _download_browser_zips(
+                planned,
+                cancel_token=_CancelFlag(cancel_event or threading.Event(),
+                                         aborts=active_entry.aborts if active_entry is not None else None),
+                on_bytes=on_zip_bytes,
+            )
+            if cancel_event is not None and cancel_event.is_set():
+                raise RuntimeError("Download del browser in pausa")
+            # 2) Playwright installa dagli zip locali
+            local_server = _LocalZipServer(zips)
+            no_proxy = ",".join(x for x in (env.get("NO_PROXY") or env.get("no_proxy"), "127.0.0.1", "localhost") if x)
+            env = {**env, "PLAYWRIGHT_DOWNLOAD_HOST": local_server.url, "NO_PROXY": no_proxy, "no_proxy": no_proxy}
+            for key in ("PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST",):
+                env.pop(key, None)
         with open(log_file_path, "a", encoding="utf-8") as log_stream:
             proc = subprocess.Popen(
                 _playwright_install_command(),
@@ -1781,7 +1975,8 @@ def run_browser_download_sync(
             if active_entry is not None:
                 active_entry.process = proc
             _write_component_state(BROWSER_ID, {"pid": proc.pid, "helper_pid": os.getpid()})
-            threading.Thread(target=poll_partial_zip, daemon=True).start()
+            if not planned:
+                threading.Thread(target=poll_partial_zip, daemon=True).start()
 
             buf = b""
             assert proc.stdout is not None
@@ -1804,6 +1999,10 @@ def run_browser_download_sync(
                     if not line:
                         continue
                     last_line = line
+                    recent_lines.append(line)
+                    del recent_lines[:-40]
+                    if planned:
+                        continue  # copia dagli zip locali: i byte veri li ha già contati il download di RT
                     pct, total_b = _parse_playwright_progress(line)
                     if total_b:
                         known_total = total_b
@@ -1838,8 +2037,8 @@ def run_browser_download_sync(
             })
             return False
         if rc != 0:
-            err_msg = last_line or f"Installazione browser non riuscita (codice {rc})."
-            tracker.fail(err_msg[:200])
+            err_msg = _playwright_error_message(recent_lines, rc)
+            tracker.fail((last_line or err_msg)[:200])
             _write_component_state(BROWSER_ID, {
                 "state": "error",
                 "auto_resume": False,
@@ -1848,8 +2047,10 @@ def run_browser_download_sync(
                 "eta_seconds": None,
                 "eta_label": None,
                 "error": err_msg,
+                "error_detail": last_line or None,
             })
             return False
+        shutil.rmtree(browser_partial_dir(), ignore_errors=True)
         ready_size = _browser_disk_bytes() or known_total
         tracker.finish(ready_size)
         _write_component_state(BROWSER_ID, {
@@ -1867,14 +2068,15 @@ def run_browser_download_sync(
         return True
     except BaseException as exc:
         poll_stop.set()
-        tracker.fail(onnx_stt.download_fail_reason(exc))
+        paused = cancel_event is not None and cancel_event.is_set()
+        tracker.fail("annullato" if paused else onnx_stt.download_fail_reason(exc))
         if proc is not None and proc.poll() is None:
             try:
                 proc.terminate()
                 proc.wait(timeout=2.0)
             except Exception:
                 pass
-        if isinstance(exc, (SystemExit, KeyboardInterrupt)):
+        if paused or isinstance(exc, (SystemExit, KeyboardInterrupt)):
             _write_component_state(BROWSER_ID, {
                 "state": "paused",
                 "auto_resume": False,
@@ -1884,7 +2086,9 @@ def run_browser_download_sync(
                 "eta_label": None,
                 "error": None,
             })
-            raise
+            if not paused:
+                raise
+            return False
         _write_component_state(BROWSER_ID, {
             "state": "error",
             "auto_resume": False,
@@ -1893,9 +2097,12 @@ def run_browser_download_sync(
             "eta_seconds": None,
             "eta_label": None,
             "error": str(exc),
+            "error_detail": getattr(exc, "detail", None),
         })
         return False
     finally:
+        if local_server is not None:
+            local_server.close()
         stopped.set()
         renewer.join(timeout=1.0)
         release_file_lock(lpath)
@@ -2461,6 +2668,28 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
             "error_detail": None,
         })
 
+        def _extract_with_progress(extract: Callable[[], str]) -> str:
+            """Estrazione (1-3 minuti su un PC lento): i MB già estratti si vedono crescere, così il 99%
+            non sembra fermo."""
+            stop = threading.Event()
+
+            def watch() -> None:
+                while not stop.wait(3.0):
+                    try:
+                        mb = _dir_size(partial_dir) / (1024 * 1024) if os.path.isdir(partial_dir) else 0
+                    except OSError:
+                        continue
+                    _write_component_state(LIBREOFFICE_ID, {"eta_label": f"Estraggo i file… {mb:.0f} MB"})
+
+            _write_component_state(LIBREOFFICE_ID, {"eta_label": "Estraggo i file…"})
+            watcher = threading.Thread(target=watch, daemon=True)
+            watcher.start()
+            try:
+                return extract()
+            finally:
+                stop.set()
+                watcher.join(timeout=3.0)
+
         def _set_warming_state() -> None:
             _write_component_state(LIBREOFFICE_ID, {
                 "state": "downloading",
@@ -2470,7 +2699,7 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
                 "total_bytes": downloaded_size,
                 "percent": 99,
                 "eta_seconds": None,
-                "eta_label": "Preparo il convertitore…",
+                "eta_label": "Provo il convertitore…",
                 "error": None,
                 "error_detail": None,
             })
@@ -2490,9 +2719,9 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
                     exe_in_partial = exe_candidate
                 except ComponentVerificationError:
                     if ext == ".dmg":
-                        exe_in_partial = _extract_libreoffice_macos(part_path, partial_dir)
+                        exe_in_partial = _extract_with_progress(lambda: _extract_libreoffice_macos(part_path, partial_dir))
                     else:
-                        exe_in_partial = _extract_libreoffice_windows(part_path, partial_dir)
+                        exe_in_partial = _extract_with_progress(lambda: _extract_libreoffice_windows(part_path, partial_dir))
                     if cancel_token is not None and getattr(cancel_token, "cancelled", False):
                         raise RuntimeError("Download annullato")
                     _set_warming_state()
@@ -2501,9 +2730,9 @@ def _download_libreoffice_under_lock(cancel_token: Optional[Any] = None) -> str:
                     _verify_libreoffice_binary(exe_in_partial)
             else:
                 if ext == ".dmg":
-                    exe_in_partial = _extract_libreoffice_macos(part_path, partial_dir)
+                    exe_in_partial = _extract_with_progress(lambda: _extract_libreoffice_macos(part_path, partial_dir))
                 else:
-                    exe_in_partial = _extract_libreoffice_windows(part_path, partial_dir)
+                    exe_in_partial = _extract_with_progress(lambda: _extract_libreoffice_windows(part_path, partial_dir))
                 if cancel_token is not None and getattr(cancel_token, "cancelled", False):
                     raise RuntimeError("Download annullato")
                 _set_warming_state()
@@ -2807,6 +3036,7 @@ def delete_component(component_id: str) -> Dict[str, Any]:
             for name in os.listdir(folder):
                 if name.startswith("chromium"):
                     shutil.rmtree(os.path.join(folder, name), ignore_errors=True)
+        shutil.rmtree(browser_partial_dir(), ignore_errors=True)
     _clear_component_state(component_id)
     # Eliminato a mano: il download automatico all'avvio non lo riscarica (resta il ripiego al primo uso)
     _write_component_state(component_id, {"user_deleted": True})

@@ -87,7 +87,12 @@ export type LessonVersion = {
 export const sourcesKeys = {
   all: (lessonId: number) => ['lessons', lessonId, 'sources'] as const,
   versions: (lessonId: number) => ['lessons', lessonId, 'versions'] as const,
+  unitMedia: (lessonId: number) => ['lessons', lessonId, 'unit-media'] as const,
 }
+
+export type UnitMedia = Schemas['UnitMedia']
+export type MediaSource = Schemas['MediaSource']
+export type UpdateOptions = { reingest?: boolean; with_review?: boolean; resume?: boolean; unit_media?: boolean; media_sources?: MediaSource[] }
 
 export const sourcesApi = {
   getSources: (lessonId: number): Promise<SourcesView> =>
@@ -139,7 +144,10 @@ export const sourcesApi = {
   setPrimary: (lessonId: number, id: string): Promise<SourcesView> =>
     unwrap((api as any).PUT(`/api/v1/lessons/${lessonId}/sources/primary`, { body: { id } })),
 
-  updateLesson: (lessonId: number, mode: 'extend' | 'rebuild', options: { reingest?: boolean; with_review?: boolean; resume?: boolean } = {}): Promise<{ job_id: string }> =>
+  getUnitMedia: (lessonId: number): Promise<UnitMedia> =>
+    unwrap(api.GET('/api/v1/lessons/{lesson_id}/unit-media', { params: { path: { lesson_id: lessonId } } })),
+
+  updateLesson: (lessonId: number, mode: 'extend' | 'rebuild', options: UpdateOptions = {}): Promise<{ job_id: string }> =>
     unwrap((api as any).POST(`/api/v1/lessons/${lessonId}/update`, { body: { mode, ...options } })),
 
   undoUpdate: (lessonId: number): Promise<{ status: string }> =>
@@ -157,6 +165,16 @@ export function useSources(lessonId: number) {
     queryKey: sourcesKeys.all(lessonId),
     queryFn: () => sourcesApi.getSources(lessonId),
     enabled: Number.isFinite(lessonId),
+  })
+}
+
+/** Immagini messe dall'utente nelle unità (contesto della rielaborazione, possibili fonti). */
+export function useUnitMedia(lessonId: number, enabled = true) {
+  return useQuery({
+    queryKey: sourcesKeys.unitMedia(lessonId),
+    queryFn: () => sourcesApi.getUnitMedia(lessonId),
+    enabled: Number.isFinite(lessonId) && enabled,
+    staleTime: 0,
   })
 }
 
@@ -201,12 +219,20 @@ export function useDeleteSource(lessonId: number) {
 export function useUpdateLesson(lessonId: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: 'extend' | 'rebuild' | 'resume' | { mode: 'extend' | 'rebuild'; reingest?: boolean; with_review: boolean }) =>
+    mutationFn: (input: 'extend' | 'rebuild' | 'resume' | ({ mode: 'extend' | 'rebuild'; with_review: boolean } & Omit<UpdateOptions, 'resume' | 'with_review'>)) =>
       input === 'resume' ? sourcesApi.updateLesson(lessonId, 'extend', { resume: true })
-      : typeof input === 'string' ? sourcesApi.updateLesson(lessonId, input) : sourcesApi.updateLesson(lessonId, input.mode, { reingest: input.reingest, with_review: input.with_review }),
+      : typeof input === 'string' ? sourcesApi.updateLesson(lessonId, input) : (() => {
+        const { mode, ...options } = input
+        return sourcesApi.updateLesson(lessonId, mode, {
+          ...options,
+          ...(options.unit_media === false ? {} : { unit_media: undefined }),
+          ...(options.media_sources?.length ? {} : { media_sources: undefined }),
+        })
+      })(),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: sourcesKeys.all(lessonId) })
       queryClient.invalidateQueries({ queryKey: sourcesKeys.versions(lessonId) })
+      queryClient.invalidateQueries({ queryKey: sourcesKeys.unitMedia(lessonId) })
     },
   })
 }

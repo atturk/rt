@@ -20,9 +20,13 @@ Tutti i tasti di RT, schermata per schermata. Su Windows **⌘** è **Ctrl** e *
 
 | Tasto | Cosa fa |
 | --- | --- |
+| S | Apre lo Studio della lezione |
+| A / D / I / V | Apre o chiude Arricchimento, Domande, Dettagli o Verifica |
 | ← / → | Audio indietro o avanti di 5 secondi. Su telefono e tablet mostrano la linguetta per la lezione prima o dopo |
 | Clic destro (⌃clic sul Mac) | Menu del documento |
 | ⌘Invio | Nel pannello Verifica, applica la correzione che stai modificando |
+
+S, A, D, I e V non valgono mentre scrivi nel testo della lezione o in un campo.
 
 ## Editor
 
@@ -57,6 +61,7 @@ Personalizzabili, tranne Annulla, Ripeti e Cerca.
 | S | Stato successivo dell'unità |
 | Z | Modalità zen (Esc per uscire) |
 | L | Lettura veloce |
+| B | Apre la [bussola](/guida/bussola); di nuovo B torna all'unità |
 | D | Domande su questa unità |
 | P | Player audio, se la lezione ha l'audio |
 | M | Mostra o nasconde le immagini dell'unità |
@@ -85,7 +90,7 @@ Personalizzabili, tranne Annulla, Ripeti e Cerca.
 
 | Tasto | Cosa fa |
 | --- | --- |
-| ⌘Invio | Invia la risposta scritta |
+| ⌘Invio | Invia la risposta scritta; mentre registri, ferma, trascrive e invia |
 
 ## Immagini e Archivio
 
@@ -93,6 +98,7 @@ Personalizzabili, tranne Annulla, Ripeti e Cerca.
 | --- | --- |
 | ← / → | Immagine o pagina precedente o successiva |
 | Esc | Chiude il visore delle immagini |
+| ⌘C | Nel visore copia l'immagine aperta a piena risoluzione (con del testo selezionato copia il testo) |
 
 ## Selezioni
 

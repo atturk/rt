@@ -334,10 +334,88 @@ def _error_output_text(exc: subprocess.CalledProcessError) -> str:
     return '\n'.join(parts)
 
 
+def slide_preview_path(sha):
+    """PDF con le slide già rese di una presentazione (anteprima chiesta da Nuova lezione)."""
+    from rt.core.archive import archive_dir
+    if not sha or not all(c in '0123456789abcdef' for c in sha) or len(sha) != 64:
+        raise ValueError('Impronta non valida')
+    return os.path.join(archive_dir(), 'anteprime-slide', f'{sha}.pdf')
+
+
+def _cached_slide_preview(real, count):
+    """Le slide rese per l'anteprima, se ci sono e coprono tutte le slide: la lezione non le rifà."""
+    try:
+        path = slide_preview_path(compute_file_sha256(real))
+    except (OSError, ValueError):
+        return None
+    if not os.path.isfile(path):
+        return None
+    try:
+        import pymupdf as fitz
+        document = fitz.open(path)
+    except Exception:
+        return None
+    if len(document) != count:
+        document.close()
+        return None
+    return document
+
+
+def render_slide_preview(path, sha=None):
+    """Rende le slide di una .pptx in un PDF di sole immagini (una pagina per slide) e lo tiene
+    nell'archivio per impronta. None se nessun convertitore riesce."""
+    with fs.materialize(path) as real:
+        sha = sha or compute_file_sha256(real)
+        target = slide_preview_path(sha)
+        if os.path.isfile(target):
+            return target
+        from pptx import Presentation
+        import pymupdf as fitz
+        count = len(Presentation(real).slides)
+        if count == 0:
+            return None
+        with _quicklook_slides(real, count) as render:
+            if render is None:
+                return None
+            output = fitz.open()
+            try:
+                for i in range(count):
+                    pixmap = fitz.Pixmap(render(i))
+                    if pixmap.alpha:
+                        pixmap = fitz.Pixmap(pixmap, 0)
+                    page = output.new_page(width=pixmap.width, height=pixmap.height)
+                    try:
+                        data = pixmap.tobytes('jpg', jpg_quality=85)
+                    except Exception:
+                        data = pixmap.tobytes('png')
+                    page.insert_image(page.rect, stream=data)
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                temp = f'{target}.{os.getpid()}.tmp'
+                output.save(temp, garbage=3, deflate=True)
+                os.replace(temp, target)
+            finally:
+                output.close()
+    return target
+
+
 @contextmanager
 def _quicklook_slides(real, count):
     """La resa delle slide (PowerPoint / Keynote -> LibreOffice -> Quick Look) è facoltativa; si usa solo se copre
-    esattamente tutte le slide (count). Altrimenti registra nel log del worker e cede il passo al ripiego."""
+    esattamente tutte le slide (count). Altrimenti registra nel log del worker e cede il passo al ripiego.
+    Se l'utente ha già convertito la presentazione per l'anteprima si riusano quelle immagini."""
+    cached = _cached_slide_preview(real, count)
+    if cached is not None:
+        try:
+            yield lambda i, doc=cached: doc[i].get_pixmap().tobytes('png')
+        finally:
+            cached.close()
+        return
+    with _render_slides(real, count) as render:
+        yield render
+
+
+@contextmanager
+def _render_slides(real, count):
     with tempfile.TemporaryDirectory(prefix='rt-slides-') as target:
         methods = _slide_render_methods(real, target)
         tried_methods = []

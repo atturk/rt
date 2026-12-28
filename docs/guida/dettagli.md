@@ -34,7 +34,7 @@ Le scegli quando aggiungi un materiale e con **Modifica** (la finestra si chiama
 
 | Opzione | Scelte |
 | --- | --- |
-| **Pagine** | Tutte, oppure da una pagina all'altra. Se il file è già nell'archivio, vedi quali pagine hai già usato |
+| **Pagine** | Tutte, oppure uno o più intervalli, come in [Nuova lezione](/guida/nuova-lezione#materiali). Se il file è già nell'archivio, vedi quali pagine hai già usato |
 | **Cosa usare** | Testo · Testo e immagini · Solo immagini. Word, TXT e MD hanno solo testo |
 | **Come usarla** | Guida: la fonte principale · Contesto: arricchisce la principale · Integra: può aggiungere unità |
 | **Affidabilità** | Alta · Normale · Bassa |
@@ -105,7 +105,17 @@ Se una lavorazione finisce senza aver rifatto niente, la riga del job dice **nes
 | **Tutte le fasi** | Scaletta, rielaborazione e documento, anche se aggiornati |
 | **Tutto da capo** | Anche trascrizione e lettura dei documenti, che richiedono tempo |
 
-**Includi la Verifica** aggiunge la Verifica, e puoi scrivere un commento per l'IA. Scaletta e rielaborazione rifatte costano di nuovo. Le versioni precedenti restano in **Versioni**.
+Accanto al pulsante:
+
+| Icona | Cosa fa |
+| --- | --- |
+| :icona-images: **Usa come contesto** | Le immagini che hai messo nelle unità entrano nella rielaborazione; quelle senza testo vengono prima descritte. Con una scaletta nuova si ricollocano per contenuto. |
+| :icona-folder-input: **Usa come fonti** | Con **Tutto da capo**, i documenti e le immagini dell'arricchimento diventano fonti della lezione. |
+| :icona-shield-check: **Includi la Verifica** | Aggiunge la Verifica. |
+
+Puoi anche scrivere un commento per l'IA. Scaletta e rielaborazione rifatte costano di nuovo. Le versioni precedenti restano in **Versioni**.
+
+Quando la scelta rifà la scaletta, un avviso :icona-compass: ricorda che bussola e stati delle unità ripartono da zero; restano nella versione di prima ([Studio](/guida/bussola#quando-rifai-la-lezione)).
 
 Mentre una lavorazione è in corso, o mentre modifichi il testo, i pulsanti sono grigi.
 
@@ -127,7 +137,7 @@ L'ultima lavorazione della lezione. **ultimi 5** apre l'elenco, con **Annulla** 
 ## Aggiungere slide a una lezione già fatta
 
 1. **+** › **Materiali (PDF, slide, foto)** e scegli il file.
-2. Scegli pagine e opzioni, poi **Aggiungi**.
+2. Scegli le pagine con **Inizio** e **Fine** sull'anteprima e le opzioni, poi **Aggiungi**.
 3. Nella barra **Fonti nuove non ancora usate** premi **Aggiorna** › **Estendi**.
 
 Usa **Ricostruisci** se le slide cambiano l'ordine degli argomenti della lezione.

@@ -1,9 +1,10 @@
-import { Ban, Info, Pencil, Play, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Ban, Image as ImageIcon, Images, Info, Pencil, Play, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 
 import type { Schemas } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
+import { IconButton } from '@/components/ui/icon-button'
 import { Modal } from '@/components/ui/modal'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -11,7 +12,7 @@ import { PHASE_LABELS, formatDateTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 type UnitState = Schemas['UnitState']
-export type RerunRequest = { units?: string[]; force: boolean; extra_prompt?: string }
+export type RerunRequest = { units?: string[]; force: boolean; extra_prompt?: string; unit_media?: boolean }
 type Mode = 'stale' | 'all' | 'chosen'
 
 const STATE_TIPS: Record<UnitState['state'], string> = {
@@ -61,10 +62,12 @@ function StateIcon({ state, editedAt }: { state?: UnitState['state']; editedAt?:
  * esplicita (da aggiornare / tutte / scelte) e il pulsante dice quante unità rifà: le unità scelte
  * si rifanno sempre, anche se valide, così il job non finisce senza aver cambiato niente.
  */
-export function PhaseRerunDialog({ phase, units, states, onClose, onRun }: {
+export function PhaseRerunDialog({ phase, units, states, mediaCounts = {}, onClose, onRun }: {
   phase: 'outline' | 'rewrite' | 'review'
   units: { id: string; title: string }[]
   states?: UnitState[]
+  /** Rielaborazione: immagini messe dall'utente in ogni unità (anche quelle della sua macro). */
+  mediaCounts?: Record<string, number>
   onClose: () => void
   onRun: (request: RerunRequest) => void
 }) {
@@ -76,19 +79,21 @@ export function PhaseRerunDialog({ phase, units, states, onClose, onRun }: {
   const [chosen, setChosen] = useState<string[]>([])
   const [extra, setExtra] = useState('')
   const [confirmEdited, setConfirmEdited] = useState<string[] | null>(null)
+  const [mediaOn, setMediaOn] = useState(true)
 
   const target = mode === 'stale' ? staleIds : mode === 'all' ? selectable.map((u) => u.id) : chosen
   const targetSet = new Set(target)
   const extraPrompt = extra.trim() ? extra : undefined
+  const mediaChoice = phase === 'rewrite' && target.some((id) => mediaCounts[id]) && !mediaOn ? { unit_media: false } : {}
 
   const request = (): RerunRequest => {
-    if (!withUnits) return { force: true, extra_prompt: extraPrompt }
-    if (mode === 'all') return { force: true, extra_prompt: extraPrompt }
+    if (!withUnits) return { force: true, extra_prompt: extraPrompt, ...mediaChoice }
+    if (mode === 'all') return { force: true, extra_prompt: extraPrompt, ...mediaChoice }
     // Da aggiornare: tutta la fase se lo sono tutte (più veloce), se no solo quelle unità.
     if (mode === 'stale') {
-      return { units: staleIds.length === selectable.length ? undefined : staleIds, force: false, extra_prompt: extraPrompt }
+      return { units: staleIds.length === selectable.length ? undefined : staleIds, force: false, extra_prompt: extraPrompt, ...mediaChoice }
     }
-    return { units: chosen, force: true, extra_prompt: extraPrompt }
+    return { units: chosen, force: true, extra_prompt: extraPrompt, ...mediaChoice }
   }
 
   const submit = () => {
@@ -175,6 +180,15 @@ export function PhaseRerunDialog({ phase, units, states, onClose, onRun }: {
                     <span className="min-w-0 flex-1 truncate">
                       <span className="text-muted-foreground">{u.id}</span> {u.title}
                     </span>
+                    {phase === 'rewrite' && !!mediaCounts[u.id] && (
+                      <Tooltip content={mediaCounts[u.id] === 1 ? '1 immagine messa da te' : `${mediaCounts[u.id]} immagini messe da te`}>
+                        {(trigger) => (
+                          <span {...trigger} tabIndex={0} data-testid="unit-media" className="inline-flex shrink-0 text-muted-foreground">
+                            <ImageIcon className="size-3.5" aria-hidden />
+                          </span>
+                        )}
+                      </Tooltip>
+                    )}
                     <StateIcon state={state?.state} editedAt={phase === 'rewrite' ? state?.edited_at : null} />
                   </label>
                 )
@@ -197,7 +211,22 @@ export function PhaseRerunDialog({ phase, units, states, onClose, onRun }: {
           />
         </div>
 
-        <div className="flex justify-end pt-1">
+        <div className="flex items-center justify-end gap-1.5 pt-1">
+          {phase === 'rewrite' && (() => {
+            const available = target.some((id) => mediaCounts[id])
+            return (
+              <IconButton
+                label={mediaOn ? 'Usa come contesto le immagini delle unità scelte' : 'Non usare le immagini delle unità'}
+                icon={Images}
+                side="top"
+                active={available && mediaOn}
+                aria-pressed={available && mediaOn}
+                unavailable={available ? null : 'Usa come contesto: nessuna unità scelta ha immagini'}
+                onClick={() => setMediaOn(!mediaOn)}
+                data-testid="rerun-unit-media"
+              />
+            )
+          })()}
           <Button size="sm" variant="default" disabled={withUnits && target.length === 0} onClick={submit} data-testid="rerun-submit">
             <Play className="size-3" />
             {withUnits ? `Rifai ${target.length}` : 'Riesegui'}

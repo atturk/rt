@@ -183,8 +183,10 @@ def run_spa(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, open_browser: bo
         app = create_app(spa_dir=spa_dir)
         from rt.core.win_asyncio import patch_proactor_accept
         patch_proactor_accept()
+        from rt.api.server import log_config
+        # stessi filtri del server: niente traceback di WinError 10054 quando la pagina chiude lo streaming audio
         server = uvicorn.Server(uvicorn.Config(app, host=bind, port=port, log_level="warning",
-                                             timeout_graceful_shutdown=5))
+                                             timeout_graceful_shutdown=5, log_config=log_config()))
         app.state.uvicorn_server = server
         app.state.bind_host = bind
         from rt.api.server import watch_lan, warm_caches_async

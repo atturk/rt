@@ -1474,9 +1474,11 @@ def material_context_for_unit(lesson_dir: str, unit_id: str, macro_id: str) -> s
     Restituisce il testo dei materiali assegnati a una sottounità (MF1d):
     solo il testo delle sue pagine e di quelle assegnate alla sua unità madre.
     """
+    from rt.pipeline.unit_media import media_context_for_unit
+    media_text = media_context_for_unit(lesson_dir, unit_id, macro_id)
     state = _read_json(lesson_dir, STATE_FILE)
     if not state:
-        return ""
+        return MaterialContext(media_text, by_reliability={"normale": media_text}) if media_text else ""
     pages_by_unit = state.get("pages_by_unit", {})
     pages_by_macro = state.get("pages_by_macro", {})
 
@@ -1487,7 +1489,7 @@ def material_context_for_unit(lesson_dir: str, unit_id: str, macro_id: str) -> s
     items.extend(pages_by_unit.get(str(unit_id), []))
 
     if not items:
-        return ""
+        return MaterialContext(media_text, by_reliability={"normale": media_text}) if media_text else ""
 
     from rt.core.sources import load_sources
     try:
@@ -1520,5 +1522,8 @@ def material_context_for_unit(lesson_dir: str, unit_id: str, macro_id: str) -> s
         parts.append(entry_text)
         by_rel[rel].append(entry_text)
 
+    if media_text:
+        parts.append(media_text)
+        by_rel["normale"].append(media_text)
     rel_map = {k: "\n\n".join(v) for k, v in by_rel.items() if v}
     return MaterialContext("\n\n".join(parts), by_reliability=rel_map)

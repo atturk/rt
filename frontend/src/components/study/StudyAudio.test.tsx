@@ -6,6 +6,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetSessionAudioPlayer, StudyFlow } from './Study'
 import type { Lesson } from '@/lib/format'
 
+const PREDICTIONS_FIRST = vi.hoisted(() => ({ on: false }))
+const PLAN = vi.hoisted(() => ({ data: undefined as unknown }))
+vi.mock('@/api/studySessions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/studySessions')>()
+  return { ...actual, useStudyPlan: () => ({ data: PLAN.data, isFetched: true, isError: false }) }
+})
+vi.mock('@/lib/preferences', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/preferences')>()
+  return {
+    ...actual,
+    // Le lezioni dei test sono tutte «da imparare»: le previsioni si aprono solo dove il test lo chiede.
+    usePreference: <T,>(name: string, fallback: T) => name === 'study.parti-da-previsioni'
+      ? [PREDICTIONS_FIRST.on as T, () => {}] as const
+      : actual.usePreference(name, fallback),
+  }
+})
+
+
 const LESSON: Lesson = {
   id: 1,
   materia: 'FISIOLOGIA',

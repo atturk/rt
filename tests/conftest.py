@@ -115,6 +115,12 @@ def _reset_dotenv_injected():
 
 
 @pytest.fixture(autouse=True)
+def _no_telegram_retry_wait(monkeypatch):
+    """I nuovi tentativi Telegram dopo un errore di rete non aspettano nei test."""
+    monkeypatch.setattr("rt.telegram.client.NETWORK_RETRY_DELAYS", (0.0, 0.0, 0.0))
+
+
+@pytest.fixture(autouse=True)
 def _isolate_data_dir(tmp_path_factory, monkeypatch):
     """RT4-G1: nessun test legge la cartella dati reale (~/.rt con config/, .env e rt.db):
     RT_DATA_DIR è tolta e la cartella dati predefinita punta a un percorso vuoto. I test della
@@ -128,6 +134,10 @@ def _isolate_data_dir(tmp_path_factory, monkeypatch):
     monkeypatch.delenv("RT_STT_MODELS_DIR", raising=False)
     # i test usano macparakeet-cli finti nel PATH: l'app vera ignora quello di sistema (vedi find_macparakeet_binary)
     monkeypatch.setenv("RT_USE_SYSTEM_MACPARAKEET", "1")
+    # Il controllo dei doppioni fa una chiamata in più al modello: i test che contano le chiamate
+    # di generazione lo vedrebbero. Lo provano i suoi test, che lo riaccendono.
+    monkeypatch.setenv("RT_RECALL_DUPLICATE_CHECK", "0")
+    monkeypatch.setenv("RT_RECALL_GUESS_CHECK", "0")
     empty_data = str(tmp_path_factory.mktemp("no-data-dir"))
     monkeypatch.setattr("rt.core.paths.DEFAULT_DATA_DIR", empty_data)
     monkeypatch.setattr("rt.core.paths.PLATFORM_DATA_DIR", empty_data)

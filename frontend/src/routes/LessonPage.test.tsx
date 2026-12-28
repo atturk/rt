@@ -101,6 +101,23 @@ it('mostra i metadati sotto il titolo e le azioni del wireframe Main', () => {
   expect(screen.getByRole('complementary', { name: 'Arricchimento' })).toBeInTheDocument()
 })
 
+it('tasti: D apre e chiude Domande, ma non mentre si scrive', () => {
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/lezioni/1']}><Routes><Route path="/lezioni/:lessonId" element={<LessonPage />} /></Routes></MemoryRouter></QueryClientProvider>)
+  fireEvent.keyDown(window, { key: 'd' })
+  expect(screen.getByRole('complementary', { name: 'Domande' })).toBeInTheDocument()
+  fireEvent.keyDown(window, { key: 'd' })
+  expect(screen.queryByRole('complementary')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Verifica' })).toHaveAttribute('aria-keyshortcuts', 'V')
+  expect(screen.getByRole('button', { name: 'Arricchimento' })).toHaveAttribute('aria-keyshortcuts', 'A')
+  fireEvent.keyDown(window, { key: 'i', metaKey: true })
+  expect(screen.queryByRole('complementary')).toBeNull()
+  const field = document.createElement('textarea')
+  document.body.append(field)
+  fireEvent.keyDown(field, { key: 'i' })
+  expect(screen.queryByRole('complementary')).toBeNull()
+  field.remove()
+})
+
 it('passa dalla scaletta ai checkpoint nell’editor, poi al testo completo bloccato fino alla fine dei job', async () => {
   workflow.outline = { lesson_title: 'Acidosi', approved: false, timer_suspended: true, macro_sections: [{ id: '1', title: 'Sezione', units: ['1.1', '1.2'].map((id) => ({ id, title: `Unità ${id}`, key_concepts: [], start_segment_id: 's1', end_segment_id: 's2' })) }] }
   workflow.jobs = [{ id: 'j', type: 'run_pipeline', payload: {}, state: 'waiting_for_decision', decision: { kind: 'outline_approval' }, attempts: 1, cancel_requested: false, dismissed: false }]

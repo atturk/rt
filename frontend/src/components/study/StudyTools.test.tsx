@@ -15,12 +15,19 @@ const api = vi.hoisted(() => ({
   remove: vi.fn(async () => undefined),
   clear: vi.fn(async () => undefined),
 }))
+const PLAN = vi.hoisted(() => ({ data: undefined as unknown }))
+vi.mock('@/api/studySessions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/studySessions')>()
+  return { ...actual, useStudyPlan: () => ({ data: PLAN.data, isFetched: true, isError: false }) }
+})
 vi.mock('@/api/highlights', () => ({ highlightsApi: api }))
 // Le preferenze su RT qui stanno solo nella copia locale.
 vi.mock('@/lib/preferences', async () => {
   const { useState } = await import('react')
   return {
     usePreference<T>(name: string, fallback: T) {
+      // Le lezioni dei test sono tutte «da imparare»: niente pagina delle previsioni all'ingresso.
+      if (name === 'study.parti-da-previsioni') fallback = false as T
       const [value, setValue] = useState<T>(() => JSON.parse(localStorage.getItem(`rt-pref:${name}`) ?? 'null') ?? fallback)
       return [value, (next: T) => { localStorage.setItem(`rt-pref:${name}`, JSON.stringify(next)); setValue(next) }]
     },
@@ -159,7 +166,8 @@ describe('lettura veloce', () => {
     expect(screen.getByRole('button', { name: 'Impostazioni della lettura veloce' })).toHaveFocus()
   })
 
-  it('il testo intorno si vede solo in pausa', async () => {
+  it('con «Mentre leggi» a 0 il testo intorno si vede solo in pausa', async () => {
+    localStorage.setItem('rt-pref:study.rsvp', JSON.stringify({ liveWall: 0 }))
     await open()
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     expect(screen.getByTestId('speed-reader-word')).toHaveTextContent('Poi,')
@@ -392,7 +400,7 @@ it('selezione e poi E crea l’evidenziazione nel colore corrente', async () => 
   expect(screen.getByTestId('highlight-pen')).toHaveAttribute('aria-pressed', 'false')
 })
 
-it('il pulsante Chat e il tasto C aprono/chiudono il pannello; zen e lettura veloce lo nascondono e ripristinano', async () => {
+it('il pulsante Chat e il tasto C aprono/chiudono il pannello, anche in zen; la lettura veloce lo nasconde e ripristina', async () => {
   renderStudy()
   await waitFor(() => expect(screen.getByTestId('study-text')).toBeInTheDocument())
 
@@ -410,15 +418,19 @@ it('il pulsante Chat e il tasto C aprono/chiudono il pannello; zen e lettura vel
   expect(screen.getByTestId('highlight-pen')).toHaveAttribute('aria-pressed', 'false')
   expect(screen.getByTestId('study-chat-panel')).toBeInTheDocument()
 
-  // Zen nasconde la Chat e C non fa nulla; uscendo da Zen riappare
+  // In zen la Chat resta aperta, parte dal bordo in alto e C la chiude e riaprono
+  chatInput.blur()
   fireEvent.keyDown(window, { key: 'z' })
   expect(screen.getByTestId('study')).toHaveAttribute('data-zen', 'true')
-  expect(screen.queryByTestId('study-chat-panel')).not.toBeInTheDocument()
+  expect(screen.getByTestId('study-chat-panel')).toHaveAttribute('data-zen', 'true')
   fireEvent.keyDown(window, { key: 'c' })
   expect(screen.queryByTestId('study-chat-panel')).not.toBeInTheDocument()
+  expect(screen.queryByTestId('zen-chat-btn')).not.toBeInTheDocument()
+  fireEvent.keyDown(window, { key: 'c' })
+  expect(await screen.findByTestId('study-chat-panel')).toBeInTheDocument()
   fireEvent.keyDown(window, { key: 'z' })
   expect(screen.getByTestId('study')).not.toHaveAttribute('data-zen')
-  expect(await screen.findByTestId('study-chat-panel')).toBeInTheDocument()
+  expect(screen.getByTestId('study-chat-panel')).not.toHaveAttribute('data-zen')
 
   // Lettura veloce nasconde la Chat e C non fa nulla; uscendo riappare
   await waitFor(() => expect(screen.getByTestId('study-rsvp-btn')).not.toHaveAttribute('aria-disabled', 'true'))

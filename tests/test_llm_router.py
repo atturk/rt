@@ -767,6 +767,17 @@ def test_unconfigured_job_without_default_raises_value_error_in_llm_client():
         client._get_job_routing_config("nonexistent")
 
 
+def test_study_prediction_uses_recall_route():
+    """Le previsioni usano il modello dei ripassi ma hanno un job loro (riga «Previsioni» nei costi)."""
+    from rt.llm.router import RoutingEngine
+    recall = JobRoutingConfig(primary=RouteConfig(route_id="r", provider="google", credential="google_1", model="gemini-2.5-flash"))
+    config = RTConfig(jobs={"recall": recall}, llm={})
+    assert RoutingEngine(config)._get_job_config("study_prediction") is recall
+    client = LLMClient(force_mock=True)
+    client.config = config
+    assert client._get_job_routing_config("study_prediction") is recall
+
+
 # ======================================================================
 # 7. TASK 63: ROUND-ROBIN POOL EXHAUSTION & PER-JOB FALLBACK COOLDOWN
 # ======================================================================

@@ -40,12 +40,60 @@ ITALIAN_MARKERS = COMMON - {"a", "in", "i", "come", "si", "non", "per", "e", "o"
 ENGLISH_MARKERS = set("the of which what is are and with for this that how why does from".split())
 WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
 NUMBER = re.compile(r"(?<![\w])[-+]?\d+(?:[.,]\d+)?")
+# Caratteri di altri alfabeti scappati al modello (es. «i机制» al posto di «i meccanismi»). Il greco
+# resta permesso: α, β, Δ sono notazione scientifica.
+FOREIGN_SCRIPT = re.compile(r"[\u0400-\u04FF\u0590-\u06FF\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]")
 PLACEHOLDER = re.compile(r"\[\s*\.\.\.\s*\]|\bXXX\b|\blorem\b|^\s*Domanda\s+\d+\s*:", re.I)
 _OUTLINE_LEAK_PHRASES = re.compile(
     r"\b(?:con\s+particolare\s+riferimento|analizzando|approfondendo|in\s+particolare)\b",
     re.I,
 )
 _OUTLINE_LEAK_LIST = re.compile(r"(?:[^,]+,\s*){3,}[^,]+?\s+e\s+\S+", re.I)
+
+
+# Concetto da trovare scritto nella domanda: confronto per radice (prime 5 lettere) delle parole
+# di almeno 4 lettere, così «permeabilità»/«permeabile» o «mimetismo»/«mimetico» coincidono.
+ANSWER_STEM_CHARS = 5
+ANSWER_MIN_WORD_CHARS = 4
+
+
+def _stems(text):
+    return {w[:ANSWER_STEM_CHARS] for w in words(text) if len(w) >= ANSWER_MIN_WORD_CHARS and w not in COMMON}
+
+
+def answer_leak(question_text: str, concepts) -> str | None:
+    """Il primo concetto chiave che la domanda nomina già (tutte le sue parole piene), oppure None."""
+    question = _stems(question_text or '')
+    for concept in concepts or ():
+        stems = _stems(str(concept))
+        if stems and stems <= question:
+            return str(concept)
+    return None
+
+
+# Quiz: indizi di forma che fanno indovinare la corretta senza conoscere la lezione
+# (prova del 27/12: con le sole opzioni un modello indovinava l'85% dei quiz).
+_HEDGE = re.compile(r"\b(?:può|possono|potrebbe|potrebbero|in alcuni|in parte|parzialmente|spesso|talvolta|"
+                    r"generalmente|tende|tendono|non necessariamente|non in tutti|non sempre)\b", re.I)
+_ABSOLUTE = re.compile(r"\b(?:sempre|mai|solo|soltanto|unicamente|esclusivamente|tutte|tutti|ogni|qualsiasi|qualunque|"
+                       r"nessun[oa]?|completamente|del tutto|indipendentemente|uniformemente|inevitabilmente|subito|"
+                       r"immediatamente|elimina\w*|impedisc\w*|privi|prive)\b", re.I)
+# La corretta più lunga di un quarto rispetto alla più lunga delle altre si riconosce a colpo d'occhio.
+MAX_CORRECT_OVER_LONGEST = 1.25
+
+
+def option_cue(options, index):
+    """Il primo indizio di forma che separa la corretta dalle altre, oppure None."""
+    correct = options[index]
+    others = [o for i, o in enumerate(options) if i != index]
+    if _HEDGE.search(correct) and not any(_HEDGE.search(o) for o in others):
+        return 'prudenza solo nella corretta'
+    if not _ABSOLUTE.search(correct) and any(_ABSOLUTE.search(o) for o in others):
+        return 'assoluti solo nelle sbagliate'
+    longest = max(len(o.strip()) for o in others)
+    if len(correct.strip()) > MIN_LONG_OPTION_CHARS and len(correct.strip()) > MAX_CORRECT_OVER_LONGEST * longest:
+        return 'corretta troppo lunga'
+    return None
 
 
 def outline_leak(text: str) -> bool:
@@ -69,6 +117,19 @@ def numbers(text):
     return tuple(float(n.replace(',', '.')) for n in NUMBER.findall(text))
 
 
+# Rimandi a un testo che lo studente non vede («i due tessuti indicati», «il circuito descritto»).
+UNSEEN_TEXT_REF = re.compile(
+    r"\b(?:descritt|indicat|considerat|citat|menzionat|riportat|elencat|suddett)[oaie]\b(?!\s+(?:da|dal|dall|dalla|dalle|dai|dagli|con|come|per)\b)"
+    r"|\bin questione\b|\bprecedentemente\b",
+    re.IGNORECASE,
+)
+
+
+def unseen_text_ref(text):
+    """True se la domanda rimanda a qualcosa «descritto» o «indicato» che lo studente non ha davanti."""
+    return bool(UNSEEN_TEXT_REF.search(text or ''))
+
+
 def question_issue(question, unit_text='', previous=(), *, variant=False):
     """Restituisce il motivo del primo scarto, oppure None. Accetta modelli o dict."""
     data = question if isinstance(question, dict) else question.model_dump()
@@ -80,6 +141,9 @@ def question_issue(question, unit_text='', previous=(), *, variant=False):
     tokens = words(text)
     if not tokens:
         return 'lingua'
+    visible = ' '.join([text, *(data.get('options') or []), *(data.get('punti') or [])])
+    if FOREIGN_SCRIPT.search(visible):
+        return 'lingua'
     if (len(tokens) >= MIN_LANGUAGE_WORDS and not any(t in ITALIAN_MARKERS for t in tokens)
             and sum(t in ENGLISH_MARKERS for t in tokens) >= MIN_ENGLISH_MARKERS):
         return 'lingua'
@@ -88,6 +152,10 @@ def question_issue(question, unit_text='', previous=(), *, variant=False):
     if grams and max(grams.values()) >= MAX_NGRAM_REPEATS:
         return 'ripetizione'
     material = data.get('pregenerated_material') or ''
+    if data.get('type') in ('mirata', 'quiz', 'vasta') and unseen_text_ref(text):
+        return 'rimando al testo'
+    if data.get('type') == 'mirata' and answer_leak(text, data.get('concetti_chiave')):
+        return 'risposta nella domanda'
     if data.get('type') == 'vasta':
         if not material.strip():
             return 'scaletta vuota'
@@ -111,6 +179,9 @@ def question_issue(question, unit_text='', previous=(), *, variant=False):
         avg_others = sum(others) / 3
         if correct > MIN_LONG_OPTION_CHARS and correct > max(others) and correct > MAX_CORRECT_OPTION_RATIO * avg_others:
             return 'corretta troppo lunga'
+        cue = option_cue(options, index)
+        if cue:
+            return cue
         if avg_others > 0 and correct > WARN_CORRECT_OPTION_RATIO * avg_others:
             _LOG.warning(
                 "Opzione corretta >40%% più lunga della media delle errate (%d vs %.1f caratteri): %s",

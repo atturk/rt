@@ -151,7 +151,16 @@ def inspect_upload(path, name):
             total = page_count(path)
     except Exception:
         total = None
-    return {'pagine_totali': total, 'estrai': default_extraction(name, path), 'anteprima': preview}
+    ready = False
+    if name.lower().endswith('.pptx'):
+        from rt.core.idempotency import compute_file_sha256
+        from rt.core.materials import slide_preview_path
+        try:
+            ready = os.path.isfile(slide_preview_path(compute_file_sha256(path)))
+        except (OSError, ValueError):
+            ready = False
+    return {'pagine_totali': total, 'estrai': default_extraction(name, path), 'anteprima': preview,
+            'slide_pronte': ready}
 
 
 def require_entry(sha):

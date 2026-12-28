@@ -37,6 +37,8 @@ class InspectedFile(BaseModel):
     pagine_totali: int | None
     estrai: Literal['testo', 'immagini', 'solo_immagini']
     anteprima: str | None = None
+    # Presentazione già convertita per l'anteprima (POST /archive/slides-preview).
+    slide_pronte: bool = False
 
 
 @router.post('/archive/lookup', response_model=dict[str, LookupEntry | None])
@@ -60,6 +62,28 @@ def inspect(_actor: Actor, file: UploadFile = File(...)):
     with tempfile.TemporaryDirectory(prefix='rt-inspect-') as folder:
         path = _save_uploads([file], MATERIAL_EXTENSIONS, folder)[0]
         return archive_service.inspect_upload(path, os.path.basename(path))
+
+
+@router.post('/archive/slides-preview', response_class=Response,
+             responses={200: {'content': {'application/pdf': {}}}},
+             summary='Converte una presentazione nuova in un PDF di immagini per le anteprime')
+def slides_preview(_actor: Actor, file: UploadFile = File(...)):
+    """Rende le slide sul computer (convertitore di RT, Keynote, PowerPoint o LibreOffice) e
+    le tiene nell'archivio: alla creazione della lezione non si convertono di nuovo."""
+    import os
+    import tempfile
+    from rt.api.errors import ApiError
+    from rt.api.routers.jobs import _save_uploads
+    from rt.core.materials import render_slide_preview
+    with tempfile.TemporaryDirectory(prefix='rt-slides-preview-') as folder:
+        path = _save_uploads([file], {'.pptx'}, folder)[0]
+        try:
+            pdf = render_slide_preview(path)
+        except Exception:
+            raise ApiError(422, 'validation_error', f'Presentazione non leggibile: {os.path.basename(path)}.') from None
+        if pdf is None:
+            raise ApiError(409, 'slides_unavailable', 'Nessun convertitore delle slide disponibile su questo computer.')
+        return FileResponse(pdf, media_type='application/pdf')
 
 
 class ArchiveLesson(BaseModel):

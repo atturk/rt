@@ -28,6 +28,7 @@ export function useStudyStatus(lessonId: number) {
       if (pending.current.size || inFlight.current) return
       void client.invalidateQueries({ queryKey: key })
       void client.invalidateQueries({ queryKey: ['lessons'] })
+      void client.invalidateQueries({ queryKey: ['study-plan', entry.lessonId] })
     }
     // Tornati allo stato di partenza: non c'è niente da salvare.
     if (entry.saved?.status === entry.status) return refresh()

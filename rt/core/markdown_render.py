@@ -50,12 +50,56 @@ def _math_inline(state, silent: bool) -> bool:
     return True
 
 
-def markdown_parser() -> MarkdownIt:
+def _math_end(src: str, pos: int) -> int:
+    for opening, closing in _PAIRS:
+        if src.startswith(opening, pos):
+            found = src.find(closing, pos + len(opening))
+            return found + len(closing) if found > pos + len(opening) else -1
+    return _dollar_end(src, pos) if src[pos] == "$" else -1
+
+
+def _protect_table_math(markdown: str) -> str:
+    """Nelle righe di tabella un `|` dentro una formula (`$|x|$`) chiuderebbe la cella:
+    diventa `\\vert` (e `\\|` diventa `\\Vert`), che KaTeX disegna uguale."""
+    lines = markdown.split("\n")
+    for i, line in enumerate(lines):
+        if not line.lstrip().startswith("|") or "|" not in line.lstrip()[1:]:
+            continue
+        out, pos = [], 0
+        while pos < len(line):
+            end = _math_end(line, pos) if line[pos] in "$\\" else -1
+            if end < 0:
+                out.append(line[pos])
+                pos += 1
+                continue
+            math = line[pos:end].replace("\\|", "\\Vert{}").replace("|", "\\vert{}")
+            out.append(math)
+            pos = end
+        lines[i] = "".join(out)
+    return "\n".join(lines)
+
+
+def _table_open(self, tokens, idx, options, env) -> str:
+    return '<div class="rt-table-wrap">' + self.renderToken(tokens, idx, options, env)
+
+
+def _table_close(self, tokens, idx, options, env) -> str:
+    return self.renderToken(tokens, idx, options, env) + "</div>\n"
+
+
+def markdown_parser(*, tables: bool = False) -> MarkdownIt:
+    """tables=True accende le tabelle GFM (la chat); i documenti delle lezioni restano CommonMark."""
     # html=False: l'HTML grezzo del Markdown viene escapato, quindi l'output è sicuro.
     md = MarkdownIt("commonmark", {"html": False})
     md.inline.ruler.before("escape", "rt_math", _math_inline)
+    if tables:
+        md.enable("table")
+        md.add_render_rule("table_open", _table_open)
+        md.add_render_rule("table_close", _table_close)
     return md
 
 
-def render_markdown(markdown: str) -> str:
-    return markdown_parser().render(markdown)
+def render_markdown(markdown: str, *, tables: bool = False) -> str:
+    if tables:
+        markdown = _protect_table_math(markdown)
+    return markdown_parser(tables=tables).render(markdown)

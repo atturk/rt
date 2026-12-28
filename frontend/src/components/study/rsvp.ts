@@ -156,6 +156,39 @@ export function surroundingEntries(words: Word[], i: number, max = 12): { before
   return { before, after }
 }
 
+/** Testo in pausa: le parole prima e dopo, oltre le frasi (le righe si tagliano a vista). */
+export function pauseFlow(words: Word[], i: number, max = 70): { before: Word[]; after: Word[] } {
+  return { before: words.slice(Math.max(0, i - max), Math.max(0, i)), after: words.slice(i + 1, i + 1 + max) }
+}
+
+/**
+ * Righe del «muro di testo» della pausa: tutte piene e della stessa larghezza.
+ * `widths` sono le larghezze delle parole nell'ordine del testo, `space` lo spazio minimo fra due parole.
+ * `forward` riempie dalla prima parola in giù (testo dopo la parola ferma); altrimenti riempie
+ * dall'ultima all'indietro (testo prima), così la riga più vicina alla parola ferma è sempre piena.
+ * Torna gli indici delle parole di ogni riga, la più vicina alla parola ferma per prima.
+ */
+export function wallLines(widths: number[], space: number, width: number, forward: boolean, maxLines = Infinity): number[][] {
+  const lines: number[][] = []
+  const order = forward ? widths.map((_, i) => i) : widths.map((_, i) => widths.length - 1 - i)
+  let line: number[] = []
+  let used = 0
+  for (const i of order) {
+    if (lines.length >= maxLines) break
+    const add = line.length ? space + widths[i] : widths[i]
+    if (line.length && used + add > width) {
+      lines.push(forward ? line : line.reverse())
+      line = [i]
+      used = widths[i]
+    } else {
+      line.push(i)
+      used += add
+    }
+  }
+  if (line.length && lines.length < maxLines) lines.push(forward ? line : line.reverse())
+  return lines
+}
+
 export function surrounding(words: Word[], i: number, max = 12): { before: string; after: string } {
   const entries = surroundingEntries(words, i, max)
   return { before: entries.before.map(w => w.text).join(' '), after: entries.after.map(w => w.text).join(' ') }

@@ -33,12 +33,26 @@ def _redact(text: object) -> str:
     return _TOKEN_IN_URL.sub("/bot[token]/", str(text))
 
 
-def _execute_request(method: str, url: str, request_kwargs: Dict[str, Any], max_retries: int = 1) -> Dict[str, Any]:
-    """Esegue la richiesta HTTP con gestione centralizzata del rate limit (429) e retry."""
+# Attese prima dei nuovi tentativi dopo un errore di connessione o un timeout (una connessione
+# chiusa dall'altra parte, «Connection reset by peer», non deve far perdere la notifica).
+NETWORK_RETRY_DELAYS = (1.0, 3.0, 8.0)
+
+
+def _execute_request(method: str, url: str, request_kwargs: Dict[str, Any], max_retries: int = 1,
+                     network_retries: bool = False) -> Dict[str, Any]:
+    """Esegue la richiesta HTTP con gestione centralizzata del rate limit (429) e retry; con
+    network_retries riprova anche dopo errori di connessione e timeout."""
     attempts = 0
+    network_attempt = 0
     while True:
         try:
             resp = requests.post(url, **request_kwargs)
+        except (requests.ConnectionError, requests.Timeout) as e:
+            if network_retries and network_attempt < len(NETWORK_RETRY_DELAYS):
+                time.sleep(NETWORK_RETRY_DELAYS[network_attempt])
+                network_attempt += 1
+                continue
+            raise TelegramAPIError(f"Errore di rete verso Telegram ({method}): {_redact(e)}") from None
         except requests.RequestException as e:
             raise TelegramAPIError(f"Errore di rete verso Telegram ({method}): {_redact(e)}") from None
         try:
@@ -61,9 +75,11 @@ def _execute_request(method: str, url: str, request_kwargs: Dict[str, Any], max_
         return data["result"]
 
 
-def _call(cfg: TelegramConfig, method: str, payload: Dict[str, Any], timeout: float = 15.0, max_retries: int = 1) -> Dict[str, Any]:
+def _call(cfg: TelegramConfig, method: str, payload: Dict[str, Any], timeout: float = 15.0, max_retries: int = 1,
+          network_retries: bool = False) -> Dict[str, Any]:
     url = _api_url(cfg.bot_token, method)
-    return _execute_request(method, url, {"json": payload, "timeout": timeout}, max_retries=max_retries)
+    return _execute_request(method, url, {"json": payload, "timeout": timeout}, max_retries=max_retries,
+                            network_retries=network_retries)
 
 
 def send_message(cfg: TelegramConfig, text: str) -> Dict[str, Any]:
@@ -73,7 +89,7 @@ def send_message(cfg: TelegramConfig, text: str) -> Dict[str, Any]:
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
     }
-    return _call(cfg, "sendMessage", payload)
+    return _call(cfg, "sendMessage", payload, network_retries=True)
 
 
 def get_me(token: str) -> Dict[str, Any]:

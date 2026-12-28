@@ -1,5 +1,139 @@
 # Novità di RT
 
+## 4.3.15 — 2026-12-28
+
+Raccoglie le beta da 4.3.15b1 a 4.3.15b7: previsioni e sessioni di studio con pause nella bussola, tempi di studio misurati, lettura veloce rinnovata, chat in modalità zen, più intervalli di pagine per file e domande più precise.
+
+### Novità
+
+- **Previsioni prima di studiare**: nello Studio una prima pagina con i titoli delle unità, dove scrivi o dici cosa ti aspetti; RT dà copertura, correttezza e attinenza. Si apre da sola quando tutte le unità sono ancora «Da imparare» (Impostazioni › Inizia dalle previsioni). Si può dimenticare una previsione, nasconderla in modalità zen, e i suoi costi compaiono in Costi.
+- **Sessioni e pause nella bussola**: fissa la prossima sessione con due clic sui mirini o con «Sessione da ~45 min»; ogni unità ha la sua stima. A fine sessione la bussola diventa gialla e puoi metterti alla prova, avviare la pausa col conto alla rovescia o saltarla; a fine pausa RT suona e manda un messaggio su Telegram. Con la lezione tutta appresa la bussola diventa verde finché non apri il riepilogo. Una bandierina nella barra delle unità, e in alto a sinistra in modalità zen, dice quante unità mancano alla pausa.
+- **Tempi di studio misurati** nella bussola, nel pannello «i» dei gruppi e in Impostazioni: totale, per lezione e per unità, con l'intervallo di ogni sessione al passaggio del mouse. Il tempo conta anche quando passi ad Anki o a un'altra app con RT accanto. «Usa stime dinamiche» si può spegnere per usare solo la velocità di studio impostata (da 15 a 600 parole al minuto).
+- **Lettura veloce**: un muro di testo compatto con righe della stessa larghezza e la parola al centro, che resta visibile anche mentre leggi (Muro di testo › Mentre leggi); in pausa si scorre tutta l'unità e un clic su una parola riparte da lì.
+- **Chat in modalità zen** con C o con l'icona; si allarga trascinando il bordo e mostra le tabelle. In zen D, P e C aprono domande, player e chat.
+- **Più intervalli di pagine per file** in Nuova lezione, Aggiungi fonte, Riesegui con opzioni e Archivio › Aggiungi a una lezione: ⌘ o Ctrl + clic, oppure scritti a mano come «1-3, 7-9». Per una PPTX nuova «Converti ora» mostra subito le slide vere.
+- **Rifai la lezione**: con «Usa come contesto» le immagini nelle unità entrano nella rielaborazione; con «Usa come fonti» e «Tutto da capo» i documenti dell'arricchimento diventano fonti.
+- **Scorciatoie**: nella pagina della lezione S, D, I, V e A aprono Studio, Domande, Dettagli, Verifica e Arricchimento; in Studio B apre la bussola. Nel visore ⌘C (Ctrl+C su Windows) copia l'immagine; mentre registri una risposta ⌘Invio trascrive e invia.
+- «Ora dillo tu» a fine unità, da accendere in Impostazioni › Aspetto e lettura.
+
+### Modifiche
+
+- Domande mirate più specifiche, con la risposta attesa salvata e mai dentro la domanda; quiz senza opzioni che suggeriscono quella giusta; domande generate insieme che non chiedono la stessa cosa; nelle vaste la completezza si misura sulla scaletta.
+- Rifare la scaletta azzera bussola e stati delle unità, che restano nella versione di prima; Estendi li tiene.
+- Bussola con righe della stessa altezza e titoli che scorrono col mouse; la Guida ha una pagina Bussola con un esempio.
+- Aggiungi fonte e Modifica fonte come in Nuova lezione, con Inizio e Fine sull'anteprima; campi di Nuova lezione più leggeri.
+- «Finisce una pausa di studio» è tra gli eventi di Impostazioni › Telegram.
+- Interattivi: RT controlla le linee delle etichette e fa correggere il disegno se serve.
+- Se la cartella dati viene copiata o spostata, RT aggiorna da solo i percorsi delle lezioni, dopo una copia del database.
+
+### Correzioni
+
+- Il download del browser per PDF e catture riprende da dove era invece di ripartire da zero; su Windows la finestra non è più bianca all'avvio, Esci non lascia errori e LibreOffice non resta fermo al 99%; l'avviso Telegram riprova se la rete si interrompe; sessioni e previsioni finiscono nel database e nei backup; se l'archivio cifrato delle chiavi non si apre, una chiave nuova va nel file .env con un'icona di avviso in Connessioni; sul Mac una chiave del portachiavi letta male non viene più sostituita da una vecchia; una copia di prova dell'app non tocca più l'RT installato; Estendi con una nota di testo non crea unità in più; una lezione aperta non interroga più il classificatore ogni 5 secondi; altre piccole correzioni della bussola.
+
+## 4.3.15b7 — 2026-12-28
+
+### Novità
+- Modalità zen: in alto a sinistra una bandierina dice quante unità mancano alla pausa e diventa gialla quando la pausa è pronta; un clic apre la bussola. Domande, player e chat si aprono da tastiera (D, P, C). Nelle impostazioni zen i colori Irlen sono tondini.
+- Tempi di studio misurati nella bussola, nel pannello «i» dei gruppi e in Impostazioni: totale, per lezione e per unità. Passando sul tempo di una sessione si vede l'intervallo dall'inizio alla fine.
+- Il tempo di studio conta anche quando passi ad Anki o a un'altra app con RT accanto; con RT su un'altra scrivania o ridotto a icona conta ancora per 90 secondi se usi mouse o tastiera.
+- Impostazioni › Sessioni e pause: «Usa stime dinamiche»; spenta, le stime usano solo la velocità di studio.
+
+### Modifiche
+- Una pausa avviata resta nella bussola anche se apri un'altra sessione e poi rimane come riga, finita o saltata; una pausa saltata non manda il messaggio Telegram.
+- I ritmi misurati fino alla 4.3.15b6 non contano più per le stime, perché non contavano il tempo passato in altre app; i tempi restano.
+
+### Correzioni
+- Sessioni e previsioni delle lezioni ora finiscono nel database e nei backup, non in una cartella ricreata al vecchio percorso della lezione.
+- Se l'archivio cifrato delle chiavi non si apre, una chiave nuova si salva nel file .env invece di dare errore; in Connessioni un'icona lo segnala.
+
+## 4.3.15b6 — 2026-12-28
+
+### Novità
+- Nuova lezione, Aggiungi fonte e Riesegui con opzioni: più intervalli di pagine per file (⌘ o Ctrl + clic, oppure scritti a mano come «1-3, 7-9»), con l'anteprima dell'intervallo al passaggio del mouse.
+- Archivio: anche «Aggiungi a una lezione…» accetta più intervalli di pagine.
+- Nuova lezione: per una PPTX nuova, «Converti ora» mostra subito le slide vere; la lezione poi usa la stessa conversione.
+- Lettura veloce: il testo intorno resta visibile anche mentre leggi (Muro di testo › Mentre leggi; 0 = solo in pausa).
+
+### Modifiche
+- Nuova lezione: campi Materia, Docente, Data e Ora più leggeri.
+- Telegram: «Finisce una pausa di studio» è tra gli eventi di Impostazioni › Telegram e non più in Aspetto e lettura.
+- Bussola: finché non ci sono previsioni i titoli delle unità sono più larghi; il titolo intero è nel suggerimento.
+
+### Correzioni
+- Telegram: se la rete si interrompe, l'avviso riprova invece di perdersi.
+
+## 4.3.15b5 — 2026-12-28
+
+### Novità
+- Studio, chat: si usa anche in modalità zen, con C o con l'icona nella barra in alto; si allarga trascinando il bordo sinistro (RT ricorda la larghezza, doppio clic la riporta com'era); risposte e messaggi salvati mostrano le tabelle.
+- Bussola: bandierina di fine sessione nella barra delle unità, gialla quando la pausa è pronta; «Dimentica la previsione»; la previsione si può nascondere in modalità zen.
+- Visore delle immagini: ⌘C (Ctrl+C su Windows) copia l'immagine aperta a piena risoluzione; degli elementi interattivi copia l'istantanea.
+- Mentre registri una risposta, ⌘Invio ferma, trascrive e invia.
+- I costi delle previsioni compaiono in Costi.
+
+### Modifiche
+- Bussola: tutte le righe hanno la stessa altezza, con punteggi compatti (il nome è nel tooltip) e titolo a larghezza fissa che scorre col mouse.
+- «Velocità di studio per le stime», da 15 a 600 parole al minuto; «Fine verso» dice «domani» o la data quando serve.
+- Rifare la scaletta azzera bussola e stati delle unità, che restano nella versione di prima; Estendi li tiene, a meno che un'unità di prima cambi numero o titolo o sparisca.
+- Domande mirate: non rimandano più a un testo che lo studente non vede e sono più specifiche.
+- Guida: la Bussola ha una pagina sua, con un esempio.
+
+### Correzioni
+- Bussola: mirini e bordo della sessione leggibili al buio; niente sessioni fatte solo di unità ignorate; le sessioni chiuse subito senza tempo non entrano nella cronologia, quelle chiuse prima della fine restano con il loro tempo; un'unità rimessa «Da imparare» riapre la sessione se la pausa non è iniziata; tempi sotto il minuto in secondi.
+
+## 4.3.15b4 — 2026-12-28
+
+### Novità
+- Studio, pagina delle previsioni: fissa la prossima sessione di studio con due clic sui mirini (inizio e fine), oppure con «Sessione da ~45 min». Ogni unità mostra la stima di lettura, presa dalla velocità impostata o dal tuo ritmo.
+- In fondo alla sessione c'è la pausa. Quando tutte le unità della sessione hanno uno stato, l'icona delle previsioni diventa gialla: puoi metterti alla prova sulla sessione, avviare la pausa con il conto alla rovescia o toglierla. A fine pausa RT suona e manda un messaggio su Telegram.
+- Quando la lezione è tutta appresa, l'icona delle previsioni diventa verde finché non apri il riepilogo con sessioni, tempi, pause e previsioni.
+- Impostazioni › Aspetto e lettura › Sessioni e pause: velocità di lettura, durata della sessione veloce, pausa di base, suono e Telegram a fine pausa.
+- Lettura veloce: in pausa un blocco di testo compatto con righe tutte della stessa larghezza e la parola al centro; con la rotella o il dito si scorre tutta l'unità e un clic su una parola riparte da lì. «Righe sopra e sotto» è uno slider.
+- Pagina della lezione: A apre e chiude Arricchimento. In Studio, B apre e chiude le previsioni.
+
+### Modifiche
+- La pagina delle previsioni si apre quando tutte le unità della lezione sono ancora «Da imparare», anche se la lezione è già stata aperta.
+- Lettura veloce: tolta la scelta dell'allineamento in pausa.
+
+### Correzioni
+- Una copia di prova dell'app non ferma più e non riscrive i servizi in background dell'RT già installato.
+- Mac: se la chiave nel portachiavi c'è ma in quel momento non si legge, RT non la sostituisce più con una vecchia (chiavi salvate illeggibili).
+
+## 4.3.15b3 — 2026-12-27
+
+### Novità
+- Studio: una prima pagina con i titoli delle unità dove scrivi o dici cosa ti aspetti da ognuna; RT confronta la previsione con il testo e dà copertura, correttezza e attinenza. Si apre da sola nelle lezioni non ancora cominciate (Impostazioni › Inizia dalle previsioni).
+- «Ora dillo tu» a fine unità, da accendere in Impostazioni › Aspetto e lettura.
+- Lettura veloce: in pausa righe sfumate sopra e sotto la parola; si regolano righe, righe nitide, margini e allineamento.
+- Pagina della lezione: S, D, I e V aprono Studio, Domande, Dettagli e Verifica.
+
+### Modifiche
+- Lettura veloce: tolto il riquadro «Contesto».
+- Domande mirate: RT salva la risposta attesa e la usa per valutare; la domanda non contiene più la risposta.
+- Quiz: le opzioni non suggeriscono più quella giusta.
+- Le domande generate insieme non chiedono più la stessa cosa; una domanda non valida viene scartata da sola senza perdere le altre; controllo della lingua.
+- Domande vaste: nel voto finale la completezza si misura sulla scaletta della lezione.
+
+## 4.3.15b2 — 2026-12-27
+
+### Modifiche
+- Interattivi: RT controlla che le linee delle etichette arrivino sulla parte giusta del disegno e non si incrocino, e fa correggere il disegno se serve.
+- Se la cartella dati viene copiata o spostata (altro computer, altro utente, ripristino), RT aggiorna da solo i percorsi delle lezioni, dopo una copia del database.
+
+### Correzioni
+- Browser per PDF e catture: Pausa, chiusura di RT o un calo di rete non fanno più ripartire il download da zero; «Riprova» riprende da dove era e l'errore di rete ha un messaggio chiaro.
+- Estendi con una nota di testo: i titoli della nota diventano grassetto e non sembrano più unità in più.
+- Windows: all'avvio la finestra non è più bianca, Esci non lascia errori nel registro, LibreOffice mostra i MB estratti invece di restare fermo al 99%.
+- Una lezione aperta non interroga più il classificatore ogni 5 secondi.
+
+## 4.3.15b1 — 2026-12-27
+
+### Novità
+- Rifai la lezione: con **Usa come contesto** le immagini messe nelle unità entrano nella rielaborazione (quelle senza testo vengono descritte) e si ricollocano per contenuto dopo una scaletta nuova; con **Usa come fonti** e **Tutto da capo** i documenti dell'arricchimento diventano fonti.
+
+### Modifiche
+- Aggiungi fonte e Modifica fonte come in Nuova lezione, con Inizio e Fine sull'anteprima.
+
 ## 4.3.14 — 2026-12-27
 
 Raccoglie le beta da 4.3.14b1 a 4.3.14b9: avanzamento dello studio nei gruppi con gli stati personalizzati, arricchimento rinnovato, risposta a voce nei ripassi, temperatura per fase e prezzi automatici, sabato e domenica nel calendario.

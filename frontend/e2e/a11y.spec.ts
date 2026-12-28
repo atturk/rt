@@ -131,6 +131,8 @@ for (const theme of ['light', 'dark'] as const) {
 
 test('accessibilità: la navigazione da tastiera mostra il focus', async ({ page }) => {
   await loginViaLink(page)
+  // Il Tab va premuto a pagina pronta: durante «Carico…» il pulsante col focus viene sostituito
+  await expect(page.getByText('Carico…')).toHaveCount(0)
   await page.keyboard.press('Tab')
   const focused = page.locator(':focus')
   await expect(focused).toHaveCount(1)

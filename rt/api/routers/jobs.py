@@ -379,6 +379,8 @@ def start_job(lesson_id: int, body: schemas.JobRequest, lesson_dir: LessonDir, a
     if body.extra_prompt is not None and (body.type != "run_phase" or body.phase not in ("outline", "rewrite", "review")):
         raise ApiError(422, "validation_error", "Le istruzioni aggiuntive sono disponibili solo per outline, rewrite e review.")
     extra = {"mock_fail_once": body.mock_fail_once} if body.mock_fail_once else {}
+    if not body.unit_media:
+        extra["unit_media"] = False
     if body.type == "review_part":
         from rt.pipeline.review import prepare_review_parts
         try:
@@ -406,7 +408,8 @@ def start_job(lesson_id: int, body: schemas.JobRequest, lesson_dir: LessonDir, a
                 raise ApiError(422, "validation_error", "Seleziona unità valide.")
             context = {"parent_context": True} if body.parent_context and body.phase == "review" else {}
             return enqueue_job("rewrite_unit" if body.phase == "rewrite" else "review_unit", lesson_dir,
-                               {"units": units, "options": options, **prompt_payload, **context}, actor)
+                               {"units": units, "options": options, **prompt_payload, **context,
+                                **({"unit_media": False} if not body.unit_media else {})}, actor)
         return enqueue_job("run_phase", lesson_dir, {"phase": body.phase, "options": options, **extra, **prompt_payload}, actor)
     options = {"force": body.force, "mock": body.mock, "with_review": body.with_review,
                "with_enrichment": body.with_enrichment,
@@ -570,6 +573,8 @@ def sse_stream(job_id: str, after: int, request: Optional[Request] = None,
                 yield f"event: end\ndata: {json.dumps({'state': job.state if job else None})}\n\n"
                 return
             continue
+        if _server_exiting(request):
+            return
         if time.monotonic() - last_sent >= keepalive:
             yield ": keepalive\n\n"
             last_sent = time.monotonic()
@@ -613,8 +618,15 @@ def _app_events(after: int, lessons: Dict[str, Optional[int]]) -> List[Tuple[int
     return blocks
 
 
+def _server_exiting(request: Optional[Request]) -> bool:
+    """Esci/riavvio: gli stream si chiudono subito, così uvicorn non arriva al timeout di
+    chiusura e non scrive in api.log il traceback dei task cancellati."""
+    server = getattr(getattr(getattr(request, "app", None), "state", None), "uvicorn_server", None)
+    return bool(getattr(server, "should_exit", False))
+
+
 async def app_sse_stream(after: int, keepalive: float = SSE_KEEPALIVE_SECONDS, poll: float = SSE_POLL_SECONDS,
-                         lifetime: Optional[float] = None) -> AsyncIterator[str]:
+                         lifetime: Optional[float] = None, request: Optional[Request] = None) -> AsyncIterator[str]:
     """Eventi di tutti i job dopo after come SSE (evento 'job'), per il canale live della web
     app. L'id di partenza va subito al browser, così una riconnessione (Last-Event-ID) riprende
     senza buchi. Asincrono: mentre aspetta non tiene un thread."""
@@ -623,7 +635,7 @@ async def app_sse_stream(after: int, keepalive: float = SSE_KEEPALIVE_SECONDS, p
     lessons: Dict[str, Optional[int]] = {}
     yield f"retry: 3000\nid: {cursor}\n\n"
     start = last_sent = time.monotonic()
-    while time.monotonic() - start < lifetime:
+    while time.monotonic() - start < lifetime and not _server_exiting(request):
         blocks = await run_in_threadpool(_app_events, cursor, lessons)
         for cursor, block in blocks:
             yield block
@@ -639,7 +651,7 @@ async def app_sse_stream(after: int, keepalive: float = SSE_KEEPALIVE_SECONDS, p
 
 @router.get("/events", summary="Eventi live di tutti i job (Server-Sent Events per la web app; riprende da Last-Event-ID)",
             response_class=StreamingResponse, responses={200: {"content": {"text/event-stream": {}}}})
-async def stream_app_events(_actor: Actor,
+async def stream_app_events(request: Request, _actor: Actor,
                             after: Optional[int] = Query(None, ge=0, description="Id dell'ultimo evento già ricevuto (senza: da adesso)"),
                             last_event_id: Optional[str] = Header(None, alias="Last-Event-ID")):
     start = _resume_from(after, last_event_id)
@@ -647,7 +659,7 @@ async def stream_app_events(_actor: Actor,
         # Il punto di partenza si fissa prima di rispondere: quello che la pagina rilegge
         # all'apertura dello stream (onopen) è già successivo, quindi niente buchi.
         start = await run_in_threadpool(lambda: queue().last_event_id())
-    return StreamingResponse(app_sse_stream(start), media_type="text/event-stream",
+    return StreamingResponse(app_sse_stream(start, request=request), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 

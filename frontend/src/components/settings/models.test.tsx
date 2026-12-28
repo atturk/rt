@@ -435,3 +435,20 @@ it('un nome di modello scritto a metà non si salva: all\'uscita dal campo torna
   await waitFor(() => expect(input).toHaveValue('openai/gpt-6-luna'))
   expect(put).not.toHaveBeenCalled()
 })
+
+it('archivio cifrato che non si apre: icona di avviso con suggerimento accanto a Connessioni', () => {
+  const client = new QueryClient()
+  const { unmount } = render(
+    <QueryClientProvider client={client}>
+      <ConnectionsSection settings={{ ...testSettings, secrets_unreadable: true }} />
+    </QueryClientProvider>,
+  )
+  expect(screen.getByTestId('secrets-unreadable')).toHaveAccessibleName(/le chiavi nuove vanno nel file \.env, non cifrate/)
+  unmount()
+  render(
+    <QueryClientProvider client={client}>
+      <ConnectionsSection settings={testSettings} />
+    </QueryClientProvider>,
+  )
+  expect(screen.queryByTestId('secrets-unreadable')).toBeNull()
+})

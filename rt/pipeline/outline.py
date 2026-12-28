@@ -215,11 +215,20 @@ def save_outline(outline: Outline, lesson_dir: str) -> None:
         kept = _kept_generated_topics(lesson_dir, path)
         if kept:
             outline = outline.model_copy(update={"generated_topics": kept})
+    try:
+        previous = load_outline(lesson_dir) if fs.isfile(path) else None
+    except Exception:  # noqa: BLE001 - una scaletta illeggibile si sostituisce e basta
+        previous = None
+    # Unità nuove dietro gli stessi numeri: bussola e stati restano nella versione di prima.
+    from rt.services.study_reset import outline_replaced as study_outline_replaced
+    study_outline_replaced(lesson_dir, previous, outline)
     tmp_path = path + ".tmp"
     data = sanitize_object_encoding(outline.model_dump(mode="json"))
     with fs.open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
     fs.replace(tmp_path, path)
+    from rt.pipeline.unit_media import outline_replaced
+    outline_replaced(lesson_dir, previous, outline)
 
 
 OUTLINE_TRANSIENT_PAUSE_SECONDS = 20.0

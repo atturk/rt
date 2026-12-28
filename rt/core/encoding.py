@@ -253,3 +253,32 @@ def sanitize_object_encoding(obj: Any, *, repair_latex: bool = False) -> Any:
 def sanitize_llm_output(obj: Any) -> Any:
     """Sanitizza l'output proveniente dal modello LLM (mojibake + repair_latex_escapes)."""
     return sanitize_object_encoding(obj, repair_latex=True)
+
+
+_HEADING_LINE_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$")
+_FENCE_RE = re.compile(r"^[ \t]{0,3}(```|~~~)")
+
+
+def headings_to_bold(text: str) -> str:
+    """Titoli Markdown («## Titolo») → grassetto, fuori dai blocchi di codice.
+
+    Nel testo delle unità i titoli sono solo quelli di macro e unità: i titoli di una nota di testo
+    (o quelli che il modello ricopia da lì) sembrerebbero unità in più. I titoli scritti a mano
+    nell'editor non passano di qui e restano.
+    """
+    if not text or "#" not in text:
+        return text
+    out = []
+    in_fence = False
+    for line in text.split("\n"):
+        if _FENCE_RE.match(line):
+            in_fence = not in_fence
+        elif not in_fence:
+            m = _HEADING_LINE_RE.match(line)
+            if m:
+                title = m.group(1).strip()
+                if title.startswith("**") and title.endswith("**") and len(title) > 4:
+                    title = title[2:-2].strip()
+                line = f"**{title}**"
+        out.append(line)
+    return "\n".join(out)

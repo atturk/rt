@@ -2,6 +2,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ImageViewer } from './ImageViewer'
 import type { ImageItem } from './imageUtils'
+import { copyImageToClipboard } from '@/lib/copyImage'
+
+vi.mock('@/lib/copyImage', () => ({ copyImageToClipboard: vi.fn(() => Promise.resolve()) }))
 
 describe('ImageViewer', () => {
   const images: ImageItem[] = [
@@ -9,6 +12,27 @@ describe('ImageViewer', () => {
     { src: '/img2.png', alt: 'Doc.pdf, pagina 2', docName: 'Doc.pdf', pageNumber: 2 },
     { src: '/img3.png', alt: 'Doc.pdf, pagina 3', docName: 'Doc.pdf', pageNumber: 3 },
   ]
+
+  it('Ctrl+C (⌘C su Mac) copia l’immagine aperta, ma non quando c’è del testo selezionato', async () => {
+    const copy = vi.mocked(copyImageToClipboard)
+    copy.mockClear()
+    render(<ImageViewer />)
+    act(() => {
+      window.dispatchEvent(new CustomEvent('rt-image-viewer-open', { detail: { images, index: 1 } }))
+    })
+    await act(async () => { fireEvent.keyDown(window, { key: 'c', ctrlKey: true }) })
+    expect(copy).toHaveBeenCalledWith('/img2.png')
+    expect(await screen.findByTestId('image-copied')).toHaveTextContent('Immagine copiata')
+
+    const text = document.createElement('p')
+    text.textContent = 'testo da copiare'
+    document.body.append(text)
+    window.getSelection()?.selectAllChildren(text)
+    fireEvent.keyDown(window, { key: 'c', ctrlKey: true })
+    expect(copy).toHaveBeenCalledTimes(1)
+    window.getSelection()?.removeAllRanges()
+    text.remove()
+  })
 
   it('si apre con l’evento rt-image-viewer-open e mostra didascalia e contatore', () => {
     render(<ImageViewer />)

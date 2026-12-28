@@ -10,6 +10,24 @@ import { api } from '@/api/client'
 import { PREFERENCES_KEY } from '@/lib/preferences'
 import type { Element as EnrichmentElement } from '@/api/enrichment'
 
+const PREDICTIONS_FIRST = vi.hoisted(() => ({ on: false }))
+const PLAN = vi.hoisted(() => ({ data: undefined as unknown }))
+vi.mock('@/api/studySessions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/studySessions')>()
+  return { ...actual, useStudyPlan: () => ({ data: PLAN.data, isFetched: true, isError: false }) }
+})
+vi.mock('@/lib/preferences', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/preferences')>()
+  return {
+    ...actual,
+    // Le lezioni dei test sono tutte «da imparare»: le previsioni si aprono solo dove il test lo chiede.
+    usePreference: <T,>(name: string, fallback: T) => name === 'study.parti-da-previsioni'
+      ? [PREDICTIONS_FIRST.on as T, () => {}] as const
+      : actual.usePreference(name, fallback),
+  }
+})
+
+
 const LESSON: Lesson = {
   id: 1,
   materia: 'FISIOLOGIA',
@@ -55,6 +73,15 @@ vi.mock('@/api/studyProgress', () => ({
   useStudyStatus: () => ({ mutate: progress.status, isPending: false }),
   useStudyRead: () => ({ mutate: progress.read }),
 }))
+const predictionsState = vi.hoisted(() => ({ units: {} as Record<string, unknown>, recalls: {} as Record<string, unknown> }))
+vi.mock('@/api/studyPredictions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/studyPredictions')>()
+  return {
+    ...actual,
+    useStudyPredictions: () => ({ data: predictionsState, isError: false }),
+    useSavePrediction: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false }),
+  }
+})
 vi.mock('@/api/enrichment', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/enrichment')>()
   return {
@@ -64,7 +91,7 @@ vi.mock('@/api/enrichment', async (importOriginal) => {
     }),
   }
 })
-beforeEach(() => { vi.clearAllMocks(); mockSuggestions = false; mockEnrichmentElements = []; mockUnits = UNITS })
+beforeEach(() => { vi.clearAllMocks(); PREDICTIONS_FIRST.on = false; predictionsState.units = {}; predictionsState.recalls = {}; mockSuggestions = false; mockEnrichmentElements = []; mockUnits = UNITS })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 vi.mock('@/api/recall', async (importOriginal) => {
@@ -985,5 +1012,111 @@ describe('Lettura veloce dalla parola selezionata', () => {
     await new Promise(r => setTimeout(r, 50))
     expect(screen.queryByTestId('speed-reader-countdown')).not.toBeInTheDocument()
     localStorage.clear()
+  })
+})
+
+describe('Previsioni prima dello studio', () => {
+  const PRED = {
+    unit_id: '1.1', text: 'Parlerà di lezioni e didattica', is_voice: true, source: 'decision', created_at: '2026-12-27T10:00:00Z',
+    scores: { copertura: 64, correttezza: 88, attinenza: 92 },
+  }
+
+  it('alla prima entrata in una lezione mai studiata si apre la pagina delle previsioni', () => {
+    PREDICTIONS_FIRST.on = true
+    renderStudy()
+    expect(screen.getByTestId('study-predictions')).toBeInTheDocument()
+    expect(screen.getByTestId('study-predictions-dot')).toHaveAttribute('aria-current', 'step')
+    expect(progress.read).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('study-predictions-start'))
+    expect(screen.getByRole('heading', { name: /1\.1 Continuità didattica/ })).toBeInTheDocument()
+    expect(screen.queryByTestId('study-predictions')).not.toBeInTheDocument()
+  })
+
+  it('conta solo lo stato: unità già aperte ma tutte da imparare aprono le previsioni', () => {
+    PREDICTIONS_FIRST.on = true
+    mockUnits = UNITS.map(u => ({ ...u, last_read_at: '2026-12-01T10:00:00Z' }))
+    renderStudy()
+    expect(screen.getByTestId('study-predictions')).toBeInTheDocument()
+  })
+
+  it('con un’unità già segnata parte dal testo, e la bussola in alto riapre le previsioni', () => {
+    PREDICTIONS_FIRST.on = true
+    mockUnits = UNITS.map((u, i) => (i === 1 ? { ...u, status: 'in-apprendimento' } : u))
+    renderStudy()
+    expect(screen.queryByTestId('study-predictions')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('study-predictions-dot'))
+    expect(screen.getByTestId('study-predictions')).toBeInTheDocument()
+    expect(screen.getAllByTestId('prediction-row')).toHaveLength(3)
+  })
+
+  it('la bandierina segna la fine della sessione e segue il colore della bussola', () => {
+    const session = { id: 's1', unit_ids: ['1.1', '1.2'], completed_at: null, pause_minutes: 10, active_seconds: 0, estimate_minutes: 5,
+      done_unit_ids: [], excluded_unit_ids: [], pause: null }
+    PLAN.data = { compass: 'normale', session, history: [], estimates: {}, rate: { source: 'generale', wpm: 180 } }
+    try {
+      renderStudy()
+      const flag = screen.getByTestId('study-session-flag')
+      expect(flag).toHaveAccessibleName('10 min di pausa')
+      const dots = screen.getByTestId('study-dots')
+      expect(Array.from(dots.children).indexOf(flag)).toBe(2)
+      expect(flag).not.toHaveAttribute('data-pause')
+      cleanup()
+      PLAN.data = { compass: 'pausa', session: { ...session, completed_at: '2026-12-28T09:00:00Z' }, history: [], estimates: {}, rate: { source: 'generale', wpm: 180 } }
+      renderStudy()
+      expect(screen.getByTestId('study-session-flag')).toHaveAttribute('data-pause', 'true')
+    } finally {
+      PLAN.data = undefined
+    }
+  })
+
+  it('in zen: unità che mancano alla pausa, poi la bandierina gialla che apre la bussola', () => {
+    const session = { id: 's1', unit_ids: ['1.1', '1.2'], completed_at: null, pause_minutes: 10, active_seconds: 0, estimate_minutes: 5,
+      done_unit_ids: ['1.1'], excluded_unit_ids: [], pause: null }
+    PLAN.data = { compass: 'normale', session, history: [], estimates: {}, rate: { source: 'generale', wpm: 180 } }
+    try {
+      renderStudy()
+      fireEvent.click(screen.getByRole('button', { name: /^Unità 1:/ }))
+      expect(screen.queryByTestId('zen-pause-flag')).not.toBeInTheDocument()
+      fireEvent.keyDown(window, { key: 'z' })
+      expect(screen.getByTestId('zen-pause-flag')).toHaveAccessibleName('Manca 1 unità alla pausa di 10 minuti')
+      expect(screen.getByTestId('zen-pause-flag')).not.toHaveAttribute('data-pause')
+      cleanup()
+      PLAN.data = { compass: 'pausa', session: { ...session, done_unit_ids: ['1.1', '1.2'], completed_at: '2026-12-28T09:00:00Z' }, history: [], estimates: {}, rate: { source: 'generale', wpm: 180 } }
+      renderStudy()
+      fireEvent.click(screen.getByRole('button', { name: /^Unità 1:/ }))
+      fireEvent.keyDown(window, { key: 'z' })
+      expect(screen.getByTestId('zen-pause-flag')).toHaveAttribute('data-pause', 'true')
+      fireEvent.click(screen.getByTestId('zen-pause-flag'))
+      expect(screen.getByTestId('study')).not.toHaveAttribute('data-zen')
+      expect(screen.getByTestId('study-predictions')).toBeInTheDocument()
+    } finally {
+      PLAN.data = undefined
+    }
+  })
+
+  it('nell’unità la previsione è in sola lettura: testo e punteggi, niente rifai', () => {
+    predictionsState.units = { '1.1': PRED }
+    renderStudy()
+    fireEvent.click(screen.getByTestId('unit-prediction-chip'))
+    const popup = screen.getByTestId('unit-prediction-popup')
+    expect(popup).toHaveTextContent('Parlerà di lezioni e didattica')
+    expect(popup).toHaveTextContent('a voce')
+    expect(popup).toHaveTextContent('88')
+    expect(popup.querySelector('button')).toBeNull()
+    expect(screen.queryByText(/rifai/i)).not.toBeInTheDocument()
+  })
+
+  it('B apre le previsioni e B di nuovo torna all’unità', () => {
+    renderStudy()
+    fireEvent.keyDown(window, { key: 'b' })
+    expect(screen.getByTestId('study-predictions')).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'b' })
+    expect(screen.queryByTestId('study-predictions')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /1\.1 Continuità didattica/ })).toBeInTheDocument()
+  })
+
+  it('«Ora dillo tu» non c’è finché non si accende nelle impostazioni', () => {
+    renderStudy()
+    expect(screen.queryByTestId('recall-after-unit')).not.toBeInTheDocument()
   })
 })

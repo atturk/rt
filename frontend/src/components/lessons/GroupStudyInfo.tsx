@@ -10,7 +10,7 @@ import { studyTotals } from '@/lib/studyOverview'
 import { useClickExpand } from '@/lib/useClickExpand'
 import { cn } from '@/lib/utils'
 
-import { Stat, StudyActions, StudyDonut, StudyLegend, StudyOverview, UnitsBar } from './StudyOverview'
+import { Stat, StudyActions, StudyDonut, StudyLegend, StudyOverview, StudyTimeStats, UnitsBar } from './StudyOverview'
 import { useStudyStatuses } from './useStudyStatuses'
 
 /**
@@ -49,6 +49,7 @@ export function GroupStudyInfo({ label, lessons, className }: { label: string; l
             <Stat compact label="Unità apprese" value={totals.learned} of={totals.toStudy} />
             <Stat compact label="Domande" value={totals.pending} suffix="da fare" />
           </div>
+          <StudyTimeStats compact summary={summary.data} />
           <div>
             <UnitsBar totals={totals} />
             <StudyLegend segments={totals.segments.filter(seg => seg.key !== 'appreso')} className="mt-1.5" />

@@ -27,6 +27,7 @@ import { useSettings } from '@/api/settings'
 import { isSetupIncomplete } from '@/lib/setup'
 import { useUpdateNotice } from '@/components/settings/useAppUpdate'
 import { cn } from '@/lib/utils'
+import { PauseAlarm } from '@/components/study/PauseAlarm'
 
 // Il riquadro di Salva/Condividi serve solo dopo un'esportazione: fuori dal JavaScript iniziale.
 // Il promemoria Supporta RT compare di rado: caricato a parte, fuori dal JavaScript iniziale.
@@ -236,6 +237,7 @@ export function Layout() {
   }
   return (
     <ReturnAddressContext value={returnAddress}><GuideReturnContext value={guideReturn}><StudyZenContext value={studyZen}><RsvpLayoutContext value={setRsvp}><ZenContext value={setZen}><NewLessonContext value={openNewLesson}>
+      <PauseAlarm />
       <div className="rt-layout flex min-h-dvh bg-background" data-rsvp={rsvp.active || undefined} data-zen={zen.active || undefined} data-tint={layout.active ? layout.tint ?? undefined : undefined}>
         {!phone && <nav
           aria-label="Navigazione" aria-hidden={layout.active || undefined} inert={layout.active || undefined}

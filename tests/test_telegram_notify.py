@@ -42,6 +42,24 @@ def test_client_retries_once_on_429():
             send_message(cfg, "ciao")
 
 
+def test_client_retries_send_after_connection_reset(monkeypatch):
+    import requests
+    monkeypatch.setattr("rt.telegram.client.NETWORK_RETRY_DELAYS", (1.0, 3.0, 8.0))
+    cfg = TelegramConfig(bot_token="tok", chat_id="1")
+    reset = requests.ConnectionError("('Connection aborted.', ConnectionResetError(54, 'Connection reset by peer'))")
+    ok = MagicMock(status_code=200)
+    ok.json.return_value = {"ok": True, "result": {"message_id": 9}}
+    with patch("requests.post", side_effect=[reset, requests.Timeout("lento"), ok]) as post, \
+            patch("time.sleep") as sleep:
+        assert send_message(cfg, "ciao") == {"message_id": 9}
+    assert post.call_count == 3
+    assert [c.args[0] for c in sleep.call_args_list] == [1.0, 3.0]
+    with patch("requests.post", side_effect=reset) as post, patch("time.sleep"):
+        with pytest.raises(TelegramAPIError, match="Errore di rete"):
+            send_message(cfg, "ciao")
+    assert post.call_count == 4
+
+
 def test_notification_goes_to_the_personal_chat_and_is_logged(bot):
     from rt.telegram.notify import notify_build_completed
     from rt.telegram.notify_log import recent_notifications

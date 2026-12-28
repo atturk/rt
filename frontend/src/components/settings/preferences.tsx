@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { type Settings, useSaveRewrite } from '@/api/settings'
+import { timeAverages, useStudyTimes } from '@/api/studySessions'
 import { Input } from '@/components/ui/input'
 import { SlideToggle } from '@/components/ui/slide-toggle'
 import { useCopyFormat } from '@/lib/copyFormat'
@@ -25,6 +26,9 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
   const [copy, setCopy] = useCopyFormat()
   const [rate, setRate] = usePreference('audio.rate', 1)
   const [playerFollowsUnit, setPlayerFollowsUnit] = usePreference('study.player-follows-unit', true)
+  const [recallAfterUnit, setRecallAfterUnit] = usePreference('study.ora-dillo-tu', false)
+  const [startFromPredictions, setStartFromPredictions] = usePreference('study.parti-da-previsioni', true)
+  const [predictionInZen, setPredictionInZen] = usePreference('study.previsione-in-zen', true)
   const [highlighter, setHighlighter] = useHighlighterPrefs()
   const [pdfQr, setPdfQr] = usePreference('pdf.qr-sito', true)
   const [revealSaved, setRevealSaved] = usePreference('file.mostra-salvati', true)
@@ -187,8 +191,30 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
         checked={highlighter.arrows}
         onChange={arrows => setHighlighter({ ...highlighter, arrows })}
       />
+      <SettingsSwitch
+        id="pref-study-parti-da-previsioni"
+        label="Inizia dalle previsioni"
+        info="Se tutte le unità della lezione sono ancora «Da imparare», lo Studio si apre sulla pagina delle previsioni (l’icona della bussola). Spento, parte dalla prima unità e le previsioni restano a un clic."
+        checked={startFromPredictions}
+        onChange={setStartFromPredictions}
+      />
+      <SettingsSwitch
+        id="pref-study-previsione-in-zen"
+        label="Previsione nella modalità zen"
+        info="Il tondino con la bussola accanto al titolo dell’unità, che apre la tua previsione. Spento, in zen non compare."
+        checked={predictionInZen}
+        onChange={setPredictionInZen}
+      />
+      <SettingsSwitch
+        id="pref-study-ora-dillo-tu"
+        label="«Ora dillo tu» a fine unità"
+        info="A fine unità racconti a memoria cosa ricordi. RT lo confronta con il testo e, se l’avevi fatta, con la previsione della prima pagina."
+        checked={recallAfterUnit}
+        onChange={setRecallAfterUnit}
+      />
     </SettingsGroup>
     <StudyStatusesSection settings={settings} />
+    <StudySessionsSection />
     <SettingsGroup id="copia" title="Copia" description="Formattazione conservata quando copi dalle lezioni.">
       <SettingsSwitch id="copy-bold" label="Grassetto" checked={copy.bold} onChange={bold => setCopy({ ...copy, bold })} />
       <SettingsSwitch id="copy-italic" label="Corsivo" checked={copy.italic} onChange={italic => setCopy({ ...copy, italic })} />
@@ -452,6 +478,88 @@ export function SpeedSection({ settings }: { settings: Settings }) {
         onChange={toggle}
         status={{ status, error, retry: () => toggle(parallel) }}
       />
+    </SettingsGroup>
+  )
+}
+
+/** Minuti o parole al minuto: si salva uscendo dal campo, dentro i limiti. */
+function NumberPreference({ id, name, fallback, min, max, step = 1, unit, label, info }: {
+  id: string; name: string; fallback: number; min: number; max: number; step?: number; unit: string; label: string; info?: string
+}) {
+  const [value, setValue] = usePreference(name, fallback)
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = () => {
+    if (draft === null) return
+    const n = Number(draft)
+    setDraft(null)
+    if (Number.isFinite(n) && draft.trim() !== '') setValue(Math.min(max, Math.max(min, Math.round(n))))
+  }
+  return (
+    <SettingsRow
+      label={label}
+      info={info}
+      htmlFor={id}
+      control={
+        <span className="flex items-center gap-2">
+          <Input id={id} type="number" min={min} max={max} step={step} className="w-full @sm:w-24"
+            value={draft ?? String(value)} onChange={e => setDraft(e.target.value)} onBlur={commit}
+            onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+          <span className="shrink-0 text-meta text-muted-foreground">{unit}</span>
+        </span>
+      }
+    />
+  )
+}
+
+/** Tempo di studio misurato su tutte le lezioni, con le medie e il tuo ritmo. */
+function StudyTimesRow() {
+  const times = useStudyTimes().data
+  if (!times || (times.seconds ?? 0) < 60) return null
+  const t = timeAverages(times)
+  const parts = [
+    t.perLesson && `${t.perLesson} a lezione`,
+    t.perUnit && `${t.perUnit} a unità`,
+    times.wpm != null && `${Math.round(times.wpm)} parole/min`,
+  ].filter(Boolean)
+  return (
+    <SettingsRow label="Il tuo tempo di studio" testId="pref-study-times"
+      info="Tempo misurato davvero su tutte le lezioni, lo stesso delle stime della bussola. Il ritmo è la mediana delle unità studiate."
+      control={<span className="text-right text-meta tabular-nums text-muted-foreground"><b className="font-semibold text-foreground">{t.total}</b>{parts.length ? ` · ${parts.join(' · ')}` : ''}</span>} />
+  )
+}
+
+/** Sessioni di studio della bussola: stime dei tempi, sessione veloce, pausa e avvisi di fine pausa. */
+function StudySessionsSection() {
+  const [sound, setSound] = usePreference('study.pausa-suono', true)
+  const [flag, setFlag] = usePreference('study.bandierina-sessione', true)
+  const [zenCount, setZenCount] = usePreference('study.zen-unita-alla-pausa', true)
+  const [zenReady, setZenReady] = usePreference('study.zen-avviso-pausa', true)
+  const [dynamic, setDynamic] = usePreference('study.stime-dinamiche', true)
+  return (
+    <SettingsGroup id="sessioni" title="Sessioni e pause">
+      <StudyTimesRow />
+      <SettingsSwitch id="pref-study-stime-dinamiche" label="Usa stime dinamiche"
+        info="Acceso: le stime partono dalla velocità di studio e poi seguono il tuo ritmo misurato, generale e di ogni lezione. Spento: usano solo la velocità di studio."
+        checked={dynamic} onChange={setDynamic} />
+      <NumberPreference id="pref-study-velocita" name="study.velocita-lettura" fallback={180} min={15} max={600} step={5} unit="parole/min"
+        label="Velocità di studio per le stime"
+        info={dynamic ? 'Con le stime dinamiche serve solo finché RT non ha abbastanza tempi tuoi: dopo 8 unità lette in 2 lezioni usa il tuo ritmo, e in ogni lezione sempre di più il ritmo di quella lezione.' : 'Le stime usano solo questa velocità.'} />
+      <NumberPreference id="pref-study-sessione" name="study.sessione-minuti" fallback={45} min={10} max={240} step={5} unit="min"
+        label="Durata della sessione veloce"
+        info="L’icona del mirino nella bussola fissa una sessione di circa questi minuti, dalla prima unità da fare." />
+      <NumberPreference id="pref-study-pausa" name="study.pausa-minuti" fallback={10} min={0} max={180} unit="min"
+        label="Pausa di base"
+        info="La pausa che compare in fondo a ogni nuova sessione; 0 = senza pausa." />
+      <SettingsSwitch id="pref-study-bandierina-sessione" label="Bandierina di fine sessione"
+        info="Nella barra delle unità dello Studio, dopo l’ultima unità della sessione. Diventa gialla con la bussola quando la pausa è pronta."
+        checked={flag} onChange={setFlag} />
+      <SettingsSwitch id="pref-study-zen-unita-pausa" label="Unità alla pausa nella modalità zen"
+        info="Nella barra zen, accanto allo stato: quante unità mancano alla pausa."
+        checked={zenCount} onChange={setZenCount} />
+      <SettingsSwitch id="pref-study-zen-avviso-pausa" label="Avviso di pausa pronta nella modalità zen"
+        info="Quando la bussola diventa gialla la bandierina della barra zen diventa gialla: un clic apre la bussola."
+        checked={zenReady} onChange={setZenReady} />
+      <SettingsSwitch id="pref-study-pausa-suono" label="Suono a fine pausa" checked={sound} onChange={setSound} />
     </SettingsGroup>
   )
 }

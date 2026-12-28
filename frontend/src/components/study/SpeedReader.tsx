@@ -1,9 +1,9 @@
 import { Pause, Play, Rewind, RotateCcw, SkipBack, SkipForward, X, type LucideIcon } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 
 import { isMacKeyboard } from '@/components/lesson/markdownShortcuts'
 import { useIsPhone } from '@/lib/phone'
-import { useRsvpPrefs, type RsvpPreference } from '@/lib/studyPrefs'
+import { PAUSE_SHARP_ALL, useRsvpPrefs, type RsvpPreference } from '@/lib/studyPrefs'
 import { IrlenWarningModal } from './IrlenWarningModal'
 import { Checkbox } from '@/components/settings/common'
 import { Button } from '@/components/ui/button'
@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import { createSound } from './rsvpSound'
 import {
   MAX_WPM, MIN_WPM, adaptWord, type DisplayWord, findWordIndexAt, fitFormula, type FitFormulaResult, focusIndex, graveWord, formatRemaining, isFullStop, nextSentence, previousSentence, readUnitWords,
-  remainingSeconds, surroundingEntries, wordDelay, type Word,
+  remainingSeconds, wallLines, wordDelay, type Word,
 } from './rsvp'
 
 const RING = 2 * Math.PI * 50
@@ -21,13 +21,220 @@ const NOISE_KINDS = [['bianco', 'Bianco'], ['rosa', 'Rosa'], ['marrone', 'Marron
 const TINTS = [['pesca', 'Pesca'], ['menta', 'Menta'], ['pergamena', 'Pergamena']] as const
 const ORPS = [['prima', 'Prima'], ['bilanciata', 'Bilanciata'], ['dopo', 'Dopo']] as const
 const STEPS = [1, 3, 5, 10]
+/** Ultimo passo dello slider delle righe in pausa: «fino al bordo» (pauseLines 0). */
+const PAUSE_LINES_EDGE = 11
+
+/** Un pezzo del muro di testo: una parola (con il suo indice nell'unità) o il segno di un a capo. */
+type WallItem = { word: Word; index: number } | { pilcrow: true }
+
+function wallItems(words: Word[], from: number, to: number, focusPara: number | undefined, side: 'before' | 'after' | 'all'): WallItem[] {
+  const items: WallItem[] = []
+  to = Math.min(to, words.length)
+  for (let i = from; i < to; i++) {
+    const prevPara = i === from ? (side === 'after' ? focusPara : undefined) : words[i - 1].para
+    if (prevPara !== undefined && words[i].para !== prevPara) items.push({ pilcrow: true })
+    items.push({ word: words[i], index: i })
+  }
+  if (side === 'before' && to > from && focusPara !== undefined && words[to - 1].para !== focusPara) items.push({ pilcrow: true })
+  return items
+}
+
+function WallPiece({ item, highlights, focus, onPick }: { item: WallItem; highlights: boolean; focus?: boolean; onPick?: (index: number) => void }) {
+  if ('pilcrow' in item) return <span aria-hidden className="rt-rsvp-pilcrow">¶</span>
+  const { word, index } = item
+  return (
+    <span
+      data-index={index}
+      onClick={onPick ? () => onPick(index) : undefined}
+      className={cn(word.hl !== undefined && highlights && cn('rt-rsvp-hl', `rt-rsvp-hl-${word.hl}`), focus && 'rt-rsvp-wall-focus', onPick && 'cursor-pointer')}
+    >{word.math ? <span className="rt-rsvp-math-context" dangerouslySetInnerHTML={{ __html: word.math.html }} /> : word.text}</span>
+  )
+}
+
+/** Misura le parole fuori schermo e le divide in righe piene, tutte della stessa larghezza. */
+function useWall(items: WallItem[], forward: boolean, maxLines: (box: { height: number; line: number }) => number, highlights: boolean, deps: unknown[]) {
+  const box = useRef<HTMLDivElement>(null)
+  const measurer = useRef<HTMLDivElement>(null)
+  const [layout, setLayout] = useState<{ items: WallItem[]; lines: number[][]; space: number; complete: boolean; line: number } | null>(null)
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const read = () => setSize((old) => (old.width === el.clientWidth && old.height === el.clientHeight ? old : { width: el.clientWidth, height: el.clientHeight }))
+    read()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(read)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  useLayoutEffect(() => {
+    const m = measurer.current
+    if (!m || !size.width) { setLayout(null); return }
+    const spans = Array.from(m.children).slice(1) as HTMLElement[]
+    const space = (m.children[0] as HTMLElement).getBoundingClientRect().width || 4
+    const widths = spans.map((el) => el.getBoundingClientRect().width)
+    const line = parseFloat(getComputedStyle(m).lineHeight) || 28
+    const max = Math.max(0, maxLines({ height: size.height, line }))
+    const lines = wallLines(widths, space, size.width, forward, max)
+    setLayout({ items, lines, space, line, complete: lines.reduce((n, l) => n + l.length, 0) >= items.length })
+  }, [items, size, forward, ...deps]) // oxlint-disable-line react-hooks/exhaustive-deps
+  // Fuori dal contenitore delle righe (stesso corpo del testo): chi legge le righe non vede le copie.
+  const measure = items.length ? (
+    <div ref={measurer} aria-hidden className="rt-rsvp-lines rt-rsvp-wall-measure">
+      <span>{'\u00a0'}</span>
+      {items.map((item, i) => <WallPiece key={i} item={item} highlights={highlights} />)}
+    </div>
+  ) : null
+  // Righe calcolate per un altro testo (la parola è appena cambiata): non valgono più.
+  return { box, measure, layout: layout?.items === items ? layout : null }
+}
+
+function WallLine({ indices, items, full, align, space, highlights, focusIndex, onPick, hideBefore, hideAfter }: {
+  indices: number[]; items: WallItem[]; full: boolean; align: 'start' | 'end'; space: number; highlights: boolean; focusIndex?: number; onPick?: (index: number) => void
+  /** Muro durante la lettura: la riga della parola si spezza lì, le parole restano al loro posto. */
+  hideBefore?: number; hideAfter?: number
+}) {
+  const justify = full && indices.length > 1 ? 'space-between' : align === 'end' ? 'flex-end' : 'flex-start'
+  return (
+    <div className="rt-rsvp-wall-line" style={{ justifyContent: justify, columnGap: space }}>
+      {indices.map((i, pos) => {
+        const item = items[i]
+        const hidden = (hideBefore !== undefined && pos <= hideBefore) || (hideAfter !== undefined && pos >= hideAfter)
+        const piece = <WallPiece key={i} item={item} highlights={highlights} onPick={hidden ? undefined : onPick} focus={'index' in item && item.index === focusIndex} />
+        return hidden ? <span key={i} className="rt-rsvp-wall-hidden" aria-hidden>{piece}</span> : piece
+      })}
+    </div>
+  )
+}
+const MemoWallLine = memo(WallLine)
+
+/** Riga e posto nella riga di ogni parola dell'unità. */
+function wordPlaces(items: WallItem[], lines: number[][]): Map<number, [number, number]> {
+  const places = new Map<number, [number, number]>()
+  lines.forEach((indices, l) => indices.forEach((i, pos) => { const item = items[i]; if ('index' in item) places.set(item.index, [l, pos]) }))
+  return places
+}
+
+/**
+ * Muro acceso (lettura e pausa): tutta l'unità impaginata una volta, con righe fisse. Sopra la parola le righe
+ * già lette e la riga corrente fino alla parola; sotto il resto della riga e le prossime. A ogni parola se ne sposta
+ * una sola da sotto a sopra; cambiando riga il muro scorre di una riga. Così niente sfarfalla.
+ */
+function LiveWall({ words, index, prefs, playing, onPick, children }: {
+  words: Word[]; index: number; prefs: RsvpPreference; playing: boolean; onPick: (index: number) => void; children: ReactNode
+}) {
+  const items = useMemo(() => wallItems(words, 0, words.length, undefined, 'all'), [words])
+  const { box, measure, layout } = useWall(items, true, () => Infinity, prefs.highlights, [prefs.pauseMargin])
+  const places = useMemo(() => (layout ? wordPlaces(items, layout.lines) : null), [items, layout])
+  const [line, pos] = places?.get(index) ?? [0, -1]
+  const edge = prefs.pauseLines === 0
+  const visible = edge ? 60 : prefs.pauseLines + 1
+  const before = useRef<HTMLDivElement>(null)
+  const after = useRef<HTMLDivElement>(null)
+  const lastLine = useRef(line)
+  useLayoutEffect(() => {
+    const step = line - lastLine.current
+    lastLine.current = line
+    if (!layout || !playing || (step !== 1 && step !== -1) || matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const frames = [{ transform: `translateY(${step * layout.line}px)` }, { transform: 'none' }]
+    for (const el of [before.current, after.current]) el?.animate?.(frames, { duration: 160, easing: 'ease-out' })
+  }, [line, layout, playing])
+  const style = {
+    '--rsvp-lines': prefs.pauseLines || 4, '--rsvp-sharp': Math.min(prefs.pauseSharp, PAUSE_SHARP_ALL),
+    ...(prefs.pauseMargin ? { width: `${100 - 2 * prefs.pauseMargin}%` } : {}),
+    opacity: playing ? prefs.liveWall / 100 : 1,
+  } as CSSProperties
+  const sharp = prefs.pauseSharp >= PAUSE_SHARP_ALL ? 'all' : undefined
+  const lines = layout?.lines ?? []
+  const last = lines.length - 1
+  const lineProps = (l: number) => ({ indices: lines[l], items, space: layout!.space, highlights: prefs.highlights, onPick: playing ? undefined : onPick, full: l < last, align: 'start' as const })
+  const top = layout ? Array.from({ length: Math.min(visible, line) }, (_, k) => line - Math.min(visible, line) + k) : []
+  const bottom = layout ? Array.from({ length: Math.max(0, Math.min(visible, last - line)) }, (_, k) => line + 1 + k) : []
+  return (<>
+    {measure}
+    <div ref={box} data-testid="speed-reader-before" data-side="before" data-live={playing || undefined} className="rt-rsvp-lines rt-rsvp-live" data-edge={edge || undefined} data-sharp={sharp} style={style}>
+      <div ref={before} className="rt-rsvp-live-track">
+        {top.map((l) => <MemoWallLine key={l} {...lineProps(l)} />)}
+        {layout && pos >= 0 && <WallLine {...lineProps(line)} hideAfter={pos} />}
+      </div>
+    </div>
+    {children}
+    <div data-testid="speed-reader-after" data-side="after" data-live={playing || undefined} className="rt-rsvp-lines rt-rsvp-live" data-edge={edge || undefined} data-sharp={sharp} style={style}>
+      <div ref={after} className="rt-rsvp-live-track">
+        {layout && pos >= 0 && <WallLine {...lineProps(line)} hideBefore={pos} />}
+        {bottom.map((l) => <MemoWallLine key={l} {...lineProps(l)} />)}
+      </div>
+    </div>
+  </>)
+}
+
+/**
+ * In pausa: un muro di testo sopra e sotto la parola, righe piene e tutte della stessa larghezza
+ * (gli a capo diventano ¶). Sopra le righe si riempiono all'indietro dalla parola prima, così la riga
+ * vicina alla parola è sempre piena; si vede lo stesso numero di righe sopra e sotto, che sfumano ai bordi.
+ */
+function PauseLines({ side, words, index, prefs, onPick }: { side: 'before' | 'after'; words: Word[]; index: number; prefs: RsvpPreference; onPick: (index: number) => void }) {
+  const edge = prefs.pauseLines === 0
+  const span = edge ? 320 : 30 * prefs.pauseLines
+  const focusPara = words[index]?.para
+  const items = useMemo(() => side === 'before'
+    ? wallItems(words, Math.max(0, index - span), index, focusPara, 'before')
+    : wallItems(words, index + 1, Math.min(words.length, index + 1 + span), focusPara, 'after'), [words, index, span, side, focusPara])
+  const { box, measure, layout } = useWall(items, side === 'after', ({ height, line }) => (edge ? Math.floor(height / line) : prefs.pauseLines), prefs.highlights, [prefs.pauseLines, prefs.pauseMargin])
+  const lines = layout ? (side === 'before' ? [...layout.lines].reverse() : layout.lines) : []
+  const farthest = side === 'before' ? 0 : lines.length - 1
+  return (<>
+    {measure}
+    <div ref={box} data-testid={`speed-reader-${side}`} data-side={side} className="rt-rsvp-lines"
+      data-edge={edge || undefined} data-sharp={prefs.pauseSharp >= PAUSE_SHARP_ALL ? 'all' : undefined}
+      style={{ '--rsvp-lines': prefs.pauseLines || 4, '--rsvp-sharp': Math.min(prefs.pauseSharp, PAUSE_SHARP_ALL), ...(prefs.pauseMargin ? { width: `${100 - 2 * prefs.pauseMargin}%` } : {}) } as CSSProperties}>
+      {layout ? lines.map((indices, l) => (
+        <WallLine key={l} indices={indices} items={items} space={layout.space} highlights={prefs.highlights} onPick={onPick}
+          full={!(l === farthest && layout.complete)} align={side === 'before' ? 'end' : 'start'} />
+      )) : items.length > 0 && <div>{items.map((item, i) => <span key={i}><WallPiece item={item} highlights={prefs.highlights} />{' '}</span>)}</div>}
+    </div>
+  </>)
+}
+
+/** Pausa da scorrere: tutto il testo dell'unità a muro, con la parola ferma segnata; un clic su una parola riparte da lì. */
+function PauseBrowse({ words, index, prefs, onPick }: { words: Word[]; index: number; prefs: RsvpPreference; onPick: (index: number) => void }) {
+  const items = useMemo(() => wallItems(words, 0, words.length, undefined, 'all'), [words])
+  const { box, measure, layout } = useWall(items, true, () => Infinity, prefs.highlights, [prefs.pauseMargin])
+  const scroller = useRef<HTMLDivElement>(null)
+  const centered = useRef(false)
+  // Mezza altezza di spazio sopra e sotto: anche la prima e l'ultima riga possono stare al centro,
+  // dove c'era la parola, così aprendo la vista il testo non salta.
+  const [pad, setPad] = useState(0)
+  useLayoutEffect(() => { setPad(Math.round((scroller.current?.clientHeight ?? 0) / 2)) }, [])
+  useLayoutEffect(() => {
+    const el = scroller.current
+    const focus = el?.querySelector<HTMLElement>('.rt-rsvp-wall-focus')
+    if (!layout || centered.current || !pad || !el || !focus) return
+    el.scrollTop += focus.getBoundingClientRect().top + focus.offsetHeight / 2 - (el.getBoundingClientRect().top + el.clientHeight / 2)
+    centered.current = true
+  }, [layout, pad])
+  return (
+    <div ref={scroller} data-testid="speed-reader-browse" className="rt-rsvp-browse" tabIndex={-1}>
+      {measure}
+      <div aria-hidden style={{ flex: 'none', height: pad }} />
+      <div ref={box} className="rt-rsvp-lines rt-rsvp-browse-text" data-sharp="all"
+        style={prefs.pauseMargin ? { width: `${100 - 2 * prefs.pauseMargin}%` } : undefined}>
+        {layout?.lines.map((indices, l) => (
+          <WallLine key={l} indices={indices} items={items} space={layout.space} highlights={prefs.highlights} onPick={onPick} focusIndex={index}
+            full={l < layout.lines.length - 1} align="start" />
+        ))}
+      </div>
+      <div aria-hidden style={{ flex: 'none', height: pad }} />
+    </div>
+  )
+}
 
 /** Lettura veloce integrata nello Studio: conserva suoni, tasti e preferenze. */
 export function SpeedReader({
-  source, active, context, settings, onSettingsChange, settingsButton, blocked, onTintChange, onClose,
+  source, active, settings, onSettingsChange, settingsButton, blocked, onTintChange, onClose,
   onUnit, canPrevUnit, canNextUnit, autoStart, onStatus, startAt, onWord,
 }: {
-  source: Element; active: boolean; context: boolean; settings: boolean; onSettingsChange: (open: boolean) => void
+  source: Element; active: boolean; settings: boolean; onSettingsChange: (open: boolean) => void
   settingsButton: RefObject<HTMLElement | null>; blocked: boolean
   questions?: number; onReview?: () => void; onGenerate?: () => void
   onTintChange: (tint: RsvpPreference['irlen']) => void; onClose: () => void
@@ -42,7 +249,7 @@ export function SpeedReader({
 }) {
   const [saved, save] = useRsvpPrefs()
   const [prefs, setPrefs] = useState<RsvpPreference>(saved)
-  const [{ words, paragraphs }, setText] = useState(() => readUnitWords(source))
+  const [{ words }, setText] = useState(() => readUnitWords(source))
   useEffect(() => {
     const observer = new MutationObserver(() => setText(readUnitWords(source)))
     observer.observe(source, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] })
@@ -223,12 +430,17 @@ export function SpeedReader({
   }, [cancelCountdown])
 
   const toggle = useCallback(() => (playing ? pause() : play()), [playing, pause, play])
+  // In pausa la rotella (o il dito) apre il testo da scorrere; Play o un'altra parola lo richiudono.
+  const [browsing, setBrowsing] = useState(false)
+  // oxlint-disable-next-line react/set-state-in-effect
+  useEffect(() => { setBrowsing(false) }, [index, playing])
   const jump = useCallback((to: number) => {
     cancelCountdown()
     setIndex(Math.max(0, Math.min(words.length - 1, to)))
     setPieceIndex(0)
     if (playing) ramp.current = 5
   }, [words.length, playing, cancelCountdown])
+  const pick = useCallback((to: number) => { jump(to); setBrowsing(false) }, [jump])
 
   useEffect(() => {
     if (!active || blocked) return
@@ -291,12 +503,10 @@ export function SpeedReader({
 
   const closeSettings = () => { onSettingsChange(false); settingsButton.current?.querySelector('button')?.focus() }
 
-  const around = surroundingEntries(words, index)
   const k = word ? focusIndex(word, prefs.orp) : 0
   const remaining = remainingSeconds(words.length, index, prefs.wpm)
   const progress = words.length ? (index + 1) / words.length : 0
   const animate = playing && full && !matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  const para = paragraphs[words[index]?.para ?? 0] ?? []
   const mac = isMacKeyboard()
   const prevLabel = mac ? 'Unità precedente (⌥←)' : 'Unità precedente (Alt+←)'
   const nextLabel = mac ? 'Unità successiva (⌥→)' : 'Unità successiva (Alt+→)'
@@ -312,22 +522,13 @@ export function SpeedReader({
       data-settings={settings && !phone || undefined}
       className="rt-rsvp absolute inset-0 flex flex-col gap-3 overflow-hidden bg-background px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-5 text-foreground max-md:px-3.5"
     >
-      <div ref={readingArea} className="rt-rsvp-reading-area relative flex min-h-0 flex-1 flex-col items-center justify-center gap-[18px]">
+      <div ref={readingArea}
+        onWheel={(e) => { if (!playing && countdownValue === null && Math.abs(e.deltaY) > 2 && words.length) setBrowsing(true) }}
+        onTouchMove={() => { if (!playing && countdownValue === null && words.length) setBrowsing(true) }}
+        className="rt-rsvp-reading-area relative flex min-h-0 flex-1 flex-col items-center justify-center gap-[18px]">
         <span ref={probe} aria-hidden className={cn('rt-rsvp-word rt-rsvp-measure', prefs.dyslexic && 'dyslexic')} style={{ '--rsvp-size': `${phone ? Math.round(prefs.size * .6) : prefs.size}px` } as CSSProperties}>M</span>
-        {context && (
-          <div data-testid="speed-reader-context" className="absolute left-1/2 top-0 z-[2] max-h-[45%] w-[min(680px,100%)] -translate-x-1/2 overflow-auto rounded-xl border border-border bg-card px-3.5 py-2.5 text-body leading-[1.7] text-muted-foreground">
-            {para.map((piece, i) => (
-              <span key={i} className={cn(piece.index !== null && piece.index < index && 'text-foreground',
-                piece.index === index && 'font-semibold text-(--rsvp-focus)', piece.hl !== undefined && prefs.highlights && cn('rt-rsvp-hl', `rt-rsvp-hl-${piece.hl}`))} data-current={piece.index === index || undefined}>
-                {piece.math ? <span className="rt-rsvp-math-context" dangerouslySetInnerHTML={{ __html: piece.math.html }} /> : piece.text}{' '}
-              </span>
-            ))}
-          </div>
-        )}
-        <div className="min-h-[1.5em] max-w-[92%] text-center text-heading leading-normal text-muted-foreground max-md:text-body" data-testid="speed-reader-before">
-          {playing ? '' : around.before.map((entry, i) => <span key={i} className={entry.hl !== undefined && prefs.highlights ? cn('rt-rsvp-hl', `rt-rsvp-hl-${entry.hl}`) : undefined}>{entry.math ? <span className="rt-rsvp-math-context" dangerouslySetInnerHTML={{ __html: entry.math.html }} /> : entry.text}{' '}</span>)}
-        </div>
-        {countdownValue !== null ? (
+        {browsing && !playing ? <PauseBrowse words={words} index={index} prefs={prefs} onPick={pick} /> : <>
+        {(() => { const center = countdownValue !== null ? (
           <div
             data-testid="speed-reader-countdown"
             className="rt-rsvp-countdown"
@@ -363,10 +564,16 @@ export function SpeedReader({
           >
             {words[index]?.math ? <FormulaWord html={words[index].math!.html} readingArea={readingArea} phone={phone} onScale={setFormulaScale} /> : <><span className="pre"><span>{word.slice(0, k)}</span></span><span className="orp">{word.charAt(k)}</span><span className="post"><span>{word.slice(k + 1)}</span></span></>}
           </div>
-        )}
-        <div className="min-h-[1.5em] max-w-[92%] text-center text-heading leading-normal text-muted-foreground max-md:text-body" data-testid="speed-reader-after">
-          {playing ? '' : around.after.map((entry, i) => <span key={i} className={entry.hl !== undefined && prefs.highlights ? cn('rt-rsvp-hl', `rt-rsvp-hl-${entry.hl}`) : undefined}>{entry.math ? <span className="rt-rsvp-math-context" dangerouslySetInnerHTML={{ __html: entry.math.html }} /> : entry.text}{' '}</span>)}
-        </div>
+        )
+        // Muro acceso (opacità > 0): righe fisse anche in pausa, così premendo pausa non salta niente.
+        return prefs.liveWall > 0 && words.length ? (
+          <LiveWall words={words} index={index} prefs={prefs} playing={playing && countdownValue === null} onPick={pick}>{center}</LiveWall>
+        ) : (<>
+          <PauseLines side="before" words={playing ? [] : words} index={index} prefs={prefs} onPick={pick} />
+          {center}
+          <PauseLines side="after" words={playing ? [] : words} index={index} prefs={prefs} onPick={pick} />
+        </>) })()}
+        </>}
         {!words.length && <p className="text-body text-muted-foreground">Questa unità non ha testo da leggere.</p>}
       </div>
 
@@ -625,6 +832,28 @@ function SettingsPanel({ anchor, phone, prefs, update, onDone, onPreviewNoise, o
       <Row><span>Lettera di fuoco</span><Segments label="Lettera di fuoco" value={prefs.orp} options={ORPS} onChange={(orp) => update({ orp })} /></Row>
       <Row><span>Passo indietro: <b className="font-normal">{prefs.step}</b> parole</span>
         <Segments label="Passo indietro" value={prefs.step} options={STEPS.map((n) => [n, `−${n}`] as const)} onChange={(step) => update({ step })} />
+      </Row>
+      {section('Muro di testo')}
+      <Row>
+        <span>Mentre leggi <b className="font-normal">{prefs.liveWall ? `${prefs.liveWall}%` : 'nascosto'}</b></span>
+        <input type="range" min={0} max={100} step={5} value={prefs.liveWall} aria-label="Muro mentre leggi"
+          aria-valuetext={prefs.liveWall ? `${prefs.liveWall}%` : 'nascosto'} onChange={(e) => update({ liveWall: Number(e.target.value) })} />
+        <div className="flex justify-between text-meta text-muted-foreground" aria-hidden><span>nascosto</span><span>pieno</span></div>
+      </Row>
+      <Row>
+        <span>Righe sopra e sotto <b className="font-normal">{prefs.pauseLines === 0 ? 'fino al bordo' : prefs.pauseLines}</b></span>
+        <input type="range" min={1} max={PAUSE_LINES_EDGE} step={1} value={prefs.pauseLines === 0 ? PAUSE_LINES_EDGE : prefs.pauseLines} aria-label="Righe sopra e sotto"
+          aria-valuetext={prefs.pauseLines === 0 ? 'fino al bordo' : String(prefs.pauseLines)}
+          onChange={(e) => { const v = Number(e.target.value); update({ pauseLines: v >= PAUSE_LINES_EDGE ? 0 : v }) }} />
+        <div className="flex justify-between text-meta text-muted-foreground" aria-hidden><span>1</span><span>al bordo</span></div>
+      </Row>
+      <Row>
+        <span>Righe nitide prima della sfumatura <b className="font-normal">{prefs.pauseSharp >= PAUSE_SHARP_ALL ? 'tutte' : prefs.pauseSharp}</b></span>
+        <input type="range" min={0} max={PAUSE_SHARP_ALL} step={1} value={prefs.pauseSharp} aria-label="Righe nitide prima della sfumatura" onChange={(e) => update({ pauseSharp: Number(e.target.value) })} />
+      </Row>
+      <Row>
+        <span>Margini delle righe <b className="font-normal">{prefs.pauseMargin ? `${prefs.pauseMargin}%` : 'automatici'}</b></span>
+        <input type="range" min={0} max={30} step={2} value={prefs.pauseMargin} aria-label="Margini delle righe" onChange={(e) => update({ pauseMargin: Number(e.target.value) })} />
       </Row>
       {section('Aspetto')}
       <Row><div className="flex items-center justify-between">

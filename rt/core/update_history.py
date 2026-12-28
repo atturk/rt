@@ -15,7 +15,9 @@ FILES = ("sources.json", "segments.json", "outline.json", "outline_approval.json
          "enrichment.json", "unit_relevance.json", "unit_question_types.json", "unit_prefilter.json",
          "unit_relevance_resolved.json", "section_labels.json", "documents.json",
          "rielaborato.md", "pre-elaborato.md", "Errori concettuali.md",
-         "material_attachments.json", "assets/images/placement.json", "assets/images/descriptions.json")
+         "material_attachments.json", "assets/images/placement.json", "assets/images/descriptions.json",
+         # Bussola e stati di studio (rt/services/study_reset.py): la versione li porta con sé.
+         "study_predictions.json", "study_sessions.json", "study_status.json")
 POINTER = "update_snapshot.json"
 
 
@@ -56,6 +58,8 @@ def _material_cache_files(lesson_dir):
 
 def _capture(lesson_dir, stamp=None, *, include_material_cache=False):
     stamp = stamp or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    from rt.services.study_reset import export_statuses
+    export_statuses(lesson_dir)
     history = os.path.join(lesson_dir, "history", stamp)
     fs.makedirs(history, exist_ok=True)
     entries = {}
@@ -215,6 +219,9 @@ def _restore_snapshot_files(lesson_dir, snapshot, cache_backup):
             restore(current)
         raise
     dual_write_lesson(lesson_dir)
+    if "study_status.json" in snapshot["files"]:
+        from rt.services.study_reset import import_statuses
+        import_statuses(lesson_dir)
 
 
 def undo_update(lesson_dir, *, record_event=True):
@@ -275,7 +282,7 @@ def list_versions(lesson_dir):
 
 
 def restore_version(lesson_dir, version_id):
-    """Il worker tiene il lock. Studio e domande non fanno parte delle fotografie."""
+    """Il worker tiene il lock. Bussola e stati di studio tornano con la versione; le domande no."""
     version = next((v for v in _versions(lesson_dir) if v["id"] == version_id), None)
     if version is None:
         raise ValueError("Versione non trovata")

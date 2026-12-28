@@ -137,8 +137,15 @@ def set_secret(name: str, value: str, project_root: Optional[PathLike] = None, p
     target_env = Path(path) if path else env_path(project_root)
     store_path = store_path_for_env_file(target_env)
     if store_path.is_file():
-        secrets_service.set_secret(name, value, path=store_path)
-        return "store"
+        from rt.security.secrets import SecretStoreError
+        try:
+            secrets_service.set_secret(name, value, path=store_path)
+            return "store"
+        except SecretStoreError as exc:
+            # Archivio che non si apre (chiave master diversa, file rovinato): la chiave non va
+            # persa, finisce nel .env non cifrato e le Impostazioni lo segnalano.
+            import logging
+            logging.getLogger(__name__).warning("Archivio cifrato non leggibile, %s salvato nel .env: %s", name, exc)
     set_env_var(target_env, name, value, quote=quote)
     return "env"
 

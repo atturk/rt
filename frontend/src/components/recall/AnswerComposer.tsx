@@ -192,7 +192,8 @@ export interface AnswerComposerProps {
   value: string
   onChange: (value: string) => void
   onSubmit: () => void
-  onDontKnow: () => void
+  /** Senza, il pulsante «Non lo so» non c'è. */
+  onDontKnow?: () => void
   busy: boolean
   placeholder: string
   ariaLabel: string
@@ -205,6 +206,13 @@ export interface AnswerComposerProps {
   textareaClassName?: string
   submitTestId?: string
   submitSize?: 'default' | 'sm'
+  submitLabel?: string
+  /** Comincia subito a registrare (chi ha scelto il microfono prima di aprire il campo). */
+  autoRecord?: boolean
+  /** Accanto al pulsante di invio, per esempio «Annulla». */
+  extraRight?: ReactNode
+  /** Chiamata quando una trascrizione (microfono o file) entra nel campo. */
+  onTranscribed?: () => void
 }
 
 export function AnswerComposer({
@@ -224,6 +232,10 @@ export function AnswerComposer({
   textareaClassName,
   submitTestId,
   submitSize = 'default',
+  submitLabel = 'Rispondi',
+  autoRecord = false,
+  extraRight,
+  onTranscribed,
 }: AnswerComposerProps) {
   const transcribeMutation = useTranscribeRecallAudio(lessonId)
   const [recording, setRecording] = useState(false)
@@ -247,6 +259,7 @@ export function AnswerComposer({
   // Ultima posizione del cursore scelta dall'utente nel campo, valida solo per quel testo.
   const caretRef = useRef<{ pos: number; value: string } | null>(null)
   const onChangeRef = useRef(onChange)
+  const onTranscribedRef = useRef(onTranscribed)
   const prevResetKeyRef = useRef(resetKey)
   const transcribeMutateRef = useRef(transcribeMutation.mutateAsync)
 
@@ -255,7 +268,8 @@ export function AnswerComposer({
   }, [value])
   useEffect(() => {
     onChangeRef.current = onChange
-  }, [onChange])
+    onTranscribedRef.current = onTranscribed
+  }, [onChange, onTranscribed])
   useEffect(() => {
     transcribeMutateRef.current = transcribeMutation.mutateAsync
   }, [transcribeMutation.mutateAsync])
@@ -325,6 +339,7 @@ export function AnswerComposer({
     valueRef.current = next
     caretRef.current = { pos: caretAfter, value: next }
     onChangeRef.current(next)
+    onTranscribedRef.current?.()
     requestAnimationFrame(() => {
       const node = textareaRef.current
       if (node) {
@@ -348,13 +363,24 @@ export function AnswerComposer({
         return
       }
       insertTranscript(transcribed)
+      if (source === 'mic' && submitAfterRef.current) setSubmitAfter(true)
     } catch (err) {
       if (generation !== generationRef.current) return
       setError(mapTranscribeError(err))
     } finally {
+      if (source === 'mic') submitAfterRef.current = false
       if (generation === generationRef.current) setPending(false)
     }
   }, [insertTranscript])
+
+  // ⌘Invio mentre registri: ferma, trascrive e invia. Il quadratino ferma e lascia il testo nel campo.
+  const submitAfterRef = useRef(false)
+  const [submitAfter, setSubmitAfter] = useState(false)
+  useEffect(() => {
+    if (!submitAfter) return
+    setSubmitAfter(false)
+    if (value.trim()) onSubmit()
+  }, [submitAfter, value, onSubmit])
 
   const stopRecording = useCallback(() => {
     clearMaxTimer()
@@ -372,6 +398,7 @@ export function AnswerComposer({
 
   const startRecording = async () => {
     setError(null)
+    submitAfterRef.current = false
     cancelledRef.current = false
     failedRef.current = false
     let localStream: MediaStream | null = null
@@ -447,6 +474,31 @@ export function AnswerComposer({
     }
   }
 
+  const stopAndSubmit = () => {
+    submitAfterRef.current = true
+    stopRecording()
+  }
+  useEffect(() => {
+    if (!recording) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.isComposing) return
+      e.preventDefault()
+      e.stopPropagation()
+      submitAfterRef.current = true
+      stopRecording()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [recording, stopRecording])
+
+  const autoRecorded = useRef(false)
+  useEffect(() => {
+    if (!autoRecord || autoRecorded.current || !supported) return
+    autoRecorded.current = true
+    void startRecording()
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- una volta sola, all'apertura
+  }, [autoRecord, supported])
+
   const isMicBusy = micTranscribing
   const isUploadBusy = uploadTranscribing
   const controlsDisabled = busy || recording || isMicBusy || isUploadBusy
@@ -467,7 +519,8 @@ export function AnswerComposer({
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
             e.preventDefault()
             e.stopPropagation()
-            if (value.trim() && !controlsDisabled) {
+            if (recording) stopAndSubmit()
+            else if (value.trim() && !controlsDisabled) {
               onSubmit()
             }
           }
@@ -504,7 +557,7 @@ export function AnswerComposer({
               isMicBusy
                 ? 'Trascrizione…'
                 : recording
-                  ? 'Ferma la registrazione'
+                  ? 'Ferma e trascrivi · ⌘Invio trascrive e invia'
                   : 'Rispondi a voce'
             }
             icon={isMicBusy ? LoaderCircle : recording ? Square : Mic}
@@ -541,7 +594,8 @@ export function AnswerComposer({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <Button
+          {extraRight}
+          {onDontKnow && <Button
             variant="ghost"
             size="sm"
             disabled={controlsDisabled}
@@ -549,7 +603,7 @@ export function AnswerComposer({
             className="text-muted-foreground hover:text-foreground"
           >
             Non lo so
-          </Button>
+          </Button>}
           <Button
             variant="default"
             size={submitSize}
@@ -558,7 +612,7 @@ export function AnswerComposer({
             title={submitShortcut}
             data-testid={submitTestId}
           >
-            Rispondi
+            {submitLabel}
           </Button>
         </div>
       </div>

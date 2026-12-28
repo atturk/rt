@@ -57,6 +57,8 @@ I dati sostituiti non vengono cancellati: RT li sposta in `backups/prima-del-rip
 3. Apri il `.rtdb` con un doppio clic e conferma.
 4. Dopo il riavvio inserisci di nuovo le chiavi in **Impostazioni › Modelli e connessioni**.
 
+Se invece copi a mano tutta la cartella dati, al primo avvio RT aggiorna da solo i percorsi delle lezioni. Prima salva il database in `backups/prima-del-riallineamento-<data>.db`.
+
 ## Backup prima degli aggiornamenti
 
 Prima di ogni aggiornamento RT salva da solo un backup leggero in `backups/prima-aggiornamento`.

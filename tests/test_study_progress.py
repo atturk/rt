@@ -43,7 +43,7 @@ def test_default_status_change_and_read(api_client, ready):
     assert api_client.get(f"/api/v1/lessons/{lid}").json()["study_learned"] == 1
 
 
-def test_removed_unit_is_ignored_without_deleting_its_progress(api_client, ready):
+def test_new_outline_resets_study_progress(api_client, ready):
     from rt.pipeline.outline import load_outline, save_outline
     path, lid, units = ready
     uid = units[0]["id"]
@@ -58,7 +58,8 @@ def test_removed_unit_is_ignored_without_deleting_its_progress(api_client, ready
     summary = service.summaries({lid: path})[lid]
     assert summary == {"study_learned": 0, "study_learning": 0, "study_ignored": 0, "study_custom": {},
                        "study_last_at": None}
-    assert service.list_units(lid)[0]["status"] == "appreso"
+    # Scaletta cambiata: gli stati ripartono da zero e restano nella versione di prima.
+    assert service.list_units(lid) == []
     assert api_client.get("/api/v1/lessons").json()[0]["study_learned"] == 0
 
 

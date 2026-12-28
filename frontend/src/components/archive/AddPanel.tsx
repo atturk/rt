@@ -3,6 +3,8 @@ import { compressPages, type SourceOptions } from '@/api/archive'
 import { errorMessage } from '@/api/client'
 import { useLessons } from '@/api/hooks'
 import { UseOptions } from '@/components/sources/AddSourceDialog'
+import { parseRanges, rangesProblem } from '@/components/sources/pageMarks'
+import { RangesInput } from '@/components/sources/SourceControls'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 
@@ -38,35 +40,28 @@ export function AddPanel({
     .sort((a, b) => b.data.localeCompare(a.data))
   const [lessonId, setLessonId] = useState(origin ?? defaultLessonId ?? 0)
   const target = lessonId || eligible[0]?.id || 0
-  const range = daContinuare?.split('–')
-  const [from, setFrom] = useState(range?.[0] ?? '1')
-  const [to, setTo] = useState(range?.[1] ?? String(pagineTotali ?? ''))
+  const [pagine, setPagine] = useState<string | null>(
+    daContinuare ?? (pagineTotali ? `1-${pagineTotali}` : null),
+  )
   const [uso, setUso] = useState<NonNullable<SourceOptions['uso']>>('contesto')
   const [problem, setProblem] = useState<string | null>(null)
 
   async function submit() {
     try {
-      const start = Number(from)
-      const end = Number(to)
-      if (
-        mode === 'source' &&
-        selected.length === 0 &&
-        tipo !== 'audio' &&
-        pagineTotali !== null &&
-        pagineTotali !== undefined &&
-        (!Number.isInteger(start) ||
-          !Number.isInteger(end) ||
-          start < 1 ||
-          end < start ||
-          end > pagineTotali)
-      ) {
+      const ranges = parseRanges(pagine)
+      const paged = tipo !== 'audio' && pagineTotali !== null && pagineTotali !== undefined
+      if (mode === 'source' && selected.length === 0 && paged && rangesProblem(ranges, pagineTotali)) {
         throw new Error('Pagine fuori intervallo')
       }
+      // Senza intervalli (tolti tutti i chip) valgono tutte le pagine.
+      const chosen = ranges.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))
       const pages = selected.length
         ? selected
-        : tipo === 'audio' || pagineTotali === null || pagineTotali === undefined
+        : !paged
           ? null
-          : Array.from({ length: end - start + 1 }, (_, i) => start + i)
+          : chosen.length
+            ? chosen
+            : Array.from({ length: pagineTotali }, (_, i) => i + 1)
       await onAdd(target, pages, uso)
     } catch (error) {
       setProblem(errorMessage(error))
@@ -103,31 +98,7 @@ export function AddPanel({
           {selected.length > 0 ? (
             <span className="text-meta">{compressPages(selected)}</span>
           ) : (
-            <div className="flex gap-3">
-              <label className="flex items-center gap-1.5 text-meta">
-                Da
-                <input
-                  aria-label="Da"
-                  type="number"
-                  min="1"
-                  value={from}
-                  onChange={(e) => setFrom(e.target.value)}
-                  className="w-20 rounded-md border bg-card p-1 text-body"
-                />
-              </label>
-              <label className="flex items-center gap-1.5 text-meta">
-                A
-                <input
-                  aria-label="A"
-                  type="number"
-                  min={from}
-                  max={pagineTotali ?? undefined}
-                  value={to}
-                  onChange={(e) => setTo(e.target.value)}
-                  className="w-20 rounded-md border bg-card p-1 text-body"
-                />
-              </label>
-            </div>
+            <RangesInput value={pagine} total={pagineTotali ?? null} onChange={setPagine} />
           )}
         </div>
       )}

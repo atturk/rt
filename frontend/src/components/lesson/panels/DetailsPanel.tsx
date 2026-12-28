@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router'
 import { api, errorMessage, unwrap, type Schemas } from '@/api/client'
 import { useOutline } from '@/api/jobs'
 import { useSubjects, useTeacherSuggestions } from '@/api/subjects'
-import { useSources, useSourcesJob, useUpdateLesson } from '@/api/sources'
+import { useSources, useSourcesJob, useUnitMedia, useUpdateLesson, type UnitMedia } from '@/api/sources'
 import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { createPortal } from 'react-dom'
 import {
@@ -43,7 +43,7 @@ import { JobsPanel } from '../JobsPanel'
 import { LessonUpdateBar } from '../LessonUpdateBar'
 import { SourcesSection } from './SourcesSection'
 import { PhaseRerunDialog } from './PhaseRerunDialog'
-import { RebuildDialog } from './RebuildDialog'
+import { RebuildDialog, type RebuildExtras } from './RebuildDialog'
 import { type RebuildMode } from '@/lib/rebuild'
 import { type SourceKind } from '@/api/sources'
 
@@ -61,6 +61,15 @@ function CountBadge({ value, muted = false, testId }: { value: number; muted?: b
       {value > 99 ? '99+' : value}
     </span>
   )
+}
+
+/** Immagini dell'utente per sottounità: le sue più quelle messe sotto il titolo della sua macro. */
+function mediaByUnit(media: UnitMedia | undefined, units: { id: string }[]): Record<string, number> {
+  if (!media) return {}
+  return Object.fromEntries(units.map((u) => {
+    const macro = u.id.includes('.') ? u.id.slice(0, u.id.lastIndexOf('.')) : u.id
+    return [u.id, (media.unita[u.id] ?? 0) + (media.macro[macro] ?? 0)]
+  }).filter(([, n]) => n))
 }
 
 const VALIDATABLE_STATUSES = new Set(['STALE', 'PARTIAL'])
@@ -361,17 +370,19 @@ export function DetailsPanel({
   const sourceJob = useSourcesJob(l.id, 'update')
   const [confirmRedo, setConfirmRedo] = useState<Phase | null>(null)
   const [rebuildOpen, setRebuildOpen] = useState(false)
+  const unitMedia = useUnitMedia(l.id, rebuildOpen)
   const addSourceRef = useRef<((kind: SourceKind) => void) | null>(null)
 
   const [withReview, setWithReview] = useState(false)
   const [openOptionsPhase, setOpenOptionsPhase] = useState<Phase | null>(null)
+  const unitMediaOptions = useUnitMedia(l.id, openOptionsPhase === 'rewrite')
   const [confirmValidate, setConfirmValidate] = useState<Phase | null>(null)
 
   const busy = editingDocument || (jobs.data ?? []).some((j) => j.type !== 'documents' && isActiveJob(j.state)) || run.isPending || validate.isPending || updateSources.isPending || sourceJob.running
   const buildWarnings = phases.data?.phases.find((p) => p.phase === 'build')?.warnings ?? []
 
   const start = (
-    body: { type: 'run_pipeline' | 'run_phase'; phase?: Phase; units?: string[]; extra_prompt?: string; force?: boolean },
+    body: { type: 'run_pipeline' | 'run_phase'; phase?: Phase; units?: string[]; extra_prompt?: string; force?: boolean; unit_media?: boolean },
     onQueued?: () => void,
   ) =>
     run.mutate(
@@ -389,17 +400,18 @@ export function DetailsPanel({
 
   // «Rifai la lezione…»: con fonti nuove o con ordine cambiato passa da Estendi/Ricostruisci
   // (nuova versione), altrimenti dalle fasi; il commento per l'IA si salva prima di partire.
-  const startRebuild = (mode: RebuildMode, comment: string) => {
+  const startRebuild = (mode: RebuildMode, comment: string, extras: RebuildExtras = { unitMedia: true, mediaSources: null }) => {
     const close = () => setRebuildOpen(false)
+    const media = { unit_media: extras.unitMedia, ...(extras.mediaSources?.length ? { media_sources: extras.mediaSources } : {}) }
     const go = () => {
       const view = sources.data
       if (mode === 'zero') {
-        updateSources.mutate({ mode: 'rebuild', reingest: true, with_review: withReview }, { onSuccess: (queued) => { sourceJob.start(queued.job_id); close() } })
+        updateSources.mutate({ mode: 'rebuild', reingest: true, with_review: withReview, ...media }, { onSuccess: (queued) => { sourceJob.start(queued.job_id); close() } })
       } else if (view?.has_unused_sources || view?.solo_ricostruzione) {
         const update = mode === 'all' || view.solo_ricostruzione ? 'rebuild' : 'extend'
-        updateSources.mutate({ mode: update, with_review: withReview }, { onSuccess: (queued) => { sourceJob.start(queued.job_id); close() } })
+        updateSources.mutate({ mode: update, with_review: withReview, unit_media: extras.unitMedia }, { onSuccess: (queued) => { sourceJob.start(queued.job_id); close() } })
       } else {
-        start({ type: 'run_pipeline', force: mode === 'all' }, close)
+        start({ type: 'run_pipeline', force: mode === 'all', ...(extras.unitMedia ? {} : { unit_media: false }) }, close)
       }
     }
     const next = comment.trim()
@@ -817,6 +829,7 @@ export function DetailsPanel({
             phase={openOptionsPhase as 'outline' | 'rewrite' | 'review'}
             units={unitsFor(openOptionsPhase)}
             states={phases.data?.unit_states?.[openOptionsPhase]}
+            mediaCounts={openOptionsPhase === 'rewrite' ? mediaByUnit(unitMediaOptions.data, unitsFor('rewrite')) : undefined}
             onClose={() => setOpenOptionsPhase(null)}
             onRun={(request) => start({ type: 'run_phase', phase: openOptionsPhase, ...request }, () => setOpenOptionsPhase(null))}
           />
@@ -842,6 +855,7 @@ export function DetailsPanel({
             withReview={withReview}
             onWithReview={setWithReview}
             comment={l.commento_ia || ''}
+            unitMedia={unitMedia.data}
             onAddSource={(kind) => addSourceRef.current?.(kind)}
             onClose={() => setRebuildOpen(false)}
             onStart={startRebuild}

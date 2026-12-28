@@ -215,3 +215,24 @@ def test_launcher_passes_concurrency_to_worker(ws, monkeypatch):
     monkeypatch.setattr(launcher, "_open_when_ready", lambda *a: None)
     assert launcher.run_spa(open_browser=False, worker_args=["--mock"], say=lambda m: None) == 0
     assert started["cmd"][-3:] == ["--mock", "--concurrency", "8"]
+
+
+def test_app_event_stream_closes_when_the_server_is_exiting():
+    """Esci con la pagina aperta: lo stream live si chiude da solo invece di farsi cancellare
+    da uvicorn allo scadere del timeout (traceback CancelledError in api.log)."""
+    import asyncio
+    from types import SimpleNamespace
+    from rt.api.routers import jobs as jobs_router
+
+    server = SimpleNamespace(should_exit=False)
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(uvicorn_server=server)))
+
+    async def collect():
+        out = []
+        async for block in jobs_router.app_sse_stream(10**12, keepalive=60, poll=0.01, lifetime=30, request=request):
+            out.append(block)
+            server.should_exit = True
+        return out
+
+    blocks = asyncio.run(asyncio.wait_for(collect(), timeout=5))
+    assert blocks[0].startswith("retry:")

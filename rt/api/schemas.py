@@ -487,6 +487,7 @@ class JobRequest(BaseModel):
         None, description="Obbligatoria per run_phase")
     unit: Optional[str] = Field(None, description="Rewrite o review: una sola unità")
     units: Optional[List[str]] = Field(None, description="Rewrite o review: unità selezionate (lista multipla)")
+    unit_media: bool = Field(True, description="Rielaborazione: usa come contesto le immagini messe dall'utente nelle unità")
     extra_prompt: Optional[str] = Field(None, max_length=10000, description="Istruzioni aggiuntive per outline, rewrite o review")
     force: bool = False
     skip_prefilter: bool = Field(False, description="Review: esegue il revisore senza il classificatore preventivo")
@@ -635,6 +636,114 @@ class StatusUsage(BaseModel):
     count: int
 
 
+class StudyPredictionScores(BaseModel):
+    copertura: int
+    correttezza: int
+    attinenza: int
+
+
+class StudyPrediction(BaseModel):
+    unit_id: str
+    text: str
+    is_voice: bool = False
+    scores: StudyPredictionScores
+    source: str = Field(description="decision | llm | mock: chi ha dato i punteggi")
+    created_at: str
+
+
+class StudyPredictionList(BaseModel):
+    units: Dict[str, StudyPrediction] = Field(default_factory=dict, description="Previsioni fatte prima di leggere")
+    recalls: Dict[str, StudyPrediction] = Field(default_factory=dict, description="Racconti a memoria dopo la lettura («Ora dillo tu»)")
+
+
+class StudyPredictionIn(BaseModel):
+    text: str = Field(min_length=1, max_length=6000)
+    is_voice: bool = False
+    kind: Literal["previsione", "richiamo"] = "previsione"
+    mock: bool = False
+
+
+class StudyPauseState(BaseModel):
+    state: Literal["ready", "running"]
+    ready_at: Optional[str] = None
+    started_at: Optional[str] = None
+    ends_at: Optional[str] = None
+
+
+class StudySessionView(BaseModel):
+    id: str
+    unit_ids: List[str] = Field(description="Unità della sessione, nell'ordine della lezione")
+    created_at: Optional[str] = None
+    completed_at: Optional[str] = Field(None, description="Quando ogni unità ha avuto uno stato durante la sessione")
+    pause_minutes: Optional[int] = Field(None, description="Pausa in fondo alla sessione; null: senza pausa")
+    active_seconds: int = Field(0, description="Tempo attivo di lettura sulle unità della sessione")
+    estimate_minutes: float = 0
+    done_unit_ids: List[str] = Field(default_factory=list, description="Unità che hanno avuto uno stato durante la sessione")
+    excluded_unit_ids: List[str] = Field(default_factory=list, description="Unità ignorate (o con stati «Salta in Studio» non appresi) già prima: non contano")
+    pause: Optional[StudyPauseState] = None
+
+
+class StudyPastPause(BaseModel):
+    state: Literal["running", "done", "skipped"]
+    minutes: Optional[int] = None
+    started_at: Optional[str] = None
+    ends_at: Optional[str] = None
+    ended_at: Optional[str] = None
+
+
+class StudySessionDone(BaseModel):
+    id: Optional[str] = None
+    unit_ids: List[str] = Field(default_factory=list)
+    created_at: Optional[str] = None
+    started_at: Optional[str] = Field(None, description="Primo tempo di studio contato (o, se manca, quando la sessione è stata fissata)")
+    completed_at: Optional[str] = None
+    active_seconds: int = 0
+    estimate_minutes: Optional[float] = None
+    pause_minutes: Optional[int] = None
+    pause_done: bool = False
+    interrupted: bool = Field(default=False, description="Chiusa prima che tutte le sue unità avessero uno stato")
+    closed_at: Optional[str] = None
+    pause: Optional["StudyPastPause"] = Field(None, description="La pausa partita in questa sessione: in corso, finita o saltata")
+
+
+class StudyReadingRate(BaseModel):
+    wpm: float = Field(description="Ritmo usato per le stime (parole al minuto)")
+    source: Literal["impostata", "tuo-ritmo", "lezione"]
+    speed: int = Field(description="Velocità impostata nelle Impostazioni")
+    lesson_samples: int = 0
+
+
+class StudyPlan(BaseModel):
+    session: Optional[StudySessionView] = None
+    history: List[StudySessionDone] = Field(default_factory=list, description="Sessioni finite, dalla prima")
+    estimates: Dict[str, float] = Field(default_factory=dict, description="Minuti stimati per unità")
+    studied: Dict[str, float] = Field(default_factory=dict, description="Secondi di studio misurati per unità")
+    rate: StudyReadingRate
+    lesson_complete: bool = Field(description="Tutte le unità che contano sono apprese (o con uno stato che vale come appresa)")
+    summary_seen: bool = False
+    compass: Literal["normale", "pausa", "riepilogo"] = Field(description="Colore della bussola: pausa = gialla, riepilogo = verde")
+    now: str
+
+
+class StudySessionIn(BaseModel):
+    first: str = Field(min_length=1, max_length=64)
+    last: str = Field(min_length=1, max_length=64)
+    pause_minutes: Optional[int] = Field(None, ge=0, le=180, description="0 o null: senza pausa (null su una sessione aperta: invariata)")
+
+
+class StudyPauseIn(BaseModel):
+    minutes: Optional[int] = Field(None, ge=0, le=180, description="0 o null: toglie la pausa")
+
+
+class SystemIdle(BaseModel):
+    seconds: Optional[float] = Field(default=None, description="Secondi senza mouse e tastiera; null dove non si sa")
+
+
+class StudyTimeIn(BaseModel):
+    unit_id: str = Field(min_length=1, max_length=64)
+    seconds: float = Field(gt=0, le=120)
+
+
 class DeleteStatusResult(BaseModel):
     reassigned: int
 
@@ -722,6 +831,8 @@ class RecallGenerate(BaseModel):
                                           "quiz, mirate, casi ed esercizi, anche se l'unità non è fra quelle selezionate per il recall")
     instructions: Optional[str] = Field(None, max_length=2000, description="Istruzioni aggiuntive per la generazione")
     selection: Optional[str] = Field(None, max_length=10000, description="Testo selezionato dall'utente nell'editor o nelle unità")
+    whole_set: bool = Field(False, description="Con unit_ids, l'insieme è un tutto (sessione di studio): una sola vasta "
+                            "su tutte le unità (fino a 8) e i tipi personalizzati scartano le domande su unità fuori dall'insieme")
     mock: bool = False
 
 
@@ -1100,7 +1211,19 @@ class StudyNextUnit(BaseModel):
     lesson_title: str
 
 
+class StudyTimeTotals(BaseModel):
+    seconds: int = Field(0, description="Tempo di studio misurato davvero (attivo), in secondi")
+    lessons: int = Field(0, description="Lezioni con almeno un po' di tempo misurato")
+    units: int = Field(0, description="Unità con almeno un po' di tempo misurato")
+
+
+class StudyGlobalTimes(StudyTimeTotals):
+    wpm: Optional[float] = Field(None, description="Il tuo ritmo: mediana delle unità valide di tutte le lezioni")
+    samples: int = 0
+
+
 class StudySummary(BaseModel):
+    time: StudyTimeTotals = Field(default_factory=StudyTimeTotals)
     days: List[StudySummaryDay]
     heatmap_start: str
     today: str

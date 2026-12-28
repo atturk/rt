@@ -241,6 +241,7 @@ DEFAULT_TELEGRAM_NOTIFY: Dict[str, bool] = {
     "errore": True,
     "scaletta_da_approvare": True,
     "issue_da_decidere": True,
+    "pausa_finita": True,
 }
 
 
@@ -257,7 +258,7 @@ class TelegramRuntimeConfig(BaseModel):
     )
     notify: Dict[str, bool] = Field(
         default_factory=lambda: dict(DEFAULT_TELEGRAM_NOTIFY),
-        description="Eventi per cui inviare una notifica Telegram (lezione_pronta, verifica_pronta, errore, scaletta_da_approvare, issue_da_decidere)",
+        description="Eventi per cui inviare una notifica Telegram (lezione_pronta, verifica_pronta, errore, scaletta_da_approvare, issue_da_decidere, pausa_finita)",
     )
     # ------------------------------------------------------
     # Recall configuration
@@ -649,6 +650,9 @@ class CustomQuestionType(BaseModel):
 class RecallConfig(BaseModel):
     votes_enabled: bool = True
     presave_check: bool = True
+    # Riscrive le opzioni dei quiz che si indovinano senza la domanda (tre chiamate in più per unità).
+    # Spento: nelle prove del 27/12 abbassava gli indovinati ma rendeva ambiguo circa un quiz riscritto su cinque.
+    quiz_rewrite_check: bool = False
     auto_refill: bool = False
     correct_threshold: int = Field(85, ge=50, le=100)
     parallel_units: int = Field(default=4, ge=1, le=16)

@@ -28,8 +28,7 @@ it('recognizes a stored file and continues at the next unused page', async () =>
     <AddSourceDialog file={new File(['pdf'], 'book.pdf')} hasSources onClose={vi.fn()} onSubmit={submit} />,
   )
   expect(await screen.findByText("Già nell'archivio")).toBeInTheDocument()
-  expect(screen.getByLabelText('Da')).toHaveValue(31)
-  expect(screen.getByLabelText('A')).toHaveValue(64)
+  expect(screen.getByTestId('pages-chip')).toHaveTextContent('31–64')
   fireEvent.click(screen.getByText('Aggiungi', { selector: 'button' }))
   await waitFor(() =>
     expect(submit).toHaveBeenCalledWith({ pagine: '31-64', estrai: 'immagini', uso: 'contesto', affidabilita: 'normale' }),

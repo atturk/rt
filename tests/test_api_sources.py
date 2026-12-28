@@ -211,3 +211,40 @@ def test_post_material_distinguishes_wrong_pages_from_unreadable_file(api_client
     response = api_client.post(url + "/sources", data={"tipo": "materiale"}, files=[broken])
     assert response.status_code == 422
     assert response.json()["error"]["message"] == "Materiale non leggibile: rotto.pdf."
+
+
+def test_rebuild_turns_panel_images_into_sources_and_uses_them(api_client, source_lesson, rt_db):
+    """«Usa come fonti» con Ricostruisci: l'immagine messa a mano diventa fonte e lascia il pannello;
+    «Usa come contesto» arriva al job come opzione."""
+    from rt.core.sources import load_sources
+    from rt.pipeline.add_images import compute_image_hash, load_image_descriptions, save_image_descriptions, save_raw_image
+    from rt.pipeline.image_placement import load_image_placement, save_image_placement
+    from rt.pipeline.outline import load_outline
+    from tests.api_support import mock_png
+    url = f"/api/v1/lessons/{lesson_id(api_client)}"
+    unit = load_outline(source_lesson).macro_sections[0].units[0].id
+    data = mock_png("schema")
+    image = compute_image_hash(data)
+    descriptions = load_image_descriptions(source_lesson)
+    descriptions[image] = {"filename": save_raw_image(source_lesson, data, image), "source": "editor:schema.png",
+                           "alt_text": "Schema", "ocr_text": "Schema del piede"}
+    save_image_descriptions(source_lesson, descriptions)
+    save_image_placement(source_lesson, {}, False, units={unit: [image]})
+
+    media = api_client.get(url + "/unit-media").json()
+    assert media["unita"] == {unit: 1} and media["immagini"][0]["chiave"] == image
+    assert api_client.post(url + "/update", json={"mode": "extend", "media_sources": [{"chiave": image}]}).status_code == 422
+    before = len(load_sources(source_lesson))
+    job = api_client.post(url + "/update", json={"mode": "rebuild", "mock": True, "unit_media": False,
+                                                 "media_sources": [{"chiave": image, "affidabilita": "alta"}]})
+    assert job.status_code == 202, job.text
+    from rt.api.jobs import queue
+    assert queue().get(job.json()["job_id"]).payload["unit_media"] is False
+    worker = Worker(DbJobQueue(rt_db), job_types=["update_lesson"], on_message=lambda *_: None)
+    done = worker.run_once()
+    assert done.state == "succeeded", done.error
+    sources = load_sources(source_lesson)
+    assert len(sources) == before + 1 and sources[-1].affidabilita == "alta"
+    placement = load_image_placement(source_lesson) or {"units": {}}
+    assert image not in sum(placement["units"].values(), [])
+    assert api_client.get(url + "/unit-media").json()["immagini"] == []

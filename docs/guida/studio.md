@@ -4,7 +4,7 @@ Leggi una lezione un'unità alla volta, segna a che punto sei e fai le domande d
 
 L'icona è grigia finché la lezione non è rielaborata. Nella pagina della lezione, accanto al titolo di ogni unità, **Studia questa unità** apre lo Studio lì e **Mettimi alla prova su questa unità** apre subito le sue domande.
 
-Lo Studio si apre sulla prima unità che non è **Appresa** o **Ignorata**.
+Lo Studio si apre sulla prima unità che non è **Appresa** o **Ignorata**. Si apre invece sulla [Bussola](/guida/bussola) se hai una sessione aperta, o se tutte le unità sono ancora **Da imparare** e **Inizia dalle previsioni** è acceso.
 
 ## Barra in alto
 
@@ -22,7 +22,7 @@ Lo Studio si apre sulla prima unità che non è **Appresa** o **Ignorata**.
 
 ## Barra delle unità
 
-Sotto la barra in alto c'è un trattino per ogni unità. Il colore è lo stato, il trattino più spesso è l'unità aperta. Un pallino giallo segna un punto ancora da verificare. Clicca un trattino per andare a quell'unità.
+Sotto la barra in alto c'è un trattino per ogni unità, preceduto dalla [bussola](/guida/bussola) (tasto **B**). Il colore è lo stato, il trattino più spesso è l'unità aperta. Un pallino giallo segna un punto ancora da verificare. Clicca un trattino per andare a quell'unità.
 
 Se la lezione ha segnalazioni aperte nella Verifica, compare la banda **N punti da verificare** con **Apri Verifica**.
 
@@ -36,7 +36,7 @@ La selezione resta nella lezione aperta. Torna a una sola unità con un clic nel
 
 ## Testo dell'unità
 
-Sotto il titolo c'è il minuto della registrazione in cui comincia l'unità. Se all'unità sono state collocate immagini dei materiali, **Mostra le immagini** (tasto **M**) le apre in una striscia. In fondo all'unità trovi le immagini generate dall'[Arricchimento](/guida/arricchimento). Tasto destro su un'immagine, qui o nel visore, › **Copia immagine** la copia a piena risoluzione.
+Sotto il titolo c'è il minuto della registrazione in cui comincia l'unità. Se all'unità sono state collocate immagini dei materiali, **Mostra le immagini** (tasto **M**) le apre in una striscia. In fondo all'unità trovi le immagini generate dall'[Arricchimento](/guida/arricchimento). Tasto destro su un'immagine, qui o nel visore, › **Copia immagine** la copia a piena risoluzione. Nel visore basta **⌘C**.
 
 **+** e **−** cambiano la grandezza del testo, dall'80% al 200%. Font e grandezza di partenza sono in **Impostazioni › Aspetto e lettura › Testo dello Studio**.
 
@@ -68,11 +68,13 @@ Aprendo lo Studio, RT salta le unità **Appresa** e **Ignorata**. Le frecce inve
 - **Invio** invia, **⇧Invio** va a capo.
 - Il segnalibro su una risposta la salva in **Dettagli › Messaggi salvati**.
 - Il cestino in alto cancella tutta la chat della lezione.
+- Trascina il bordo sinistro della chat per allargarla o stringerla; RT ricorda la larghezza su questo dispositivo. Doppio clic sul bordo per tornare alla larghezza di partenza.
+- Le risposte possono contenere tabelle. Se sono più larghe della chat, scorrono di lato.
 
 > [!NOTE]
 > Ogni messaggio è una richiesta al fornitore e si paga. Il modello si sceglie in **Impostazioni › Modelli e connessioni**, alla riga **Chat dello Studio**. Se non lo scegli, RT usa quello della Verifica.
 
-La chat non si apre in modalità zen né nella lettura veloce.
+La chat funziona anche in modalità zen: aprila e chiudila con **C**. Nella lettura veloce non si apre.
 
 ## Domande su questa unità
 
@@ -84,15 +86,17 @@ La chat non si apre in modalità zen né nella lettura veloce.
 
 **Spazio** avvia e ferma, **←** e **→** saltano di una frase, **↑** e **↓** cambiano la velocità (da 100 a 900 parole al minuto). **L** o **Esc** tornano allo Studio, anche senza fermare: il testo si sposta sull'ultima parola letta, al centro dello schermo, e la evidenzia per un attimo. Gli altri tasti sono in [Scorciatoie](/guida/scorciatoie#lettura-veloce).
 
-**Contesto** mostra il paragrafo intorno alla parola. Le **Impostazioni della lettura veloce** (icona dei cursori) regolano pause, formule, lettera di fuoco, font per dislessia, sfondo Irlen, suono, rumore di fondo e conto alla rovescia. Il conto alla rovescia (3 secondi di base) parte all'avvio e dopo una pausa di più di 5 secondi.
+Sopra e sotto la parola c'è il testo intorno, il **muro di testo**: righe piene tutte della stessa larghezza, che sfumano verso i bordi; gli a capo diventano **¶**. La riga della parola si spezza lì: sopra quello che hai letto, sotto quello che viene, ogni parola al suo posto. Mentre leggi il muro è attenuato e scorre di una riga quando cambi riga; in pausa si accende del tutto, con le stesse righe. Con **Mentre leggi** a 0 il muro compare solo in pausa. Con la rotella, il trackpad o il dito scorri tutta l'unità: un clic su una parola sposta lì la lettura; senza clic, **Spazio** o **Play** riprendono dalla parola dove ti eri fermato. Le **Impostazioni della lettura veloce** (icona dei cursori) regolano pause, muro di testo (quanto si vede mentre leggi, da 0 a pieno; righe, da 1 fino al bordo; quante nitide prima della sfumatura; margini), formule, lettera di fuoco, font per dislessia, sfondo Irlen, suono, rumore di fondo e conto alla rovescia. Il conto alla rovescia (3 secondi di base) parte all'avvio e dopo una pausa di più di 5 secondi.
 
 ## Modalità zen
 
-**Z** nasconde tutto tranne il testo. Porta il mouse in cima alla finestra per vedere la barra: stato, domande, player, titolo dell'unità, **Impostazioni zen** e **Esci dalla modalità zen**. Esci anche con **Z** o **Esc**.
+**Z** nasconde tutto tranne il testo. Porta il mouse in cima alla finestra per vedere la barra: stato, bandierina della sessione, titolo dell'unità, **Impostazioni zen** e **Esci dalla modalità zen**. Esci anche con **Z** o **Esc**.
+
+Domande, player e chat non hanno un pulsante nella barra: aprili con **D**, **P** e **C**. Le altre scorciatoie dello Studio funzionano anche in zen, vedi [Scorciatoie](/guida/scorciatoie#studio). La :icona-info: in **Impostazioni zen** porta lì.
 
 In **Impostazioni zen**:
 
-- **Modalità Irlen** colora lo sfondo: Pesca, Menta o Pergamena. Alcuni colori dell'evidenziatore si vedono poco.
+- **Sfondo Irlen**: un tondino per colore (pesca, menta, pergamena) e uno barrato per spegnerlo. Alcuni colori dell'evidenziatore si vedono poco.
 - **Margini** sceglie lo spazio ai lati del testo, in percentuale della finestra. **Automatici** tiene la colonna normale.
 - **Stato dell'unità sempre visibile** lascia l'icona dello stato in alto anche a barra chiusa.
 
@@ -111,7 +115,7 @@ Due tasti copiano l'unità aperta: **⌥⌘C** il testo in Markdown, **⌘K** le
 - **Lo Studio non parte dalla prima unità.** Quelle prima sono **Appresa** o **Ignorata**. Torna indietro con **←** o da **Unità N di M**.
 - **Le frecce spostano l'audio invece dell'unità.** Il player è aperto: chiudilo con **P** o usa **⌥←** e **⌥→**.
 - **Le frecce non cambiano unità.** Riaccendile in **Impostazioni › Aspetto e lettura › Testo dello Studio › Frecce ← → tra le unità**.
-- **C non apre la chat.** Sei in modalità zen o nella lettura veloce: esci prima.
+- **C non apre la chat.** Sei nella lettura veloce: esci prima.
 - **«Il modello … non legge le immagini».** Per **Chat dello Studio** scegli un modello che legge le immagini, oppure manda solo testo.
 - **«Microfono non consentito».** Apri **Impostazioni › Avanzate › Controlla permessi** e dai a RT il permesso del microfono.
 - **Un'unità non ha domande.** Le domande delle unità con punti da verificare non compaiono finché non li decidi nella [Verifica](/guida/verifica).

@@ -296,6 +296,8 @@ def _repair_question_texts(question: RecallQuestion) -> RecallQuestion:
     question.question_text = repair_llm_text(question.question_text)
     if question.pregenerated_material is not None:
         question.pregenerated_material = repair_llm_text(question.pregenerated_material)
+    if question.risposta_attesa is not None:
+        question.risposta_attesa = repair_llm_text(question.risposta_attesa)
     if question.options:
         question.options = [repair_llm_text(opt) for opt in question.options]
     if question.punti:
@@ -617,9 +619,15 @@ def _generation_policy(qtype, few_shot_examples, force_mock=False):
             "confidence_threshold": cfg.jev.relevance_threshold, "mock": force_mock or cfg.mock_llm}
 
 
-def _generation_groups(units, bank, qtype, shuffle=False):
+def _generation_groups(units, bank, qtype, shuffle=False, whole_set=False):
     """Una chiamata per unità (quiz, mirate) o per gruppi di 4 unità consecutive (vaste).
-    Di norma prima le meno coperte; shuffle (rifornimento) in ordine casuale."""
+    Di norma prima le meno coperte; shuffle (rifornimento) in ordine casuale. whole_set (sessione
+    di studio): una sola vasta su tutte le unità, fino a 8; oltre, due vaste su metà ciascuna."""
+    if whole_set and qtype == RecallQuestionType.VASTA and units:
+        if len(units) <= 8:
+            return [list(units)]
+        half = (len(units) + 1) // 2
+        return [list(units[:half]), list(units[half:])]
     covered = {u.unit_id: 0 for u in units}
     for question in bank.questions:
         if question.type == qtype:
@@ -758,7 +766,7 @@ def generate_recall_batch(
     force_mock: bool = False, *, regenerate: bool = False, shuffle: bool = False,
     progress: Optional[Callable[..., None]] = None, unit_ids: Optional[List[str]] = None,
     instructions: Optional[str] = None, selection: Optional[str] = None,
-    summary: Optional[dict] = None, separate_sections: bool = False,
+    summary: Optional[dict] = None, separate_sections: bool = False, whole_set: bool = False,
 ) -> List[RecallQuestion]:
     """Zero o più domande per chiamata dalle unità selezionate; count è un obiettivo, mai una
     quota del modello, e None vuol dire tutte le unità (il pool dell'intera lezione).
@@ -785,7 +793,7 @@ def generate_recall_batch(
         return generate_special_batch(lesson_dir, qtype, count, force_mock=force_mock, regenerate=regenerate,
                                       shuffle=shuffle, progress=progress, unit_ids=unit_ids,
                                       instructions=instructions, selection=selection, summary=summary,
-                                      separate_sections=separate_sections)
+                                      separate_sections=separate_sections, whole_set=whole_set and unit_ids is not None)
     generation_summary(summary, count)
     if count is not None and count <= 0:
         return []
@@ -844,7 +852,7 @@ def generate_recall_batch(
     response_model = {RecallQuestionType.QUIZ: RecallQuizGenerationResult,
                       RecallQuestionType.MIRATA: RecallMirataGenerationResult,
                       RecallQuestionType.VASTA: RecallVastaGenerationResult}[qtype]
-    groups = _generation_groups(units, bank, qtype, shuffle=shuffle)
+    groups = _generation_groups(units, bank, qtype, shuffle=shuffle, whole_set=whole_set and unit_ids is not None)
     report(0, len(groups), f"{label}: {len(units)} unità selezionate, {len(groups)} "
            + ("gruppi" if qtype == RecallQuestionType.VASTA else "chiamate") + " al recaller")
     active = groups
@@ -980,6 +988,13 @@ def generate_recall_batch(
                 group_results.append(question)
             try:
                 group_results = recall_rules.filter_group(group_results, rules, mock=mock, summary=summary, lesson_dir=lesson_dir)
+                existing = [q.question_text for q in bank.questions if question_key(q) == type_key(qtype)
+                            and q.status != RecallQuestionStatus.DISCARDED]
+                group_results = recall_rules.filter_duplicates(group_results, existing, mock=mock, summary=summary,
+                                                               lesson_dir=lesson_dir, unit_id=", ".join(grp_ids))
+                group_results = recall_rules.rewrite_guessable(group_results, ' '.join(u.title + ' ' + u.content for u in grp),
+                                                               mock=mock, summary=summary, lesson_dir=lesson_dir,
+                                                               unit_id=", ".join(grp_ids))
             except Exception as filter_exc:
                 from rt.llm.errors import DeferredCall, DeferredPhase
                 if isinstance(filter_exc, (DeferredCall, DeferredPhase)):
@@ -1530,6 +1545,7 @@ def evaluate_recall_answer(lesson_dir: str, question_id: str, answer_text: str, 
             answer_2=answer_text,
             dont_know=is_dont_know,
             parte_mancante=parte_mancante,
+            risposta_attesa=question.risposta_attesa if question.type == RecallQuestionType.MIRATA else None,
         )
         result: "RecallEvalMirataResult" = checked_evaluation(
             client,
@@ -1608,6 +1624,7 @@ def evaluate_recall_answer(lesson_dir: str, question_id: str, answer_text: str, 
             unit_content=unit_content,
             answer_text=answer_text,
             dont_know=is_dont_know,
+            risposta_attesa=question.risposta_attesa,
         )
         res_m: "RecallEvalMirataResult" = checked_evaluation(client, dont_know=is_dont_know,
             prompt=user_prompt,

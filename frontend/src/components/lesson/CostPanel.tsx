@@ -15,6 +15,7 @@ const JOB_NAMES: Record<string, string> = {
   jev_task_a: 'Prefiltro verifica',
   jev_task_b: 'Fedeltà al trascritto',
   study_chat: 'Studio',
+  study_prediction: 'Previsioni',
   image_description: 'Descrizione immagini',
   image_unit_judge: 'Posizione immagini',
   enrichment_decision: 'Utilità arricchimento',

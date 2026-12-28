@@ -21,6 +21,7 @@ import {
   useState,
   type ClipboardEvent,
   type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
 } from 'react'
 
 import { errorMessage } from '@/api/client'
@@ -87,6 +88,42 @@ export interface StudyChatProps {
   unitId: string
   onClose: () => void
   onToast?: (message: string) => void
+  /** In modalità zen la barra in alto è nascosta: il pannello parte dal bordo della finestra. */
+  zen?: boolean
+}
+
+// Larghezza del pannello scelta trascinando il bordo sinistro, per dispositivo.
+export const CHAT_WIDTH_KEY = 'rt-device:study-chat-width'
+export const CHAT_WIDTH_DEFAULT = 380
+export const CHAT_WIDTH_MIN = 320
+const CHAT_WIDTH_STEP = 40
+
+/** Il testo della lezione tiene sempre almeno 360 px; sotto i 320 px di chat vince il minimo. */
+function chatWidthMax(): number {
+  const rail = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rail-width')) || 0
+  return Math.max(CHAT_WIDTH_MIN, window.innerWidth - rail - 360)
+}
+
+function clampChatWidth(width: number): number {
+  return Math.round(Math.min(Math.max(width, CHAT_WIDTH_MIN), chatWidthMax()))
+}
+
+function readChatWidth(): number {
+  try {
+    const saved = Number(window.localStorage.getItem(CHAT_WIDTH_KEY))
+    return Number.isFinite(saved) && saved >= CHAT_WIDTH_MIN ? saved : CHAT_WIDTH_DEFAULT
+  } catch {
+    return CHAT_WIDTH_DEFAULT
+  }
+}
+
+function saveChatWidth(width: number): void {
+  try {
+    if (width === CHAT_WIDTH_DEFAULT) window.localStorage.removeItem(CHAT_WIDTH_KEY)
+    else window.localStorage.setItem(CHAT_WIDTH_KEY, String(width))
+  } catch {
+    // localStorage può non essere disponibile
+  }
 }
 
 type PendingAttachment = {
@@ -95,9 +132,44 @@ type PendingAttachment = {
   previewUrl: string
 }
 
-export function StudyChat({ lessonId, unitId, onClose, onToast }: StudyChatProps) {
+export function StudyChat({ lessonId, unitId, onClose, onToast, zen = false }: StudyChatProps) {
   const isPhone = useIsPhone()
   const isNarrow = useIsNarrow()
+  const [width, setWidth] = useState(readChatWidth)
+  const [resizing, setResizing] = useState(false)
+  // La finestra si può stringere dopo aver allargato la chat: la larghezza mostrata resta nei limiti.
+  const [, setViewport] = useState(0)
+  useEffect(() => {
+    const onResize = () => setViewport(window.innerWidth)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  const shownWidth = isPhone ? undefined : clampChatWidth(width)
+  const applyWidth = useCallback((next: number) => {
+    const clamped = clampChatWidth(next)
+    setWidth(clamped)
+    saveChatWidth(clamped)
+  }, [])
+  const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    const handle = event.currentTarget
+    handle.setPointerCapture?.(event.pointerId)
+    const startX = event.clientX
+    const startWidth = shownWidth ?? width
+    setResizing(true)
+    const move = (e: PointerEvent) => setWidth(clampChatWidth(startWidth + startX - e.clientX))
+    const end = (e: PointerEvent) => {
+      handle.removeEventListener('pointermove', move)
+      handle.removeEventListener('pointerup', end)
+      handle.removeEventListener('pointercancel', end)
+      setResizing(false)
+      applyWidth(startWidth + startX - e.clientX)
+    }
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', end)
+    handle.addEventListener('pointercancel', end)
+  }
   const chatQuery = useStudyChat(lessonId)
   const sendMutation = useSendStudyChat(lessonId)
   const clearMutation = useClearStudyChat(lessonId)
@@ -388,15 +460,44 @@ export function StudyChat({ lessonId, unitId, onClose, onToast }: StudyChatProps
       data-study-chat
       data-testid="study-chat-panel"
       aria-label="Chat dello Studio"
+      data-zen={zen || undefined}
       className={cn(
-        'flex flex-col bg-background',
+        'relative flex flex-col bg-background',
         isPhone
           ? 'fixed inset-0 z-60 h-dvh w-full'
           : isNarrow
-            ? 'fixed bottom-0 right-0 top-[53px] z-40 w-[min(380px,calc(100vw-var(--rail-width)))] border-l border-border/80 shadow-panel'
-            : 'w-[380px] shrink-0 border-l border-border/80 md:sticky md:top-[53px] md:h-[calc(100dvh-53px)]',
+            ? cn('fixed bottom-0 right-0 z-40 max-w-[calc(100vw-var(--rail-width))] border-l border-border/80 shadow-panel', zen ? 'top-0' : 'top-[53px]')
+            : cn('shrink-0 border-l border-border/80 md:sticky', zen ? 'md:top-0 md:-mt-[53px] md:h-dvh' : 'md:top-[53px] md:h-[calc(100dvh-53px)]'),
+        resizing && 'select-none',
       )}
+      style={shownWidth ? { width: shownWidth } : undefined}
     >
+      {!isPhone && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Larghezza della chat"
+          aria-valuenow={shownWidth}
+          aria-valuemin={CHAT_WIDTH_MIN}
+          tabIndex={0}
+          title="Trascina per allargare · doppio clic per tornare com'era"
+          className={cn(
+            'absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize touch-none outline-none',
+            'after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:bg-transparent after:transition-colors hover:after:bg-ring/60 focus-visible:after:bg-ring',
+            resizing && 'after:bg-ring/60',
+          )}
+          onPointerDown={startResize}
+          onDoubleClick={() => applyWidth(CHAT_WIDTH_DEFAULT)}
+          onKeyDown={(event) => {
+            const step = event.key === 'ArrowLeft' ? CHAT_WIDTH_STEP : event.key === 'ArrowRight' ? -CHAT_WIDTH_STEP : 0
+            if (!step) return
+            event.preventDefault()
+            event.stopPropagation()
+            applyWidth((shownWidth ?? width) + step)
+          }}
+          data-testid="study-chat-resize"
+        />
+      )}
       {/* Intestazione */}
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-border/80 px-4">
         <div className="flex items-center gap-2">
@@ -693,7 +794,7 @@ function ChatMarkdown({ html, text }: { html?: string; text: string }) {
   }, [html, text])
   if (!html) {
     return (
-      <div ref={ref} className="rt-document rt-reading text-body leading-relaxed [overflow-wrap:anywhere]">
+      <div ref={ref} className="rt-document rt-reading rt-chat-md text-body leading-relaxed [overflow-wrap:anywhere]">
         <MathText text={text} />
       </div>
     )
@@ -701,7 +802,7 @@ function ChatMarkdown({ html, text }: { html?: string; text: string }) {
   return (
     <div
       ref={ref}
-      className="rt-document rt-reading text-body leading-relaxed [overflow-wrap:anywhere]"
+      className="rt-document rt-reading rt-chat-md text-body leading-relaxed [overflow-wrap:anywhere]"
       dangerouslySetInnerHTML={{ __html: html }}
     />
   )

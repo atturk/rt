@@ -24,7 +24,7 @@ const SETTINGS = {
   telegram: { bot_token_set: true },
   transcription: { api_key_set: false },
   pricing: {},
-  secrets_encrypted: true,
+  secrets_encrypted: true, secrets_unreadable: false,
 } as unknown as Settings
 
 function renderWith(node: ReactNode) {

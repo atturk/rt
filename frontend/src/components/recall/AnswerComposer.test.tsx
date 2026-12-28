@@ -165,7 +165,7 @@ describe('AnswerComposer', () => {
     expect(screen.getByRole('button', { name: 'Rispondi' })).toBeDisabled()
 
     now = 3000
-    fireEvent.click(screen.getByRole('button', { name: 'Ferma la registrazione' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Ferma e trascrivi/ }))
 
     expect(screen.queryByTestId('recording-wave')).not.toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Trascrizione…' })).toHaveAttribute('aria-disabled', 'true')
@@ -178,6 +178,35 @@ describe('AnswerComposer', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('Risposta scritta')).toHaveValue('Testo iniziale. Parte trascritta.')
     })
+  })
+
+  it('⌘Invio mentre registri: ferma, trascrive e invia con il testo trascritto', async () => {
+    vi.spyOn(recallApi, 'transcribe').mockResolvedValue({ text: 'Parte trascritta.' } as never)
+    let now = 1000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const seen: string[] = []
+    const onSubmit = vi.fn(() => { seen.push((screen.getByLabelText('Risposta scritta') as HTMLTextAreaElement).value) })
+    renderComposer({ onSubmit })
+    fireEvent.click(screen.getByRole('button', { name: 'Rispondi a voce' }))
+    await waitFor(() => expect(screen.getByTestId('recording-wave')).toBeInTheDocument())
+    now = 3000
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(seen).toEqual(['Parte trascritta.'])
+  })
+
+  it('il quadratino trascrive senza inviare', async () => {
+    vi.spyOn(recallApi, 'transcribe').mockResolvedValue({ text: 'Solo nel campo.' } as never)
+    let now = 1000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const onSubmit = vi.fn()
+    renderComposer({ onSubmit })
+    fireEvent.click(screen.getByRole('button', { name: 'Rispondi a voce' }))
+    await waitFor(() => expect(screen.getByTestId('recording-wave')).toBeInTheDocument())
+    now = 3000
+    fireEvent.click(screen.getByRole('button', { name: /^Ferma e trascrivi/ }))
+    await waitFor(() => expect(screen.getByLabelText('Risposta scritta')).toHaveValue('Solo nel campo.'))
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 
   it('upload file → spinner sul bottone carica → testo accodato', async () => {
@@ -265,7 +294,7 @@ describe('AnswerComposer', () => {
     await waitFor(() => expect(screen.getByTestId('recording-wave')).toBeInTheDocument())
 
     now = 1200 // < 500 ms
-    fireEvent.click(screen.getByRole('button', { name: 'Ferma la registrazione' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Ferma e trascrivi/ }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Registrazione troppo breve.')
     expect(transcribeSpy).not.toHaveBeenCalled()
@@ -318,7 +347,7 @@ describe('AnswerComposer', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Rispondi a voce' }))
       await waitFor(() => expect(screen.getByTestId('recording-wave')).toBeInTheDocument())
       now += 2000
-      fireEvent.click(screen.getByRole('button', { name: 'Ferma la registrazione' }))
+      fireEvent.click(screen.getByRole('button', { name: /^Ferma e trascrivi/ }))
       await waitFor(() => expect(area).toHaveValue(expected))
     }
     expect(spy).toHaveBeenCalledTimes(2)
@@ -340,7 +369,7 @@ describe('AnswerComposer', () => {
     const file = new File([new Uint8Array([1])], 'a.mp3', { type: 'audio/mpeg' })
     fireEvent.change(screen.getByTestId('answer-composer-file-input'), { target: { files: [file] } })
     now += 2000
-    fireEvent.click(screen.getByRole('button', { name: 'Ferma la registrazione' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Ferma e trascrivi/ }))
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2))
     expect(screen.getAllByRole('button', { name: 'Trascrizione…' })).toHaveLength(2)
     expect(screen.getByRole('button', { name: 'Rispondi' })).toBeDisabled()

@@ -609,3 +609,26 @@ def test_worker_reloads_updated_store_before_job(tmp_path, store_env, credential
     done = worker.run(once=True)
     assert done == 1
     assert seen == ["chiave-cambiata-222"]
+
+
+def test_darwin_unreadable_v2_item_does_not_fall_back_to_legacy(monkeypatch):
+    """Voce nuova presente ma non leggibile (sessione remota, portachiavi bloccato): niente
+    ripiego sulla voce vecchia, che sovrascriverebbe la chiave giusta."""
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.delenv("RT_MASTER_KEY", raising=False)
+    sec._reset_for_tests()
+    try:
+        calls = []
+
+        def fake_run(cmd, input=None, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 36, "", "User interaction is not allowed.")
+
+        monkeypatch.setattr(sec.subprocess, "run", fake_run)
+        kr_vault, kr_calls = _fake_keyring_module(
+            monkeypatch, initial={("rt", "master_key"): generate_master_key()})
+        assert sec.keyring_get_master_key() is None
+        assert kr_calls == []
+        assert not any(c[1] == "-i" for c in calls)
+    finally:
+        sec._reset_for_tests()

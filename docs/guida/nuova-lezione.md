@@ -51,10 +51,12 @@ Le opzioni proposte per ogni tipo di file si cambiano in **Impostazioni › Lavo
 
 Sotto le icone:
 
-- **Pagine** (solo PDF e PPTX): **Tutte le pagine** o **Intervallo di pagine**. Nell'anteprima, il primo clic su una pagina segna l'inizio, il secondo la fine.
+- **Pagine** (solo PDF e PPTX): **Tutte le pagine** o **Intervallo di pagine**. Nell'anteprima il primo clic su una pagina segna l'**Inizio**, il secondo la **Fine**; passando con il mouse vedi l'intervallo e quante pagine conta. Per aggiungere un altro intervallo usa ⌘clic (Ctrl+clic su Windows). Gli intervalli si scrivono anche nel campo accanto, per esempio «1-3, 7-9»; la × su un intervallo lo toglie.
 - **Nota per l'IA**: un'indicazione su quel file, per esempio «la slide 12 ha un errore di segno». Si scrive un file alla volta.
 - **Anteprima**: **Griglia** o **Pagina singola** (frecce ← e →).
 - Il cestino toglie i file selezionati.
+
+Una presentazione che RT non ha ancora convertito mostra **PPTX nuovo** al posto delle anteprime: RT la converte quando crei la lezione. Per vedere subito le slide premi :icona-images: **Converti ora per vedere le slide**; la lezione userà la stessa conversione.
 
 Un'icona d'archivio sulla miniatura vuol dire che il file è già nell'[Archivio](/guida/archivio). Se ne avevi usato solo una parte, l'intervallo di pagine riparte da dove eri rimasto.
 
@@ -69,6 +71,8 @@ La matita **Scrivi a mano** mostra i campi qui sotto. Senza orario per quel gior
 ## Materia, Docente, Data, Ora
 
 Materia e Data sono obbligatorie. Il titolo non si scrive: lo ricava l'IA dagli argomenti della lezione.
+
+Sotto **Materia** e **Docente** compaiono fino a 3 nomi già usati che corrispondono a ciò che scrivi: un clic li inserisce. Data e ora sono le due caselle con :icona-calendar-days: e :icona-clock:.
 
 Data, materia e ora identificano la lezione:
 

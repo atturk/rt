@@ -915,6 +915,69 @@ _SCHEMA_GEOMETRY_JS = r"""async () => {
 }"""
 
 
+_CALLOUT_GEOMETRY_JS = r"""() => {
+    // Etichette con linea di richiamo nei disegni scritti dal modello: la linea di
+    // <g data-rt-etichetta="id"> deve finire dentro la parte data-rt-parte="id" (la più in alto,
+    // se più parti si sovrappongono) e le linee non devono incrociarsi. Coordinate dell'<svg>.
+    const out = [];
+    const root = document.getElementById('rt-visualization-root');
+    if (!root) return out;
+    const short = (s) => String(s || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    const toSvg = (el, x, y) => { const m = el.getCTM(); return m ? new DOMPoint(x, y).matrixTransform(m) : new DOMPoint(x, y); };
+    const linePoints = (el) => {
+        const tag = el.tagName.toLowerCase();
+        let pts = [];
+        if (tag === 'line') pts = [[el.x1.baseVal.value, el.y1.baseVal.value], [el.x2.baseVal.value, el.y2.baseVal.value]];
+        else if (tag === 'polyline') pts = Array.from(el.points, (p) => [p.x, p.y]);
+        else if (tag === 'path') {
+            const L = el.getTotalLength();
+            for (let s = 0; s < L; s += Math.max(2, L / 40)) { const p = el.getPointAtLength(s); pts.push([p.x, p.y]); }
+            const e = el.getPointAtLength(L); pts.push([e.x, e.y]);
+        }
+        return pts.map(([x, y]) => toSvg(el, x, y));
+    };
+    const shapesOf = (part) => (part instanceof SVGGeometryElement ? [part] : Array.from(part.querySelectorAll('path, rect, circle, ellipse, polygon, polyline')));
+    const contains = (part, pt) => shapesOf(part).some((s) => {
+        const m = s.getCTM();
+        if (!m) return false;
+        const lp = new DOMPoint(pt.x, pt.y).matrixTransform(m.inverse());
+        try { return s.isPointInFill(lp) || s.isPointInStroke(lp); } catch { return false; }
+    });
+    const lines = [];
+    for (const g of root.querySelectorAll('[data-rt-etichetta]')) {
+        const id = g.getAttribute('data-rt-etichetta');
+        const name = short(g.textContent) || id;
+        const svg = g.ownerSVGElement || g.closest('svg');
+        const line = g.querySelector('line, polyline, path');
+        if (!svg || !line) { out.push(`etichetta «${name}» senza linea di richiamo`); continue; }
+        const pts = linePoints(line);
+        if (pts.length < 2) continue;
+        lines.push({ name, svg, pts });
+        const end = pts[pts.length - 1];
+        const parts = Array.from(svg.querySelectorAll('[data-rt-parte]'));
+        if (!parts.some((p) => p.getAttribute('data-rt-parte') === id)) { out.push(`etichetta «${name}»: nessuna parte con data-rt-parte="${id}"`); continue; }
+        const hits = parts.filter((p) => contains(p, end));
+        // la parte disegnata per ultima è quella che si vede in quel punto
+        const top = hits.reduce((a, b) => (!a || (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? b : a), null);
+        if (!top) out.push(`la linea dell'etichetta «${name}» finisce fuori da ogni parte del disegno`);
+        else if (top.getAttribute('data-rt-parte') !== id) out.push(`la linea dell'etichetta «${name}» punta alla parte «${top.getAttribute('data-rt-parte')}» invece che alla sua`);
+    }
+    const cross = (p1, p2, p3, p4) => {
+        const d = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        const d1 = d(p3, p4, p1), d2 = d(p3, p4, p2), d3 = d(p1, p2, p3), d4 = d(p1, p2, p4);
+        return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+    };
+    for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
+        const a = lines[i], b = lines[j];
+        if (a.svg !== b.svg) continue;
+        let hit = false;
+        for (let k = 0; k + 1 < a.pts.length && !hit; k++) for (let h = 0; h + 1 < b.pts.length && !hit; h++) hit = cross(a.pts[k], a.pts[k + 1], b.pts[h], b.pts[h + 1]);
+        if (hit) out.push(`le linee delle etichette «${a.name}» e «${b.name}» si incrociano`);
+    }
+    return [...new Set(out)].map((e) => `resa: ${e}`);
+}"""
+
+
 _INTERACTIVE_SWEEP_JS = r"""async (expectedControlsCount) => {
     const errors = [];
     const root = document.getElementById('rt-visualization-root');
@@ -1131,6 +1194,8 @@ def check_and_snapshot(
             # Schemi resi da rt-schema.js: testi dentro i riquadri, titoli dei gruppi liberi, in ogni stato.
             # Il renderer ha già rifatto il layout da solo; qui resta solo ciò che non ha potuto risolvere.
             errors = list(dict.fromkeys([*errors, *(frame.evaluate(_SCHEMA_GEOMETRY_JS) or [])]))
+            # Disegni con etichette e linee di richiamo: ogni linea finisce sulla sua parte, senza incroci.
+            errors = list(dict.fromkeys([*errors, *(frame.evaluate(_CALLOUT_GEOMETRY_JS) or [])]))
 
             # Giro sui comandi se la modalità è interattiva.
             if brief and brief.get("mode") == "interactive":

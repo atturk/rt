@@ -1,9 +1,9 @@
 """Fonti immutabili e aggiornamenti espliciti delle lezioni."""
 from rt.services.source_mutation import source_mutation
-from typing import Literal, Optional
+from typing import Dict, List, Literal, Optional
 
 from fastapi import APIRouter, File, Form, UploadFile
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from rt.api.deps import Actor, LessonDir
 from rt.api.errors import ApiError
@@ -55,11 +55,25 @@ class SourcesView(BaseModel):
     ripresa: UpdateResume | None = None
 
 
+class MediaSource(BaseModel):
+    """Documento (impronta d'archivio) o immagine singola (impronta) dell'arricchimento che diventa fonte."""
+    chiave: str = Field(min_length=1, max_length=128)
+    pagine: Optional[str] = Field(None, max_length=200)
+    estrai: Optional[Literal["testo", "immagini", "solo_immagini"]] = None
+    uso: Optional[Literal["guida", "contesto", "integra"]] = None
+    affidabilita: Optional[Literal["alta", "normale", "bassa"]] = None
+    nota: Optional[str] = Field(None, max_length=2000)
+
+
 class UpdateRequest(BaseModel):
     mode: Literal["extend", "rebuild"] = "extend"
     mock: bool = False
     reingest: bool = False
     with_review: bool = False
+    # «Usa come contesto»: immagini messe dall'utente nelle unità nel prompt della rielaborazione.
+    unit_media: bool = True
+    # «Usa come fonti» (solo Ricostruisci): documenti e immagini dell'arricchimento diventano fonti.
+    media_sources: Optional[List[MediaSource]] = Field(None, max_length=200)
     # Completa l'aggiornamento fallito con il lavoro messo da parte (modalità e opzioni sono quelle salvate).
     resume: bool = False
 
@@ -67,6 +81,8 @@ class UpdateRequest(BaseModel):
     def validate_reingest_mode(self):
         if self.reingest and self.mode != "rebuild":
             raise ValueError("Per rileggere le fonti usa Ricostruisci.")
+        if self.media_sources and self.mode != "rebuild":
+            raise ValueError("I documenti dell'arricchimento diventano fonti solo ricostruendo la lezione.")
         return self
 
 
@@ -233,7 +249,45 @@ def update_lesson(lesson_id: int, body: UpdateRequest, lesson_dir: LessonDir, ac
         from rt.core.source_selection import selection
         if body.mode == "extend" and selection(lesson_dir)["solo_ricostruzione"]:
             raise ApiError(409, "rebuild_required", "Ordine o principale cambiati: usa Ricostruisci.")
-        return enqueue_job("update_lesson", lesson_dir, body.model_dump(exclude={"resume"}), actor)
+        payload = body.model_dump(exclude={"resume", "unit_media", "media_sources"})
+        if not body.unit_media:
+            payload["unit_media"] = False
+        if body.media_sources:
+            payload["media_sources"] = [item.model_dump(exclude_none=True) for item in body.media_sources]
+        return enqueue_job("update_lesson", lesson_dir, payload, actor)
+
+
+class UnitMediaPage(BaseModel):
+    pagina: int
+    unita: List[str]
+
+
+class UnitMediaDocument(BaseModel):
+    impronta: str
+    nome: str
+    pagine_totali: Optional[int] = None
+    pagine: List[UnitMediaPage]
+
+
+class UnitMediaImage(BaseModel):
+    chiave: str
+    nome: str
+    unita: List[str]
+
+
+class UnitMedia(BaseModel):
+    """Immagini messe dall'utente nelle unità senza passare dalle fonti."""
+    unita: Dict[str, int] = Field(description="Sottounità → numero di immagini")
+    macro: Dict[str, int] = Field(description="Macro unità → numero di immagini (valgono per tutte le sottounità)")
+    documenti: List[UnitMediaDocument] = Field(description="PDF caricati nel pannello, ritrovati nell'archivio")
+    immagini: List[UnitMediaImage] = Field(description="Immagini singole (anche pagine di PDF non più in archivio)")
+
+
+@router.get("/lessons/{lesson_id}/unit-media", response_model=UnitMedia,
+            summary="Immagini dell'utente nelle unità: contesto della rielaborazione e possibili fonti")
+def unit_media(lesson_id: int, lesson_dir: LessonDir):
+    from rt.pipeline.unit_media import summary
+    return summary(lesson_dir)
 
 
 @router.post("/lessons/{lesson_id}/update/undo", response_model=UndoUpdateResult,

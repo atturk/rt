@@ -13,6 +13,7 @@ from dataclasses import replace
 from contextlib import ExitStack
 from uuid import uuid4
 
+from rt.core.encoding import headings_to_bold
 from rt.core.models import Segment
 from rt.core.segments import (load_segments_json, parse_segments_from_json,
                               save_segments_json, export_normalized_transcript_md)
@@ -312,7 +313,7 @@ def prepare_source_update(lesson_dir, *, mock=False, ctx=None, reingest=False):
                         pages = futures[source.id].result()
                         incoming = [Segment(id="seg_000001", index=1, start_seconds=0, end_seconds=.001,
                             start_formatted="00:00", end_formatted="00:00",
-                            text_raw=page["testo"] or f"Pagina {page['numero']} senza testo leggibile",
+                            text_raw=headings_to_bold(page["testo"] or "") or f"Pagina {page['numero']} senza testo leggibile",
                             flags=["materiale"]) for page in pages]
                         duration = 0.0
                     else:
@@ -321,7 +322,7 @@ def prepare_source_update(lesson_dir, *, mock=False, ctx=None, reingest=False):
                         if not paragraphs:
                             raise ValueError("Gli appunti sono vuoti")
                         incoming = [Segment(id="seg_000001", index=1, start_seconds=0, end_seconds=.001,
-                                            start_formatted="00:00", end_formatted="00:00", text_raw=p,
+                                            start_formatted="00:00", end_formatted="00:00", text_raw=headings_to_bold(p),
                                             flags=["appunti"]) for p in paragraphs]
                         duration = 0.0
                     assigned = []
@@ -489,7 +490,7 @@ class UpdateInterrupted(RuntimeError):
 
 
 def run_source_update(lesson_dir, *, mode="extend", mock=False, ctx=None, reingest=False, with_review=False,
-                      resume=False):
+                      resume=False, media_sources=None):
     from rt.pipeline.outline import load_outline
     from rt.core.update_history import begin_update, finish_update, abort_update
     from rt.pipeline import update_resume
@@ -523,6 +524,12 @@ def run_source_update(lesson_dir, *, mode="extend", mock=False, ctx=None, reinge
     previous_snapshot = begin_update(lesson_dir, include_material_cache=reingest)
     progress = {}
     try:
+        if media_sources and not resume_meta:
+            if mode != "rebuild":
+                raise ValueError("I documenti dell'arricchimento diventano fonti solo ricostruendo la lezione.")
+            # «Usa come fonti»: come toglierli dal pannello e aggiungerli alle fonti prima di Ricostruisci.
+            from rt.pipeline.unit_media import become_sources
+            become_sources(lesson_dir, media_sources)
         options = {"reingest": reingest, "with_review": with_review} if reingest or with_review else {}
         if resume_meta:
             result = _resume_source_update(lesson_dir, old_outline, resume_meta, mock=mock, ctx=ctx,

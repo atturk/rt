@@ -46,6 +46,8 @@ _STATE_ENTRIES: Set[str] = {
     "review_sequence.json",
     "web_review_events.jsonl",
     "recall_questions.json",
+    "study_predictions.json",
+    "study_status.json",
     "telegram_recall_session.json",
     "telegram_audio_sent.json",
     "telegram_issue_queue.json",

@@ -57,7 +57,14 @@ def _read(path: str) -> str:
 
 def needs_setup(version: str) -> bool:
     """Prima apertura o app aggiornata: dati, database e servizi vanno (ri)preparati."""
-    return not paths.is_initialized() or _read(_stamp()) != version
+    if not paths.is_initialized() or _read(_stamp()) != version:
+        return True
+    try:
+        # cartella dati copiata su un altro computer o in un altro posto: va riallineata
+        from rt.services.data_service import data_dir_relocation
+        return data_dir_relocation() is not None
+    except Exception:  # noqa: BLE001 - l'app parte comunque
+        return False
 
 
 def _move_pending() -> bool:

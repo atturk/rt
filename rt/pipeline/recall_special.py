@@ -231,7 +231,8 @@ def _chunk_sections_by_units(sections: list, max_units: int = MAX_SPECIAL_UNITS_
 
 def _originals(lesson_dir, qtype, count, mock, regenerate, shuffle, report,
                unit_ids: Optional[List[str]] = None, instructions: Optional[str] = None,
-               selection: Optional[str] = None, summary=None, separate_sections: bool = False) -> List[RecallQuestion]:
+               selection: Optional[str] = None, summary=None, separate_sections: bool = False,
+               whole_set: bool = False) -> List[RecallQuestion]:
     from rt.llm import prompts
     from rt.llm.cancel import raise_if_cancelled
     from rt.pipeline.recall import _compute_units_fingerprint, load_recall_bank
@@ -352,6 +353,14 @@ def _originals(lesson_dir, qtype, count, mock, regenerate, shuffle, report,
             pairs = []
             for item in generated:
                 item_units = [u for u in item.unit_ids if u in all_units] or all_units
+                if whole_set and unit_ids is not None:
+                    # Sessione di studio: le unità vicine sono solo contesto, la domanda deve stare nell'insieme.
+                    inside = set(unit_ids)
+                    if item.unit_ids and not inside.intersection(item.unit_ids):
+                        continue
+                    item_units = [u for u in item_units if u in inside] or [u for u in all_units if u in inside]
+                    if not item_units:
+                        continue
                 template = RecallTemplate(id="temporary", kind=RecallQuestionType.PERSONALIZZATA, custom_type=definition.id, section_ids=ids, unit_ids=item_units,
                                           tipo=item.tipo, fingerprint=fingerprint)
                 question = RecallQuestion(id="temporary", type=RecallQuestionType.PERSONALIZZATA, custom_type=definition.id, unit_ids=item_units, question_text=item.question_text,
@@ -512,7 +521,7 @@ def generate_special_batch(
     lesson_dir: str, qtype: RecallQuestionType, count: Optional[int], *, force_mock: bool = False,
     regenerate: bool = False, shuffle: bool = False, progress: Optional[Callable[..., None]] = None,
     unit_ids: Optional[List[str]] = None, instructions: Optional[str] = None,
-    selection: Optional[str] = None, summary=None, separate_sections: bool = False,
+    selection: Optional[str] = None, summary=None, separate_sections: bool = False, whole_set: bool = False,
 ) -> List[RecallQuestion]:
     """Classifica le sezioni, genera dai gruppi nuovi e crea eventuali varianti verificate."""
     from rt.llm.cancel import raise_if_cancelled
@@ -536,7 +545,7 @@ def generate_special_batch(
         section_labels.refresh(lesson_dir, force_mock=mock)
     results = _originals(lesson_dir, qtype, count, mock, regenerate, shuffle, report,
                          unit_ids=unit_ids, instructions=instructions, selection=selection, summary=summary,
-                         separate_sections=separate_sections) \
+                         separate_sections=separate_sections, whole_set=whole_set) \
         if (unit_ids is not None or section_labels.mode(force_mock) != "disabled") else []
     created_template_ids = {q.template_id for q in results if q.template_id}
     wanted = (count - len(results)) if count is not None else 0
