@@ -20,9 +20,10 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
 import { Tooltip } from '@/components/ui/tooltip'
+import { openGuide } from '@/lib/guide'
 import { cn } from '@/lib/utils'
 
-export const PREDICTIONS_HELP = 'Prima di studiare scrivi o di’ cosa ti aspetti da ogni unità, conoscendo solo il titolo. RT confronta la tua previsione con il testo: copertura (quanto avevi previsto), correttezza (quanto è giusto) e attinenza (quanto resti in tema).'
+export const PREDICTIONS_HELP = 'Questa pagina serve per il pretesting e la pianificazione delle sessioni di studio. Clicca per aprire la guida.'
 
 const SCORE_LABELS = [['copertura', 'Copertura'], ['correttezza', 'Correttezza'], ['attinenza', 'Attinenza']] as const
 
@@ -82,6 +83,7 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
   customStatuses?: CustomStudyStatus[]
   onStart: (unitId?: string) => void
 }) {
+  const navigate = useNavigate()
   const predictions = useStudyPredictions(lessonId)
   const planQuery = useStudyPlan(lessonId)
   const plan = planQuery.data
@@ -168,9 +170,9 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
     <section aria-labelledby="study-predictions-title" data-testid="study-predictions" className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <Tooltip content={PREDICTIONS_HELP} openOnClick>
+          <Tooltip content={PREDICTIONS_HELP}>
             {(trigger) => (
-              <button {...trigger} type="button" aria-label="Cos’è questa pagina" data-testid="study-predictions-help"
+              <button {...trigger} type="button" aria-label="Cos’è questa pagina" data-testid="study-predictions-help" onClick={() => openGuide('studio#bussola', navigate)}
                 className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring">
                 <Compass className="size-5" aria-hidden />
               </button>

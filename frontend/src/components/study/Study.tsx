@@ -36,7 +36,7 @@ import {
 import { useQueryClient, QueryClientContext } from '@tanstack/react-query'
 import { ChatSparkIcon } from './ChatSparkIcon'
 import { StudyChat } from './StudyChat'
-import { PREDICTIONS_HELP, RecallAfterUnit, ScoreBars, StudyPredictions } from './StudyPredictions'
+import { RecallAfterUnit, ScoreBars, StudyPredictions } from './StudyPredictions'
 import { predictionDate, useStudyPredictions, type StudyPrediction } from '@/api/studyPredictions'
 import { useStudyPlan } from '@/api/studySessions'
 import { useActiveReading } from './useActiveReading'
@@ -1460,7 +1460,7 @@ function StudyShell({
 }
 
 /** Cosa dice la bussola: gialla = sessione finita e pausa da fare, verde = riepilogo della lezione da leggere. */
-const COMPASS_TONE = { normale: 'previsioni', pausa: 'pausa pronta', riepilogo: 'riepilogo della lezione' } as const
+const COMPASS_TONE = { normale: 'Bussola', pausa: 'Bussola · pausa pronta', riepilogo: 'Bussola · riepilogo della lezione' } as const
 
 function Dots({
   units,
@@ -1698,7 +1698,7 @@ function PredictionChip({ prediction }: { prediction: StudyPrediction }) {
   }, [open])
   return (
     <div ref={ref} className="relative shrink-0">
-      <Tooltip content={PREDICTIONS_HELP} disabled={open}>{(trigger) => <button {...trigger} type="button"
+      <Tooltip content="La tua previsione" disabled={open}>{(trigger) => <button {...trigger} type="button"
         aria-label={`La tua previsione: copertura ${prediction.scores.copertura}`}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}

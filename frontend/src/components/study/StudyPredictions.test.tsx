@@ -50,7 +50,7 @@ function prediction(unitId: string, scores: [number, number, number], text = 'Pa
 
 function wrap(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>)
+  return render(<QueryClientProvider client={client}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>)
 }
 
 beforeEach(() => {
@@ -123,7 +123,7 @@ describe('Sessione nella bussola', () => {
     plan.data = basePlan({ lesson_complete: true, compass: 'riepilogo', history: [
       { id: 'a', unit_ids: ['1.1', '1.2'], active_seconds: 2460, estimate_minutes: 13, pause_minutes: 10, pause_done: true, completed_at: '2026-12-27T20:00:00Z' },
     ] })
-    wrap(<MemoryRouter><StudyPredictions lessonId={1} title="L" units={THREE} onStart={vi.fn()} /></MemoryRouter>)
+    wrap(<StudyPredictions lessonId={1} title="L" units={THREE} onStart={vi.fn()} />)
     const summary = screen.getByTestId('study-lesson-summary')
     expect(summary).toHaveTextContent('Sessione 1 · 1.1–1.2')
     expect(summary).toHaveTextContent('41 min')

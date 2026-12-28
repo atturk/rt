@@ -4,7 +4,7 @@ Leggi una lezione un'unità alla volta, segna a che punto sei e fai le domande d
 
 L'icona è grigia finché la lezione non è rielaborata. Nella pagina della lezione, accanto al titolo di ogni unità, **Studia questa unità** apre lo Studio lì e **Mettimi alla prova su questa unità** apre subito le sue domande.
 
-Lo Studio si apre sulla prima unità che non è **Appresa** o **Ignorata**. Se tutte le unità sono ancora **Da imparare**, o se hai una sessione aperta, si apre invece sulla pagina delle previsioni (vedi [Previsioni](#previsioni) e [Sessioni e pause](#sessioni-e-pause)).
+Lo Studio si apre sulla prima unità che non è **Appresa** o **Ignorata**. Se tutte le unità sono ancora **Da imparare**, o se hai una sessione aperta, si apre invece sulla [Bussola](#bussola).
 
 ## Barra in alto
 
@@ -22,7 +22,7 @@ Lo Studio si apre sulla prima unità che non è **Appresa** o **Ignorata**. Se t
 
 ## Barra delle unità
 
-Sotto la barra in alto c'è un trattino per ogni unità, preceduto dall'icona della bussola che apre le previsioni (tasto **B**). Il colore è lo stato, il trattino più spesso è l'unità aperta. Un pallino giallo segna un punto ancora da verificare. Clicca un trattino per andare a quell'unità.
+Sotto la barra in alto c'è un trattino per ogni unità, preceduto dalla [bussola](#bussola) (tasto **B**). Il colore è lo stato, il trattino più spesso è l'unità aperta. Un pallino giallo segna un punto ancora da verificare. Clicca un trattino per andare a quell'unità.
 
 Se la lezione ha segnalazioni aperte nella Verifica, compare la banda **N punti da verificare** con **Apri Verifica**.
 
@@ -34,44 +34,105 @@ Se la lezione ha segnalazioni aperte nella Verifica, compare la banda **N punti 
 
 La selezione resta nella lezione aperta. Torna a una sola unità con un clic nel testo o con **Esc**. **←** e **→** senza **⇧** vanno all'unità prima o dopo la selezione. In modalità zen non c'è.
 
-## Previsioni
+## Bussola
 
-La prima pagina ha il titolo della lezione e mostra solo i titoli delle unità. Per ognuna scrivi (icona del testo) o di' (microfono) cosa pensi che tratterà, prima di leggerla, poi **Confronta**. RT confronta la previsione con il testo e dà tre punteggi da 0 a 100:
+La bussola :icona-compass: è la pagina con il titolo della lezione e i soli titoli delle unità. Serve a due cose: il **pretesting** (prevedi cosa dirà un'unità prima di leggerla) e la **pianificazione delle sessioni di studio**. La apri con la bussola a sinistra della barra delle unità o con il tasto **B**; **B** di nuovo torna all'unità.
 
-- **Copertura**: quanto dell'unità avevi previsto.
-- **Correttezza**: quanto di ciò che hai scritto è giusto.
-- **Attinenza**: quanto sei rimasto in tema.
+Si apre da sola entrando nello Studio se tutte le unità sono **Da imparare** (con **Inizia dalle previsioni** acceso) o se hai una sessione aperta.
 
-Puoi saltare le unità che vuoi. Con l'occhio rivedi la previsione, con **Rifai la previsione** la rifai: resta solo l'ultima. **Inizia lo studio** apre le unità. Il confronto usa il modello decisionale; se non è configurato, quello che valuta i ripassi.
+### Colore della bussola
 
-Nell'unità, accanto al titolo, il tondino con la bussola apre la tua previsione e i punteggi, in sola lettura.
+| Colore | Quando |
+| --- | --- |
+| Normale | Nessuna pausa da fare e nessun riepilogo nuovo. |
+| **Giallo** | La sessione è finita: la pausa è pronta. |
+| **Verde** | La lezione è finita: il riepilogo è pronto. Torna normale quando lo apri. |
 
-## Sessioni e pause
+### Righe delle unità
 
-Nella pagina delle previsioni fissi la **sessione**: le unità che vuoi studiare adesso, di seguito e senza pause. In fondo c'è la pausa. Poi fissi la sessione successiva.
+Ogni riga ha, da sinistra: lo stato dell'unità (il trattino colorato), il mirino :icona-target: della sessione, il numero e il titolo. Un titolo lungo sfuma a destra e scorre quando ci passi sopra. A destra c'è la stima del tempo di studio.
 
-- **Fissare la sessione**: clic sul mirino della prima unità, poi su quello dell'ultima. Mentre scegli, il suggerimento dice quanto dura. In alto, l'icona del mirino fissa da sola una sessione di circa 45 minuti dalla prima unità da fare. Esc annulla la scelta.
-- **Spostarla**: con la sessione fissata, un clic su un mirino sposta l'inizio o la fine (il più vicino). La × in alto la chiude.
-- **Unità inutili in mezzo**: segnale **Ignorata**. Restano nella sessione, grigie, e non contano nel tempo.
-- **Tempi**: accanto a ogni unità c'è la stima del tempo di studio. Passandoci sopra vedi da dove viene: la velocità impostata, il tuo ritmo (dopo 8 unità lette in 2 lezioni) o il tuo ritmo in questa lezione. RT conta solo il tempo attivo: finestra in primo piano e mouse, tastiera o rotella usati negli ultimi 90 secondi; nella lettura veloce, il tempo in Play. Le unità passate a più di 600 o a meno di 10 parole al minuto non contano.
-- **Previsioni**: con una sessione fissata si fanno sulle sue unità.
+| Icona | Cosa fa |
+| --- | --- |
+| :icona-type: **Scrivi la previsione** | Scrivi cosa ti aspetti dall'unità, poi **Confronta**. |
+| :icona-mic: **Previsione a voce** | La dici a voce; RT la trascrive nel campo. |
+| :icona-eye: **Vedi la previsione** | Mostra cosa avevi scritto e quando. |
+| :icona-rotate-ccw: **Rifai la previsione** | La rifai da capo: resta solo l'ultima. |
 
-La sessione è finita quando ogni sua unità ha avuto uno stato mentre la sessione era aperta (anche lo stesso di prima, per un ripasso). Lo Studio non ti sposta: la bussola diventa **gialla**. Nella bussola, sulla riga gialla della pausa:
+Dopo **Confronta** la riga mostra tre anelli da 0 a 100. Passaci sopra per il nome.
 
-- il cervello ti mette alla prova sulle unità della sessione. Se non ci sono domande scegli il tipo da generare; una **Vasta** è una sola domanda su tutte le unità della sessione;
-- il play avvia la pausa, con il conto alla rovescia. Alla fine RT suona e, se Telegram è configurato, ti manda un messaggio, anche con RT chiuso (il Mac deve essere acceso);
-- la × toglie la pausa.
+| Punteggio | Misura |
+| --- | --- |
+| **Copertura** | Quanto dell'unità avevi previsto. |
+| **Correttezza** | Quanto di ciò che hai scritto è giusto. |
+| **Attinenza** | Quanto sei rimasto in tema. |
 
-Una pausa pronta e non fatta sparisce dopo 3 ore, o quando fissi un'altra sessione. Le sessioni fatte restano sopra l'elenco con il tempo vero e la stima.
+Il confronto usa il modello decisionale; se non è configurato, quello che valuta i ripassi. Nell'unità, accanto al titolo, il tondino con la bussola mostra la previsione e i punteggi, in sola lettura. Con una sessione fissata le icone delle previsioni compaiono solo sulle sue unità.
 
-Quando tutte le unità sono **Apprese** (o in uno stato con **Considera come appresa**; quelle ignorate non contano) la bussola diventa **verde** finché non apri il riepilogo della lezione: sessioni, tempi, pause e previsioni, con il cervello per ripassare la lezione.
+### Sessione
 
-In **Impostazioni › Aspetto e lettura › Sessioni e pause** scegli la velocità di studio per le stime, la durata della sessione veloce, la pausa di base e se avvisare a fine pausa con il suono e con Telegram.
+Una sessione è un tratto di unità da studiare di seguito, senza pause. In fondo c'è la pausa. Ogni lezione ha al massimo una sessione aperta.
 
-In **Impostazioni › Aspetto e lettura**:
+| Azione | Come |
+| --- | --- |
+| Fissare la sessione | Clic sul mirino :icona-target: della prima unità, poi su quello dell'ultima. Il suggerimento dice quanto dura. **Esc** annulla. |
+| Sessione veloce | Il mirino :icona-target: in alto a destra, **Sessione da ~45 min**: dalla prima unità da fare, fino a circa 45 minuti. Se ne restano meno, le prende tutte. |
+| Spostare inizio o fine | Con la sessione fissata, clic su un mirino: si sposta il bordo più vicino. |
+| Cominciare | :icona-play: **Inizia la sessione** apre la prima unità da fare. Senza sessione, **Inizia lo studio** apre le unità. |
+| Chiuderla | :icona-x: **Chiudi la sessione**. Se ci avevi già studiato, resta nell'elenco con l'orologio :icona-clock:. |
 
-- **Inizia dalle previsioni** (acceso): spento, lo Studio parte sempre dalla prima unità.
-- **«Ora dillo tu» a fine unità** (spento): in fondo a ogni unità racconti a memoria cosa ricordi. RT dà gli stessi tre punteggi e, se avevi fatto la previsione, quanto sono cambiati.
+La barra sopra le unità dice il tratto, la stima, i minuti di pausa e l'ora in cui dovresti finire. Una sessione di sole unità **Ignorate** non si può fissare. Le unità ignorate dentro una sessione restano grigie e non contano nel tempo.
+
+La sessione finisce quando ogni sua unità ha ricevuto uno stato mentre la sessione era aperta: anche lo stesso di prima, per un ripasso. Lo Studio non ti sposta: la bussola diventa gialla e le frecce continuano a funzionare.
+
+### Pausa
+
+La riga della pausa sta sotto l'ultima unità della sessione. Prima della fine scrivi i minuti nel campo; :icona-x: **Togli la pausa** la toglie e :icona-plus: **Aggiungi la pausa** la rimette. A fine sessione la riga diventa gialla:
+
+| Icona | Cosa fa |
+| --- | --- |
+| :icona-brain: **Mettimi alla prova sulla sessione** | Se ci sono domande sulle unità della sessione, apre il ripasso. Se no, scegli cosa generare: **Quiz**, **Mirate**, **Miste** (quiz e mirate), **Vasta** (una sola domanda su tutta la sessione) o un tuo tipo personalizzato. |
+| :icona-play: **Inizia la pausa** | Parte il conto alla rovescia. |
+| :icona-skip-forward: **Salta la pausa** | Chiude la pausa in corso. |
+| :icona-x: **Togli la pausa** | Chiude la sessione senza pausa. |
+
+A fine pausa RT suona e, se Telegram è configurato, ti manda un messaggio, anche con la finestra chiusa (il Mac deve essere acceso). La pausa non parte mai da sola. Una pausa pronta e non fatta sparisce dopo 3 ore, o quando fissi un'altra sessione.
+
+Le sessioni fatte restano sopra le unità: tratto, ora di fine, tempo vero e stima.
+
+### Tempi
+
+La stima di ogni unità viene dal numero di parole e da una velocità di studio. Passa sopra il tempo per vedere quale:
+
+| Velocità | Quando |
+| --- | --- |
+| **Velocità di studio impostata** | All'inizio: quella delle Impostazioni (180 parole al minuto). |
+| **Il tuo ritmo** | Dopo 8 unità studiate in almeno 2 lezioni. |
+| **Il tuo ritmo in questa lezione** | Pesa sempre di più man mano che studi unità della lezione. |
+
+RT conta solo il tempo attivo: finestra in primo piano e mouse, tastiera o rotella usati negli ultimi 90 secondi; nella lettura veloce, il tempo in Play. Un'unità conta quando le dai uno stato. Le unità passate a più di 600 o a meno di 10 parole al minuto non contano.
+
+### Riepilogo della lezione
+
+Quando tutte le unità sono **Apprese**, o in uno stato con **Considera come appresa** (le ignorate non contano), in cima compare **Lezione finita**: sessioni con tempo vero, stima e giorno, pause fatte e media delle previsioni. :icona-brain: **Ripassa la lezione** apre il ripasso di tutta la lezione.
+
+### Un esempio
+
+1. Apri una lezione nuova: lo Studio parte dalla bussola.
+2. Per le prime unità scrivi :icona-type: o di' :icona-mic: cosa pensi che diranno, poi **Confronta**.
+3. Clic su **Sessione da ~45 min** :icona-target:. La pausa di base è di 10 minuti.
+4. :icona-play: **Inizia la sessione** e studia. A ogni unità dai uno stato con **S**.
+5. All'ultima unità la bussola diventa gialla. Premi **B**: sulla riga gialla :icona-brain: ti mette alla prova sulle unità appena studiate.
+6. :icona-play: **Inizia la pausa**. Al suono, fissa la sessione successiva.
+7. Quando tutte le unità sono apprese la bussola diventa verde: apri il riepilogo e confronta i tempi con le stime.
+
+### Impostazioni
+
+| Dove | Cosa |
+| --- | --- |
+| **Aspetto e lettura › Inizia dalle previsioni** (acceso) | Spento, lo Studio parte sempre dalla prima unità, salvo con una sessione aperta. |
+| **Aspetto e lettura › «Ora dillo tu» a fine unità** (spento) | In fondo a ogni unità racconti a memoria cosa ricordi; RT dà gli stessi tre punteggi e, se avevi fatto la previsione, quanto sono cambiati. |
+| **Aspetto e lettura › Sessioni e pause** | Velocità di studio (15–600 parole al minuto), durata della sessione veloce, pausa di base, suono e Telegram a fine pausa. |
 
 ## Testo dell'unità
 

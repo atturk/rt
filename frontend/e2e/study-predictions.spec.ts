@@ -32,9 +32,8 @@ test('previsioni: dalla bussola si scrive, si confronta, si rivede; nell’unit�
   await expect(pageEl.getByTestId('prediction-row')).toHaveCount(study.units.length)
 
   // La spiegazione è nel tooltip della bussola.
-  await pageEl.getByTestId('study-predictions-help').click()
-  await expect(page.getByRole('tooltip')).toContainText('Prima di studiare')
-  await page.keyboard.press('Escape')
+  await pageEl.getByTestId('study-predictions-help').hover()
+  await expect(page.getByRole('tooltip')).toContainText('pretesting')
 
   const row = pageEl.locator(`[data-testid=prediction-row][data-unit-id="${first.id}"]`)
   await row.getByTestId('prediction-write').click()
