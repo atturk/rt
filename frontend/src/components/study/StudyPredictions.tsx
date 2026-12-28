@@ -36,7 +36,7 @@ export function ScoreRing({ label, value, size = 26, compact = false }: { label:
           <span aria-hidden className="relative inline-block shrink-0 rounded-full" style={{ width: 20, height: 20, background: `conic-gradient(var(--study-learned) ${value}%, color-mix(in oklch, var(--foreground) 22%, transparent) 0)` }}>
             <span className="absolute inset-[3px] rounded-full bg-background" />
           </span>
-          <b className="w-6 font-semibold tabular-nums">{value}</b>
+          <b className="w-[3ch] font-semibold tabular-nums">{value}</b>
         </span>
       )}</Tooltip>
     )
@@ -312,7 +312,7 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
       className={cn('border-b border-l-2 border-l-transparent last:border-b-0', (editing || showText) && 'bg-muted/40', inside && 'border-l-success/70', preview && 'bg-accent/40', excluded && 'opacity-55')}
       data-testid="prediction-row" data-unit-id={unit.id} data-in-session={inside || undefined} onMouseEnter={onHover}
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 pl-2.5 pr-4">
+      <div className="flex items-center gap-x-3 gap-y-1 py-2 pl-2.5 pr-4 max-sm:flex-wrap">
         <Tooltip content={status.label}>{(trigger) => (
           <span {...trigger} aria-label={status.label} className={cn('h-7 w-1 shrink-0 rounded-full bg-current', status.className, learning && 'opacity-35')} data-testid="prediction-status" />
         )}</Tooltip>
@@ -326,26 +326,31 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
           data-testid="session-target"
         />
         <span className="w-9 shrink-0 text-right text-meta text-muted-foreground">{unit.id}</span>
-        <span className="min-w-40 flex-1 text-body">{unit.title}</span>
+        <Tooltip content={unit.title}>{(trigger) => (
+          <span {...trigger} className="min-w-0 flex-1 truncate text-body" data-testid="prediction-title">{unit.title}</span>
+        )}</Tooltip>
+        {/* Colonna destra larga uguale in tutte le righe: tempi allineati, righe alte uguali. */}
+        <div className="flex w-[21.5rem] shrink-0 items-center gap-2 max-sm:w-auto">
         {minutes != null && !excluded && (
           <Tooltip content={rateNote}>{(trigger) => (
             <span {...trigger} className="w-16 shrink-0 text-right text-meta text-muted-foreground" data-testid="prediction-minutes">{formatEstimate(minutes)}</span>
           )}</Tooltip>
         )}
         {save.isPending ? (
-          <span role="status" className="inline-flex items-center gap-2 text-meta text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden />Confronto…</span>
+          <span role="status" className="ml-auto inline-flex items-center gap-2 text-meta text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden />Confronto…</span>
         ) : prediction && !editing ? (
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             {SCORE_LABELS.map(([key, label]) => <ScoreRing key={key} compact label={label} value={prediction.scores[key]} />)}
             <IconButton label={showText ? 'Nascondi la previsione' : 'Vedi la previsione'} icon={showText ? EyeOff : Eye} aria-expanded={showText} onClick={() => setShowText((v) => !v)} data-testid="prediction-show" />
             <IconButton label="Rifai la previsione" icon={RotateCcw} onClick={() => open('text')} data-testid="prediction-redo" />
           </div>
         ) : !editing && canPredict && !excluded ? (
-          <div className="flex items-center gap-1">
+          <div className="ml-auto flex items-center gap-1">
             <IconButton label="Previsione a voce" icon={Mic} onClick={() => open('voice')} data-testid="prediction-voice" />
             <IconButton label="Scrivi la previsione" icon={Type} onClick={() => open('text')} data-testid="prediction-write" />
           </div>
         ) : null}
+        </div>
       </div>
       {prediction && showText && !editing && (
         <div className="grid gap-1.5 pb-3.5 pl-[104px] pr-4 max-md:pl-4" data-testid="prediction-text">
