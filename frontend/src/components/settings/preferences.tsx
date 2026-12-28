@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { type Settings, useSaveRewrite } from '@/api/settings'
+import { timeAverages, useStudyTimes } from '@/api/studySessions'
 import { Input } from '@/components/ui/input'
 import { SlideToggle } from '@/components/ui/slide-toggle'
 import { useCopyFormat } from '@/lib/copyFormat'
@@ -510,6 +511,23 @@ function NumberPreference({ id, name, fallback, min, max, step = 1, unit, label,
   )
 }
 
+/** Tempo di studio misurato su tutte le lezioni, con le medie e il tuo ritmo. */
+function StudyTimesRow() {
+  const times = useStudyTimes().data
+  if (!times || (times.seconds ?? 0) < 60) return null
+  const t = timeAverages(times)
+  const parts = [
+    t.perLesson && `${t.perLesson} a lezione`,
+    t.perUnit && `${t.perUnit} a unità`,
+    times.wpm != null && `${Math.round(times.wpm)} parole/min`,
+  ].filter(Boolean)
+  return (
+    <SettingsRow label="Il tuo tempo di studio" testId="pref-study-times"
+      info="Tempo misurato davvero su tutte le lezioni, lo stesso delle stime della bussola. Il ritmo è la mediana delle unità studiate."
+      control={<span className="text-right text-meta tabular-nums text-muted-foreground"><b className="font-semibold text-foreground">{t.total}</b>{parts.length ? ` · ${parts.join(' · ')}` : ''}</span>} />
+  )
+}
+
 /** Sessioni di studio della bussola: stime dei tempi, sessione veloce, pausa e avvisi di fine pausa. */
 function StudySessionsSection() {
   const [sound, setSound] = usePreference('study.pausa-suono', true)
@@ -518,6 +536,7 @@ function StudySessionsSection() {
   const [zenReady, setZenReady] = usePreference('study.zen-avviso-pausa', true)
   return (
     <SettingsGroup id="sessioni" title="Sessioni e pause">
+      <StudyTimesRow />
       <NumberPreference id="pref-study-velocita" name="study.velocita-lettura" fallback={180} min={15} max={600} step={5} unit="parole/min"
         label="Velocità di studio per le stime"
         info="Serve solo finché RT non ha abbastanza tempi tuoi: dopo 8 unità lette in 2 lezioni usa il tuo ritmo, e in ogni lezione sempre di più il ritmo di quella lezione." />

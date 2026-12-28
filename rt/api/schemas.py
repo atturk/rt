@@ -707,6 +707,7 @@ class StudyPlan(BaseModel):
     session: Optional[StudySessionView] = None
     history: List[StudySessionDone] = Field(default_factory=list, description="Sessioni finite, dalla prima")
     estimates: Dict[str, float] = Field(default_factory=dict, description="Minuti stimati per unità")
+    studied: Dict[str, float] = Field(default_factory=dict, description="Secondi di studio misurati per unità")
     rate: StudyReadingRate
     lesson_complete: bool = Field(description="Tutte le unità che contano sono apprese (o con uno stato che vale come appresa)")
     summary_seen: bool = False
@@ -1200,7 +1201,19 @@ class StudyNextUnit(BaseModel):
     lesson_title: str
 
 
+class StudyTimeTotals(BaseModel):
+    seconds: int = Field(0, description="Tempo di studio misurato davvero (attivo), in secondi")
+    lessons: int = Field(0, description="Lezioni con almeno un po' di tempo misurato")
+    units: int = Field(0, description="Unità con almeno un po' di tempo misurato")
+
+
+class StudyGlobalTimes(StudyTimeTotals):
+    wpm: Optional[float] = Field(None, description="Il tuo ritmo: mediana delle unità valide di tutte le lezioni")
+    samples: int = 0
+
+
 class StudySummary(BaseModel):
+    time: StudyTimeTotals = Field(default_factory=StudyTimeTotals)
     days: List[StudySummaryDay]
     heatmap_start: str
     today: str

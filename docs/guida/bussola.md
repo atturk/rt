@@ -91,6 +91,14 @@ La stima di ogni unità viene dal numero di parole e da una velocità di studio.
 
 RT conta solo il tempo attivo: finestra in primo piano e mouse, tastiera o rotella usati negli ultimi 90 secondi; nella lettura veloce, il tempo in Play. Con RT visibile e un'altra app davanti, per esempio Anki per scrivere le carte, il tempo va all'unità aperta finché usi mouse o tastiera in qualunque app; RT ridotto a icona o nascosto non conta. Da un altro dispositivo conta solo con RT in primo piano. Un'unità conta quando le dai uno stato. Le unità passate a più di 600 o a meno di 10 parole al minuto non contano.
 
+Il tempo misurato si vede in tre posti:
+
+| Dove | Cosa |
+|---|---|
+| **Bussola** | In ogni riga il tempo già studiato accanto alla stima («12 min / ~18 min»); in alto, accanto a :icona-clock:, il totale della lezione, con la media per unità nel suggerimento. |
+| **Lezioni › :icona-info: Avanzamento** del gruppo (per esempio una materia) | Tempo di studio totale, media per lezione e per unità. |
+| **Impostazioni › Aspetto e lettura › Sessioni e pause** | Il tuo tempo su tutte le lezioni, le medie per lezione e per unità e il tuo ritmo in parole al minuto. |
+
 ## Riepilogo della lezione
 
 Quando tutte le unità sono **Apprese**, o in uno stato con **Considera come appresa** (le ignorate non contano), in cima compare **Lezione finita**: sessioni con tempo vero, stima e giorno, pause fatte e media delle previsioni. :icona-brain: **Ripassa la lezione** apre il ripasso di tutta la lezione.

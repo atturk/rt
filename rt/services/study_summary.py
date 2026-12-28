@@ -132,6 +132,7 @@ def _learned_statuses() -> set:
 def build_summary(lesson_ids: List[int], today: Optional[date] = None) -> Dict[str, Any]:
     from rt.core.config import read_config
     from rt.core.models import RecallQuestionStatus
+    from rt.services import study_sessions
     from rt.pipeline.recall import load_recall_bank
     from rt.services.lesson_service import LessonNotFound, resolve_lesson_dir
     from rt.services.pipeline_service import lesson_title
@@ -229,6 +230,7 @@ def build_summary(lesson_ids: List[int], today: Optional[date] = None) -> Dict[s
         "recall": {"answers": answers_total, "answered_questions": answered, "correct": correct,
                    "wrong": wrong_total},
         "wrong": wrong,
+        "time": study_sessions.time_totals(dirs.values()),
         "next_unit": ({"lesson_id": pick["lesson_id"], "unit_id": pick["next_unit_id"],
                        "unit_title": pick["next_unit_title"], "lesson_title": pick["title"]} if pick else None),
     }

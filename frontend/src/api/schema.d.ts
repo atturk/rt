@@ -4067,6 +4067,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/study/times": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tempo di studio misurato su tutte le lezioni e il tuo ritmo */
+        get: operations["study_times_api_v1_study_times_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subjects": {
         parameters: {
             query?: never;
@@ -10263,6 +10280,37 @@ export interface components {
              */
             status: "ok" | "few_data" | "far" | "done";
         };
+        /** StudyGlobalTimes */
+        StudyGlobalTimes: {
+            /**
+             * Lessons
+             * @description Lezioni con almeno un po' di tempo misurato
+             * @default 0
+             */
+            lessons: number;
+            /**
+             * Samples
+             * @default 0
+             */
+            samples: number;
+            /**
+             * Seconds
+             * @description Tempo di studio misurato davvero (attivo), in secondi
+             * @default 0
+             */
+            seconds: number;
+            /**
+             * Units
+             * @description Unità con almeno un po' di tempo misurato
+             * @default 0
+             */
+            units: number;
+            /**
+             * Wpm
+             * @description Il tuo ritmo: mediana delle unità valide di tutte le lezioni
+             */
+            wpm?: number | null;
+        };
         /** StudyLesson */
         StudyLesson: {
             /** Has Audio */
@@ -10435,6 +10483,13 @@ export interface components {
             now: string;
             rate: components["schemas"]["StudyReadingRate"];
             session?: components["schemas"]["StudySessionView"] | null;
+            /**
+             * Studied
+             * @description Secondi di studio misurati per unità
+             */
+            studied?: {
+                [key: string]: number;
+            };
             /**
              * Summary Seen
              * @default false
@@ -10673,6 +10728,7 @@ export interface components {
             recall: components["schemas"]["StudyRecallTotals"];
             /** Streak */
             streak: number;
+            time?: components["schemas"]["StudyTimeTotals"];
             /** Today */
             today: string;
             /** Weekly */
@@ -10719,6 +10775,27 @@ export interface components {
             seconds: number;
             /** Unit Id */
             unit_id: string;
+        };
+        /** StudyTimeTotals */
+        StudyTimeTotals: {
+            /**
+             * Lessons
+             * @description Lezioni con almeno un po' di tempo misurato
+             * @default 0
+             */
+            lessons: number;
+            /**
+             * Seconds
+             * @description Tempo di studio misurato davvero (attivo), in secondi
+             * @default 0
+             */
+            seconds: number;
+            /**
+             * Units
+             * @description Unità con almeno un po' di tempo misurato
+             * @default 0
+             */
+            units: number;
         };
         /** StudyUnit */
         StudyUnit: {
@@ -30016,6 +30093,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemIdle"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    study_times_api_v1_study_times_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyGlobalTimes"];
                 };
             };
             /** @description Autenticazione mancante o non valida */

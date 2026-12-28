@@ -207,3 +207,17 @@ def test_unit_put_back_to_learn_reopens_the_session(api_client, ready):
     assert plan["session"]["done_unit_ids"] == [units[1]]
     _status(api_client, base, units[0], "in-apprendimento")
     assert api_client.get(f"{base}/session").json()["compass"] == "pausa"
+
+
+def test_measured_times_per_unit_lesson_and_all(api_client, ready):
+    lid, units, base, _ = ready
+    for seconds in (60, 30):
+        assert api_client.post(f"{base}/time", json={"unit_id": units[0], "seconds": seconds}).status_code == 204
+    assert api_client.post(f"{base}/time", json={"unit_id": units[1], "seconds": 45}).status_code == 204
+    plan = api_client.get(f"{base}/session").json()
+    assert plan["studied"] == {units[0]: 90, units[1]: 45}
+    summary = api_client.post("/api/v1/lessons/study-summary", json={"lesson_ids": [lid]}).json()
+    assert summary["time"] == {"seconds": 135, "lessons": 1, "units": 2}
+    times = api_client.get("/api/v1/study/times").json()
+    assert times["seconds"] == 135 and times["lessons"] == 1 and times["units"] == 2
+    assert times["wpm"] is None and times["samples"] == 0

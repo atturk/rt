@@ -13839,6 +13839,47 @@
         "title": "StudyForecast",
         "type": "object"
       },
+      "StudyGlobalTimes": {
+        "properties": {
+          "lessons": {
+            "default": 0,
+            "description": "Lezioni con almeno un po' di tempo misurato",
+            "title": "Lessons",
+            "type": "integer"
+          },
+          "samples": {
+            "default": 0,
+            "title": "Samples",
+            "type": "integer"
+          },
+          "seconds": {
+            "default": 0,
+            "description": "Tempo di studio misurato davvero (attivo), in secondi",
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "units": {
+            "default": 0,
+            "description": "Unità con almeno un po' di tempo misurato",
+            "title": "Units",
+            "type": "integer"
+          },
+          "wpm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Il tuo ritmo: mediana delle unità valide di tutte le lezioni",
+            "title": "Wpm"
+          }
+        },
+        "title": "StudyGlobalTimes",
+        "type": "object"
+      },
       "StudyLesson": {
         "properties": {
           "has_audio": {
@@ -14235,6 +14276,14 @@
                 "type": "null"
               }
             ]
+          },
+          "studied": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Secondi di studio misurati per unità",
+            "title": "Studied",
+            "type": "object"
           },
           "summary_seen": {
             "default": false,
@@ -14770,6 +14819,9 @@
             "title": "Streak",
             "type": "integer"
           },
+          "time": {
+            "$ref": "#/components/schemas/StudyTimeTotals"
+          },
           "today": {
             "title": "Today",
             "type": "string"
@@ -14886,6 +14938,30 @@
           "seconds"
         ],
         "title": "StudyTimeIn",
+        "type": "object"
+      },
+      "StudyTimeTotals": {
+        "properties": {
+          "lessons": {
+            "default": 0,
+            "description": "Lezioni con almeno un po' di tempo misurato",
+            "title": "Lessons",
+            "type": "integer"
+          },
+          "seconds": {
+            "default": 0,
+            "description": "Tempo di studio misurato davvero (attivo), in secondi",
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "units": {
+            "default": 0,
+            "description": "Unità con almeno un po' di tempo misurato",
+            "title": "Units",
+            "type": "integer"
+          }
+        },
+        "title": "StudyTimeTotals",
         "type": "object"
       },
       "StudyUnit": {
@@ -41832,6 +41908,82 @@
           }
         ],
         "summary": "Da quanti secondi non si usano mouse e tastiera sul computer di RT (solo in locale)",
+        "tags": [
+          "studio"
+        ]
+      }
+    },
+    "/api/v1/study/times": {
+      "get": {
+        "operationId": "study_times_api_v1_study_times_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyGlobalTimes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Tempo di studio misurato su tutte le lezioni e il tuo ritmo",
         "tags": [
           "studio"
         ]

@@ -175,3 +175,11 @@ def system_idle(request: Request, _actor: Actor):
     from rt.api.readonly_auth import is_local_request
     from rt.core.system_idle import idle_seconds
     return {"seconds": idle_seconds() if is_local_request(request) else None}
+
+
+@router.get("/study/times", response_model=schemas.StudyGlobalTimes,
+            summary="Tempo di studio misurato su tutte le lezioni e il tuo ritmo")
+def study_times(_actor: Actor):
+    from rt.services.lesson_service import indexed_lesson_ids
+    totals = study_sessions.time_totals(indexed_lesson_ids().keys())
+    return {**totals, **study_sessions.global_rate()}

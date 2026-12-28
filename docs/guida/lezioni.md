@@ -23,7 +23,7 @@ Ogni gruppo ha un riquadro colorato. Il colore si cambia in **Impostazioni › A
 
 Passa il mouse sul titolo di un gruppo e premi la puntina: **Fissa in cima** tiene quel giorno, mese, materia o docente in testa all'elenco. Vale per il raggruppamento in cui l'hai fissato.
 
-Accanto alla puntina, :icona-info: **Avanzamento** apre un riquadro con i dati reali del gruppo: percentuale delle unità apprese, lezioni finite, unità apprese, domande da fare e ultimo studio. :icona-brain: avvia il [ripasso](/guida/ripasso) del gruppo, :icona-book-open: apre la prossima unità da studiare.
+Accanto alla puntina, :icona-info: **Avanzamento** apre un riquadro con i dati reali del gruppo: percentuale delle unità apprese, lezioni finite, unità apprese, domande da fare, ultimo studio e, se hai già studiato, tempo di studio misurato con la media per lezione e per unità. :icona-brain: avvia il [ripasso](/guida/ripasso) del gruppo, :icona-book-open: apre la prossima unità da studiare.
 
 L'icona del grafico apre il **Riepilogo completo**:
 

@@ -100,6 +100,8 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
   const done = units.filter((u) => saved[u.id])
   const average = done.length ? Math.round(done.reduce((sum, u) => sum + predictionAverage(saved[u.id]), 0) / done.length) : null
   const estimates = plan?.estimates ?? {}
+  const studied = plan?.studied ?? {}
+  const studiedTotal = Object.values(studied).reduce((a, b) => a + b, 0)
   const rateNote = plan ? `${RATE_SOURCE[plan.rate.source]}, ${Math.round(plan.rate.wpm)} parole/min` : ''
   // Una sessione finita con la pausa da fare non si modifica più: un clic ne fissa una nuova.
   const session = plan?.session ?? null
@@ -182,6 +184,11 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
           <h2 id="study-predictions-title" className="min-w-0 text-heading font-semibold leading-snug">{title}</h2>
         </div>
         <div className="flex items-center gap-3 text-meta text-muted-foreground">
+          {studiedTotal >= 60 && (
+            <Tooltip content={`Tempo di studio misurato · ${formatDuration(studiedTotal / Object.keys(studied).length)} in media per unità`}>{(trigger) => (
+              <span {...trigger} className="inline-flex items-center gap-1" data-testid="study-predictions-studied"><Clock className="size-3.5" aria-hidden />{formatDuration(studiedTotal)}</span>
+            )}</Tooltip>
+          )}
           {average !== null && <span data-testid="study-predictions-summary">{done.length} di {units.length} previste · media {average}</span>}
           {!session && <Button variant="outline" onClick={() => onStart()} data-testid="study-predictions-start">Inizia lo studio<ChevronRight aria-hidden /></Button>}
         </div>
@@ -242,6 +249,7 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
                 // Con una sessione fissata le previsioni si fanno solo sulle sue unità.
                 canPredict={!session || inside}
                 minutes={estimates[unit.id]}
+                studied={studied[unit.id]}
                 rateNote={rateNote}
                 targetLabel={targetLabel(i)}
                 onTarget={(shift) => pick(i, shift)}
@@ -324,7 +332,7 @@ function ScrollingTitle({ text }: { text: string }) {
   )
 }
 
-function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, preview, anchored, canPredict, minutes, rateNote, targetLabel, onTarget, onHover, wide }: {
+function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, preview, anchored, canPredict, minutes, rateNote, targetLabel, onTarget, onHover, wide, studied }: {
   lessonId: number
   unit: StudyUnit
   prediction?: StudyPrediction
@@ -341,6 +349,8 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
   onHover: () => void
   /** Almeno una previsione nella lezione: colonna destra larga per gli anelli dei punteggi. */
   wide: boolean
+  /** Secondi di studio misurati su questa unità. */
+  studied?: number
 }) {
   const save = useSavePrediction(lessonId)
   const forget = useForgetPrediction(lessonId)
@@ -376,10 +386,12 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
         <ScrollingTitle text={unit.title} />
         {/* Colonna destra larga uguale in tutte le righe: tempi allineati, righe alte uguali.
             Senza previsioni nella lezione non servono gli anelli: la colonna si stringe e il titolo si allarga. */}
-        <div className={cn('flex shrink-0 items-center gap-2 max-sm:w-auto', wide ? 'w-[21.5rem]' : 'w-44')} data-wide={wide || undefined} data-testid="prediction-actions">
+        <div className={cn('flex shrink-0 items-center gap-2 max-sm:w-auto', wide ? 'w-[24rem]' : 'w-52')} data-wide={wide || undefined} data-testid="prediction-actions">
         {minutes != null && !excluded && (
-          <Tooltip content={rateNote}>{(trigger) => (
-            <span {...trigger} className={cn('w-16 shrink-0 text-right text-meta text-muted-foreground', editing && 'ml-auto')} data-testid="prediction-minutes">{formatEstimate(minutes)}</span>
+          <Tooltip content={studied && studied >= 60 ? `Studiata ${formatDuration(studied)} · stima ${formatEstimate(minutes)}, ${rateNote}` : rateNote}>{(trigger) => (
+            <span {...trigger} className={cn('w-28 shrink-0 text-right text-meta text-muted-foreground', editing && 'ml-auto')} data-testid="prediction-minutes">
+              {studied && studied >= 60 ? <><span className="text-foreground" data-testid="prediction-studied">{formatDuration(studied)}</span> / {formatEstimate(minutes)}</> : formatEstimate(minutes)}
+            </span>
           )}</Tooltip>
         )}
         {editing && prediction && !save.isPending && (

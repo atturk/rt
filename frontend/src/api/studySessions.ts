@@ -5,7 +5,7 @@ import { api, unwrap, type Schemas } from './client'
 type Raw = Schemas['StudyPlan']
 export type StudySessionDone = Required<Pick<Schemas['StudySessionDone'], 'unit_ids' | 'active_seconds' | 'pause_done'>> & Schemas['StudySessionDone']
 export type StudySessionView = Schemas['StudySessionView'] & Required<Pick<Schemas['StudySessionView'], 'unit_ids' | 'done_unit_ids' | 'excluded_unit_ids' | 'active_seconds' | 'estimate_minutes'>>
-export type StudyPlan = Omit<Raw, 'history' | 'session' | 'estimates'> & { history: StudySessionDone[]; session: StudySessionView | null; estimates: Record<string, number> }
+export type StudyPlan = Omit<Raw, 'history' | 'session' | 'estimates' | 'studied'> & { history: StudySessionDone[]; session: StudySessionView | null; estimates: Record<string, number>; studied: Record<string, number> }
 
 /** Le liste vuote arrivano sempre come liste: il resto dello Studio non deve controllarle. */
 function normalizePlan(raw: Raw): StudyPlan {
@@ -15,7 +15,7 @@ function normalizePlan(raw: Raw): StudyPlan {
     estimate_minutes: raw.session.estimate_minutes ?? 0,
   } : null
   return {
-    ...raw, session, estimates: raw.estimates ?? {},
+    ...raw, session, estimates: raw.estimates ?? {}, studied: raw.studied ?? {},
     history: (raw.history ?? []).map((h) => ({ ...h, unit_ids: h.unit_ids ?? [], active_seconds: h.active_seconds ?? 0, pause_done: h.pause_done ?? false })),
   }
 }
@@ -79,6 +79,24 @@ export function sendStudyTime(lessonId: number, unitId: string, seconds: number,
 /** Secondi senza mouse e tastiera sul computer di RT (in qualunque app); null dove non si sa. */
 export function getSystemIdle(): Promise<number | null> {
   return unwrap(api.GET('/api/v1/study/system-idle', {})).then((r) => r.seconds ?? null).catch(() => null)
+}
+
+/** Tempo misurato su tutte le lezioni e il tuo ritmo (Impostazioni › Sessioni e pause). */
+export function useStudyTimes() {
+  return useQuery({
+    queryKey: ['study-times'],
+    queryFn: async () => unwrap(api.GET('/api/v1/study/times', {})),
+  })
+}
+
+/** «2 h 10 min», con le medie per lezione e per unità. */
+export function timeAverages(t: { seconds?: number; lessons?: number; units?: number }) {
+  const seconds = t.seconds ?? 0
+  return {
+    total: formatDuration(seconds),
+    perLesson: t.lessons ? formatDuration(seconds / t.lessons) : null,
+    perUnit: t.units ? formatDuration(seconds / t.units) : null,
+  }
 }
 
 /** «~8 min», «<1 min». */

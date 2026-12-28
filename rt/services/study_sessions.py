@@ -206,6 +206,25 @@ def _rates(lesson_id: int, data, units, progress) -> Dict[str, Any]:
     return {"wpm": round(rate, 1), "source": source, "speed": speed, "lesson_samples": len(lesson)}
 
 
+def time_totals(lesson_dirs) -> Dict[str, Any]:
+    """Tempo di studio misurato davvero (lo stesso delle stime) su più lezioni: totale, lezioni e unità con tempo."""
+    seconds = 0.0
+    lessons = units = 0
+    for lesson_dir in lesson_dirs:
+        times = [v for v in _load(lesson_dir)["unit_seconds"].values() if v > 0]
+        if times:
+            seconds += sum(times)
+            lessons += 1
+            units += len(times)
+    return {"seconds": round(seconds), "lessons": lessons, "units": units}
+
+
+def global_rate() -> Dict[str, Any]:
+    """Il tuo ritmo su tutte le lezioni (mediana delle unità valide), o None se non ce n'è ancora."""
+    samples = [float(r["wpm"]) for r in _load_global()]
+    return {"wpm": round(statistics.median(samples), 1) if samples else None, "samples": len(samples)}
+
+
 def record_time(lesson_id: int, lesson_dir: str, unit_id: str, seconds: float) -> None:
     """Tempo attivo di lettura di un'unità (inviato dallo Studio a piccoli pezzi)."""
     seconds = max(0.0, min(float(seconds), MAX_HEARTBEAT))
@@ -361,6 +380,7 @@ def _view(lesson_id: int, data, units, progress, now) -> Dict[str, Any]:
         "riepilogo" if complete and not summary_seen else "normale")
     return {
         "session": view_session, "history": history, "estimates": estimates,
+        "studied": {k: round(v) for k, v in data["unit_seconds"].items() if v >= 1},
         "rate": rates, "lesson_complete": complete, "summary_seen": summary_seen,
         "compass": compass, "now": _iso(now),
     }
