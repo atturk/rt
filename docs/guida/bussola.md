@@ -95,7 +95,7 @@ Con **Usa stime dinamiche** spento (**Impostazioni › Aspetto e lettura › Ses
 
 I ritmi misurati fino alla 4.3.15b6 non contano per le stime: allora il tempo passato in Anki con RT accanto non si contava e risultavano troppo veloci. I tempi di quelle unità restano.
 
-RT conta solo il tempo attivo: finestra in primo piano e mouse, tastiera o rotella usati negli ultimi 90 secondi; nella lettura veloce, il tempo in Play. Con RT visibile e un'altra app davanti, per esempio Anki per scrivere le carte, il tempo va all'unità aperta finché usi mouse o tastiera in qualunque app; RT ridotto a icona o nascosto non conta. Da un altro dispositivo conta solo con RT in primo piano. Nei riepiloghi delle sessioni, passa sopra il tempo per vedere l'intervallo vero, dall'inizio alla fine. Un'unità conta quando le dai uno stato. Le unità passate a più di 600 o a meno di 10 parole al minuto non contano.
+RT conta solo il tempo attivo: finestra in primo piano e mouse, tastiera o rotella usati negli ultimi 90 secondi; nella lettura veloce, il tempo in Play. Con RT visibile e un'altra app davanti, per esempio Anki per scrivere le carte, il tempo va all'unità aperta finché usi mouse o tastiera in qualunque app; Con RT ridotto a icona o su un'altra scrivania vale la stessa regola, ma solo per i primi 90 secondi: poi il tempo non conta finché RT non torna visibile. Da un altro dispositivo conta solo con RT in primo piano. Nei riepiloghi delle sessioni, passa sopra il tempo per vedere l'intervallo vero, dall'inizio alla fine. Un'unità conta quando le dai uno stato. Le unità passate a più di 600 o a meno di 10 parole al minuto non contano.
 
 Il tempo misurato si vede in tre posti:
 

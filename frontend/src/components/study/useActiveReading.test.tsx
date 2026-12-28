@@ -31,4 +31,15 @@ describe('tempo attivo con un’altra app in primo piano', () => {
       expect(calls.sent).toEqual([])
     }
   })
+
+  it('nascosto (altra scrivania) conta solo i primi 90 s', async () => {
+    calls.idle = 5
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    const { unmount } = renderHook(() => useActiveReading(1, '1.1', true, false))
+    await vi.advanceTimersByTimeAsync(300_000)
+    unmount()
+    const total = calls.sent.reduce((a, b) => a + b, 0)
+    expect(total).toBeGreaterThanOrEqual(85)
+    expect(total).toBeLessThanOrEqual(90)
+  })
 })
