@@ -117,6 +117,19 @@ def numbers(text):
     return tuple(float(n.replace(',', '.')) for n in NUMBER.findall(text))
 
 
+# Rimandi a un testo che lo studente non vede («i due tessuti indicati», «il circuito descritto»).
+UNSEEN_TEXT_REF = re.compile(
+    r"\b(?:descritt|indicat|considerat|citat|menzionat|riportat|elencat|suddett)[oaie]\b(?!\s+(?:da|dal|dall|dalla|dalle|dai|dagli|con|come|per)\b)"
+    r"|\bin questione\b|\bprecedentemente\b",
+    re.IGNORECASE,
+)
+
+
+def unseen_text_ref(text):
+    """True se la domanda rimanda a qualcosa «descritto» o «indicato» che lo studente non ha davanti."""
+    return bool(UNSEEN_TEXT_REF.search(text or ''))
+
+
 def question_issue(question, unit_text='', previous=(), *, variant=False):
     """Restituisce il motivo del primo scarto, oppure None. Accetta modelli o dict."""
     data = question if isinstance(question, dict) else question.model_dump()
@@ -139,6 +152,8 @@ def question_issue(question, unit_text='', previous=(), *, variant=False):
     if grams and max(grams.values()) >= MAX_NGRAM_REPEATS:
         return 'ripetizione'
     material = data.get('pregenerated_material') or ''
+    if data.get('type') in ('mirata', 'quiz', 'vasta') and unseen_text_ref(text):
+        return 'rimando al testo'
     if data.get('type') == 'mirata' and answer_leak(text, data.get('concetti_chiave')):
         return 'risposta nella domanda'
     if data.get('type') == 'vasta':
