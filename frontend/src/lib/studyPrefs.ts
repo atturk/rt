@@ -18,10 +18,12 @@ export type RsvpPreference = {
   pauseSharp: number
   /** Margine delle righe, in % per lato (0 = automatico, al massimo 640 px di riga). */
   pauseMargin: number
+  /** Muro di testo mentre la lettura scorre: opacità in % (0 = nascosto, solo in pausa come prima). */
+  liveWall: number
 }
 export const PAUSE_SHARP_ALL = 7
 export const RSVP_DEFAULT: RsvpPreference = { wpm: 300, orp: 'bilanciata', pauseMs: 400, comma: false,
-  highlights: true, slowHighlights: false, formulaPause: 'adattiva', formulaMs: 2000, step: 5, size: 60, sound: true, clickSound: 'legno', pitch: 1, dyslexic: false, irlen: null, noise: null, noiseVolume: 0.25, countdown: 3, irlenHighlightWarning: true, zenStatusPinned: true, autoStartSelection: true, pauseLines: 4, pauseSharp: 1, pauseMargin: 0 }
+  highlights: true, slowHighlights: false, formulaPause: 'adattiva', formulaMs: 2000, step: 5, size: 60, sound: true, clickSound: 'legno', pitch: 1, dyslexic: false, irlen: null, noise: null, noiseVolume: 0.25, countdown: 3, irlenHighlightWarning: true, zenStatusPinned: true, autoStartSelection: true, pauseLines: 4, pauseSharp: 1, pauseMargin: 0, liveWall: 35 }
 
 /** Evidenziatore dello Studio (pref `study.highlighter`): ultimo colore usato e frecce ← →. */
 export type HighlighterPreference = { color: number; arrows: boolean }

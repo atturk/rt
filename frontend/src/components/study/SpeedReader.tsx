@@ -1,5 +1,5 @@
 import { Pause, Play, Rewind, RotateCcw, SkipBack, SkipForward, X, type LucideIcon } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 
 import { isMacKeyboard } from '@/components/lesson/markdownShortcuts'
 import { useIsPhone } from '@/lib/phone'
@@ -55,7 +55,7 @@ function WallPiece({ item, highlights, focus, onPick }: { item: WallItem; highli
 function useWall(items: WallItem[], forward: boolean, maxLines: (box: { height: number; line: number }) => number, highlights: boolean, deps: unknown[]) {
   const box = useRef<HTMLDivElement>(null)
   const measurer = useRef<HTMLDivElement>(null)
-  const [layout, setLayout] = useState<{ items: WallItem[]; lines: number[][]; space: number; complete: boolean } | null>(null)
+  const [layout, setLayout] = useState<{ items: WallItem[]; lines: number[][]; space: number; complete: boolean; line: number } | null>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   useLayoutEffect(() => {
     const el = box.current
@@ -76,7 +76,7 @@ function useWall(items: WallItem[], forward: boolean, maxLines: (box: { height: 
     const line = parseFloat(getComputedStyle(m).lineHeight) || 28
     const max = Math.max(0, maxLines({ height: size.height, line }))
     const lines = wallLines(widths, space, size.width, forward, max)
-    setLayout({ items, lines, space, complete: lines.reduce((n, l) => n + l.length, 0) >= items.length })
+    setLayout({ items, lines, space, line, complete: lines.reduce((n, l) => n + l.length, 0) >= items.length })
   }, [items, size, forward, ...deps]) // oxlint-disable-line react-hooks/exhaustive-deps
   // Fuori dal contenitore delle righe (stesso corpo del testo): chi legge le righe non vede le copie.
   const measure = items.length ? (
@@ -89,15 +89,83 @@ function useWall(items: WallItem[], forward: boolean, maxLines: (box: { height: 
   return { box, measure, layout: layout?.items === items ? layout : null }
 }
 
-function WallLine({ indices, items, full, align, space, highlights, focusIndex, onPick }: {
+function WallLine({ indices, items, full, align, space, highlights, focusIndex, onPick, hideBefore, hideAfter }: {
   indices: number[]; items: WallItem[]; full: boolean; align: 'start' | 'end'; space: number; highlights: boolean; focusIndex?: number; onPick?: (index: number) => void
+  /** Muro durante la lettura: la riga della parola si spezza lì, le parole restano al loro posto. */
+  hideBefore?: number; hideAfter?: number
 }) {
   const justify = full && indices.length > 1 ? 'space-between' : align === 'end' ? 'flex-end' : 'flex-start'
   return (
     <div className="rt-rsvp-wall-line" style={{ justifyContent: justify, columnGap: space }}>
-      {indices.map((i) => { const item = items[i]; return <WallPiece key={i} item={item} highlights={highlights} onPick={onPick} focus={'index' in item && item.index === focusIndex} /> })}
+      {indices.map((i, pos) => {
+        const item = items[i]
+        const hidden = (hideBefore !== undefined && pos <= hideBefore) || (hideAfter !== undefined && pos >= hideAfter)
+        const piece = <WallPiece key={i} item={item} highlights={highlights} onPick={hidden ? undefined : onPick} focus={'index' in item && item.index === focusIndex} />
+        return hidden ? <span key={i} className="rt-rsvp-wall-hidden" aria-hidden>{piece}</span> : piece
+      })}
     </div>
   )
+}
+const MemoWallLine = memo(WallLine)
+
+/** Riga e posto nella riga di ogni parola dell'unità. */
+function wordPlaces(items: WallItem[], lines: number[][]): Map<number, [number, number]> {
+  const places = new Map<number, [number, number]>()
+  lines.forEach((indices, l) => indices.forEach((i, pos) => { const item = items[i]; if ('index' in item) places.set(item.index, [l, pos]) }))
+  return places
+}
+
+/**
+ * Muro acceso (lettura e pausa): tutta l'unità impaginata una volta, con righe fisse. Sopra la parola le righe
+ * già lette e la riga corrente fino alla parola; sotto il resto della riga e le prossime. A ogni parola se ne sposta
+ * una sola da sotto a sopra; cambiando riga il muro scorre di una riga. Così niente sfarfalla.
+ */
+function LiveWall({ words, index, prefs, playing, onPick, children }: {
+  words: Word[]; index: number; prefs: RsvpPreference; playing: boolean; onPick: (index: number) => void; children: ReactNode
+}) {
+  const items = useMemo(() => wallItems(words, 0, words.length, undefined, 'all'), [words])
+  const { box, measure, layout } = useWall(items, true, () => Infinity, prefs.highlights, [prefs.pauseMargin])
+  const places = useMemo(() => (layout ? wordPlaces(items, layout.lines) : null), [items, layout])
+  const [line, pos] = places?.get(index) ?? [0, -1]
+  const edge = prefs.pauseLines === 0
+  const visible = edge ? 60 : prefs.pauseLines + 1
+  const before = useRef<HTMLDivElement>(null)
+  const after = useRef<HTMLDivElement>(null)
+  const lastLine = useRef(line)
+  useLayoutEffect(() => {
+    const step = line - lastLine.current
+    lastLine.current = line
+    if (!layout || !playing || (step !== 1 && step !== -1) || matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const frames = [{ transform: `translateY(${step * layout.line}px)` }, { transform: 'none' }]
+    for (const el of [before.current, after.current]) el?.animate?.(frames, { duration: 160, easing: 'ease-out' })
+  }, [line, layout, playing])
+  const style = {
+    '--rsvp-lines': prefs.pauseLines || 4, '--rsvp-sharp': Math.min(prefs.pauseSharp, PAUSE_SHARP_ALL),
+    ...(prefs.pauseMargin ? { width: `${100 - 2 * prefs.pauseMargin}%` } : {}),
+    opacity: playing ? prefs.liveWall / 100 : 1,
+  } as CSSProperties
+  const sharp = prefs.pauseSharp >= PAUSE_SHARP_ALL ? 'all' : undefined
+  const lines = layout?.lines ?? []
+  const last = lines.length - 1
+  const lineProps = (l: number) => ({ indices: lines[l], items, space: layout!.space, highlights: prefs.highlights, onPick: playing ? undefined : onPick, full: l < last, align: 'start' as const })
+  const top = layout ? Array.from({ length: Math.min(visible, line) }, (_, k) => line - Math.min(visible, line) + k) : []
+  const bottom = layout ? Array.from({ length: Math.max(0, Math.min(visible, last - line)) }, (_, k) => line + 1 + k) : []
+  return (<>
+    {measure}
+    <div ref={box} data-testid="speed-reader-before" data-side="before" data-live={playing || undefined} className="rt-rsvp-lines rt-rsvp-live" data-edge={edge || undefined} data-sharp={sharp} style={style}>
+      <div ref={before} className="rt-rsvp-live-track">
+        {top.map((l) => <MemoWallLine key={l} {...lineProps(l)} />)}
+        {layout && pos >= 0 && <WallLine {...lineProps(line)} hideAfter={pos} />}
+      </div>
+    </div>
+    {children}
+    <div data-testid="speed-reader-after" data-side="after" data-live={playing || undefined} className="rt-rsvp-lines rt-rsvp-live" data-edge={edge || undefined} data-sharp={sharp} style={style}>
+      <div ref={after} className="rt-rsvp-live-track">
+        {layout && pos >= 0 && <WallLine {...lineProps(line)} hideBefore={pos} />}
+        {bottom.map((l) => <MemoWallLine key={l} {...lineProps(l)} />)}
+      </div>
+    </div>
+  </>)
 }
 
 /**
@@ -460,8 +528,7 @@ export function SpeedReader({
         className="rt-rsvp-reading-area relative flex min-h-0 flex-1 flex-col items-center justify-center gap-[18px]">
         <span ref={probe} aria-hidden className={cn('rt-rsvp-word rt-rsvp-measure', prefs.dyslexic && 'dyslexic')} style={{ '--rsvp-size': `${phone ? Math.round(prefs.size * .6) : prefs.size}px` } as CSSProperties}>M</span>
         {browsing && !playing ? <PauseBrowse words={words} index={index} prefs={prefs} onPick={pick} /> : <>
-        <PauseLines side="before" words={playing ? [] : words} index={index} prefs={prefs} onPick={pick} />
-        {countdownValue !== null ? (
+        {(() => { const center = countdownValue !== null ? (
           <div
             data-testid="speed-reader-countdown"
             className="rt-rsvp-countdown"
@@ -497,8 +564,15 @@ export function SpeedReader({
           >
             {words[index]?.math ? <FormulaWord html={words[index].math!.html} readingArea={readingArea} phone={phone} onScale={setFormulaScale} /> : <><span className="pre"><span>{word.slice(0, k)}</span></span><span className="orp">{word.charAt(k)}</span><span className="post"><span>{word.slice(k + 1)}</span></span></>}
           </div>
-        )}
-        <PauseLines side="after" words={playing ? [] : words} index={index} prefs={prefs} onPick={pick} />
+        )
+        // Muro acceso (opacità > 0): righe fisse anche in pausa, così premendo pausa non salta niente.
+        return prefs.liveWall > 0 && words.length ? (
+          <LiveWall words={words} index={index} prefs={prefs} playing={playing && countdownValue === null} onPick={pick}>{center}</LiveWall>
+        ) : (<>
+          <PauseLines side="before" words={playing ? [] : words} index={index} prefs={prefs} onPick={pick} />
+          {center}
+          <PauseLines side="after" words={playing ? [] : words} index={index} prefs={prefs} onPick={pick} />
+        </>) })()}
         </>}
         {!words.length && <p className="text-body text-muted-foreground">Questa unità non ha testo da leggere.</p>}
       </div>
@@ -759,7 +833,13 @@ function SettingsPanel({ anchor, phone, prefs, update, onDone, onPreviewNoise, o
       <Row><span>Passo indietro: <b className="font-normal">{prefs.step}</b> parole</span>
         <Segments label="Passo indietro" value={prefs.step} options={STEPS.map((n) => [n, `−${n}`] as const)} onChange={(step) => update({ step })} />
       </Row>
-      {section('In pausa')}
+      {section('Muro di testo')}
+      <Row>
+        <span>Mentre leggi <b className="font-normal">{prefs.liveWall ? `${prefs.liveWall}%` : 'nascosto'}</b></span>
+        <input type="range" min={0} max={100} step={5} value={prefs.liveWall} aria-label="Muro mentre leggi"
+          aria-valuetext={prefs.liveWall ? `${prefs.liveWall}%` : 'nascosto'} onChange={(e) => update({ liveWall: Number(e.target.value) })} />
+        <div className="flex justify-between text-meta text-muted-foreground" aria-hidden><span>nascosto</span><span>pieno</span></div>
+      </Row>
       <Row>
         <span>Righe sopra e sotto <b className="font-normal">{prefs.pauseLines === 0 ? 'fino al bordo' : prefs.pauseLines}</b></span>
         <input type="range" min={1} max={PAUSE_LINES_EDGE} step={1} value={prefs.pauseLines === 0 ? PAUSE_LINES_EDGE : prefs.pauseLines} aria-label="Righe sopra e sotto"

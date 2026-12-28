@@ -229,7 +229,8 @@ it('comunica la parola mostrata allo Studio, che sa ritrovarla nel testo', () =>
   expect(wordRange(word)).toBeNull()
 })
 
-it('in pausa mostra le righe prima e dopo oltre la frase, con ¶ al posto dell’a capo', () => {
+it('muro solo in pausa (Mentre leggi a 0): righe prima e dopo oltre la frase, con ¶ al posto dell’a capo', () => {
+  mockPrefs = { ...RSVP_DEFAULT, sound: false, liveWall: 0 }
   const source = document.createElement('div')
   source.innerHTML = '<p>Uno due. Tre quattro.</p><p>Cinque sei.</p>'
   render(<SpeedReader source={source} active settings={false} onSettingsChange={vi.fn()} settingsButton={{ current: null }} blocked={false} onTintChange={vi.fn()} onClose={vi.fn()} onUnit={vi.fn()} canPrevUnit={false} canNextUnit={true} startAt={{ node: source.querySelector('p')!.firstChild!, offset: 9 }} />)

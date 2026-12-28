@@ -318,7 +318,9 @@ test('Lettura veloce dallo Studio: parola con la lettera di fuoco, pausa con il 
   expect(first?.trim().length).toBeGreaterThan(0)
   await page.keyboard.press('Space')
   await expect(word).not.toHaveText(first!)
-  await expect(page.getByTestId('speed-reader-after')).toBeEmpty()
+  // Mentre leggi il muro resta acceso, attenuato (Mentre leggi 35%).
+  await expect(page.getByTestId('speed-reader-after')).toHaveAttribute('data-live', 'true')
+  await expect(page.getByTestId('speed-reader-after')).toHaveCSS('opacity', '0.35')
   await page.keyboard.press('Space')
   await expect(page.getByTestId('speed-reader-count')).toContainText('parole')
   await page.keyboard.press('Escape')
