@@ -154,3 +154,15 @@ def test_whole_set_makes_one_vasta_on_the_session():
     many = [SimpleNamespace(unit_id=f"{i}.1") for i in range(1, 12)]
     assert [len(g) for g in _generation_groups(many, bank, RecallQuestionType.VASTA, whole_set=True)] == [6, 5]
     assert len(_generation_groups(units, bank, RecallQuestionType.QUIZ, whole_set=True)) == 6
+
+
+def test_closed_session_keeps_its_active_time(api_client, ready):
+    lid, units, base, _ = ready
+    api_client.put(f"{base}/session", json={"first": units[0], "last": units[1]})
+    assert api_client.delete(f"{base}/session").json()["history"] == []  # senza tempo non resta niente
+    api_client.put(f"{base}/session", json={"first": units[0], "last": units[1]})
+    assert api_client.post(f"{base}/time", json={"unit_id": units[0], "seconds": 37}).status_code == 204
+    history = api_client.delete(f"{base}/session").json()["history"]
+    assert len(history) == 1
+    assert history[0]["interrupted"] and history[0]["active_seconds"] == 37 and history[0]["closed_at"]
+    assert history[0]["completed_at"] is None

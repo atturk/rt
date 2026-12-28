@@ -10511,6 +10511,8 @@ export interface components {
              * @default 0
              */
             active_seconds: number;
+            /** Closed At */
+            closed_at?: string | null;
             /** Completed At */
             completed_at?: string | null;
             /** Created At */
@@ -10519,6 +10521,12 @@ export interface components {
             estimate_minutes?: number | null;
             /** Id */
             id?: string | null;
+            /**
+             * Interrupted
+             * @description Chiusa prima che tutte le sue unità avessero uno stato
+             * @default false
+             */
+            interrupted: boolean;
             /**
              * Pause Done
              * @default false

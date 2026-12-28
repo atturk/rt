@@ -230,6 +230,11 @@ def _close(data: Dict[str, Any], pause_done: bool) -> None:
     entry["pause_done"] = bool(pause_done and session.get("pause_minutes"))
     if session.get("completed_at"):
         data["history"].append(entry)
+    elif int(session.get("active_seconds") or 0) > 0:
+        # Chiusa (×, nuova sessione, unità sparite) prima della fine: resta il tempo studiato.
+        entry["interrupted"] = True
+        entry["closed_at"] = _iso(_now())
+        data["history"].append(entry)
     data["session"] = None
 
 
@@ -330,7 +335,8 @@ def _view(lesson_id: int, data, units, progress, now) -> Dict[str, Any]:
         "id": h.get("id"), "unit_ids": h.get("unit_ids") or [], "created_at": h.get("created_at"),
         "completed_at": h.get("completed_at"), "active_seconds": round(float(h.get("active_seconds") or 0)),
         "estimate_minutes": h.get("estimate_minutes"), "pause_minutes": h.get("pause_minutes"),
-        "pause_done": bool(h.get("pause_done")),
+        "pause_done": bool(h.get("pause_done")), "interrupted": bool(h.get("interrupted")),
+        "closed_at": h.get("closed_at"),
     } for h in data["history"]]
     pause_state = (view_session or {}).get("pause") or {}
     summary_seen = bool(data.get("summary_seen_at"))

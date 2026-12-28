@@ -692,6 +692,8 @@ class StudySessionDone(BaseModel):
     estimate_minutes: Optional[float] = None
     pause_minutes: Optional[int] = None
     pause_done: bool = False
+    interrupted: bool = Field(default=False, description="Chiusa prima che tutte le sue unità avessero uno stato")
+    closed_at: Optional[str] = None
 
 
 class StudyReadingRate(BaseModel):

@@ -14461,6 +14461,17 @@
             "title": "Active Seconds",
             "type": "integer"
           },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
           "completed_at": {
             "anyOf": [
               {
@@ -14504,6 +14515,12 @@
               }
             ],
             "title": "Id"
+          },
+          "interrupted": {
+            "default": false,
+            "description": "Chiusa prima che tutte le sue unità avessero uno stato",
+            "title": "Interrupted",
+            "type": "boolean"
           },
           "pause_done": {
             "default": false,

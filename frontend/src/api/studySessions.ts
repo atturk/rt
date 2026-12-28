@@ -85,6 +85,17 @@ export function formatMinutes(minutes: number): string {
   return m ? `${h} h ${m} min` : `${h} h`
 }
 
+/** Stima: «~12 min», sotto il minuto «<1 min» (senza la tilde, che ripeterebbe l'approssimazione). */
+export function formatEstimate(minutes: number): string {
+  return minutes < 1 ? '<1 min' : `~${formatMinutes(minutes)}`
+}
+
+/** Tempo vero: sotto il minuto in secondi. */
+export function formatDuration(seconds: number): string {
+  if (seconds < 60) return `${Math.max(0, Math.round(seconds))} s`
+  return formatMinutes(seconds / 60)
+}
+
 export const RATE_SOURCE: Record<StudyPlan['rate']['source'], string> = {
   impostata: 'velocità impostata',
   'tuo-ritmo': 'il tuo ritmo',

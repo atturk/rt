@@ -8,7 +8,7 @@ import { jobFinished, useJobStatus } from '@/api/jobStatus'
 import { recallKeys, useBatchQuestionStatus, useGenerateForUnits, useRecallQuestions, useRecallTypes, type RecallGenerateType, type StudyUnit } from '@/api/recall'
 import { predictionAverage, predictionDate, useSavePrediction, useStudyPredictions, type StudyPrediction } from '@/api/studyPredictions'
 import {
-  formatMinutes, planKeys, quickSession, RATE_SOURCE, useClearSession, useSetPause, useSetSession, useSkipPause, useStartPause,
+  formatDuration, formatEstimate, planKeys, quickSession, RATE_SOURCE, useClearSession, useSetPause, useSetSession, useSkipPause, useStartPause,
   useStudyPlan, useSummarySeen, type StudyPlan, type StudySessionView,
 } from '@/api/studySessions'
 import { resolveStudyStatus, type CustomStudyStatus } from '@/components/study/studyProgress'
@@ -134,12 +134,12 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
   const targetLabel = (i: number) => {
     if (editable) {
       if (i < first) return 'Sposta qui l’inizio della sessione'
-      if (i > last) return `Sposta qui la fine della sessione · ~${formatMinutes(minutesBetween(first, i))}`
+      if (i > last) return `Sposta qui la fine della sessione · ${formatEstimate(minutesBetween(first, i))}`
       return i - first > last - i ? 'Sposta qui la fine della sessione' : 'Sposta qui l’inizio della sessione'
     }
     if (anchor === null) return 'Inizio della sessione'
-    if (i === anchor) return `Sessione di un’unità · ~${formatMinutes(minutesBetween(i, i))}`
-    return `${i > anchor ? 'Fine' : 'Inizio'} della sessione · ~${formatMinutes(minutesBetween(anchor, i))}`
+    if (i === anchor) return `Sessione di un’unità · ${formatEstimate(minutesBetween(i, i))}`
+    return `${i > anchor ? 'Fine' : 'Inizio'} della sessione · ${formatEstimate(minutesBetween(anchor, i))}`
   }
   const quick = () => {
     const range = quickSession(units.map((u) => ({ id: u.id, skipped: skippedStatuses.has(u.status ?? '') })), estimates, quickMinutes)
@@ -172,10 +172,10 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
       </div>
       {plan?.lesson_complete && <LessonSummary lessonId={lessonId} plan={plan} average={average} predicted={done.length} rangeLabel={rangeLabel} />}
       <div className="flex flex-wrap items-center gap-3 rounded-xl border px-4 py-2.5" data-testid="study-session-bar">
-        <Target className="size-[18px] shrink-0 text-accent-foreground" aria-hidden />
+        <Target className="size-[18px] shrink-0 text-success" aria-hidden />
         <span className="min-w-0 flex-1 text-body" data-testid="study-session-text">
           {session ? (
-            <><b className="font-semibold">Sessione</b> · {rangeLabel(session.unit_ids)} · ~{formatMinutes(session.estimate_minutes)}
+            <><b className="font-semibold">Sessione</b> · {rangeLabel(session.unit_ids)} · {formatEstimate(session.estimate_minutes)}
               {session.pause_minutes ? `, poi ${session.pause_minutes} min di pausa` : ''}
               {!session.completed_at && <span className="text-muted-foreground"> · fine verso le {endTime(session.estimate_minutes - session.active_seconds / 60)}</span>}</>
           ) : anchor !== null ? (
@@ -199,9 +199,11 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
         <ol className="grid gap-1 text-meta text-muted-foreground" data-testid="study-sessions-done">
           {plan.history.map((h, n) => (
             <li key={h.id ?? n} className="flex items-center gap-2 px-1">
-              <Check className="size-4 text-success" aria-hidden />
+              {h.interrupted
+                ? <Tooltip content="Chiusa prima della fine">{(trigger) => <span {...trigger} className="inline-flex"><Clock className="size-4" aria-label="Chiusa prima della fine" /></span>}</Tooltip>
+                : <Check className="size-4 text-success" aria-hidden />}
               <span className="flex-1">Sessione {n + 1} · {rangeLabel(h.unit_ids)} · {h.unit_ids.length} unità</span>
-              <span><b className="font-semibold text-foreground">{formatMinutes(h.active_seconds / 60)}</b> (stima ~{formatMinutes(h.estimate_minutes ?? 0)})</span>
+              <span><b className="font-semibold text-foreground">{formatDuration(h.active_seconds)}</b> (stima {formatEstimate(h.estimate_minutes ?? 0)})</span>
             </li>
           ))}
         </ol>
@@ -276,7 +278,7 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
   const learning = (unit.status ?? 'da-imparare') === 'da-imparare'
   return (
     <li
-      className={cn('border-b border-l-2 border-l-transparent last:border-b-0', (editing || showText) && 'bg-muted/40', inside && 'border-l-accent-foreground/70', preview && 'bg-accent/40', excluded && 'opacity-55')}
+      className={cn('border-b border-l-2 border-l-transparent last:border-b-0', (editing || showText) && 'bg-muted/40', inside && 'border-l-success/70', preview && 'bg-accent/40', excluded && 'opacity-55')}
       data-testid="prediction-row" data-unit-id={unit.id} data-in-session={inside || undefined} onMouseEnter={onHover}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 pl-2.5 pr-4">
@@ -288,15 +290,15 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
           icon={Target}
           onMouseDown={(e: React.MouseEvent) => { if (e.shiftKey) e.preventDefault() }}
           onClick={(e: React.MouseEvent) => onTarget(e.shiftKey)}
-          className={cn('size-8 min-w-8', inside || anchored ? 'text-accent-foreground' : 'text-muted-foreground/60 hover:text-foreground')}
+          className={cn('size-8 min-w-8', inside || anchored ? 'text-success' : 'text-muted-foreground/60 hover:text-foreground')}
           active={anchored}
           data-testid="session-target"
         />
         <span className="w-9 shrink-0 text-right text-meta text-muted-foreground">{unit.id}</span>
-        <span className="min-w-0 flex-1 text-body">{unit.title}</span>
+        <span className="min-w-48 flex-1 text-body">{unit.title}</span>
         {minutes != null && !excluded && (
           <Tooltip content={rateNote}>{(trigger) => (
-            <span {...trigger} className="w-16 shrink-0 text-right text-meta text-muted-foreground" data-testid="prediction-minutes">~{formatMinutes(minutes)}</span>
+            <span {...trigger} className="w-16 shrink-0 text-right text-meta text-muted-foreground" data-testid="prediction-minutes">{formatEstimate(minutes)}</span>
           )}</Tooltip>
         )}
         {save.isPending ? (
@@ -386,7 +388,7 @@ function PauseRow({ lessonId, session, onTest }: { lessonId: number; session: St
     if (minutes !== session.pause_minutes) setPause.mutate(minutes)
   }
   return (
-    <li className={cn('border-b border-l-2 border-l-accent-foreground/70 last:border-b-0', yellow && 'bg-study-pause text-study-pause-foreground')} data-testid="session-pause" data-state={state ?? 'waiting'}>
+    <li className={cn('border-b border-l-2 border-l-success/70 last:border-b-0', yellow && 'bg-study-pause text-study-pause-foreground')} data-testid="session-pause" data-state={state ?? 'waiting'}>
       <div className="flex items-center gap-2.5 py-1.5 pl-[58px] pr-4 text-body">
         <Clock className="size-4 shrink-0" aria-hidden />
         {state === 'running' ? (
@@ -448,9 +450,9 @@ function LessonSummary({ lessonId, plan, average, predicted, rangeLabel }: {
             {plan.history.map((h, n) => (
               <tr key={h.id ?? n}>
                 <td className="py-0.5">Sessione {n + 1} · {rangeLabel(h.unit_ids)}</td>
-                <td><b className="font-semibold">{formatMinutes(h.active_seconds / 60)}</b></td>
-                <td className="text-muted-foreground">~{formatMinutes(h.estimate_minutes ?? 0)}</td>
-                <td className="text-muted-foreground">{h.completed_at ? new Date(h.completed_at).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }) : ''}</td>
+                <td><b className="font-semibold">{formatDuration(h.active_seconds)}</b></td>
+                <td className="text-muted-foreground">{formatEstimate(h.estimate_minutes ?? 0)}</td>
+                <td className="text-muted-foreground">{(h.completed_at ?? h.closed_at) ? new Date((h.completed_at ?? h.closed_at)!).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }) : ''}</td>
               </tr>
             ))}
             {pauses.length > 0 && <tr><td className="py-0.5">Pause</td><td><b className="font-semibold">{pauses.length} · {pauseMinutes} min</b></td><td /><td /></tr>}
