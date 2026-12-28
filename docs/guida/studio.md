@@ -4,7 +4,7 @@ Leggi una lezione un'unità alla volta, segna a che punto sei e fai le domande d
 
 L'icona è grigia finché la lezione non è rielaborata. Nella pagina della lezione, accanto al titolo di ogni unità, **Studia questa unità** apre lo Studio lì e **Mettimi alla prova su questa unità** apre subito le sue domande.
 
-Lo Studio si apre sulla prima unità che non è **Appresa** o **Ignorata**. Se tutte le unità sono ancora **Da imparare**, o se hai una sessione aperta, si apre invece sulla [Bussola](/guida/bussola).
+Lo Studio si apre sulla prima unità che non è **Appresa** o **Ignorata**. Si apre invece sulla [Bussola](/guida/bussola) se hai una sessione aperta, o se tutte le unità sono ancora **Da imparare** e **Inizia dalle previsioni** è acceso.
 
 ## Barra in alto
 

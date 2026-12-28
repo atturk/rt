@@ -34,7 +34,7 @@ Le scegli quando aggiungi un materiale e con **Modifica** (la finestra si chiama
 
 | Opzione | Scelte |
 | --- | --- |
-| **Pagine** | Tutte, oppure da una pagina all'altra. Se il file è già nell'archivio, vedi quali pagine hai già usato |
+| **Pagine** | Tutte, oppure uno o più intervalli, come in [Nuova lezione](/guida/nuova-lezione#materiali). Se il file è già nell'archivio, vedi quali pagine hai già usato |
 | **Cosa usare** | Testo · Testo e immagini · Solo immagini. Word, TXT e MD hanno solo testo |
 | **Come usarla** | Guida: la fonte principale · Contesto: arricchisce la principale · Integra: può aggiungere unità |
 | **Affidabilità** | Alta · Normale · Bassa |
@@ -115,7 +115,7 @@ Accanto al pulsante:
 
 Puoi anche scrivere un commento per l'IA. Scaletta e rielaborazione rifatte costano di nuovo. Le versioni precedenti restano in **Versioni**.
 
-Quando la scelta rifà la scaletta, un avviso :icona-compass: ricorda che bussola e stati delle unità ripartono da zero; restano nella versione di prima ([Studio](/guida/studio#quando-rifai-la-lezione)).
+Quando la scelta rifà la scaletta, un avviso :icona-compass: ricorda che bussola e stati delle unità ripartono da zero; restano nella versione di prima ([Studio](/guida/bussola#quando-rifai-la-lezione)).
 
 Mentre una lavorazione è in corso, o mentre modifichi il testo, i pulsanti sono grigi.
 

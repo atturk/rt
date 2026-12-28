@@ -10,6 +10,8 @@ Una domanda alla volta sulle tue lezioni: rispondi, il modello corregge, passi a
 | Pannello **Domande**, dopo una selezione | **Ripassa solo queste** | Solo quelle scelte |
 | Elenco delle lezioni, dopo una selezione | **Ripasso sulle lezioni selezionate** | Quelle di tutte le lezioni scelte |
 | Studio | **Domande su questa unità** (tasto `D`) | Solo quelle dell'unità che stai leggendo |
+| [Bussola](/guida/bussola), riga gialla della pausa | :icona-brain: **Mettimi alla prova sulla sessione** | Quelle delle unità della sessione; se non ce ne sono, scegli quali generare |
+| Bussola, lezione finita | :icona-brain: **Ripassa la lezione** | Tutte quelle della lezione |
 
 ## Barra in alto
 
@@ -92,5 +94,5 @@ Nel pannello **Domande** l'icona **Risposte** apre lo storico: ogni domanda con 
 - **«Nessuna domanda disponibile» ma la lezione ne ha.** Sono di un altro tipo, o delle unità escluse elencate sopra. Prova **Mista**.
 - **Non vedo Genera.** Restano domande di altri tipi: si generano dal pannello **Domande**.
 - **«Microfono non consentito».** Apri **Impostazioni › Avanzate › Controlla permessi** e consenti il microfono.
-- **«Il motore di trascrizione di RT non è pronto».** Scaricalo da **Impostazioni › Componenti**, oppure rispondi per iscritto.
+- **«Il motore di trascrizione di RT non è pronto».** Scaricalo da **Impostazioni › Lavorazione delle lezioni › Componenti**, oppure rispondi per iscritto.
 - **La valutazione non riesce** (per esempio una registrazione senza voce). L'errore resta sotto la domanda: rispondi di nuovo.

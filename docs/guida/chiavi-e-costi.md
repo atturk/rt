@@ -67,4 +67,5 @@ Un esempio misurato, con un uso tipico per un semestre: 81 lezioni, 104 ore di a
 
 - **«Mancano ancora la chiave e i modelli».** Manca una chiave, oppure una tra **Scaletta**, **Rielaborazione** e **Verifica** è senza modello. Premi **Completa la configurazione**.
 - **Prova chiave non riesce.** La chiave è sbagliata, il credito è finito oppure il servizio non risponde. Controlla il credito sul sito del servizio, poi usa **Sostituisci chiave** se serve.
+- **Accanto a Connessioni c'è uno scudo giallo.** RT non riesce ad aprire l'archivio cifrato delle chiavi, per esempio dopo aver copiato la cartella dati su un altro computer. Le chiavi salvate prima non si leggono: reinseriscile. Finché lo scudo resta, le chiavi nuove vanno nel file `.env` della cartella dati, non cifrate.
 - **La stima dice «stima non disponibile».** RT non conosce il prezzo del modello. Inserisci i prezzi in **Modelli e costi** della connessione, oppure ignorala: il costo vero compare comunque in **Dettagli**.

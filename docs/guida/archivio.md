@@ -33,7 +33,7 @@ Clic su un file per vederlo a destra. Trascina il bordo sinistro del dettaglio p
 
 1. Premi **Aggiungi a una lezione…**.
 2. Scegli la **Lezione**. L'elenco mostra le lezioni della stessa materia del file, dalla più recente.
-3. Scegli le **Pagine** (**Da**, **A**). Se prima hai selezionato delle pagine, RT usa quelle.
+3. Scrivi le **Pagine**: uno o più intervalli, per esempio «1-3, 7-9». Se prima hai selezionato delle pagine, RT usa quelle.
 4. Scegli l'**Uso**: **Guida** (fonte principale), **Contesto** (arricchisce la fonte principale) o **Integra** (può aggiungere unità). Parte da **Contesto**.
 5. Premi **Aggiungi**.
 

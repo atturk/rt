@@ -34,7 +34,7 @@ Quando è **Pronta** o **Da verificare**:
 
 1. Leggi e correggi il testo: [La pagina della lezione](/guida/lezione).
 2. Controlla le segnalazioni dell'IA: [Verifica](/guida/verifica).
-3. Studia: [Studio](/guida/studio).
+3. Studia: [Studio](/guida/studio). Lo Studio di una lezione nuova parte dalla [Bussola](/guida/bussola), dove prevedi le unità e fissi la prima sessione.
 4. Ripassa con le domande: [Ripasso](/guida/ripasso).
 
 ## Se qualcosa non va

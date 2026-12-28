@@ -32,7 +32,7 @@ La sessione finisce quando ogni sua unità ha ricevuto uno stato diverso da **Da
 
 Nella barra delle unità, mentre studi, la bandierina :icona-flag-triangle-right: segna la fine della sessione: dopo l'ultima unità, verde, e gialla con la bussola quando la pausa è pronta. Cliccandola apri la bussola. Si spegne da **Impostazioni › Aspetto e lettura › Sessioni e pause**.
 
-Nella modalità zen la bandierina :icona-flag-triangle-right: sta in alto a sinistra, accanto allo stato dell'unità, con il numero di unità che mancano alla pausa. Quando la pausa è pronta diventa gialla: cliccandola esci dallo zen e apri la bussola. I due avvisi si spengono separatamente da **Impostazioni › Aspetto e lettura › Sessioni e pause**.
+Nella modalità zen la bandierina :icona-flag-triangle-right: sta in alto a sinistra, accanto allo stato dell'unità, con il numero di unità che mancano alla pausa. Quando la pausa è pronta diventa gialla: cliccandola esci dallo zen e apri la bussola. Si spengono separatamente con **Unità alla pausa nella modalità zen** e **Avviso di pausa pronta nella modalità zen**, in **Impostazioni › Aspetto e lettura › Sessioni e pause**.
 
 ## Pausa
 
@@ -45,9 +45,9 @@ La riga della pausa sta sotto l'ultima unità della sessione. Prima della fine s
 | :icona-skip-forward: **Salta la pausa** | Chiude la pausa in corso. |
 | :icona-x: **Togli la pausa** | Chiude la sessione senza pausa. |
 
-A fine pausa RT suona e, se Telegram è configurato e **Finisce una pausa di studio** è acceso in [Impostazioni › Telegram](/guida/impostazioni#telegram), ti manda un messaggio, anche con la finestra chiusa (il computer deve essere acceso). La pausa non parte mai da sola. Una pausa pronta e non fatta sparisce dopo 3 ore, o quando fissi un'altra sessione.
+A fine pausa RT suona e ti manda un messaggio su Telegram, anche con la finestra chiusa (il computer deve essere acceso). Per il messaggio serve l'evento **Finisce una pausa di studio** in [Impostazioni › Telegram](/guida/impostazioni#telegram). La pausa non parte mai da sola. Una pausa pronta e non fatta sparisce dopo 3 ore, o quando fissi un'altra sessione.
 
-Una pausa partita non sparisce più: se fissi un'altra sessione mentre scorre, resta sotto la sua ultima unità con il conto alla rovescia e :icona-skip-forward: **Salta la pausa**, e a fine tempo arrivano suono e messaggio. Finita o saltata, resta lì come riga piccola grigia («Pausa di 10 min · finita alle 11:28», «Pausa saltata alle 11:20»). Una pausa saltata non manda il messaggio.
+Una pausa partita non sparisce: se fissi un'altra sessione mentre scorre, resta sotto la sua ultima unità con il conto alla rovescia e :icona-skip-forward: **Salta la pausa**, e a fine tempo arrivano suono e messaggio. Finita o saltata, resta lì come riga piccola grigia («Pausa di 10 min · finita alle 11:28», «Pausa saltata alle 11:20»). Una pausa saltata non manda il messaggio.
 
 Le sessioni fatte restano sopra le unità: tratto, ora di fine, tempo vero e stima.
 
@@ -71,7 +71,7 @@ Dopo **Confronta** la riga mostra tre anelli da 0 a 100. Passaci sopra per il no
 | **Correttezza** | Quanto di ciò che hai scritto è giusto. |
 | **Attinenza** | Quanto sei rimasto in tema. |
 
-Il confronto usa il modello decisionale; se non è configurato, quello che valuta i ripassi. Nell'unità, accanto al titolo, il tondino con la bussola mostra la previsione e i punteggi, in sola lettura. Con una sessione fissata le icone delle previsioni compaiono solo sulle sue unità.
+Il confronto usa il modello decisionale; se non è configurato, quello che valuta i ripassi. Ogni confronto è una chiamata a pagamento: la spesa è in **Dettagli › Costo**, alla fase **Previsioni**. Nell'unità, accanto al titolo, il tondino con la bussola mostra la previsione e i punteggi, in sola lettura. Con una sessione fissata le icone delle previsioni compaiono solo sulle sue unità.
 
 ## Colore della bussola
 
@@ -93,9 +93,17 @@ La stima di ogni unità viene dal numero di parole e da una velocità di studio.
 
 Con **Usa stime dinamiche** spento (**Impostazioni › Aspetto e lettura › Sessioni e pause**) vale sempre la velocità impostata.
 
-I ritmi misurati fino alla 4.3.15b6 non contano per le stime: allora il tempo passato in Anki con RT accanto non si contava e risultavano troppo veloci. I tempi di quelle unità restano.
+RT conta solo il tempo attivo e lo dà all'unità aperta:
 
-RT conta solo il tempo attivo: finestra in primo piano e mouse, tastiera o rotella usati negli ultimi 90 secondi; nella lettura veloce, il tempo in Play. Con RT visibile e un'altra app davanti, per esempio Anki per scrivere le carte, il tempo va all'unità aperta finché usi mouse o tastiera in qualunque app; Con RT ridotto a icona o su un'altra scrivania vale la stessa regola, ma solo per i primi 90 secondi: poi il tempo non conta finché RT non torna visibile. Da un altro dispositivo conta solo con RT in primo piano. Nei riepiloghi delle sessioni, passa sopra il tempo per vedere l'intervallo vero, dall'inizio alla fine. Un'unità conta quando le dai uno stato. Le unità passate a più di 600 o a meno di 10 parole al minuto non contano.
+| Dove sei | Quando il tempo conta |
+| --- | --- |
+| RT in primo piano | Se hai usato mouse, tastiera o rotella negli ultimi 90 secondi. |
+| RT visibile, con un'altra app davanti (per esempio Anki per scrivere le carte) | Finché usi mouse o tastiera, in qualunque app. |
+| RT ridotto a icona o su un'altra scrivania | Come sopra, ma solo per i primi 90 secondi. Poi si ferma finché RT non torna visibile. |
+| Lettura veloce | Il tempo in Play. |
+| Un altro dispositivo | Solo con RT in primo piano. |
+
+Un'unità conta quando le dai uno stato. Le unità lette a più di 600 o a meno di 10 parole al minuto non entrano nel tuo ritmo. Nei riepiloghi delle sessioni passa sopra il tempo per vedere l'intervallo vero, dall'inizio alla fine.
 
 Il tempo misurato si vede in tre posti:
 
@@ -117,7 +125,7 @@ Le unità hanno un numero di posto (1.1, 1.2…). Con una scaletta nuova lo stes
 | --- | --- |
 | **Rifai la lezione…** con **Tutte le fasi** o **Tutto da capo** | Ripartono da zero, se la scaletta cambia. **Rifai la lezione** lo avvisa. |
 | **Ricostruisci** o la revisione della scaletta | Come sopra. |
-| **Estendi** e **Aggiorna con le nuove fonti** | Restano: le unità di prima tengono numero e titolo, quelle nuove partono senza previsione. |
+| **Estendi** e **Aggiorna con le nuove fonti** | Restano finché le unità di prima tengono numero e titolo; quelle nuove partono senza previsione. |
 | Rielaborazione di singole unità | Restano. |
 
 Quelli di prima restano nella versione di prima: ripristinandola da **Versioni** tornano anche loro.
