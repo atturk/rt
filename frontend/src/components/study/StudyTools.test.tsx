@@ -399,7 +399,7 @@ it('selezione e poi E crea l’evidenziazione nel colore corrente', async () => 
   expect(screen.getByTestId('highlight-pen')).toHaveAttribute('aria-pressed', 'false')
 })
 
-it('il pulsante Chat e il tasto C aprono/chiudono il pannello; zen e lettura veloce lo nascondono e ripristinano', async () => {
+it('il pulsante Chat e il tasto C aprono/chiudono il pannello, anche in zen; la lettura veloce lo nasconde e ripristina', async () => {
   renderStudy()
   await waitFor(() => expect(screen.getByTestId('study-text')).toBeInTheDocument())
 
@@ -417,15 +417,19 @@ it('il pulsante Chat e il tasto C aprono/chiudono il pannello; zen e lettura vel
   expect(screen.getByTestId('highlight-pen')).toHaveAttribute('aria-pressed', 'false')
   expect(screen.getByTestId('study-chat-panel')).toBeInTheDocument()
 
-  // Zen nasconde la Chat e C non fa nulla; uscendo da Zen riappare
+  // In zen la Chat resta aperta, parte dal bordo in alto e C / il pulsante della barra la chiudono e riaprono
+  chatInput.blur()
   fireEvent.keyDown(window, { key: 'z' })
   expect(screen.getByTestId('study')).toHaveAttribute('data-zen', 'true')
-  expect(screen.queryByTestId('study-chat-panel')).not.toBeInTheDocument()
+  expect(screen.getByTestId('study-chat-panel')).toHaveAttribute('data-zen', 'true')
   fireEvent.keyDown(window, { key: 'c' })
   expect(screen.queryByTestId('study-chat-panel')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByTestId('zen-chat-btn'))
+  expect(await screen.findByTestId('study-chat-panel')).toBeInTheDocument()
+  expect(screen.getByTestId('zen-chat-btn')).toHaveAttribute('aria-pressed', 'true')
   fireEvent.keyDown(window, { key: 'z' })
   expect(screen.getByTestId('study')).not.toHaveAttribute('data-zen')
-  expect(await screen.findByTestId('study-chat-panel')).toBeInTheDocument()
+  expect(screen.getByTestId('study-chat-panel')).not.toHaveAttribute('data-zen')
 
   // Lettura veloce nasconde la Chat e C non fa nulla; uscendo riappare
   await waitFor(() => expect(screen.getByTestId('study-rsvp-btn')).not.toHaveAttribute('aria-disabled', 'true'))

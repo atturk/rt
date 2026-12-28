@@ -63,7 +63,7 @@ def _row(msg: StudyChatMessage, lesson_id: Optional[int] = None) -> dict[str, An
         "lesson_id": msg.lesson_id,
         "role": msg.role,
         "content": msg.content,
-        "content_html": render_markdown(msg.content) if msg.content else "",
+        "content_html": render_markdown(msg.content, tables=True) if msg.content else "",
         "images": images,
         "image_urls": [_image_url(lid, rel) for rel in images],
         "unit_id": msg.unit_id,

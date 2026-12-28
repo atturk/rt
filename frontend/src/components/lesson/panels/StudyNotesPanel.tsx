@@ -167,7 +167,7 @@ export function StudyNotesPanel({
 
         <div>
           <span className="text-meta font-semibold uppercase tracking-wider text-muted-foreground">Risposta</span>
-          <NoteHtml html={activeNote.spiegazione_html} text={answerText} className="rt-document rt-reading mt-1 text-body leading-relaxed text-foreground [overflow-wrap:anywhere]" testId="detail-answer" />
+          <NoteHtml html={activeNote.spiegazione_html} text={answerText} className="rt-document rt-reading rt-chat-md mt-1 text-body leading-relaxed text-foreground [overflow-wrap:anywhere]" testId="detail-answer" />
         </div>
 
         {fix && (

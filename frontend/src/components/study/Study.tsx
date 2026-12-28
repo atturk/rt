@@ -797,7 +797,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
         if (zenActive) setNotice({ kind: key === 'g' ? 'eraser' : 'pen', off: next === null, color,
           label: key === 'g' ? next ? 'Gomma attiva' : 'Gomma spenta' : next ? `Evidenziatore ${HIGHLIGHT_COLORS[color]}` : 'Evidenziatore spento' })
       } else if (key === 'c') {
-        if (!zenActive && !speedReading && phase === 'lettura') {
+        if (!speedReading && phase === 'lettura') {
           e.preventDefault()
           setSelection(null)
           setChatOpen((v) => !v)
@@ -1088,6 +1088,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             audioOpen={audioPlayerOpen}
             onToggleAudio={() => setAudioPlayerOpen((v) => !v)}
             onReview={review}
+            chatOpen={chatOpen}
+            onToggleChat={() => { setSelection(null); setChatOpen((v) => !v) }}
             onStatus={() => {
               const next = changeStatus()
               if (next) {
@@ -1145,10 +1147,11 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             onPointerCancel: handlePointerCancel,
           }}
           sidePanel={
-            chatOpen && reading && !speedReading && !zenActive && lesson ? (
+            chatOpen && reading && !speedReading && lesson ? (
               <StudyChat
                 lessonId={lesson.id}
                 unitId={unit.id}
+                zen={zenActive}
                 onClose={() => setChatOpen(false)}
                 onToast={(message) => setToast({ message })}
               />

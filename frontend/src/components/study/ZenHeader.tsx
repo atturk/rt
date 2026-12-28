@@ -1,4 +1,5 @@
 import { Brain, Headphones, SlidersHorizontal, X } from 'lucide-react'
+import { ChatSparkIcon } from './ChatSparkIcon'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
@@ -15,7 +16,7 @@ import { IrlenWarningModal } from './IrlenWarningModal'
 /** La barra segue il mouse e il focus, mai lo scroll del testo. */
 export function ZenHeader({
   title, settings, onSettings, onExit, irlen, onIrlen, hasNonYellowHighlight, status, onStatus,
-  hasAudio, audioOpen, onToggleAudio, onReview,
+  hasAudio, audioOpen, onToggleAudio, onReview, chatOpen, onToggleChat,
 }: {
   title: string; settings: boolean; onSettings: (open: boolean) => void; onExit: () => void
   irlen: RsvpPreference['irlen']; onIrlen: (value: RsvpPreference['irlen']) => void
@@ -26,6 +27,8 @@ export function ZenHeader({
   audioOpen?: boolean
   onToggleAudio?: () => void
   onReview?: () => void
+  chatOpen?: boolean
+  onToggleChat?: () => void
 }) {
   const [prefs, setPrefs] = useRsvpPrefs()
   const [zenMargins, setZenMargins] = useZenMargins()
@@ -110,6 +113,17 @@ export function ZenHeader({
           className="size-7 min-w-7 [&_svg]:size-4"
           onClick={onToggleAudio}
           data-testid="zen-audio-player-btn"
+        />
+      )}
+      {onToggleChat && (
+        <IconButton
+          label={chatOpen ? 'Chiudi chat · C' : 'Chat · C'}
+          icon={ChatSparkIcon}
+          active={chatOpen}
+          aria-pressed={chatOpen}
+          className="size-7 min-w-7 [&_svg]:size-4"
+          onClick={onToggleChat}
+          data-testid="zen-chat-btn"
         />
       )}
       <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">{title}</span>

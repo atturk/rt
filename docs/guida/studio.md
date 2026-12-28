@@ -182,11 +182,13 @@ Aprendo lo Studio, RT salta le unità **Appresa** e **Ignorata**. Le frecce inve
 - **Invio** invia, **⇧Invio** va a capo.
 - Il segnalibro su una risposta la salva in **Dettagli › Messaggi salvati**.
 - Il cestino in alto cancella tutta la chat della lezione.
+- Trascina il bordo sinistro della chat per allargarla o stringerla; RT ricorda la larghezza su questo dispositivo. Doppio clic sul bordo per tornare alla larghezza di partenza.
+- Le risposte possono contenere tabelle. Se sono più larghe della chat, scorrono di lato.
 
 > [!NOTE]
 > Ogni messaggio è una richiesta al fornitore e si paga. Il modello si sceglie in **Impostazioni › Modelli e connessioni**, alla riga **Chat dello Studio**. Se non lo scegli, RT usa quello della Verifica.
 
-La chat non si apre in modalità zen né nella lettura veloce.
+La chat funziona anche in modalità zen: **C** o l'icona della chat nella barra in alto. Nella lettura veloce non si apre.
 
 ## Domande su questa unità
 
@@ -202,7 +204,7 @@ In pausa, sopra e sotto la parola compare il testo intorno, a righe piene tutte 
 
 ## Modalità zen
 
-**Z** nasconde tutto tranne il testo. Porta il mouse in cima alla finestra per vedere la barra: stato, domande, player, titolo dell'unità, **Impostazioni zen** e **Esci dalla modalità zen**. Esci anche con **Z** o **Esc**.
+**Z** nasconde tutto tranne il testo. Porta il mouse in cima alla finestra per vedere la barra: stato, domande, player, chat, titolo dell'unità, **Impostazioni zen** e **Esci dalla modalità zen**. Esci anche con **Z** o **Esc**.
 
 In **Impostazioni zen**:
 
@@ -225,7 +227,7 @@ Due tasti copiano l'unità aperta: **⌥⌘C** il testo in Markdown, **⌘K** le
 - **Lo Studio non parte dalla prima unità.** Quelle prima sono **Appresa** o **Ignorata**. Torna indietro con **←** o da **Unità N di M**.
 - **Le frecce spostano l'audio invece dell'unità.** Il player è aperto: chiudilo con **P** o usa **⌥←** e **⌥→**.
 - **Le frecce non cambiano unità.** Riaccendile in **Impostazioni › Aspetto e lettura › Testo dello Studio › Frecce ← → tra le unità**.
-- **C non apre la chat.** Sei in modalità zen o nella lettura veloce: esci prima.
+- **C non apre la chat.** Sei nella lettura veloce: esci prima.
 - **«Il modello … non legge le immagini».** Per **Chat dello Studio** scegli un modello che legge le immagini, oppure manda solo testo.
 - **«Microfono non consentito».** Apri **Impostazioni › Avanzate › Controlla permessi** e dai a RT il permesso del microfono.
 - **Un'unità non ha domande.** Le domande delle unità con punti da verificare non compaiono finché non li decidi nella [Verifica](/guida/verifica).

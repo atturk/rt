@@ -30,7 +30,7 @@ def _row(n: StudyNote) -> dict[str, Any]:
         "unit_fingerprint": n.unit_fingerprint,
         "request": n.request,
         "response": n.response,
-        "spiegazione_html": render_markdown(str(spiegazione_raw or '')),
+        "spiegazione_html": render_markdown(str(spiegazione_raw or ''), tables=n.kind == "chat"),
         "correzione_html": render_markdown(str(response.get('correzione') or '')),
         "model": n.model,
         "cost": n.cost,
