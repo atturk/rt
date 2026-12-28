@@ -1,10 +1,11 @@
 """Bussola e stati di studio quando la lezione si rifà.
 
-Rifare la scaletta (tutte le fasi, fonti nuove con Estendi o Ricostruisci, revisione della
-scaletta) cambia le unità dietro gli stessi numeri: «1.1» diventa un'altra unità. Le previsioni,
+Rifare la scaletta (tutte le fasi, Ricostruisci, revisione della scaletta) cambia le unità dietro
+gli stessi numeri: «1.1» diventa un'altra unità. Le previsioni,
 la sessione e gli stati non si spostano sulle unità nuove: restano nella versione di prima
 (cartella history/ della voce attuale, con study_status.json per gli stati del database) e la
-lezione riparte da zero. La rielaborazione di singole unità non tocca la scaletta e li tiene.
+lezione riparte da zero. Estendi conserva numeri e titoli delle unità esistenti e aggiunge solo
+unità nuove: lì, come nella rielaborazione di singole unità, bussola e stati restano.
 """
 import json
 import os
@@ -107,7 +108,8 @@ def _units(outline) -> list:
 
 def outline_replaced(lesson_dir: str, previous, outline) -> bool:
     """Chiamata prima di scrivere una scaletta nuova. True se bussola e stati sono ripartiti da zero."""
-    if previous is None or _units(previous) == _units(outline):
+    # Solo unità aggiunte (Estendi): quelle di prima sono ancora lì, con numero e titolo.
+    if previous is None or set(_units(previous)) <= set(_units(outline)):
         return False
     lesson_id = _lesson_id(lesson_dir)
     has_files = any(fs.isfile(lesson_path(lesson_dir, n)) for n in STUDY_FILES[:2])

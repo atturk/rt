@@ -123,8 +123,9 @@ Le unità hanno un numero di posto (1.1, 1.2…). Con una scaletta nuova lo stes
 
 | Cosa rifai | Bussola e stati |
 | --- | --- |
-| **Rifai la lezione…** con **Tutte le fasi**, **Tutto da capo** o fonti nuove | Ripartono da zero, se la scaletta cambia. **Rifai la lezione** lo avvisa. |
-| **Estendi**, **Ricostruisci** o la revisione della scaletta | Come sopra. |
+| **Rifai la lezione…** con **Tutte le fasi** o **Tutto da capo** | Ripartono da zero, se la scaletta cambia. **Rifai la lezione** lo avvisa. |
+| **Ricostruisci** o la revisione della scaletta | Come sopra. |
+| **Estendi** e **Aggiorna con le nuove fonti** | Restano: le unità di prima tengono numero e titolo, quelle nuove partono senza previsione. |
 | Rielaborazione di singole unità | Restano. |
 
 Quelli di prima restano nella versione di prima: ripristinandola da **Versioni** tornano anche loro.

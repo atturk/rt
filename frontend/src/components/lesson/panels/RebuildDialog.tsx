@@ -213,7 +213,8 @@ export function RebuildDialog({
   const panelItems = (unitMedia?.documenti.length ?? 0) + (unitMedia?.immagini.length ?? 0)
   const sourcesOn = asSources && mode === 'zero' && panelItems > 0
   // Una scaletta nuova cambia le unità dietro gli stessi numeri: bussola e stati ripartono da zero.
-  const newOutline = mode !== 'missing' || freshSources || statuses.outline !== 'VALID'
+  // Con fonti nuove le «fasi mancanti» estendono la scaletta: le unità di prima restano, e con loro la bussola.
+  const newOutline = mode !== 'missing' || (!freshSources && statuses.outline !== 'VALID')
   const rewrites = mode !== 'missing' || freshSources || statuses.rewrite !== 'VALID'
   const contextReason = sourcesOn ? 'Le immagini entrano già come fonti'
     : mediaCount === 0 ? 'Usa come contesto: nessuna immagine messa nelle unità'

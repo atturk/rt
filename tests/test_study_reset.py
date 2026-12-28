@@ -75,3 +75,17 @@ def test_forget_prediction(api_client, ready, monkeypatch):
     assert api_client.delete(f"/api/v1/lessons/{lid}/study/predictions/{uid}").status_code == 204
     assert api_client.get(f"/api/v1/lessons/{lid}/study/predictions").json()["units"] == {}
     assert api_client.delete(f"/api/v1/lessons/{lid}/study/predictions/{uid}").status_code == 204
+
+
+def test_added_units_keep_study(api_client, ready):
+    """Estendi: le unità di prima restano con numero e titolo, se ne aggiungono altre."""
+    from rt.pipeline.outline import load_outline, save_outline
+    path, lid = ready
+    uid = sorted(progress.current_unit_ids(path))[0]
+    progress.set_status(lid, path, uid, "appreso")
+    outline = load_outline(path)
+    macro = outline.macro_sections[-1]
+    extra = macro.units[-1].model_copy(update={"id": f"{macro.id}.99", "title": "Nuova parte"})
+    macro.units.append(extra)
+    save_outline(outline, path)
+    assert [(r["unit_id"], r["status"]) for r in progress.list_units(lid)] == [(uid, "appreso")]

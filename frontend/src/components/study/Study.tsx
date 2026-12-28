@@ -1698,7 +1698,7 @@ function PredictionChip({ prediction }: { prediction: StudyPrediction }) {
   }, [open])
   return (
     <div ref={ref} className="relative shrink-0">
-      <Tooltip content="La tua previsione" disabled={open}>{(trigger) => <button {...trigger} type="button"
+      <Tooltip content="Clicca per vedere la tua previsione" disabled={open}>{(trigger) => <button {...trigger} type="button"
         aria-label={`La tua previsione: copertura ${prediction.scores.copertura}`}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
@@ -1710,7 +1710,7 @@ function PredictionChip({ prediction }: { prediction: StudyPrediction }) {
         <div role="dialog" aria-label="La tua previsione" data-testid="unit-prediction-popup"
           className="absolute right-0 top-10 z-30 grid w-[min(360px,80vw)] gap-3 rounded-xl border bg-card p-4 shadow-panel">
           <div className="flex items-center justify-between gap-2"><b className="text-body font-semibold">La tua previsione</b><span className="text-meta text-muted-foreground">{predictionDate(prediction)}</span></div>
-          <p className="whitespace-pre-wrap text-meta leading-relaxed">{prediction.text}</p>
+          <p className="max-h-48 overflow-y-auto overscroll-contain whitespace-pre-wrap pr-1 text-meta leading-relaxed" tabIndex={0} data-testid="unit-prediction-text">{prediction.text}</p>
           <ScoreBars prediction={prediction} />
         </div>
       )}

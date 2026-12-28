@@ -369,7 +369,7 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
         <div className="flex w-[21.5rem] shrink-0 items-center gap-2 max-sm:w-auto">
         {minutes != null && !excluded && (
           <Tooltip content={rateNote}>{(trigger) => (
-            <span {...trigger} className="w-16 shrink-0 text-right text-meta text-muted-foreground" data-testid="prediction-minutes">{formatEstimate(minutes)}</span>
+            <span {...trigger} className={cn('w-16 shrink-0 text-right text-meta text-muted-foreground', editing && 'ml-auto')} data-testid="prediction-minutes">{formatEstimate(minutes)}</span>
           )}</Tooltip>
         )}
         {editing && prediction && !save.isPending && (
@@ -378,7 +378,7 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
             icon={Trash2}
             onClick={() => forget.mutate(unit.id, { onSuccess: () => setEditing(null) })}
             unavailable={forget.isPending ? 'Dimentico…' : null}
-            className="text-muted-foreground hover:text-danger"
+            className={cn('text-muted-foreground hover:text-danger', (minutes == null || excluded) && 'ml-auto')}
             data-testid="prediction-forget"
           />
         )}
