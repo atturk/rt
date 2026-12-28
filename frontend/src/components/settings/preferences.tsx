@@ -508,8 +508,8 @@ function StudySessionsSection() {
   const [telegram, setTelegram] = usePreference('study.pausa-telegram', true)
   return (
     <SettingsGroup id="sessioni" title="Sessioni e pause">
-      <NumberPreference id="pref-study-velocita" name="study.velocita-lettura" fallback={180} min={60} max={600} step={10} unit="parole/min"
-        label="Velocità di lettura per le stime"
+      <NumberPreference id="pref-study-velocita" name="study.velocita-lettura" fallback={180} min={15} max={600} step={5} unit="parole/min"
+        label="Velocità di studio per le stime"
         info="Serve solo finché RT non ha abbastanza tempi tuoi: dopo 8 unità lette in 2 lezioni usa il tuo ritmo, e in ogni lezione sempre di più il ritmo di quella lezione." />
       <NumberPreference id="pref-study-sessione" name="study.sessione-minuti" fallback={45} min={10} max={240} step={5} unit="min"
         label="Durata della sessione veloce"

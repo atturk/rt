@@ -10,7 +10,7 @@ Regole (decise con lo studente):
 - una sessione per lezione; finisce quando ogni unità ha ricevuto uno stato durante la sessione
   (le unità ignorate o con stati «Salta in Studio» non appresi, già segnate prima, non contano);
 - con la pausa, a sessione finita la pausa è «pronta» (bussola gialla) per 3 ore; poi sparisce;
-- tempi: solo tempo attivo inviato dallo Studio; ritmi fuori da 40–600 parole/min scartati, mediana;
+- tempi: solo tempo attivo inviato dallo Studio; ritmi fuori da 10–600 parole/min scartati (velocità impostata 15–600), mediana;
   stima generale = parole ÷ velocità impostata; «il tuo ritmo» dopo 8 unità valide in 2 lezioni;
   il ritmo della lezione pesa n/(n+3) sul ritmo di base;
 - riepilogo della lezione quando tutte le unità che contano sono apprese (o stato equivalente).
@@ -33,7 +33,8 @@ LOG = logging.getLogger(__name__)
 FILENAME = "study_sessions.json"
 GLOBAL_FILENAME = "tempi-lettura.json"
 DEFAULT_WPM = 180
-MIN_WPM, MAX_WPM = 40, 600
+MIN_WPM, MAX_WPM = 10, 600  # tempi misurati: un po' sotto il minimo impostabile
+MIN_SPEED = 15
 GLOBAL_MIN_UNITS, GLOBAL_MIN_LESSONS = 8, 2
 LESSON_PRIOR = 3  # con 3 unità della lezione il suo ritmo pesa metà
 PAUSE_READY_HOURS = 3
@@ -189,7 +190,7 @@ def _rates(lesson_id: int, data, units, progress) -> Dict[str, Any]:
         speed = int(_preference("study.velocita-lettura", DEFAULT_WPM))
     except (TypeError, ValueError):
         speed = DEFAULT_WPM
-    speed = min(max(speed, 60), 600)
+    speed = min(max(speed, MIN_SPEED), MAX_WPM)
     base, source = float(speed), "impostata"
     lesson = _lesson_samples(data, units, progress)
     others = [r for r in _load_global() if r.get("lesson_id") != lesson_id]

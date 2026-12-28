@@ -53,7 +53,7 @@ Nella pagina delle previsioni fissi la **sessione**: le unità che vuoi studiare
 - **Fissare la sessione**: clic sul mirino della prima unità, poi su quello dell'ultima. Mentre scegli, il suggerimento dice quanto dura. In alto, l'icona del mirino fissa da sola una sessione di circa 45 minuti dalla prima unità da fare. Esc annulla la scelta.
 - **Spostarla**: con la sessione fissata, un clic su un mirino sposta l'inizio o la fine (il più vicino). La × in alto la chiude.
 - **Unità inutili in mezzo**: segnale **Ignorata**. Restano nella sessione, grigie, e non contano nel tempo.
-- **Tempi**: accanto a ogni unità c'è la stima di lettura. Passandoci sopra vedi da dove viene: la velocità impostata, il tuo ritmo (dopo 8 unità lette in 2 lezioni) o il tuo ritmo in questa lezione. RT conta solo il tempo attivo: finestra in primo piano e mouse, tastiera o rotella usati negli ultimi 90 secondi; nella lettura veloce, il tempo in Play. Le letture più veloci di 600 o più lente di 40 parole al minuto non contano.
+- **Tempi**: accanto a ogni unità c'è la stima del tempo di studio. Passandoci sopra vedi da dove viene: la velocità impostata, il tuo ritmo (dopo 8 unità lette in 2 lezioni) o il tuo ritmo in questa lezione. RT conta solo il tempo attivo: finestra in primo piano e mouse, tastiera o rotella usati negli ultimi 90 secondi; nella lettura veloce, il tempo in Play. Le unità passate a più di 600 o a meno di 10 parole al minuto non contano.
 - **Previsioni**: con una sessione fissata si fanno sulle sue unità.
 
 La sessione è finita quando ogni sua unità ha avuto uno stato mentre la sessione era aperta (anche lo stesso di prima, per un ripasso). Lo Studio non ti sposta: la bussola diventa **gialla**. Nella bussola, sulla riga gialla della pausa:
@@ -66,7 +66,7 @@ Una pausa pronta e non fatta sparisce dopo 3 ore, o quando fissi un'altra sessio
 
 Quando tutte le unità sono **Apprese** (o in uno stato con **Considera come appresa**; quelle ignorate non contano) la bussola diventa **verde** finché non apri il riepilogo della lezione: sessioni, tempi, pause e previsioni, con il cervello per ripassare la lezione.
 
-In **Impostazioni › Aspetto e lettura › Sessioni e pause** scegli la velocità di lettura per le stime, la durata della sessione veloce, la pausa di base e se avvisare a fine pausa con il suono e con Telegram.
+In **Impostazioni › Aspetto e lettura › Sessioni e pause** scegli la velocità di studio per le stime, la durata della sessione veloce, la pausa di base e se avvisare a fine pausa con il suono e con Telegram.
 
 In **Impostazioni › Aspetto e lettura**:
 

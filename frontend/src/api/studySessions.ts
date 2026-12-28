@@ -97,7 +97,7 @@ export function formatDuration(seconds: number): string {
 }
 
 export const RATE_SOURCE: Record<StudyPlan['rate']['source'], string> = {
-  impostata: 'velocità impostata',
+  impostata: 'velocità di studio impostata',
   'tuo-ritmo': 'il tuo ritmo',
   lezione: 'il tuo ritmo in questa lezione',
 }

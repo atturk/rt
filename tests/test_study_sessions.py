@@ -139,7 +139,8 @@ def ready_dir(api_client, lid):
 
 def test_outliers_are_ignored():
     assert study_sessions._wpm(600, 30) is None  # 1200 parole/min: sfogliata
-    assert study_sessions._wpm(100, 600) is None  # 10 parole/min: dimenticata aperta
+    assert study_sessions._wpm(50, 600) is None  # 5 parole/min: qualcosa non va
+    assert study_sessions._wpm(150, 600) == 15  # studio lento: conta
     assert study_sessions._wpm(300, 120) == 150
 
 
@@ -166,3 +167,10 @@ def test_closed_session_keeps_its_active_time(api_client, ready):
     assert len(history) == 1
     assert history[0]["interrupted"] and history[0]["active_seconds"] == 37 and history[0]["closed_at"]
     assert history[0]["completed_at"] is None
+
+
+def test_speed_setting_is_clamped_to_15(api_client, ready, monkeypatch):
+    lid, units, base, _ = ready
+    monkeypatch.setattr(study_sessions, "_preference", lambda name, default: 1 if name == "study.velocita-lettura" else default)
+    plan = api_client.get(f"{base}/session").json()
+    assert plan["rate"]["speed"] == 15 and plan["rate"]["wpm"] == 15

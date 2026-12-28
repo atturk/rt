@@ -177,7 +177,7 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
           {session ? (
             <><b className="font-semibold">Sessione</b> · {rangeLabel(session.unit_ids)} · {formatEstimate(session.estimate_minutes)}
               {session.pause_minutes ? `, poi ${session.pause_minutes} min di pausa` : ''}
-              {!session.completed_at && <span className="text-muted-foreground"> · fine verso le {endTime(session.estimate_minutes - session.active_seconds / 60)}</span>}</>
+              {!session.completed_at && <span className="text-muted-foreground"> · fine verso {endTime(session.estimate_minutes - session.active_seconds / 60)}</span>}</>
           ) : anchor !== null ? (
             <span className="text-muted-foreground">Scegli l’ultima unità della sessione</span>
           ) : (
@@ -245,8 +245,13 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
 
 /** «verso le 00:45»: l'ora in cui finisce la sessione partendo adesso. */
 function endTime(minutes: number) {
-  const at = new Date(Date.now() + Math.max(0, minutes) * 60_000)
-  return at.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+  const now = new Date()
+  const at = new Date(now.getTime() + Math.max(0, minutes) * 60_000)
+  const time = at.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+  const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000)
+  if (days === 0) return `le ${time}`
+  if (days === 1) return `domani alle ${time}`
+  return `il ${at.toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' })} alle ${time}`
 }
 
 function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, preview, anchored, canPredict, minutes, rateNote, targetLabel, onTarget, onHover }: {
