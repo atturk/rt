@@ -10044,6 +10044,12 @@ export interface components {
              */
             secrets_encrypted: boolean;
             /**
+             * Secrets Unreadable
+             * @description True se l'archivio cifrato c'è ma non si apre: le chiavi nuove finiscono nel .env non cifrato
+             * @default false
+             */
+            secrets_unreadable: boolean;
+            /**
              * Setup Required
              * @description True se manca un passo obbligatorio della configurazione e la SPA apre la configurazione guidata (oggi nessuno: le lezioni stanno nel database della cartella dati)
              * @default false

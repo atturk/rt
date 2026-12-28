@@ -1,4 +1,4 @@
-import { ChevronRight, ExternalLink, Eye, EyeOff, FlaskConical, Loader2, Plus, Trash2 } from 'lucide-react'
+import { ChevronRight, ExternalLink, Eye, EyeOff, FlaskConical, Loader2, Plus, ShieldAlert, Trash2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
@@ -28,6 +28,7 @@ import { Modal } from '@/components/ui/modal'
 import { SecretInput } from '@/components/ui/secret-input'
 import { Select as NativeSelect } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { PROVIDERS, ROUTE_ROLES, defaultBaseUrl, providerLabel, type Provider } from '@/lib/settings'
 import { OrphanPricingTable, PricingSection, SecretsSection } from './keys'
@@ -639,6 +640,21 @@ function scrollToTargetAfterFrame(id: string) {
   })
 }
 
+const SECRETS_UNREADABLE_TIP = 'L’archivio cifrato delle chiavi non si apre: le chiavi nuove vanno nel file .env, non cifrate.'
+
+function SecretsUnreadableIcon() {
+  return (
+    <Tooltip content={SECRETS_UNREADABLE_TIP} describe={false}>
+      {trigger => (
+        <span {...trigger} tabIndex={0} role="img" aria-label={SECRETS_UNREADABLE_TIP}
+          data-testid="secrets-unreadable" className="inline-flex text-warning">
+          <ShieldAlert aria-hidden className="size-4" />
+        </span>
+      )}
+    </Tooltip>
+  )
+}
+
 export function ConnectionsSection({ settings }: { settings: Settings }) {
   const orphanProviders = Object.keys(settings.pricing ?? {}).filter(
     (provider) => !settings.connections.some((c) => c.provider === provider),
@@ -651,6 +667,7 @@ export function ConnectionsSection({ settings }: { settings: Settings }) {
       className="scroll-mt-24"
       title="Connessioni"
       titleInfo="Provider LLM con le loro chiavi. Con più chiavi RT le alterna automaticamente. Le chiavi non si rileggono mai: si sostituiscono o si eliminano."
+      headerAction={settings.secrets_unreadable ? <SecretsUnreadableIcon /> : undefined}
     >
       {settings.connections.length === 0 && (
         <p className="px-4 py-3 text-body text-muted-foreground">Nessuna connessione.</p>

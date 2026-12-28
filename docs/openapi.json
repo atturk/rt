@@ -12971,6 +12971,12 @@
             "title": "Secrets Encrypted",
             "type": "boolean"
           },
+          "secrets_unreadable": {
+            "default": false,
+            "description": "True se l'archivio cifrato c'è ma non si apre: le chiavi nuove finiscono nel .env non cifrato",
+            "title": "Secrets Unreadable",
+            "type": "boolean"
+          },
           "setup_required": {
             "default": false,
             "description": "True se manca un passo obbligatorio della configurazione e la SPA apre la configurazione guidata (oggi nessuno: le lezioni stanno nel database della cartella dati)",

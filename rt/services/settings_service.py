@@ -39,6 +39,15 @@ def _save_secret(project_root: Path, env_var: str, secret: str) -> None:
     config_service.set_secret(env_var, secret, path=_env_path(project_root))
 
 
+def _secrets_unreadable() -> bool:
+    """True se l'archivio cifrato c'è ma non si apre: le chiavi nuove vanno nel .env."""
+    from rt.security.secrets import store_unreadable
+    try:
+        return store_unreadable()
+    except Exception:  # noqa: BLE001 - un controllo di stato non blocca le Impostazioni
+        return False
+
+
 def _validate_secret(secret: str) -> None:
     config_service.validate_secret(secret)
 
@@ -551,6 +560,7 @@ def snapshot(project_root: Path) -> dict[str, Any]:
             "parallel_macros": getattr(cfg.rewrite, "parallel_macros", 4),
         },
         "secrets_encrypted": default_store_path().is_file(),
+        "secrets_unreadable": _secrets_unreadable(),
         "data_dir": _data_dir(),
         # Primo avvio: senza connessioni non gira niente, la SPA porta alla configurazione
         # guidata finché non se ne crea una o si sceglie "Configura dopo" (avviso setup_wizard).

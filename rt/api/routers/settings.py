@@ -232,6 +232,8 @@ class Settings(BaseModel):
     ordine_stati_studio: List[str] = Field(default_factory=lambda: ["da-imparare", "in-apprendimento", "appreso", "ignorata"], description="Ordine di tutti gli stati di studio")
     rewrite: RewriteSettings = Field(default_factory=RewriteSettings, description="Configurazione della rielaborazione")
     secrets_encrypted: bool = Field(description="True se i segreti sono nell'archivio cifrato (rt secrets init)")
+    secrets_unreadable: bool = Field(False, description="True se l'archivio cifrato c'è ma non si apre: "
+                                                        "le chiavi nuove finiscono nel .env non cifrato")
     data_dir: Optional[str] = Field(None, description="Cartella dati in uso da questo processo: rt.db e media/")
     setup_required: bool = Field(False, description="True se manca un passo obbligatorio della configurazione e la SPA "
                                                     "apre la configurazione guidata (oggi nessuno: le lezioni stanno "

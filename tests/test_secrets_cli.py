@@ -238,6 +238,25 @@ def test_set_secret_uses_store_when_initialized(workdir):
     os.environ.pop("DEEPSEEK_API_KEY", None)
 
 
+def test_set_secret_falls_back_to_env_when_store_unreadable(workdir, fake_keyring):
+    secrets_service.init_store()
+    store_file = secrets_service.store().path
+    # Un'altra chiave master nel portachiavi: l'archivio c'è ma non si apre.
+    fake_keyring[("rt", sec.keyring_account_name())] = sec.generate_master_key()
+    sec.invalidate_master_key_cache()
+    assert sec.store_unreadable() is True
+    assert config_service.set_secret("DEEPSEEK_API_KEY", "sk-deepseek-123456789") == "env"
+    assert 'DEEPSEEK_API_KEY="sk-deepseek-123456789"' in (workdir / ".env").read_text(encoding="utf-8")
+    assert store_file.is_file()
+    os.environ.pop("DEEPSEEK_API_KEY", None)
+
+
+def test_store_readable_is_not_flagged(workdir):
+    assert sec.store_unreadable() is False
+    secrets_service.init_store()
+    assert sec.store_unreadable() is False
+
+
 def test_web_telegram_settings_keep_chat_id_in_env(workdir):
     from rt.services import settings_service as settings
     secrets_service.init_store()

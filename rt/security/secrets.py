@@ -472,11 +472,33 @@ def _read_cached(store: EncryptedFileSecretStore) -> Dict[str, str]:
     with _lock:
         hit = _cache.get(key)
         if hit and hit[0] == stamp:
+            if isinstance(hit[1], SecretStoreError):
+                raise hit[1]
             return hit[1]
-    values = store.get_all()
+    try:
+        values = store.get_all()
+    except SecretStoreError as exc:
+        # Anche il fallimento resta in memoria: chi chiede lo stato non rilegge il portachiavi.
+        with _lock:
+            _cache[key] = (stamp, exc)
+        raise
     with _lock:
         _cache[key] = (stamp, values)
     return values
+
+
+def store_unreadable(project_root: Optional[PathLike] = None) -> bool:
+    """True se secrets.enc c'è ma non si apre (chiave master diversa o file rovinato)."""
+    path = default_store_path(project_root)
+    if not path.is_file():
+        return False
+    try:
+        _read_cached(EncryptedFileSecretStore(path))
+    except SecretStoreError:
+        return True
+    except OSError:
+        return False
+    return False
 
 
 def _warn_once(key: str, message: str) -> None:
