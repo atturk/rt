@@ -32,7 +32,7 @@ La sessione finisce quando ogni sua unità ha ricevuto uno stato diverso da **Da
 
 Nella barra delle unità, mentre studi, la bandierina :icona-flag-triangle-right: segna la fine della sessione: dopo l'ultima unità, verde, e gialla con la bussola quando la pausa è pronta. Cliccandola apri la bussola. Si spegne da **Impostazioni › Aspetto e lettura › Sessioni e pause**.
 
-Nella modalità zen la barra non si vede: in basso a destra :icona-flag-triangle-right: e un numero dicono quante unità mancano alla pausa. Quando la pausa è pronta diventa una bandierina gialla **Pausa**: cliccandola esci dallo zen e apri la bussola. I due avvisi si spengono separatamente da **Impostazioni › Aspetto e lettura › Sessioni e pause**.
+Nella modalità zen la bandierina :icona-flag-triangle-right: sta in alto a sinistra, accanto allo stato dell'unità, con il numero di unità che mancano alla pausa. Quando la pausa è pronta diventa gialla: cliccandola esci dallo zen e apri la bussola. I due avvisi si spengono separatamente da **Impostazioni › Aspetto e lettura › Sessioni e pause**.
 
 ## Pausa
 

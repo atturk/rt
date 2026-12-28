@@ -74,7 +74,7 @@ Aprendo lo Studio, RT salta le unità **Appresa** e **Ignorata**. Le frecce inve
 > [!NOTE]
 > Ogni messaggio è una richiesta al fornitore e si paga. Il modello si sceglie in **Impostazioni › Modelli e connessioni**, alla riga **Chat dello Studio**. Se non lo scegli, RT usa quello della Verifica.
 
-La chat funziona anche in modalità zen: **C** o l'icona della chat nella barra in alto. Nella lettura veloce non si apre.
+La chat funziona anche in modalità zen: aprila e chiudila con **C**. Nella lettura veloce non si apre.
 
 ## Domande su questa unità
 
@@ -90,11 +90,13 @@ Sopra e sotto la parola c'è il testo intorno, il **muro di testo**: righe piene
 
 ## Modalità zen
 
-**Z** nasconde tutto tranne il testo. Porta il mouse in cima alla finestra per vedere la barra: stato, domande, player, chat, titolo dell'unità, **Impostazioni zen** e **Esci dalla modalità zen**. Esci anche con **Z** o **Esc**.
+**Z** nasconde tutto tranne il testo. Porta il mouse in cima alla finestra per vedere la barra: stato, bandierina della sessione, titolo dell'unità, **Impostazioni zen** e **Esci dalla modalità zen**. Esci anche con **Z** o **Esc**.
+
+Domande, player e chat non hanno un pulsante nella barra: aprili con **D**, **P** e **C**. Le altre scorciatoie dello Studio funzionano anche in zen, vedi [Scorciatoie](/guida/scorciatoie#studio). La :icona-info: in **Impostazioni zen** porta lì.
 
 In **Impostazioni zen**:
 
-- **Modalità Irlen** colora lo sfondo: Pesca, Menta o Pergamena. Alcuni colori dell'evidenziatore si vedono poco.
+- **Sfondo Irlen**: un tondino per colore (pesca, menta, pergamena) e uno barrato per spegnerlo. Alcuni colori dell'evidenziatore si vedono poco.
 - **Margini** sceglie lo spazio ai lati del testo, in percentuale della finestra. **Automatici** tiene la colonna normale.
 - **Stato dell'unità sempre visibile** lascia l'icona dello stato in alto anche a barra chiusa.
 

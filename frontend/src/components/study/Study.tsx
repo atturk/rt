@@ -59,7 +59,7 @@ import { studyFontStack, useStudyFont, useStudyTextScale, useZenMargins } from '
 import { useRsvpLayout, useZenLayout, useStudyZen } from '@/lib/zen'
 import { cn } from '@/lib/utils'
 import { HIGHLIGHT_COLORS, useStudyHighlighter, type HighlightMode } from './highlights'
-import { ZenHeader } from './ZenHeader'
+import { ZenHeader, type ZenPauseFlag } from './ZenHeader'
 import { SpeedReader } from './SpeedReader'
 import { ReturnMark } from './ReturnMark'
 import { wordRange, type Word } from './rsvp'
@@ -1051,10 +1051,6 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   return (
     <>
       {returnMark && !speedReading && <ReturnMark key={returnMark.id} range={returnMark.range} onDone={() => setReturnMark(null)} />}
-      {zenActive && !onlyUnits && (
-        <ZenSessionChip plan={plan} count={zenPauseCount} ready={zenPauseReady}
-          onOpen={() => { toggleZen(); setSelection(null); setPredictionsOpen(true); window.scrollTo?.({ top: 0 }) }} />
-      )}
       {reading && !zenActive && !speedReading && lessonJump.jump && <LessonJumpTab neighbors={lessonNeighbors((allLessons.data ?? lessons) as Lesson[], lesson!.id, { readyOnly: true })}
         side={lessonJump.jump.side} sequence={lessonJump.jump.sequence} paused={lessonJump.paused} onPause={lessonJump.pause} onResume={lessonJump.resume}
         onJump={(target, side) => navigate(`/studio/lezione/${target.id}`, { state: { enter: side === 'left' ? 'last' : 'first', zen: zenMode } })} />}
@@ -1092,12 +1088,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             irlen={rsvpPrefs.irlen} onIrlen={irlen => setRsvpPrefs({ ...rsvpPrefs, irlen })}
             hasNonYellowHighlight={Boolean(textRoot?.querySelector('.rt-hl-1, .rt-hl-2, .rt-hl-3, .rt-hl-4'))}
             status={live.status ?? 'da-imparare'}
-            hasAudio={hasAudio}
-            audioOpen={audioPlayerOpen}
-            onToggleAudio={() => setAudioPlayerOpen((v) => !v)}
-            onReview={review}
-            chatOpen={chatOpen}
-            onToggleChat={() => { setSelection(null); setChatOpen((v) => !v) }}
+            pauseFlag={onlyUnits ? null : zenPauseFlag(plan, zenPauseCount, zenPauseReady,
+              () => { toggleZen(); setSelection(null); setPredictionsOpen(true); window.scrollTo?.({ top: 0 }) })}
             onStatus={() => {
               const next = changeStatus()
               if (next) {
@@ -1488,41 +1480,16 @@ function sessionEndFlag(plan: StudyPlan | undefined): { unitId: string; label: s
   }
 }
 
-/** In zen la bussola non si vede: in basso a destra quante unità mancano alla pausa, e la bandierina
- * gialla quando la pausa è pronta (un clic esce dallo zen e apre la bussola). */
-function ZenSessionChip({ plan, count, ready, onOpen }: {
-  plan: StudyPlan | undefined; count: boolean; ready: boolean; onOpen: () => void
-}) {
+/** In zen la bussola non si vede: la bandierina nella barra zen dice quante unità mancano alla pausa
+ * e diventa gialla quando la pausa è pronta (un clic esce dallo zen e apre la bussola). */
+function zenPauseFlag(plan: StudyPlan | undefined, count: boolean, ready: boolean, onOpen: () => void): ZenPauseFlag | null {
   const session = plan?.session
   if (!session) return null
-  const pause = plan.compass === 'pausa'
-  if (pause && ready) {
-    return (
-      <Tooltip content="Pausa pronta · apri la bussola">{(trigger) => (
-        <button {...trigger} type="button" onClick={onOpen} aria-label="Pausa pronta: apri la bussola"
-          className="rt-zen-pause fixed bottom-4 right-4 z-40 inline-flex items-center gap-1.5 rounded-full bg-study-pause px-3 py-1.5 text-meta font-medium text-study-pause-foreground shadow-sm"
-          data-testid="zen-pause-ready">
-          <FlagTriangleRight className="size-4 fill-current" aria-hidden />Pausa
-        </button>
-      )}</Tooltip>
-    )
-  }
-  if (pause || !count || session.completed_at) return null
+  if (plan.compass === 'pausa') return ready ? { left: 0, minutes: session.pause_minutes ?? null, ready: true, onOpen } : null
+  if (!count || session.completed_at) return null
   const done = new Set([...session.done_unit_ids, ...session.excluded_unit_ids])
   const left = session.unit_ids.filter((id) => !done.has(id)).length
-  if (left === 0) return null
-  const label = session.pause_minutes
-    ? `${left === 1 ? 'Manca 1 unità' : `Mancano ${left} unità`} alla pausa`
-    : `${left === 1 ? 'Manca 1 unità' : `Mancano ${left} unità`} alla fine della sessione`
-  return (
-    <Tooltip content={label}>{(trigger) => (
-      <span {...trigger} aria-label={label}
-        className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-1 rounded-full bg-background/80 px-2.5 py-1 text-meta tabular-nums text-muted-foreground"
-        data-testid="zen-pause-count">
-        <FlagTriangleRight className="size-3.5" aria-hidden />{left}
-      </span>
-    )}</Tooltip>
-  )
+  return left ? { left, minutes: session.pause_minutes ?? null, ready: false, onOpen } : null
 }
 
 function Dots({

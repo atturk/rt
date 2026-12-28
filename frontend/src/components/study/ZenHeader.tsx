@@ -1,7 +1,7 @@
-import { Brain, Headphones, SlidersHorizontal, X } from 'lucide-react'
-import { ChatSparkIcon } from './ChatSparkIcon'
+import { FlagTriangleRight, Info, SlidersHorizontal, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { Tooltip } from '@/components/ui/tooltip'
+import { openGuide } from '@/lib/guide'
 import { IconButton } from '@/components/ui/icon-button'
 import { Modal } from '@/components/ui/modal'
 import { Switch } from '@/components/ui/switch'
@@ -14,21 +14,25 @@ import { cn } from '@/lib/utils'
 import { IrlenWarningModal } from './IrlenWarningModal'
 
 /** La barra segue il mouse e il focus, mai lo scroll del testo. */
+/** Bandierina della sessione nella barra zen: unità che mancano alla pausa, gialla a pausa pronta. */
+export type ZenPauseFlag = { left: number; minutes: number | null; ready: boolean; onOpen: () => void }
+
+const IRLEN_SWATCHES = [
+  { value: null, label: 'Spenta', color: 'var(--background)' },
+  { value: 'pesca', label: 'Pesca', color: '#f6dcc8' },
+  { value: 'menta', label: 'Menta', color: '#d5eee2' },
+  { value: 'pergamena', label: 'Pergamena', color: '#efe4c7' },
+] as const
+
 export function ZenHeader({
-  title, settings, onSettings, onExit, irlen, onIrlen, hasNonYellowHighlight, status, onStatus,
-  hasAudio, audioOpen, onToggleAudio, onReview, chatOpen, onToggleChat,
+  title, settings, onSettings, onExit, irlen, onIrlen, hasNonYellowHighlight, status, onStatus, pauseFlag,
 }: {
   title: string; settings: boolean; onSettings: (open: boolean) => void; onExit: () => void
   irlen: RsvpPreference['irlen']; onIrlen: (value: RsvpPreference['irlen']) => void
   hasNonYellowHighlight?: boolean
   status?: StudyStatus
   onStatus?: () => void
-  hasAudio?: boolean
-  audioOpen?: boolean
-  onToggleAudio?: () => void
-  onReview?: () => void
-  chatOpen?: boolean
-  onToggleChat?: () => void
+  pauseFlag?: ZenPauseFlag | null
 }) {
   const [prefs, setPrefs] = useRsvpPrefs()
   const [zenMargins, setZenMargins] = useZenMargins()
@@ -83,66 +87,77 @@ export function ZenHeader({
       data-testid="zen-status"
     />
   )
+  const flagLabel = pauseFlag
+    ? pauseFlag.ready ? 'Pausa pronta · apri la bussola'
+      : `${pauseFlag.left === 1 ? 'Manca 1 unità' : `Mancano ${pauseFlag.left} unità`} ${pauseFlag.minutes ? `alla pausa di ${pauseFlag.minutes} minuti` : 'alla fine della sessione'}`
+    : ''
+  // La bandierina resta visibile anche con la barra chiusa, accanto allo stato, come lui.
+  const renderFlag = (pinned: boolean) => pauseFlag && (
+    <Tooltip content={flagLabel} describe={false}>{(trigger) => (
+      <button {...trigger} type="button" onClick={pauseFlag.onOpen} aria-label={flagLabel}
+        className={cn('inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-meta tabular-nums transition-colors',
+          pauseFlag.ready ? 'rt-zen-pause bg-study-pause text-study-pause-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+          pinned && 'rt-zen-flag', pinned && !barOpen && !pauseFlag.ready && 'bg-background/80')}
+        style={pinned ? { left: 'calc(0.75rem + 2.25rem)' } : undefined}
+        onPointerEnter={pinned ? event => { if (event.pointerType === 'mouse') show() } : undefined}
+        onPointerLeave={pinned ? event => {
+          if (!(event.relatedTarget instanceof Element && bar.current?.contains(event.relatedTarget))) leave()
+        } : undefined}
+        data-testid="zen-pause-flag" data-pause={pauseFlag.ready || undefined}>
+        <FlagTriangleRight className={cn('size-4', pauseFlag.ready && 'fill-current')} aria-hidden />
+        {!pauseFlag.ready && pauseFlag.left}
+      </button>
+    )}</Tooltip>
+  )
   return <>
     <div className="rt-zen-hot" data-testid="zen-hot" aria-hidden />
     {pinnedStatus && renderStatusButton(true)}
+    {pinnedStatus && renderFlag(true)}
     <div ref={bar} className="rt-zen-bar flex items-center gap-2 bg-background px-3" data-open={barOpen || undefined}
       data-testid="zen-bar" onPointerEnter={event => { if (event.pointerType === 'mouse') show() }}
       onPointerLeave={event => {
-        if (!(event.relatedTarget instanceof Element && event.relatedTarget.closest('.rt-zen-status'))) leave()
+        if (!(event.relatedTarget instanceof Element && event.relatedTarget.closest('.rt-zen-status, .rt-zen-flag'))) leave()
       }}
       onFocusCapture={show} onBlurCapture={leave}>
       {onStatus && (prefs.zenStatusPinned ? (
         <span className="size-7 min-w-7 shrink-0" aria-hidden />
       ) : renderStatusButton(false))}
-      {onReview && (
-        <IconButton
-          label="Domande su questa unità · D"
-          icon={Brain}
-          className="size-7 min-w-7 [&_svg]:size-4"
-          onClick={onReview}
-          data-testid="zen-unit-questions-btn"
-        />
-      )}
-      {hasAudio && onToggleAudio && (
-        <IconButton
-          label={audioOpen ? 'Chiudi player audio · P' : 'Player audio · P'}
-          icon={Headphones}
-          active={audioOpen}
-          aria-expanded={audioOpen}
-          className="size-7 min-w-7 [&_svg]:size-4"
-          onClick={onToggleAudio}
-          data-testid="zen-audio-player-btn"
-        />
-      )}
-      {onToggleChat && (
-        <IconButton
-          label={chatOpen ? 'Chiudi chat · C' : 'Chat · C'}
-          icon={ChatSparkIcon}
-          active={chatOpen}
-          aria-pressed={chatOpen}
-          className="size-7 min-w-7 [&_svg]:size-4"
-          onClick={onToggleChat}
-          data-testid="zen-chat-btn"
-        />
-      )}
+      {pinnedStatus ? pauseFlag && <span className="h-7 w-12 shrink-0" aria-hidden /> : renderFlag(false)}
       <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">{title}</span>
       <IconButton label="Impostazioni zen" icon={SlidersHorizontal} aria-expanded={settings} onClick={() => onSettings(!settings)} />
       <IconButton label="Esci dalla modalità zen · Z" icon={X} onClick={onExit} />
     </div>
-    <Modal open={settings} onClose={() => onSettings(false)} title="Impostazioni zen" testId="zen-settings"
+    <Modal open={settings} onClose={() => onSettings(false)} testId="zen-settings"
+      title={<span className="inline-flex items-center gap-1.5">Impostazioni zen
+        <Tooltip content="La maggior parte delle funzioni dello Studio è disponibile come scorciatoia. Clicca per aprire la guida.">{(trigger) => (
+          <button {...trigger} type="button" aria-label="Scorciatoie dello Studio e della modalità zen"
+            className="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={() => { onSettings(false); openGuide('scorciatoie#studio') }} data-testid="zen-shortcuts-info">
+            <Info className="size-4" aria-hidden />
+          </button>
+        )}</Tooltip></span>}
       className="max-md:mb-0 max-md:w-full max-md:rounded-b-none">
-      <p className="mb-2 mt-4 text-meta text-muted-foreground">Modalità Irlen</p>
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Modalità Irlen">
-        {([null, 'pesca', 'menta', 'pergamena'] as const).map(value => <Button key={value ?? 'off'} size="sm"
-          variant={irlen === value ? 'outline' : 'ghost'} aria-pressed={irlen === value} onClick={() => {
-            if (value !== null && irlen === null && prefs.irlenHighlightWarning && hasNonYellowHighlight) {
-              setShowWarning(true)
-            }
-            onIrlen(value)
-          }}>
-          {value === null ? 'Spenta' : value === 'pesca' ? 'Pesca' : value === 'menta' ? 'Menta' : 'Pergamena'}
-        </Button>)}
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <span className="text-meta text-muted-foreground" id="zen-irlen-label">Sfondo Irlen</span>
+        <div className="flex items-center gap-2" role="radiogroup" aria-labelledby="zen-irlen-label">
+          {IRLEN_SWATCHES.map(({ value, label, color }) => (
+            <Tooltip key={label} content={label} describe={false}>{(trigger) => (
+              <button {...trigger} type="button" role="radio" aria-checked={irlen === value} aria-label={label}
+                className={cn('relative size-7 rounded-full border transition-shadow',
+                  irlen === value ? 'ring-2 ring-foreground ring-offset-2 ring-offset-card' : 'hover:ring-2 hover:ring-border hover:ring-offset-2 hover:ring-offset-card')}
+                style={{ background: color }}
+                data-testid={`zen-irlen-${value ?? 'off'}`}
+                onClick={() => {
+                  if (value !== null && irlen === null && prefs.irlenHighlightWarning && hasNonYellowHighlight) {
+                    setShowWarning(true)
+                  }
+                  onIrlen(value)
+                }}>
+                {value === null && <span className="absolute inset-[5px] rotate-45 border-l border-muted-foreground/60" style={{ left: '50%' }} aria-hidden />}
+              </button>
+            )}</Tooltip>
+          ))}
+        </div>
       </div>
       <div className="mt-4 flex items-center justify-between gap-3">
         <label htmlFor="zen-margins" className="text-meta text-muted-foreground">Margini</label>

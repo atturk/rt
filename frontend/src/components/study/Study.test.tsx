@@ -1076,16 +1076,17 @@ describe('Previsioni prima dello studio', () => {
     try {
       renderStudy()
       fireEvent.click(screen.getByRole('button', { name: /^Unità 1:/ }))
-      expect(screen.queryByTestId('zen-pause-count')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('zen-pause-flag')).not.toBeInTheDocument()
       fireEvent.keyDown(window, { key: 'z' })
-      expect(screen.getByTestId('zen-pause-count')).toHaveAccessibleName('Manca 1 unità alla pausa')
+      expect(screen.getByTestId('zen-pause-flag')).toHaveAccessibleName('Manca 1 unità alla pausa di 10 minuti')
+      expect(screen.getByTestId('zen-pause-flag')).not.toHaveAttribute('data-pause')
       cleanup()
       PLAN.data = { compass: 'pausa', session: { ...session, done_unit_ids: ['1.1', '1.2'], completed_at: '2026-12-28T09:00:00Z' }, history: [], estimates: {}, rate: { source: 'generale', wpm: 180 } }
       renderStudy()
       fireEvent.click(screen.getByRole('button', { name: /^Unità 1:/ }))
       fireEvent.keyDown(window, { key: 'z' })
-      expect(screen.queryByTestId('zen-pause-count')).not.toBeInTheDocument()
-      fireEvent.click(screen.getByTestId('zen-pause-ready'))
+      expect(screen.getByTestId('zen-pause-flag')).toHaveAttribute('data-pause', 'true')
+      fireEvent.click(screen.getByTestId('zen-pause-flag'))
       expect(screen.getByTestId('study')).not.toHaveAttribute('data-zen')
       expect(screen.getByTestId('study-predictions')).toBeInTheDocument()
     } finally {
