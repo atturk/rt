@@ -24,7 +24,7 @@ import statistics
 import threading
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from rt.core.filelock import file_lock
 from rt.core.lesson_paths import lesson_path
@@ -475,6 +475,11 @@ def _notify_later(lesson_id: int, lesson_dir: str, session_id: str, delay: float
     timer.start()
 
 
+# Chi invia l'avviso di fine pausa (kind, testo): lo imposta l'interfaccia (rt/api con Telegram),
+# perché il motore non importa rt.telegram.
+pause_notifier: Optional[Callable[[str, str], Any]] = None
+
+
 def _pause_finished(lesson_id: int, lesson_dir: str, session_id: str) -> None:
     _TIMERS.pop(session_id, None)
     try:
@@ -492,9 +497,10 @@ def _pause_finished(lesson_id: int, lesson_dir: str, session_id: str) -> None:
                 return
         if not bool(_preference("study.pausa-telegram", True)):
             return
-        from rt.telegram.notify import send_notification
+        if pause_notifier is None:
+            return
         title = _lesson_title(lesson_id)
-        send_notification("pausa_finita", f"⏰ Pausa finita: fissa la prossima sessione di «{title}»." if title
+        pause_notifier("pausa_finita", f"⏰ Pausa finita: fissa la prossima sessione di «{title}»." if title
                           else "⏰ Pausa finita: fissa la prossima sessione.")
     except Exception:  # noqa: BLE001
         LOG.warning("Avviso di fine pausa non inviato", exc_info=True)

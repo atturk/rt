@@ -5,7 +5,15 @@ from fastapi import APIRouter, HTTPException, Path, Response
 
 from rt.api import schemas
 from rt.api.deps import Actor, LessonDir
-from rt.services import study_progress_service
+from rt.services import study_progress_service, study_sessions
+
+
+def _send_pause_notification(kind: str, text: str) -> bool:
+    from rt.telegram.notify import send_notification
+    return send_notification(kind, text)
+
+
+study_sessions.pause_notifier = _send_pause_notification
 
 router = APIRouter(tags=["studio"])
 UnitId = Annotated[str, Path(min_length=1, max_length=64)]
