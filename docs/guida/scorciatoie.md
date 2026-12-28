@@ -90,7 +90,7 @@ Personalizzabili, tranne Annulla, Ripeti e Cerca.
 
 | Tasto | Cosa fa |
 | --- | --- |
-| ⌘Invio | Invia la risposta scritta |
+| ⌘Invio | Invia la risposta scritta; mentre registri, ferma, trascrive e invia |
 
 ## Immagini e Archivio
 

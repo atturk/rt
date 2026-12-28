@@ -363,13 +363,24 @@ export function AnswerComposer({
         return
       }
       insertTranscript(transcribed)
+      if (source === 'mic' && submitAfterRef.current) setSubmitAfter(true)
     } catch (err) {
       if (generation !== generationRef.current) return
       setError(mapTranscribeError(err))
     } finally {
+      if (source === 'mic') submitAfterRef.current = false
       if (generation === generationRef.current) setPending(false)
     }
   }, [insertTranscript])
+
+  // ⌘Invio mentre registri: ferma, trascrive e invia. Il quadratino ferma e lascia il testo nel campo.
+  const submitAfterRef = useRef(false)
+  const [submitAfter, setSubmitAfter] = useState(false)
+  useEffect(() => {
+    if (!submitAfter) return
+    setSubmitAfter(false)
+    if (value.trim()) onSubmit()
+  }, [submitAfter, value, onSubmit])
 
   const stopRecording = useCallback(() => {
     clearMaxTimer()
@@ -387,6 +398,7 @@ export function AnswerComposer({
 
   const startRecording = async () => {
     setError(null)
+    submitAfterRef.current = false
     cancelledRef.current = false
     failedRef.current = false
     let localStream: MediaStream | null = null
@@ -462,6 +474,23 @@ export function AnswerComposer({
     }
   }
 
+  const stopAndSubmit = () => {
+    submitAfterRef.current = true
+    stopRecording()
+  }
+  useEffect(() => {
+    if (!recording) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.isComposing) return
+      e.preventDefault()
+      e.stopPropagation()
+      submitAfterRef.current = true
+      stopRecording()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [recording, stopRecording])
+
   const autoRecorded = useRef(false)
   useEffect(() => {
     if (!autoRecord || autoRecorded.current || !supported) return
@@ -490,7 +519,8 @@ export function AnswerComposer({
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
             e.preventDefault()
             e.stopPropagation()
-            if (value.trim() && !controlsDisabled) {
+            if (recording) stopAndSubmit()
+            else if (value.trim() && !controlsDisabled) {
               onSubmit()
             }
           }
@@ -527,7 +557,7 @@ export function AnswerComposer({
               isMicBusy
                 ? 'Trascrizione…'
                 : recording
-                  ? 'Ferma la registrazione'
+                  ? 'Ferma e trascrivi · ⌘Invio trascrive e invia'
                   : 'Rispondi a voce'
             }
             icon={isMicBusy ? LoaderCircle : recording ? Square : Mic}

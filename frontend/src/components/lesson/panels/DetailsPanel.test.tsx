@@ -370,6 +370,7 @@ it('Rifai la lezione: fasi mancanti con la Verifica, tutte le fasi con force', (
   render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
   const dialog = openRebuild()
   expect(within(dialog).getByTestId('rebuild-count')).toHaveTextContent('1 fase')
+  expect(within(dialog).queryByTestId('rebuild-study-reset')).not.toBeInTheDocument()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Includi la Verifica' }))
   expect(within(dialog).getByTestId('rebuild-count')).toHaveTextContent('2 fasi')
   fireEvent.click(within(dialog).getByTestId('rebuild-start'))
@@ -377,6 +378,7 @@ it('Rifai la lezione: fasi mancanti con la Verifica, tutte le fasi con force', (
 
   mutateRun.mockReset()
   fireEvent.click(within(dialog).getByTestId('rebuild-mode-all'))
+  expect(within(dialog).getByTestId('rebuild-study-reset')).toHaveTextContent('Bussola e stati delle unità ripartono da zero')
   fireEvent.click(within(dialog).getByTestId('rebuild-start'))
   expect(mutateRun).toHaveBeenCalledWith(expect.objectContaining({ type: 'run_pipeline', force: true }), expect.anything())
 })

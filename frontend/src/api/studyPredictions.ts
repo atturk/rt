@@ -35,6 +35,26 @@ export function useSavePrediction(lessonId: number) {
   })
 }
 
+/** «Dimentica la previsione»: l'unità torna senza previsione. */
+export function useForgetPrediction(lessonId: number) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (unitId: string) => {
+      await unwrap(api.DELETE('/api/v1/lessons/{lesson_id}/study/predictions/{unit_id}', {
+        params: { path: { lesson_id: lessonId, unit_id: unitId } },
+      }))
+      return unitId
+    },
+    onSuccess: (unitId) => {
+      client.setQueryData<PredictionList>(predictionKeys.lesson(lessonId), (old) => {
+        const units = { ...(old?.units ?? {}) }
+        delete units[unitId]
+        return { units, recalls: old?.recalls ?? {} }
+      })
+    },
+  })
+}
+
 /** Media dei tre punteggi, arrotondata. */
 export function predictionAverage(p: Pick<StudyPrediction, 'scores'>): number {
   const { copertura, correttezza, attinenza } = p.scores

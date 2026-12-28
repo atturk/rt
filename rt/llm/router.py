@@ -75,6 +75,9 @@ class RoutingEngine:
             raise ValueError(
                 "Nessuna configurazione di routing trovata per il job 'study_chat' né per il ripiego 'review'."
             )
+        if not job_cfg and clean_name == "study_prediction":
+            # Previsioni dello Studio: stesso modello dei ripassi, ma costi in una riga loro.
+            job_cfg = self.config.jobs.get("recall") or self.config.llm.get("recall")
         if job_cfg:
             return job_cfg
         default_job = self.config.jobs.get("default") or self.config.llm.get("default")

@@ -55,9 +55,10 @@ Ogni riga ha, da sinistra: lo stato dell'unità (il trattino colorato), il mirin
 | Icona | Cosa fa |
 | --- | --- |
 | :icona-type: **Scrivi la previsione** | Scrivi cosa ti aspetti dall'unità, poi **Confronta**. |
-| :icona-mic: **Previsione a voce** | La dici a voce; RT la trascrive nel campo. |
+| :icona-mic: **Previsione a voce** | La dici a voce. Il quadratino la trascrive nel campo; **⌘Invio** la trascrive e la confronta subito. |
 | :icona-eye: **Vedi la previsione** | Mostra cosa avevi scritto e quando. |
 | :icona-rotate-ccw: **Rifai la previsione** | La rifai da capo: resta solo l'ultima. |
+| :icona-trash-2: **Dimentica la previsione** | Mentre la rifai, accanto al tempo: cancella la previsione e l'unità torna senza. |
 
 Dopo **Confronta** la riga mostra tre anelli da 0 a 100. Passaci sopra per il nome.
 
@@ -115,6 +116,18 @@ RT conta solo il tempo attivo: finestra in primo piano e mouse, tastiera o rotel
 ### Riepilogo della lezione
 
 Quando tutte le unità sono **Apprese**, o in uno stato con **Considera come appresa** (le ignorate non contano), in cima compare **Lezione finita**: sessioni con tempo vero, stima e giorno, pause fatte e media delle previsioni. :icona-brain: **Ripassa la lezione** apre il ripasso di tutta la lezione.
+
+### Quando rifai la lezione
+
+Le unità hanno un numero di posto (1.1, 1.2…). Con una scaletta nuova lo stesso numero può indicare un'altra unità, così previsioni, sessione e stati delle unità ripartono da zero:
+
+| Cosa rifai | Bussola e stati |
+| --- | --- |
+| **Rifai la lezione…** con **Tutte le fasi**, **Tutto da capo** o fonti nuove | Ripartono da zero, se la scaletta cambia. **Rifai la lezione** lo avvisa. |
+| **Estendi**, **Ricostruisci** o la revisione della scaletta | Come sopra. |
+| Rielaborazione di singole unità | Restano. |
+
+Quelli di prima restano nella versione di prima: ripristinandola da **Versioni** tornano anche loro.
 
 ### Un esempio
 

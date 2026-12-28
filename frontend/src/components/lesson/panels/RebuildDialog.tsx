@@ -1,4 +1,4 @@
-import { AudioLines, FileText, FolderInput, Image as ImageIcon, Images, ListRestart, Mic, Paperclip, Play, Plus, RotateCw, ShieldCheck } from 'lucide-react'
+import { AudioLines, Compass, FileText, FolderInput, Image as ImageIcon, Images, ListRestart, Mic, Paperclip, Play, Plus, RotateCw, ShieldCheck } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import type { ArchiveLookup } from '@/api/archive'
@@ -8,6 +8,7 @@ import { SourcePreview } from '@/components/sources/SourcePreview'
 import type { PendingMark } from '@/components/sources/pageMarks'
 import { createPdfSession } from '@/lib/pdf'
 import { sourceReasons } from '@/lib/sourceDefaults'
+import { Alert } from '@/components/ui/alert'
 import { IconButton } from '@/components/ui/icon-button'
 import { LinkMenuButton } from '@/components/ui/menu'
 import { Modal } from '@/components/ui/modal'
@@ -211,6 +212,8 @@ export function RebuildDialog({
   const mediaUnits = [...Object.keys(unitMedia?.macro ?? {}), ...Object.keys(unitMedia?.unita ?? {})]
   const panelItems = (unitMedia?.documenti.length ?? 0) + (unitMedia?.immagini.length ?? 0)
   const sourcesOn = asSources && mode === 'zero' && panelItems > 0
+  // Una scaletta nuova cambia le unità dietro gli stessi numeri: bussola e stati ripartono da zero.
+  const newOutline = mode !== 'missing' || freshSources || statuses.outline !== 'VALID'
   const rewrites = mode !== 'missing' || freshSources || statuses.rewrite !== 'VALID'
   const contextReason = sourcesOn ? 'Le immagini entrano già come fonti'
     : mediaCount === 0 ? 'Usa come contesto: nessuna immagine messa nelle unità'
@@ -289,6 +292,17 @@ export function RebuildDialog({
             onClick={() => setMode('zero')}
           />
         </div>
+
+        {newOutline && (
+          <Tooltip content="Con una scaletta nuova previsioni, sessione e stati delle unità ripartono da zero. Restano nella versione di prima: ripristinandola tornano anche loro.">
+            {(trigger) => (
+              <Alert {...trigger} tone="warning" className="flex items-center gap-2 py-2 text-meta" data-testid="rebuild-study-reset">
+                <Compass className="size-4 shrink-0" aria-hidden />
+                Bussola e stati delle unità ripartono da zero
+              </Alert>
+            )}
+          </Tooltip>
+        )}
 
         {sourcesOn && unitMedia && (
           <MediaSourcesSection

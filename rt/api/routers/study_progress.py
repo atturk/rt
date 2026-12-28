@@ -60,6 +60,14 @@ def save_prediction(lesson_id: int, unit_id: UnitId, body: schemas.StudyPredicti
         raise ApiError(502, "prediction_failed", "Non sono riuscito a confrontare la previsione con il testo: riprova tra poco.")
 
 
+@router.delete("/lessons/{lesson_id}/study/predictions/{unit_id}", status_code=204,
+               summary="Dimentica la previsione di un'unità")
+def forget_prediction(lesson_id: int, unit_id: UnitId, _dir: LessonDir, _actor: Actor):
+    from rt.services import study_prediction
+    study_prediction.forget_prediction(_dir, unit_id)
+    return Response(status_code=204)
+
+
 @router.get("/study/statuses/{status_id}/usage", response_model=schemas.StatusUsage,
             summary="Numero di unità con questo stato")
 def status_usage(status_id: str, _actor: Actor):

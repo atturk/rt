@@ -13,6 +13,7 @@ import { RecallAfterUnit, StudyPredictions } from './StudyPredictions'
 const state = vi.hoisted(() => ({
   units: {} as Record<string, StudyPrediction>,
   mutate: vi.fn(),
+  forget: vi.fn(),
 }))
 
 const plan = vi.hoisted(() => ({ data: undefined as unknown, setSession: vi.fn(), setPause: vi.fn(), start: vi.fn(), skip: vi.fn(), clear: vi.fn(), seen: vi.fn() }))
@@ -33,6 +34,7 @@ vi.mock('@/api/studyPredictions', async (importOriginal) => {
     ...actual,
     useStudyPredictions: () => ({ data: { units: state.units, recalls: {} }, isError: false }),
     useSavePrediction: () => ({ mutate: state.mutate, reset: vi.fn(), isPending: false, isError: false }),
+    useForgetPrediction: () => ({ mutate: state.forget, isPending: false }),
   }
 })
 
@@ -168,6 +170,18 @@ describe('Pagina delle previsioni', () => {
     expect(screen.getByTestId('prediction-text')).toHaveTextContent('Parlerà di acidi')
     fireEvent.click(within(row).getByTestId('prediction-redo'))
     expect(within(row).getByTestId('prediction-input')).toHaveValue('')
+  })
+
+  it('rifacendo la previsione il cestino accanto ai minuti la dimentica', () => {
+    state.units = { '1.1': prediction('1.1', [60, 90, 75]) }
+    wrap(<StudyPredictions lessonId={1} title="Lezione" units={UNITS} onStart={() => {}} />)
+    const row = screen.getAllByTestId('prediction-row')[0]
+    expect(within(row).queryByTestId('prediction-forget')).not.toBeInTheDocument()
+    fireEvent.click(within(row).getByTestId('prediction-redo'))
+    expect(within(row).getByTestId('prediction-forget')).toHaveAccessibleName('Dimentica la previsione')
+    fireEvent.click(within(row).getByTestId('prediction-forget'))
+    expect(state.forget).toHaveBeenCalledWith('1.1', expect.anything())
+    expect(within(screen.getAllByTestId('prediction-row')[1]).queryByTestId('prediction-forget')).not.toBeInTheDocument()
   })
 })
 

@@ -115,6 +115,8 @@ Accanto al pulsante:
 
 Puoi anche scrivere un commento per l'IA. Scaletta e rielaborazione rifatte costano di nuovo. Le versioni precedenti restano in **Versioni**.
 
+Quando la scelta rifà la scaletta, un avviso :icona-compass: ricorda che bussola e stati delle unità ripartono da zero; restano nella versione di prima ([Studio](/guida/studio#quando-rifai-la-lezione)).
+
 Mentre una lavorazione è in corso, o mentre modifichi il testo, i pulsanti sono grigi.
 
 ## Job

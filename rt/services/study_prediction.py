@@ -166,7 +166,7 @@ def _llm_scores(title: str, text: str, prediction: str, lesson_dir: str, unit_id
     prompt = f"TITOLO DELL'UNITÀ:\n{title}\n\nTESTO DELL'UNITÀ:\n{text}\n\n{_label(kind)} DELLO STUDENTE:\n{prediction}"
     res = LLMClient(force_mock=False, interactive=True).call_structured(
         prompt=prompt, system_prompt=effective_system("study_prediction_llm"), response_model=PredictionScores,
-        job_name="recall", unit_id=unit_id, lesson_dir=lesson_dir)
+        job_name="study_prediction", unit_id=unit_id, lesson_dir=lesson_dir)
     return res.model_dump()
 
 
@@ -197,4 +197,14 @@ def save_prediction(lesson_dir: str, unit_id: str, prediction: str, is_voice: bo
         data[KINDS[kind]][unit_id] = record
         _save(lesson_dir, data)
     return {"unit_id": unit_id, **record}
+
+
+def forget_prediction(lesson_dir: str, unit_id: str) -> bool:
+    """«Dimentica la previsione»: l'unità torna senza previsione. False se non ce n'era una."""
+    with _lock(lesson_dir):
+        data = _load_all(lesson_dir)
+        if data["units"].pop(unit_id, None) is None:
+            return False
+        _save(lesson_dir, data)
+    return True
 

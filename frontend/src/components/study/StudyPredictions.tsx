@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Brain, Check, ChevronRight, Clock, Compass, Eye, EyeOff, Info, LoaderCircle, Mic, Play, Plus, RotateCcw, SkipForward, Target, Type, X } from 'lucide-react'
+import { Brain, Check, ChevronRight, Clock, Compass, Eye, EyeOff, Info, LoaderCircle, Mic, Play, Plus, RotateCcw, SkipForward, Target, Trash2, Type, X } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { errorMessage } from '@/api/client'
 import { jobFinished, useJobStatus } from '@/api/jobStatus'
 import { recallKeys, useBatchQuestionStatus, useGenerateForUnits, useRecallQuestions, useRecallTypes, type RecallGenerateType, type StudyUnit } from '@/api/recall'
-import { predictionAverage, predictionDate, useSavePrediction, useStudyPredictions, type StudyPrediction } from '@/api/studyPredictions'
+import { predictionAverage, predictionDate, useForgetPrediction, useSavePrediction, useStudyPredictions, type StudyPrediction } from '@/api/studyPredictions'
 import {
   formatDuration, formatEstimate, planKeys, quickSession, RATE_SOURCE, useClearSession, useSetPause, useSetSession, useSkipPause, useStartPause,
   useStudyPlan, useSummarySeen, type StudyPlan, type StudySessionView,
@@ -334,6 +334,7 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
   onHover: () => void
 }) {
   const save = useSavePrediction(lessonId)
+  const forget = useForgetPrediction(lessonId)
   const [editing, setEditing] = useState<null | 'text' | 'voice'>(null)
   const [text, setText] = useState('')
   const [usedVoice, setUsedVoice] = useState(false)
@@ -370,6 +371,16 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
           <Tooltip content={rateNote}>{(trigger) => (
             <span {...trigger} className="w-16 shrink-0 text-right text-meta text-muted-foreground" data-testid="prediction-minutes">{formatEstimate(minutes)}</span>
           )}</Tooltip>
+        )}
+        {editing && prediction && !save.isPending && (
+          <IconButton
+            label="Dimentica la previsione"
+            icon={Trash2}
+            onClick={() => forget.mutate(unit.id, { onSuccess: () => setEditing(null) })}
+            unavailable={forget.isPending ? 'Dimentico…' : null}
+            className="text-muted-foreground hover:text-danger"
+            data-testid="prediction-forget"
+          />
         )}
         {save.isPending ? (
           <span role="status" className="ml-auto inline-flex items-center gap-2 text-meta text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden />Confronto…</span>
