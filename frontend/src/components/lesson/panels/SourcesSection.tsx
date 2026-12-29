@@ -735,7 +735,7 @@ export function SourcesSection({
                     isAudio && dragOverIndex === audioIdx && 'border-2 border-accent',
                   )}
                 >
-                  <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-1">
                   {/* Icona tipo */}
                   {s.tipo === 'audio' && <Mic className="size-4 shrink-0 text-muted-foreground" />}
                   {s.tipo === 'appunti' && <FileText className="size-4 shrink-0 text-muted-foreground" />}
@@ -821,7 +821,7 @@ export function SourcesSection({
                         {s.tipo === 'materiale' && s.pagine?.length ? <span className="text-meta text-muted-foreground">pag. {compressPages(s.pagine)}</span> : null}
                         {s.uso === 'integra' && <GitMerge className="size-3 text-muted-foreground" aria-label="Integra" />}
                         <ReliabilityShield level={s.affidabilita} />
-                        <span className="truncate font-medium">{isAudio && (s.parti?.length ?? 0) > 1 ? `Registrazione unita da ${s.parti?.length} parti` : s.nome}</span>
+                        <span className="line-clamp-2 wrap-anywhere font-medium">{isAudio && (s.parti?.length ?? 0) > 1 ? `Registrazione unita da ${s.parti?.length} parti` : s.nome}</span>
                       </>
                     )}
                   </div>
@@ -874,7 +874,7 @@ export function SourcesSection({
                   <IconButton
                     icon={X}
                     label={`Togli ${s.nome}`}
-                    className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                    className="text-muted-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
                     disabled={deleteMutation.isPending}
                     onClick={() => handleDeleteSource(s)}
                   />

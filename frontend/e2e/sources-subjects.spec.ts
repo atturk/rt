@@ -94,6 +94,7 @@ test.describe('fonte principale su touch', () => {
           const row = panel.getByTestId(`source-row-${id}`)
           const star = row.getByRole('button', { name: `Usa ${name} come fonte principale` })
           await expect(star).toHaveCSS('opacity', '1')
+          await expect(row.getByRole('button', { name: `Togli ${name}` })).toHaveCSS('opacity', '1')
           await expect(star).toHaveCSS('width', '44px')
           await expect(star).toHaveCSS('height', '44px')
           const filename = row.getByText(name, { exact: true })
