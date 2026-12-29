@@ -41,6 +41,7 @@ async function pages(page: Page): Promise<[string, string][]> {
 }
 
 async function expectNoViolations(page: Page, name: string) {
+  await expect(page.locator('button[title], a[title]'), `title nativi in "${name}"`).toHaveCount(0)
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
   const summary = results.violations.map(
     (v) => `${v.id} (${v.impact}): ${v.help}\n  ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join('\n  ')}`,
