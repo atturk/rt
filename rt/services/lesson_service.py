@@ -10,7 +10,7 @@ from datetime import datetime
 import os
 import re
 import threading
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from rt.core.lesson_paths import lesson_path
 from rt.storage import fs
@@ -112,6 +112,38 @@ def ensure_indexed(lesson_dirs: List[str]) -> Dict[str, int]:
 
 def lesson_id_for_dir(lesson_dir: str) -> Optional[int]:
     return ensure_indexed([lesson_dir]).get(os.path.realpath(os.path.abspath(lesson_dir)))
+
+
+def lesson_references(lesson_dirs: Iterable[Optional[str]]) -> Dict[str, Tuple[int, Optional[str]]]:
+    """Legge ID e titolo insieme. Indicizza su richiesta solo le cartelle reali sconosciute."""
+    from sqlalchemy import select
+
+    from rt.db.models import Lesson
+    from rt.db.repositories import normalize_lesson_path
+    from rt.db.session import read_scope
+
+    paths = {path: normalize_lesson_path(path) for path in set(lesson_dirs) if path}
+    if not paths:
+        return {}
+    db = _require_db()
+
+    def load(normalized_paths):
+        with read_scope(db) as session:
+            stmt = select(Lesson.path, Lesson.id, Lesson.titolo, Lesson.folder_name, Lesson.storage)
+            return {row.path: row for row in session.execute(stmt.where(Lesson.path.in_(normalized_paths)))}
+
+    rows = load(set(paths.values()))
+    missing = {path for path in paths.values() if path not in rows and os.path.isdir(path)}
+    if missing:
+        indexed = ensure_indexed(sorted(missing))
+        if indexed:
+            rows.update(load(indexed.keys()))
+    references = {}
+    for original, normalized in paths.items():
+        row = rows.get(normalized)
+        if row and (row.storage == fs.STORAGE_DB or os.path.isdir(normalized)):
+            references[original] = (row.id, (row.titolo or row.folder_name or "").strip() or None)
+    return references
 
 
 def known_lesson_dirs() -> List[str]:

@@ -461,15 +461,18 @@ def list_jobs(_actor: Actor, state: Optional[str] = Query(None), lesson_id: Opti
               limit: int = Query(50, ge=1, le=500),
               include_documents: bool = Query(False, description="Include i job automatici 'documents' non falliti")):
     from rt.services.jobs import ACTIVE_STATES
+    from rt.services.lesson_service import lesson_references
     lesson_path = None
     if lesson_id is not None:
         from rt.api.deps import lesson_dir as resolve
         lesson_path = resolve(lesson_id)
     state_filter = list(ACTIVE_STATES) if state == "active" else state
-    return [job_view(j) for j in queue().list(
+    jobs = queue().list(
         state=state_filter, lesson_id=lesson_path, limit=limit,
         exclude_non_failed_documents=not include_documents,
-    )]
+    )
+    lessons = lesson_references(j.lesson_path for j in jobs)
+    return [job_view(j, lessons) for j in jobs]
 
 
 def _get(job_id: str):
@@ -603,17 +606,17 @@ def stream_events(job_id: str, request: Request, _actor: Actor,
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-def _app_events(after: int, lessons: Dict[str, Optional[int]]) -> List[Tuple[int, str]]:
+def _app_events(after: int) -> List[Tuple[int, str]]:
     """Blocchi SSE degli eventi di tutti i job dopo after. Solo chi e cosa (job, tipo del job,
     lezione, tipo dell'evento): la web app rilegge dall'API le query interessate."""
-    from rt.services.lesson_service import lesson_id_for_dir
+    from rt.services.lesson_service import lesson_references
+    events = queue().events_since(after)
+    lessons = lesson_references(path for _, _, path in events)
     blocks = []
-    for event, job_type, lesson_path in queue().events_since(after):
-        # in cache solo se trovata: un'importazione crea la cartella della lezione a metà job
-        if lessons.get(event.job_id) is None:
-            lessons[event.job_id] = lesson_id_for_dir(lesson_path) if lesson_path and fs.isdir(lesson_path) else None
+    for event, job_type, lesson_path in events:
+        lesson_id, _ = lessons.get(lesson_path, (None, None))
         data = json.dumps({"id": event.id, "job_id": event.job_id, "job_type": job_type,
-                           "lesson_id": lessons[event.job_id], "type": event.type})
+                           "lesson_id": lesson_id, "type": event.type})
         blocks.append((event.id, f"id: {event.id}\nevent: job\ndata: {data}\n\n"))
     return blocks
 
@@ -632,11 +635,10 @@ async def app_sse_stream(after: int, keepalive: float = SSE_KEEPALIVE_SECONDS, p
     senza buchi. Asincrono: mentre aspetta non tiene un thread."""
     lifetime = SSE_APP_STREAM_SECONDS if lifetime is None else lifetime
     cursor = after
-    lessons: Dict[str, Optional[int]] = {}
     yield f"retry: 3000\nid: {cursor}\n\n"
     start = last_sent = time.monotonic()
     while time.monotonic() - start < lifetime and not _server_exiting(request):
-        blocks = await run_in_threadpool(_app_events, cursor, lessons)
+        blocks = await run_in_threadpool(_app_events, cursor)
         for cursor, block in blocks:
             yield block
         now = time.monotonic()

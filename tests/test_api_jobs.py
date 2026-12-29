@@ -531,3 +531,67 @@ def test_model_not_configured_returns_409_without_queueing_job(api_client, lesso
         assert "Impostazioni" in err["message"] or "servizio di IA" in err["message"], (url, err)
 
     assert len(api_client.get("/api/v1/jobs").json()) == jobs_before
+
+
+def test_recent_jobs_load_lesson_references_in_bulk(api_client, ws, rt_db):
+    from sqlalchemy import event
+
+    from rt.db.models import Lesson
+    from rt.db.session import session_scope
+    from rt.services.lesson_service import lesson_id_for_dir
+
+    queue = DbJobQueue(rt_db)
+    paths = [make_lesson(ws, f"2026-10-10_BIO_Lezione-{i}") for i in range(3)]
+    ids = [lesson_id_for_dir(path) for path in paths]
+    queue.enqueue("run_phase", paths[0], {})
+
+    def history(limit):
+        statements = []
+
+        def count(conn, cursor, statement, parameters, context, executemany):
+            if "FROM lessons" in statement:
+                statements.append(statement)
+
+        event.listen(rt_db.engine, "before_cursor_execute", count)
+        try:
+            response = api_client.get("/api/v1/jobs", params={"limit": limit})
+        finally:
+            event.remove(rt_db.engine, "before_cursor_execute", count)
+        assert response.status_code == 200
+        assert len(statements) == 1
+        return response.json()
+
+    assert history(1)[0]["lesson_id"] == ids[0]
+    with session_scope(rt_db) as session:
+        for i, lesson_id in enumerate(ids):
+            session.get(Lesson, lesson_id).titolo = f"Titolo aggiornato {i}"
+    for i in range(1, 100):
+        queue.enqueue("run_phase", paths[i % 3], {})
+    listed = history(100)
+    assert len(listed) == 100
+    assert {(item["lesson_id"], item["lesson_title"]) for item in listed} == {
+        (lesson_id, f"Titolo aggiornato {i}") for i, lesson_id in enumerate(ids)
+    }
+
+
+def test_app_events_resolve_lesson_created_during_import(ws, rt_db):
+    from rt.api.routers.jobs import _app_events
+    from rt.services.lesson_service import lesson_id_for_dir
+
+    queue = DbJobQueue(rt_db)
+    job_id = queue.enqueue("ingest_audio", None, {})
+    assert queue.claim("import-worker").id == job_id
+
+    def read(after):
+        blocks = _app_events(after)
+        return blocks[-1][0], [json.loads(block.split("data: ", 1)[1]) for _, block in blocks]
+
+    cursor, initial = read(0)
+    assert {item["lesson_id"] for item in initial} == {None}
+    path = make_lesson(ws, index=False)
+    queue.attach_lesson(job_id, path)
+    queue.add_event(job_id, "phase_started")
+    _, updated = read(cursor)
+    assert len(updated) == 1
+    assert updated[0]["lesson_id"] is not None
+    assert updated[0]["lesson_id"] == lesson_id_for_dir(path)
