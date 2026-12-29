@@ -104,7 +104,7 @@ function ListLoadError({ message, fetching, onRetry }: { message: string; fetchi
   return (
     <Alert tone="danger" className="flex flex-wrap items-center justify-between gap-2">
       <p>{message}</p>
-      <Button type="button" variant="outline" size="sm" disabled={fetching} onClick={onRetry}>
+      <Button type="button" variant="outline" size="sm" className="h-(--control-size)" disabled={fetching} onClick={onRetry}>
         {fetching ? 'Carico…' : 'Riprova'}
       </Button>
     </Alert>
@@ -603,7 +603,7 @@ export function SourcesSection({
                       type="button"
                       aria-expanded={photosOpen}
                       onClick={() => setPhotosOpen((v) => !v)}
-                      className="flex w-full cursor-pointer items-center gap-2 text-left text-body hover:text-primary"
+                      className="flex w-full cursor-pointer items-center gap-2 text-left text-body hover:text-link"
                     >
                       <ImageIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                       <span className="flex-1 truncate font-medium">Foto · {photoSources.length}</span>
@@ -620,7 +620,6 @@ export function SourcesSection({
                             <div
                               key={photo.id}
                               className="group/photo relative flex min-w-0 flex-col gap-1"
-                              title={photo.nome}
                               data-testid={`source-row-${photo.id}`}
                             >
                               <button
@@ -678,11 +677,11 @@ export function SourcesSection({
                                   </Tooltip>
                                 )}
                               </button>
-                              <div className="absolute right-1 top-1 opacity-0 transition-opacity group-hover/photo:opacity-100 group-focus-within/photo:opacity-100 focus-within:opacity-100">
+                              <div className="absolute right-1 top-1 [@media(hover:hover)]:opacity-0 transition-opacity group-hover/photo:opacity-100 group-focus-within/photo:opacity-100 focus-within:opacity-100">
                                 <LinkMenuButton
                                   icon={MoreHorizontal}
                                   label={`Opzioni ${photo.nome}`}
-                                  buttonClassName="size-6 min-w-6 bg-background/90 shadow-xs"
+                                  buttonClassName="md:size-6 md:min-w-6 bg-background/90 shadow-xs"
                                   items={[
                                     { label: 'Modifica', icon: Pencil, onSelect: () => setEditingSource(photo) },
                                     { label: "Nota per l'IA", icon: StickyNote, onSelect: () => { setEditingNoteSourceId(photo.id); setNoteDraft(photo.nota ?? '') } },
@@ -693,9 +692,11 @@ export function SourcesSection({
                                   ]}
                                 />
                               </div>
-                              <span className="truncate text-center text-meta text-muted-foreground tabular-nums" title={photo.nome}>
-                                {photoCaption(photo.nome)}
-                              </span>
+                              <Tooltip content={<span className="wrap-anywhere">{photo.nome}</span>}>
+                                {trigger => <span {...trigger} className="truncate text-center text-meta text-muted-foreground tabular-nums">
+                                  {photoCaption(photo.nome)}
+                                </span>}
+                              </Tooltip>
                             </div>
                           )
                         })}
@@ -919,24 +920,11 @@ export function SourcesSection({
             />
           )}
           {(versionsQuery.data ?? []).map((v) => {
-            const modeIcon =
-              v.modo === 'extend' ? (
-                <span className="text-sm font-bold text-muted-foreground" title="Estendi">
-                  +
-                </span>
-              ) : v.modo === 'rebuild' ? (
-                <span title="Ricostruisci">
-                  <RotateCw className="size-3.5 text-muted-foreground" />
-                </span>
-              ) : v.modo === 'restore' ? (
-                <span title="Ripristino">
-                  <Undo2 className="size-3.5 text-muted-foreground" />
-                </span>
-              ) : (
-                <span className="text-sm font-bold text-muted-foreground" title="Import">
-                  •
-                </span>
-              )
+            const modeLabel = v.modo === 'extend' ? 'Estendi' : v.modo === 'rebuild' ? 'Ricostruisci'
+              : v.modo === 'restore' ? 'Ripristino' : 'Importazione'
+            const modeIcon = v.modo === 'rebuild' ? <RotateCw className="size-3.5" aria-hidden />
+              : v.modo === 'restore' ? <Undo2 className="size-3.5" aria-hidden />
+                : v.modo === 'extend' ? '+' : '•'
 
             const names = v.fonti_aggiunte.map((id) => sources.find((s) => s.id === id)?.nome ?? id)
             const added = names.length ? ` · ${names.join(', ')}` : ''
@@ -948,7 +936,9 @@ export function SourcesSection({
                 data-testid={`version-row-${v.id}`}
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="flex size-4 shrink-0 items-center justify-center">{modeIcon}</span>
+                  <Tooltip content={modeLabel} describe={false}>
+                    {trigger => <span {...trigger} role="img" aria-label={modeLabel} className="flex size-4 shrink-0 items-center justify-center text-sm font-bold text-muted-foreground">{modeIcon}</span>}
+                  </Tooltip>
                   <span className="truncate">
                     {formatVersionDate(v.il)}
                     {added}
@@ -960,7 +950,7 @@ export function SourcesSection({
                   <IconButton
                     icon={Undo2}
                     label="Ripristina questa versione"
-                    className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                    className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
                     disabled={restoreMutation.isPending || restoreJob.running}
                     onClick={() => handleRestoreVersionClick(v)}
                   />

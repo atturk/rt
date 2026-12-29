@@ -303,7 +303,9 @@ describe('SourcesSection (Wireframe RT-fonti-materie scena 2)', () => {
     } as never)
 
     renderComponent()
+    fireEvent.click(screen.getByText('Versioni'))
     const restoreBtn = await screen.findByRole('button', { name: 'Ripristina questa versione' })
+    expect(within(screen.getByTestId('version-row-v_2')).getByRole('img', { name: 'Estendi' })).toBeVisible()
     fireEvent.click(restoreBtn)
 
     // Dialog conferma
@@ -510,6 +512,7 @@ describe('SourcesSection: Fonti comprimibili e foto raggruppate', () => {
     fireEvent.click(groupBtn)
     const grid = await screen.findByTestId('sources-photo-grid')
     expect(grid.querySelectorAll('img')).toHaveLength(17)
+    expect(grid.querySelector('[title]')).toBeNull()
     expect(within(grid).getByText('14:11')).toBeInTheDocument()
     expect(within(grid).getByText('14:27')).toBeInTheDocument()
   })

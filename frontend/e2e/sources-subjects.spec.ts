@@ -57,6 +57,30 @@ test('fonti: la sezione Fonti sta in cima a Dettagli e mostra la registrazione c
 test.describe('fonte principale su touch', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
+  test('le azioni delle foto e il ripristino sono visibili senza passare il mouse', async ({ page }) => {
+    const [lesson] = await apiGet<Lesson[]>(page.request, '/lessons?materia=BIOCHIMICA')
+    const path = `**/api/v1/lessons/${lesson.id}`
+    const photos = [1, 2, 3].map(i => ({
+      id: `foto-${i}`, nome: `foto-${i}.jpg`, tipo: 'materiale', ordine: i, usata: true, impronta: `foto-${i}`,
+    }))
+    await page.route(`${path}/sources`, route => route.fulfill({ json: { sources: photos, principale: 'foto-1', ordine_usato: [] } }))
+    await page.route(`${path}/versions`, route => route.fulfill({ json: [
+      { id: 'v1', modo: 'extend', il: '2026-10-12T10:00:00', fonti_aggiunte: [], attuale: false },
+    ] }))
+    await loginViaLink(page)
+    await page.goto(`/lezioni/${lesson.id}?panel=dettagli`)
+    const panel = await openLessonDetails(page)
+    await panel.getByRole('button', { name: /Foto · 3/ }).tap()
+    const options = panel.getByRole('button', { name: 'Opzioni foto-2.jpg' })
+    await expect(options).toHaveCSS('height', '44px')
+    expect(await options.evaluate(el => el.checkVisibility({ opacityProperty: true }))).toBe(true)
+    await options.tap()
+    await expect(page.getByRole('menuitem', { name: 'Usa come principale' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await panel.getByTestId('versions-details').locator('summary').tap()
+    await expect(panel.getByRole('button', { name: 'Ripristina questa versione' })).toHaveCSS('opacity', '1')
+  })
+
   for (const theme of ['light', 'dark']) {
     test(`la stella è visibile e raggiungibile in tema ${theme}`, async ({ page }) => {
       await page.addInitScript(value => localStorage.setItem('rt-theme', value), theme)
