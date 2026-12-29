@@ -17,6 +17,7 @@ jobs.active_lesson vale il percorso della lezione ed è UNIQUE: due job mutanti 
 lezione non possono girare insieme, garantito dal DB.
 """
 import json
+import logging
 import threading
 import time
 import uuid
@@ -24,7 +25,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-from typing import Any, Dict, Iterator, List, Optional, Protocol, Sequence, Tuple, Union
+from typing import Any, Dict, Iterator, List, Literal, Optional, Protocol, Sequence, Tuple, Union
 
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -37,6 +38,7 @@ from rt.db.session import joined_scope, read_scope, session_scope
 from rt.services.document_edit_lease import DocumentBeingEdited, is_being_edited
 
 
+logger = logging.getLogger(__name__)
 
 _ENQUEUE_LOCK = threading.Lock()
 _last_enqueue = [datetime.min]
@@ -366,20 +368,17 @@ class DbJobQueue:
                 s.add(JobEvent(job_id=job_id, type="job_finished", payload={"state": row.state}))
                 info = JobInfo.from_row(row)
         if was_waiting_provider:
-            from rt.llm import deferred
-            cancelled_entries = deferred.delete_for_job(job_id, db=self.db)
-            if cancelled_entries:
-                self._cancel_provider_batches(job_id, cancelled_entries)
+            self._cancel_provider_batches(job_id)
         return info  # type: ignore[return-value]
 
-    def _cancel_provider_batches(self, job_id: str, entries: List[Any]) -> None:
+    def _cancel_provider_batches(self, job_id: str) -> None:
         from rt.llm import deferred
         from rt.llm.credentials import GLOBAL_CREDENTIALS
         from rt.llm.providers import get_provider
         seen: set[str] = set()
-        for entry in entries:
-            bid = getattr(entry, "batch_id", None)
-            if not bid or bid in seen or getattr(entry, "state", None) != "submitted":
+        for entry in deferred.delete_for_job(job_id, db=self.db):
+            bid = entry.batch_id
+            if not bid or bid in seen or entry.state != "submitted":
                 continue
             seen.add(bid)
             if deferred.batch_still_used_by_other_job(bid, exclude_job_id=job_id, db=self.db):
@@ -387,10 +386,18 @@ class DbJobQueue:
             try:
                 provider = get_provider(entry.provider)
                 api_key = GLOBAL_CREDENTIALS.get_api_key(entry.credential_ref) if entry.credential_ref else None
-                if api_key:
-                    provider.cancel_batch(bid, api_key=api_key, base_url=entry.base_url)
+                if not api_key:
+                    default_cred = GLOBAL_CREDENTIALS.get_default_credential_for_provider(entry.provider)
+                    api_key = GLOBAL_CREDENTIALS.get_api_key(default_cred) if default_cred else None
+                if api_key and provider.cancel_batch(bid, api_key=api_key, base_url=entry.base_url):
+                    continue
             except Exception:
+                # L'annullamento locale è già registrato.
                 pass
+            logger.warning(
+                "Il provider non ha confermato l'annullamento del lotto %s del job %s. "
+                "Il lotto potrebbe aver già maturato costi.", bid, job_id,
+            )
 
     def close_waiting(self, job_id: str) -> JobInfo:
         """Chiude un job fermo su una decisione senza annullarlo: il lavoro fatto resta, il job
@@ -610,8 +617,8 @@ class DbJobQueue:
                result: Optional[Dict[str, Any]] = None, error: Optional[str] = None,
                decision: Optional[Dict[str, Any]] = None, lesson_path: Optional[str] = None,
                progress: Optional[Dict[str, Any]] = None, event_type: Optional[str] = None,
-               event_payload: Optional[Dict[str, Any]] = None) -> bool:
-        """Chiude l'esecuzione (anche in waiting_for_decision / waiting_for_provider). False se il lease era perso."""
+               event_payload: Optional[Dict[str, Any]] = None) -> Union[JobState, Literal[False]]:
+        """Chiude l'esecuzione e restituisce lo stato registrato. False se il lease era perso."""
         state = JobState(state).value
         now = utcnow()
         with session_scope(self.db) as s:
@@ -621,6 +628,7 @@ class DbJobQueue:
             if state in (JobState.WAITING_FOR_DECISION.value, JobState.WAITING_FOR_PROVIDER.value) and row.cancel_requested:
                 # Annullato mentre girava: nessuno lo riprenderà.
                 state, decision = JobState.CANCELLED.value, None
+                event_type, event_payload, progress = None, None, None
             row.state = state
             row.lease_until = None
             row.active_lesson = None
@@ -633,7 +641,7 @@ class DbJobQueue:
                 row.lesson_path = normalize_lesson_path(lesson_path)
             if state in TERMINAL_STATES:
                 row.finished_at = now
-            payload: Dict[str, Any] = {"state": state, **(event_payload or {})}
+            payload: Dict[str, Any] = {**(event_payload or {}), "state": state}
             if error:
                 payload["error"] = error
             ev_name = event_type or (
@@ -642,7 +650,9 @@ class DbJobQueue:
                 else "job_waiting"
             )
             s.add(JobEvent(job_id=job_id, type=ev_name, payload=json_safe(payload)))
-            return True
+        if state == JobState.CANCELLED.value:
+            self._cancel_provider_batches(job_id)
+        return JobState(state)
 
     def complete_queued_documents(self, lesson_path: str) -> None:
         """La build sincrona ha scritto lo stesso snapshot: nessuna seconda esecuzione."""

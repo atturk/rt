@@ -605,6 +605,9 @@ class Worker:
 
         try:
             for (provider_name, model_name, cred_ref, base_url), entries in grouped.items():
+                if self.queue.cancel_requested(job.id):
+                    raise RunCancelled()
+                ctx.check_cancelled()
                 provider = get_provider(provider_name)
                 api_key = GLOBAL_CREDENTIALS.get_api_key(cred_ref) if cred_ref else None
                 if not api_key:
@@ -711,9 +714,14 @@ class Worker:
             except (DeferredCall, DeferredPhase):
                 try:
                     outcome = self._submit_deferred_job(job, ctx)
+                except RunCancelled:
+                    outcome = JobOutcome(state=JobState.CANCELLED)
                 except Exception as exc:  # noqa: BLE001
-                    logger.exception("Invio batch del job %s fallito", job.id)
-                    outcome = JobOutcome(state=JobState.FAILED, error=_sanitize(job_error_message(exc)))
+                    if self.queue.cancel_requested(job.id):
+                        outcome = JobOutcome(state=JobState.CANCELLED)
+                    else:
+                        logger.exception("Invio batch del job %s fallito", job.id)
+                        outcome = JobOutcome(state=JobState.FAILED, error=_sanitize(job_error_message(exc)))
             except RunCancelled:
                 outcome = JobOutcome(state=JobState.CANCELLED)
             except Exception as exc:  # noqa: BLE001 - l'errore diventa lo stato del job
@@ -742,10 +750,14 @@ class Worker:
             self.queue.release(job.id, self.worker_id, reason="debounced", not_before=deferred_until)
             self.on_message(f"⏸ job {job.id[:8]} {job.type}: rimandato")
             return
-        self.queue.finish(job.id, self.worker_id, outcome.state, result=outcome.result, error=outcome.error,
-                          decision=outcome.decision, lesson_path=outcome.lesson_path,
-                          progress=outcome.progress, event_type=outcome.event_type,
-                          event_payload=outcome.event_payload)
+        state = self.queue.finish(job.id, self.worker_id, outcome.state, result=outcome.result, error=outcome.error,
+                                  decision=outcome.decision, lesson_path=outcome.lesson_path,
+                                  progress=outcome.progress, event_type=outcome.event_type,
+                                  event_payload=outcome.event_payload)
+        if not state:
+            self.on_message(f"⚠️ job {job.id[:8]}: lease perso, il risultato non viene registrato")
+            return
+        outcome.state = state
         from rt.llm.deferred import use_job_id
         with use_job_id(job.id):
             _notify_job_outcome(job, outcome)

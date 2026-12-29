@@ -457,3 +457,86 @@ def test_cancel_waiting_for_provider_cleans_deferred_and_calls_provider_cancel(r
     assert deferred.open_batches(db=rt_db) == []
     assert deferred.job_has_waiting_items(job_id, db=rt_db) is False
     assert batch_id in fake_provider.cancelled
+
+
+@pytest.mark.parametrize("when, shared, confirms", [
+    ("submit", False, True),
+    ("submit", True, True),
+    ("finish", False, True),
+    ("submit", False, False),
+])
+def test_cancel_during_batch_submission(rt_db, monkeypatch, caplog, when, shared, confirms):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    provider = _FakeBatchProvider()
+    provider.supports_cancel = confirms
+    _setup_batch_env(monkeypatch, provider, outline_model="openai/gpt-4o-mini")
+    queue = DbJobQueue(rt_db)
+    job_id = queue.enqueue("batch_test", None, {})
+    other_job = queue.enqueue("other", None, {}) if shared else None
+    blocked, resume = Event(), Event()
+    messages = []
+
+    class Reply(BaseModel):
+        value: str
+
+    def handler(job, ctx):
+        def call(name):
+            return LLMClient(force_mock=False).call_structured(
+                prompt=name, system_prompt="Sys", response_model=Reply, job_name=name, stream=False,
+            )
+
+        with ctx.activate():
+            deferred.run_collecting(["review", "outline"], call)
+        return JobOutcome(state=JobState.SUCCEEDED)
+
+    def pause():
+        blocked.set()
+        assert resume.wait(10)
+
+    submit = provider.submit_batch
+
+    def submit_then_pause(*args, **kwargs):
+        batch_id = submit(*args, **kwargs)
+        if other_job:
+            deferred.put_pending("shared", job_id=other_job, lesson_path=None,
+                                 provider="openrouter", model=kwargs["model"], request={}, db=rt_db)
+            deferred.mark_submitted(["shared"], batch_id, db=rt_db)
+        if when == "submit" and len(provider.submitted) == 1:
+            pause()
+        return batch_id
+
+    finish = queue.finish
+
+    def pause_then_finish(*args, **kwargs):
+        pause()
+        return finish(*args, **kwargs)
+
+    monkeypatch.setattr(provider, "submit_batch", submit_then_pause)
+    if when == "finish":
+        monkeypatch.setattr(queue, "finish", pause_then_finish)
+    worker = Worker(queue, handlers={"batch_test": handler}, stt="none", on_message=messages.append)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(worker.run_once)
+        try:
+            assert blocked.wait(10)
+            assert queue.cancel(job_id).state == JobState.RUNNING.value
+        finally:
+            resume.set()
+        job = future.result(timeout=10)
+
+    assert job.state == JobState.CANCELLED.value
+    final = queue.events(job_id)[-1]
+    assert final.type == "job_finished"
+    assert final.payload == {"state": "cancelled"}
+    assert messages[-1].endswith("cancelled")
+    assert len(provider.submitted) == (2 if when == "finish" else 1)
+    assert provider.cancelled == (
+        [batch["batch_id"] for batch in provider.submitted] if confirms and not shared else []
+    )
+    assert not deferred.job_has_waiting_items(job_id, db=rt_db)
+    if other_job:
+        assert deferred.job_has_waiting_items(other_job, db=rt_db)
+    if not confirms:
+        assert "potrebbe aver già maturato costi" in caplog.text
