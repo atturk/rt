@@ -908,7 +908,12 @@ export function NewLessonDialog({
             <span className="text-meta">{DROP_TEXT}</span>
           </div>
         ) : initialJob ? (
-          <ul className="my-3 text-meta" aria-label="Fonti già caricate">{[...(original?.audio ?? original?.inputs ?? []), ...(original?.materiali ?? [])].map(path => <li key={path}>{path.split(/[\\/]/).pop()}</li>)}{(original?.text || original?.appunti) && <li>Appunti</li>}</ul>
+          <ul className="my-3 text-meta [overflow-wrap:anywhere]" aria-label="Fonti già caricate">
+            {[...(original?.audio ?? original?.inputs ?? []), ...(original?.materiali ?? [])].map(path => (
+              <li key={path}>{path.split(/[\\/]/).pop()}</li>
+            ))}
+            {(original?.text || original?.appunti) && <li>Appunti</li>}
+          </ul>
         ) : kind === 'zip' ? (
           /* 2. Pacchetto zip selezionato */
           <div
