@@ -524,6 +524,8 @@ def _copy_setup_audio(source: str, target: str) -> None:
     lesson_dir = os.path.dirname(target)
     with lesson_lock(lesson_dir):
         if fs.isfile(target):
+            if fs.sha256(source) != fs.sha256(target):
+                raise SetupError("La lezione contiene già un audio diverso con lo stesso nome.")
             return
         if fs.is_db_lesson(lesson_dir):
             fs.copy2(source, target)
@@ -717,17 +719,7 @@ def run_setup(
         prompter=prompter if interactive else None, strict=strict, docente=docente, ora=ora,
         commento_ia=commento_ia,
     )
-    cleaned_audios = request.audio
-    primary_audio = cleaned_audios[0]
-    primary_audio_name = os.path.basename(primary_audio)
-    audio_dir = os.path.dirname(os.path.abspath(primary_audio))
-    date_val = request.date
-    materia_val = request.materia
-    # Gli argomenti non si chiedono più: li genera l'IA e il build li scrive in info.yaml.
-    argomenti_val = ""
-    docente_val = request.docente
-    ora_val = request.ora
-    commento_val = request.commento_ia
+    audio_dir = os.path.dirname(os.path.abspath(request.audio[0]))
 
     # 3. Risoluzione cartella di destinazione
     if dest_dir:
@@ -745,17 +737,85 @@ def run_setup(
     else:
         default_base = audio_dir if (audio_dir and fs.isdir(audio_dir)) else os.getcwd()
 
-    from rt.services.lesson_conflicts import free_lesson_path, lesson_folder
-    if resume_lesson_dir and _resumable_setup_folder(resume_lesson_dir):
-        target_folder_path = resume_lesson_dir
-    elif ora_val:
-        # Stessa data, materia e ora: è la stessa lezione, e i controlli qui sotto lo dicono.
-        target_folder_path = os.path.join(default_base, lesson_folder(date_val, materia_val, ora_val))
-    else:
-        # Senza ora un'altra lezione dello stesso giorno prende "(2)"; un import interrotto
-        # (solo metadati provvisori) si riprende nella sua cartella; --force riusa la prima.
-        target_folder_path = free_lesson_path(default_base, lesson_folder(date_val, materia_val),
-                                              reusable=(lambda _path: True) if force else _resumable_setup_folder)
+    from rt.core.idempotency import compute_string_sha256
+    from rt.core.paths import sub_dir
+    from rt.core.portable import lock_file
+    from rt.services.lesson_conflicts import lesson_folder, numbered_folder
+
+    folder = lesson_folder(request.date, request.materia, request.ora)
+    resume = resume_lesson_dir if resume_lesson_dir and _resumable_setup_folder(resume_lesson_dir) else None
+    fixed = bool(resume or force or request.ora)
+    number = 0
+    while True:
+        number += 1
+        target = resume or os.path.join(default_base, numbered_folder(folder, number))
+        if not fixed and fs.isdir(target) and not _resumable_setup_folder(target):
+            continue
+        # Anche una cartella con metadati provvisori può avere un altro setup in corso.
+        digest = compute_string_sha256(os.path.normcase(os.path.realpath(target)))
+        lock = os.path.join(sub_dir("locks", create=True), f"setup-{digest}.lock")
+        # La chiusura del file (anche per arresto del processo) rilascia subito il lock.
+        with open(lock, "a") as handle:
+            if not lock_file(handle, blocking=False):
+                if fixed:
+                    raise SetupError("Importazione già in corso per questa lezione.")
+                continue
+            if fs.isdir(target) and not force:
+                if not _resumable_setup_folder(target):
+                    if not fixed:
+                        continue
+                elif not _same_setup_audio(target, request.audio, bool(resume)):
+                    if fixed:
+                        raise SetupError("L’audio è diverso da quello dell’importazione interrotta.")
+                    continue
+            return _setup_in_folder(target, request, model, skip_transcribe, force, mock_asr, on_progress,
+                                    on_transcription_progress, on_lesson_created, cancel_token)
+
+
+def _same_setup_audio(path, audios, resume):
+    """Una seconda registrazione dello stesso giorno non deve ereditare il grezzo della prima."""
+    from rt.core.lesson_paths import lesson_path
+    from rt.core.state import read_info_yaml
+
+    primary = read_info_yaml(lesson_path(path, "info.yaml")).get("file_audio")
+    if not primary:  # Vecchi setup senza audio o interruzione prima della copia.
+        return True
+    stored = os.path.join(path, primary)
+    merged = len(audios) > 1 and primary == "audio completo.m4a"
+    if not merged and primary == os.path.basename(audios[0]):
+        return all(fs.sha256(os.path.join(path, os.path.basename(audio))) == fs.sha256(audio) for audio in audios)
+    if resume:
+        return fs.isfile(stored)
+    # Per un nuovo import senza riferimento al job confronta anche l'audio unito o convertito.
+    with tempfile.TemporaryDirectory(prefix="rt-confronto-") as directory:
+        candidate = os.path.join(directory, "audio.m4a")
+        if merged:
+            merge_audio_for_transcription(audios, candidate)
+        elif len(audios) == 1 and primary == os.path.splitext(os.path.basename(audios[0]))[0] + ".m4a":
+            from rt.core.archive import find
+            archived = find(fs.sha256(audios[0]))
+            if archived:
+                return fs.sha256(stored) == archived["impronta"]
+            if not transcode_audio_for_storage(audios[0], candidate):
+                return False
+        else:
+            return False
+        return fs.sha256(stored) == fs.sha256(candidate)
+
+
+def _setup_in_folder(target_folder_path, request, model, skip_transcribe, force, mock_asr, on_progress,
+                     on_transcription_progress, on_lesson_created, cancel_token):
+    cleaned_audios = request.audio
+    primary_audio = cleaned_audios[0]
+    primary_audio_name = os.path.basename(primary_audio)
+    date_val = request.date
+    materia_val = request.materia
+    # Gli argomenti non si chiedono più: li genera l'IA e il build li scrive in info.yaml.
+    argomenti_val = ""
+    docente_val = request.docente
+    ora_val = request.ora
+    commento_val = request.commento_ia
+
     folder_name = os.path.basename(target_folder_path)
     info_yaml_path = os.path.join(target_folder_path, "info.yaml")
     json_path = os.path.join(target_folder_path, "trascritto grezzo.json")
@@ -794,6 +854,9 @@ def run_setup(
             if on_lesson_created:
                 on_lesson_created(target_folder_path)
             return result
+        if (force and fs.isfile(md_path) and fs.isfile(info_yaml_path)
+                and not _same_setup_audio(target_folder_path, cleaned_audios, False)):
+            raise SetupError("L’audio è diverso da quello della lezione.")
 
     from rt.core.archive import find, original_path, register_file, cached_transcript, store_transcript, transcript_engine
     from rt.core.idempotency import compute_file_sha256

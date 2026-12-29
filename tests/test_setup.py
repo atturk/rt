@@ -892,3 +892,74 @@ def test_setup_recovers_a_legacy_import_with_json_but_without_copied_audio(tmp_p
     assert Path(result["audio_files"][0]).read_bytes() == audio.read_bytes() == b"audio originale"
     assert compute_file_sha256(raw_source) == before
     assert "Fonte originale" in Path(result["trascritto_md"]).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("storage", ["folders", "database"])
+def test_setup_does_not_resume_a_different_recording_with_the_same_name(tmp_path, monkeypatch, request, storage):
+    from rt.pipeline.setup import run_setup
+    from rt.storage import fs
+
+    if storage == "database":
+        request.getfixturevalue("rt_db")
+    audio = tmp_path / "lezione.m4a"
+    audio.write_bytes(b"prima")
+    created = []
+    options = dict(date="2026-10-05", materia="BIOCHIMICA", mock_asr=True,
+                   dest_dir=str(tmp_path / "lessons"), on_lesson_created=created.append)
+    replace = fs.replace
+
+    def interrupt(src, dst):
+        if os.path.basename(dst) == "trascritto grezzo.md":
+            raise OSError("Pubblicazione interrotta")
+        return replace(src, dst)
+
+    with monkeypatch.context() as fault:
+        fault.setattr(fs, "replace", interrupt)
+        with pytest.raises(OSError, match="Pubblicazione interrotta"):
+            run_setup(str(audio), **options)
+    original = created[0]
+    audio.write_bytes(b"seconda")
+    second = run_setup(str(audio), **options)
+    assert second["lesson_dir"] != original
+    assert not fs.isfile(os.path.join(original, "trascritto grezzo.md"))
+    with fs.open(second["audio_files"][0], "rb") as stream:
+        assert stream.read() == b"seconda"
+    audio.write_bytes(b"prima")
+    assert run_setup(str(audio), **options)["lesson_dir"] == original
+
+
+def test_setup_reserves_directory_until_publication(tmp_path):
+    from pathlib import Path
+    from rt.pipeline.setup import run_setup
+
+    first, second = tmp_path / "prima.m4a", tmp_path / "seconda.m4a"
+    first.write_bytes(b"prima")
+    second.write_bytes(b"seconda")
+    options = dict(date="2026-10-05", materia="BIOCHIMICA", mock_asr=True, dest_dir=str(tmp_path))
+    concurrent = []
+
+    def start_second(_path):
+        concurrent.append(run_setup(str(second), **options))
+
+    result = run_setup(str(first), on_lesson_created=start_second, **options)
+    assert concurrent[0]["lesson_dir"] != result["lesson_dir"]
+    assert Path(result["audio_files"][0]).read_bytes() == b"prima"
+    assert Path(concurrent[0]["audio_files"][0]).read_bytes() == b"seconda"
+
+
+def test_forced_transcription_cannot_mix_placeholder_audio_and_new_input(tmp_path):
+    from pathlib import Path
+    from rt.core import archive
+    from rt.pipeline.setup import SetupError, run_setup
+    from rt.storage import fs
+
+    audio = tmp_path / "lezione.m4a"
+    audio.write_bytes(b"prima")
+    options = dict(date="2026-10-05", materia="BIOCHIMICA", dest_dir=str(tmp_path))
+    result = run_setup(str(audio), skip_transcribe=True, **options)
+    audio.write_bytes(b"seconda")
+    with pytest.raises(SetupError):
+        run_setup(str(audio), mock_asr=True, force=True, **options)
+    assert not archive.find(fs.sha256(audio))
+    assert Path(result["audio_files"][0]).read_bytes() == b"prima"
+    assert not (Path(result["lesson_dir"]) / "trascritto grezzo.json").exists()
