@@ -89,7 +89,8 @@ def prune_page_images(directories=None):
             pass
 
 
-def archive_backfill(directories=None, progress=None):
+def archive_backfill(directories=None, progress=None) -> int:
+    """Popola l'archivio e restituisce il numero di lezioni da riprovare."""
     from rt.core.sources import load_sources
     from rt.pipeline.add_images import is_standalone_image, load_image_descriptions
     from rt.pipeline.source_update import _read_state
@@ -97,8 +98,10 @@ def archive_backfill(directories=None, progress=None):
     marker = os.path.join(archive_dir(), 'indice.json')
     with archive_lock('backfill'):
         if read_json(marker, {}).get('backfill_done'):
-            return
+            return 0
         directories = lesson_directories() if directories is None else list(directories)
+        failed_lessons = set()
+        failed_wavs = set()
         for index, directory in enumerate(directories):
             if progress:
                 progress(index, len(directories), os.path.basename(directory))
@@ -112,6 +115,9 @@ def archive_backfill(directories=None, progress=None):
                         from rt.core.archive import find
                         meta = find(source.impronta)
                         if meta is None:
+                            if source.impronta in failed_wavs:
+                                failed_lessons.add(directory)
+                                continue
                             import tempfile
                             from rt.pipeline.setup import transcode_audio_for_storage
                             with tempfile.TemporaryDirectory(prefix='rt-backfill-') as temp:
@@ -120,6 +126,8 @@ def archive_backfill(directories=None, progress=None):
                                     converted_ok = transcode_audio_for_storage(real, converted)
                                 if not converted_ok:
                                     logging.getLogger(__name__).warning('Audio non convertibile: %s', path)
+                                    failed_wavs.add(source.impronta)
+                                    failed_lessons.add(directory)
                                     continue
                                 meta = register_file(converted, nome=os.path.basename(source.file), tipo='audio', alias=[source.impronta])
                     else:
@@ -163,10 +171,13 @@ def archive_backfill(directories=None, progress=None):
                             if desc and is_standalone_image(desc):
                                 register_image(os.path.join(images, name), desc)
             except Exception:
+                failed_lessons.add(directory)
                 logging.getLogger(__name__).exception('Popolamento archivio: %s', directory)
-        data = read_json(marker, {})
-        data['backfill_done'] = True
-        write_json(marker, data)
+        if not failed_lessons:
+            data = read_json(marker, {})
+            data['backfill_done'] = True
+            write_json(marker, data)
+        return len(failed_lessons)
 
 
 def start_backfill():

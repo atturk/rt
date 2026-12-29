@@ -218,8 +218,15 @@ register_handler("documents", documents_job)
 def archive_backfill_job(job, ctx):
     from rt.services.archive_backfill import archive_backfill
     # Copia nell'archivio i file di ogni lezione (e converte i vecchi WAV): l'avanzamento è per lezione.
-    archive_backfill(progress=lambda current, total, name: ctx.progress(
+    failed_lessons = archive_backfill(progress=lambda current, total, name: ctx.progress(
         'archive', current, total, name))
+    if failed_lessons:
+        lessons = '1 lezione' if failed_lessons == 1 else f'{failed_lessons} lezioni'
+        return JobOutcome(
+            state=JobState.FAILED,
+            result={'failed_lessons': failed_lessons},
+            error=f'Popolamento archivio incompleto per {lessons}. Controlla i file delle lezioni e usa Riprova.',
+        )
     return JobOutcome(state=JobState.SUCCEEDED)
 
 

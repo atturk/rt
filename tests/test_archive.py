@@ -107,6 +107,63 @@ def test_backfill_once(tmp_path, monkeypatch):
     archive_backfill(['missing'])
 
 
+def test_backfill_retries_failed_lessons_and_reuses_archived_audio(tmp_path, monkeypatch, rt_db):
+    import hashlib
+
+    from rt.core.lesson_paths import lesson_path
+    from rt.services.archive_backfill import start_backfill
+    from rt.services.jobs import DbJobQueue
+    from rt.services.worker import Worker
+
+    contents = [b'prima registrazione', b'da riparare', b'prima registrazione', b'ultima registrazione']
+    directories = [lesson(tmp_path, str(i)) for i in range(len(contents))]
+    for directory, content in zip(directories, contents):
+        (Path(directory) / 'info.yaml').write_text('materia: Test\nfile_audio: legacy.wav\n')
+        (Path(directory) / 'legacy.wav').write_bytes(content)
+    unreadable = Path(lesson_path(directories[2], 'sources.json'))
+    unreadable.parent.mkdir(parents=True, exist_ok=True)
+    unreadable.write_text('{')
+
+    def convert(source, target):
+        content = Path(source).read_bytes()
+        if content == contents[1] and not repaired:
+            return False
+        Path(target).write_bytes(b'm4a:' + content)
+        return True
+
+    repaired = False
+    converter = Mock(side_effect=convert)
+    monkeypatch.setattr('rt.pipeline.setup.transcode_audio_for_storage', converter)
+    monkeypatch.setattr('rt.services.archive_backfill.lesson_directories', lambda: directories)
+    marker = Path(archive.archive_dir()) / 'indice.json'
+    queue = DbJobQueue(rt_db)
+    worker = Worker(queue)
+
+    start_backfill()
+    partial = worker.run_once()
+    assert partial.state == 'failed'
+    assert partial.result['failed_lessons'] == 2
+    assert 'Riprova' in partial.error
+    assert not archive.read_json(marker, {}).get('backfill_done')
+    assert converter.call_count == 3
+    assert archive.find(hashlib.sha256(contents[-1]).hexdigest())
+    assert worker.run_once() is None
+
+    repaired = True
+    unreadable.write_text('[]')
+    retry_id = queue.retry(partial.id)
+    start_backfill()
+    finished = worker.run_once()
+    assert finished.id == retry_id and finished.state == 'succeeded'
+    assert archive.read_json(marker)['backfill_done'] is True
+    assert converter.call_count == 4
+    entries = [path for path in marker.parent.iterdir() if path.is_dir()]
+    assert len(entries) == 3
+    assert all(archive.find(hashlib.sha256(content).hexdigest()) for content in contents)
+    start_backfill()
+    assert worker.run_once() is None
+
+
 def test_upgrade_only_adds_images(tmp_path, monkeypatch):
     directory = lesson(tmp_path, 'upgrade')
     source = add_source(directory, 'materiale', 'document.pdf', pdf_bytes())
