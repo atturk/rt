@@ -642,7 +642,7 @@ export function SourcesSection({
                                         {...trigger}
                                         role="img"
                                         aria-label="Fonte principale"
-                                        className="absolute left-1 top-1 flex size-4 items-center justify-center rounded-full bg-background/90 text-amber-500 shadow-xs"
+                                        className="absolute left-1 top-1 flex size-4 items-center justify-center rounded-full bg-background/90 text-warning shadow-xs"
                                         data-testid="star-primary"
                                       >
                                         <Star className="size-3 fill-current" />
@@ -656,7 +656,7 @@ export function SourcesSection({
                                       <span
                                         {...trigger}
                                         role="img"
-                                        className="absolute right-1 bottom-1 size-2 rounded-full bg-amber-500 ring-1 ring-background"
+                                        className="absolute right-1 bottom-1 size-2 rounded-full bg-warning ring-1 ring-background"
                                         aria-label="Non ancora usata"
                                         data-testid="source-unused-dot"
                                       />
@@ -862,7 +862,7 @@ export function SourcesSection({
                           {...trigger}
                           role="img"
                           tabIndex={0}
-                          className="size-1.5 shrink-0 rounded-full bg-amber-500 focus-visible:outline-2 focus-visible:outline-ring"
+                          className="size-1.5 shrink-0 rounded-full bg-warning focus-visible:outline-2 focus-visible:outline-ring"
                           aria-label="Non ancora usata"
                           data-testid="source-unused-dot"
                         />

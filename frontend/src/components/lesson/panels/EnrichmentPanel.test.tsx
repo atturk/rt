@@ -100,7 +100,7 @@ describe('EnrichmentPanel', () => {
     expect(ideasError).toHaveTextContent('Impossibile caricare le idee.')
     expect(screen.getByText('Caricamento dei media…')).toBeVisible()
     expect(screen.queryByText(/^Nessun medi[ao]/)).not.toBeInTheDocument()
-    expect(screen.queryByText('Nessuna idea.')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Nessuna idea\./)).not.toBeInTheDocument()
     await act(async () => finishImages(images))
     const tile = within(await screen.findByTestId('media-cell-img1.png')).getByRole('button', { pressed: false, name: /^Immagine/ })
     fireEvent.click(tile)

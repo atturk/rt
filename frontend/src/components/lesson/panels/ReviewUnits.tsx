@@ -28,13 +28,13 @@ export function ReviewUnits({ units, busy, running, queued, missing, selectedUni
       const pending = items.filter(item => issueOf(item).unit_id === unit.unit_id && (!item.decision || item.needs_reconfirmation))
       return <li key={unit.unit_id} data-testid={`review-unit-${unit.state}`} data-unit={unit.unit_id} className={cn('group/review-unit border-t py-2', unit.state === 'excluded' && 'text-muted-foreground')}>
         <div className="flex items-center gap-1">
-          <IconButton label={`${open ? 'Chiudi' : 'Apri'} le segnalazioni dell’unità ${unit.unit_id}`} icon={ChevronRight} className={cn('size-7 min-w-7 [&_svg]:size-4', open && '[&_svg]:rotate-90')} onClick={() => setExpansion(old => { const ids = new Set(old.ids); if (open) ids.delete(unit.unit_id); else ids.add(unit.unit_id); return { ...old, ids } })} />
+          <IconButton label={`${open ? 'Chiudi' : 'Apri'} le segnalazioni dell’unità ${unit.unit_id}`} icon={ChevronRight} className={cn('[&_svg]:size-4', open && '[&_svg]:rotate-90')} onClick={() => setExpansion(old => { const ids = new Set(old.ids); if (open) ids.delete(unit.unit_id); else ids.add(unit.unit_id); return { ...old, ids } })} />
           <Icon role="img" aria-label={verifying ? 'In corso' : waiting ? 'In coda' : labels[unit.state]} className={cn('size-4 shrink-0', verifying || waiting ? 'text-muted-foreground' : unit.state === 'ok' ? 'text-success' : unit.state === 'issues' ? 'text-warning' : unit.state === 'failed' ? 'text-danger' : 'text-muted-foreground', verifying && 'animate-spin', !verifying && !waiting && unit.state === 'changed' && 'review-unit-changed')} />
           <button type="button" className="min-w-0 flex-1 text-left" onClick={() => window.dispatchEvent(new CustomEvent(EDITOR_SCROLL_EVENT, { detail: { unitId: unit.unit_id } }))}>
-            <span className="block truncate text-body"><b className="mr-2 tabular-nums">{unit.unit_id}</b><MathText text={unit.title ?? ''} /></span>
+            <span className="block wrap-anywhere text-body"><b className="mr-2 tabular-nums">{unit.unit_id}</b><MathText text={unit.title ?? ''} /></span>
             <span className="block text-meta text-muted-foreground">{verifying ? 'In corso' : waiting ? 'In coda' : labels[unit.state]}</span>
           </button>
-          <span className="inline-flex gap-1" role="group" aria-label={`${pending.length} segnalazioni da decidere`}>{pending.map(item => <span key={issueOf(item).id} role="img" aria-label={`Gravità ${({ high: 'alta', medium: 'media', low: 'bassa' } as Record<string, string>)[issueOf(item).severity] ?? issueOf(item).severity}`} className={cn('size-1.5 rounded-full', issueOf(item).severity === 'high' ? 'bg-danger' : issueOf(item).severity === 'medium' ? 'bg-warning' : 'bg-muted-foreground')} />)}</span>
+          <span className="inline-flex max-w-12 shrink-0 flex-wrap gap-1" role="group" aria-label={`${pending.length} segnalazioni da decidere`}>{pending.map(item => <span key={issueOf(item).id} role="img" aria-label={`Gravità ${({ high: 'alta', medium: 'media', low: 'bassa' } as Record<string, string>)[issueOf(item).severity] ?? issueOf(item).severity}`} className={cn('size-1.5 rounded-full', issueOf(item).severity === 'high' ? 'bg-danger' : issueOf(item).severity === 'medium' ? 'bg-warning' : 'bg-muted-foreground')} />)}</span>
           {unit.state === 'excluded' && <IconButton label="Apri il Classificatore" icon={Tags} onClick={onClassifier} />}
           <div className="flex items-center gap-1 md:opacity-0 md:group-hover/review-unit:opacity-100 md:group-focus-within/review-unit:opacity-100">
             {unit.state !== 'excluded' && <IconButton label={`Verifica l'unità ${unit.unit_id}`} icon={ShieldCheck} unavailable={unavailable ? 'Unità non ritrovata' : busy || verifying || waiting ? 'Lavorazione in corso' : !needsReview ? 'Unità già verificata' : !unit.unit_id ? 'Unità non ritrovata' : null} onClick={() => onVerify(unit.unit_id)} />}
@@ -44,7 +44,7 @@ export function ReviewUnits({ units, busy, running, queued, missing, selectedUni
             ]} />
           </div>
         </div>
-        {open && <div className="ml-7" data-testid="review-issue-group">{renderIssues(unit.unit_id)}</div>}
+        {open && <div className="mt-2 ml-7 max-md:ml-0" data-testid="review-issue-group">{renderIssues(unit.unit_id)}</div>}
       </li>
     })}
   </ul>

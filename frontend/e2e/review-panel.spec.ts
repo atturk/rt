@@ -3,6 +3,24 @@ import path from 'node:path'
 import { expect } from '@playwright/test'
 import { test, apiGet, authHeaders, loginViaLink, serverState } from './support'
 
+test('il titolo e le gravità restano leggibili nel pannello Verifica', async ({ page }) => {
+  await loginViaLink(page)
+  const [lesson] = await apiGet<{ id: number }[]>(page.request, '/lessons?materia=FARMACOLOGIA')
+  await page.goto(`/lezioni/${lesson.id}?panel=verifica`)
+  const panel = page.getByTestId('lesson-panel')
+  const unit = panel.getByTestId('review-unit-issues').first()
+  const title = unit.getByRole('button', { name: /Unità Didattica/ }).locator('span').first()
+  const dots = unit.getByRole('group', { name: /segnalazioni da decidere/ })
+  await expect(title).toBeVisible()
+  await expect(dots.getByRole('img')).toHaveCount(10)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const element of [panel, title, dots]) {
+      expect(await element.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    }
+  }
+})
+
 test('revisione decisa: documento aggiornato automaticamente', async ({ page }) => {
   test.setTimeout(150_000)
   await loginViaLink(page)

@@ -486,7 +486,7 @@ export function DetailsPanel({
       <hr className="border-border" />
 
       {/* Campi metadati */}
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-2 gap-2.5 [&_input]:h-(--control-size) [&_select]:h-(--control-size)">
         <div className="col-span-2 flex flex-col gap-1">
           <label htmlFor="details-title" className="text-meta text-muted-foreground">
             Titolo

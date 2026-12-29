@@ -729,7 +729,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
               badge={
                 undescribedCount > 0 ? (
                   <span
-                    className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-[9px] font-bold text-foreground"
+                    className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-[9px] font-bold text-background"
                     data-testid="undescribed-count"
                   >
                     {undescribedCount}
@@ -746,7 +746,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
               badge={
                 toPlaceCount > 0 ? (
                   <span
-                    className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-[9px] font-bold text-foreground"
+                    className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-[9px] font-bold text-background"
                     data-testid="unplaced-count"
                   >
                     {toPlaceCount}
@@ -1135,10 +1135,11 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
         )}
 
         {visibleIdeas.length === 0 && !ideasLoading && !ideasError && (
-          <p className="text-meta text-muted-foreground">
+          <p className="py-2 text-center text-meta text-muted-foreground">
             {!hasRewrite ? 'Rielabora la lezione per trovare idee.'
               : !showIgnored && ignoredCount > 0 ? 'Nessuna idea da generare. Mostra le idee ignorate.'
-                : 'Nessuna idea.'}
+                : enrichmentOff || analyze.isPending || analyze.data ? 'Nessuna idea.'
+                  : 'Nessuna idea. Analizza la lezione per trovare spunti.'}
           </p>
         )}
       </div>
