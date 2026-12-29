@@ -66,6 +66,7 @@ Aprendo lo Studio, RT salta le unità **Appresa** e **Ignorata**. Le frecce inve
 - Allega fino a 4 immagini per messaggio: PNG, JPEG, WebP o GIF, al massimo 10 MB l'una.
 - Il microfono detta il messaggio. Lo trascrive il motore di trascrizione di RT.
 - **Invio** invia, **⇧Invio** va a capo.
+- Con la chat aperta, seleziona un pezzo dell'unità: compare sopra il campo e parte con il prossimo messaggio, così chiedi proprio di quello. La **×** o un clic nel testo lo tolgono.
 - Il segnalibro su una risposta la salva in **Dettagli › Messaggi salvati**.
 - Il cestino in alto cancella tutta la chat della lezione.
 - Trascina il bordo sinistro della chat per allargarla o stringerla; RT ricorda la larghezza su questo dispositivo. Doppio clic sul bordo per tornare alla larghezza di partenza.

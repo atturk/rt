@@ -9,6 +9,7 @@ import {
   RotateCcw,
   SendHorizontal,
   Square,
+  TextQuote,
   Trash2,
   X,
 } from 'lucide-react'
@@ -90,6 +91,9 @@ export interface StudyChatProps {
   onToast?: (message: string) => void
   /** In modalità zen la barra in alto è nascosta: il pannello parte dal bordo della finestra. */
   zen?: boolean
+  /** Testo selezionato nell'unità: un'etichetta sopra il campo, va con il prossimo messaggio. */
+  selection?: string | null
+  onClearSelection?: () => void
 }
 
 // Larghezza del pannello scelta trascinando il bordo sinistro, per dispositivo.
@@ -132,7 +136,7 @@ type PendingAttachment = {
   previewUrl: string
 }
 
-export function StudyChat({ lessonId, unitId, onClose, onToast, zen = false }: StudyChatProps) {
+export function StudyChat({ lessonId, unitId, onClose, onToast, zen = false, selection = null, onClearSelection }: StudyChatProps) {
   const isPhone = useIsPhone()
   const isNarrow = useIsNarrow()
   const [width, setWidth] = useState(readChatWidth)
@@ -186,6 +190,7 @@ export function StudyChat({ lessonId, unitId, onClose, onToast, zen = false }: S
   const [pendingOptimistic, setPendingOptimistic] = useState<{
     text: string
     previewUrls: string[]
+    selection?: string
   } | null>(null)
   const [recording, setRecording] = useState(false)
   const [sttError, setSttError] = useState<string | null>(null)
@@ -322,7 +327,7 @@ export function StudyChat({ lessonId, unitId, onClose, onToast, zen = false }: S
     }
   }
 
-  const dispatchMessage = async (textToSend: string, filesToSend: File[]) => {
+  const dispatchMessage = async (textToSend: string, filesToSend: File[], quoted?: string) => {
     const clean = textToSend.trim()
     if ((!clean && filesToSend.length === 0) || sendMutation.isPending) return
     setAttachError(null)
@@ -330,12 +335,13 @@ export function StudyChat({ lessonId, unitId, onClose, onToast, zen = false }: S
     setSttError(null)
     nearBottomRef.current = true
     const previewUrls = filesToSend.map((f) => (URL.createObjectURL ? URL.createObjectURL(f) : ''))
-    setPendingOptimistic({ text: clean, previewUrls })
+    setPendingOptimistic({ text: clean, previewUrls, selection: quoted })
     try {
       await sendMutation.mutateAsync({
         text: clean,
         unitId,
         images: filesToSend,
+        selection: quoted,
       })
     } finally {
       previewUrls.forEach((u) => u && URL.revokeObjectURL?.(u))
@@ -349,10 +355,12 @@ export function StudyChat({ lessonId, unitId, onClose, onToast, zen = false }: S
     const filesToSend = attachments.map((a) => a.file)
     const oldDraft = draft
     const oldAttachments = attachments
+    const quoted = selection ?? undefined
     updateDraft('')
     setAttachments([])
     try {
-      await dispatchMessage(clean, filesToSend)
+      await dispatchMessage(clean, filesToSend, quoted)
+      if (quoted) onClearSelection?.()
       oldAttachments.forEach((a) => a.previewUrl && URL.revokeObjectURL?.(a.previewUrl))
     } catch (err) {
       // Ripristina bozza se la richiesta HTTP fallisce prima di salvare
@@ -364,15 +372,17 @@ export function StudyChat({ lessonId, unitId, onClose, onToast, zen = false }: S
 
   const handleRetry = async (failedMsgIndex: number) => {
     let userText = ''
+    let quoted: string | undefined
     for (let i = failedMsgIndex - 1; i >= 0; i--) {
       if (messages[i]?.role === 'user') {
         userText = messages[i].content
+        quoted = messages[i].selection || undefined
         break
       }
     }
     if (!userText.trim()) return
     try {
-      await dispatchMessage(userText, [])
+      await dispatchMessage(userText, [], quoted)
     } catch (err) {
       setChatError(err)
     }
@@ -564,6 +574,7 @@ export function StudyChat({ lessonId, unitId, onClose, onToast, zen = false }: S
                     ))}
                   </div>
                 )}
+                {msg.selection && <SelectionQuote text={msg.selection} testId={`chat-msg-selection-${msg.id}`} />}
                 {msg.content && (
                   <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{msg.content}</p>
                 )}
@@ -646,6 +657,7 @@ export function StudyChat({ lessonId, unitId, onClose, onToast, zen = false }: S
                   )}
                 </div>
               )}
+              {pendingOptimistic.selection && <SelectionQuote text={pendingOptimistic.selection} />}
               {pendingOptimistic.text && (
                 <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{pendingOptimistic.text}</p>
               )}
@@ -678,6 +690,23 @@ export function StudyChat({ lessonId, unitId, onClose, onToast, zen = false }: S
           </Alert>
         )}
 
+        {selection && (
+          <div
+            className="mb-2 flex max-w-full items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-2.5 pr-1 text-meta text-muted-foreground"
+            title={selection.length > 400 ? `${selection.slice(0, 400)}…` : selection}
+            data-testid="study-chat-selection"
+          >
+            <TextQuote className="size-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1 truncate"><MathText text={selection} /></span>
+            <IconButton
+              label="Togli la selezione"
+              icon={X}
+              className="size-6 min-w-6 shrink-0 [&_svg]:size-3"
+              onClick={() => onClearSelection?.()}
+              data-testid="study-chat-selection-clear"
+            />
+          </div>
+        )}
         {attachments.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-2" data-testid="study-chat-previews">
             {attachments.map((att) => (
@@ -784,6 +813,19 @@ export function StudyChat({ lessonId, unitId, onClose, onToast, zen = false }: S
         <p>Cancellare la cronologia della chat di questa lezione?</p>
       </ConfirmDialog>
     </aside>
+  )
+}
+
+/** Il testo selezionato nella lezione e mandato con il messaggio: citazione breve nel fumetto. */
+function SelectionQuote({ text, testId }: { text: string; testId?: string }) {
+  return (
+    <p
+      className="line-clamp-3 border-l-2 border-border pl-2 text-meta text-muted-foreground [overflow-wrap:anywhere]"
+      title={text.length > 400 ? `${text.slice(0, 400)}…` : text}
+      data-testid={testId}
+    >
+      <MathText text={text} />
+    </p>
   )
 }
 

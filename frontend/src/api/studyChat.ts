@@ -33,12 +33,13 @@ export const studyChatApi = {
 
   send: async (
     lessonId: number,
-    payload: { text: string; unitId?: string; images?: File[]; mock?: boolean },
+    payload: { text: string; unitId?: string; images?: File[]; mock?: boolean; selection?: string },
   ): Promise<StudyChatSendResponse> => {
     const form = new FormData()
     form.append('text', payload.text)
     form.append('unit_id', payload.unitId ?? '')
     form.append('mock', payload.mock ? 'true' : 'false')
+    if (payload.selection) form.append('selection', payload.selection)
     for (const file of payload.images ?? []) {
       form.append('images', file)
     }
@@ -124,7 +125,7 @@ export function useStudyChat(lessonId: number | null | undefined, enabled = true
 export function useSendStudyChat(lessonId: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (payload: { text: string; unitId?: string; images?: File[]; mock?: boolean }) =>
+    mutationFn: (payload: { text: string; unitId?: string; images?: File[]; mock?: boolean; selection?: string }) =>
       studyChatApi.send(lessonId, payload),
     onSuccess: (data) => {
       queryClient.setQueryData<StudyChatMessage[]>(studyChatKeys.lesson(lessonId), (old) => {

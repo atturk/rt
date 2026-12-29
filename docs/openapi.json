@@ -1259,6 +1259,11 @@
             "title": "Mock",
             "type": "boolean"
           },
+          "selection": {
+            "default": "",
+            "title": "Selection",
+            "type": "string"
+          },
           "text": {
             "default": "",
             "title": "Text",
@@ -13703,6 +13708,12 @@
               }
             ],
             "title": "Saved Note Id"
+          },
+          "selection": {
+            "default": "",
+            "description": "Testo selezionato nella lezione e mandato con il messaggio (solo utente)",
+            "title": "Selection",
+            "type": "string"
           },
           "unit_id": {
             "title": "Unit Id",

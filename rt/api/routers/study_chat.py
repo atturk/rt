@@ -44,6 +44,7 @@ async def post_chat_message(
     unit_id: str = Form(""),
     images: List[UploadFile] = File([]),
     mock: bool = Form(False),
+    selection: str = Form(""),
 ):
     from rt.services.errors import Invalid
     from rt.services.model_readiness import check_job_model_configured
@@ -78,6 +79,7 @@ async def post_chat_message(
         unit_id,
         image_payloads,
         mock,
+        selection,
     )
 
 

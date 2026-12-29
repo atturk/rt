@@ -5073,6 +5073,11 @@ export interface components {
              */
             mock: boolean;
             /**
+             * Selection
+             * @default
+             */
+            selection: string;
+            /**
              * Text
              * @default
              */
@@ -10241,6 +10246,12 @@ export interface components {
             role: "user" | "assistant";
             /** Saved Note Id */
             saved_note_id?: number | null;
+            /**
+             * Selection
+             * @description Testo selezionato nella lezione e mandato con il messaggio (solo utente)
+             * @default
+             */
+            selection: string;
             /** Unit Id */
             unit_id: string;
         };

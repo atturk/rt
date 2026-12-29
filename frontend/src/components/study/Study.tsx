@@ -353,6 +353,36 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const [hlMode, setHlMode] = useState<HighlightMode>(null)
   const [chatOpen, setChatOpen] = useState(false)
   const [textRoot, setTextRoot] = useState<HTMLElement | null>(null)
+  // Testo selezionato nell'unità mentre la chat è aperta: va con il prossimo messaggio. Resta se il
+  // focus passa alla chat; sparisce con un clic nel testo, con un'altra unità o con la sua ×.
+  const [chatSelection, setChatSelection] = useState<string | null>(null)
+  useEffect(() => {
+    setChatSelection(null)
+    if (!chatOpen || !textRoot) return
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const sel = window.getSelection()
+      if (!sel?.rangeCount) return
+      const range = sel.getRangeAt(0)
+      if (sel.isCollapsed) {
+        if (textRoot.contains(range.startContainer)) setChatSelection(null)
+        return
+      }
+      const inside = clipToRoot(range, textRoot)
+      if (!inside) return
+      const { text, start, end } = sourceOffsets(textRoot, inside)
+      const picked = text.slice(start, end).replace(/\s+/g, ' ').trim()
+      if (picked) setChatSelection(picked)
+    }
+    update()
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update) }
+    document.addEventListener('selectionchange', schedule)
+    return () => {
+      document.removeEventListener('selectionchange', schedule)
+      cancelAnimationFrame(frame)
+    }
+  }, [chatOpen, textRoot])
   const [speedReading, setSpeedReading] = useState(false)
   const [readerMounted, setReaderMounted] = useState(false)
   const [readerSettings, setReaderSettings] = useState(false)
@@ -1152,6 +1182,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
                 lessonId={lesson.id}
                 unitId={unit.id}
                 zen={zenActive}
+                selection={chatSelection}
+                onClearSelection={() => setChatSelection(null)}
                 onClose={() => setChatOpen(false)}
                 onToast={(message) => setToast({ message })}
               />

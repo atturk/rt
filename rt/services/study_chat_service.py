@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import re
 from datetime import timezone
 import logging
 import os
@@ -55,14 +56,32 @@ def _image_url(lesson_id: int, rel_path: str) -> str:
     return f"/api/v1/lessons/{lesson_id}/chat/images/{os.path.basename(rel_path)}"
 
 
+# Il testo selezionato nella lezione resta nel contenuto del messaggio dell'utente (niente colonna
+# nuova: la cronologia mandata al modello lo porta da sola, così «questa frase» si capisce anche dopo).
+MAX_SELECTION_CHARS = 2000
+_SELECTION_RE = re.compile(r"\ATesto selezionato nella lezione:\n«(?P<sel>.*?)»\n\n(?P<text>.*)\Z", re.S)
+
+
+def _with_selection(text: str, selection: str) -> str:
+    selection = re.sub(r"\s+", " ", selection or "").strip()[:MAX_SELECTION_CHARS].replace("»", "”")
+    return f"Testo selezionato nella lezione:\n«{selection}»\n\n{text}" if selection else text
+
+
+def _split_selection(content: str) -> tuple[str, str]:
+    match = _SELECTION_RE.match(content or "")
+    return (match.group("sel"), match.group("text")) if match else ("", content)
+
+
 def _row(msg: StudyChatMessage, lesson_id: Optional[int] = None) -> dict[str, Any]:
     lid = lesson_id if lesson_id is not None else msg.lesson_id
     images = list(msg.images or [])
+    selection, content = _split_selection(msg.content) if msg.role == "user" else ("", msg.content)
     return {
         "id": msg.id,
         "lesson_id": msg.lesson_id,
         "role": msg.role,
-        "content": msg.content,
+        "content": content,
+        "selection": selection,
         "content_html": render_markdown(msg.content, tables=True) if msg.content else "",
         "images": images,
         "image_urls": [_image_url(lid, rel) for rel in images],
@@ -175,6 +194,7 @@ def send_message(
     unit_id: str = "",
     images: Sequence[tuple[bytes, Optional[str], Optional[str]]] = (),
     force_mock: bool = False,
+    selection: str = "",
 ) -> dict[str, Any]:
     clean_text = (text or "").strip()
     if not clean_text and not images:
@@ -208,7 +228,7 @@ def send_message(
         user_row = StudyChatMessage(
             lesson_id=lesson_id,
             role="user",
-            content=clean_text,
+            content=_with_selection(clean_text, selection),
             images=saved_rel_paths,
             unit_id=unit_id or "",
         )
@@ -219,7 +239,7 @@ def send_message(
     prompt_parts = []
     if unit_label:
         prompt_parts.append(f"L'utente sta leggendo l'unità {unit_label}.")
-    prompt_parts.append(clean_text if clean_text else "(L'utente ha allegato delle immagini.)")
+    prompt_parts.append(_with_selection(clean_text if clean_text else "(L'utente ha allegato delle immagini.)", selection))
     user_prompt = "\n\n".join(prompt_parts)
 
     # RT_API_MOCK=1 (server dei test end-to-end): nessuna chiamata a un LLM vero.

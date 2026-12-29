@@ -37,6 +37,7 @@ const MSG_USER: StudyChatMessage = {
   error: null,
   saved_note_id: null,
   created_at: '2026-11-24T00:00:00',
+  selection: '',
 }
 
 const MSG_ASSISTANT: StudyChatMessage = {
@@ -53,6 +54,7 @@ const MSG_ASSISTANT: StudyChatMessage = {
   error: null,
   saved_note_id: null,
   created_at: '2026-11-24T00:00:01',
+  selection: '',
 }
 
 describe('StudyChat', () => {
@@ -121,6 +123,30 @@ describe('StudyChat', () => {
     fireEvent.doubleClick(screen.getByTestId('study-chat-resize'))
     expect(again.style.width).toBe('380px')
     expect(window.localStorage.getItem('rt-device:study-chat-width')).toBeNull()
+  })
+
+  it('il testo selezionato è un\'etichetta sopra il campo, parte con il messaggio e poi sparisce; × lo toglie', async () => {
+    vi.spyOn(studyChatApi, 'list').mockResolvedValue([])
+    const sendSpy = vi.spyOn(studyChatApi, 'send').mockResolvedValue({
+      user_message: { ...MSG_USER, selection: 'la via dei pentoso fosfati' },
+      assistant_message: MSG_ASSISTANT,
+    })
+    const clear = vi.fn()
+    const { rerender } = render(<StudyChat lessonId={10} unitId="1.1" onClose={vi.fn()} selection="la via dei pentoso fosfati" onClearSelection={clear} />, { wrapper: wrapper() })
+    const chip = await screen.findByTestId('study-chat-selection')
+    expect(chip).toHaveTextContent('la via dei pentoso fosfati')
+    fireEvent.click(screen.getByTestId('study-chat-selection-clear'))
+    expect(clear).toHaveBeenCalledTimes(1)
+
+    await userEvent.type(screen.getByTestId('study-chat-input'), 'Spiegamela{Enter}')
+    await waitFor(() => expect(sendSpy).toHaveBeenCalledWith(10, {
+      text: 'Spiegamela', unitId: '1.1', images: [], selection: 'la via dei pentoso fosfati',
+    }))
+    await waitFor(() => expect(clear).toHaveBeenCalledTimes(2))
+    expect(await screen.findByTestId('chat-msg-selection-1')).toHaveTextContent('la via dei pentoso fosfati')
+
+    rerender(<StudyChat lessonId={10} unitId="1.1" onClose={vi.fn()} selection={null} onClearSelection={clear} />)
+    expect(screen.queryByTestId('study-chat-selection')).not.toBeInTheDocument()
   })
 
   it('gestisce incolla immagine dagli appunti e limite 4 immagini', async () => {
