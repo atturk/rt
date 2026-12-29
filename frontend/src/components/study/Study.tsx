@@ -1065,12 +1065,13 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
           zenMinHeight={zenMinHeight}
           banner={
             showIssuesBanner && !zenActive && !speedReading ? (
-              <div
+              <Alert
+                tone="warning"
                 data-testid="study-pending-issues-banner"
-                className="flex items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-900 dark:text-amber-200"
+                className="flex items-center justify-between gap-3 px-4"
               >
                 <div className="flex items-center gap-2">
-                  <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+                  <AlertTriangle className="size-4 shrink-0" aria-hidden />
                   <span>
                     {openIssuesCount} {openIssuesCount === 1 ? 'punto da verificare' : 'punti da verificare'}
                   </span>
@@ -1081,8 +1082,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
                 >
                   Apri Verifica
                 </Link>
-                <IconButton label="Chiudi l'avviso" icon={X} onClick={() => setIssuesBannerDismissed(openIssuesCount)} className="-my-1 size-7 min-w-7" data-testid="study-pending-issues-dismiss" />
-              </div>
+                <IconButton label="Chiudi l'avviso" icon={X} onClick={() => setIssuesBannerDismissed(openIssuesCount)} data-testid="study-pending-issues-dismiss" />
+              </Alert>
             ) : undefined
           }
           zenBar={zenActive ? <ZenHeader title={`${unit.id} ${unit.title}`} settings={zenSettings} onSettings={setZenSettings} onExit={toggleZen}
