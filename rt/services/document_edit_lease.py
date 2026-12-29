@@ -3,6 +3,8 @@
 import secrets
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import select
+
 from rt.db.engine import get_database
 from rt.db.models import Job, Lesson, Setting
 from rt.db.session import session_scope
@@ -47,12 +49,13 @@ def acquire(lesson_id: int, token: str | None = None, recover: bool = False) -> 
         if row and _active(row.value) and row.value.get("token") != token and not recover:
             raise DocumentBeingEdited()
         previous = dict(row.value or {}) if row and _active(row.value) else {}
-        from sqlalchemy import select
+        same_session = bool(previous and previous.get("token") == token)
+        # Una ripresa accodata dopo l'apertura dell'editor aspetta il rilascio del lease.
+        busy_states = ["running"] if same_session else ["queued", "running"]
         if session.scalar(select(Job.id).where(Job.lesson_path == lesson.path,
-                                             Job.state.in_(["queued", "running"]),
+                                             Job.state.in_(busy_states),
                                              Job.type != "documents").limit(1)):
             raise Conflict("lesson_busy", "Un job sta già lavorando sulla lezione.")
-        same_session = bool(previous and previous.get("token") == token)
         now = datetime.now(timezone.utc).isoformat()
         value = {
             "token": token if same_session else secrets.token_urlsafe(32),
@@ -71,10 +74,10 @@ def acquire(lesson_id: int, token: str | None = None, recover: bool = False) -> 
                 "previous_acquired_at": previous.get("acquired_at") if previous and not same_session else None}
 
 
-def is_being_edited(session, lesson_id: int) -> bool:
+def is_being_edited(session, lesson_id: int, now: datetime | None = None) -> bool:
     """C'è un lease di modifica attivo sulla lezione (letto nella sessione DB del chiamante)."""
     row = session.get(Setting, _key(lesson_id))
-    return bool(row and _active(row.value))
+    return bool(row and _active(row.value, now))
 
 
 def assert_editable(lesson_id: int, token: str | None = None) -> None:

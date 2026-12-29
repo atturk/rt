@@ -30,9 +30,10 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from rt.db.engine import Database
-from rt.db.models import Job, JobEvent, Worker, utcnow
+from rt.db.models import Job, JobEvent, Lesson, Worker, utcnow
 from rt.db.repositories import normalize_lesson_path
 from rt.db.session import read_scope, session_scope
+from rt.services.document_edit_lease import DocumentBeingEdited, is_being_edited
 
 
 
@@ -51,6 +52,13 @@ def _enqueue_time():
 
 def _epoch_utc(dt: datetime) -> float:
     return dt.replace(tzinfo=timezone.utc).timestamp() if dt.tzinfo is None else dt.timestamp()
+
+
+def _blocked_by_editor(session, job_type, lesson_path, now=None):
+    if job_type == "documents" or not lesson_path:
+        return False
+    lesson_id = session.scalar(select(Lesson.id).where(Lesson.path == lesson_path))
+    return lesson_id is not None and is_being_edited(session, lesson_id, now)
 
 
 class JobState(str, Enum):
@@ -243,14 +251,8 @@ class DbJobQueue:
 
     def _enqueue(self, s: Session, job_type: str, lesson_path: Optional[str], payload: Optional[Dict[str, Any]],
                  *, created_by: Optional[str], max_attempts: int, retry_of: Optional[str]) -> str:
-        if lesson_path:
-            # Un job non deve scrivere sotto un editor aperto: DocumentBeingEdited (409
-            # document_edit_busy nell'API) finché il lease non è rilasciato o scaduto.
-            from rt.db.models import Lesson
-            from rt.services.document_edit_lease import DocumentBeingEdited, is_being_edited
-            lesson = s.scalar(select(Lesson).where(Lesson.path == lesson_path))
-            if job_type != "documents" and lesson and is_being_edited(s, lesson.id):
-                raise DocumentBeingEdited()
+        if _blocked_by_editor(s, job_type, lesson_path):
+            raise DocumentBeingEdited()
         job_id = uuid.uuid4().hex
         job = Job(id=job_id, type=job_type, state=JobState.QUEUED.value,
                   lesson_path=lesson_path, payload=json_safe(payload or {}),
@@ -541,7 +543,8 @@ class DbJobQueue:
         self.requeue_expired(now)
         try:
             with session_scope(self.db) as s:
-                stmt = select(Job).where(Job.state == JobState.QUEUED.value).order_by(Job.created_at, Job.id).limit(200)
+                stmt = (select(Job).where(Job.state == JobState.QUEUED.value)
+                        .order_by(Job.created_at, Job.id).execution_options(yield_per=200))
                 if job_types:
                     stmt = stmt.where(Job.type.in_(list(job_types)))
                 if s.get_bind().dialect.name == "postgresql":
@@ -551,7 +554,8 @@ class DbJobQueue:
                     Job.state == JobState.RUNNING.value,
                     Job.lesson_path.is_not(None),
                 )))
-                for row in s.scalars(stmt).all():
+                editor_now = datetime.fromtimestamp(now_ts, timezone.utc)
+                for row in s.scalars(stmt):
                     not_before = (row.payload or {}).get("not_before")
                     if not_before is not None:
                         try:
@@ -563,6 +567,8 @@ class DbJobQueue:
                     if not shared and row.lesson_path and row.lesson_path in busy:
                         continue
                     if not can_transcribe and job_needs_stt(row.type, row.payload, row.lesson_path):
+                        continue
+                    if _blocked_by_editor(s, row.type, row.lesson_path, editor_now):
                         continue
                     row.state = JobState.RUNNING.value
                     row.worker_id = worker_id
@@ -585,6 +591,8 @@ class DbJobQueue:
             row = s.get(Job, job_id)
             if row is not None and row.state == JobState.QUEUED.value and row.worker_id is None \
                     and not row.cancel_requested:
+                if _blocked_by_editor(s, row.type, row.lesson_path):
+                    return Heartbeat(lease_kept=False, cancel_requested=False)
                 # Mac in stop: il lease è scaduto e il job è tornato in coda, ma nessun altro
                 # worker l'ha ancora preso. Chi lo stava eseguendo lo riprende, senza rifarlo.
                 row.state, row.worker_id = JobState.RUNNING.value, worker_id

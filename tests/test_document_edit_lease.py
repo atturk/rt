@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from rt.services.document_edit_lease import assert_editable
@@ -48,7 +50,6 @@ def test_lease_requires_valid_token_to_save(api_client, lesson):
 
 def test_abandoned_lease_expires_and_stops_blocking_jobs(api_client, lesson, monkeypatch):
     """Una scheda chiusa senza rilasciare il lease non blocca i job per sempre."""
-    from datetime import datetime, timedelta, timezone
     from rt.services import document_edit_lease
     endpoint = f"/api/v1/lessons/{lesson}/document/lease"
     lease = api_client.post(endpoint).json()
@@ -75,3 +76,82 @@ def test_queue_refuses_jobs_while_document_is_edited(api_client, lesson, rt_db):
     with pytest.raises(DocumentBeingEdited) as busy:
         DbJobQueue(rt_db).enqueue("run_phase", lesson, {"phase": "prepare"})
     assert busy.value.code == "document_edit_busy" and busy.value.kind == "conflict"
+
+
+@pytest.mark.parametrize("waiting", ["waiting_for_decision", "waiting_for_provider"])
+@pytest.mark.parametrize("end_lease", ["release", "expire"])
+def test_resumed_job_waits_for_editor_while_other_lessons_proceed(
+    api_client, rt_db, tmp_path, monkeypatch, waiting, end_lease,
+):
+    from rt.services import document_edit_lease
+    from rt.services.jobs import DbJobQueue
+
+    root = isolated_workspace(tmp_path, monkeypatch)
+    make_lesson(root)
+    other_lesson = make_lesson(root, name="[2026-09-12] BIOCHIMICA - Proteine")
+    lesson_id = next(item["id"] for item in api_client.get("/api/v1/lessons").json()
+                     if "Proteine" not in item["path"])
+    queue = DbJobQueue(rt_db)
+    job = queue.enqueue("run_phase", lesson_id)
+    assert queue.claim("worker").id == job
+    assert queue.finish(job, "worker", waiting)
+    lease = document_edit_lease.acquire(lesson_id)
+    other_job = queue.enqueue("run_phase", other_lesson)
+
+    resume = queue.resume if waiting == "waiting_for_decision" else queue.resume_after_provider
+    assert resume(job).state == "queued"
+    assert queue.claim("worker").id == other_job
+    assert queue.claim("worker") is None
+    assert queue.get(job).attempts == 0
+    assert not queue.heartbeat(job, "worker").lease_kept
+    renewed = document_edit_lease.acquire(lesson_id, lease["token"])
+    assert renewed["lease_id"] == lease["lease_id"]
+
+    now = datetime.fromisoformat(renewed["renewed_at"])
+    if end_lease == "release":
+        assert document_edit_lease.release(lesson_id, lease["token"])
+    else:
+        now += timedelta(minutes=15, seconds=1)
+    assert queue.claim("worker", now=now).id == job
+
+
+def test_documents_builds_latest_edit_once_with_a_resumed_phase(api_client, rt_db, tmp_path, monkeypatch):
+    from rt.pipeline import build
+    from rt.services import document_edit_lease, documents_service
+    from rt.services.document_edit_service import save_document_edit
+    from rt.services.jobs import DbJobQueue
+    from rt.services.lesson_service import ensure_indexed, lesson_id_for_dir
+    from tests.test_document_edit import _preview, _synthetic_lesson
+
+    path = _synthetic_lesson(isolated_workspace(tmp_path, monkeypatch))
+    ensure_indexed([path])
+    lesson_id = lesson_id_for_dir(path)
+    queue = DbJobQueue(rt_db)
+    phase = queue.enqueue("run_phase", lesson_id)
+    assert queue.claim("worker").id == phase
+    assert queue.finish(phase, "worker", "waiting_for_provider")
+    document_edit_lease.acquire(lesson_id)
+    queue.resume_after_provider(phase)
+
+    original = _preview(path)
+    first = original.replace("Testo dell'unità 1.1.", "Prima modifica.")
+    latest = first.replace("Prima modifica.", "Ultima modifica.")
+    save_document_edit(path, first)
+    save_document_edit(path, latest)
+    due = documents_service._load(path)["due_at"] + 1
+    monkeypatch.setattr(documents_service.time, "time", lambda: due)
+    written = []
+    write = build.write_automatic_documents
+
+    def track_write(lesson_dir):
+        written.append(_preview(lesson_dir))
+        return write(lesson_dir)
+
+    monkeypatch.setattr(build, "write_automatic_documents", track_write)
+    claim_time = datetime.fromtimestamp(due, timezone.utc)
+    documents = queue.claim("worker", now=claim_time)
+    assert documents.type == "documents"
+    documents_service.run_documents(path)
+    assert queue.finish(documents.id, "worker", "succeeded")
+    assert queue.claim("worker", now=claim_time) is None
+    assert written == [latest]

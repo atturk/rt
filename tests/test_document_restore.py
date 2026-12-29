@@ -73,7 +73,8 @@ def test_new_pipeline_generation_starts_new_snapshot(lesson):
     assert pipeline_version(lesson)['available'] is False
 
 
-def test_restore_is_blocked_by_job_and_lease(api_client, lesson, rt_db):
+@pytest.mark.parametrize("job_state", ["queued", "waiting_for_provider"])
+def test_restore_is_blocked_by_job_and_lease(api_client, lesson, rt_db, job_state):
     from rt.services.jobs import DbJobQueue
     from rt.services.lesson_service import lesson_id_for_dir
     lesson_id = lesson_id_for_dir(lesson)
@@ -83,5 +84,11 @@ def test_restore_is_blocked_by_job_and_lease(api_client, lesson, rt_db):
     assert api_client.post(url + '/restore-pipeline').status_code == 409
     assert api_client.post(url + '/restore-pipeline', json={'lease_token': token}).status_code == 200
     api_client.delete(url + '/lease', params={'token': token})
-    DbJobQueue(rt_db).enqueue('run_phase', lesson, {})
-    assert api_client.post(url + '/restore-pipeline').status_code == 409
+    queue = DbJobQueue(rt_db)
+    job = queue.enqueue('run_phase', lesson, {})
+    if job_state == "waiting_for_provider":
+        assert queue.claim("worker", job_types=["run_phase"]).id == job
+        assert queue.finish(job, "worker", job_state)
+    result = api_client.post(url + '/restore-pipeline')
+    assert result.status_code == 409
+    assert result.json()["error"]["code"] == "lesson_busy"

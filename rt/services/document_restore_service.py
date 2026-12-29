@@ -103,7 +103,8 @@ def _restore_locked(lesson_id, lesson_dir, lease_token):
         with session_scope(db) if db else nullcontext() as session, suspend_dual_write():
             if session is not None:
                 busy = session.scalar(select(Job.id).where(Job.lesson_path == lesson_dir,
-                    Job.state.in_(['queued', 'running', 'waiting_for_decision']), Job.type != 'documents').limit(1))
+                    Job.state.in_(['queued', 'running', 'waiting_for_decision', 'waiting_for_provider']),
+                    Job.type != 'documents').limit(1))
                 if busy:
                     raise Conflict('lesson_busy', 'La lezione ha un job attivo o in attesa.')
                 # read_scope riusa questa transazione anche per il lease.
