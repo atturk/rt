@@ -310,8 +310,8 @@ describe('Import nuovo: fonti con il layer delle opzioni', () => {
     choose(new File(['audio'], 'Parte1.MP3', { type: 'audio/mp3' }), pdf('slide.pdf'), pdf('altre.pdf'))
     expect(screen.getAllByText('parte1.mp3')).toHaveLength(1)
     expect(screen.queryByText('Parte1.MP3')).toBeNull()
-    expect(screen.getAllByText('slide.pdf')).toHaveLength(1)
-    expect(screen.getByText('altre.pdf')).toBeInTheDocument()
+    expect(within(screen.getByTestId('materials-list')).getAllByText('slide.pdf')).toHaveLength(1)
+    expect(within(screen.getByTestId('materials-list')).getByText('altre.pdf')).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent("Parte1.MP3, slide.pdf sono già nell'elenco")
     fireEvent.change(screen.getByLabelText('Materia'), { target: { value: 'PATOLOGIA' } })
     expect(screen.queryByRole('status')).toBeNull()
@@ -333,7 +333,7 @@ describe('Import nuovo: fonti con il layer delle opzioni', () => {
     renderDialog()
     choose(new File(['audio'], 'parte1.mp3', { type: 'audio/mp3' }), pdf('slide.pdf'))
     expect(screen.getByText('parte1.mp3')).toBeInTheDocument()
-    expect(screen.getByText('slide.pdf')).toBeInTheDocument()
+    expect(within(screen.getByTestId('materials-list')).getByText('slide.pdf')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Allega documenti alle unità' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Togli slide.pdf' })).toBeNull()
     expect(screen.queryByTestId('source-layer')).toBeNull()
@@ -675,8 +675,8 @@ describe('Materiali accettati e ore dal calendario', () => {
     fireEvent.change(screen.getByLabelText('Audio o pacchetto della lezione'), {
       target: { files: [new File(['x'], 'lezione.pptx', { type: '' }), new File(['x'], 'lavagna.HEIC', { type: '' })] },
     })
-    expect(screen.getByText('lezione.pptx')).toBeInTheDocument()
-    expect(screen.getByText('lavagna.HEIC')).toBeInTheDocument()
+    expect(within(screen.getByTestId('materials-list')).getByText('lezione.pptx')).toBeInTheDocument()
+    expect(within(screen.getByTestId('materials-list')).getByText('lavagna.HEIC')).toBeInTheDocument()
   })
 
   it("oggi sceglie l'ora appena finita e manda la chiave della voce", async () => {
@@ -1041,13 +1041,13 @@ it('file aperti dal Finder con la finestra già aperta sostituiscono quelli most
       <MemoryRouter><NewLessonDialog open onClose={vi.fn()} initialFiles={[first]} /></MemoryRouter>
     </QueryClientProvider>,
   )
-  expect(await screen.findByText(/prima\.pdf/)).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Opzioni prima.pdf' })).toBeInTheDocument()
   view.rerender(
     <QueryClientProvider client={client}>
       <MemoryRouter><NewLessonDialog open onClose={vi.fn()} initialFiles={[second]} /></MemoryRouter>
     </QueryClientProvider>,
   )
-  expect(await screen.findByText(/seconda\.pdf/)).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Opzioni seconda.pdf' })).toBeInTheDocument()
 })
 
 it('con audio e modello in download mostra la riga informativa con % e tempo stimato', async () => {

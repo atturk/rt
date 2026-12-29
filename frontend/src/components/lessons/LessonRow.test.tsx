@@ -58,7 +58,7 @@ it.each([[3, 4, 3, 10, true], [10, 0, 0, 10, true], [3, 3, 3, 10, false], [0, 0,
   expect(!!screen.queryByTestId('lesson-study-complete')).toBe(complete)
 })
 
-it('mostra stato errore, messaggio e Riprova se l ultimo job della lezione è fallito', () => {
+it('descrive sul link della lezione l’errore dell’ultima lavorazione', () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const failedJob = {
     id: 'job-err-1',
@@ -89,6 +89,7 @@ it('mostra stato errore, messaggio e Riprova se l ultimo job della lezione è fa
     </QueryClientProvider>,
   )
   expect(screen.getByTestId('lesson-status')).toHaveAttribute('data-status', 'errore')
+  expect(screen.getByRole('link', { description: 'macparakeet-cli non trovato.' })).not.toHaveAttribute('title')
   expect(screen.getByTestId('lesson-row-error')).toHaveTextContent('⚠ errore')
   expect(screen.queryByRole('button', { name: 'Riprova' })).toBeNull()
 })

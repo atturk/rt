@@ -1564,7 +1564,7 @@ function Dots({
           {hasPending && (
             <span
               data-testid="unit-pending-marker"
-              title="Punto da verificare"
+              aria-hidden
               className="absolute -top-1.5 left-1/2 -translate-x-1/2 size-1.5 rounded-full bg-warning ring-1 ring-background"
             />
           )}
@@ -1944,11 +1944,9 @@ function UnitIndexMenu({
                   <StudyStatusIcon status={u.status} />
                   {hasPending && (
                     <span
-                      title="Punto da verificare"
-                      aria-label="Punto da verificare"
                       data-testid="unit-menu-pending-marker"
                       className="size-2 rounded-full bg-warning shrink-0"
-                    />
+                    ><span className="sr-only">Punto da verificare</span></span>
                   )}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{u.id} {u.title}</span>

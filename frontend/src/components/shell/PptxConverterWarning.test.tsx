@@ -159,7 +159,7 @@ describe('PptxConverterWarning', () => {
     expect(screen.getByRole('button', { name: 'Continua comunque' })).toBeInTheDocument()
     expect(screen.queryByText('lezione.pptx')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Continua comunque' }))
-    expect(screen.getByText('lezione.pptx')).toBeInTheDocument()
+    expect(screen.getByTestId('materials-list')).toHaveTextContent('lezione.pptx')
     await waitFor(() => expect(facts).toHaveBeenCalledTimes(1))
     expect(facts.mock.calls[0][0]).toBe(pptx)
     unmount()

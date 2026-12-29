@@ -52,6 +52,7 @@ import { MergeAudioToggle } from '@/components/lessons/MergeAudioToggle'
 import { createPdfInputs } from './pdfInputs'
 import { ProgressBar } from '@/components/jobs/JobParts'
 import { Alert } from '@/components/ui/alert'
+import { Tooltip } from '@/components/ui/tooltip'
 import { SetupIncompleteNotice } from '@/components/settings/SetupIncompleteNotice'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
@@ -1069,9 +1070,9 @@ export function NewLessonDialog({
                             </button>
                             {facts[i]?.data?.entry && <KnownBadge />}
                           </div>
-                          <span className="truncate text-center" title={m.name}>
-                            {m.name}
-                          </span>
+                          <Tooltip content={<span className="wrap-anywhere">{m.name}</span>}>
+                            {trigger => <span {...trigger} className="truncate text-center">{m.name}</span>}
+                          </Tooltip>
                         </div>
                       )
                     })}

@@ -1,4 +1,4 @@
-import { Tooltip } from '@/components/ui/tooltip'
+import { Tooltip, type TooltipTriggerProps } from '@/components/ui/tooltip'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Archive, Check, Brain, Calendar, CalendarRange, FileText, Info, List, ListFilter, Pin, Plus, Search, SquareCheck, SquareMinus, Tag, Trash2, User, X } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
@@ -259,17 +259,19 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
   const failedTitle = failed ? (failedJob?.error_message || failedJob?.error || 'Elaborazione non riuscita.') : undefined
   const titleId = useId()
   const row = 'relative flex items-start gap-3 rounded-lg px-2.5 py-3 text-foreground no-underline transition-colors hover:bg-muted max-md:px-2 max-md:py-1.5'
+  const renderTitle = (trigger?: TooltipTriggerProps) => selecting
+    ? <span {...trigger} id={titleId} className="block text-body">{title}</span>
+    : <Link {...trigger} id={titleId} to={`/lezioni/${lesson.id}`} className="block text-body after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-2 focus-visible:outline-ring">{title}</Link>
   const text = (
     <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-      {selecting ? <span id={titleId} className="block text-body">{title}</span> :
-        <Link id={titleId} to={`/lezioni/${lesson.id}`} className="block text-body after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-2 focus-visible:outline-ring">{title}</Link>}
+      {failedTitle ? <Tooltip content={failedTitle}>{renderTitle}</Tooltip> : renderTitle()}
       {subtitle && (
         <span className="block text-meta text-muted-foreground" data-testid="lesson-subtitle">
           {subtitle}
         </span>
       )}
       {failed && (
-        <span className="inline-flex items-center gap-1 text-meta text-danger" data-testid="lesson-row-error" title={failedTitle}>
+        <span className="inline-flex items-center gap-1 text-meta text-danger" data-testid="lesson-row-error">
           <span aria-hidden>⚠</span> errore
         </span>
       )}
@@ -326,7 +328,9 @@ export function StudyRing({ lesson, interactive = true }: { lesson: Lesson, inte
     {total > 0 && learned + (lesson.study_learning ?? 0) + ignored >= total && <Check data-testid="lesson-study-complete" aria-hidden className="absolute size-2.5 text-study-learned" strokeWidth={1.5} />}
   </>
   // In selezione la riga è un'etichetta della casella: l'anello resta visibile ma non è un link.
-  if (!interactive) return <span role="img" aria-label={label} title={label} data-testid="lesson-study-ring" className="relative flex size-full items-center justify-center">{ring}</span>
+  if (!interactive) return <Tooltip content={label} describe={false}>{trigger =>
+    <span {...trigger} role="img" aria-label={label} data-testid="lesson-study-ring" className="relative flex size-full items-center justify-center">{ring}</span>
+  }</Tooltip>
   return <Tooltip content={label} describe={false}>{trigger => <Link {...trigger} to={`/studio/lezione/${lesson.id}`} aria-label={label} data-testid="lesson-study-ring" className="relative flex size-full items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
     {ring}
   </Link>}</Tooltip>
