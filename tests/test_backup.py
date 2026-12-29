@@ -119,7 +119,7 @@ def test_restore_refuses_incomplete_backup(data, tmp_path):
 
 
 @pytest.mark.parametrize("zipped", [False, True], ids=["cartella", "zip"])
-@pytest.mark.parametrize("corruption", ["media", "archivio", "sqlite"])
+@pytest.mark.parametrize("corruption", ["media", "archivio", "sqlite", "foreign_db"])
 def test_restore_rejects_corruption_before_touching_local_data(data, tmp_path, zipped, corruption):
     data_dir, db = data
     rel = _add_media(db, data_dir, 1, "audio.m4a", b"audio")
@@ -128,7 +128,14 @@ def test_restore_rejects_corruption_before_touching_local_data(data, tmp_path, z
     archive.write_bytes(b"slide")
     backup_root = tmp_path / "b"
     snapshot = Path(bs.create_backup(str(backup_root), say=lambda _m: None).path)
-    if corruption == "sqlite":
+    if corruption == "foreign_db":
+        import sqlite3
+        from contextlib import closing
+
+        with closing(sqlite3.connect(tmp_path / "other.db")) as other:
+            other.execute("CREATE TABLE altro (id INTEGER)")
+        shutil.copyfile(tmp_path / "other.db", snapshot / "rt.db")
+    elif corruption == "sqlite":
         sqlite = snapshot / "rt.db"
         sqlite.write_bytes(sqlite.read_bytes()[:512])  # header valido, pagine mancanti
     else:

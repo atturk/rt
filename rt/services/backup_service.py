@@ -581,6 +581,9 @@ def _verify_restore_sqlite(path: str) -> None:
         with closing(sqlite3.connect(uri, uri=True)) as conn:
             if conn.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
                 raise BackupError(message)
+            # quick_check accetta anche un database SQLite estraneo a RT.
+            # Queste colonne sono presenti dalla prima migrazione.
+            conn.execute("SELECT id, path, ledger_sha FROM lessons LIMIT 0")
     except (OSError, sqlite3.Error) as exc:
         raise BackupError(message) from exc
 
