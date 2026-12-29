@@ -188,6 +188,7 @@ export function DashboardPage() {
     <>
       <PageHeader
         title="Lezioni"
+        className="max-md:gap-x-0 max-md:pr-2 max-[380px]:[&>h1]:basis-full"
         actions={
           <LessonsHeaderActions
             prefs={prefs}
@@ -452,6 +453,7 @@ export function LessonPage() {
     <AudioProvider>
       <PageHeader
         title={null}
+        className="max-md:gap-x-0 max-md:px-3"
         muted
         titleAs="p"
         back={back}
@@ -602,7 +604,7 @@ export function LessonPage() {
 
 /** Indicatore fisso dello stato di salvataggio nella barra in alto (spazio sempre riservato). */
 function SaveStatusIndicator({ status }: { status: EditorSaveStatus }) {
-  const slotClass = 'inline-flex size-(--control-size) min-w-(--control-size) shrink-0 items-center justify-center'
+  const slotClass = 'inline-flex size-(--control-size) min-w-(--control-size) shrink-0 items-center justify-center max-md:min-w-6 max-md:w-6'
   if (status.kind === 'idle') {
     return (
       <span
@@ -705,7 +707,7 @@ function LessonHeaderActions({ lesson: l, panel, onToggle, saveStatus }: { lesso
   }
   useLessonKeys(l.id, a.recall.available, onToggle)
   return (
-    <div className="relative flex items-center gap-0.5" data-testid="lesson-actions">
+    <div className="relative flex flex-wrap items-center gap-0.5 max-md:gap-0" data-testid="lesson-actions">
       <SaveStatusIndicator status={saveStatus} />
       <IconButton label="Domande" shortcut="D" icon={Brain} active={panel === 'domande'} aria-expanded={panel === 'domande'} aria-controls={PANEL_ID} onClick={() => onToggle('domande')} />
       <IconLink label="Studio" shortcut="S" icon={BookOpen} to={`/studio/lezione/${l.id}`} unavailable={reason(a.recall)} />
@@ -723,7 +725,7 @@ function LessonHeaderActions({ lesson: l, panel, onToggle, saveStatus }: { lesso
         />
         {hasDot && (
           <span
-            className="absolute top-1.5 right-1.5 size-2 rounded-full bg-amber-500 ring-2 ring-background pointer-events-none"
+            className="absolute top-1.5 right-1.5 size-2 rounded-full bg-warning ring-2 ring-background pointer-events-none"
             data-testid="details-dot"
           />
         )}

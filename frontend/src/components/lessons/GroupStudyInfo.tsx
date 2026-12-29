@@ -25,12 +25,12 @@ export function GroupStudyInfo({ label, lessons, className }: { label: string; l
   // Il riepilogo (prossima unità) si chiede solo quando il pannello è aperto.
   const summary = useStudySummary(lessons.map(lesson => lesson.id), open || full)
   return (
-    <div ref={ref} className="relative inline-flex items-center">
+    <div ref={ref} className="inline-flex items-center">
       <IconButton icon={Info} label={`Avanzamento di ${label}`} aria-expanded={open} data-testid="group-info"
         className={className} onClick={() => setOpen(value => !value)} />
       {open && (
         <div role="region" aria-label={`Avanzamento di ${label}`} data-testid="group-info-panel"
-          className="absolute left-0 top-full z-50 mt-1 flex w-[min(400px,calc(100vw-32px))] flex-col gap-3 rounded-lg border bg-card p-4 normal-case tracking-normal text-foreground shadow-panel">
+          className="absolute left-0 top-full z-50 mt-1 flex w-full max-w-[400px] flex-col gap-3 rounded-lg border bg-card p-4 normal-case tracking-normal text-foreground shadow-panel">
           <div className="flex items-center gap-3">
             <StudyDonut totals={totals} size={64} />
             <div className="min-w-0 flex-1">

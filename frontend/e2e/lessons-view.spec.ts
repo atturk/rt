@@ -22,6 +22,25 @@ test.afterEach(async ({ page }) => {
   expect(response.ok()).toBeTruthy()
 })
 
+test('a 390 px il titolo è intero, il riepilogo resta nello schermo e i comandi della lezione stanno su una riga', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginViaLink(page)
+  const title = page.getByRole('heading', { name: 'Lezioni', exact: true })
+  await expect(title).toBeVisible()
+  expect(await title.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+  const first = page.getByTestId('lesson-group').first()
+  const info = first.getByTestId('group-info')
+  await info.click()
+  await expect(first.getByTestId('group-info-panel')).toBeInViewport({ ratio: 1 })
+  await info.click()
+  await first.getByTestId('lesson-row').first().getByRole('link').first().click()
+  const actions = page.getByTestId('lesson-actions')
+  await expect(actions).toBeVisible()
+  const back = page.locator('header').getByRole('link', { name: 'Lezioni' })
+  expect((await actions.boundingBox())!.y).toBe((await back.boundingBox())!.y)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+})
+
 test('Avanzamento dello studio e ordinamento anche dal pulsante a ciclo su iPhone', async ({ page }) => {
   await loginViaLink(page)
   const [l] = await apiGet<Lesson[]>(page.request, '/lessons?materia=STUDIO')

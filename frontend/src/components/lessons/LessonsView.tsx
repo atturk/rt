@@ -195,8 +195,8 @@ export function LessonsHeaderActions({
         role="search"
         onSubmit={(event) => event.preventDefault()}
         className={cn(
-          'flex w-[220px] items-center gap-2 rounded-md border px-2.5 py-1.5 text-muted-foreground focus-within:border-foreground',
-          'max-md:order-last max-md:w-full max-md:basis-full max-md:py-2.5',
+          'flex h-(--control-size) w-[220px] items-center gap-2 rounded-md border px-2.5 text-muted-foreground focus-within:border-foreground',
+          'max-md:order-last max-md:w-full max-md:basis-full',
           !searchOpen && !query && 'max-md:hidden',
         )}
       >
@@ -227,7 +227,7 @@ export function LessonsHeaderActions({
 
 const DOT_CLASSES: Record<LessonStatus, string> = {
   'in-corso': 'bg-muted-foreground animate-[rt-pulse_1.8s_ease-in-out_infinite]',
-  'da-verificare': 'bg-amber-500',
+  'da-verificare': 'bg-warning',
   errore: 'bg-danger',
   pronta: 'bg-muted-foreground',
   'da-completare': 'border border-muted-foreground bg-transparent',
@@ -284,7 +284,7 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
           <StatusDot status={lessonStatus(lesson, running, broken)} />
           {text}
           <div className="flex shrink-0 self-center items-center gap-2" data-testid="lesson-indicators">
-            <div className="flex size-[34px] items-center justify-center max-md:size-10"><StudyRing lesson={lesson} interactive={false} /></div>
+            <div className="flex size-(--control-size) items-center justify-center"><StudyRing lesson={lesson} interactive={false} /></div>
           </div>
         </label>
       ) : (
@@ -292,7 +292,7 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
           <StatusDot status={lessonStatus(lesson, running, broken)} />
           {text}
           <div className="relative z-1 flex shrink-0 self-center items-center gap-2" data-testid="lesson-indicators">
-            <div className="flex size-[34px] items-center justify-center max-md:size-10"><StudyRing lesson={lesson} /></div>
+            <div className="flex size-(--control-size) items-center justify-center"><StudyRing lesson={lesson} /></div>
           </div>
         </div>
       )}
@@ -355,15 +355,20 @@ function GroupHeader({
   const pinLabel = pinned ? `Togli ${label} dalla cima` : `Fissa in cima ${label}`
   // Recall su un gruppo: si seleziona il gruppo (o le lezioni che si vogliono) e Recall nella barra in basso.
   return (
-    <div className="group/header flex items-center gap-2 px-2.5 pt-1 pb-0.5 max-md:gap-2 max-md:px-2">
+    <div className="group/header relative flex items-center px-2.5 max-md:px-2">
       {selecting && (
         <Checkbox
+          className="mr-3"
           label={`Seleziona il gruppo ${label}`}
           checked={selectedCount > 0 && selectedCount === group.lessons.length}
           indeterminate={selectedCount > 0 && selectedCount < group.lessons.length}
           onChange={onSelectGroup}
         />
       )}
+      <h2 className="ml-[18px] mr-1 flex min-w-0 items-center gap-1.5 text-meta font-semibold uppercase tracking-[.05em] text-muted-foreground">
+        <span className="wrap-anywhere">{label}</span>
+        {grouping !== 'nessuno' && <MissingLessonsButton grouping={grouping} groupKey={group.key} />}
+      </h2>
       {!hidePin && (
         <IconButton
           icon={Pin}
@@ -371,7 +376,7 @@ function GroupHeader({
           aria-pressed={pinned}
           data-testid="group-pin"
           className={cn(
-            'size-5 min-h-5 min-w-5 [&_svg]:size-3.5 max-md:size-7 max-md:min-h-7 max-md:min-w-7 max-md:[&_svg]:size-4',
+            '[&_svg]:size-3.5 max-md:[&_svg]:size-4',
             pinned
               ? 'opacity-100 text-success [&_svg]:fill-current'
               : 'text-muted-foreground opacity-0 group-hover/header:opacity-100 group-focus-within/header:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 max-md:opacity-100',
@@ -382,9 +387,8 @@ function GroupHeader({
       <GroupStudyInfo
         label={label}
         lessons={group.lessons}
-        className="size-5 min-h-5 min-w-5 text-muted-foreground opacity-0 group-hover/header:opacity-100 group-focus-within/header:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [&_svg]:size-3.5 [@media(hover:none)]:opacity-100 max-md:size-7 max-md:min-h-7 max-md:min-w-7 max-md:opacity-100 max-md:[&_svg]:size-4"
+        className="text-muted-foreground opacity-0 group-hover/header:opacity-100 group-focus-within/header:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [&_svg]:size-3.5 [@media(hover:none)]:opacity-100 max-md:opacity-100 max-md:[&_svg]:size-4"
       />
-      <h2 className="flex min-w-0 flex-1 items-center gap-1.5 text-meta font-semibold uppercase tracking-[.05em] text-muted-foreground">{label}{grouping !== 'nessuno' && <MissingLessonsButton grouping={grouping} groupKey={group.key} />}</h2>
     </div>
   )
 }
@@ -431,7 +435,7 @@ export function LessonsList({
         <section
           key={group.key || '-'}
           aria-label={grouping !== 'nessuno' ? groupLabel(group, grouping) : undefined}
-          className={cn('rounded-xl px-1.5 pt-2.5 pb-1.5', (background === 'niente' || grouping === 'nessuno') && 'px-0 pt-0 pb-0')}
+          className={cn('rounded-xl p-1.5', (background === 'niente' || grouping === 'nessuno') && 'px-0 pt-0 pb-0')}
           style={{ background: grouping !== 'nessuno' ? groupBackground(index, background) : undefined }}
           data-testid="lesson-group"
           data-group={group.key}
