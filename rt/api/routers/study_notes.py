@@ -61,10 +61,10 @@ def list_notes(
     _actor: Actor,
     unit_id: Optional[str] = Query(None),
 ):
-    from rt.services.study_notes_service import decorate_study_note, list_study_notes
+    from rt.services.study_notes_service import decorate_study_notes, list_study_notes
 
     raw_notes = list_study_notes(lesson_id, unit_id=unit_id)
-    return [decorate_study_note(n, lesson_dir, lesson_id) for n in raw_notes]
+    return decorate_study_notes(raw_notes, lesson_dir, lesson_id)
 
 
 @router.get(

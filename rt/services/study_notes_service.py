@@ -119,15 +119,37 @@ def update_study_note_unit(lesson_id: int, note_id: int, new_unit_id: str) -> No
 
 
 def decorate_study_note(note: dict[str, Any], lesson_dir: str, lesson_id: int) -> dict[str, Any]:
+    return decorate_study_notes([note], lesson_dir, lesson_id)[0]
+
+
+def decorate_study_notes(notes: list[dict[str, Any]], lesson_dir: str, lesson_id: int) -> list[dict[str, Any]]:
+    texts = {}
+    if any(note.get("kind") != "chat" for note in notes):
+        draft = load_resolved_draft(lesson_dir)
+        texts = {unit.unit_id: unit.content for unit in draft.units}
+    decision_ids = {note["applied_decision_id"] for note in notes
+                    if note.get("kind") != "chat" and note.get("applied_decision_id")}
+    issues_by_decision = {}
+    if decision_ids:
+        with read_scope(get_database()) as session:
+            decisions = session.execute(
+                select(ReviewDecision.id, ReviewDecision.issue_id).where(
+                    ReviewDecision.id.in_(decision_ids), ReviewDecision.reverted_at.is_(None)
+                )
+            )
+            issues_by_decision = {decision_id: issue_id for decision_id, issue_id in decisions}
+    return [_decorate_study_note(note, lesson_id, texts, issues_by_decision) for note in notes]
+
+
+def _decorate_study_note(note: dict[str, Any], lesson_id: int, texts: dict[str, str],
+                         issues_by_decision: dict[int, str]) -> dict[str, Any]:
     """Ritrova il passaggio nel testo risolto e ne determina lo stato dell'ancora."""
     if note.get("kind") == "chat":
         note["anchor_state"] = "trovata"
         note["current_quote"] = None
         note["issue_id"] = None
         return note
-    draft = load_resolved_draft(lesson_dir)
     anchor_obj = Anchor.model_validate(note["anchor"])
-    texts = {unit.unit_id: unit.content for unit in draft.units}
     original_unit = note["unit_id"]
     requires_context = note["kind"] == "verifica" and bool((note["response"].get("correzione") or "").strip())
     confirmed = locate_correction(anchor_obj, texts) if requires_context else None
@@ -153,14 +175,10 @@ def decorate_study_note(note: dict[str, Any], lesson_dir: str, lesson_id: int) -
         exact = located.exact and current_quote == anchor_obj.quote
         state = "trovata" if exact and (confirmed or not requires_context) else "cambiata"
 
-    issue_id = None
-    if note.get("applied_decision_id"):
-        with read_scope(get_database()) as session:
-            dec_row = session.get(ReviewDecision, note["applied_decision_id"])
-            if dec_row is not None and dec_row.reverted_at is None:
-                issue_id = dec_row.issue_id
-            else:
-                note["applied_decision_id"] = None
+    decision_id = note.get("applied_decision_id")
+    issue_id = issues_by_decision.get(decision_id) if decision_id else None
+    if decision_id and issue_id is None:
+        note["applied_decision_id"] = None
 
     note["anchor_state"] = state
     note["current_quote"] = current_quote

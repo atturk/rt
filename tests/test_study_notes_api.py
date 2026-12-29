@@ -18,6 +18,50 @@ from tests.api_support import isolated_workspace
 from tests.test_document_edit import _synthetic_lesson
 
 
+def test_list_study_notes_reads_50_decisions_in_one_query(tmp_path, monkeypatch, rt_db, api_client):
+    from sqlalchemy import event
+
+    from rt.db.models import ReviewDecision, StudyNote, utcnow
+    from rt.db.session import session_scope
+
+    text = "Un passaggio scientifico."
+    lesson = _synthetic_lesson(isolated_workspace(tmp_path, monkeypatch), {"1.1": text})
+    write_ledger_file(DecisionLedger(schema_version="2.0"), lesson)
+    lesson_id = api_client.get("/api/v1/lessons").json()[0]["id"]
+    anchor = make_anchor(text, 0, len(text)).model_dump()
+    now = utcnow()
+    expected = []
+    with session_scope(rt_db) as session:
+        decisions = [
+            ReviewDecision(lesson_id=lesson_id, issue_id=f"sci_{i:06d}", decision="accepted",
+                           timestamp=now.isoformat(), reverted_at=now if i == 0 else None)
+            for i in range(50)
+        ]
+        session.add_all(decisions)
+        session.flush()
+        for decision in decisions:
+            session.add(StudyNote(lesson_id=lesson_id, unit_id="1.1", kind="verifica",
+                                  anchor=anchor, applied_decision_id=decision.id))
+            expected.append((decision.id, decision.issue_id) if decision.reverted_at is None else (None, None))
+
+    queries = []
+
+    def record(conn, cursor, statement, params, context, executemany):
+        # Conta le letture delle decisioni collegate alle note, non la versione del ledger.
+        if statement.lstrip().upper().startswith("SELECT") and "review_decisions.issue_id" in statement.lower():
+            queries.append(statement)
+
+    event.listen(rt_db.engine, "before_cursor_execute", record)
+    try:
+        response = api_client.get(f"/api/v1/lessons/{lesson_id}/study-notes", params={"unit_id": "1.1"})
+    finally:
+        event.remove(rt_db.engine, "before_cursor_execute", record)
+
+    assert response.status_code == 200
+    assert [(n["applied_decision_id"], n["issue_id"]) for n in response.json()] == expected[::-1]
+    assert len(queries) == 1
+
+
 def test_note_markdown_uses_shared_safe_renderer_and_preserves_latex(tmp_path, monkeypatch, rt_db, api_client):
     text = 'Un passaggio scientifico.'
     lesson = _synthetic_lesson(isolated_workspace(tmp_path, monkeypatch), {'1.1': text})
