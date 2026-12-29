@@ -6,6 +6,8 @@ manifest e ledger, confronto DB/file (rt db check) e funzionamento senza DB o co
 import json
 import os
 import shutil
+from hashlib import sha256
+from pathlib import Path
 
 import pytest
 
@@ -18,6 +20,7 @@ from rt.db.repositories import DecisionRepository, IssueRepository, LessonReposi
 from rt.db.session import session_scope
 from rt.db.sync import check_all, sync_all
 from rt.pipeline.ledger import get_ledger_path, record_decision
+from rt.services.errors import Conflict
 from tests.golden_support import AUDIO_LESSON_NAME, LESSON_NAME, load_golden, scenario_audio_full
 
 
@@ -97,6 +100,59 @@ def test_sync_is_idempotent(rt_db, lessons):
         assert len(DecisionRepository(s).active(lesson)) == 2
         assert len(LessonRepository(s).list_all()) == 3
     assert check_all(rt_db, root) == []
+
+
+@pytest.mark.parametrize("corruption", ["truncated", "missing_issue_id", "unknown_decision", "missing_decisions"])
+def test_corrupt_ledger_preserves_active_decisions_until_repaired(rt_db, lessons, corruption):
+    root, dirs = lessons
+    lesson_dir = dirs[0]
+    path = Path(get_ledger_path(lesson_dir))
+    original = path.read_bytes()
+
+    def db_state():
+        with session_scope(rt_db) as session:
+            lesson = LessonRepository(session).get_by_path(lesson_dir)
+            rows = DecisionRepository(session).active(lesson)
+            return lesson.ledger_sha, [(row.id, row.issue_id, row.decision) for row in rows]
+
+    sync_all(rt_db, root)
+    last_valid = db_state()
+    assert last_valid[0] == sha256(original).hexdigest()
+    assert len(last_valid[1]) == 2
+    data = json.loads(original)
+    if corruption == "missing_issue_id":
+        del data["decisions"][1]["issue_id"]
+    elif corruption == "unknown_decision":
+        data["decisions"][1]["decision"] = "sconosciuta"
+    elif corruption == "missing_decisions":
+        del data["decisions"]
+    damaged = original[:-1] if corruption == "truncated" else json.dumps(data).encode()
+    path.write_bytes(damaged)
+
+    sync_all(rt_db, root)
+    assert db_state() == last_valid
+    with pytest.raises(Conflict, match="Ripristina una copia valida"):
+        record_decision(lesson_dir, "sci_000002", "edited")
+    assert path.read_bytes() == damaged
+    assert db_state() == last_valid
+
+    data = json.loads(original)
+    data["decisions"][1]["decision"] = "rejected"
+    repaired = json.dumps(data).encode()
+    path.write_bytes(repaired)
+    sync_all(rt_db, root)
+    ledger_sha, rows = db_state()
+    assert ledger_sha == sha256(repaired).hexdigest()
+    assert [(issue_id, decision) for _, issue_id, decision in rows] == [
+        ("sci_000000", "accepted"), ("sci_000001", "rejected"),
+    ]
+    record_decision(lesson_dir, "sci_000002", "edited")
+    assert len(json.loads(path.read_bytes())["decisions"]) == 3
+
+    empty = b'{"schema_version":"1.0","decisions":[]}'
+    path.write_bytes(empty)
+    sync_all(rt_db, root)
+    assert db_state() == (sha256(empty).hexdigest(), [])
 
 
 def test_check_reports_differences(rt_db, lessons):

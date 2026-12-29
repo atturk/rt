@@ -734,7 +734,7 @@ def merge_unit_findings(lesson_dir: str, prior: List[ScienceIssue], generated: L
 def _initialize_anchor_ledger(lesson_dir: str) -> None:
     """Le verifiche nuove producono già dati ancorati, non suggerimenti da migrare."""
     from rt.pipeline.ledger import load_ledger, save_ledger
-    ledger = load_ledger(lesson_dir)
+    ledger = load_ledger(lesson_dir, strict=True)
     if ledger.schema_version != "2.0":
         ledger.schema_version = "2.0"
         save_ledger(ledger, lesson_dir)

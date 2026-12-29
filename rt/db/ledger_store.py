@@ -35,11 +35,12 @@ def mutate_ledger(lesson_dir: str, op: Callable[[DecisionRepository, Any], Any])
         if lesson is None:
             lesson = LessonRepository(session).get_or_create(lesson_dir)
             db_sync.import_ledger(session, lesson, lesson_dir)
+        schema_version = load_ledger(lesson_dir, strict=True, _migrate=False).schema_version
         repo = DecisionRepository(session)
         result = op(repo, lesson)
         if not result:  # niente da annullare: il file resta com'è (o assente)
             return result
-        ledger = DecisionLedger(schema_version=load_ledger(lesson_dir, _migrate=False).schema_version, decisions=[
+        ledger = DecisionLedger(schema_version=schema_version, decisions=[
             ReviewDecision(**{k: getattr(row, k) for k in db_sync.DECISION_FIELDS if getattr(row, k) is not None})
             for row in repo.active(lesson)
         ])

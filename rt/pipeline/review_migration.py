@@ -318,7 +318,7 @@ _local = threading.local()
 
 def migrate_review_anchors(lesson_dir):
     """Le letture già migrate non prendono il lock e non creano cartelle."""
-    from rt.pipeline.ledger import load_ledger
+    from rt.pipeline.ledger import UnreadableLedger, load_ledger
     from rt.pipeline.review import get_science_issues_path
     from rt.pipeline.rewrite import get_draft_path
     from rt.storage import fs
@@ -327,8 +327,8 @@ def migrate_review_anchors(lesson_dir):
     if not fs.isfile(get_draft_path(lesson_dir)):
         return
     try:
-        ledger = load_ledger(lesson_dir, strict=False, _migrate=False)
-    except Exception:
+        ledger = load_ledger(lesson_dir, strict=True, _migrate=False)
+    except UnreadableLedger:
         return
     if ledger.schema_version == '2.0':
         return
@@ -341,7 +341,7 @@ def migrate_review_anchors(lesson_dir):
 def _migrate_review_anchors(lesson_dir):
     """Alla prima lettura converte file e DB; rientri della sincronizzazione esclusi."""
     from rt.storage import fs
-    from rt.pipeline.ledger import load_ledger, save_ledger
+    from rt.pipeline.ledger import UnreadableLedger, load_ledger, save_ledger
     from rt.pipeline.review import load_science_issues, save_science_issues, get_science_issues_path
     from rt.pipeline.rewrite import load_draft, get_draft_path
     from rt.pipeline.document_edits import edited_unit_dates
@@ -352,7 +352,10 @@ def _migrate_review_anchors(lesson_dir):
     _local.busy = busy
     busy.add(lesson_dir)
     try:
-        ledger = load_ledger(lesson_dir, strict=True, _migrate=False)
+        try:
+            ledger = load_ledger(lesson_dir, strict=True, _migrate=False)
+        except UnreadableLedger:
+            return
         if ledger.schema_version == '2.0' or not fs.isfile(get_draft_path(lesson_dir)):
             return
         if not fs.isfile(get_science_issues_path(lesson_dir)) and not ledger.decisions:

@@ -16,12 +16,47 @@ from rt.pipeline.issue_review import _is_no_diff_issue_type
 from rt.core.models import Anchor, DecisionLedger, ReviewDecision, ScienceIssue, ScienceType, Draft
 from rt.core.encoding import fix_mojibake, sanitize_object_encoding
 from rt.core.lesson_paths import lesson_path
+from rt.services.errors import Conflict, Invalid
 from rt.storage import fs
 
 
 
+_DECISIONS = {"accepted", "rejected", "edited"}
+
+
+class UnreadableLedger(Conflict):
+    def __init__(self):
+        super().__init__("unreadable_ledger", "Il registro delle decisioni è illeggibile. "
+                         "Ripristina una copia valida di review_decisions.json e riprova.")
+
+
 def get_ledger_path(lesson_dir: str) -> str:
     return lesson_path(lesson_dir, "review_decisions.json")
+
+
+def read_ledger_bytes(lesson_dir: str) -> bytes | None:
+    try:
+        with fs.open(get_ledger_path(lesson_dir), "rb") as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise UnreadableLedger() from exc
+
+
+def parse_ledger(raw: bytes | None) -> DecisionLedger:
+    if raw is None:
+        return DecisionLedger()
+    try:
+        data = sanitize_object_encoding(json.loads(raw.decode("utf-8")))
+        if not isinstance(data, dict) or "decisions" not in data:
+            raise ValueError("Elenco delle decisioni mancante.")
+        ledger = DecisionLedger.model_validate(data)
+        if any(not d.issue_id.strip() or d.decision not in _DECISIONS for d in ledger.decisions):
+            raise ValueError("Identificativo o decisione non validi.")
+        return ledger
+    except (ValueError, RecursionError) as exc:
+        raise UnreadableLedger() from exc
 
 
 def load_ledger(lesson_dir: str, strict: bool = False, *, _migrate: bool = True) -> DecisionLedger:
@@ -30,12 +65,11 @@ def load_ledger(lesson_dir: str, strict: bool = False, *, _migrate: bool = True)
     if _migrate:
         from rt.pipeline.review_migration import migrate_review_anchors
         migrate_review_anchors(lesson_dir)
+    if strict:
+        return parse_ledger(read_ledger_bytes(lesson_dir))
     path = get_ledger_path(lesson_dir)
     if not fs.isfile(path):
         return DecisionLedger(schema_version="1.0", decisions=[])
-    if strict:
-        with fs.open(path, "r", encoding="utf-8") as f:
-            return DecisionLedger.model_validate(sanitize_object_encoding(json.load(f)))
     try:
         with fs.open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -66,6 +100,7 @@ def load_ledger(lesson_dir: str, strict: bool = False, *, _migrate: bool = True)
 @lesson_locked
 def write_ledger_file(ledger: DecisionLedger, lesson_dir: str) -> None:
     """Scrive review_decisions.json (formato storico), senza toccare il DB."""
+    load_ledger(lesson_dir, strict=True, _migrate=False)
     path = get_ledger_path(lesson_dir)
     data = sanitize_object_encoding(ledger.model_dump(mode="json"))
     # channel/actor si scrivono solo quando noti: le decisioni senza restano nel formato storico.
@@ -103,7 +138,10 @@ def record_decision(
 ) -> ReviewDecision:
     """Registra una decisione nel ledger atomico append-only con sanitizzazione UTF-8.
     Le interfacce passano da rt.services.review_service, che prende il lock per lezione."""
-    ledger = load_ledger(lesson_dir)
+    decision = decision.lower().strip()
+    if decision not in _DECISIONS:
+        raise Invalid("invalid_decision", "Decisione non riconosciuta.")
+    ledger = load_ledger(lesson_dir, strict=True)
     clean_resolved = fix_mojibake(resolved_text) if resolved_text else None
     clean_notes = fix_mojibake(notes) if notes else None
     clean_context = fix_mojibake(original_context) if original_context is not None else None
@@ -128,7 +166,7 @@ def record_decision(
     dec_obj = ReviewDecision(
         anchor=anchor.model_copy(deep=True) if anchor else issue.anchor.model_copy(deep=True) if issue and issue.anchor else None,
         issue_id=issue_id,
-        decision=decision.lower().strip(),
+        decision=decision,
         resolved_text=clean_resolved,
         resolved_by=resolved_by,
         timestamp=datetime.now().isoformat(),
@@ -156,7 +194,7 @@ def revert_last_decision(lesson_dir: str, issue_id: str) -> bool:
     result = revert_last(lesson_dir, issue_id)
     if result is not NO_DATABASE:
         return result
-    ledger = load_ledger(lesson_dir)
+    ledger = load_ledger(lesson_dir, strict=True)
     target_idx = None
     for idx in range(len(ledger.decisions) - 1, -1, -1):
         if ledger.decisions[idx].issue_id == issue_id:
@@ -176,7 +214,7 @@ def purge_decisions_by_prefix(lesson_dir: str, prefix: str) -> int:
     removed = revert_prefix(lesson_dir, prefix)
     if removed is not NO_DATABASE:
         return removed
-    ledger = load_ledger(lesson_dir)
+    ledger = load_ledger(lesson_dir, strict=True)
     original_count = len(ledger.decisions)
     ledger.decisions = [d for d in ledger.decisions if not d.issue_id.startswith(prefix)]
     removed_count = original_count - len(ledger.decisions)

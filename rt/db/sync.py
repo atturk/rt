@@ -34,15 +34,6 @@ _warned_dual_write = False
 
 # ---------------------------------------------------------------- lettura dei file
 
-def ledger_file_sha(lesson_dir: str) -> str:
-    from rt.pipeline.ledger import get_ledger_path
-    path = get_ledger_path(lesson_dir)
-    if not fs.isfile(path):
-        return MISSING_LEDGER_SHA
-    with fs.open(path, "rb") as f:
-        return hashlib.sha256(f.read()).hexdigest()
-
-
 def is_sample_info(info: Dict[str, Any]) -> bool:
     """True se info.yaml marca la lezione come lezione di esempio."""
     return str(info.get("esempio") or "").strip().lower() in ("true", "1", "yes", "si", "sì")
@@ -120,12 +111,18 @@ def decisions_from_files(lesson_dir: str, strict: bool = True) -> List[Dict[str,
 
 def import_ledger(session: Session, lesson: Lesson, lesson_dir: str, force: bool = False) -> bool:
     """Importa review_decisions.json se diverso dall'ultima copia nota. True se importato."""
-    sha = ledger_file_sha(lesson_dir)
-    if not force and lesson.ledger_sha == sha:
+    from rt.pipeline.ledger import UnreadableLedger, parse_ledger, read_ledger_bytes
+
+    try:
+        raw = read_ledger_bytes(lesson_dir)
+        sha = MISSING_LEDGER_SHA if raw is None else hashlib.sha256(raw).hexdigest()
+        if not force and lesson.ledger_sha == sha:
+            return False
+        ledger = parse_ledger(raw)
+    except UnreadableLedger as exc:
+        logger.warning("%s (%s)", exc, lesson_dir)
         return False
-    # lettura tollerante come load_ledger: un file illeggibile vale come ledger vuoto
-    decisions = decisions_from_files(lesson_dir, strict=False) if sha != MISSING_LEDGER_SHA else []
-    DecisionRepository(session).replace_active(lesson, decisions)
+    DecisionRepository(session).replace_active(lesson, [d.model_dump(mode="json") for d in ledger.decisions])
     lesson.ledger_sha = sha
     return True
 

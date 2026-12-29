@@ -117,13 +117,16 @@ def test_shared_segment_effects_are_migrated_per_unit(tmp_path):
 
 
 def test_invalid_ledger_is_not_overwritten(tmp_path):
+    from rt.pipeline.ledger import UnreadableLedger, record_decision
+
     historical_lesson(tmp_path)
     path = get_ledger_path(str(tmp_path))
     with open(path, 'w') as file:
         file.write('{invalid')
     original = open(get_science_issues_path(str(tmp_path)), 'rb').read()
-    with pytest.raises(ValueError):
-        load_resolved_draft(str(tmp_path))
+    assert load_resolved_draft(str(tmp_path)).units
+    with pytest.raises(UnreadableLedger):
+        record_decision(str(tmp_path), 'sci_000001', 'accepted')
     assert open(path).read() == '{invalid'
     assert open(get_science_issues_path(str(tmp_path)), 'rb').read() == original
 
