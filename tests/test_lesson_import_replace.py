@@ -172,6 +172,58 @@ def test_failed_replace_restores_the_original_lesson(api_client, workspace, work
         [(row["unit_id"], row["status"]) for row in studied]  # stato dello studio di A rimesso
 
 
+@pytest.mark.parametrize("missing_lesson", [False, True])
+def test_replace_restores_original_when_metadata_sync_fails(
+    api_client, workspace, worker, lesson_a, rt_db, monkeypatch, missing_lesson,
+):
+    from sqlalchemy import select
+
+    from rt.core.models import DecisionLedger, ReviewDecision
+    from rt.db import sync
+    from rt.db.models import CalendarEntryState, Lesson
+    from rt.db.repositories import DecisionRepository
+    from rt.db.session import session_scope
+    from rt.pipeline.ledger import read_ledger_bytes, write_ledger_file
+    from rt.storage import fs
+
+    path, lid = lesson_a
+    studied = progress.list_units(lid)
+    decision = ReviewDecision(issue_id="sci_000001", decision="accepted", resolved_text="Correzione originale")
+    write_ledger_file(DecisionLedger(schema_version="2.0", decisions=[decision]), path)
+    original_ledger = read_ledger_bytes(path)
+    payload = _archive_from_b(api_client, workspace)
+    with session_scope(rt_db) as session:
+        session.add(CalendarEntryState(date=DAY, entry_key="lezione", lesson_id=lid, manual_link=True))
+
+    real_sync = sync.sync_lesson
+    failed = []
+
+    def fail_once_after_copy(session, lesson_dir):
+        if not failed and fs.isfile(os.path.join(lesson_dir, "slide del professore.md")):
+            failed.append(lesson_dir)
+            if missing_lesson:
+                return None
+            raise RuntimeError("Errore temporaneo nei metadati")
+        return real_sync(session, lesson_dir)
+
+    monkeypatch.setattr(sync, "sync_lesson", fail_once_after_copy)
+    result = _import(api_client, worker, payload, [{"file": "lezione-di-b.zip", "action": "replace", "lesson_id": lid}])
+    assert len(failed) == 1
+    assert result["results"][0]["status"] == "rejected"
+
+    with session_scope(rt_db) as session:
+        restored = session.scalars(select(Lesson)).one()
+        assert restored.folder_name == os.path.basename(path)
+        link = session.scalars(select(CalendarEntryState)).one()
+        assert link.lesson_id == restored.id and link.manual_link
+        decisions = DecisionRepository(session).active(restored)
+        assert [(d.issue_id, d.resolved_text) for d in decisions] == [(decision.issue_id, decision.resolved_text)]
+        restored_id = restored.id
+    assert read_ledger_bytes(path) == original_ledger
+    assert [(row["unit_id"], row["status"]) for row in progress.list_units(restored_id)] == \
+        [(row["unit_id"], row["status"]) for row in studied]
+
+
 def test_invalid_decisions_are_rejected(api_client, workspace):
     response = api_client.post("/api/v1/lessons/import-zip", data={"decisions": json.dumps([{"file": "a.zip", "action": "replace"}])},
                                files=[("archives", ("a.zip", b"PK\x03\x04", "application/zip"))])
