@@ -206,3 +206,60 @@ def test_fts_index_follows_draft_changes_and_deletion(tmp_path, monkeypatch, rt_
     with session_scope(rt_db) as session:
         session.delete(session.scalar(select(Lesson).where(Lesson.path == lesson_dir)))
     assert search_lessons_fts("ribosomi", db=rt_db) == []
+
+
+@pytest.mark.parametrize("failing_read", ["load_resolved_draft", "_resolved_key"])
+def test_fts_retries_one_failed_lesson_and_updates_the_others(tmp_path, monkeypatch, rt_db, failing_read):
+    from pathlib import Path
+    from sqlalchemy import text
+    from rt.pipeline import ledger
+    from rt.pipeline.rewrite import get_draft_path, load_draft, save_draft
+    from rt.services.fts_service import search_lessons_fts
+    from rt.services.lesson_service import lesson_id_for_dir
+    from rt.storage import fs
+
+    root = Path(isolated_workspace(tmp_path, monkeypatch))
+    first = _synthetic_lesson(str(root), {"1.1": "Mitocondri."})
+    second = _synthetic_lesson(str(root / "seconda"), {"1.1": "Cloroplasti."})
+    first_id, second_id = lesson_id_for_dir(first), lesson_id_for_dir(second)
+
+    def hits(query):
+        return {hit["lesson_id"] for hit in search_lessons_fts(query, db=rt_db)}
+
+    def fingerprint(lesson_id):
+        with rt_db.engine.connect() as conn:
+            return conn.scalar(text("SELECT fingerprint FROM lessons_fts_state WHERE lesson_id = :id"), {"id": lesson_id})
+
+    assert hits("mitocondri") == {first_id}
+    old_fingerprint = fingerprint(first_id)
+    first_draft = load_draft(first)
+    first_draft.units[0].content = "I ribosomi sintetizzano proteine."
+    save_draft(first_draft, first)
+    second_draft = load_draft(second)
+    second_draft.units[0].content = "I mitocondri producono energia."
+    save_draft(second_draft, second)
+
+    original = getattr(ledger, failing_read)
+    failed = []
+
+    def fail_once(path, *args, **kwargs):
+        if path == first and not failed:
+            failed.append(path)
+            raise FileNotFoundError("Lettura temporaneamente non disponibile")
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(ledger, failing_read, fail_once)
+    assert hits("mitocondri") == {first_id, second_id}
+    assert failed == [first]
+    assert fingerprint(first_id) == old_fingerprint
+    assert hits("ribosomi") == {first_id}
+    assert hits("mitocondri") == {second_id}
+    assert fingerprint(first_id) != old_fingerprint
+
+    previous_fingerprint = fingerprint(first_id)
+    save_draft(first_draft.model_copy(update={"units": []}), first)
+    fs.remove(get_draft_path(second))
+    assert hits("ribosomi") == set()
+    assert hits("mitocondri") == set()
+    assert fingerprint(first_id) != previous_fingerprint
+    assert fingerprint(second_id)

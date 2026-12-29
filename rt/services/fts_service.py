@@ -5,10 +5,15 @@ Dato derivato creato all'avvio con CREATE VIRTUAL TABLE IF NOT EXISTS e rialline
 ricerca: una lezione si reindicizza quando cambia la sua impronta (bozza, decisioni, metadati) e
 si toglie quando viene eliminata.
 """
+import logging
 from typing import Any, Dict, List, Optional
 from sqlalchemy import text
 
 from rt.db.engine import get_database
+from rt.storage import fs
+
+
+logger = logging.getLogger(__name__)
 
 
 def _get_db(db=None):
@@ -38,21 +43,36 @@ def init_fts_table(db=None) -> None:
                 """
             )
         )
+        conn.execute(text("CREATE TABLE IF NOT EXISTS lessons_fts_state "
+                          "(lesson_id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL)"))
 
 
-def index_lesson_units(lesson_id: int, path: str, subject: str, date: str, title: str, db=None) -> int:
-    """Indicizza le unità di una singola lezione caricando la bozza risolta."""
+def index_lesson_units(lesson_id: int, path: str, subject: str, date: str, title: str, db=None,
+                       *, indexed_fingerprint: Optional[str] = None) -> Optional[int]:
+    """Aggiorna una lezione e la sua impronta. None se l'indice è invariato o la lettura fallisce."""
     from rt.pipeline.ledger import load_resolved_draft
+    from rt.pipeline.rewrite import get_draft_path
 
     database = _get_db(db)
     if database is None:
-        return 0
+        return None
 
     try:
-        draft = load_resolved_draft(path)
-        units = draft.units
+        fingerprint = _lesson_fingerprint(path, subject, date, title)
+        if fingerprint == indexed_fingerprint:
+            return None
+        try:
+            units = load_resolved_draft(path).units
+        except FileNotFoundError:
+            try:
+                fs.getmtime(get_draft_path(path))
+            except FileNotFoundError:
+                units = []
+            else:
+                raise
     except Exception:
-        units = []
+        logger.warning("Aggiornamento dell’indice rimandato per %s", path, exc_info=True)
+        return None
 
     with database.engine.begin() as conn:
         conn.execute(
@@ -81,6 +101,8 @@ def index_lesson_units(lesson_id: int, path: str, subject: str, date: str, title
                 },
             )
             count += 1
+        conn.execute(text("INSERT OR REPLACE INTO lessons_fts_state (lesson_id, fingerprint) "
+                          "VALUES (:id, :fp)"), {"id": lesson_id, "fp": fingerprint})
     return count
 
 
@@ -104,15 +126,8 @@ def reindex_all_lessons(db=None) -> int:
 
     total = 0
     for lid, lpath, lmat, ldat, ltit in lesson_data:
-        total += index_lesson_units(lid, lpath, lmat, ldat, ltit, db=database)
+        total += index_lesson_units(lid, lpath, lmat, ldat, ltit, db=database) or 0
     return total
-
-
-def _init_state_table(database) -> None:
-    """Impronta per lezione dell'ultimo indice: dato derivato come lessons_fts, niente migrazione."""
-    with database.engine.begin() as conn:
-        conn.execute(text("CREATE TABLE IF NOT EXISTS lessons_fts_state "
-                          "(lesson_id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL)"))
 
 
 def _lesson_fingerprint(path: str, subject, date, title) -> str:
@@ -120,10 +135,7 @@ def _lesson_fingerprint(path: str, subject, date, title) -> str:
     più i metadati indicizzati: cambia quando pipeline, aggiornamento o ripristino riscrivono la bozza."""
     import hashlib
     from rt.pipeline.ledger import _resolved_key
-    try:
-        key = repr(_resolved_key(path))
-    except Exception:
-        key = "missing"
+    key = repr(_resolved_key(path))
     return hashlib.sha256(f"{key}|{subject}|{date}|{title}".encode("utf-8")).hexdigest()
 
 
@@ -138,7 +150,6 @@ def sync_fts_index(db=None) -> int:
     if database is None:
         return 0
     init_fts_table(database)
-    _init_state_table(database)
     with read_scope(database) as session:
         lessons = [(l.id, l.path, l.materia, l.data, l.titolo) for l in session.scalars(select(Lesson).where(Lesson.is_sample.is_(False))).all()]
     with database.engine.begin() as conn:
@@ -151,14 +162,8 @@ def sync_fts_index(db=None) -> int:
             conn.execute(text("DELETE FROM lessons_fts_state WHERE lesson_id = :id"), {"id": lid})
     changed = 0
     for lid, lpath, lmat, ldat, ltit in lessons:
-        fingerprint = _lesson_fingerprint(lpath, lmat, ldat, ltit)
-        if known.get(lid) == fingerprint:
-            continue
-        index_lesson_units(lid, lpath, lmat, ldat, ltit, db=database)
-        with database.engine.begin() as conn:
-            conn.execute(text("INSERT OR REPLACE INTO lessons_fts_state (lesson_id, fingerprint) "
-                              "VALUES (:id, :fp)"), {"id": lid, "fp": fingerprint})
-        changed += 1
+        if index_lesson_units(lid, lpath, lmat, ldat, ltit, db=database, indexed_fingerprint=known.get(lid)) is not None:
+            changed += 1
     return changed
 
 
@@ -167,7 +172,6 @@ def remove_lesson_from_index(lesson_id: int, db=None) -> None:
     if database is None:
         return
     init_fts_table(database)
-    _init_state_table(database)
     with database.engine.begin() as conn:
         conn.execute(text("DELETE FROM lessons_fts WHERE lesson_id = :id"), {"id": lesson_id})
         conn.execute(text("DELETE FROM lessons_fts_state WHERE lesson_id = :id"), {"id": lesson_id})
@@ -181,8 +185,7 @@ def ensure_fts_index(db=None) -> None:
     try:
         sync_fts_index(database)
     except Exception:
-        import logging
-        logging.getLogger(__name__).exception("Aggiornamento dell'indice di ricerca non riuscito")
+        logger.exception("Aggiornamento dell'indice di ricerca non riuscito")
 
 
 def sanitize_fts5_query(query: str) -> str:
