@@ -983,14 +983,15 @@ describe('Chip unità e UnitPicker', () => {
     expect(onScrollToMedia).toHaveBeenCalledWith({ imageName: 'multi.png', unitId: '1.2' })
     expect(onToggleSelect).not.toHaveBeenCalled()
 
-    // Popover +K mostra tutti i chip, × per togliere e + in fondo
+    // Popover +K mostra tutti i chip, il menu delle azioni e + in fondo
     fireEvent.click(overflow)
     const popover = screen.getByTestId('unit-chips-popover')
     expect(within(popover).getByRole('button', { name: 'Vai a 1.3' })).toBeInTheDocument()
     expect(within(popover).getByRole('button', { name: 'Vai a 2.1' })).toBeInTheDocument()
     expect(within(popover).getByTestId('unit-add-popover-button')).toBeInTheDocument()
 
-    fireEvent.click(within(popover).getByRole('button', { name: 'Togli da 1.3' }))
+    fireEvent.click(within(popover).getByRole('button', { name: 'Azioni per l’unità 1.3' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Togli da 1.3' }))
     expect(onRemoveImageFromUnit).toHaveBeenCalledWith(multiUnitImg, '1.3')
 
     // Doppio clic nel popover apre il campo in modalità sposta
@@ -1093,6 +1094,12 @@ describe('Chip unità e UnitPicker', () => {
 
     const chip = screen.getByRole('button', { name: 'Vai a 1.1' })
     fireEvent.touchStart(chip)
+    act(() => { vi.advanceTimersByTime(450) })
+    fireEvent.touchCancel(chip)
+    act(() => { vi.advanceTimersByTime(50) })
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+
+    fireEvent.touchStart(chip)
     act(() => { vi.advanceTimersByTime(500) })
     const input = screen.getByRole('combobox')
     fireEvent.change(input, { target: { value: '1.3' } })
@@ -1128,7 +1135,7 @@ describe('Chip unità e UnitPicker', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Mostra tutte le unità' }))
     const popover = screen.getByTestId('unit-chips-popover')
-    expect(within(popover).queryByRole('button', { name: /Togli da/ })).not.toBeInTheDocument()
+    expect(within(popover).queryByRole('button', { name: /Azioni per l’unità/ })).not.toBeInTheDocument()
   })
 })
 

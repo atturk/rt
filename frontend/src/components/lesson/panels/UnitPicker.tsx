@@ -58,6 +58,7 @@ export function UnitPicker({
   const [listStyle, setListStyle] = useState<CSSProperties>({ visibility: 'hidden' })
   const [host, setHost] = useState<Element>(document.body)
   const inputRef = useRef<HTMLInputElement>(null)
+  const returnFocusRef = useRef<HTMLElement | null>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const onCancelRef = useRef(onCancel)
   const listId = useId()
@@ -85,6 +86,9 @@ export function UnitPicker({
   const listOpen = filtered.length > 0
 
   useEffect(() => {
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== inputRef.current) {
+      returnFocusRef.current = document.activeElement
+    }
     inputRef.current?.focus({ preventScroll: true })
   }, [])
 
@@ -180,6 +184,7 @@ export function UnitPicker({
     if (e.key === 'Escape') {
       e.preventDefault()
       e.stopPropagation()
+      returnFocusRef.current?.focus({ preventScroll: true })
       onCancel()
       return
     }
@@ -201,7 +206,6 @@ export function UnitPicker({
         aria-autocomplete="list"
         aria-activedescendant={listOpen && safeActiveIndex >= 0 ? `${listId}-opt-${safeActiveIndex}` : undefined}
         aria-invalid={isInvalid || undefined}
-        autoFocus
         autoComplete="off"
         spellCheck={false}
         value={query}

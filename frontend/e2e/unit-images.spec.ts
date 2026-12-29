@@ -171,3 +171,91 @@ test('visore: ⌘C (Ctrl+C fuori dal Mac) copia l’immagine aperta negli appunt
     })).status()).toBe(200)
   }
 })
+
+test('sposta un riferimento della galleria da tastiera, anche tra le unità espanse', async ({ page }) => {
+  const [lesson] = await apiGet<{ id: number }[]>(page.request, '/lessons?materia=STUDIO_NAV')
+  const path = `/lessons/${lesson.id}`
+  const before = await apiGet<{ markdown: string; sections: { unit_id: string }[] }>(page.request, `${path}/document`)
+  const units = ['1', ...before.sections.map(unit => unit.unit_id)]
+  expect(units).toEqual(['1', '1.1', '1.2'])
+  const response = await page.request.post(`/api/v1${path}/media/images`, {
+    headers: authHeaders(), multipart: { file: { name: 'figura-sposta.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') } },
+  })
+  expect(response.ok()).toBeTruthy()
+  const image = await response.json() as { name: string }
+  const link = `![figura](assets/images/${image.name})`
+  const markdown = before.markdown.replace(/^(#{2,3} (\d+(?:\.\d+)?)[.)]? [^\n]+\n(?:\d\d:\d\d\n)?)/gm, (heading, _, unit) =>
+    units.includes(unit) ? `${heading}\n${link}\n\n` : heading,
+  )
+  expect(markdown.split(link)).toHaveLength(4)
+  const save = (text: string) => page.request.put(`/api/v1${path}/document/draft`, {
+    headers: authHeaders(), data: { markdown: text },
+  })
+  try {
+    expect((await save(markdown)).ok()).toBe(true)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await loginViaLink(page)
+    await page.goto(`/lezioni/${lesson.id}?panel=arricchimento`)
+    const cell = page.getByTestId(`media-cell-${image.name}`)
+    const first = cell.getByRole('button', { name: `Vai a ${units[0]}`, exact: true })
+    const action = (unit: string) => page.getByRole('button', { name: `Azioni per l’unità ${unit}`, exact: true })
+    const picker = (unit: string) => page.getByRole('combobox', { name: `Sposta da ${unit}` })
+    const move = page.getByRole('menuitem', { name: 'Sposta in…' })
+
+    await first.focus()
+    await page.keyboard.press('Tab')
+    await expect(action(units[0])).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(move).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(picker(units[0])).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(action(units[0])).toBeFocused()
+
+    const expand = cell.getByRole('button', { name: 'Mostra tutte le unità' })
+    await expand.focus()
+    await page.keyboard.press('Enter')
+    const expanded = page.getByRole('dialog', { name: 'Tutte le unità' })
+    await expect(expanded.getByRole('button', { name: `Vai a ${units[0]}`, exact: true })).toBeFocused()
+    for (let i = 0; i < 5; i++) await page.keyboard.press('Tab')
+    await expect(action(units[2])).toBeFocused()
+    await page.keyboard.press('Space')
+    await expect(move).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(picker(units[2])).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(action(units[2])).toBeFocused()
+    await expect(expanded).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(expand).toBeFocused()
+
+    await page.keyboard.press('Enter')
+    for (let i = 0; i < 5; i++) await page.keyboard.press('Tab')
+    await expect(action(units[2])).toBeFocused()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await expect(picker(units[2])).toBeFocused()
+    await page.keyboard.type(units[0])
+    await expect(page.getByRole('option').first()).toContainText(units[0])
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => {
+      const current = await apiGet<{ markdown: string }>(page.request, `${path}/document`)
+      return current.markdown.split(image.name).length - 1
+    }).toBe(2)
+
+    await page.route('**/api/v1/jobs?*', (route) => {
+      if (new URL(route.request().url()).searchParams.get('lesson_id') !== String(lesson.id)) return route.continue()
+      return route.fulfill({ json: [{
+        id: 'readonly-media-test', lesson_id: lesson.id, state: 'running', type: 'add_images',
+        attempts: 1, cancel_requested: false, dismissed: false, payload: {},
+      }] })
+    })
+    await page.reload()
+    await expect(page.getByRole('img', { name: 'Sola lettura' })).toBeVisible()
+    await expect(first).toBeVisible()
+    await expect(page.getByRole('button', { name: /Azioni per l’unità/ })).toHaveCount(0)
+  } finally {
+    await page.goto('about:blank')
+    expect((await save(before.markdown)).ok()).toBe(true)
+  }
+})
