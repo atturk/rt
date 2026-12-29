@@ -4,6 +4,8 @@ import { cn } from '@/lib/utils'
 import { getSubjectColor } from './subjectColor'
 import { shiftWeekDate, weekMonth, weekTitle } from './weekRange'
 
+export const calendarYearGridClass = 'grid w-full content-start gap-5 p-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))]'
+
 export function CalendarYearView({ weeks, selected, onSelect, onOpen, visibleDays }: {
   weeks: CalendarYearWeek[]; selected: string[]; onSelect: (monday: string) => void; onOpen: (monday: string) => void
   /** Giorni mostrati (0 = lunedì): i giorni della settimana arrivano in ordine da lunedì. */
@@ -17,7 +19,7 @@ export function CalendarYearView({ weeks, selected, onSelect, onOpen, visibleDay
   const now = new Date()
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
   const fingerprint = (week?: CalendarYearWeek) => week ? JSON.stringify(week.days.flatMap((day, i) => day.events.map(e => [i, e.start_hour, e.end_hour, e.materia]))) : '[]'
-  return <div className="grid w-full content-start gap-5 p-4 [grid-template-columns:repeat(auto-fill,minmax(290px,1fr))]" data-testid="calendar-year-view">
+  return <div className={calendarYearGridClass} data-testid="calendar-year-view">
     {months.map(month => <section key={month} aria-label={month}>
       <h2 className="mb-2 text-sm font-semibold capitalize">{new Date(`${month}-15T00:00:00Z`).toLocaleDateString('it-IT', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</h2>
       <div className="flex flex-col gap-1">

@@ -400,3 +400,62 @@ test('inizio periodo, avviso lezioni mancanti e collegamento al calendario', asy
     await page.request.delete(`/api/v1/calendar/template/${template.id}`, { headers: authHeaders() })
   }
 })
+
+for (const width of [390, 1280]) {
+  test(`calendario annuale a ${width} px: attesa, errore, riprova e selezione durante l’aggiornamento`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await loginViaLink(page)
+    await page.clock.install()
+    let finishInitial!: () => void
+    let finishRefresh!: () => void
+    const initialRequest = new Promise<void>(resolve => { finishInitial = resolve })
+    const refresh = new Promise<void>(resolve => { finishRefresh = resolve })
+    let response: 'errore' | 'successo' | 'aggiornamento' = 'errore'
+    await page.route('**/api/v1/calendar/year?*', async (route) => {
+      if (response === 'errore') {
+        await initialRequest
+        await route.fulfill({ status: 503, json: {} })
+      } else {
+        if (response === 'aggiornamento') await refresh
+        await route.continue()
+      }
+    })
+
+    await page.goto('/calendario')
+    await page.getByRole('button', { name: 'Anno', exact: true }).click()
+    const header = page.getByTestId('calendar-week-label').locator('xpath=ancestor::header')
+    const headerBox = await header.boundingBox()
+    const loading = page.getByRole('status').filter({ hasText: 'Caricamento calendario…' })
+    const grid = page.getByTestId('calendar-year-view')
+    await expect(loading).toBeVisible()
+    await expect(loading.locator('[aria-hidden] > div')).toHaveCount(3)
+    await expect(grid).toHaveCount(0)
+
+    finishInitial()
+    const alert = page.getByRole('alert').filter({ hasText: 'Errore nel caricamento del calendario.' })
+    await expect(alert).toBeVisible()
+    expect((await alert.boundingBox())!.width).toBeCloseTo(headerBox!.width - 32)
+    expect(await header.boundingBox()).toEqual(headerBox)
+    await expect(grid).toHaveCount(0)
+
+    response = 'successo'
+    await alert.getByRole('button', { name: 'Riprova' }).click()
+    await expect(alert).toHaveCount(0)
+    const firstWeek = grid.locator('button[data-week]').first()
+    await firstWeek.click()
+    await expect(firstWeek).toHaveAttribute('aria-pressed', 'true')
+
+    response = 'aggiornamento'
+    const refreshing = page.waitForRequest('**/api/v1/calendar/year?*', { timeout: 10_000 })
+    await page.clock.fastForward(6_000)
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await refreshing
+    await expect(firstWeek).toHaveAttribute('aria-pressed', 'true')
+    await expect(loading).toHaveCount(0)
+    const refreshed = page.waitForResponse('**/api/v1/calendar/year?*', { timeout: 10_000 })
+    finishRefresh()
+    expect((await refreshed).ok()).toBe(true)
+    await expect(firstWeek).toHaveAttribute('aria-pressed', 'true')
+    expect(await header.boundingBox()).toEqual(headerBox)
+  })
+}

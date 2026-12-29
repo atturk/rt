@@ -36,6 +36,8 @@ import {
   type CalendarEntryStateSet,
   type CalendarEventView,
 } from '@/api/calendar'
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
 import { useIsNarrow, useIsPhone } from '@/lib/phone'
 import {
@@ -48,7 +50,7 @@ import {
 } from '@/components/calendar/CalendarPopups'
 import { CalendarWeekGrid } from '@/components/calendar/CalendarWeekGrid'
 import { CalendarDayList } from '@/components/calendar/CalendarDayList'
-import { CalendarYearView } from '@/components/calendar/CalendarYearView'
+import { CalendarYearView, calendarYearGridClass } from '@/components/calendar/CalendarYearView'
 import { CalendarClipboardActions } from '@/components/calendar/CalendarClipboardActions'
 import { WeekRangePopup } from '@/components/calendar/WeekRangePopup'
 import { academicYear, academicWeeks, weekRangesLabel, type WeekRange } from '@/components/calendar/weekRange'
@@ -91,12 +93,12 @@ export function CalendarPage() {
   const narrowWeek = useIsNarrow()
   const hover = useSyncExternalStore(subscribeHover, hoverSnapshot, () => true)
   const [currentDate, setCurrentDate] = useState(() => requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : getTodayIso())
-  const [desktopView, setDesktopView] = useState<'week' | 'day' | 'year'>(() => {
+  const [calendarView, setCalendarView] = useState<'week' | 'day' | 'year'>(() => {
     if (requestedEvent) return 'week'
     try { const saved = sessionStorage.getItem('rt:calendar-view'); return saved === 'day' || saved === 'year' ? saved : 'week' } catch { return 'week' }
   })
   const setView = (view: 'week' | 'day' | 'year') => {
-    setDesktopView(view)
+    setCalendarView(view)
     try { sessionStorage.setItem('rt:calendar-view', view) } catch { /* La vista resta nella pagina. */ }
     setEditing(null)
     setRangeEdit([])
@@ -108,7 +110,7 @@ export function CalendarPage() {
   const [selectedWeeks, setSelectedWeeks] = useState<string[]>([])
   const [multiple, setMultiple] = useState(false)
   const { open: menuOpen, setOpen: setMenuOpen, ref: pencil } = useClickExpand<HTMLDivElement>()
-  const annual = !isPhone && desktopView === 'year'
+  const annual = calendarView === 'year'
   const year = Math.max(2025, Math.min(2035, academicYear(currentDate)))
   const yearQuery = useCalendarYear(academicWeeks(year)[0], annual)
   const [editing, setEditing] = useState<'week' | 'tpl' | 'range' | null>(null)
@@ -144,13 +146,13 @@ export function CalendarPage() {
   }, [requestedDate])
   useEffect(() => {
     if (!requestedEvent || !weekQuery.data) return
-    const prefix = isPhone || narrowWeek || desktopView === 'day' ? 'calendar-mobile-event-' : 'calendar-event-'
+    const prefix = isPhone || narrowWeek || calendarView === 'day' ? 'calendar-mobile-event-' : 'calendar-event-'
     const element = document.querySelector(`[data-testid="${prefix}${CSS.escape(requestedEvent)}"]`)
     element?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     element?.classList.add('rt-media-flash')
     const timer = setTimeout(() => element?.classList.remove('rt-media-flash'), 2400)
     return () => { clearTimeout(timer); element?.classList.remove('rt-media-flash') }
-  }, [requestedEvent, requestedDate, weekQuery.data, isPhone, narrowWeek, desktopView])
+  }, [requestedEvent, requestedDate, weekQuery.data, isPhone, narrowWeek, calendarView])
   const templateQuery = useCalendarTemplate()
   const createTpl = useCreateTemplateEntry()
   const deleteTpl = useDeleteTemplateEntry()
@@ -185,7 +187,8 @@ export function CalendarPage() {
     0,
     days.findIndex((d) => d.date === currentDate),
   )
-  const dayMode = isPhone || desktopView === 'day' || (narrowWeek && desktopView === 'week')
+  const dayMode = !annual && (isPhone || calendarView === 'day' || narrowWeek)
+  const calendarQuery = annual ? yearQuery : weekQuery
 
   function closeAllPopups() {
     setJumpAnchor(null)
@@ -393,15 +396,18 @@ export function CalendarPage() {
           </div>
         </div>
 
-        {/* Selettore vista Settimana / Giorno su desktop */}
-        {!isPhone && (
+        {/* Selettore della vista del calendario */}
+        {isPhone ? (
+          <IconButton label={annual ? 'Giorno' : 'Anno'} icon={annual ? Rows3 : LayoutGrid}
+            onClick={() => setView(annual ? 'day' : 'year')} />
+        ) : (
           <div className="ml-2 flex items-center gap-0.5 rounded-lg bg-muted p-0.5">
             {!narrowWeek && (
               <IconButton
                 label="Settimana"
                 icon={Columns2}
                 side="bottom"
-                active={desktopView === 'week'}
+                active={calendarView === 'week'}
                 onClick={() => setView('week')}
               />
             )}
@@ -412,31 +418,39 @@ export function CalendarPage() {
               active={dayMode}
               onClick={() => setView('day')}
             />
-            <IconButton label="Anno" icon={LayoutGrid} active={annual} onClick={() => { setView('year'); setSelectedWeeks([]) }} />
+            <IconButton label="Anno" icon={LayoutGrid} active={annual} onClick={() => { if (!annual) setView('year') }} />
           </div>
         )}
       </header>
 
       {outsideRange && <div className="border-b px-4 py-1 text-xs text-muted-foreground" role="status">Fuori dall'intervallo scelto</div>}
       {/* Corpo del calendario */}
+      {calendarQuery.isError && (
+        <Alert tone="danger" className="m-4 flex shrink-0 flex-wrap items-center justify-between gap-2">
+          <span>Errore nel caricamento del calendario. {errorMessage(calendarQuery.error)}</span>
+          <Button variant="outline" onClick={() => void calendarQuery.refetch()} disabled={calendarQuery.isFetching}>
+            Riprova
+          </Button>
+        </Alert>
+      )}
       <div className="flex flex-1 min-h-0 overflow-auto">
-        {annual && <>
-          {yearQuery.isPending && <span className="sr-only" role="status">Caricamento calendario</span>}
-          {yearQuery.isError && <p role="alert" className="p-4 text-danger">Errore nel caricamento del calendario</p>}
-          <CalendarYearView weeks={yearQuery.data ?? []} visibleDays={visibleDays} selected={selectedWeeks} onSelect={monday => {
-            setSelectedWeeks(current => multiple ? current.includes(monday) ? current.filter(w => w !== monday) : [...current, monday] : current.length === 1 && current[0] === monday ? [] : [monday])
-          }} onOpen={monday => { setCurrentDate(monday); setView('week'); setMultiple(false) }} />
-        </>}
-        {!annual && weekQuery.isPending && (
-          <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-            Caricamento calendario…
+        {!calendarQuery.data && !calendarQuery.isError && (
+          <div role="status" className="w-full">
+            <p className="px-4 pt-4 text-sm text-muted-foreground">Caricamento calendario…</p>
+            <div aria-hidden className={calendarYearGridClass}>
+              {[0, 1, 2].map((group) => (
+                <div key={group} className="flex flex-col gap-1">
+                  <div className="mb-2 h-5 w-28 rounded bg-muted" />
+                  {[0, 1, 2, 3].map((row) => <div key={row} className="h-[24px] rounded bg-muted/60" />)}
+                </div>
+              ))}
+            </div>
           </div>
         )}
-
-        {!annual && weekQuery.isError && (
-          <div className="flex flex-1 items-center justify-center p-8 text-sm text-danger">
-            Errore nel caricamento del calendario: {weekQuery.error.message}
-          </div>
+        {annual && yearQuery.data && (
+          <CalendarYearView weeks={yearQuery.data} visibleDays={visibleDays} selected={selectedWeeks} onSelect={monday => {
+            setSelectedWeeks(current => multiple ? current.includes(monday) ? current.filter(w => w !== monday) : [...current, monday] : current.length === 1 && current[0] === monday ? [] : [monday])
+          }} onOpen={monday => { setCurrentDate(monday); setView('week'); setMultiple(false) }} />
         )}
 
         {week && !dayMode && !annual && (
