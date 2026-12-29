@@ -130,9 +130,12 @@ class JobEventReporter:
     CancelToken (il motore lo controlla tra un'unità e l'altra). Un errore di scrittura non
     ferma il job (resta nei log)."""
 
-    def __init__(self, queue: DbJobQueue, job_id: str, cancel_token: Optional[CancelToken] = None):
+    def __init__(self, queue: DbJobQueue, job_id: str, cancel_token: Optional[CancelToken] = None,
+                 *, worker_id: Optional[str] = None, lease_seconds: int = DEFAULT_LEASE_SECONDS):
         self.queue = queue
         self.job_id = job_id
+        self.worker_id = worker_id
+        self.lease_seconds = lease_seconds
         self.cancel_token = cancel_token
         self._warned = False
         self._lock = threading.RLock()
@@ -334,13 +337,12 @@ class JobEventReporter:
             progress = self._compute_progress(event)
             try:
                 lesson_dir = getattr(event, "lesson_dir", None)
-                if lesson_dir:
-                    self.queue.attach_lesson(self.job_id, str(lesson_dir))
-                if isinstance(event, PhaseCompleted) and event.phase == "setup" and (event.result or {}).get("lesson_dir"):
-                    # Lezione appena creata dall'audio: il job la indica subito (non solo alla fine),
-                    # così la web app apre la pagina della lezione mentre la pipeline continua.
-                    self.queue.attach_lesson(self.job_id, str(event.result["lesson_dir"]))
-                cancel = self.queue.add_event(self.job_id, event.type, event.model_dump(mode="json"), progress=progress)
+                if not lesson_dir and isinstance(event, PhaseCompleted) and event.phase == "setup":
+                    lesson_dir = (event.result or {}).get("lesson_dir")
+                cancel = self.queue.add_event(self.job_id, event.type, event.model_dump(mode="json"),
+                                              progress=progress, worker_id=self.worker_id,
+                                              lesson_path=str(lesson_dir) if lesson_dir else None,
+                                              lease_seconds=self.lease_seconds)
                 if cancel and self.cancel_token is not None:
                     self.cancel_token.cancel()
             except Exception as exc:
@@ -612,7 +614,8 @@ class Worker:
 
         try:
             for (provider_name, model_name, cred_ref, base_url), entries in grouped.items():
-                if self.queue.cancel_requested(job.id):
+                hb = self.queue.heartbeat(job.id, self.worker_id, self.lease_seconds)
+                if not hb.lease_kept or hb.cancel_requested:
                     raise RunCancelled()
                 ctx.check_cancelled()
                 provider = get_provider(provider_name)
@@ -635,9 +638,9 @@ class Worker:
                     base_url=base_url or None,
                 )
                 marked = deferred.mark_submitted([e.key for e in entries], batch_id,
-                                                 job_id=job.id, db=self.queue.db)
+                                                 job_id=job.id, worker_id=self.worker_id, db=self.queue.db)
                 if not marked:
-                    # L'annullamento può aver rimosso le richieste mentre il provider rispondeva.
+                    # Durante l'invio il job può essere stato annullato o riassegnato.
                     if not deferred.batch_still_used_by_other_job(batch_id, db=self.queue.db):
                         orphan = dataclasses.replace(entries[0], batch_id=batch_id, state="submitted")
                         self.queue.cancel_provider_batches(job.id, [orphan])
@@ -645,8 +648,11 @@ class Worker:
                 batch_ids.append(batch_id)
                 if provider_name not in providers_used:
                     providers_used.append(provider_name)
+        except RunCancelled:
+            # Solo il proprietario può ripulire le richieste, nella chiusura del job.
+            raise
         except Exception:
-            deferred.delete_for_job(job.id, states=("pending",), db=self.queue.db)
+            deferred.delete_for_job(job.id, states=("pending",), db=self.queue.db, worker_id=self.worker_id)
             raise
 
         provider_label = ", ".join(providers_used) if providers_used else "provider"
@@ -695,7 +701,8 @@ class Worker:
                                    not_before=time.time() + LESSON_BUSY_BACKOFF_SECONDS)
                 return
         token = CancelToken()
-        ctx = RunContext(lesson_dir=job.lesson_path, reporter=JobEventReporter(self.queue, job.id, token), cancel_token=token)
+        reporter = JobEventReporter(self.queue, job.id, token, worker_id=self.worker_id, lease_seconds=self.lease_seconds)
+        ctx = RunContext(lesson_dir=job.lesson_path, reporter=reporter, cancel_token=token)
         heartbeat = _Heartbeat(self.queue, job.id, self.worker_id, self.lease_seconds, token)
         heartbeat.beat()  # un annullamento arrivato prima dell'avvio vale subito
         heartbeat.start()

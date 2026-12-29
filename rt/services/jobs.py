@@ -488,8 +488,8 @@ class DbJobQueue:
         """Collega alla lezione appena creata un job partito dall'audio (ancora senza lezione):
         da qui il job compare fra quelli della lezione e la tiene occupata finché gira."""
         path = normalize_lesson_path(lesson_path)
-        with session_scope(self.db) as s:
-            row = s.get(Job, job_id)
+        with joined_scope(self.db) as s:
+            row = s.get(Job, job_id, with_for_update=True)
             if row is None or row.lesson_path:
                 return
             row.lesson_path = path
@@ -497,14 +497,24 @@ class DbJobQueue:
                 row.active_lesson = path
 
     def add_event(self, job_id: str, event_type: str, payload: Optional[Dict[str, Any]] = None,
-                  progress: Optional[Dict[str, Any]] = None) -> bool:
-        """Salva un evento (e il progresso). Restituisce True se è stato chiesto
-        l'annullamento del job: chi scrive eventi a ogni unità lo scopre subito."""
+                  progress: Optional[Dict[str, Any]] = None, *, worker_id: Optional[str] = None,
+                  lesson_path: Optional[str] = None, lease_seconds: int = DEFAULT_LEASE_SECONDS) -> bool:
+        """Salva evento, lezione e progresso insieme. True se il worker deve fermarsi."""
         with session_scope(self.db) as s:
+            row = s.execute(select(Job.state, Job.worker_id, Job.cancel_requested)
+                            .where(Job.id == job_id).with_for_update()).one_or_none()
+            if row is None:
+                return True
+            if worker_id is not None and (row.state != JobState.RUNNING.value or row.worker_id != worker_id):
+                # Al risveglio il primo evento può precedere il rinnovo periodico.
+                if row.state != JobState.QUEUED.value or not self.heartbeat(job_id, worker_id, lease_seconds).lease_kept:
+                    return True
+            if lesson_path:
+                self.attach_lesson(job_id, lesson_path)
             s.add(JobEvent(job_id=job_id, type=event_type, payload=json_safe(payload or {})))
             if progress is not None:
                 s.execute(update(Job).where(Job.id == job_id).values(progress=json_safe(progress), updated_at=utcnow()))
-            return bool(s.scalar(select(Job.cancel_requested).where(Job.id == job_id)))
+            return bool(row.cancel_requested)
 
     def cancel_requested(self, job_id: str) -> bool:
         """Lettura leggera per il worker: è stato chiesto l'annullamento del job?"""
@@ -614,8 +624,8 @@ class DbJobQueue:
 
     def heartbeat(self, job_id: str, worker_id: str, lease_seconds: int = DEFAULT_LEASE_SECONDS) -> Heartbeat:
         """Rinnova il lease. lease_kept=False se il job non è più di questo worker."""
-        with session_scope(self.db) as s:
-            row = s.get(Job, job_id)
+        with joined_scope(self.db) as s:
+            row = s.get(Job, job_id, with_for_update=True)
             if row is not None and row.state == JobState.QUEUED.value and row.worker_id is None \
                     and not row.cancel_requested:
                 last_transition = s.scalar(

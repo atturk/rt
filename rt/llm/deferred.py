@@ -235,14 +235,23 @@ def put_pending(
         return DeferredEntry.from_row(row)
 
 
+def _owns_job(session, job_id: Optional[str], worker_id: str) -> bool:
+    """Blocca il job fino alla modifica delle richieste dello stesso tentativo."""
+    return session.scalar(select(Job.id).where(
+        Job.id == job_id, Job.state == "running", Job.worker_id == worker_id,
+    ).with_for_update()) is not None
+
+
 def mark_submitted(keys: Sequence[str], batch_id: str, *, job_id: Optional[str] = None,
-                   db: Optional[Database] = None) -> int:
+                   worker_id: Optional[str] = None, db: Optional[Database] = None) -> int:
     """Segna le richieste indicate come 'submitted' associate a batch_id."""
     if not keys:
         return 0
     target = _resolve_db(db)
     now = utcnow()
     with session_scope(target) as s:
+        if worker_id is not None and not _owns_job(s, job_id, worker_id):
+            return 0
         stmt = update(LlmDeferred).where(LlmDeferred.key.in_(list(keys)))
         if job_id is not None:
             stmt = stmt.where(LlmDeferred.job_id == job_id, LlmDeferred.state == "pending")
@@ -387,10 +396,13 @@ def delete_for_job(
     *,
     states: Sequence[str] = ("pending", "submitted"),
     db: Optional[Database] = None,
+    worker_id: Optional[str] = None,
 ) -> List[DeferredEntry]:
     """Rimuove le righe di un job negli stati indicati (es. su annullamento). Restituisce le righe rimosse."""
     target = _resolve_db(db)
     with joined_scope(target) as s:
+        if worker_id is not None and not _owns_job(s, job_id, worker_id):
+            return []
         rows = list(
             s.scalars(
                 select(LlmDeferred).where(LlmDeferred.job_id == job_id, LlmDeferred.state.in_(list(states)))

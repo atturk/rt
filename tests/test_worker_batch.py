@@ -459,6 +459,46 @@ def test_cancel_waiting_for_provider_cleans_deferred_and_calls_provider_cancel(r
     assert batch_id in fake_provider.cancelled
 
 
+@pytest.mark.parametrize("when", ["before_submit", "submit_error", "submit_success"])
+def test_lost_lease_does_not_change_next_workers_requests(rt_db, monkeypatch, when):
+    from datetime import timedelta
+
+    from rt.db.models import utcnow
+    from rt.llm.errors import DeferredPhase
+
+    provider = _FakeBatchProvider()
+    provider.supports_cancel = True
+    _setup_batch_env(monkeypatch, provider)
+    queue = DbJobQueue(rt_db)
+    job_id = queue.enqueue("batch_test")
+
+    def take_over():
+        queue.requeue_expired(utcnow() + timedelta(hours=1))
+        assert queue.claim("B").id == job_id
+
+    def submit(*args, **kwargs):
+        take_over()
+        if when == "submit_success":
+            return "lotto-A"
+        raise RuntimeError("Invio interrotto")
+
+    if when != "before_submit":
+        monkeypatch.setattr(provider, "submit_batch", submit)
+
+    def handler(job, ctx):
+        if when == "before_submit":
+            take_over()
+        deferred.put_pending("key", job_id=job_id, lesson_path=None, provider="openrouter",
+                             model="model", request={}, db=rt_db)
+        raise DeferredPhase(job_id, ["key"])
+
+    job = Worker(queue, worker_id="A", handlers={"batch_test": handler}).run_once()
+    assert job.worker_id == "B" and job.state == "running"
+    assert provider.submitted == []
+    assert [entry.key for entry in deferred.pending_for_job(job_id, db=rt_db)] == ["key"]
+    assert provider.cancelled == (["lotto-A"] if when == "submit_success" else [])
+
+
 @pytest.mark.parametrize("when", ["before_expiry", "after_expiry", "before_release"])
 def test_cancel_after_submit_before_provider_wait(rt_db, monkeypatch, when):
     from datetime import timedelta

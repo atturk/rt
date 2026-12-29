@@ -255,6 +255,23 @@ def test_worker_releases_job_when_lesson_is_busy(queue, tmp_path, monkeypatch):
     assert _worker(queue).run_once().state == "succeeded"
 
 
+def test_lost_lease_does_not_publish_progress_or_attach_lesson(queue, tmp_path):
+    job_id = queue.enqueue("slow")
+
+    def handler(job, ctx):
+        queue.requeue_expired(now=utcnow() + timedelta(hours=1))
+        assert queue.claim("altro", ["slow"]).id == job_id
+        queue.add_event(job_id, "phase_started", progress={"phase": "prepare"})
+        ctx.progress("setup", message="Lezione creata", lesson_dir=str(tmp_path))
+        return JobOutcome(state=JobState.SUCCEEDED)
+
+    _worker(queue, handlers={"slow": handler}, lease_seconds=60).run_once()
+    job = queue.get(job_id)
+    assert job.lesson_path is None
+    assert job.progress == {"phase": "prepare"}
+    assert queue.events(job_id)[-1].type == "phase_started"
+
+
 def test_lost_lease_does_not_record_result(queue, monkeypatch):
     job_id = queue.enqueue("slow", None, {})
     notifications = []
@@ -334,14 +351,19 @@ def test_heartbeat_stops_job_and_does_not_reacquire_lost_lease(queue, monkeypatc
     assert queue.get(job_id).state == "queued"
 
 
-def test_owner_resumes_its_job_after_sleep_if_nobody_took_it(queue):
+@pytest.mark.parametrize("progress_first", [False, True])
+def test_owner_resumes_its_job_after_sleep_if_nobody_took_it(queue, progress_first):
     """Mac in stop: il lease scade e il job torna in coda; al risveglio chi lo eseguiva lo
     riprende e registra il risultato una volta sola (niente seconda esecuzione)."""
     job_id = queue.enqueue("slow", None, {})
 
     def handler(job, ctx):
         queue.requeue_expired(now=utcnow() + timedelta(hours=1))
-        assert queue.heartbeat(job.id, worker.worker_id).lease_kept
+        if progress_first:
+            ctx.progress("prepare", message="Ripresa")
+            assert queue.get(job.id).progress["message"] == "Ripresa"
+        else:
+            assert queue.heartbeat(job.id, worker.worker_id).lease_kept
         ctx.check_cancelled()
         return JobOutcome(state=JobState.SUCCEEDED, result={"x": 1})
 
