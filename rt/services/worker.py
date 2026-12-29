@@ -426,17 +426,24 @@ class _Heartbeat(threading.Thread):
             logger.debug("Controllo dell'annullamento non riuscito per il job %s: %s", self.job_id, exc)
 
     def beat(self) -> None:
+        if self.lease_lost:
+            return
         try:
             hb = self.queue.heartbeat(self.job_id, self.worker_id, self.lease_seconds)
-            self.queue.beat_worker(self.worker_id, self.job_id)
         except Exception as exc:  # DB occupato: si riprova al giro successivo
             logger.warning("Rinnovo del lease non riuscito per il job %s: %s", self.job_id, exc)
             return
         if not hb.lease_kept:
             self.lease_lost = True
+            self.stop()
             self.token.cancel()
-        elif hb.cancel_requested:
+            return
+        if hb.cancel_requested:
             self.token.cancel()
+        try:
+            self.queue.beat_worker(self.worker_id, self.job_id)
+        except Exception as exc:
+            logger.debug("Aggiornamento presenza worker %s non riuscito: %s", self.worker_id, exc)
 
     def stop(self) -> None:
         self._stop_event.set()

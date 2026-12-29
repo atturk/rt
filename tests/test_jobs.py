@@ -253,8 +253,10 @@ def test_worker_releases_job_when_lesson_is_busy(queue, tmp_path, monkeypatch):
     assert _worker(queue).run_once().state == "succeeded"
 
 
-def test_lost_lease_does_not_record_result(queue):
+def test_lost_lease_does_not_record_result(queue, monkeypatch):
     job_id = queue.enqueue("slow", None, {})
+    notifications = []
+    monkeypatch.setattr("rt.services.worker._notify_job_outcome", lambda *args: notifications.append(args))
 
     def handler(job, ctx):
         # un altro worker ha ripreso il job (lease scaduto) mentre questo lavorava
@@ -267,6 +269,67 @@ def test_lost_lease_does_not_record_result(queue):
     worker.run_once()
     job = queue.get(job_id)
     assert job.state == "running" and job.worker_id == "altro" and job.result is None
+    assert notifications == []
+
+
+@pytest.mark.parametrize("intervening_claim", [None, "stranger", "same_job", "other_job", "shared_job"])
+def test_expired_lease_can_only_be_recovered_by_owner_on_free_lesson(
+    queue, tmp_path, monkeypatch, intervening_claim,
+):
+    now = utcnow()
+    monkeypatch.setattr("rt.services.jobs.utcnow", lambda: now)
+    lesson_dir = make_lesson(tmp_path / "lezioni")
+    job_id = queue.enqueue("slow", lesson_dir)
+    assert queue.claim("A", ["slow"], lease_seconds=10).id == job_id
+    now += timedelta(seconds=11)
+    assert queue.requeue_expired() == [job_id]
+    queue.add_event(job_id, "phase_progress")
+
+    if intervening_claim == "same_job":
+        assert queue.claim("B", ["slow"]).id == job_id
+        assert queue.release(job_id, "B", reason="lesson_busy")
+        assert not queue.heartbeat(job_id, "B").lease_kept
+    elif intervening_claim in ("other_job", "shared_job"):
+        job_type = "recall_refill" if intervening_claim == "shared_job" else "other"
+        other_id = queue.enqueue(job_type, lesson_dir)
+        assert queue.claim("B", [job_type]).id == other_id
+
+    worker_id = "estraneo" if intervening_claim == "stranger" else "A"
+    assert queue.heartbeat(job_id, worker_id).lease_kept is (intervening_claim is None)
+    job = queue.get(job_id)
+    if intervening_claim is None:
+        assert (job.state, job.worker_id, job.attempts) == ("running", "A", 1)
+        assert queue.events(job_id)[-1].type == "job_resumed_by_owner"
+    else:
+        assert (job.state, job.worker_id) == ("queued", None)
+
+
+def test_heartbeat_stops_job_and_does_not_reacquire_lost_lease(queue, monkeypatch):
+    from rt.services.context import CancelToken, RunCancelled
+    from rt.services.worker import _Heartbeat
+
+    now = utcnow()
+    monkeypatch.setattr("rt.services.jobs.utcnow", lambda: now)
+    job_id = queue.enqueue("slow")
+    assert queue.claim("A", ["slow"], lease_seconds=10).id == job_id
+    now += timedelta(seconds=11)
+    assert queue.claim("B", ["slow"], lease_seconds=10).id == job_id
+    token = CancelToken()
+    heartbeat = _Heartbeat(queue, job_id, "A", 10, token)
+
+    def fail_worker_update(*args):
+        raise RuntimeError("Scrittura presenza worker non riuscita")
+
+    monkeypatch.setattr(queue, "beat_worker", fail_worker_update)
+    heartbeat.beat()
+    assert heartbeat.lease_lost
+    with pytest.raises(RunCancelled):
+        token.raise_if_cancelled()
+
+    assert queue.release(job_id, "B", reason="lesson_busy")
+    monkeypatch.setattr(queue, "heartbeat", lambda *args: pytest.fail("Rinnovo dopo la perdita del lease"))
+    heartbeat.beat()
+    assert queue.get(job_id).state == "queued"
 
 
 def test_owner_resumes_its_job_after_sleep_if_nobody_took_it(queue):

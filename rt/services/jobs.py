@@ -612,8 +612,24 @@ class DbJobQueue:
             row = s.get(Job, job_id)
             if row is not None and row.state == JobState.QUEUED.value and row.worker_id is None \
                     and not row.cancel_requested:
-                if _blocked_by_editor(s, row.type, row.lesson_path):
+                last_transition = s.scalar(
+                    select(JobEvent).where(
+                        JobEvent.job_id == job_id,
+                        JobEvent.type.in_(("job_queued", "job_started", "job_requeued",
+                                           "job_resumed", "job_resumed_by_owner")),
+                    ).order_by(JobEvent.id.desc()).limit(1)
+                )
+                if (last_transition is None or last_transition.type != "job_requeued"
+                        or last_transition.payload.get("reason") != "lease_expired"
+                        or last_transition.payload.get("worker_id") != worker_id):
                     return Heartbeat(lease_kept=False, cancel_requested=False)
+                if row.lesson_path:
+                    busy = s.scalar(select(Job.id).where(
+                        Job.state == JobState.RUNNING.value,
+                        Job.lesson_path == row.lesson_path,
+                    ).limit(1))
+                    if busy is not None or _blocked_by_editor(s, row.type, row.lesson_path):
+                        return Heartbeat(lease_kept=False, cancel_requested=False)
                 # Mac in stop: il lease è scaduto e il job è tornato in coda, ma nessun altro
                 # worker l'ha ancora preso. Chi lo stava eseguendo lo riprende, senza rifarlo.
                 row.state, row.worker_id = JobState.RUNNING.value, worker_id
