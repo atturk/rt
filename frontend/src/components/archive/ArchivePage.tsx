@@ -272,7 +272,7 @@ export function ArchivePage() {
         >
           {files.isPending ? (
             <ArchiveListSkeleton />
-          ) : (
+          ) : (files.isSuccess || groups.length > 0) && (
             <ArchiveList
               groups={groups}
               continueFiles={continueFiles}
