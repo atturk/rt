@@ -1,8 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { vi } from 'vitest'
 
+import { lessonKeys, queryKeys, reviewKeys } from './hooks'
 import { keysForEvent, useLiveUpdates, type LiveJobEvent } from './liveUpdates'
 
 class FakeEventSource {
@@ -80,7 +81,13 @@ describe('useLiveUpdates', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
+
+  function setVisibility(value: DocumentVisibilityState) {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(value)
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  }
 
   function setup(enabled = true) {
     const client = new QueryClient()
@@ -88,7 +95,7 @@ describe('useLiveUpdates', () => {
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
     const view = renderHook(({ on }) => useLiveUpdates(on), { wrapper, initialProps: { on: enabled } })
     const invalidated = () => invalidate.mock.calls.map(([filters]) => filters?.queryKey).filter(Boolean)
-    return { view, invalidate, invalidated }
+    return { view, client, invalidate, invalidated }
   }
 
   it('apre un solo stream e invalida le query degli eventi a raffica', () => {
@@ -137,19 +144,65 @@ describe('useLiveUpdates', () => {
     expect(has(invalidated(), ['jobs'])).toBe(true)
   })
 
-  it('ferma EventSource a finestra nascosta e lo riapre quando torna visibile', () => {
-    setup(true)
+  it('riallinea una volta conteggi, fasi e ripasso se la scheda torna visibile prima di avere un cursore', async () => {
+    const { client } = setup()
     const first = FakeEventSource.all[0]
-    expect(first.closed).toBe(false)
+    first.open()
+    const queryKeysInView = [
+      queryKeys.lessons({}), queryKeys.lesson(7), lessonKeys.phases(7),
+      reviewKeys.issues(7), reviewKeys.units(7), reviewKeys.decisions(7), ['recall', 7, 'study'],
+    ]
+    const before = { phase: 'in corso', count: 0 }
+    const after = { phase: 'completata', count: 3 }
+    const reads = vi.fn().mockResolvedValue(after)
+    const observers = queryKeysInView.map((queryKey) => {
+      client.setQueryData(queryKey, before)
+      return new QueryObserver(client, { queryKey, queryFn: reads, staleTime: Infinity })
+    })
+    const unsubscribes = observers.map((observer) => observer.subscribe(() => {}))
+    const offlineLesson = reviewKeys.issues(8)
+    client.setQueryData(offlineLesson, before)
 
-    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
-    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    setVisibility('hidden')
     expect(first.closed).toBe(true)
+    expect(reads).not.toHaveBeenCalled()
 
-    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
-    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    setVisibility('visible')
     expect(FakeEventSource.all).toHaveLength(2)
-    expect(FakeEventSource.all[1].closed).toBe(false)
+    const resumed = FakeEventSource.all[1]
+    expect(resumed.url).toBe('/api/v1/events')
+    await act(async () => resumed.open())
+    expect(observers.map((observer) => observer.getCurrentResult().data)).toEqual(queryKeysInView.map(() => after))
+    expect(reads).toHaveBeenCalledTimes(queryKeysInView.length)
+    expect(client.getQueryState(offlineLesson)?.isInvalidated).toBe(false)
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    expect(reads).toHaveBeenCalledTimes(queryKeysInView.length)
+    unsubscribes.forEach((unsubscribe) => unsubscribe())
+  })
+
+  it('riprende da after al ritorno con un cursore e aggiorna la verifica con gli eventi mancanti', () => {
+    const { invalidate, invalidated } = setup()
+    const first = FakeEventSource.all[0]
+    act(() => {
+      first.open()
+      first.emit(event({ id: 12 }))
+      vi.advanceTimersByTime(300)
+    })
+    setVisibility('hidden')
+    expect(first.closed).toBe(true)
+    setVisibility('visible')
+    const resumed = FakeEventSource.all[1]
+    expect(resumed.url).toBe('/api/v1/events?after=12')
+    resumed.open()
+    invalidate.mockClear()
+    act(() => {
+      resumed.emit(event({ id: 13, type: 'review_unit_done' }))
+      resumed.emit(event({ id: 14, type: 'phase_completed' }))
+      vi.advanceTimersByTime(300)
+    })
+    expect(invalidated()).toContainEqual(reviewKeys.issues(7))
+    expect(invalidated()).toContainEqual(lessonKeys.phases(7))
   })
 
   it("senza accesso non apre nulla e all'uscita chiude lo stream", () => {

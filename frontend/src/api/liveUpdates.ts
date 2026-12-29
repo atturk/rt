@@ -77,6 +77,20 @@ function invalidateJobQueries(client: QueryClient) {
   void client.invalidateQueries({ queryKey: ['recall-subject'] })
 }
 
+// Senza cursore il server parte dagli eventi correnti. Rileggi le viste aperte che possono
+// aver perso un aggiornamento mentre lo stream era chiuso.
+const JOB_QUERY_ROOTS = new Set([
+  queryKeys.allLessons[0], 'lesson', 'jobs', 'job', 'calendar', 'enrichment', 'outline',
+  'images', 'classifier', 'relevance', 'recall', 'recall-subject', 'recall-types', queryKeys.costs[0],
+])
+
+function catchUpJobQueries(client: QueryClient) {
+  void client.invalidateQueries({
+    type: 'active',
+    predicate: ({ queryKey }) => JOB_QUERY_ROOTS.has(String(queryKey[0])),
+  })
+}
+
 /** Gli eventi arrivano a raffiche (una per unità): si invalida al massimo ogni FLUSH_MS. */
 const FLUSH_MS = 300
 /** Riconnessione dopo un errore che chiude lo stream (es. API ferma): attesa che raddoppia fino a MAX. */
@@ -97,6 +111,7 @@ export function useLiveUpdates(enabled: boolean) {
     if (!enabled) return
     let source: EventSource | null = null
     let lastId: string | null = null
+    let reconnecting = isPageHidden()
     let retryMs = RETRY_MIN_MS
     let retryTimer: ReturnType<typeof setTimeout> | undefined
     let flushTimer: ReturnType<typeof setTimeout> | undefined
@@ -131,11 +146,17 @@ export function useLiveUpdates(enabled: boolean) {
       const url = lastId === null ? EVENTS_PATH : `${EVENTS_PATH}?after=${encodeURIComponent(lastId)}`
       const es = new EventSource(url, { withCredentials: true })
       source = es
+      let catchUp = reconnecting && lastId === null
+      reconnecting = true
       es.onopen = () => {
         retryMs = RETRY_MIN_MS
         stopFallback()
-        // Quello che è successo prima dello stream (o mentre era giù) si rilegge una volta.
-        invalidateJobQueries(client)
+        if (catchUp) {
+          catchUp = false
+          catchUpJobQueries(client)
+        } else {
+          invalidateJobQueries(client)
+        }
       }
       es.addEventListener('job', (message: MessageEvent<string>) => {
         lastId = message.lastEventId || lastId
