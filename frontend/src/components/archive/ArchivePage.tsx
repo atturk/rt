@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { archiveFilesApi } from '@/api/archive'
 import { errorMessage } from '@/api/client'
 import { useLessons } from '@/api/hooks'
 import { Alert } from '@/components/ui/alert'
 import { IconButton } from '@/components/ui/icon-button'
+import { useIsPhone } from '@/lib/phone'
 import { usePreference } from '@/lib/preferences'
 import { cn } from '@/lib/utils'
 import { ArchiveDetailPanel, PhotoClusterView } from './ArchiveDetail'
@@ -24,6 +25,12 @@ const TYPE_CHIPS = [
   ['audio', 'Audio'],
   ['testo', 'Testo'],
 ] as const
+
+const LIST_MIN_WIDTH = 300
+const DETAIL_MIN_WIDTH = 380
+const DIVIDER_WIDTH = 8
+const DIVIDER_MARGIN = 4
+const DETAIL_WIDTH_KEY = 'rt.archive.detailWidth'
 
 export function ArchivePage() {
   const [params] = useSearchParams()
@@ -136,35 +143,37 @@ export function ArchivePage() {
   }
 
   const root = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(() => {
-    const saved = Number(localStorage.getItem('rt.archive.detailWidth'))
-    return Number.isFinite(saved) && saved >= 380 ? saved : 560
+  const phone = useIsPhone()
+  const [availableWidth, setAvailableWidth] = useState(0)
+  const [preferredWidth, setPreferredWidth] = useState(() => {
+    const saved = Number(localStorage.getItem(DETAIL_WIDTH_KEY))
+    return Number.isFinite(saved) && saved >= DETAIL_MIN_WIDTH ? Math.floor(saved) : 560
   })
-  useEffect(() => {
-    const clamp = () =>
-      setWidth((previous) =>
-        Math.max(
-          380,
-          Math.min(previous, Math.max(380, (root.current?.clientWidth || window.innerWidth) - 300)),
-        ),
-      )
-    clamp()
-    window.addEventListener('resize', clamp)
-    return () => window.removeEventListener('resize', clamp)
+  useLayoutEffect(() => {
+    const element = root.current
+    if (!element) return
+    setAvailableWidth(Math.floor(element.getBoundingClientRect().width))
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([entry]) => setAvailableWidth(Math.floor(entry.contentRect.width)))
+    observer.observe(element)
+    return () => observer.disconnect()
   }, [])
+  const maxWidth = availableWidth - LIST_MIN_WIDTH - DIVIDER_WIDTH - 2 * DIVIDER_MARGIN
+  const sideBySide = !phone && maxWidth >= DETAIL_MIN_WIDTH
+  const clampWidth = (value: number) => Math.max(DETAIL_MIN_WIDTH, Math.min(maxWidth, Math.round(value)))
+  const width = clampWidth(preferredWidth)
   const drag = useRef<{ x: number; width: number } | null>(null)
   const resize = (next: number) => {
-    const max = Math.max(380, (root.current?.clientWidth || window.innerWidth) - 300)
-    const value = Math.max(380, Math.min(max, next))
-    setWidth(value)
-    localStorage.setItem('rt.archive.detailWidth', String(value))
+    const value = clampWidth(next)
+    setPreferredWidth(value)
+    localStorage.setItem(DETAIL_WIDTH_KEY, String(value))
   }
 
   const showDetailPane = Boolean(sha || effectiveCluster)
 
   return (
-    // Da tablet in su la pagina è alta quanto la finestra: elenco e dettaglio scorrono ciascuno per conto suo.
-    <div className="flex min-h-0 flex-1 flex-col bg-background p-5 md:h-dvh md:max-h-dvh" data-testid="archive-page">
+    // Quando sono affiancati, elenco e dettaglio scorrono ciascuno per conto suo.
+    <div className={cn('flex min-h-0 flex-1 flex-col bg-background p-5', sideBySide && 'h-dvh max-h-dvh')} data-testid="archive-page">
       <header className="mb-5 flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <IconButton
@@ -255,9 +264,10 @@ export function ArchivePage() {
 
       {files.error && <Alert tone="danger">{errorMessage(files.error)}</Alert>}
 
-      <div ref={root} className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <div ref={root} className={cn('flex min-h-0 flex-1', sideBySide ? 'flex-row' : 'flex-col')}>
         <div
-          className="min-w-0 flex-1 overflow-auto pr-3 md:min-w-[300px]"
+          style={{ minWidth: sideBySide ? LIST_MIN_WIDTH : 0 }}
+          className="flex-1 overflow-auto pr-3"
           aria-label="File dell'archivio"
         >
           {files.isPending ? (
@@ -292,38 +302,40 @@ export function ArchivePage() {
 
         {showDetailPane && (
           <>
-            <div
-              role="separator"
-              aria-label="Larghezza del dettaglio"
-              aria-orientation="vertical"
-              aria-valuenow={width}
-              aria-valuemin={380}
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-                  e.preventDefault()
-                  resize(width + (e.key === 'ArrowLeft' ? 1 : -1) * (e.shiftKey ? 80 : 20))
-                }
-              }}
-              onPointerDown={(e) => {
-                drag.current = { x: e.clientX, width }
-                e.currentTarget.setPointerCapture(e.pointerId)
-              }}
-              onPointerMove={(e) => {
-                if (drag.current) resize(drag.current.width + drag.current.x - e.clientX)
-              }}
-              onPointerUp={(e) => {
-                drag.current = null
-                e.currentTarget.releasePointerCapture(e.pointerId)
-              }}
-              onPointerCancel={() => {
-                drag.current = null
-              }}
-              className="mx-1 hidden w-2 shrink-0 cursor-col-resize rounded hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring md:block"
-            />
+            {sideBySide && (
+              <div
+                role="separator"
+                aria-label="Larghezza del dettaglio"
+                aria-orientation="vertical"
+                aria-valuenow={width}
+                aria-valuemin={DETAIL_MIN_WIDTH}
+                aria-valuemax={maxWidth}
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                    e.preventDefault()
+                    resize(width + (e.key === 'ArrowLeft' ? 1 : -1) * (e.shiftKey ? 80 : 20))
+                  }
+                }}
+                onPointerDown={(e) => {
+                  drag.current = { x: e.clientX, width }
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                }}
+                onPointerMove={(e) => {
+                  if (drag.current && e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    resize(drag.current.width + drag.current.x - e.clientX)
+                  }
+                }}
+                onLostPointerCapture={() => {
+                  drag.current = null
+                }}
+                style={{ width: DIVIDER_WIDTH, marginInline: DIVIDER_MARGIN }}
+                className="shrink-0 cursor-col-resize touch-none rounded hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+              />
+            )}
             <aside
-              style={{ width, maxWidth: '100%' }}
-              className="min-w-0 shrink-0 rounded-xl border bg-card p-4 md:overflow-y-auto md:overscroll-contain"
+              style={{ width: sideBySide ? width : undefined }}
+              className={cn('min-w-0 shrink-0 rounded-xl border bg-card p-4', sideBySide && 'overflow-y-auto overscroll-contain')}
             >
               {effectiveCluster ? (
                 <PhotoClusterView

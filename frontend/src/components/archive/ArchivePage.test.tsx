@@ -155,7 +155,13 @@ it('uses continuation fields with no selection and navigates back to enrichment'
 })
 
 it('opens the requested page, handles arrows outside fields and resizes by keyboard', async () => {
-  await setup(`?file=${detail.impronta}&pagina=3`)
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockReturnValue(new DOMRect(0, 0, 960, 600))
+  try {
+    await setup(`?file=${detail.impronta}&pagina=3`)
+  } finally {
+    bounds.mockRestore()
+  }
   expect(await screen.findByText('3 / 4')).toBeInTheDocument()
   fireEvent.keyDown(document.body, { key: 'ArrowRight' })
   expect(screen.getByText('4 / 4')).toBeInTheDocument()
@@ -169,6 +175,12 @@ it('opens the requested page, handles arrows outside fields and resizes by keybo
   fireEvent.keyDown(separator, { key: 'ArrowRight', shiftKey: true })
   expect(separator).toHaveAttribute('aria-valuenow', '500')
   expect(localStorage.getItem('rt.archive.detailWidth')).toBe('500')
+  expect(separator).toHaveAttribute('aria-valuemin', '380')
+  expect(separator).toHaveAttribute('aria-valuemax', '644')
+  fireEvent.keyDown(separator, { key: 'ArrowLeft', shiftKey: true })
+  fireEvent.keyDown(separator, { key: 'ArrowLeft', shiftKey: true })
+  expect(separator).toHaveAttribute('aria-valuenow', '644')
+  expect(localStorage.getItem('rt.archive.detailWidth')).toBe('644')
 })
 
 it('compresses inclusive page runs', () => {
