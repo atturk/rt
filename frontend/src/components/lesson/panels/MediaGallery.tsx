@@ -127,7 +127,7 @@ function UnitChip({
             longPressTriggeredRef.current = false
           }}
           className={cn(
-            'inline-flex h-5 max-md:h-(--control-size) max-md:min-w-(--control-size) shrink-0 cursor-pointer items-center justify-center rounded-md bg-muted px-1.5 font-mono text-[11px] font-semibold leading-none text-foreground transition-colors hover:bg-primary/15 hover:text-primary focus-visible:outline-2 focus-visible:outline-ring',
+            'inline-flex h-5 max-md:h-(--control-size) max-md:min-w-(--control-size) shrink-0 cursor-pointer items-center justify-center rounded-md bg-muted px-1.5 font-mono text-[11px] font-semibold leading-none text-foreground transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-ring',
             flashing && 'rt-unit-chip-flash',
           )}
         >
@@ -307,6 +307,11 @@ function MediaCell({
       : `${fullCaption} ${unitLabel}: vai nel testo`
   }
 
+  const caption = (
+    <Tooltip content={fullCaption}>
+      {trigger => <span {...trigger} className={cn('min-w-0 truncate', view !== 'rows' && 'font-mono')}>{shortCaption}</span>}
+    </Tooltip>
+  )
   const visibleUnits = imageUnits.slice(0, MAX_VISIBLE_CHIPS)
   const hiddenUnits = imageUnits.slice(MAX_VISIBLE_CHIPS)
   const hiddenCount = hiddenUnits.length
@@ -340,7 +345,7 @@ function MediaCell({
             if (!canEditUnits) return
             setPickerState({ mode: 'add', inPopover })
           }}
-          className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border border-dashed border-border text-muted-foreground transition-colors hover:border-foreground/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex size-5 max-md:size-(--control-size) shrink-0 cursor-pointer items-center justify-center rounded-md border border-dashed border-border text-muted-foreground transition-colors hover:border-foreground/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Plus className="size-3" aria-hidden />
         </button>
@@ -434,7 +439,8 @@ function MediaCell({
                 className="fixed z-50 flex max-w-[260px] flex-wrap items-center gap-1.5 rounded-lg border border-border bg-card p-2 shadow-panel"
               >
                 {imageUnits.map((unitId) => renderUnit(unitId, true))}
-                {pickerState?.mode === 'add' && pickerState.inPopover ? (
+                {addButton(true)}
+                {pickerState?.mode === 'add' && pickerState.inPopover && (
                   <UnitPicker
                     mode="add"
                     units={units}
@@ -446,15 +452,14 @@ function MediaCell({
                     onAlreadyPresent={handleAlreadyPresent}
                     onCancel={handleCancelPicker}
                   />
-                ) : (
-                  addButton(true)
                 )}
               </div>,
               popoverPos.host,
             )}
         </div>
       )}
-      {pickerState?.mode === 'add' && !pickerState.inPopover ? (
+      {addButton(false)}
+      {pickerState?.mode === 'add' && !pickerState.inPopover && (
         <UnitPicker
           mode="add"
           units={units}
@@ -466,8 +471,6 @@ function MediaCell({
           onAlreadyPresent={handleAlreadyPresent}
           onCancel={handleCancelPicker}
         />
-      ) : (
-        addButton(false)
       )}
     </>
   )
@@ -487,6 +490,7 @@ function MediaCell({
           stopDragPreview()
         }}
         aria-label={ariaLabel}
+        aria-description={!img.descritta ? 'Da descrivere' : undefined}
         aria-pressed={isSelected}
         className={cn(
           'relative w-full rounded-lg border bg-muted overflow-hidden cursor-pointer transition-all',
@@ -557,7 +561,6 @@ function MediaCell({
           <span
             className="absolute right-1.5 top-1.5 size-2 rounded-full bg-warning pointer-events-none"
             data-testid="undescribed-dot"
-            title="Da descrivere"
             aria-hidden
           />
         )}
@@ -565,7 +568,7 @@ function MediaCell({
 
       {view === 'rows' ? (
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-meta text-muted-foreground tabular-nums">
-          <span className="min-w-0 truncate" title={fullCaption}>{shortCaption}</span>
+          {caption}
           <div className="flex min-w-0 flex-wrap items-center gap-1">
             {isUnplaced && (
               <span className="truncate font-medium text-warning">{unplacedLabel}</span>
@@ -575,7 +578,7 @@ function MediaCell({
         </div>
       ) : (
         <div className="flex min-w-0 flex-wrap items-center gap-1 text-meta text-muted-foreground tabular-nums">
-          <span className="min-w-0 truncate font-mono" title={fullCaption}>{shortCaption}</span>
+          {caption}
           {isUnplaced && (
             <span className="min-w-0 truncate font-medium text-warning">{unplacedLabel}</span>
           )}

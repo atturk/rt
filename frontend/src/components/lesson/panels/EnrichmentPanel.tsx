@@ -894,9 +894,9 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
                           ) : (
                             <Image className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                           )}
-                          <span className="truncate" title={file.name}>
-                            {file.name}
-                          </span>
+                          <Tooltip content={<span className="wrap-anywhere">{file.name}</span>}>
+                            {trigger => <span {...trigger} className="truncate">{file.name}</span>}
+                          </Tooltip>
                           <span className="shrink-0 text-muted-foreground">
                             {formatBytes(file.size)}
                           </span>

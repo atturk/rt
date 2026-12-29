@@ -58,6 +58,7 @@ export function UnitPicker({
   const [listStyle, setListStyle] = useState<CSSProperties>({ visibility: 'hidden' })
   const [host, setHost] = useState<Element>(document.body)
   const inputRef = useRef<HTMLInputElement>(null)
+  const navigated = useRef(false)
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const onCancelRef = useRef(onCancel)
@@ -149,6 +150,7 @@ export function UnitPicker({
   }
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') navigated.current = true
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       e.stopPropagation()
@@ -164,7 +166,8 @@ export function UnitPicker({
     if (e.key === 'Enter') {
       e.preventDefault()
       e.stopPropagation()
-      if (!trimmed) {
+      if (!trimmed && !navigated.current) {
+        returnFocusRef.current?.focus({ preventScroll: true })
         onCancel()
         return
       }
@@ -210,9 +213,10 @@ export function UnitPicker({
         spellCheck={false}
         value={query}
         placeholder={fromUnit ?? 'id'}
-        title={isInvalid ? 'Unità non trovata' : undefined}
+        aria-describedby={isInvalid ? `${listId}-error` : undefined}
         data-testid="unit-picker-input"
         onChange={(e) => {
+          navigated.current = false
           setQuery(e.target.value)
           setActiveIndex(0)
         }}
@@ -223,26 +227,32 @@ export function UnitPicker({
         onPointerDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
         className={cn(
-          'h-5 w-[5.2ch] min-w-[3.1rem] shrink-0 rounded border bg-background px-1 font-mono text-[11px] leading-none text-foreground outline-none transition-colors',
+          'h-5 max-md:h-(--control-size) w-[5.2ch] min-w-[3.1rem] shrink-0 rounded border bg-background px-1 font-mono text-[11px] leading-none text-foreground outline-none transition-colors',
           isInvalid
             ? 'border-danger focus-visible:ring-1 focus-visible:ring-danger'
             : 'border-ring focus-visible:ring-1 focus-visible:ring-ring',
           className,
         )}
       />
+      {isInvalid && (
+        <span id={`${listId}-error`} role="status" className="text-meta text-danger wrap-anywhere">
+          Unità non trovata
+        </span>
+      )}
       {listOpen &&
         createPortal(
           <ul
             ref={listRef}
             id={listId}
             role="listbox"
+            aria-label="Unità di destinazione"
             data-unit-picker-listbox
             data-testid="unit-picker-listbox"
             style={listStyle}
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
-            className="fixed z-[70] flex flex-col overflow-hidden rounded-md border border-border bg-card py-1 text-meta shadow-panel"
+            className="fixed z-[70] flex max-h-[calc(100dvh-1rem)] flex-col overflow-y-auto rounded-md border border-border bg-card py-1 text-meta shadow-panel"
           >
             {filtered.map((unit, index) => {
               const active = index === safeActiveIndex
@@ -259,7 +269,7 @@ export function UnitPicker({
                     commit(unit.id)
                   }}
                   className={cn(
-                    'flex cursor-pointer items-center gap-2 px-2 py-1 text-left transition-colors',
+                    'flex max-md:min-h-(--control-size) cursor-pointer items-center gap-2 px-2 py-1 text-left transition-colors',
                     active ? 'bg-primary/15 text-foreground' : 'text-foreground hover:bg-muted',
                   )}
                 >
