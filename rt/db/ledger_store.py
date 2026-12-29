@@ -31,10 +31,11 @@ def mutate_ledger(lesson_dir: str, op: Callable[[DecisionRepository, Any], Any])
     from rt.pipeline.ledger import get_ledger_path, write_ledger_file, load_ledger
 
     with db_sync.suspend_dual_write(), session_scope(db) as session:
-        lesson = db_sync.sync_lesson(session, lesson_dir)
+        # Se l'import fallisce, riesportare dal DB perderebbe le modifiche esterne.
+        lesson = db_sync.sync_lesson(session, lesson_dir, strict_ledger=True)
         if lesson is None:
             lesson = LessonRepository(session).get_or_create(lesson_dir)
-            db_sync.import_ledger(session, lesson, lesson_dir)
+            db_sync.import_ledger(session, lesson, lesson_dir, strict=True)
         schema_version = load_ledger(lesson_dir, strict=True, _migrate=False).schema_version
         repo = DecisionRepository(session)
         result = op(repo, lesson)

@@ -294,3 +294,31 @@ def test_relocate_moves_jobs_and_path_keyed_rows(rt_db, lessons):
         assert s.get(StateDocument, os.path.join(new, "_state", "x.json")).payload == {"a": 1}
         assert LessonRepository(s).get_by_path(new) is not None
     assert [j.id for j in DbJobQueue(rt_db).list(lesson_id=new)] == ["j1"]
+
+
+def test_transient_ledger_read_error_aborts_mutation(rt_db, lessons, monkeypatch):
+    from rt.pipeline import ledger
+
+    root, dirs = lessons
+    sync_all(rt_db, root)
+    path = Path(get_ledger_path(dirs[0]))
+    external = json.loads(path.read_bytes())
+    external["decisions"][0]["decision"] = "rejected"
+    path.write_text(json.dumps(external), encoding="utf-8")
+    before = path.read_bytes()
+    read = ledger.read_ledger_bytes
+    failed = False
+
+    def fail_once(directory):
+        nonlocal failed
+        if not failed:
+            failed = True
+            raise ledger.UnreadableLedger()
+        return read(directory)
+
+    monkeypatch.setattr(ledger, "read_ledger_bytes", fail_once)
+    with pytest.raises(ledger.UnreadableLedger):
+        ledger.revert_last_decision(dirs[0], "sci_000001")
+    assert path.read_bytes() == before
+    assert ledger.revert_last_decision(dirs[0], "sci_000001")
+    assert json.loads(path.read_bytes())["decisions"][0]["decision"] == "rejected"

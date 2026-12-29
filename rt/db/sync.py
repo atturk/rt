@@ -109,7 +109,8 @@ def decisions_from_files(lesson_dir: str, strict: bool = True) -> List[Dict[str,
 
 # ---------------------------------------------------------------- import nel DB
 
-def import_ledger(session: Session, lesson: Lesson, lesson_dir: str, force: bool = False) -> bool:
+def import_ledger(session: Session, lesson: Lesson, lesson_dir: str, force: bool = False,
+                  *, strict: bool = False) -> bool:
     """Importa review_decisions.json se diverso dall'ultima copia nota. True se importato."""
     from rt.pipeline.ledger import UnreadableLedger, parse_ledger, read_ledger_bytes
 
@@ -120,6 +121,8 @@ def import_ledger(session: Session, lesson: Lesson, lesson_dir: str, force: bool
             return False
         ledger = parse_ledger(raw)
     except UnreadableLedger as exc:
+        if strict:
+            raise
         logger.warning("%s (%s)", exc, lesson_dir)
         return False
     DecisionRepository(session).replace_active(lesson, [d.model_dump(mode="json") for d in ledger.decisions])
@@ -127,7 +130,7 @@ def import_ledger(session: Session, lesson: Lesson, lesson_dir: str, force: bool
     return True
 
 
-def sync_lesson(session: Session, lesson_dir: str) -> Optional[Lesson]:
+def sync_lesson(session: Session, lesson_dir: str, *, strict_ledger: bool = False) -> Optional[Lesson]:
     """Porta nel DB lo stato dei file di una lezione. None se non è una lezione."""
     fields = lesson_fields_from_files(lesson_dir)
     if fields is None:
@@ -139,7 +142,7 @@ def sync_lesson(session: Session, lesson_dir: str) -> Optional[Lesson]:
     repo.update_fields(lesson, fields)
     PhaseRunRepository(session).replace_for_lesson(lesson, phase_runs_from_files(lesson_dir))
     IssueRepository(session).replace_for_lesson(lesson, issues_from_files(lesson_dir))
-    import_ledger(session, lesson, lesson_dir)
+    import_ledger(session, lesson, lesson_dir, strict=strict_ledger)
     from rt.db.llm_calls import import_log_if_empty
     import_log_if_empty(session, lesson)
     return lesson

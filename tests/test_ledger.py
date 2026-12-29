@@ -188,3 +188,11 @@ def test_replacement_recognizes_sentence_end(content, claim, fix, expected):
                          severity=ScienceSeverity.LOW, claim=claim, reason='Errore')
     ledger = DecisionLedger(decisions=[ReviewDecision(issue_id=issue.id, decision='accepted', resolved_text=fix)])
     assert apply_decisions_to_draft(Draft(schema_version='1.0', units=[unit]), ledger, [issue]).units[0].content == expected
+
+
+def test_blank_issue_cannot_make_ledger_unreadable(tmp_path):
+    from rt.services.errors import Invalid
+
+    with pytest.raises(Invalid):
+        record_decision(str(tmp_path), " ", "accepted")
+    assert not load_ledger(str(tmp_path), strict=True).decisions

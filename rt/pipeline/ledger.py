@@ -139,6 +139,8 @@ def record_decision(
     """Registra una decisione nel ledger atomico append-only con sanitizzazione UTF-8.
     Le interfacce passano da rt.services.review_service, che prende il lock per lezione."""
     decision = decision.lower().strip()
+    if not issue_id.strip():
+        raise Invalid("invalid_issue_id", "Identificativo della verifica mancante.")
     if decision not in _DECISIONS:
         raise Invalid("invalid_decision", "Decisione non riconosciuta.")
     ledger = load_ledger(lesson_dir, strict=True)
