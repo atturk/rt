@@ -35,7 +35,7 @@ import { ComponentNoticeDot, UpdateNoticeDot } from '@/components/settings/Updat
 import { SetupIncompleteNotice } from '@/components/settings/SetupIncompleteNotice'
 import { useComponentNotice } from '@/components/settings/useComponentNotice'
 import { ConnectionsSection, DecisionModelSection, PhasesSection, PromptEditorSection, RoutesSection } from '@/components/settings/models'
-import { AppearanceSection, OutlineSettingsSection, SourceDefaultsSection, SpeedSection } from '@/components/settings/preferences'
+import { AppearanceSection, OutlineSettingsSection, SourceDefaultsSection, SpeedSection, SpendLimitSection } from '@/components/settings/preferences'
 import { ClassifierSettingsSection } from '@/components/settings/classifier'
 import { EnrichmentSettingsSection } from '@/components/settings/enrichment'
 import { QuestionsSettingsSection } from '@/components/settings/questions'
@@ -284,6 +284,7 @@ export function ProcessingSettingsPage() {
           <SourceDefaultsSection />
           <EnrichmentSettingsSection settings={s} />
           <SpeedSection settings={s} />
+          <SpendLimitSection settings={s} />
           <ScrollToHash />
           <ScrollToMissingComponent />
         </SettingsPage>

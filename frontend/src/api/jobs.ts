@@ -83,6 +83,14 @@ export function useCloseJob() {
   })
 }
 
+export function useConfirmJobSpend() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST('/api/v1/jobs/{job_id}/confirm-spend', { params: { path: { job_id: id } } })),
+    onSettled: (job) => invalidateAfterJob(client, job?.lesson_id),
+  })
+}
+
 /** POST /jobs/{id}/retry: job nuovo (stesso tipo e payload) collegato a quello fallito. */
 export function useRetryJob() {
   const client = useQueryClient()

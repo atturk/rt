@@ -482,6 +482,45 @@ export function SpeedSection({ settings }: { settings: Settings }) {
   )
 }
 
+export function SpendLimitSection({ settings }: { settings: Settings }) {
+  const save = useGeneralPreference()
+  const initial = settings.preferences?.soglia_spesa_lezione_usd ?? null
+  const [draft, setDraft] = useState<{ base: number | null; value: string } | null>(null)
+  const text = draft?.base === initial ? draft.value : (initial?.toString() ?? '')
+  const parsed = Number(text.trim().replace(',', '.'))
+  const value = text.trim() === '' ? null : parsed
+  const valid = value === null || (/^\d*[.,]?\d+$/.test(text.trim()) && Number.isFinite(value) && value > 0)
+  const autoSave = useAutoSave(save, value, {
+    initial,
+    enabled: valid,
+    manual: true,
+    serialize: (next) => ({ soglia_spesa_lezione_usd: next }),
+  })
+  return (
+    <SettingsGroup id="soglia-di-spesa" title="Spesa">
+      <SettingsRow
+        label="Soglia di spesa per lezione (USD)"
+        htmlFor="pref-soglia-spesa"
+        info="Vale per l’elaborazione in coda e le sue fasi. Svuota il campo per disattivarla."
+        status={autoSave}
+        control={
+          <Input
+            id="pref-soglia-spesa"
+            className="w-full @sm:w-36"
+            inputMode="decimal"
+            placeholder="Disattivata"
+            value={text}
+            aria-invalid={!valid}
+            onChange={(e) => setDraft({ base: initial, value: e.target.value })}
+            onBlur={autoSave.flush}
+            onKeyDown={(e) => { if (e.key === 'Enter') autoSave.flush() }}
+          />
+        }
+      />
+    </SettingsGroup>
+  )
+}
+
 /** Minuti o parole al minuto: si salva uscendo dal campo, dentro i limiti. */
 function NumberPreference({ id, name, fallback, min, max, step = 1, unit, label, info }: {
   id: string; name: string; fallback: number; min: number; max: number; step?: number; unit: string; label: string; info?: string

@@ -100,6 +100,7 @@ const DECISION_LABELS: Record<string, string> = {
   outline_approval: 'approvare la scaletta',
   science_issue: 'valutare le segnalazioni della Verifica',
   setup_metadata: 'completare i dati della lezione',
+  lesson_spend_limit: 'confermare la spesa',
 }
 
 /** Cosa aspetta un job in waiting_for_decision, in parole. */
@@ -113,6 +114,7 @@ export function decisionLink(job: Pick<Job, 'decision' | 'lesson_id'>): string |
   if (job.lesson_id == null) return null
   const kind = job.decision?.kind
   // Le issue si decidono nella revisione (la pagina della lezione la apre dal pannello Verifica).
+  if (kind === 'lesson_spend_limit') return null
   return kind === 'science_issue' ? `/lezioni/${job.lesson_id}/revisione` : `/lezioni/${job.lesson_id}`
 }
 

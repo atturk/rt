@@ -504,6 +504,10 @@ def raise_deferred_phase(
     phase: Optional[str] = None,
 ) -> None:
     """Solleva un singolo DeferredPhase con tutte le chiavi raccolte."""
+    from rt.llm.errors import SpendLimitReached
+    for exc in calls:
+        if isinstance(exc, SpendLimitReached):
+            raise exc
     keys = collect_deferred_keys(calls)
     resolved_job_id = job_id or current_job_id()
     if resolved_job_id is None:

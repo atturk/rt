@@ -101,6 +101,12 @@ Un download interrotto riprende da dove era arrivato.
 - **Arricchimento**: quanti elementi generati al massimo per lezione (**Proporzionale**, **Numero fisso**, **Disattivato**) e quanto deve essere utile una proposta per essere accettata. Vedi [Arricchimento](/guida/arricchimento).
 - **Lavora in parallelo**: acceso, RT rielabora le macro-sezioni insieme e fa più job contemporaneamente. Spento, rielabora un'unità dopo l'altra con tutto il testo precedente come contesto: più lento.
 
+### Spesa
+
+Imposta **Soglia di spesa per lezione (USD)** per l’elaborazione in coda e le sue fasi. RT si ferma prima di un invio che può superare la soglia o costa una cifra sconosciuta. Lascia il campo vuoto per disattivarla.
+
+Apri **Rivedi la spesa** per vedere le stime locali, le richieste senza stima e i lotti in corso. Usa **Conferma e riprendi** per autorizzare il resto della lavorazione. Per gli importi fatturati, controlla il tuo fornitore.
+
 ## Modelli e connessioni
 
 Una **connessione** è un fornitore con le tue chiavi. Come ottenere una chiave e quanto si spende: [Chiavi e costi](/guida/chiavi-e-costi).

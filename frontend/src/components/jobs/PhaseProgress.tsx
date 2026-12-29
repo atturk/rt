@@ -1,6 +1,6 @@
 import { AlertCircle, Check, ChevronDown, Clock, LoaderCircle } from 'lucide-react'
 import { useId, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 
 import { useCancelJob, useJob, useJobEvents } from '@/api/jobs'
 import { LessonConflictAction, MissingModelAction } from './LessonConflictAction'
@@ -178,6 +178,9 @@ export function PhaseProgress({ jobId, events: withEvents = true, cancel: withCa
         )}
         <LessonConflictAction job={j} />
         <MissingModelAction job={j} />
+        {j.state === 'waiting_for_decision' && j.decision?.kind === 'lesson_spend_limit' && (
+          <Link className="text-sm font-semibold underline" to={`/job/${j.id}`}>Rivedi la spesa</Link>
+        )}
         {withCancel && !isTerminal(j.state) && !j.cancel_requested && (
           <Button variant="outline" size="sm" disabled={cancel.isPending} onClick={() => cancel.mutate(j.id)}>
             Annulla

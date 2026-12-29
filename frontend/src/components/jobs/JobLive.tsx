@@ -7,7 +7,7 @@ import { errorMessage } from '@/api/client'
 import { useLessons } from '@/api/hooks'
 import { useState } from 'react'
 
-import { useCancelJob, useCloseJob, useDismissJob, useJob, useJobEvents, type StreamStatus } from '@/api/jobs'
+import { useCancelJob, useCloseJob, useConfirmJobSpend, useDismissJob, useJob, useJobEvents, type StreamStatus } from '@/api/jobs'
 import { JobStateBadge, RetryButton } from '@/components/jobs/JobParts'
 import { PhaseProgress } from '@/components/jobs/PhaseProgress'
 import { Alert } from '@/components/ui/alert'
@@ -113,7 +113,10 @@ export function JobLive({ jobId, compact = false }: { jobId: string; compact?: b
         </div>
       )}
 
-      {j.state === 'waiting_for_decision' && (
+      {j.state === 'waiting_for_decision' && j.decision?.kind === 'lesson_spend_limit' && (
+        <SpendDecision jobId={j.id} estimate={(j.decision.payload ?? {}) as Record<string, number>} />
+      )}
+      {j.state === 'waiting_for_decision' && j.decision?.kind !== 'lesson_spend_limit' && (
         <Alert tone="warning" data-testid="job-decision">
           Serve la tua approvazione: devi {decisionLabel(j.decision)}.{' '}
           {link && (
@@ -225,5 +228,31 @@ export function JobLive({ jobId, compact = false }: { jobId: string; compact?: b
         </div>
       </div>
     </Card>
+  )
+}
+
+const spendAmount = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 6 })
+
+function SpendDecision({ jobId, estimate }: { jobId: string; estimate: Record<string, number> }) {
+  const confirm = useConfirmJobSpend()
+  const amount = (key: string) => `${spendAmount.format(estimate[key] ?? 0)} $`
+  const unknown = (key: string) => (estimate[key] ?? 0) > 0 ? ` · Senza stima (${estimate[key]})` : ''
+  return (
+    <Alert tone="warning" className="flex flex-col items-start gap-2" data-testid="job-decision">
+      <p className="font-semibold">Conferma la spesa stimata per continuare</p>
+      <ul className="text-sm">
+        <li>Soglia {amount('limit_usd')}</li>
+        <li>Già registrati {amount('estimated_spent_usd')}{unknown('unknown_spent_calls')}</li>
+        <li>Prossimo invio {amount('next_estimated_usd')}{unknown('next_unknown_calls')}</li>
+        {estimate.submitted_batches > 0 && (
+          <li>Lotti già inviati ({estimate.submitted_batches}) · Richieste ({estimate.submitted_requests}) · {amount('submitted_estimated_usd')}{unknown('submitted_unknown_calls')}</li>
+        )}
+      </ul>
+      <p className="text-sm">Conferma per autorizzare gli invii rimanenti di questa lavorazione.</p>
+      <Button size="sm" disabled={confirm.isPending} onClick={() => confirm.mutate(jobId)}>
+        Conferma e riprendi
+      </Button>
+      {confirm.isError && <p role="alert">{errorMessage(confirm.error)}</p>}
+    </Alert>
   )
 }

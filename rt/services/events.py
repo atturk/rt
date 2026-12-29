@@ -88,7 +88,7 @@ class CostUpdated(_Event):
     by_job: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
 
 
-DecisionKind = Literal["outline_approval", "science_issue", "setup_metadata"]
+DecisionKind = Literal["outline_approval", "science_issue", "setup_metadata", "lesson_spend_limit"]
 
 
 class DecisionRequired(_Event):

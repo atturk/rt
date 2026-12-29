@@ -35,9 +35,11 @@ from rt.llm.usage import cached_prompt_tokens, extract_usage_tokens
 from rt.llm.cancel import RunCancelled, current_cancel_token, raise_if_cancelled
 from rt.llm.telemetry import LLMTelemetryRecord, current_telemetry
 from rt.llm.monitor import LiveTerminalMonitor
+from rt.llm.spend_limit import current_spend_limit, estimate_request
 from rt.llm.credentials import GLOBAL_CREDENTIALS
 from rt.llm.errors import (
     DeferredCall,
+    SpendLimitReached,
     LLMFailure,
     TimeoutFailure,
     RateLimitFailure,
@@ -454,6 +456,7 @@ class LLMClient:
         history_len = sum(len(m.get("content", "")) if isinstance(m.get("content"), str) else 0 for m in history) if history else 0
         approx_in_tok = max(1, (len(full_system) + len(prompt_prefix or "") + len(prompt) + history_len) // 4)
         prev_session_cost = current_telemetry().get_summary().get("total_estimated_cost_usd", 0.0)
+        spend_limit = current_spend_limit(lesson_dir)
 
         # Retry config locale per timeout sulla stessa route
         cfg_retry = getattr(self.config, "retry", None)
@@ -666,6 +669,8 @@ class LLMClient:
                     req_id = None
                     served_from_batch_cache = False
                     batch_cache_key = None
+                    reserved_cost = None
+                    repair_retried = False
 
                     if deadline is not None:
                         rem_sec = deadline - time.monotonic()
@@ -685,6 +690,17 @@ class LLMClient:
 
                     try:
                         raise_if_cancelled()
+                        if spend_limit is not None and not use_batch_route and provider_name != "mock":
+                            quote = estimate_request(
+                                provider_name, effective_model_name, payload,
+                                self._resolve_custom_pricing(route, provider_name, effective_model_name),
+                                output_tokens=max(1, max_output_chars // 4), has_images=bool(image_data_url),
+                            )
+                            budget_started = time.monotonic()
+                            spend_limit.reserve(lesson_dir, quote)
+                            reserved_cost = quote
+                            if deadline is not None:
+                                deadline += time.monotonic() - budget_started
                         if use_batch_route:
                             if pre_cached is not None:
                                 batch_cache_key = pre_cached.key
@@ -1212,6 +1228,8 @@ class LLMClient:
                                 "output_tokens": out_t,
                                 "reasoning_tokens": reas_t,
                                 "estimated_cost": cost_est,
+                                **({"request_id": f"batch:{batch_cache_key}"}
+                                   if spend_limit is not None and served_from_batch_cache else {}),
                                 "finish_reason": finish_reason,
                                 "reasoning_text": reas_full_text,
                                 "content_text": raw_content
@@ -1233,7 +1251,7 @@ class LLMClient:
                         self.last_max_tokens = route.max_tokens
                         return validated_obj
 
-                    except (RunCancelled, KeyboardInterrupt, DeferredCall):
+                    except (RunCancelled, KeyboardInterrupt, DeferredCall, SpendLimitReached):
                         if 'response' in locals() and hasattr(response, "close"):
                             try:
                                 response.close()
@@ -1264,6 +1282,7 @@ class LLMClient:
                         )) or "timeout" in type(e).__name__.lower()
 
                         if not is_infra_error and not served_from_batch_cache and repair_turn < max_retries:
+                            repair_retried = True
                             time.sleep(1.0)
                             payload["messages"].append({
                                 "role": "assistant",
@@ -1281,6 +1300,37 @@ class LLMClient:
                             continue
                         else:
                             break
+                    finally:
+                        if spend_limit is not None and (reserved_cost is not None or served_from_batch_cache):
+                            if cost_est is None and final_usage:
+                                in_t, out_t, reas_t, _, reas_incl = extract_usage_tokens(final_usage)
+                                cost_est = _extract_real_cost(
+                                    final_usage, provider_name=provider_name,
+                                    served_from_batch_cache=served_from_batch_cache,
+                                )
+                                if cost_est is None:
+                                    cost_est = calculate_cost(
+                                        provider_name, resolved_model or effective_model_name, in_t, out_t,
+                                        reasoning_tokens=reas_t, cached_input_tokens=cached_prompt_tokens(final_usage),
+                                        custom_pricing=self._resolve_custom_pricing(route, provider_name, effective_model_name),
+                                        reasoning_included_in_output=reas_incl,
+                                    )
+                            if reserved_cost is not None:
+                                if repair_retried:
+                                    _append_debug_log(lesson_dir, {
+                                        "timestamp": datetime.datetime.now().isoformat(),
+                                        "execution_id": execution_id,
+                                        "job": job_name,
+                                        "unit_id": unit_id,
+                                        "provider": provider_name,
+                                        "model": effective_model_name,
+                                        "attempt": call_attempt,
+                                        "status": "error",
+                                        "estimated_cost": cost_est,
+                                    })
+                                spend_limit.settle(reserved_cost, cost_est)
+                            else:
+                                spend_limit.consume_batch_result(lesson_dir, batch_cache_key, cost_est)
 
                 # Anche una risposta rifiutata dal validatore ha consumato token.
                 self.last_usage = dict(final_usage) if final_usage else None
@@ -1383,6 +1433,8 @@ class LLMClient:
                         "estimated_cost": cost_est if ('cost_est' in locals()) else None,
                         "finish_reason": finish_reason,
                         "error_message": classified_failure.message,
+                        **({"request_id": f"batch:{batch_cache_key}"}
+                           if spend_limit is not None and served_from_batch_cache else {}),
                         "reasoning_text": reas_full_text
                     }
                     _append_debug_log(lesson_dir, err_debug_entry)

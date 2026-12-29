@@ -454,6 +454,10 @@ def decide_images(lesson_dir, outline, images, *, force_mock=False, ctx=None, fa
                         _cancel_pending(futures)
                         raise
                     except Exception as exc:
+                        from rt.llm.errors import SpendLimitReached
+                        if isinstance(exc, SpendLimitReached):
+                            _cancel_pending(futures)
+                            raise
                         if isinstance(exc, JevError) and (exc.http_status in IMAGE_REJECTED or exc.refused):
                             rejected_by_idx[idx] = item
                         elif failures is None:

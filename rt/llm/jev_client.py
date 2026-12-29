@@ -163,6 +163,7 @@ def call_jev(
     state può essere una lista di testi e parti image_url (rt.llm.decision_images.image_part).
     """
     from rt.llm.client import _append_debug_log  # import locale: evita un ciclo di import con rt.llm.client
+    from rt.llm.spend_limit import current_spend_limit, estimate_request
 
     base_url = (base_url or DEFAULT_JEV_BASE_URL).strip()
     api_key = GLOBAL_CREDENTIALS.get_api_key(credential)
@@ -179,6 +180,12 @@ def call_jev(
     if images:
         # Con immagini Jev lavora in long context: serve più tempo.
         timeout_seconds = max(timeout_seconds, 60.0)
+
+    spend_limit = current_spend_limit(lesson_dir)
+    if spend_limit is not None:
+        quote = estimate_request("openrouter", model, payload, spend_limit.pricing,
+                                 output_tokens=256 * len(questions), has_images=bool(images))
+        spend_limit.reserve(lesson_dir, quote)
 
     t_start = time.time()
     http_status: Optional[int] = None
@@ -239,6 +246,8 @@ def call_jev(
                 **({"images": images} if images else {}),
                 "jev_answers": resp_json.get("answers") if isinstance(resp_json, dict) else None,
             })
+        if spend_limit is not None:
+            spend_limit.settle(quote, cost_est)
 
     if not isinstance(resp_json, dict) or not isinstance(resp_json.get("answers"), dict):
         raise JevError("Risposta del modello decisionale incompleta.")

@@ -497,6 +497,17 @@ def cancel_job(job_id: str, _actor: Actor):
     return job_view(queue().cancel(job_id))
 
 
+@router.post("/jobs/{job_id}/confirm-spend", response_model=schemas.Job,
+             summary="Conferma la spesa e riprendi la lavorazione")
+def confirm_job_spend(job_id: str, _actor: Actor):
+    from rt.services.jobs import JobError
+    _get(job_id)
+    try:
+        return job_view(queue().resume(job_id, confirm_spend=True))
+    except JobError as exc:
+        raise ApiError(409, "job_spend_not_waiting", str(exc))
+
+
 @router.post("/jobs/{job_id}/close", response_model=schemas.Job,
              summary="Chiude un job in attesa di una decisione senza annullarlo (come 'rt jobs close')",
              description="Il job finisce (succeeded, result.closed con il messaggio); le issue restano da "

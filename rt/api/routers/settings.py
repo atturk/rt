@@ -187,6 +187,9 @@ class CustomStudyStatusIn(BaseModel):
 
 
 class PreferencesSettings(BaseModel):
+    soglia_spesa_lezione_usd: Optional[float] = Field(
+        default=None, gt=0, allow_inf_nan=False, description="Soglia di spesa stimata per lezione in dollari"
+    )
     modalita_scaletta: Literal["auto", "timer", "manual"] = Field(default="auto", description="Approvazione della scaletta: auto, timer o manual")
     secondi_approvazione: int = Field(default=10, ge=1, le=3600, description="Secondi di attesa per l'approvazione automatica della scaletta in modalità timer")
     sfondo_gruppi: Literal["colori", "grigi", "niente"] = Field(default="colori", description="Sfondo dei gruppi in Lezioni")

@@ -734,14 +734,21 @@ class DbJobQueue:
         self.cancel_provider_batches(job_id, batches)
         return True
 
-    def resume(self, job_id: str, payload_update: Optional[Dict[str, Any]] = None) -> JobInfo:
+    def resume(self, job_id: str, payload_update: Optional[Dict[str, Any]] = None, *,
+               confirm_spend: bool = False) -> JobInfo:
         """Un job in attesa di decisione torna in coda (la decisione è stata presa)."""
+        from rt.llm.spend_limit import APPROVAL_KEY, DECISION_KIND
         with session_scope(self.db) as s:
             row = s.get(Job, job_id)
             if row is None:
                 raise JobError(f"Job {job_id} inesistente")
             if row.state != JobState.WAITING_FOR_DECISION.value:
                 raise JobError(f"Job {job_id} non è in attesa di una decisione (stato: {row.state})")
+            awaiting_spend = (row.decision or {}).get("kind") == DECISION_KIND
+            if confirm_spend and not awaiting_spend:
+                raise JobError("La lavorazione non è in attesa della conferma di spesa.")
+            if awaiting_spend and not confirm_spend:
+                raise JobError("Conferma la spesa per riprendere la lavorazione.")
             if payload_update:
                 merged = dict(row.payload or {})
                 for key, value in payload_update.items():
@@ -754,10 +761,13 @@ class DbJobQueue:
             # decisione: ripresa ancora forzata rifarebbe la scaletta, che va di nuovo approvata,
             # e così all'infinito. Come per Riprova, l'idempotenza rifà solo ciò che serve.
             row.payload = unforced_payload(row.type, row.payload or {})
+            if confirm_spend:
+                row.payload = {**row.payload, APPROVAL_KEY: True}
             row.state = JobState.QUEUED.value
             row.decision = None
             row.attempts = 0
-            s.add(JobEvent(job_id=job_id, type="job_resumed", payload={}))
+            s.add(JobEvent(job_id=job_id, type="job_resumed",
+                           payload={"source": DECISION_KIND} if confirm_spend else {}))
             return JobInfo.from_row(row)
 
     def resume_after_provider(self, job_id: str, *, fallback_sync: bool = False,
@@ -972,7 +982,10 @@ def unforced_payload(job_type: str, payload: Dict[str, Any]) -> Dict[str, Any]:
 def retry_payload(job_type: str, payload: Dict[str, Any]) -> Dict[str, Any]:
     """Payload del nuovo tentativo: il job fallito ha già rifatto (e salvato nel checkpoint)
     una parte delle unità, quindi non si forza più (vedi unforced_payload)."""
-    return unforced_payload(job_type, payload)
+    from rt.llm.spend_limit import APPROVAL_KEY
+    result = unforced_payload(job_type, payload)
+    result.pop(APPROVAL_KEY, None)
+    return result
 
 
 def get_job_queue() -> DbJobQueue:

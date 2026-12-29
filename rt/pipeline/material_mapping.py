@@ -20,6 +20,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from rt.llm.cancel import RunCancelled
+from rt.llm.errors import SpendLimitReached
 from rt.core.lesson_paths import lesson_path
 from rt.core.models import Outline, Segment, SegmentsData
 from rt.storage import fs
@@ -531,7 +532,7 @@ def classify_material_page(
             with lock:
                 cached[pid] = {"key": key, "probabilities": probabilities}
                 _write_json(lesson_dir, CACHE_FILE, cached)
-        except RunCancelled:
+        except (RunCancelled, SpendLimitReached):
             raise
         except Exception:
             # Il classificatore spento o in errore: nessuna pagina assegnata, la lezione si fa lo stesso
@@ -1203,7 +1204,7 @@ def assign_material_pages(
                     try:
                         assigned_units, assigned_macros, role = decide_image(
                             lesson_dir, outline, h, data, "", image_cache, mock=mock, ctx=ctx)
-                    except RunCancelled:
+                    except (RunCancelled, SpendLimitReached):
                         raise
                     except Exception:
                         # Come il classificatore sul testo: la lezione si fa lo stesso.
@@ -1321,7 +1322,7 @@ def assign_material_pages(
                         try:
                             units_found, macros_found, role = decide_image(
                                 lesson_dir, outline, h, data, page["testo"], image_cache, mock=mock, ctx=ctx)
-                        except RunCancelled:
+                        except (RunCancelled, SpendLimitReached):
                             raise
                         except Exception:
                             # Il modello non risponde: la pagina si colloca dal testo, come prima.

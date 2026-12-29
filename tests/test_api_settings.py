@@ -212,6 +212,7 @@ def test_preferences_persist(api_client, api_token, ws):
     # Default snapshot
     data = api_client.get("/api/v1/settings").json()
     assert data["preferences"] == {
+        "soglia_spesa_lezione_usd": None,
         "modalita_scaletta": "auto",
         "secondi_approvazione": 10,
         "sfondo_gruppi": "colori",
@@ -234,6 +235,7 @@ def test_preferences_persist(api_client, api_token, ws):
     )
     assert res.status_code == 200, res.text
     assert res.json()["preferences"] == {
+        "soglia_spesa_lezione_usd": None,
         "modalita_scaletta": "timer",
         "secondi_approvazione": 20,
         "sfondo_gruppi": "grigi",
@@ -245,6 +247,7 @@ def test_preferences_persist(api_client, api_token, ws):
     # Persists to fresh app
     fresh_data = fresh(api_token).get("/api/v1/settings").json()
     assert fresh_data["preferences"] == {
+        "soglia_spesa_lezione_usd": None,
         "modalita_scaletta": "timer",
         "secondi_approvazione": 20,
         "sfondo_gruppi": "grigi",
@@ -252,6 +255,16 @@ def test_preferences_persist(api_client, api_token, ws):
         "chiusura_x": "esci",
         "avvia_all_accesso": False,
     }
+
+
+def test_lesson_spend_limit_preference(api_client, api_token, ws):
+    assert api_client.get("/api/v1/settings").json()["preferences"]["soglia_spesa_lezione_usd"] is None
+    endpoint = "/api/v1/settings/preferences"
+    for invalid in (0, -1, "NaN", "Infinity"):
+        assert api_client.put(endpoint, json={"soglia_spesa_lezione_usd": invalid}).status_code == 422
+    assert api_client.put(endpoint, json={"soglia_spesa_lezione_usd": 0.25}).status_code == 200
+    assert fresh(api_token).get("/api/v1/settings").json()["preferences"]["soglia_spesa_lezione_usd"] == 0.25
+    assert api_client.put(endpoint, json={"soglia_spesa_lezione_usd": None}).json()["preferences"]["soglia_spesa_lezione_usd"] is None
 
 
 def test_preferences_start_at_login_rewrites_plists(api_client, ws, tmp_path, monkeypatch):

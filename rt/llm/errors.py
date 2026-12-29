@@ -155,6 +155,14 @@ class DeferredPhase(Exception):
         super().__init__(f"Fase differita in attesa del provider ({len(self.keys)} richieste)")
 
 
+class SpendLimitReached(DeferredPhase):
+    """Interrompe una fase ai checkpoint in attesa della conferma di spesa."""
+
+    def __init__(self, job_id: str):
+        super().__init__(job_id=job_id)
+        self.args = ("Conferma la spesa per riprendere la lavorazione.",)
+
+
 def response_excerpt(text: Optional[str], max_lines: int = 3, max_chars: int = 240) -> str:
     """Prime righe non vuote di una risposta, su una riga sola (' / '), accorciate e senza
     segreti: per spiegare nei messaggi d'errore che cosa ha risposto il modello."""

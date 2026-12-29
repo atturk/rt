@@ -598,10 +598,16 @@ class Worker:
         from rt.llm.credentials import GLOBAL_CREDENTIALS
         from rt.llm.errors import AuthenticationFailure
         from rt.llm.providers import get_provider
+        from rt.llm.spend_limit import current_spend_limit
 
         pending = deferred.pending_for_job(job.id, db=self.queue.db)
         if not pending and not deferred.job_has_waiting_items(job.id, db=self.queue.db):
             raise RuntimeError("Fase differita senza richieste pendenti registrate.")
+
+        lesson_dir = ctx.lesson_dir or job.lesson_path
+        spend_limit = current_spend_limit(lesson_dir)
+        if pending and spend_limit is not None:
+            spend_limit.check_batch(lesson_dir, pending)
 
         grouped: Dict[tuple, list] = {}
         for entry in pending:
@@ -673,6 +679,24 @@ class Worker:
             },
         )
 
+    def _run_handler(self, handler: JobHandler, job: JobInfo, ctx: RunContext) -> JobOutcome:
+        from rt.llm.errors import DeferredCall, DeferredPhase, SpendLimitReached
+
+        try:
+            return handler(job, ctx)
+        except SpendLimitReached:
+            raise
+        except (DeferredCall, DeferredPhase):
+            try:
+                return self._submit_deferred_job(job, ctx)
+            except (RunCancelled, SpendLimitReached):
+                raise
+            except Exception as exc:
+                if self.queue.cancel_requested(job.id):
+                    raise RunCancelled() from exc
+                logger.exception("Invio batch del job %s fallito", job.id)
+                return JobOutcome(state=JobState.FAILED, error=_sanitize(job_error_message(exc)))
+
     def run_once(self) -> Optional[JobInfo]:
         """Prende ed esegue un job; None se la coda è vuota."""
         self.register()
@@ -717,7 +741,9 @@ class Worker:
                 logger.debug("Ricaricamento segreti prima del job %s non riuscito", job.id, exc_info=True)
             try:
                 from rt.llm.deferred import use_batch_fallback, use_job_id
-                from rt.llm.errors import DeferredCall, DeferredPhase
+                from rt.llm.errors import SpendLimitReached
+                from rt.llm.spend_limit import APPROVAL_KEY, DECISION_KIND, use_spend_limit
+                from rt.services.events import DecisionRequired
                 from rt.services.documents_service import DocumentsDeferred
                 ctx.check_cancelled()
                 if job.type in {'ingest_audio', 'ingest_sources', 'ingest_notes', 'run_pipeline'} and not job.lesson_path:
@@ -726,21 +752,23 @@ class Worker:
                         from rt.services.lesson_conflicts import require_no_lesson_conflict
                         require_no_lesson_conflict(options['date'], options['materia'], options.get('ora'), options['dest_dir'])
                 fallback_flag = bool((job.payload or {}).get("batch_fallback"))
-                with use_job_id(job.id), use_batch_fallback(fallback_flag):
-                    outcome = handler(job, ctx)
+                limit = pricing = None
+                if job.type in ("run_pipeline", "run_phase") and job.payload.get(APPROVAL_KEY) is not True:
+                    from rt.core.config import load_config
+                    config = load_config()
+                    limit, pricing = config.pipeline.lesson_spend_limit_usd, config.pricing
+                with use_job_id(job.id), use_batch_fallback(fallback_flag), \
+                        use_spend_limit(limit, self.queue.db, pricing, job.id) as spend_limit:
+                    try:
+                        outcome = self._run_handler(handler, job, ctx)
+                    except SpendLimitReached:
+                        decision = DecisionRequired(kind=DECISION_KIND, id=f"{DECISION_KIND}:{job.id}",
+                                                    payload=spend_limit.decision_payload())
+                        ctx.emit(decision)
+                        outcome = JobOutcome(state=JobState.WAITING_FOR_DECISION, lesson_path=ctx.lesson_dir,
+                                             decision=decision.model_dump(mode="json"))
             except DocumentsDeferred as exc:
                 deferred_until = exc.not_before
-            except (DeferredCall, DeferredPhase):
-                try:
-                    outcome = self._submit_deferred_job(job, ctx)
-                except RunCancelled:
-                    outcome = JobOutcome(state=JobState.CANCELLED)
-                except Exception as exc:  # noqa: BLE001
-                    if self.queue.cancel_requested(job.id):
-                        outcome = JobOutcome(state=JobState.CANCELLED)
-                    else:
-                        logger.exception("Invio batch del job %s fallito", job.id)
-                        outcome = JobOutcome(state=JobState.FAILED, error=_sanitize(job_error_message(exc)))
             except RunCancelled:
                 outcome = JobOutcome(state=JobState.CANCELLED)
             except Exception as exc:  # noqa: BLE001 - l'errore diventa lo stato del job

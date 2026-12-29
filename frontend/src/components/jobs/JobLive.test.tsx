@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   status: 'open',
   cancel: vi.fn(),
   close: vi.fn(),
+  confirmSpend: vi.fn(),
   settings: undefined as unknown,
 }))
 
@@ -19,6 +20,7 @@ vi.mock('@/api/jobs', () => ({
   useJobEvents: () => ({ events: state.events, status: state.status }),
   useCancelJob: () => ({ mutate: state.cancel, isPending: false, isError: false }),
   useCloseJob: () => ({ mutate: state.close, reset: vi.fn(), isPending: false, isError: false }),
+  useConfirmJobSpend: () => ({ mutate: state.confirmSpend, isPending: false, isError: false }),
   useRetryJob: () => ({ mutate: vi.fn(), isPending: false, error: null }),
   useDismissJob: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
 }))
@@ -43,6 +45,7 @@ beforeEach(() => {
   state.status = 'open'
   state.cancel.mockReset()
   state.close.mockReset()
+  state.confirmSpend.mockReset()
   state.settings = undefined
 })
 
@@ -87,6 +90,22 @@ describe('JobLive', () => {
     renderJob({ state: 'waiting_for_decision', decision: { kind: 'outline_approval' } })
     expect(screen.getByTestId('job-decision')).toHaveTextContent('devi approvare la scaletta')
     expect(screen.getByRole('link', { name: 'Rivedi la scaletta' })).toHaveAttribute('href', '/lezioni/3')
+  })
+
+  it('mostra stime, costi sconosciuti e lotti in corso prima della conferma', () => {
+    renderJob({
+      state: 'waiting_for_decision',
+      decision: {
+        kind: 'lesson_spend_limit',
+        payload: { limit_usd: 0.1, next_unknown_calls: 2, submitted_batches: 1, submitted_requests: 3 },
+      },
+    })
+    expect(screen.getByTestId('job-decision')).toHaveTextContent('Soglia 0,10 $')
+    expect(screen.getByTestId('job-decision')).toHaveTextContent('Senza stima (2)')
+    expect(screen.getByTestId('job-decision')).toHaveTextContent('Lotti già inviati (1) · Richieste (3)')
+    expect(state.confirmSpend).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Conferma e riprendi' }))
+    expect(state.confirmSpend).toHaveBeenCalledWith('j1')
   })
 
   it('l\'avanzamento in lezione e nell\'elenco dei job offre Annulla; il dettaglio del job non lo ripete', () => {

@@ -361,6 +361,9 @@ class RewriteConfig(BaseModel):
 
 class PipelineConfig(BaseModel):
     parallel_pages: int = Field(default=4, ge=1, le=16, description="Pagine dei materiali lette in parallelo dal modello visivo")
+    lesson_spend_limit_usd: Optional[float] = Field(
+        default=None, gt=0, allow_inf_nan=False, description="Soglia di spesa stimata per lezione in dollari"
+    )
 
 
 class ReviewConfig(BaseModel):

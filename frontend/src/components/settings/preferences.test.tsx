@@ -8,7 +8,7 @@ import { api } from '@/api/client'
 import { PREFERENCES_KEY } from '@/lib/preferences'
 import { getZoom, resetZoom, setZoom } from '@/lib/zoom'
 import { getSavedStudyTextScale } from '@/lib/studyText'
-import { AppearanceSection, OutlineSettingsSection, SpeedSection } from './preferences'
+import { AppearanceSection, OutlineSettingsSection, SpeedSection, SpendLimitSection } from './preferences'
 import { testSettings } from './testSettings'
 
 // In jsdom il canvas non misura: tutti i font risultano installati.
@@ -222,4 +222,21 @@ it('Velocità: Lavora in parallelo salva context_mode all quando spento', async 
   expect(sw).toHaveAttribute('aria-checked', 'true')
   await userEvent.click(sw)
   expect(put).toHaveBeenCalledWith('/api/v1/settings/rewrite', { body: { context_mode: 'all' } })
+})
+
+it('Spesa: salva solo la soglia e la disattiva svuotando il campo', async () => {
+  const put = vi.spyOn(api, 'PUT').mockResolvedValue({ data: testSettings, response: new Response('{}') } as never)
+  render(<QueryClientProvider client={client}><SpendLimitSection settings={testSettings} /></QueryClientProvider>)
+  const input = screen.getByRole('textbox', { name: 'Soglia di spesa per lezione (USD)' })
+  expect(input).toHaveValue('')
+  await userEvent.type(input, '0,25')
+  await userEvent.tab()
+  await vi.waitFor(() => {
+    expect(put).toHaveBeenLastCalledWith('/api/v1/settings/preferences', { body: { soglia_spesa_lezione_usd: 0.25 } })
+  })
+  await userEvent.clear(input)
+  await userEvent.tab()
+  await vi.waitFor(() => {
+    expect(put).toHaveBeenLastCalledWith('/api/v1/settings/preferences', { body: { soglia_spesa_lezione_usd: null } })
+  })
 })

@@ -546,6 +546,7 @@ def snapshot(project_root: Path) -> dict[str, Any]:
         "pricing": general.get("pricing") or {},
         "auto_pricing": auto_pricing_map,
         "preferences": {
+            "soglia_spesa_lezione_usd": cfg.pipeline.lesson_spend_limit_usd,
             "modalita_scaletta": cfg.ui.outline_mode,
             "secondi_approvazione": cfg.ui.outline_auto_approval_seconds,
             "sfondo_gruppi": {"none": "niente", "gray": "grigi", "colors": "colori"}.get(cfg.ui.group_background, cfg.ui.group_background),
@@ -635,6 +636,8 @@ def save_preferences(project_root: Path, preferences: dict[str, Any]) -> dict[st
     from rt.services.classifier_settings import write_classifier
     cfg = RTConfig.model_validate(data)
     ui_data = data.setdefault("ui", {})
+    if "soglia_spesa_lezione_usd" in preferences:
+        data.setdefault("pipeline", {})["lesson_spend_limit_usd"] = preferences["soglia_spesa_lezione_usd"]
 
     bg_val = preferences.get("sfondo_gruppi", {"none": "niente", "gray": "grigi", "colors": "colori"}.get(cfg.ui.group_background, "colori"))
     bg_canonical = {"niente": "none", "grigi": "gray", "colori": "colors"}.get(bg_val, bg_val)
@@ -680,6 +683,7 @@ def save_preferences(project_root: Path, preferences: dict[str, Any]) -> dict[st
         except Exception:
             pass
     return {
+        "soglia_spesa_lezione_usd": preferences.get("soglia_spesa_lezione_usd", cfg.pipeline.lesson_spend_limit_usd),
         "modalita_scaletta": mode,
         "secondi_approvazione": secs,
         "sfondo_gruppi": bg_val,
