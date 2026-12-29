@@ -347,10 +347,9 @@ class DbJobQueue:
     def cancel(self, job_id: str) -> JobInfo:
         """Un job in coda, in attesa di decisione o in attesa del provider si annulla subito;
         uno in esecuzione riceve la richiesta e il worker lo ferma al prossimo punto di controllo."""
-        was_waiting_provider = False
-        info: Optional[JobInfo] = None
+        batches = []
         with session_scope(self.db) as s:
-            row = s.get(Job, job_id)
+            row = s.get(Job, job_id, with_for_update=True)
             if row is None:
                 raise JobError(f"Job {job_id} inesistente")
             if row.state in TERMINAL_STATES:
@@ -358,31 +357,33 @@ class DbJobQueue:
             if row.state == JobState.RUNNING.value:
                 row.cancel_requested = True
                 s.add(JobEvent(job_id=job_id, type="job_cancel_requested", payload={}))
-                info = JobInfo.from_row(row)
             else:
-                was_waiting_provider = row.state == JobState.WAITING_FOR_PROVIDER.value
                 row.state = JobState.CANCELLED.value
                 row.cancel_requested = True
                 row.finished_at = utcnow()
                 row.active_lesson = None
                 s.add(JobEvent(job_id=job_id, type="job_finished", payload={"state": row.state}))
-                info = JobInfo.from_row(row)
-        if was_waiting_provider:
-            self._cancel_provider_batches(job_id)
-        return info  # type: ignore[return-value]
+                batches = self._detach_batches(job_id)
+            info = JobInfo.from_row(row)
+        self.cancel_provider_batches(job_id, batches)
+        return info
 
-    def _cancel_provider_batches(self, job_id: str) -> None:
+    def _detach_batches(self, job_id: str):
+        """Rimuove le richieste nella transazione di annullamento, prima della pulizia periodica."""
         from rt.llm import deferred
+        entries = deferred.delete_for_job(job_id, db=self.db)
+        submitted = {e.batch_id: e for e in entries if e.state == "submitted" and e.batch_id}
+        return [e for bid, e in submitted.items()
+                if not deferred.batch_still_used_by_other_job(bid, db=self.db)]
+
+    def cancel_provider_batches(self, job_id: str, batches) -> None:
+        """Contatta il provider solo dopo il commit locale."""
+        if not batches:
+            return
         from rt.llm.credentials import GLOBAL_CREDENTIALS
         from rt.llm.providers import get_provider
-        seen: set[str] = set()
-        for entry in deferred.delete_for_job(job_id, db=self.db):
+        for entry in batches:
             bid = entry.batch_id
-            if not bid or bid in seen or entry.state != "submitted":
-                continue
-            seen.add(bid)
-            if deferred.batch_still_used_by_other_job(bid, exclude_job_id=job_id, db=self.db):
-                continue
             try:
                 provider = get_provider(entry.provider)
                 api_key = GLOBAL_CREDENTIALS.get_api_key(entry.credential_ref) if entry.credential_ref else None
@@ -517,8 +518,10 @@ class DbJobQueue:
         hanno esaurito i tentativi. Restituisce gli id toccati."""
         now = now or utcnow()
         touched = []
+        cancelled = {}
         with session_scope(self.db) as s:
-            stmt = select(Job).where(Job.state == JobState.RUNNING.value, Job.lease_until < now)
+            stmt = (select(Job).where(Job.state == JobState.RUNNING.value, Job.lease_until < now)
+                    .with_for_update(skip_locked=True))
             for row in s.scalars(stmt):
                 touched.append(row.id)
                 previous = row.worker_id
@@ -529,6 +532,7 @@ class DbJobQueue:
                     row.state = JobState.CANCELLED.value
                     row.finished_at = now
                     s.add(JobEvent(job_id=row.id, type="job_finished", payload={"state": row.state}))
+                    cancelled[row.id] = self._detach_batches(row.id)
                 elif row.attempts >= row.max_attempts:
                     row.state = JobState.FAILED.value
                     row.finished_at = now
@@ -538,6 +542,8 @@ class DbJobQueue:
                     row.state = JobState.QUEUED.value
                     s.add(JobEvent(job_id=row.id, type="job_requeued",
                                    payload={"reason": "lease_expired", "worker_id": previous}))
+        for job_id, batches in cancelled.items():
+            self.cancel_provider_batches(job_id, batches)
         return touched
 
     def claim(self, worker_id: str, job_types: Optional[Sequence[str]] = None,
@@ -649,7 +655,7 @@ class DbJobQueue:
         state = JobState(state).value
         now = utcnow()
         with session_scope(self.db) as s:
-            row = s.get(Job, job_id)
+            row = s.get(Job, job_id, with_for_update=True)
             if row is None or row.state != JobState.RUNNING.value or row.worker_id != worker_id:
                 return False
             if state in (JobState.WAITING_FOR_DECISION.value, JobState.WAITING_FOR_PROVIDER.value) and row.cancel_requested:
@@ -677,8 +683,8 @@ class DbJobQueue:
                 else "job_waiting"
             )
             s.add(JobEvent(job_id=job_id, type=ev_name, payload=json_safe(payload)))
-        if state == JobState.CANCELLED.value:
-            self._cancel_provider_batches(job_id)
+            batches = self._detach_batches(job_id) if state == JobState.CANCELLED.value else []
+        self.cancel_provider_batches(job_id, batches)
         return JobState(state)
 
     def complete_queued_documents(self, lesson_path: str) -> None:
@@ -698,20 +704,25 @@ class DbJobQueue:
         """Rimette in coda un job preso ma non eseguito (lezione occupata, worker che si
         ferma, debounce): non conta come tentativo."""
         with session_scope(self.db) as s:
-            row = s.get(Job, job_id)
+            row = s.get(Job, job_id, with_for_update=True)
             if row is None or row.state != JobState.RUNNING.value or row.worker_id != worker_id:
                 return False
-            if not_before is not None:
-                payload = dict(row.payload or {})
-                payload["not_before"] = float(not_before)
-                row.payload = json_safe(payload)
-            row.state = JobState.QUEUED.value
             row.worker_id = None
             row.lease_until = None
             row.active_lesson = None
             row.attempts = max(0, row.attempts - 1)
-            s.add(JobEvent(job_id=job_id, type="job_requeued", payload={"reason": reason, "worker_id": worker_id}))
-            return True
+            if not row.cancel_requested:
+                if not_before is not None:
+                    row.payload = {**(row.payload or {}), "not_before": float(not_before)}
+                row.state = JobState.QUEUED.value
+                s.add(JobEvent(job_id=job_id, type="job_requeued", payload={"reason": reason, "worker_id": worker_id}))
+                return True
+            row.state = JobState.CANCELLED.value
+            row.finished_at = utcnow()
+            s.add(JobEvent(job_id=job_id, type="job_finished", payload={"state": row.state}))
+            batches = self._detach_batches(job_id)
+        self.cancel_provider_batches(job_id, batches)
+        return True
 
     def resume(self, job_id: str, payload_update: Optional[Dict[str, Any]] = None) -> JobInfo:
         """Un job in attesa di decisione torna in coda (la decisione è stata presa)."""

@@ -459,8 +459,46 @@ def test_cancel_waiting_for_provider_cleans_deferred_and_calls_provider_cancel(r
     assert batch_id in fake_provider.cancelled
 
 
+@pytest.mark.parametrize("when", ["before_expiry", "after_expiry", "before_release"])
+def test_cancel_after_submit_before_provider_wait(rt_db, monkeypatch, when):
+    from datetime import timedelta
+
+    from rt.db.models import utcnow
+    from rt.db.session import in_session
+
+    provider = _FakeBatchProvider()
+    _setup_batch_env(monkeypatch, provider)
+    queue = DbJobQueue(rt_db)
+    job_id = queue.enqueue("batch_test")
+    assert queue.claim("A").id == job_id
+    deferred.put_pending("key", job_id=job_id, lesson_path=None, provider="openrouter",
+                         model="model", request={}, db=rt_db)
+    deferred.mark_submitted(["key"], "lotto", db=rt_db)
+    calls = []
+
+    def cancel(batch_id, **kwargs):
+        calls.append((batch_id, in_session(rt_db)))
+        return True
+
+    monkeypatch.setattr(provider, "cancel_batch", cancel)
+    if when != "after_expiry":
+        queue.cancel(job_id)
+    if when == "before_release":
+        assert queue.release(job_id, "A", reason="lesson_busy", not_before=1e12)
+    else:
+        assert queue.requeue_expired(utcnow() + timedelta(hours=1)) == [job_id]
+    if when == "after_expiry":
+        queue.cancel(job_id)
+
+    assert queue.get(job_id).state == "cancelled"
+    assert queue.events(job_id)[-1].type == "job_finished"
+    assert calls == [("lotto", False)]
+    assert not deferred.job_has_waiting_items(job_id, db=rt_db)
+
+
 @pytest.mark.parametrize("when, shared, confirms", [
     ("submit", False, True),
+    ("expired", False, True),
     ("submit", True, True),
     ("finish", False, True),
     ("submit", False, False),
@@ -503,7 +541,7 @@ def test_cancel_during_batch_submission(rt_db, monkeypatch, caplog, when, shared
             deferred.put_pending("shared", job_id=other_job, lesson_path=None,
                                  provider="openrouter", model=kwargs["model"], request={}, db=rt_db)
             deferred.mark_submitted(["shared"], batch_id, db=rt_db)
-        if when == "submit" and len(provider.submitted) == 1:
+        if when in ("submit", "expired") and len(provider.submitted) == 1:
             pause()
         return batch_id
 
@@ -522,6 +560,10 @@ def test_cancel_during_batch_submission(rt_db, monkeypatch, caplog, when, shared
         try:
             assert blocked.wait(10)
             assert queue.cancel(job_id).state == JobState.RUNNING.value
+            if when == "expired":
+                from datetime import timedelta
+                from rt.db.models import utcnow
+                assert queue.requeue_expired(utcnow() + timedelta(hours=1)) == [job_id]
         finally:
             resume.set()
         job = future.result(timeout=10)
@@ -530,7 +572,8 @@ def test_cancel_during_batch_submission(rt_db, monkeypatch, caplog, when, shared
     final = queue.events(job_id)[-1]
     assert final.type == "job_finished"
     assert final.payload == {"state": "cancelled"}
-    assert messages[-1].endswith("cancelled")
+    if when != "expired":
+        assert messages[-1].endswith("cancelled")
     assert len(provider.submitted) == (2 if when == "finish" else 1)
     assert provider.cancelled == (
         [batch["batch_id"] for batch in provider.submitted] if confirms and not shared else []

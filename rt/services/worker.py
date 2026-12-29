@@ -634,7 +634,14 @@ class Worker:
                     api_key=api_key,
                     base_url=base_url or None,
                 )
-                deferred.mark_submitted([e.key for e in entries], batch_id, db=self.queue.db)
+                marked = deferred.mark_submitted([e.key for e in entries], batch_id,
+                                                 job_id=job.id, db=self.queue.db)
+                if not marked:
+                    # L'annullamento può aver rimosso le richieste mentre il provider rispondeva.
+                    if not deferred.batch_still_used_by_other_job(batch_id, db=self.queue.db):
+                        orphan = dataclasses.replace(entries[0], batch_id=batch_id, state="submitted")
+                        self.queue.cancel_provider_batches(job.id, [orphan])
+                    raise RunCancelled()
                 batch_ids.append(batch_id)
                 if provider_name not in providers_used:
                     providers_used.append(provider_name)
