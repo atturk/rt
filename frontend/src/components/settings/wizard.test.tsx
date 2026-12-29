@@ -242,6 +242,13 @@ describe('SetupWizard: passo Modello e combobox', () => {
       },
     })
 
+    // La freccia sposta la scelta provvisoria, Esc conserva il modello confermato.
+    await user.keyboard('{ArrowUp}')
+    const active = screen.getByRole('option', { selected: true })
+    expect(combo).toHaveAttribute('aria-activedescendant', active.id)
+    await user.keyboard('{Escape}')
+    expect(combo).toHaveValue('google/gemini-2.5-flash')
+
     // Nessun salvataggio prima di Continua
     expect(put).not.toHaveBeenCalled()
 

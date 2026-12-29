@@ -1,9 +1,10 @@
 import { Check, Thermometer } from 'lucide-react'
-import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 import type { CatalogModel } from '@/api/settings'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
+import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 /** Voce del menu: un modello del catalogo, o una variante batch della stessa connessione. */
@@ -53,6 +54,7 @@ export function ModelCombobox({
   temperatureColumn?: boolean
 }) {
   const listboxId = useId()
+  const activeOption = useRef<HTMLLIElement>(null)
   const [open, setOpen] = useState(false)
   const [typing, setTyping] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
@@ -62,6 +64,10 @@ export function ModelCombobox({
     .filter((item) => !query || item.id.toLowerCase().includes(query) || item.name.toLowerCase().includes(query))
     .slice(0, 50)
   const clampedActive = filtered.length > 0 ? Math.min(activeIndex, filtered.length - 1) : -1
+
+  useLayoutEffect(() => {
+    if (open) activeOption.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [open, clampedActive])
 
   function choose(modelId: string) {
     onSelect(modelId)
@@ -121,7 +127,7 @@ export function ModelCombobox({
         aria-label={ariaLabel}
         aria-autocomplete="list"
         aria-expanded={open}
-        aria-controls={listboxId}
+        aria-controls={open ? listboxId : undefined}
         aria-activedescendant={open && clampedActive >= 0 ? `${listboxId}-opt-${clampedActive}` : undefined}
         autoComplete="off"
         autoCorrect="off"
@@ -154,6 +160,7 @@ export function ModelCombobox({
         <ul
           id={listboxId}
           role="listbox"
+          aria-label={ariaLabel ?? 'Modelli'}
           className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border bg-card p-1 shadow-panel"
         >
           {loading && filtered.length === 0 && (
@@ -171,12 +178,13 @@ export function ModelCombobox({
             return (
               <li
                 key={item.id}
+                ref={isActive ? activeOption : undefined}
                 id={`${listboxId}-opt-${idx}`}
                 role="option"
-                aria-selected={isSelected || isActive}
+                aria-selected={isActive}
                 data-testid="model-option"
                 onMouseDown={(e) => e.preventDefault()}
-                onMouseEnter={() => setActiveIndex(idx)}
+                onMouseMove={() => setActiveIndex(idx)}
                 onClick={() => choose(item.id)}
                 className={cn(
                   'flex cursor-pointer items-center justify-between gap-2 rounded-md px-3 py-2 text-body',
@@ -195,18 +203,22 @@ export function ModelCombobox({
                 <span className="flex shrink-0 items-center gap-2">
                   {priceLabel && <span className="text-meta tabular-nums text-muted-foreground">{priceLabel}</span>}
                   {showTemperature && (
-                    <span
-                      className={cn(
-                        'flex size-4 items-center justify-center',
-                        item.supports_temperature === false ? 'text-muted-foreground/30' : 'text-muted-foreground',
-                        item.supports_temperature == null && 'invisible',
-                      )}
-                      title={item.supports_temperature === false ? 'Non usa la temperatura' : 'Usa la temperatura'}
-                      aria-label={item.supports_temperature === false ? 'Non usa la temperatura' : item.supports_temperature ? 'Usa la temperatura' : undefined}
-                      data-testid="model-option-temperature"
-                    >
-                      <Thermometer className="size-4" aria-hidden />
-                    </span>
+                    <Tooltip content={item.supports_temperature ? 'Usa la temperatura' : 'Non usa la temperatura'} disabled={item.supports_temperature == null} describe={false}>
+                      {trigger => <span
+                        {...trigger}
+                        role="img"
+                        aria-hidden={item.supports_temperature == null}
+                        className={cn(
+                          'flex size-4 items-center justify-center',
+                          item.supports_temperature === false ? 'text-muted-foreground/30' : 'text-muted-foreground',
+                          item.supports_temperature == null && 'invisible',
+                        )}
+                        aria-label={item.supports_temperature ? 'Usa la temperatura' : 'Non usa la temperatura'}
+                        data-testid="model-option-temperature"
+                      >
+                        <Thermometer className="size-4" aria-hidden />
+                      </span>}
+                    </Tooltip>
                   )}
                 </span>
               </li>

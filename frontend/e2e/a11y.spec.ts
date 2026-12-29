@@ -211,6 +211,35 @@ test('accessibilità: la navigazione da tastiera mostra il focus', async ({ page
 })
 
 for (const theme of ['light', 'dark'] as const) {
+  test(`il modello attivo resta visibile da tastiera, tema ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.addInitScript(t => localStorage.setItem('rt-theme', t), theme)
+    await page.route(/^https?:\/\//, blockExternalRequests)
+    const models = Array.from({ length: 30 }, (_, i) => ({ id: `prova/modello-${i}`, name: `Modello ${i}` }))
+    await page.route('**/api/v1/settings', async route => {
+      const response = await route.fetch()
+      const settings = await response.json()
+      settings.connections = [{ name: 'prova', provider: 'openai_compatible', credentials: [], models: [] }]
+      settings.phases = settings.phases.map((phase: object) => ({ ...phase, connection: 'prova', model: models[0].id }))
+      await route.fulfill({ response, json: settings })
+    })
+    await page.route('**/api/v1/settings/connections/prova/catalog', route => route.fulfill({ json: models }))
+    await loginViaLink(page)
+    await page.goto('/impostazioni/configurazione?passo=2')
+    await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^(?!.*dark)/)
+    const combo = page.getByRole('combobox', { name: 'Modello principale' })
+    await combo.focus()
+    await expect(page.getByRole('option')).toHaveCount(models.length)
+    await combo.press('ArrowUp')
+    const active = page.getByRole('option', { selected: true })
+    await expect(active).toHaveCount(1)
+    await expect(active).toContainText('Modello 29')
+    await expect(active).toBeInViewport({ ratio: 0.99 })
+    await expectNoViolations(page, 'elenco dei modelli')
+    await combo.press('Escape')
+    await expect(combo).toHaveValue(models[0].id)
+  })
+
   test(`servizi della connessione da tastiera a 390 px, tema ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.addInitScript((t) => localStorage.setItem('rt-theme', t), theme)
