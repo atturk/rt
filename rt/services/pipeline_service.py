@@ -297,6 +297,7 @@ def _setup(run_setup, raw_inputs, options: PipelineOptions, ctx: RunContext) -> 
         # I metadati mancanti non si inventano: la run aspetta che arrivino.
         strict=True,
         cancel_token=ctx.cancel_token,
+        resume_lesson_dir=ctx.lesson_dir,
     )
     return dict(setup_res, mock_asr=options.mock, skip_transcribe=options.skip_transcribe)
 
@@ -394,11 +395,12 @@ def _lesson_created(ctx: RunContext, lesson_dir: str) -> None:
 
 def ingest_audio(inputs: Union[str, Sequence[str]], options: PipelineOptions, ctx: RunContext) -> PipelineResult:
     """Solo setup + trascrizione (job ingest_audio). Metadati mancanti → WAITING_FOR_DECISION."""
-    from rt.pipeline.setup import MissingSetupFields, run_setup
+    from rt.pipeline.setup import MissingSetupFields, _resumable_setup_folder, run_setup
     raw_inputs = [inputs] if isinstance(inputs, str) else list(inputs)
-    reason = transcription_unavailable_reason(options.mock, options.skip_transcribe)
-    if reason:
-        raise TranscriptionUnavailable(reason)
+    if not ctx.lesson_dir or not _resumable_setup_folder(ctx.lesson_dir, require_transcript=True):
+        reason = transcription_unavailable_reason(options.mock, options.skip_transcribe)
+        if reason:
+            raise TranscriptionUnavailable(reason)
     result = PipelineResult(status=PipelineStatus.FAILED)
     with ctx.activate():
         try:

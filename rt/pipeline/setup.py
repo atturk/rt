@@ -14,6 +14,7 @@ import subprocess
 import datetime
 import time
 import yaml
+from contextlib import suppress
 from typing import Dict, Any, List, Optional, Tuple, Union, Callable, Protocol
 from pydantic import BaseModel
 from rich.console import Console
@@ -275,7 +276,12 @@ def generate_deterministic_mock_asr(
     """
     json_path = os.path.join(target_folder, "trascritto grezzo.json")
     md_path = os.path.join(target_folder, "trascritto grezzo.md")
+    raw, markdown = _mock_asr(audio_path, date_val, materia_val, argomenti_val)
+    _publish_raw_transcript(target_folder, json_path, md_path, raw, markdown)
+    return json_path, md_path
 
+
+def _mock_asr(audio_path, date_val, materia_val, argomenti_val):
     argomenti_text_mock = argomenti_val if argomenti_val else "argomenti da definire"
 
     # Creiamo 4 segmenti realistici coerenti con la materia e gli argomenti
@@ -316,9 +322,6 @@ def generate_deterministic_mock_asr(
         "language": "it"
     }
 
-    with fs.open(json_path, "w", encoding="utf-8") as f:
-        json.dump(mock_json_payload, f, ensure_ascii=False, indent=2)
-
     # Trascritto Markdown derivato
     md_lines = [
         "---",
@@ -343,10 +346,7 @@ def generate_deterministic_mock_asr(
         tc = f"{start_min:02d}:{start_sec:02d} - {end_min:02d}:{end_sec:02d}"
         md_lines.append(f"**[{tc}]** {s['text']}\n")
 
-    with fs.open(md_path, "w", encoding="utf-8") as f:
-        f.write("\n".join(md_lines))
-
-    return json_path, md_path
+    return mock_json_payload, "\n".join(md_lines)
 
 
 def _run_transcribe_with_spinner(cmd: List[str], label: str,
@@ -498,17 +498,184 @@ def resolve_setup_request(
     )
 
 
-def _resumable_setup_folder(path: str) -> bool:
-    """Cartella con i soli metadati provvisori di un import interrotto: si può riprendere."""
+def _raw_paths(path: str) -> Tuple[str, str]:
+    from rt.core.idempotency import find_raw_transcript_source
     from rt.core.lesson_paths import lesson_path
+    source = find_raw_transcript_source(path)
+    md_path = lesson_path(path, "trascritto grezzo.md")
+    return (
+        source if source and source.endswith(".json") else os.path.join(path, "trascritto grezzo.json"),
+        md_path if fs.isfile(md_path) else os.path.join(path, "trascritto grezzo.md"),
+    )
+
+
+def _metadata_placeholder(path: str) -> bool:
+    if not fs.isfile(path):
+        return False
+    with fs.open(path, encoding="utf-8") as stream:
+        markdown = stream.read()
+    frontmatter = re.fullmatch(r"---\n(.*?)\n---\s*", markdown, re.DOTALL)
+    return bool(frontmatter and re.search(r"^stato: in_attesa_di_trascrizione$", frontmatter[1], re.MULTILINE))
+
+
+def _copy_setup_audio(source: str, target: str) -> None:
+    from rt.core.lesson_lock import lesson_lock
+
+    lesson_dir = os.path.dirname(target)
+    with lesson_lock(lesson_dir):
+        if fs.isfile(target):
+            return
+        if fs.is_db_lesson(lesson_dir):
+            fs.copy2(source, target)
+            return
+        fd, temporary = tempfile.mkstemp(prefix=".rt-audio-", suffix=".tmp", dir=lesson_dir)
+        os.close(fd)
+        try:
+            fs.copy2(source, temporary)
+            fs.replace(temporary, target)
+        finally:
+            with suppress(FileNotFoundError):
+                fs.remove(temporary)
+
+
+def _publish_raw_transcript(lesson_dir, json_path, md_path, raw, markdown):
+    from rt.core.lesson_lock import lesson_lock
+    from rt.core.segments import parse_segments_from_json
+
+    json_tmp, md_tmp = json_path + ".tmp", md_path + ".tmp"
+    # I buffer DB scrivono al close anche in caso di eccezione: fino a replace sono temporanei.
+    with lesson_lock(lesson_dir):
+        if (raw is not None and fs.isfile(json_path)) or (fs.isfile(md_path) and not _metadata_placeholder(md_path)):
+            raise SetupError("Il trascritto grezzo è già presente.")
+        try:
+            if raw is not None:
+                with fs.open(json_tmp, "w", encoding="utf-8") as stream:
+                    json.dump(raw, stream, ensure_ascii=False, indent=2)
+                parse_segments_from_json(json_tmp)
+            with fs.open(md_tmp, "w", encoding="utf-8") as stream:
+                if not markdown.strip() or stream.write(markdown) != len(markdown):
+                    raise SetupError("Scrittura incompleta del trascritto Markdown.")
+            if raw is not None:
+                fs.replace(json_tmp, json_path)
+            fs.replace(md_tmp, md_path)
+        finally:
+            for path in (json_tmp, md_tmp):
+                with suppress(FileNotFoundError):
+                    fs.remove(path)
+
+
+def _raw_markdown(request, folder, audio_name, model, segments):
+    def timecode(seconds):
+        minutes, seconds = divmod(int(seconds), 60)
+        return f"{minutes:02d}:{seconds:02d}"
+
+    heading = f"""---
+data: '{request.date}'
+materia: '{request.materia}'
+argomenti: ''
+cartella: '{folder}'
+file_audio: '{audio_name}'
+modello: '{model}'
+data_trascrizione: '{datetime.datetime.now().isoformat()}'
+fase: trascritto_grezzo
+stato: pronto_per_rielaborazione
+---
+
+"""
+    return heading + "\n".join(
+        f"**[{timecode(start)} - {timecode(end)}]** {text}\n" for start, end, text in segments
+    )
+
+
+def _setup_result(path, request, status, audio_names, info_file, json_path, md_path):
+    return {
+        "status": status, "lesson_dir": path, "folder_name": os.path.basename(path),
+        "date": request.date, "materia": request.materia, "argomenti": "",
+        "docente": request.docente, "ora": request.ora,
+        "audio_files": [os.path.join(path, name) for name in audio_names],
+        "info_yaml": info_file, "trascritto_json": json_path if fs.isfile(json_path) else None,
+        "trascritto_md": md_path,
+    }
+
+
+def _write_setup_info(path, info_file, request, audio_name, created_at, state, status):
+    info_content = f"""data: '{request.date}'
+materia: {request.materia}
+argomenti:
+cartella: '{os.path.basename(path)}'
+file_audio: {audio_name}
+creato_il: '{created_at}'
+fase_corrente: {state}
+stato: {status}
+"""
+    if request.ora:
+        info_content += yaml.safe_dump({"ora": request.ora}, allow_unicode=True, default_flow_style=False)
+    if request.docente:
+        info_content += yaml.safe_dump({"docente": request.docente}, allow_unicode=True, default_flow_style=False)
+    if request.commento_ia:
+        from rt.core.state import info_yaml_line
+        info_content += info_yaml_line("commento_ia", request.commento_ia)
+    tmp_info = info_file + ".tmp"
+    with fs.open(tmp_info, "w", encoding="utf-8") as stream:
+        stream.write(info_content)
+    fs.replace(tmp_info, info_file)
+    if fs.is_db_lesson(path):
+        from rt.db.sync import dual_write_lesson
+        dual_write_lesson(path)
+
+
+def _reuse_raw_transcript(path, request, model, info_file, info, json_path, md_path):
+    from rt.core.segments import parse_segments_from_json
+    from rt.core.state import update_info_yaml
+
+    audio_names = [os.path.basename(audio) for audio in request.audio]
+    primary = info.get("file_audio")
+    pending = info.get("stato") == "in_attesa_di_trascrizione"
+    if not primary:
+        primary = audio_names[0]
+        if pending:
+            # Il setup precedente poteva pubblicare il JSON prima di registrare il nome dell'audio.
+            legacy_audio = ("audio completo.m4a" if len(audio_names) > 1
+                            else os.path.splitext(primary)[0] + ".m4a")
+            if fs.isfile(os.path.join(path, legacy_audio)):
+                primary = legacy_audio
+    if primary != audio_names[0]:
+        audio_names = [primary]  # Audio convertito, recuperato dall'archivio o unito.
+    elif pending:
+        for audio, name in zip(request.audio, audio_names):
+            _copy_setup_audio(audio, os.path.join(path, name))
+    if not fs.isfile(md_path) or _metadata_placeholder(md_path):
+        segments = parse_segments_from_json(json_path)
+        markdown = _raw_markdown(request, os.path.basename(path), primary, model, (
+            (s.start_seconds, s.end_seconds, s.text_raw) for s in segments
+        ))
+        _publish_raw_transcript(path, json_path, md_path, None, markdown)
+    if not fs.isfile(info_file):
+        _write_setup_info(path, info_file, request, primary, datetime.datetime.now().isoformat(),
+                          "setup_completato", "pronto_per_rielaborazione")
+    elif pending:
+        update_info_yaml(info_file, {"fase_corrente": "setup_completato",
+                                     "stato": "pronto_per_rielaborazione", "file_audio": primary})
+    return _setup_result(path, request, "setup_completato", audio_names, info_file, json_path, md_path)
+
+
+def _resumable_setup_folder(path: str, *, require_transcript: bool = False) -> bool:
+    """Riconosce un setup provvisorio, anche dopo la pubblicazione del JSON."""
+    from rt.core.lesson_paths import lesson_path
+    from rt.core.segments import parse_segments_from_json
     from rt.core.state import read_info_yaml
-    names = ("review_decisions.json", "draft.json", "rielaborato.md", "trascritto grezzo.json", "trascritto grezzo.md")
+    names = ("review_decisions.json", "draft.json", "rielaborato.md")
     if any(fs.isfile(lesson_path(path, name)) for name in names):
         return False
     info_file = lesson_path(path, "info.yaml")
     try:
-        return fs.isfile(info_file) and read_info_yaml(info_file).get("stato") == "in_attesa_di_trascrizione"
-    except Exception:  # noqa: BLE001 - una cartella illeggibile non si riprende
+        if not fs.isfile(info_file) or read_info_yaml(info_file).get("stato") != "in_attesa_di_trascrizione":
+            return False
+        json_path, md_path = _raw_paths(path)
+        if not fs.isfile(json_path):
+            return not require_transcript and not fs.isfile(md_path)
+        return bool(parse_segments_from_json(json_path))
+    except Exception:  # noqa: BLE001 - un grezzo illeggibile resta protetto.
         return False
 
 
@@ -531,6 +698,7 @@ def run_setup(
     on_transcription_progress: Optional[Callable[[int], None]] = None,
     on_lesson_created: Optional[Callable[[str], None]] = None,
     cancel_token: Optional[Any] = None,
+    resume_lesson_dir: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Esegue l'ingest audio e il setup strutturato della lezione.
@@ -578,7 +746,9 @@ def run_setup(
         default_base = audio_dir if (audio_dir and fs.isdir(audio_dir)) else os.getcwd()
 
     from rt.services.lesson_conflicts import free_lesson_path, lesson_folder
-    if ora_val:
+    if resume_lesson_dir and _resumable_setup_folder(resume_lesson_dir):
+        target_folder_path = resume_lesson_dir
+    elif ora_val:
         # Stessa data, materia e ora: è la stessa lezione, e i controlli qui sotto lo dicono.
         target_folder_path = os.path.join(default_base, lesson_folder(date_val, materia_val, ora_val))
     else:
@@ -587,10 +757,14 @@ def run_setup(
         target_folder_path = free_lesson_path(default_base, lesson_folder(date_val, materia_val),
                                               reusable=(lambda _path: True) if force else _resumable_setup_folder)
     folder_name = os.path.basename(target_folder_path)
+    info_yaml_path = os.path.join(target_folder_path, "info.yaml")
+    json_path = os.path.join(target_folder_path, "trascritto grezzo.json")
+    md_path = os.path.join(target_folder_path, "trascritto grezzo.md")
 
     # 4. CONTROLLO DI SICUREZZA CARTELLA ESISTENTE (Parte Q)
     if fs.isdir(target_folder_path):
         from rt.core.lesson_paths import lesson_path
+        from rt.core.state import read_info_yaml
         existing_info = lesson_path(target_folder_path, "info.yaml")
         existing_decisions = lesson_path(target_folder_path, "review_decisions.json")
         existing_draft = lesson_path(target_folder_path, "draft.json")
@@ -604,20 +778,22 @@ def run_setup(
                 f"o decisioni umane protette. Operazione rifiutata per prevenire perdite di dati.",
                 cli_hint="Usa il flag --force per confermare la ripreparazione.",
             )
-        elif fs.isfile(existing_info) and not force:
-            from rt.core.state import read_info_yaml
-            info = read_info_yaml(existing_info)
-            has_transcript = any(fs.isfile(lesson_path(target_folder_path, name))
-                                 for name in ("trascritto grezzo.json", "trascritto grezzo.md"))
-            if info.get("stato") == "in_attesa_di_trascrizione" and not has_transcript:
-                # Solo metadati provvisori: un import interrotto si può riprendere.
-                pass
-            else:
-                raise SetupError(
-                    f"La cartella '{target_folder_path}' è già inizializzata come lezione RT: apri la lezione "
-                    f"esistente o importa con un'altra ora.",
-                    cli_hint=f"Usa --force per sovrascrivere o avvia 'rt run {target_folder_path}'.",
-                )
+        if fs.isfile(existing_info) and not force and not _resumable_setup_folder(target_folder_path):
+            raise SetupError(
+                f"La cartella '{target_folder_path}' è già inizializzata come lezione RT: apri la lezione "
+                f"esistente o importa con un'altra ora.",
+                cli_hint=f"Avvia 'rt run {target_folder_path}'.",
+            )
+        json_path, md_path = _raw_paths(target_folder_path)
+        if fs.isfile(existing_info):
+            info_yaml_path = existing_info
+        if fs.isfile(json_path) or (fs.isfile(md_path) and not _metadata_placeholder(md_path)):
+            info = read_info_yaml(info_yaml_path) if fs.isfile(info_yaml_path) else {}
+            result = _reuse_raw_transcript(target_folder_path, request, "mock-asr" if mock_asr else model,
+                                           info_yaml_path, info, json_path, md_path)
+            if on_lesson_created:
+                on_lesson_created(target_folder_path)
+            return result
 
     from rt.core.archive import find, original_path, register_file, cached_transcript, store_transcript, transcript_engine
     from rt.core.idempotency import compute_file_sha256
@@ -664,7 +840,6 @@ def run_setup(
         "creato_il": now_iso, "fase_corrente": "metadata_only",
         "stato": "in_attesa_di_trascrizione",
     }
-    info_yaml_path = os.path.join(target_folder_path, "info.yaml")
     with fs.open(info_yaml_path + ".tmp", "w", encoding="utf-8") as f:
         yaml.safe_dump(provisional_info, f, allow_unicode=True, sort_keys=False)
         if commento_val:
@@ -680,34 +855,27 @@ def run_setup(
     if archived:
         primary_audio_name = os.path.splitext(primary_audio_name)[0] + archived['estensione']
         cached_original = original_path(archived['impronta'])
-        target_audio = os.path.join(target_folder_path, primary_audio_name)
-        if not (os.path.isfile(target_audio) and os.path.samefile(cached_original, target_audio)):
-            fs.copy2(cached_original, target_audio)
+        _copy_setup_audio(cached_original, os.path.join(target_folder_path, primary_audio_name))
         transcoded_audio = True
     elif len(cleaned_audios) == 1 and os.path.splitext(primary_audio_name)[1].lower() not in EFFICIENT_AUDIO_EXTENSIONS:
         with tempfile.TemporaryDirectory(prefix="rt_audio_") as audio_temp_dir:
             converted_name = os.path.splitext(primary_audio_name)[0] + ".m4a"
             converted_path = os.path.join(audio_temp_dir, converted_name)
             if transcode_audio_for_storage(primary_audio, converted_path):
-                fs.copy2(converted_path, os.path.join(target_folder_path, converted_name))
+                _copy_setup_audio(converted_path, os.path.join(target_folder_path, converted_name))
                 primary_audio_name = converted_name
                 transcoded_audio = True
 
     # 5. ESECUZIONE TRASCRIZIONE ASR
-    json_path = os.path.join(target_folder_path, "trascritto grezzo.json")
-    md_path = os.path.join(target_folder_path, "trascritto grezzo.md")
-
     merged_audio = None
+    raw = None
     if cached and not skip_transcribe:
         raw = cached.get('raw')
         if raw is None:
             raw = {'segments': [{'startMs': item['start_seconds'] * 1000, 'endMs': item['end_seconds'] * 1000,
                                 'text': item['text_raw']} for item in cached['segments']]}
-        with fs.open(json_path, 'w', encoding='utf-8') as stream:
-            json.dump(raw, stream, ensure_ascii=False, indent=2)
         markdown = cached.get('markdown')
         if markdown:
-            import re
             header, separator, body = markdown.partition('\n---\n')
             for key, value in {'data': date_val, 'materia': materia_val, 'argomenti': argomenti_val,
                                'file_audio': primary_audio_name, 'cartella': folder_name,
@@ -721,17 +889,14 @@ def run_setup(
             lines.extend(f"**[{format_timestamp(s['start_seconds'])} - {format_timestamp(s['end_seconds'])}]** {s['text_raw']}\n"
                          for s in cached['segments'])
             markdown = '\n'.join(lines)
-        with fs.open(md_path, 'w', encoding='utf-8') as stream:
-            stream.write(markdown)
         current_state, current_status = 'setup_completato', 'pronto_per_rielaborazione'
     elif mock_asr:
         # Mock ASR deterministico offline
-        json_path, md_path = generate_deterministic_mock_asr(
+        raw, markdown = _mock_asr(
             audio_path=primary_audio_name,
             date_val=date_val,
             materia_val=materia_val,
             argomenti_val=argomenti_val,
-            target_folder=target_folder_path
         )
         current_state = "setup_completato"
         current_status = "pronto_per_rielaborazione"
@@ -887,12 +1052,12 @@ def run_setup(
 
                 cumulative_offset_ms = max_seg_end
             if merged_audio:
-                fs.copy2(merged_audio, os.path.join(target_folder_path, primary_audio_name))
+                _copy_setup_audio(merged_audio, os.path.join(target_folder_path, primary_audio_name))
         finally:
             fs.rmtree(temp_dir, ignore_errors=True)
 
         # Salvataggio deterministico unificato del JSON primario
-        final_mw_payload = {
+        raw = {
             "rawTranscript": " ".join(combined_text_parts),
             "text": " ".join(combined_text_parts),
             "transcriptSegments": all_segments_combined,
@@ -900,40 +1065,20 @@ def run_setup(
             "language": "it"
         }
         if all_word_timestamps_combined:
-            final_mw_payload["wordTimestamps"] = all_word_timestamps_combined
-        with fs.open(json_path, "w", encoding="utf-8") as f:
-            json.dump(final_mw_payload, f, ensure_ascii=False, indent=2)
+            raw["wordTimestamps"] = all_word_timestamps_combined
 
         # Generazione trascritto grezzo.md con frontmatter
-        md_frontmatter = f"""---
-data: '{date_val}'
-materia: '{materia_val}'
-argomenti: '{argomenti_val}'
-cartella: '{folder_name}'
-file_audio: '{primary_audio_name}'
-modello: '{model}'
-data_trascrizione: '{datetime.datetime.now().isoformat()}'
-fase: trascritto_grezzo
-stato: pronto_per_rielaborazione
----
-
-"""
-        md_body_lines = []
-        for s in all_segments_combined:
-            st_ms = float(s.get("startMs", s.get("start", 0)))
-            en_ms = float(s.get("endMs", s.get("end", 0)))
-            tc = f"{int(st_ms//60000):02d}:{int((st_ms%60000)//1000):02d} - {int(en_ms//60000):02d}:{int((en_ms%60000)//1000):02d}"
-            md_body_lines.append(f"**[{tc}]** {s.get('text', '').strip()}\n")
-
-        with fs.open(md_path, "w", encoding="utf-8") as f:
-            f.write(md_frontmatter + "\n".join(md_body_lines))
+        markdown = _raw_markdown(request, folder_name, primary_audio_name, model, (
+            (s["startMs"] / 1000, s["endMs"] / 1000, s.get("text", "").strip())
+            for s in all_segments_combined
+        ))
 
         current_state = "setup_completato"
         current_status = "pronto_per_rielaborazione"
 
     else:
         # Trascrizione saltata (--skip-transcribe): stato rigoroso METADATA_ONLY (Parte P)
-        yaml_frontmatter = f"""---
+        markdown = f"""---
 data: '{date_val}'
 materia: '{materia_val}'
 argomenti: '{argomenti_val}'
@@ -943,17 +1088,18 @@ stato: in_attesa_di_trascrizione
 ---
 
 """
-        with fs.open(md_path, "w", encoding="utf-8") as f:
-            f.write(yaml_frontmatter)
-
         current_state = "metadata_only"
         current_status = "in_attesa_di_trascrizione"
 
     # 6. Copia protetta dei file audio nella cartella della lezione
     for aud_file in ([] if merged_audio or transcoded_audio else cleaned_audios):
-        dest_audio = os.path.join(target_folder_path, os.path.basename(aud_file))
-        if os.path.abspath(aud_file) != os.path.abspath(dest_audio):
-            fs.copy2(aud_file, dest_audio)
+        _copy_setup_audio(aud_file, os.path.join(target_folder_path, os.path.basename(aud_file)))
+
+    # Il JSON diventa visibile solo quando il suo audio è già presente e identificato.
+    from rt.core.state import update_info_yaml
+    update_info_yaml(info_yaml_path, {"file_audio": primary_audio_name})
+    if raw is not None or not fs.isfile(md_path):
+        _publish_raw_transcript(target_folder_path, json_path, md_path, raw, markdown)
 
     stored_audio = os.path.join(target_folder_path, primary_audio_name)
     if fs.isfile(stored_audio):
@@ -970,46 +1116,12 @@ stato: in_attesa_di_trascrizione
                 'duration': max((segment.end_seconds for segment in segments), default=0)})
 
     # 7. Creazione atomica di info.yaml (Parte N)
-    info_yaml_path = os.path.join(target_folder_path, "info.yaml")
-    info_content = f"""data: '{date_val}'
-materia: {materia_val}
-argomenti: {argomenti_val}
-cartella: '{folder_name}'
-file_audio: {primary_audio_name}
-creato_il: '{now_iso}'
-fase_corrente: {current_state}
-stato: {current_status}
-"""
-    if ora_val:
-        info_content += yaml.safe_dump({"ora": ora_val}, allow_unicode=True, default_flow_style=False)
-    if docente_val:
-        info_content += yaml.safe_dump({"docente": docente_val}, allow_unicode=True, default_flow_style=False)
-    if commento_val:
-        from rt.core.state import info_yaml_line
-        info_content += info_yaml_line("commento_ia", commento_val)
-    tmp_info = info_yaml_path + ".tmp"
-    with fs.open(tmp_info, "w", encoding="utf-8") as f:
-        f.write(info_content)
-    fs.replace(tmp_info, info_yaml_path)
-    if fs.is_db_lesson(target_folder_path):
-        from rt.db.sync import dual_write_lesson
-        dual_write_lesson(target_folder_path)
+    _write_setup_info(target_folder_path, info_yaml_path, request, primary_audio_name, now_iso, current_state, current_status)
 
-    return {
-        "status": current_state,
-        "lesson_dir": target_folder_path,
-        "folder_name": folder_name,
-        "date": date_val,
-        "materia": materia_val,
-        "argomenti": argomenti_val,
-        "docente": docente_val,
-        "ora": ora_val,
-        "audio_files": [os.path.join(target_folder_path, primary_audio_name)] if merged_audio or transcoded_audio
-                       else [os.path.join(target_folder_path, os.path.basename(a)) for a in cleaned_audios],
-        "info_yaml": info_yaml_path,
-        "trascritto_json": json_path if fs.isfile(json_path) else None,
-        "trascritto_md": md_path
-    }
+    audio_names = [primary_audio_name] if merged_audio or transcoded_audio else [
+        os.path.basename(audio) for audio in cleaned_audios
+    ]
+    return _setup_result(target_folder_path, request, current_state, audio_names, info_yaml_path, json_path, md_path)
 
 
 def configure_setup_parser(parser: Any) -> Any:

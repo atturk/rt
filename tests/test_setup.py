@@ -637,3 +637,258 @@ def test_merged_import_stores_only_combined_audio(tmp_path, monkeypatch, request
     for clip in clips:
         assert not fs.isfile(os.path.join(lesson, clip.name))
         assert clip.read_bytes() == b"originale"
+
+
+@pytest.mark.parametrize("storage", ["folders", "database"])
+@pytest.mark.parametrize("failure", ["dump", "markdown", "publish"])
+@pytest.mark.parametrize("mode", ["mock", "cache", "merged"])
+def test_setup_recovers_after_interrupted_raw_write(tmp_path, monkeypatch, request, storage, failure, mode):
+    from pathlib import Path
+    from rt.core import archive
+    from rt.core.idempotency import compute_file_sha256
+    from rt.core.segments import parse_segments_from_json
+    from rt.pipeline import setup
+    from rt.storage import fs
+
+    if storage == "database":
+        request.getfixturevalue("rt_db")
+    audios = [tmp_path / "prima.m4a"]
+    if mode == "merged":
+        audios.append(tmp_path / "seconda.m4a")
+    for audio in audios:
+        audio.write_bytes(audio.name.encode())
+    hashes = [compute_file_sha256(audio) for audio in audios]
+    segments = [{"start": 0, "end": 1000, "text": "Prima frase"},
+                {"start": 8000, "end": 9000, "text": "Seconda frase"}]
+    if mode == "cache":
+        archive.register_file(str(audios[0]), nome=audios[0].name, tipo="audio")
+        archive.store_transcript(hashes[0], archive.transcript_engine(True), {
+            "raw": {"segments": segments},
+            "segments": [{"start_seconds": s["start"] / 1000, "end_seconds": s["end"] / 1000, "text_raw": s["text"]}
+                         for s in segments],
+        })
+
+    transcriptions = []
+
+    def merge(inputs, output):
+        assert inputs == [str(audio) for audio in audios]
+        Path(output).write_bytes(b"audio con una pausa di sette secondi")
+
+    def transcribe(cmd, _label):
+        transcriptions.append(Path(cmd[-1]).name)
+        out = Path(cmd[cmd.index("--output-dir") + 1]) / "asr.json"
+        out.write_text(json.dumps({"segments": segments}), encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(setup, "find_macparakeet_binary", lambda: "macparakeet-cli")
+    monkeypatch.setattr(setup, "merge_audio_for_transcription", merge)
+    monkeypatch.setattr(setup, "_run_transcribe_with_spinner", transcribe)
+    created = []
+    kwargs = dict(audio=[str(audio) for audio in audios], date="2026-10-05", materia="BIOCHIMICA",
+                  dest_dir=str(tmp_path / "lessons"), interactive=False, mock_asr=mode != "merged",
+                  on_lesson_created=created.append)
+    dump = json.dump
+    open_file = fs.open
+    replace = fs.replace
+
+    def broken_dump(data, stream, **options):
+        if "trascritto grezzo.json" in str(stream.name):
+            stream.write('{"segments": [')
+            raise OSError("Scrittura interrotta")
+        return dump(data, stream, **options)
+
+    def broken_markdown(path, mode="r", **options):
+        if mode == "w" and "trascritto grezzo.md" in os.path.basename(path):
+            with open_file(path, mode, **options) as stream:
+                stream.write("---\n")
+            raise OSError("Scrittura interrotta")
+        return open_file(path, mode, **options)
+
+    def broken_replace(src, dst):
+        if os.path.basename(dst) == "trascritto grezzo.md":
+            raise OSError("Scrittura interrotta")
+        return replace(src, dst)
+
+    with monkeypatch.context() as fault:
+        if failure == "dump":
+            fault.setattr(json, "dump", broken_dump)
+        elif failure == "markdown":
+            fault.setattr(fs, "open", broken_markdown)
+        else:
+            fault.setattr(fs, "replace", broken_replace)
+        with pytest.raises(OSError, match="Scrittura interrotta"):
+            setup.run_setup(**kwargs)
+
+    lesson = created[0]
+    raw_path = os.path.join(lesson, "trascritto grezzo.json")
+    md_path = os.path.join(lesson, "trascritto grezzo.md")
+    assert not fs.isfile(md_path)
+    assert fs.isfile(raw_path) == (failure == "publish")
+    assert setup._resumable_setup_folder(lesson)
+    if failure == "publish":
+        saved_hash = compute_file_sha256(raw_path)
+
+    resumed = setup.run_setup(**kwargs)
+    assert resumed["lesson_dir"] == lesson
+    assert resumed["status"] == "setup_completato"
+    assert fs.isfile(md_path)
+    if failure == "publish":
+        assert compute_file_sha256(raw_path) == saved_hash
+    if mode == "cache":
+        assert [s.text_raw for s in parse_segments_from_json(raw_path)] == ["Prima frase", "Seconda frase"]
+    if mode == "merged":
+        assert transcriptions == ["audio completo.m4a"] * (1 if failure == "publish" else 2)
+        assert [s.start_seconds for s in parse_segments_from_json(raw_path)] == [0, 8]
+        with fs.open(md_path, encoding="utf-8") as stream:
+            assert "**[00:08 - 00:09]** Seconda frase" in stream.read()
+        assert resumed["audio_files"] == [os.path.join(lesson, "audio completo.m4a")]
+    assert [compute_file_sha256(audio) for audio in audios] == hashes
+
+
+@pytest.mark.parametrize("storage", ["folders", "database"])
+def test_setup_atomically_publishes_metadata_placeholder(tmp_path, monkeypatch, request, storage):
+    from rt.core.idempotency import compute_file_sha256
+    from rt.pipeline import setup
+    from rt.storage import fs
+
+    if storage == "database":
+        request.getfixturevalue("rt_db")
+    audio = tmp_path / "lezione.m4a"
+    audio.write_bytes(b"audio originale")
+    created = []
+    kwargs = dict(audio=str(audio), date="2026-10-05", materia="BIOCHIMICA",
+                  dest_dir=str(tmp_path / "lessons"), interactive=False, skip_transcribe=True,
+                  on_lesson_created=created.append)
+    replace = fs.replace
+
+    def broken_replace(src, dst):
+        if os.path.basename(dst) == "trascritto grezzo.md":
+            raise OSError("Segnaposto interrotto")
+        return replace(src, dst)
+
+    with monkeypatch.context() as fault:
+        fault.setattr(fs, "replace", broken_replace)
+        with pytest.raises(OSError, match="Segnaposto interrotto"):
+            setup.run_setup(**kwargs)
+    assert not fs.isfile(os.path.join(created[0], "trascritto grezzo.md"))
+    result = setup.run_setup(**kwargs)
+    assert result["lesson_dir"] == created[0]
+    assert result["status"] == "metadata_only"
+    assert result["trascritto_json"] is None
+    assert not setup._resumable_setup_folder(created[0])
+
+    result = setup.run_setup(**dict(kwargs, skip_transcribe=False, mock_asr=True, force=True))
+    with fs.open(result["trascritto_md"], encoding="utf-8") as stream:
+        assert "Buongiorno" in stream.read()
+    before = [compute_file_sha256(result[key]) for key in ("trascritto_json", "trascritto_md")]
+    repeated = setup.run_setup(**dict(kwargs, force=True))
+    assert repeated["status"] == "setup_completato"
+    assert [compute_file_sha256(result[key]) for key in ("trascritto_json", "trascritto_md")] == before
+
+
+@pytest.mark.parametrize("filename", ["trascritto grezzo.md", "segments_raw.json"])
+def test_forced_setup_preserves_existing_raw_source(tmp_path, filename):
+    from rt.core.idempotency import compute_file_sha256
+    from rt.pipeline.setup import run_setup
+
+    audio = tmp_path / "lezione.m4a"
+    audio.write_bytes(b"audio nuovo")
+    lesson = tmp_path / "[2026-10-05] BIOCHIMICA"
+    lesson.mkdir()
+    (lesson / "info.yaml").write_text("stato: pronto_per_rielaborazione\nfile_audio: lezione.m4a\n")
+    stored_audio = lesson / audio.name
+    stored_audio.write_bytes(b"audio originale")
+    raw_source = lesson / filename
+    content = ("**[00:00 - 00:03]** Fonte originale\n" if filename.endswith(".md")
+               else '{"segments": [{"start": 0, "end": 3000, "text": "Fonte originale"}]}')
+    raw_source.write_text(content, encoding="utf-8")
+    before = [compute_file_sha256(path) for path in (raw_source, stored_audio, audio)]
+    result = run_setup(str(audio), date="2026-10-05", materia="BIOCHIMICA",
+                       dest_dir=str(tmp_path), interactive=False, mock_asr=True, force=True)
+    assert result["trascritto_json"] == (str(raw_source) if filename.endswith(".json") else None)
+    assert [compute_file_sha256(path) for path in (raw_source, stored_audio, audio)] == before
+
+
+@pytest.mark.parametrize("job_type", ["ingest_audio", "run_pipeline"])
+def test_setup_job_can_recover_published_json_without_stt(tmp_path, monkeypatch, job_type):
+    from rt.pipeline.setup import run_setup
+    from rt.services import job_handlers, pipeline_service
+    from rt.services.context import RunContext
+    from rt.services.jobs import JobInfo, job_needs_stt
+    from rt.storage import fs
+
+    audio = tmp_path / "lezione.m4a"
+    audio.write_bytes(b"audio")
+    options = dict(date="2026-10-05", materia="BIOCHIMICA", dest_dir=str(tmp_path / "lessons"))
+    assert job_needs_stt(job_type, {"inputs": [str(audio)], "options": options})
+    replace = fs.replace
+    created = []
+
+    def broken_replace(src, dst):
+        if os.path.basename(dst) == "trascritto grezzo.md":
+            raise OSError("Pubblicazione interrotta")
+        return replace(src, dst)
+
+    with monkeypatch.context() as fault:
+        fault.setattr(fs, "replace", broken_replace)
+        with pytest.raises(OSError, match="Pubblicazione interrotta"):
+            run_setup(str(audio), mock_asr=True, on_lesson_created=created.append, **options)
+
+    lesson = created[0]
+    job = JobInfo(id="setup", type=job_type, state="running", lesson_path=lesson,
+                  payload={"inputs": [str(audio)], "options": options})
+    assert not job_needs_stt(job.type, job.payload, job.lesson_path)
+    monkeypatch.setattr(pipeline_service, "transcription_unavailable_reason", lambda *_args: "Motore non disponibile")
+    monkeypatch.setattr(pipeline_service, "run_pipeline",
+                        lambda inputs, options, ctx, **_: pipeline_service.ingest_audio(inputs, options, ctx))
+    handler = getattr(job_handlers, f"{job_type}_job")
+    assert handler(job, RunContext(lesson_dir=lesson)).lesson_path == lesson
+    assert fs.isfile(os.path.join(lesson, "trascritto grezzo.md"))
+
+
+def test_setup_does_not_keep_a_partially_copied_audio(tmp_path, monkeypatch):
+    from pathlib import Path
+    from rt.pipeline.setup import run_setup
+    from rt.storage import fs
+
+    audio = tmp_path / "lezione.m4a"
+    audio.write_bytes(b"audio originale")
+    created = []
+    kwargs = dict(audio=str(audio), date="2026-10-05", materia="BIOCHIMICA", mock_asr=True,
+                  dest_dir=str(tmp_path / "lessons"), on_lesson_created=created.append)
+
+    def broken_copy(src, dst):
+        assert src == str(audio)
+        Path(dst).write_bytes(b"audio")
+        raise OSError("Copia interrotta")
+
+    with monkeypatch.context() as fault:
+        fault.setattr(fs, "copy2", broken_copy)
+        with pytest.raises(OSError, match="Copia interrotta"):
+            run_setup(**kwargs)
+    assert not (Path(created[0]) / audio.name).exists()
+    result = run_setup(**kwargs)
+    assert result["lesson_dir"] == created[0]
+    assert Path(result["audio_files"][0]).read_bytes() == audio.read_bytes() == b"audio originale"
+
+
+def test_setup_recovers_a_legacy_import_with_json_but_without_copied_audio(tmp_path):
+    from pathlib import Path
+    from rt.core.idempotency import compute_file_sha256
+    from rt.pipeline.setup import run_setup
+
+    audio = tmp_path / "lezione.m4a"
+    audio.write_bytes(b"audio originale")
+    lesson = tmp_path / "[2026-10-05] BIOCHIMICA"
+    lesson.mkdir()
+    (lesson / "info.yaml").write_text("stato: in_attesa_di_trascrizione\n", encoding="utf-8")
+    raw_source = lesson / "trascritto grezzo.json"
+    raw_source.write_text('{"segments": [{"start": 0, "end": 3000, "text": "Fonte originale"}]}', encoding="utf-8")
+    before = compute_file_sha256(raw_source)
+
+    result = run_setup(str(audio), date="2026-10-05", materia="BIOCHIMICA",
+                       dest_dir=str(tmp_path), interactive=False, mock_asr=True)
+    assert result["lesson_dir"] == str(lesson)
+    assert Path(result["audio_files"][0]).read_bytes() == audio.read_bytes() == b"audio originale"
+    assert compute_file_sha256(raw_source) == before
+    assert "Fonte originale" in Path(result["trascritto_md"]).read_text(encoding="utf-8")

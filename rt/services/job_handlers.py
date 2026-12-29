@@ -7,7 +7,7 @@ import dataclasses
 from typing import Any, Dict, Optional
 
 from rt.services.context import RunContext
-from rt.services.jobs import JobInfo, JobState, json_safe
+from rt.services.jobs import JobInfo, JobState, job_needs_stt, json_safe
 from rt.services.worker import JobOutcome, register_handler
 
 RUN_PIPELINE = "run_pipeline"
@@ -72,11 +72,11 @@ def run_pipeline_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
     if is_audio_input(inputs) and job.lesson_path and fs.isdir(job.lesson_path):
         # Ripresa dopo una decisione (es. scaletta approvata): la lezione è già stata creata
         # dall'audio, si riparte da lì invece di rifare il setup sulla stessa cartella.
-        # Se invece il setup si è fermato prima della trascrizione, serve riprendere il setup.
+        # Un setup interrotto si riprende dall'audio o dal JSON già pubblicato.
         from rt.pipeline.setup import _resumable_setup_folder
         if not _resumable_setup_folder(job.lesson_path):
             inputs = [job.lesson_path]
-    if is_audio_input(inputs):
+    if is_audio_input(inputs) and job_needs_stt(job.type, job.payload, job.lesson_path):
         reason = transcription_unavailable_reason(options.mock, options.skip_transcribe)
         if reason:
             raise TranscriptionUnavailable(reason)

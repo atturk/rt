@@ -797,12 +797,15 @@ def job_needs_stt(job_type: str, payload: Optional[Dict[str, Any]], lesson_path:
     from rt.services.pipeline_service import is_audio_input
     if not is_audio_input(payload.get("inputs") or []):
         return False
-    if job_type == "run_pipeline" and lesson_path:
-        # ripresa dopo una decisione: la lezione esiste già, la trascrizione è fatta
-        # (se è rimasta ai soli metadati provvisori va invece ritrascritta).
+    if lesson_path:
         from rt.pipeline.setup import _resumable_setup_folder
         from rt.storage import fs
-        return not fs.isdir(lesson_path) or _resumable_setup_folder(lesson_path)
+        if fs.isdir(lesson_path):
+            if _resumable_setup_folder(lesson_path, require_transcript=True):
+                return False
+            if job_type == "run_pipeline":
+                # Dopo una decisione si riparte dalla lezione; prima del JSON serve ancora STT.
+                return _resumable_setup_folder(lesson_path)
     return True
 
 
