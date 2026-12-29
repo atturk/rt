@@ -18,8 +18,8 @@ export function SetupIncompleteNotice({ text, className }: { text: string; class
       data-testid="setup-incomplete"
       className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-warning-soft px-3 py-2.5 text-sm text-warning', className)}
     >
-      <p className="min-w-0 flex-1">{text}</p>
-      <Link to={SETUP_PATH} className={buttonVariants({ variant: 'default', size: 'sm' })} data-testid="setup-incomplete-link">
+      <p className="min-w-0 flex-1 basis-64">{text}</p>
+      <Link to={SETUP_PATH} className={cn(buttonVariants({ size: 'sm' }), 'min-h-(--control-size) max-w-full whitespace-normal text-center')} data-testid="setup-incomplete-link">
         <Wand2 className="size-4" aria-hidden />
         Completa la configurazione
       </Link>

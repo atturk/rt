@@ -231,11 +231,11 @@ const softFieldDanger = 'border-danger focus-within:border-danger'
 const softLabel = 'text-[11px] leading-none text-muted-foreground'
 const softInput =
   'w-full min-w-0 border-0 bg-transparent p-0 text-body text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-50'
-const pillField =
-  'inline-flex h-10 cursor-text items-center gap-2 rounded-full border-[1.5px] border-transparent bg-muted px-3.5 transition-[background-color,border-color,box-shadow] focus-within:border-link focus-within:bg-card focus-within:shadow-[0_0_0_4px_var(--primary)] motion-reduce:transition-none'
-const pillInput = 'border-0 bg-transparent p-0 text-body tabular-nums text-foreground outline-none disabled:opacity-50'
+const dateTimeField =
+  'inline-flex h-(--control-size) max-w-full cursor-text items-center gap-2 rounded-lg border-[1.5px] border-transparent bg-muted px-3.5 transition-[background-color,border-color,box-shadow] focus-within:border-link focus-within:bg-card focus-within:shadow-[0_0_0_4px_var(--primary)] motion-reduce:transition-none'
+const dateTimeInput = 'min-w-0 border-0 bg-transparent p-0 text-body tabular-nums text-foreground outline-none disabled:opacity-50'
 const quickChip =
-  'inline-flex h-7 max-w-full cursor-pointer items-center truncate rounded-full bg-muted px-2.5 text-meta text-foreground transition-colors hover:bg-primary hover:text-primary-foreground disabled:opacity-50'
+  'inline-flex h-(--control-size) max-w-full cursor-pointer items-center truncate rounded-full bg-muted px-2.5 text-meta text-foreground transition-colors hover:bg-primary hover:text-primary-foreground disabled:opacity-50'
 
 /**
  * Popup Nuova lezione (4.2.5 con wireframe RT-import.html):
@@ -841,7 +841,7 @@ export function NewLessonDialog({
       >
       <form onSubmit={submit} aria-label="Nuova lezione" noValidate>
         <SetupIncompleteNotice
-          className="mb-4"
+          className="my-4"
           text="Mancano ancora la chiave e i modelli: RT può caricare e trascrivere la lezione, ma si ferma prima della scaletta."
         />
         {/* Input file principale (audio, zip, o materiali) */}
@@ -1254,7 +1254,7 @@ export function NewLessonDialog({
                           </span>
                         </div>
                         {h.is_recorded && (
-                          <Check className="size-3.5 text-emerald-600 shrink-0 ml-1" />
+                          <Check className="size-3.5 text-success shrink-0 ml-1" />
                         )}
                         {!h.is_recorded && h.status === 'annullata' && (
                           <Ban className="size-3.5 text-muted-foreground shrink-0 ml-1" aria-hidden />
@@ -1321,12 +1321,12 @@ export function NewLessonDialog({
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <label className={cn(pillField, conflict && softFieldDanger)}>
+                <label className={cn(dateTimeField, conflict && softFieldDanger)}>
                   <CalendarDays className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="sr-only">Data</span>
                   {date === today() && <span className="text-meta text-muted-foreground" aria-hidden>oggi ·</span>}
                   <input
-                    className={pillInput}
+                    className={dateTimeInput}
                     type="date"
                     value={date}
                     required
@@ -1335,11 +1335,11 @@ export function NewLessonDialog({
                     onChange={(e) => { setDate(e.target.value); clearConflict() }}
                   />
                 </label>
-                <label className={cn(pillField, conflict && softFieldDanger)}>
+                <label className={cn(dateTimeField, conflict && softFieldDanger)}>
                   <Clock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="sr-only">Ora</span>
                   <input
-                    className={pillInput}
+                    className={dateTimeInput}
                     type="time"
                     value={time}
                     disabled={busy}
