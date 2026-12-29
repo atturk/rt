@@ -58,8 +58,8 @@ def _row(row: StudyUnit) -> dict:
             "status_at": _at(row.status_at), "last_read_at": _at(row.last_read_at)}
 
 
-def list_units(lesson_id: int) -> list[dict]:
-    with read_scope(get_database()) as session:
+def list_units(lesson_id: int, *, db=None) -> list[dict]:
+    with read_scope(db or get_database()) as session:
         return [_row(row) for row in session.scalars(select(StudyUnit).where(
             StudyUnit.lesson_id == lesson_id).order_by(StudyUnit.unit_id))]
 

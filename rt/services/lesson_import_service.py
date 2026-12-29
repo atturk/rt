@@ -14,7 +14,7 @@ from rt.core.lesson_paths import lesson_path
 from rt.db.engine import get_database
 from rt.db.models import Lesson
 from rt.db.repositories import LessonRepository
-from rt.db.session import session_scope
+from rt.db.session import read_scope, session_scope
 from rt.services.lesson_service import lessons_root, work_dir
 from rt.storage import fs
 from rt.storage.export import PREVIEW_README, PREVIEW_SUFFIX
@@ -102,9 +102,13 @@ def _identity(info: dict) -> dict:
 
 
 def _archive_info(zipped: zipfile.ZipFile, name: str) -> dict:
+    return _parse_archive_info(zipped.read(name))
+
+
+def _parse_archive_info(content: bytes) -> dict:
     import yaml
     try:
-        info = yaml.safe_load(zipped.read(name).decode("utf-8"))
+        info = yaml.safe_load(content.decode("utf-8"))
     except (yaml.YAMLError, UnicodeDecodeError):
         raise Invalid("invalid_archive", "info.yaml dell'archivio illeggibile.")
     return info if isinstance(info, dict) else {}
@@ -174,16 +178,206 @@ def _remove_lesson(lesson_id: int) -> None:
     delete_lesson(lesson_id, resolve_lesson_dir(lesson_id))
 
 
+def validate_snapshot_paths(folder: str, names: list[str]) -> None:
+    from pathlib import PureWindowsPath
+
+    def valid_part(part):
+        return (part and part not in {".", ".."} and part.rstrip(" .") == part
+                and not PureWindowsPath(part).is_reserved()
+                and not any(char in '/\\<>:"|?*' or ord(char) < 32 for char in part))
+
+    if not valid_part(folder) or folder.startswith("."):
+        raise Invalid("invalid_archive", "Nome della cartella della lezione non valido.")
+    if ("info.yaml" not in names or len(names) != len({name.casefold() for name in names})
+            or any(not all(valid_part(part) for part in name.split("/")) for name in names)
+            or any(name.split("/")[0].casefold() in {"_state", "rt-export.json"} for name in names)):
+        raise Invalid("invalid_archive", "Nomi dei file della lezione mancanti o non validi.")
+
+
+def _selective_conflicts(session, target: str, incoming: dict) -> list[dict]:
+    from sqlalchemy import select
+    from rt.db.models import Job, LessonFile
+    from rt.services.document_edit_lease import is_being_edited
+    from rt.services.jobs import ACTIVE_STATES
+
+    conflicts = []
+    same_path = False
+    for row in session.scalars(select(Lesson).order_by(Lesson.id)):
+        occupies_target = row.path.casefold() == target.casefold()
+        same_path |= occupies_target
+        identity = _identity({"data": row.data, "materia": row.materia, "docente": row.docente})
+        candidate = bool(incoming["data"] and incoming["materia"] and all(
+            identity[key] == incoming[key] for key in ("data", "materia")))
+        if candidate and row.storage == fs.STORAGE_DB:
+            content = session.scalar(select(LessonFile.content).where(
+                LessonFile.lesson_id == row.id, LessonFile.name == "info.yaml"))
+            if content:
+                try:
+                    identity = _identity({**identity, **_parse_archive_info(content)})
+                except Invalid:
+                    pass
+        candidate = candidate and all(
+            not identity[key] or not incoming[key] or identity[key] == incoming[key]
+            for key in ("data", "materia", "docente", "ora"))
+        if not (occupies_target or candidate):
+            continue
+        reason = "Lezione già presente."
+        replaceable = (candidate and row.storage == fs.STORAGE_DB and row.path == os.path.realpath(row.path)
+                       and not os.path.lexists(row.path))
+        if not replaceable:
+            reason = "Percorso già usato da un’altra lezione." if not candidate else "La lezione è in una cartella."
+        elif is_being_edited(session, row.id) or session.scalar(select(Job.id).where(
+                Job.lesson_path == row.path, Job.state.in_(ACTIVE_STATES)).limit(1)) is not None:
+            replaceable = False
+            reason = "La lezione è in modifica o in lavorazione."
+        conflicts.append({"id": row.id, "cartella": row.folder_name, "titolo": row.titolo,
+                          "docente": row.docente, "ora": identity["ora"],
+                          "motivo": reason, "sostituibile": replaceable,
+                          "collegamenti_locali": len(_calendar_links(session, row.id))})
+    if not same_path and os.path.lexists(target):
+        conflicts.append({"id": None, "cartella": incoming["folder_name"],
+                          "motivo": "Esiste già un file o una cartella con questo nome.", "sostituibile": False})
+    return conflicts
+
+
+def preview_selective_import(folder: str, info: Optional[bytes]) -> list[dict]:
+    validate_snapshot_paths(folder, ["info.yaml"] if info else [])
+    incoming = {**_identity(_parse_archive_info(info)), "folder_name": folder}
+    db = get_database(migrate=False)
+    if db is None or db.engine.dialect.name != "sqlite":
+        raise Conflict("setup_required", "Apri RT con un database SQLite aggiornato e riprova.")
+    target = os.path.join(os.path.realpath(lessons_root()), folder)
+    with read_scope(db) as session:
+        return _selective_conflicts(session, target, incoming)
+
+
+def _save_local_lesson(db, row):
+    from rt.services.study_progress_service import list_units
+    from rt.storage.export import lesson_file_names, write_lesson_snapshot
+
+    directory = os.path.join(fs.data_dir(db), "backups")
+    os.makedirs(directory, exist_ok=True)
+
+    def files():
+        media_root = os.path.realpath(fs.media_dir(db)) + os.sep
+        for name, path in sorted(lesson_file_names(row.path).items()):
+            real = fs.real_path(path)
+            if real is not None:
+                if not os.path.realpath(real).startswith(media_root):
+                    raise Conflict("unsafe_media_path", "Il percorso di un file media locale non è valido.")
+                yield name, real
+            else:
+                with fs.open(path, "rb") as stream:
+                    yield name, stream.read()
+
+    with tempfile.NamedTemporaryFile(prefix=f"prima-del-ripristino-lezione-{row.id}-", suffix=".part",
+                                     dir=directory, delete=False) as output:
+        temporary = output.name
+        try:
+            write_lesson_snapshot(row.folder_name, files(), list_units(row.id, db=db), output)
+            output.close()
+            archive = temporary.removesuffix(".part") + ".rt"
+            os.replace(temporary, archive)
+            return archive
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+
+
+def _import_selective(db, target, incoming, staging, names, study, replace_id):
+    from contextlib import ExitStack
+    from sqlalchemy import delete, select
+    from rt.core.process_lock import LessonBusy, lesson_work_lock
+    from rt.db.models import LessonFile, LessonSummaryCache, StudyUnit
+    from rt.db.sync import sync_lesson
+    from rt.pipeline.ledger import load_ledger
+    from rt.services.study_progress_service import restore_units
+
+    load_ledger(staging, strict=True, _migrate=False)
+    added_media, old_media = [], []
+    backup = None
+    with ExitStack() as locks:
+        try:
+            with session_scope(db) as session:
+                conflicts = _selective_conflicts(session, target, incoming)
+                replacement = next((entry for entry in conflicts if entry["id"] == replace_id and
+                                    entry["sostituibile"]), None)
+                if (replace_id is not None and replacement is None) or (replace_id is None and conflicts):
+                    raise Conflict("selective_import_conflict",
+                                   "La lezione è in conflitto con i dati locali. Controlla l’anteprima.",
+                                   conflicts)
+                if replacement:
+                    row = session.get(Lesson, replace_id)
+                    target = row.path
+                    try:
+                        locks.enter_context(lesson_work_lock(target))
+                    except LessonBusy as exc:
+                        raise Conflict("lesson_busy", "La lezione è già in lavorazione.") from exc
+                    backup = _save_local_lesson(db, row)
+                    old_media = list(session.scalars(select(LessonFile.media_path).where(
+                        LessonFile.lesson_id == row.id, LessonFile.media_path.is_not(None))))
+                    for model in (LessonFile, LessonSummaryCache):
+                        session.execute(delete(model).where(model.lesson_id == row.id))
+                    if isinstance(study, list):
+                        session.execute(delete(StudyUnit).where(StudyUnit.lesson_id == row.id))
+                else:
+                    row = LessonRepository(session).get_or_create(target)
+                    row.storage = fs.STORAGE_DB
+                    session.flush()
+                for name in names:
+                    fs.copy_import_file(os.path.join(staging, *name.split("/")), lesson_path(target, name),
+                                        row.id, added_media)
+                synced = sync_lesson(session, target, strict_ledger=True, migrate_review=False)
+                if synced is None or synced.id != row.id:
+                    raise Invalid("invalid_archive", "Metadati della lezione importata mancanti o non validi.")
+                restore_units(session, row.id, study)
+                lesson_id = row.id
+        except BaseException:
+            fs.forget(target)
+            for path in added_media + ([backup] if backup else []):
+                if os.path.isfile(path):
+                    os.unlink(path)
+            raise
+        if old_media:
+            _cleanup_replaced_media(db, old_media)
+    return lesson_id
+
+
+def _cleanup_replaced_media(db, old_media):
+    import logging
+    from sqlalchemy import select
+    from rt.db.models import LessonFile
+
+    root = os.path.realpath(fs.media_dir(db))
+    with session_scope(db) as session:
+        referenced = {os.path.realpath(os.path.join(root, name)) for name in session.scalars(
+            select(LessonFile.media_path).where(LessonFile.media_path.is_not(None)))}
+        for name in set(old_media):
+            path = os.path.join(root, name)
+            if os.path.realpath(path) != path or not path.startswith(root + os.sep) or path in referenced:
+                continue
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                logging.getLogger(__name__).warning("Media della lezione da rimuovere (%s): %s", path, exc)
+
+
 def import_archive(archive: Union[str, BinaryIO], on_existing: str = "ask",
-                   replace_id: Optional[int] = None, is_sample: bool = False) -> int:
+                   replace_id: Optional[int] = None, is_sample: bool = False, *, selective: bool = False) -> int:
     """Importa un export completo. Se la lezione c'è già (vedi _same_lesson):
     on_existing="ask" la rifiuta con LessonAlreadyPresent; "replace" sostituisce per intero
     la lezione replace_id (file, scaletta, stato dello studio), con ripristino automatico se
-    qualcosa va storto; "keep" la importa accanto, se il nome della cartella è libero."""
+    qualcosa va storto; "keep" la importa accanto, se il nome della cartella è libero.
+    Per le raccolte, selective=True aggiorna soltanto la lezione locale indicata da replace_id
+    oppure crea una nuova lezione se l'anteprima non rileva conflitti."""
     if on_existing not in EXISTING_ACTIONS:
         raise Invalid("invalid_decision", "Scelta non valida per una lezione già presente.")
     root = lessons_root()
-    db = get_database()
+    db = get_database(migrate=False) if selective else get_database()
+    if selective and (db is None or db.engine.dialect.name != "sqlite"):
+        raise Conflict("setup_required", "Apri RT con un database SQLite aggiornato e riprova.")
     if db is None:
         raise Conflict("setup_required", "Database non disponibile: impossibile importare.")
     with zipfile.ZipFile(archive) as zipped:
@@ -212,33 +406,36 @@ def import_archive(archive: Union[str, BinaryIO], on_existing: str = "ask",
             raise Invalid("invalid_archive", "File non dichiarati nel manifesto.")
         if not declared or not f"{folder}/info.yaml" in declared or set(declared) - set(names):
             raise Invalid("invalid_archive", "Archivio incompleto: manca info.yaml o un file dichiarato.")
+        relatives = [name[len(folder) + 1:] for name in declared]
+        if selective:
+            validate_snapshot_paths(folder, relatives)
         incoming = {**_identity(_archive_info(zipped, f"{folder}/info.yaml")), "folder_name": folder}
 
         target = os.path.join(os.path.realpath(root), folder)
-        with session_scope(db) as session:
-            existing = LessonRepository(session).get_by_path(target)
-            if existing is not None and existing.storage != fs.STORAGE_DB and not os.path.lexists(target):
-                # Riga orfana: la cartella della lezione non esiste più. Non blocca l'import.
-                from rt.services.lesson_delete_service import purge_lesson_records
-                purge_lesson_records(session, existing)
-                session.delete(existing)
-                session.flush()
-                existing = None
-            folder_taken = existing is not None or os.path.lexists(target)
-            existing_id = existing.id if existing is not None else None
-            match = _same_lesson(session, target, incoming)
-        if match is None and folder_taken:
-            # Cartella con lo stesso nome ma fuori dal database: non è una lezione da rimpiazzare.
-            raise Conflict("duplicate_lesson", f"La lezione {folder} esiste già.")
         replacing = None
-        if match is not None:
-            if on_existing == "replace" and replace_id == match["lesson_id"]:
-                replacing = match
-            elif not (on_existing == "keep" and not folder_taken):
-                raise LessonAlreadyPresent(match, incoming, can_keep_both=not folder_taken)
-            if replacing and folder_taken and existing_id != match["lesson_id"]:
+        if not selective:
+            with session_scope(db) as session:
+                existing = LessonRepository(session).get_by_path(target)
+                if existing is not None and existing.storage != fs.STORAGE_DB and not os.path.lexists(target):
+                    # Riga orfana: la cartella della lezione non esiste più. Non blocca l'import.
+                    from rt.services.lesson_delete_service import purge_lesson_records
+                    purge_lesson_records(session, existing)
+                    session.delete(existing)
+                    session.flush()
+                    existing = None
+                folder_taken = existing is not None or os.path.lexists(target)
+                existing_id = existing.id if existing is not None else None
+                match = _same_lesson(session, target, incoming)
+            if match is None and folder_taken:
                 raise Conflict("duplicate_lesson", f"La lezione {folder} esiste già.")
-        staging_base = work_dir()
+            if match is not None:
+                if on_existing == "replace" and replace_id == match["lesson_id"]:
+                    replacing = match
+                elif not (on_existing == "keep" and not folder_taken):
+                    raise LessonAlreadyPresent(match, incoming, can_keep_both=not folder_taken)
+                if replacing and folder_taken and existing_id != match["lesson_id"]:
+                    raise Conflict("duplicate_lesson", f"La lezione {folder} esiste già.")
+        staging_base = fs.data_dir(db) if selective else work_dir()
         os.makedirs(staging_base, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="rt-import-", dir=staging_base) as staging:
             for name, row in declared.items():
@@ -255,6 +452,8 @@ def import_archive(archive: Union[str, BinaryIO], on_existing: str = "ask",
                         output.write(chunk)
                 if digest.hexdigest() != row.get("sha256"):
                     raise Invalid("invalid_archive", "Checksum dei file non corrispondente.")
+            if selective:
+                return _import_selective(db, target, incoming, staging, relatives, manifest.get("study"), replace_id)
             # La lezione da rimpiazzare si toglie solo dopo che l'archivio ha passato ogni
             # controllo, e prima se ne fa una copia completa per poterla rimettere.
             backup, links = None, []

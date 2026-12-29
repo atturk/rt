@@ -306,7 +306,7 @@ def _media_abspath(t: DbTarget, media_path: str) -> str:
     return os.path.join(media_dir(t.db), media_path)
 
 
-def _new_media_name(s, t: DbTarget, rel: str) -> str:
+def _new_media_name(s, t: DbTarget, rel: str, *, reserve_shared: bool = False) -> str:
     from sqlalchemy import select
     from rt.db.models import LessonFile
     base = os.path.basename(rel) or "file"
@@ -314,7 +314,10 @@ def _new_media_name(s, t: DbTarget, rel: str) -> str:
     taken = set(s.scalars(select(LessonFile.media_path).where(LessonFile.lesson_id == t.lesson_id,
                                                               LessonFile.media_path.is_not(None))))
     candidate, n = f"L{t.lesson_id}_{base}", 2
-    while candidate in taken or os.path.exists(_media_abspath(t, candidate)):
+    exists = os.path.lexists if reserve_shared else os.path.exists
+    while (candidate in taken or exists(_media_abspath(t, candidate))
+           or (reserve_shared and s.scalar(select(LessonFile.id).where(
+               LessonFile.media_path == candidate).limit(1)) is not None)):
         candidate, n = f"L{t.lesson_id}_{stem}_{n}{ext}", n + 1
     return candidate
 
@@ -405,7 +408,7 @@ def _append(t: DbTarget, delta: bytes) -> None:
             _write_text_row(s, t, existing + delta, row=row, now=now)
 
 
-def _register_media_file(t: DbTarget, real_file: str, move: bool) -> None:
+def _register_media_file(t: DbTarget, real_file: str, move: bool, *, created_media=None) -> None:
     """Porta un file reale (anche grande) nella cartella media senza caricarlo in memoria."""
     from rt.db.models import LessonFile
     h = hashlib.sha256()
@@ -419,11 +422,23 @@ def _register_media_file(t: DbTarget, real_file: str, move: bool) -> None:
             row = LessonFile(lesson_id=t.lesson_id, name=t.rel)
             s.add(row)
         if not row.media_path:
-            row.media_path = _new_media_name(s, t, t.rel)
+            row.media_path = _new_media_name(s, t, t.rel, reserve_shared=created_media is not None)
         target = _media_abspath(t, row.media_path)
         if os.path.abspath(real_file) != os.path.abspath(target):
             os.makedirs(os.path.dirname(target), exist_ok=True)
-            if move:
+            if created_media is not None:
+                # La transazione del chiamante può fallire anche dopo la copia.
+                import tempfile
+                with tempfile.NamedTemporaryFile(dir=os.path.dirname(target), delete=False) as output:
+                    temporary = output.name
+                try:
+                    shutil.copyfile(real_file, temporary)
+                    os.replace(temporary, target)
+                    created_media.append(target)
+                finally:
+                    if os.path.exists(temporary):
+                        os.unlink(temporary)
+            elif move:
                 shutil.move(real_file, target)
             else:
                 shutil.copy2(real_file, target)
@@ -766,6 +781,17 @@ def rmtree(path, ignore_errors: bool = False) -> None:
             os.remove(_media_abspath(t, m))
         except FileNotFoundError:
             pass
+
+
+def copy_import_file(src: str, dst: str, lesson_id: int, created_media: List[str]) -> None:
+    """Copia un file preparato nella lezione DB della transazione di importazione."""
+    target = resolve(dst)
+    if target is None or target.lesson_id != lesson_id or not target.rel:
+        raise ValueError("Percorso di destinazione della lezione non valido.")
+    if is_media_name(target.rel):
+        _register_media_file(target, src, move=False, created_media=created_media)
+    else:
+        _store(target, _read_real(src))
 
 
 def copyfile(src, dst) -> None:

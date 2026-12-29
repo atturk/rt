@@ -83,10 +83,10 @@ def phase_runs_from_files(lesson_dir: str) -> Dict[str, Dict[str, Any]]:
     return runs
 
 
-def issues_from_files(lesson_dir: str) -> Dict[str, Dict[str, Any]]:
+def issues_from_files(lesson_dir: str, *, migrate_review: bool = True) -> Dict[str, Dict[str, Any]]:
     from rt.pipeline.review import load_science_issues
     try:
-        issues = load_science_issues(lesson_dir)
+        issues = load_science_issues(lesson_dir, _migrate=migrate_review)
     except Exception as exc:
         logger.warning("science_issues.json illeggibile in %s: %s", lesson_dir, exc)
         return {}
@@ -130,7 +130,8 @@ def import_ledger(session: Session, lesson: Lesson, lesson_dir: str, force: bool
     return True
 
 
-def sync_lesson(session: Session, lesson_dir: str, *, strict_ledger: bool = False) -> Optional[Lesson]:
+def sync_lesson(session: Session, lesson_dir: str, *, strict_ledger: bool = False,
+                migrate_review: bool = True) -> Optional[Lesson]:
     """Porta nel DB lo stato dei file di una lezione. None se non è una lezione."""
     fields = lesson_fields_from_files(lesson_dir)
     if fields is None:
@@ -141,7 +142,7 @@ def sync_lesson(session: Session, lesson_dir: str, *, strict_ledger: bool = Fals
         fields = {**fields, "is_sample": True, "materia": "", "docente": ""}
     repo.update_fields(lesson, fields)
     PhaseRunRepository(session).replace_for_lesson(lesson, phase_runs_from_files(lesson_dir))
-    IssueRepository(session).replace_for_lesson(lesson, issues_from_files(lesson_dir))
+    IssueRepository(session).replace_for_lesson(lesson, issues_from_files(lesson_dir, migrate_review=migrate_review))
     import_ledger(session, lesson, lesson_dir, strict=strict_ledger)
     from rt.db.llm_calls import import_log_if_empty
     import_log_if_empty(session, lesson)

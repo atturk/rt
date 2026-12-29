@@ -289,7 +289,7 @@ def _create_fresh_schema(engine: Engine, head_rev: str) -> None:
         conn.execute(text("INSERT INTO alembic_version (version_num) VALUES (:rev)"), {"rev": head_rev})
 
 
-def open_database(url: str, create: bool = True) -> Database:
+def open_database(url: str, create: bool = True, *, migrate: bool = True) -> Database:
     """Apre il DB applicando le migrazioni pendenti; solleva DatabaseUnavailable se non riesce.
     Le migrazioni girano sotto un file lock accanto al file SQLite, così due processi rt
     avviati insieme non migrano in parallelo; se è già tutto aggiornato il lock non si prende
@@ -304,6 +304,10 @@ def open_database(url: str, create: bool = True) -> Database:
         fast_head = _fast_head_revision()
         if fast_head is not None and _fast_current_revision(engine) == fast_head:
             return Database(url=url, engine=engine, sessions=sessionmaker(bind=engine, expire_on_commit=False))
+        if not migrate:
+            if fast_head is None and current_revision(engine) == head_revision():
+                return Database(url=url, engine=engine, sessions=sessionmaker(bind=engine, expire_on_commit=False))
+            raise RuntimeError("Il database locale deve essere aggiornato. Apri RT e riprova.")
         if fast_head is not None and not _has_user_tables(engine):
             lock = migration_lock_path(url)
             if lock:
@@ -351,11 +355,12 @@ def current_database_url() -> Optional[str]:
     return _url_cache[key]
 
 
-def get_database(create: bool = False, url: Optional[str] = None) -> Optional[Database]:
+def get_database(create: bool = False, url: Optional[str] = None, *, migrate: bool = True) -> Optional[Database]:
     """Database pronto all'uso, oppure None se disattivato, assente (e create=False) o rotto.
 
     create=True applica le migrazioni (e crea il file SQLite); senza, un DB con migrazioni
-    arretrate viene aggiornato solo se esiste già. Il risultato è in cache per processo."""
+    arretrate viene aggiornato solo se esiste già. Con migrate=False serve uno schema
+    già aggiornato. Il risultato è in cache per processo."""
     try:
         url = url or current_database_url()
     except Exception as exc:  # config illeggibile: il chiamante decide cosa fare senza DB
@@ -371,7 +376,7 @@ def get_database(create: bool = False, url: Optional[str] = None) -> Optional[Da
         if path and not os.path.isfile(path) and not create:
             return None
         try:
-            db = open_database(url)
+            db = open_database(url) if migrate else open_database(url, migrate=False)
         except DatabaseUnavailable as exc:
             _warn_once(url, f"Database non disponibile: {exc.cause}")
             return None

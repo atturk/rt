@@ -25,6 +25,7 @@ import os
 import shutil
 import subprocess
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -817,12 +818,22 @@ def _validate_manifest(manifest):
         raise BackupError('Il backup viene da una versione di RT più recente: aggiorna RT prima.')
     if manifest.get('database') not in {'rt.db', 'rt.pgdump'}:
         raise BackupError('Database del backup non valido.')
-    for entry in (manifest.get('media') or []) + (manifest.get('archivio') or []):
-        rel = entry.get('path', '').replace('\\', '/')
-        if not rel or rel.startswith('/') or ':' in rel or '..' in rel.split('/'):
-            raise BackupError('Percorso non sicuro nel manifest del backup.')
-        if not re.fullmatch('[a-f0-9]{64}', entry.get('sha256', '')):
-            raise BackupError('Hash non valido nel manifest del backup.')
+    for key in ('media', 'archivio'):
+        entries = manifest.get(key)
+        if entries is None:
+            continue
+        if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
+            raise BackupError('Elenco dei file non valido nel manifest del backup.')
+        for entry in entries:
+            rel = entry.get('path')
+            if not isinstance(rel, str) or not rel:
+                raise BackupError('Percorso non valido nel manifest del backup.')
+            rel = rel.replace('\\', '/')
+            if rel.startswith('/') or ':' in rel or '..' in rel.split('/'):
+                raise BackupError('Percorso non sicuro nel manifest del backup.')
+            sha = entry.get('sha256')
+            if not isinstance(sha, str) or not re.fullmatch('[a-f0-9]{64}', sha):
+                raise BackupError('Hash non valido nel manifest del backup.')
 
 
 def inspect_backup_zip(source):
@@ -830,30 +841,215 @@ def inspect_backup_zip(source):
     import zipfile
     try:
         with zipfile.ZipFile(source) as archive:
-            names = archive.namelist()
-            for name in names:
-                rel = name.replace('\\', '/')
-                if rel.startswith('/') or ':' in rel or '..' in rel.split('/'):
-                    raise BackupError(f'Percorso non sicuro nell’archivio di backup: {name}')
-            manifests = [name for name in names if name.count('/') == 1 and name.startswith(BACKUP_PREFIX) and name.endswith('/' + MANIFEST)]
-            if len(manifests) != 1:
-                raise BackupError('Nessun backup valido nello zip.')
-            if archive.getinfo(manifests[0]).file_size > 16 * 1024 * 1024:
-                raise BackupError('Manifest del backup troppo grande.')
-            manifest = json.loads(archive.read(manifests[0]))
-            _validate_manifest(manifest)
-            prefix = manifests[0].rsplit('/', 1)[0]
-            if prefix + '/' + manifest['database'] not in names:
-                raise BackupError('Database mancante nel backup.')
-            if manifest['database'] == 'rt.db':
-                with archive.open(prefix + '/rt.db') as stream:
-                    if stream.read(16) != b'SQLite format 3\x00':
-                        raise BackupError('Database SQLite del backup non valido.')
+            manifest, _ = _read_backup_zip(archive)
             return manifest
     except BackupError:
         raise
     except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile) as exc:
         raise BackupError('Il file non contiene un backup valido di RT.') from exc
+
+
+def _read_backup_zip(archive):
+    names = archive.namelist()
+    for name in names:
+        rel = name.replace('\\', '/')
+        if rel.startswith('/') or ':' in rel or '..' in rel.split('/'):
+            raise BackupError(f'Percorso non sicuro nell’archivio di backup: {name}')
+    manifests = [name for name in names if name.count('/') == 1 and name.startswith(BACKUP_PREFIX)
+                 and name.endswith('/' + MANIFEST)]
+    if len(manifests) != 1:
+        raise BackupError('Nessun backup valido nello zip.')
+    if archive.getinfo(manifests[0]).file_size > 16 * 1024 * 1024:
+        raise BackupError('Manifest del backup troppo grande.')
+    manifest = json.loads(archive.read(manifests[0]))
+    _validate_manifest(manifest)
+    prefix = manifests[0].rsplit('/', 1)[0]
+    if prefix + '/' + manifest['database'] not in names:
+        raise BackupError('Database mancante nel backup.')
+    if manifest['database'] == 'rt.db':
+        with archive.open(prefix + '/rt.db') as stream:
+            if stream.read(16) != b'SQLite format 3\x00':
+                raise BackupError('Database SQLite del backup non valido.')
+    return manifest, prefix
+
+
+@contextmanager
+def _collection_copy(source):
+    import tempfile
+    import zipfile
+    from pathlib import Path
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlalchemy.orm import sessionmaker
+    from rt.db.engine import Database
+
+    with tempfile.TemporaryDirectory(prefix="rt-raccolta-") as directory:
+        try:
+            zipped = zipfile.ZipFile(os.path.expanduser(source))
+        except (OSError, zipfile.BadZipFile) as exc:
+            raise BackupError("Il file non contiene una raccolta di RT.") from exc
+        with zipped as archive:
+            try:
+                manifest, prefix = _read_backup_zip(archive)
+                if manifest.get("segreti") is not False or manifest["database"] != "rt.db":
+                    raise BackupError("Per ripristinare una lezione usa una raccolta SQLite creata con «Esporta tutto».")
+                names = archive.namelist()
+                if len(names) != len(set(names)):
+                    raise BackupError("La raccolta contiene file duplicati.")
+                path = os.path.join(directory, "rt.db")
+                with archive.open(f"{prefix}/rt.db") as stream, open(path, "wb") as output:
+                    shutil.copyfileobj(stream, output, length=1 << 20)
+                _verify_restore_sqlite(path)
+            except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile) as exc:
+                raise BackupError("Impossibile leggere il database della raccolta.") from exc
+            # Le migrazioni storiche possono consultare file o aggiornare la configurazione locale.
+            url = f"sqlite:///{Path(path).as_uri()}?mode=ro&immutable=1&uri=true"
+            engine = create_engine(url)
+            db = Database(url=url, engine=engine, sessions=sessionmaker(bind=engine))
+            try:
+                yield db, archive, manifest, directory
+            except SQLAlchemyError as exc:
+                raise BackupError("Impossibile leggere i dati della lezione nella raccolta.") from exc
+            finally:
+                engine.dispose()
+
+
+def _collection_lesson(row):
+    return {"id": row.id, "cartella": row.folder_name, "data": row.data, "materia": row.materia,
+            "docente": row.docente, "titolo": row.titolo, "ripristinabile": row.storage == "db"}
+
+
+def _collection_lessons(session):
+    from sqlalchemy import inspect, literal, select
+    from rt.db.models import Lesson
+
+    columns = {column["name"] for column in inspect(session.connection()).get_columns("lessons")}
+    teacher = Lesson.docente if "docente" in columns else literal("").label("docente")
+    return select(Lesson.id, Lesson.folder_name, Lesson.data, Lesson.materia, teacher, Lesson.titolo, Lesson.storage)
+
+
+def list_collection_lessons(source: str) -> List[dict]:
+    """Elenca gli ID della raccolta, validi solo per il file aperto."""
+    from rt.db.models import Lesson
+    from rt.db.session import read_scope
+
+    with _collection_copy(source) as (db, _, _, _), read_scope(db) as session:
+        return [_collection_lesson(row) for row in session.execute(_collection_lessons(session).order_by(Lesson.id))]
+
+
+def _selected_lesson(session, lesson_id):
+    from rt.db.models import Lesson
+
+    lesson = session.execute(_collection_lessons(session).where(Lesson.id == lesson_id)).one_or_none()
+    if lesson is None:
+        raise BackupError("La lezione indicata non è nella raccolta.")
+    if lesson.storage != "db":
+        raise BackupError("Nella raccolta mancano i file della lezione salvata in cartella.")
+    return lesson
+
+
+def preview_collection_lesson(source: str, lesson_id: int) -> dict:
+    from sqlalchemy import func, inspect, select
+    from rt.core.config import without_config_migrations
+    from rt.db.models import CalendarEntryState, Lesson, LessonFile
+    from rt.db.session import read_scope
+    from rt.services.lesson_import_service import preview_selective_import
+
+    with _collection_copy(source) as (db, _, manifest, _), read_scope(db) as session:
+        lesson = _selected_lesson(session, lesson_id)
+        info = session.scalar(select(LessonFile.content).where(
+            LessonFile.lesson_id == lesson_id, LessonFile.name == "info.yaml"))
+        calendar_links = 0
+        if inspect(session.connection()).has_table(CalendarEntryState.__tablename__):
+            calendar_links = session.scalar(select(func.count()).select_from(CalendarEntryState)
+                                            .where(CalendarEntryState.lesson_id == lesson_id))
+        preview = {
+            "lezione": _collection_lesson(lesson),
+            "esclusi": {
+                "altre_lezioni": session.scalar(select(func.count()).select_from(Lesson)) - 1,
+                "collegamenti_calendario": calendar_links,
+                "elementi_archivio": len(manifest.get("archivio") or []),
+                "categorie": ["Configurazione e chiavi", "Calendario della raccolta", "Archivio dei materiali",
+                              "Media delle altre lezioni", "Coda dei job e stato globale di Telegram",
+                              "Note, evidenziazioni e chat dello Studio della raccolta"],
+            },
+        }
+    with without_config_migrations():
+        preview["conflitti"] = preview_selective_import(lesson.folder_name, info)
+    return preview
+
+
+def restore_collection_lesson(source: str, lesson_id: int, *, replace_id: Optional[int] = None) -> int:
+    """Trasferisce una lezione della raccolta attraverso un archivio .rt di passaggio."""
+    import tempfile
+    from rt.core.config import without_config_migrations
+    from rt.services.lesson_import_service import import_archive
+
+    with tempfile.TemporaryFile() as output:
+        _export_collection_lesson(source, lesson_id, output)
+        output.seek(0)
+        with without_config_migrations():
+            return import_archive(output, replace_id=replace_id, selective=True)
+
+
+def _export_collection_lesson(source, lesson_id, output):
+    from sqlalchemy import func, inspect, select
+    from rt.db.models import LessonFile, StudyUnit
+    from rt.db.session import read_scope
+    from rt.services.lesson_import_service import MAX_BYTES, MAX_FILES, validate_snapshot_paths
+    from rt.services.study_progress_service import list_units
+    from rt.storage.export import write_lesson_snapshot
+
+    with _collection_copy(source) as (db, archive, manifest, directory), read_scope(db) as session:
+        lesson = _selected_lesson(session, lesson_id)
+        size = func.coalesce(func.length(LessonFile.content), LessonFile.size).label("size")
+        files = session.execute(select(LessonFile.id, LessonFile.name, size, LessonFile.media_path, LessonFile.sha256)
+                                .where(LessonFile.lesson_id == lesson_id)
+                                .order_by(LessonFile.name).limit(MAX_FILES)).all()
+        if len(files) >= MAX_FILES or sum(file.size for file in files) > MAX_BYTES:
+            raise BackupError("I file della lezione superano il limite di importazione.")
+        validate_snapshot_paths(lesson.folder_name, [file.name for file in files])
+        entries = manifest.get("media") or []
+        media = {entry["path"]: entry for entry in entries}
+        if len(media) != len(entries):
+            raise BackupError("Il manifest della raccolta contiene percorsi media duplicati.")
+        items = _collection_lesson_files(session, archive, directory, files, media)
+        study = list_units(lesson_id, db=db) if inspect(session.connection()).has_table(StudyUnit.__tablename__) else None
+        write_lesson_snapshot(lesson.folder_name, items, study, output)
+
+
+def _collection_lesson_files(session, archive, directory, files, media):
+    import zipfile
+    from sqlalchemy import select
+    from rt.db.models import LessonFile
+
+    verified = {}
+    for file in files:
+        if file.media_path is None:
+            content = session.scalar(select(LessonFile.content).where(LessonFile.id == file.id))
+            yield file.name, content if content is not None else b""
+            continue
+        entry = media.get(file.media_path)
+        if not entry or entry.get("size") != file.size or (file.sha256 and entry["sha256"] != file.sha256):
+            raise BackupError(f"Media mancante o incoerente nella raccolta ({file.name}).")
+        sha = entry["sha256"]
+        object_path = _store_path(directory, sha)
+        if sha in verified and verified[sha] != file.size:
+            raise BackupError(f"Dimensione del media non valida ({file.name}).")
+        if sha not in verified:
+            try:
+                member = archive.getinfo(f"{STORE}/{sha[:2]}/{sha}")
+                if member.file_size != file.size:
+                    raise BackupError(f"Dimensione del media non valida ({file.name}).")
+                os.makedirs(os.path.dirname(object_path), exist_ok=True)
+                with archive.open(member) as stream, open(object_path, "wb") as output:
+                    shutil.copyfileobj(stream, output, length=1 << 20)
+            except (KeyError, OSError, zipfile.BadZipFile) as exc:
+                raise BackupError(f"Impossibile leggere il media dalla raccolta ({file.name}).") from exc
+            _verify_restore_objects(directory, [entry], None)
+            verified[sha] = file.size
+        yield file.name, object_path
 
 
 def export_collection(target, *, confirm=None, say=print, progress=None):

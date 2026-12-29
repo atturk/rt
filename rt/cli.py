@@ -669,6 +669,9 @@ def cmd_relevance(args: argparse.Namespace) -> None:
 
 
 def cmd_import(args: argparse.Namespace) -> None:
+    if args.list_lessons or args.lesson is not None or args.replace_local is not None:
+        from rt.cli_system import cmd_import_collection_lesson
+        return cmd_import_collection_lesson(args)
     if len(args.archives) == 1:
         import zipfile
         try:
@@ -1236,10 +1239,14 @@ def build_parser() -> Tuple[argparse.ArgumentParser, Dict[str, argparse.Argument
     p_exp.add_argument("--zip", action="store_true", help="Crea un archivio .zip invece di una cartella")
     p_exp.set_defaults(func=cmd_export)
 
-    p_imp = subparsers.add_parser("import", help="Importa archivi .zip completi di RT ('rt export --all --zip') come nuove lezioni")
-    p_imp.add_argument("--yes", action="store_true", help="Conferma l’importazione della collezione")
-    p_imp.add_argument("--json", action="store_true", help="Avanzamento JSON per la collezione")
-    p_imp.add_argument("archives", nargs="+", metavar="archivio.zip", help="Uno o più archivi .zip")
+    p_imp = subparsers.add_parser("import", help="Importa lezioni o raccolte di RT")
+    p_imp.add_argument("--yes", action="store_true", help="Conferma l’importazione della raccolta o della lezione")
+    p_imp.add_argument("--json", action="store_true", help="Restituisce risultati e avanzamento in JSON")
+    selection = p_imp.add_mutually_exclusive_group()
+    selection.add_argument("--list-lessons", action="store_true", help="Elenca le lezioni nella raccolta")
+    selection.add_argument("--lesson", type=int, metavar="ID", help="Mostra l’anteprima del ripristino di una lezione. Aggiungi --yes per confermare")
+    p_imp.add_argument("--replace-local", type=int, metavar="ID", help="Sostituisci la lezione locale indicata nell’anteprima")
+    p_imp.add_argument("archives", nargs="+", metavar="archivio", help="Una raccolta .rtdb o uno o più archivi .zip")
     p_imp.set_defaults(func=cmd_import)
 
     p_del = subparsers.add_parser("delete", help="Elimina una lezione con testi, audio e immagini (chiede conferma)")

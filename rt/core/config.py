@@ -9,6 +9,8 @@ RISPETTO RIGOROSO DEI VINCOLI DI SICUREZZA:
 
 import os
 import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
 from typing import Dict, Any, Optional, List, Literal
 import yaml
@@ -1126,6 +1128,17 @@ def load_config(config_path: Optional[str] = None) -> RTConfig:
 
 
 _ORIGINAL_LOAD_CONFIG = load_config
+_MIGRATE_ON_READ = ContextVar("migrate_config_on_read", default=True)
+
+
+@contextmanager
+def without_config_migrations():
+    """Legge la configurazione senza aggiornare i file dell'installazione."""
+    token = _MIGRATE_ON_READ.set(False)
+    try:
+        yield
+    finally:
+        _MIGRATE_ON_READ.reset(token)
 
 
 def _read_cached_config(config_path: Optional[str] = None) -> RTConfig:
@@ -1134,7 +1147,7 @@ def _read_cached_config(config_path: Optional[str] = None) -> RTConfig:
     home = config_home(_default_project_root()) if explicit is None else os.path.dirname(explicit)
     directory = os.path.join(home, 'config')
     general = explicit or os.path.join(directory, 'general.yaml')
-    if os.path.isfile(general):
+    if _MIGRATE_ON_READ.get() and os.path.isfile(general):
         info = os.stat(general)
         _migrate_general(general, info.st_mtime_ns, info.st_size)
     files = ([explicit] if explicit else

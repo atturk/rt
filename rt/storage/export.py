@@ -27,7 +27,7 @@ import os
 import re
 import zipfile
 import tempfile
-from typing import Callable, Dict, List, Optional, Tuple, Union
+from typing import Callable, Dict, Iterable, List, Optional, Tuple, Union
 
 from rt.storage import fs
 
@@ -454,13 +454,32 @@ def export_zip_to_tempfile(lesson_dir: str, scope: str = "final", study: bool = 
 
 def _export_zip_into(lesson_dir: str, scope: str, buf, study: bool = False) -> None:
     folder = os.path.basename(os.path.normpath(lesson_dir))
+    items = collect(lesson_dir, scope)
+    units = None
+    if scope == "all" and study:
+        from rt.services.lesson_service import lesson_id_for_dir
+        from rt.services.study_progress_service import list_units
+        lid = lesson_id_for_dir(lesson_dir)
+        units = list_units(lid) if lid is not None else []
+    _write_zip(folder, items, scope, buf, units, snapshot=False)
+
+
+def write_lesson_snapshot(folder: str, items: Iterable[Tuple[str, Source]], units: Optional[list[dict]], output) -> None:
+    """Scrive un .rt da byte e percorsi reali, senza calcolare anteprime o aggiornare documenti."""
+    _write_zip(folder, items, "all", output, units, snapshot=True)
+
+
+def _write_zip(folder: str, items, scope: str, buf, units, *, snapshot: bool) -> None:
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         entries = []
-        for rel, src in collect(lesson_dir, scope):
+        for rel, src in items:
             name = f"{folder}/{rel}"
             # Audio, immagini e PDF sono già compressi: ricomprimerli costa minuti e non riduce nulla.
-            method = zipfile.ZIP_STORED if os.path.splitext(rel)[1].lower() in COMPRESSED_EXTENSIONS else zipfile.ZIP_DEFLATED
-            real = None if isinstance(src, bytes) else fs.real_path(src)
+            stored = snapshot or os.path.splitext(rel)[1].lower() in COMPRESSED_EXTENSIONS
+            method = zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED
+            real = None
+            if isinstance(src, str):
+                real = src if snapshot else fs.real_path(src)
             digest = hashlib.sha256()
             if real is not None:
                 # Una sola lettura del file, a pezzi: copia nello zip e impronta insieme.
@@ -477,17 +496,14 @@ def _export_zip_into(lesson_dir: str, scope: str, buf, study: bool = False) -> N
                 zf.writestr(name, payload, compress_type=method)
                 digest.update(payload)
                 size = len(payload)
-            if scope == "all" and rel not in (PREVIEW_README,) and not rel.endswith(PREVIEW_SUFFIX + ".md"):
+            if scope == "all" and (snapshot or (rel != PREVIEW_README and not rel.endswith(PREVIEW_SUFFIX + ".md"))):
                 entries.append({"path": rel, "size": size, "sha256": digest.hexdigest()})
         if scope == "all":
             manifest = {"format": "rt-lesson", "version": 1, "scope": "all", "files": entries}
-            if study:
-                from rt.services.lesson_service import lesson_id_for_dir
-                from rt.services.study_progress_service import list_units
-                lid = lesson_id_for_dir(lesson_dir)
+            if units is not None:
                 manifest["study"] = [{**row, "status_at": row["status_at"].isoformat() if row["status_at"] else None,
                     "last_read_at": row["last_read_at"].isoformat() if row["last_read_at"] else None}
-                    for row in list_units(lid)] if lid is not None else []
+                    for row in units]
             zf.writestr(f"{folder}/rt-export.json", json.dumps(manifest, ensure_ascii=False))
 
 

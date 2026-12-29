@@ -474,3 +474,58 @@ def cmd_import(args):
             sys.exit(1)
         _fail(str(exc))
     cmd_restore(args)
+
+
+def cmd_import_collection_lesson(args: argparse.Namespace) -> None:
+    from rt.services import backup_service as bs
+    from rt.services.errors import ServiceError
+
+    try:
+        if len(args.archives) != 1 or (args.replace_local is not None and args.lesson is None):
+            raise bs.BackupError("Indica una sola raccolta e usa --replace-local insieme a --lesson.")
+        source = args.archives[0]
+        if args.list_lessons:
+            lessons = bs.list_collection_lessons(source)
+            if args.json:
+                print(json.dumps({"lezioni": lessons}, ensure_ascii=False))
+                return
+            for lesson in lessons:
+                label = " · ".join(filter(None, (lesson["data"], lesson["materia"], lesson["docente"],
+                                                  lesson["titolo"] or lesson["cartella"])))
+                availability = "" if lesson["ripristinabile"] else " (mancano i file)"
+                print(f'{lesson["id"]}  {label}{availability}')
+            return
+        if args.yes:
+            lesson_id = bs.restore_collection_lesson(source, args.lesson, replace_id=args.replace_local)
+            if args.json:
+                print(json.dumps({"fine": True, "lesson_id": lesson_id}, ensure_ascii=False))
+            else:
+                print(f"Lezione ripristinata (ID locale {lesson_id}).")
+                if args.replace_local is not None:
+                    print("Trovi la copia .rt della lezione precedente nella cartella backups del database.")
+            return
+        preview = bs.preview_collection_lesson(source, args.lesson)
+        if args.json:
+            print(json.dumps(preview, ensure_ascii=False))
+            return
+        lesson, excluded = preview["lezione"], preview["esclusi"]
+        print(f'Lezione {lesson["id"]} · {lesson["titolo"] or lesson["cartella"]}')
+        print(f'Lezioni escluse {excluded["altre_lezioni"]}. Elementi dell’archivio esclusi '
+              f'{excluded["elementi_archivio"]}. Collegamenti al calendario esclusi '
+              f'{excluded["collegamenti_calendario"]}.')
+        for label in excluded["categorie"]:
+            print(f"  · {label}")
+        for conflict in preview["conflitti"]:
+            local = conflict["id"]
+            detail = f" (ID locale {local})" if local is not None else ""
+            print(f'{conflict["motivo"]} {conflict["cartella"]}{detail}')
+            if conflict["sostituibile"]:
+                print(f'  Per sostituirla usa --replace-local {local}. '
+                      f'RT salva una copia .rt e conserva {conflict["collegamenti_locali"]} collegamenti locali.')
+        if not preview["conflitti"] or any(item["sostituibile"] for item in preview["conflitti"]):
+            print("Aggiungi --yes per confermare il ripristino.")
+    except (bs.BackupError, ServiceError, OSError, ValueError) as exc:
+        if args.json:
+            print(json.dumps({"errore": str(exc), "conflitti": getattr(exc, "details", None)}, ensure_ascii=False))
+            sys.exit(1)
+        _fail(str(exc))
