@@ -128,7 +128,7 @@ function ValidationPopover({ title, report }: { title: string; report: Record<st
   }, [open, position.host])
   return <div ref={root} className="inline-flex">
     <IconButton label={label} icon={valid ? ShieldCheck : ShieldAlert} active={open}
-      className={`size-7 min-w-7 [&_svg]:size-3.5 ${valid ? 'text-study-learned' : 'text-danger'}`}
+      className={valid ? 'text-study-learned' : 'text-danger'}
       data-testid={`validation-${title}`} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
       onClick={() => setOpen(!open)} />
     {open && createPortal(<div ref={menu} id={id} role="dialog" aria-label={label} tabIndex={-1} style={position.style}
@@ -759,7 +759,7 @@ export function DetailsPanel({
         {updateSources.isError && <ActionErrorAlert error={updateSources.error} onDismiss={updateSources.reset} />}
         {sourceJob.error && <Alert tone="danger">{sourceJob.error}</Alert>}
 
-        <ul className="flex flex-col divide-y divide-border/60">
+        <ul className="@container flex flex-col divide-y divide-border/60">
           {PHASE_ORDER.map((phaseKey) => {
             const p = phases.data?.phases.find((item) => item.phase === phaseKey) ?? {
               phase: phaseKey,
@@ -794,25 +794,25 @@ export function DetailsPanel({
             const report = phase === 'outline' ? phases.data?.outline_validation : phase === 'rewrite' ? phases.data?.draft_validation : null
 
             return (
-              <li key={phase} className="flex items-center gap-2.5 py-1" data-phase-row={phase} data-status={p.status}>
+              <li key={phase} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 py-1" data-phase-row={phase} data-status={p.status}>
                 <Tooltip content={<span className="whitespace-pre-line">{tipLines.join('\n')}</span>}>
                   {(trigger) => (
                     <span {...trigger} tabIndex={0} role="img" aria-label={tipLines.join('. ')} data-testid={`phase-dot-${phase}`}
                       className={`relative size-2 shrink-0 rounded-full ${dotClass} before:absolute before:-inset-2 focus-visible:outline-2 focus-visible:outline-ring`} />
                   )}
                 </Tooltip>
-                <span className="min-w-0 flex-1 truncate text-body font-medium">{label}</span>
+                <span className="min-w-0 flex-1 text-body font-medium [overflow-wrap:anywhere]">{label}</span>
                 {report && report.valid !== true && <Validation title={phase === 'outline' ? 'outline' : 'draft'} report={report} />}
-                <div className="flex shrink-0 items-center">
-                  <IconButton label={`Rifai ${label.toLowerCase()}`} icon={RotateCw} side="top" className="size-8 min-w-8"
+                <div className="flex shrink-0 items-center justify-end @max-[22.5rem]:basis-full">
+                  <IconButton label={`Rifai ${label.toLowerCase()}`} icon={RotateCw} side="top"
                     data-testid={`phase-redo-${phase}`}
                     unavailable={busy ? 'Lavorazione in corso' : null}
                     onClick={() => (phase === 'rewrite' || phase === 'review' ? setConfirmRedo(phase) : runPhase(phase, true))} />
-                  <IconButton label="Rifai con opzioni…" icon={SlidersHorizontal} side="top" className="size-8 min-w-8"
+                  <IconButton label="Rifai con opzioni…" icon={SlidersHorizontal} side="top"
                     data-testid={`phase-options-${phase}`}
                     unavailable={!hasOptions ? 'Nessuna opzione' : busy ? 'Lavorazione in corso' : null}
                     onClick={() => setOpenOptionsPhase(phase)} />
-                  <IconButton label="Segna come valida" icon={ShieldCheck} side="top" className="size-8 min-w-8"
+                  <IconButton label="Segna come valida" icon={ShieldCheck} side="top"
                     data-testid={`phase-validate-${phase}`}
                     unavailable={busy ? 'Lavorazione in corso' : VALIDATABLE_STATUSES.has(p.status) && phase !== 'build' ? null : p.status === 'VALID' ? 'Già valida' : 'La fase non è parziale né da aggiornare'}
                     onClick={() => setConfirmValidate(phase)} />
