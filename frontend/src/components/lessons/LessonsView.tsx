@@ -258,7 +258,7 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
   const broken = failed && lesson.phases.rewrite !== 'VALID'
   const failedTitle = failed ? (failedJob?.error_message || failedJob?.error || 'Elaborazione non riuscita.') : undefined
   const titleId = useId()
-  const row = 'relative flex items-start gap-3 rounded-lg px-2.5 py-3 text-foreground no-underline transition-colors hover:bg-muted max-md:px-2 max-md:py-2.5'
+  const row = 'relative flex items-start gap-3 rounded-lg px-2.5 py-3 text-foreground no-underline transition-colors hover:bg-muted max-md:px-2 max-md:py-1.5'
   const text = (
     <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
       {selecting ? <span id={titleId} className="block text-body">{title}</span> :
@@ -365,7 +365,7 @@ function GroupHeader({
           onChange={onSelectGroup}
         />
       )}
-      <h2 className="ml-[18px] mr-1 flex min-w-0 items-center gap-1.5 text-meta font-semibold uppercase tracking-[.05em] text-muted-foreground">
+      <h2 className="ml-[18px] mr-1 flex min-w-0 items-center gap-1.5 max-md:flex-1 text-meta font-semibold uppercase tracking-[.05em] text-muted-foreground">
         <span className="wrap-anywhere">{label}</span>
         {grouping !== 'nessuno' && <MissingLessonsButton grouping={grouping} groupKey={group.key} />}
       </h2>
