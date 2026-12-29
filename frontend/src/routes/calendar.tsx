@@ -91,13 +91,14 @@ export function CalendarPage() {
   const periodStart = useSetPeriodStart()
   const isPhone = useIsPhone()
   const narrowWeek = useIsNarrow()
-  const hover = useSyncExternalStore(subscribeHover, hoverSnapshot, () => true)
+  const hover = useSyncExternalStore(subscribeHover, hoverSnapshot, () => true) && !isPhone
   const [currentDate, setCurrentDate] = useState(() => requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : getTodayIso())
   const [calendarView, setCalendarView] = useState<'week' | 'day' | 'year'>(() => {
     if (requestedEvent) return 'week'
     try { const saved = sessionStorage.getItem('rt:calendar-view'); return saved === 'day' || saved === 'year' ? saved : 'week' } catch { return 'week' }
   })
   const setView = (view: 'week' | 'day' | 'year') => {
+    if (view !== calendarView) setSelectedWeeks([])
     setCalendarView(view)
     try { sessionStorage.setItem('rt:calendar-view', view) } catch { /* La vista resta nella pagina. */ }
     setEditing(null)
@@ -189,6 +190,8 @@ export function CalendarPage() {
   )
   const dayMode = !annual && (isPhone || calendarView === 'day' || narrowWeek)
   const calendarQuery = annual ? yearQuery : weekQuery
+  // Incolla solo sulle settimane visibili, anche durante il cambio di anno.
+  const selectedInYear = yearQuery.data?.filter(w => selectedWeeks.includes(w.start_date)).map(w => w.start_date) ?? []
 
   function closeAllPopups() {
     setJumpAnchor(null)
@@ -316,32 +319,34 @@ export function CalendarPage() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
       {/* Header barra calendario */}
-      <header className="relative flex h-(--header-height) shrink-0 items-center gap-1 border-b border-border px-3 sm:px-4">
+      <header className="relative flex h-(--header-height) shrink-0 items-center gap-1 border-b border-border px-3 sm:px-4 max-[540px]:h-auto max-[540px]:flex-wrap max-[540px]:justify-center max-[540px]:py-1">
         <h1 className="mr-2 text-base font-semibold max-md:sr-only">Calendario</h1>
 
-        <IconButton
-          label={annual ? 'Anno precedente' : dayMode ? 'Giorno precedente' : 'Settimana precedente'}
-          icon={ChevronLeft}
-          side="bottom"
-          onClick={handlePrev}
-        />
+        <div className="contents max-[540px]:flex max-[540px]:basis-full max-[540px]:items-center max-[540px]:gap-1">
+          <IconButton
+            label={annual ? 'Anno precedente' : dayMode ? 'Giorno precedente' : 'Settimana precedente'}
+            icon={ChevronLeft}
+            side="bottom"
+            onClick={handlePrev}
+          />
 
-        <div className="min-w-[130px] sm:min-w-[160px] text-center max-md:min-w-0 max-md:flex-1">
-          <span data-testid="calendar-week-label" className="block truncate font-mono text-sm font-semibold text-foreground max-md:text-[11px]">
-            {annual ? `${year}/${String(year + 1).slice(-2)}` : weekLabel || 'Caricamento…'}
-          </span>
-          {editing === 'range' && rangeEdit.length > 0 && <button type="button" onClick={openRange}
-            className="mx-auto block max-w-40 truncate rounded-full bg-muted px-2 text-[10px]" aria-label="Cambia intervallo di settimane">
-            {weekRangesLabel(rangeEdit)}
-          </button>}
+          <div className="min-w-[130px] sm:min-w-[160px] text-center max-md:min-w-0 max-md:flex-1">
+            <span data-testid="calendar-week-label" className="block truncate font-mono text-sm font-semibold text-foreground max-md:text-[11px]">
+              {annual ? `${year}/${String(year + 1).slice(-2)}` : weekLabel || 'Caricamento…'}
+            </span>
+            {editing === 'range' && rangeEdit.length > 0 && <button type="button" onClick={openRange}
+              className="mx-auto block max-w-full truncate rounded-full bg-muted px-2 text-[10px]" aria-label="Cambia intervallo di settimane">
+              {weekRangesLabel(rangeEdit)}
+            </button>}
+          </div>
+
+          <IconButton
+            label={annual ? 'Anno successivo' : dayMode ? 'Giorno successivo' : 'Settimana successiva'}
+            icon={ChevronRight}
+            side="bottom"
+            onClick={handleNext}
+          />
         </div>
-
-        <IconButton
-          label={annual ? 'Anno successivo' : dayMode ? 'Giorno successivo' : 'Settimana successiva'}
-          icon={ChevronRight}
-          side="bottom"
-          onClick={handleNext}
-        />
 
         <IconButton label="Oggi" icon={CalendarIcon} side="bottom" onClick={handleToday} />
         <IconButton label="Vai alla settimana" icon={CalendarSearch} onClick={event => {
@@ -384,7 +389,7 @@ export function CalendarPage() {
             />
           )}
           <div className={`${menuOpen || (hover && (editing || multiple)) ? 'flex' : 'hidden'} items-center gap-0.5 ${hover ? '' : 'absolute right-3 top-full z-50 mt-1 rounded-lg border bg-card p-1 shadow-panel'}`}>
-            <CalendarClipboardActions week={week} yearWeeks={yearQuery.data ?? []} selected={selectedWeeks} annual={annual} />
+            <CalendarClipboardActions week={week} yearWeeks={yearQuery.data ?? []} selected={selectedInYear} annual={annual} />
             {annual ? <IconButton icon={ListChecks} label="Seleziona più settimane" active={multiple} onClick={() => { setMultiple(value => !value); setMenuOpen(true) }} /> : <>
               <IconButton label="Modifica la settimana tipo in un intervallo di settimane" icon={CalendarDays} active={editing === 'range'} onClick={openRange} />
               <IconButton label="Modifica la settimana tipo, da questa settimana in poi" icon={CalendarSync} active={editing === 'tpl'} onClick={() => beginEditing('tpl')} />
@@ -441,14 +446,14 @@ export function CalendarPage() {
               {[0, 1, 2].map((group) => (
                 <div key={group} className="flex flex-col gap-1">
                   <div className="mb-2 h-5 w-28 rounded bg-muted" />
-                  {[0, 1, 2, 3].map((row) => <div key={row} className="h-[24px] rounded bg-muted/60" />)}
+                  {[0, 1, 2, 3].map((row) => <div key={row} className="h-[24px] rounded bg-muted/60 max-md:h-(--control-size)" />)}
                 </div>
               ))}
             </div>
           </div>
         )}
         {annual && yearQuery.data && (
-          <CalendarYearView weeks={yearQuery.data} visibleDays={visibleDays} selected={selectedWeeks} onSelect={monday => {
+          <CalendarYearView weeks={yearQuery.data} visibleDays={visibleDays} selected={selectedInYear} onSelect={monday => {
             setSelectedWeeks(current => multiple ? current.includes(monday) ? current.filter(w => w !== monday) : [...current, monday] : current.length === 1 && current[0] === monday ? [] : [monday])
           }} onOpen={monday => { setCurrentDate(monday); setView('week'); setMultiple(false) }} />
         )}

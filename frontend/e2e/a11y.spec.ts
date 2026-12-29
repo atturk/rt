@@ -18,6 +18,7 @@ async function pages(page: Page): Promise<[string, string][]> {
   const review = await lessonId(page, 'FARMACOLOGIA')
   return [
     ['dashboard', '/'],
+    ['archivio', '/archivio'],
     ['calendario', '/calendario'],
     ['lezione', `/lezioni/${done}`],
     ['pannello Verifica', `/lezioni/${review}?panel=verifica`],
@@ -187,6 +188,10 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Mostra la ricerca' }).click()
     await expect(page.getByLabel('Cerca', { exact: true })).toBeVisible()
     await expectNoViolations(page, 'lezioni sul telefono')
+    await page.goto('/calendario')
+    await page.getByRole('button', { name: 'Anno', exact: true }).click()
+    await expect(page.getByTestId('calendar-year-view').locator('[data-week]').first()).toBeVisible()
+    await expectNoViolations(page, 'calendario annuale sul telefono')
     await page.setViewportSize({ width: 1280, height: 720 })
   })
 }

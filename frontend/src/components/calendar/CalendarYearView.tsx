@@ -34,7 +34,7 @@ export function CalendarYearView({ weeks, selected, onSelect, onOpen, visibleDay
           // Barretta del cambio d'orario e anello della selezione sono entrambi box-shadow: vanno uniti.
           const shadows = [changed && 'inset 3px 0 0 var(--study-learning)', isSelected && '0 0 0 2px var(--success)'].filter(Boolean)
           return <Tooltip key={week.start_date} content={title} describe={false}>{trigger => <button {...trigger} type="button" aria-label={title} aria-pressed={isSelected} data-week={week.start_date}
-            data-changed={changed} data-current={current} className={cn('flex w-full items-center gap-2 rounded border border-transparent p-1', current && 'border-foreground')}
+            data-changed={changed} data-current={current} className={cn('flex w-full items-center gap-2 rounded border border-transparent p-1 max-md:min-h-(--control-size)', current && 'border-foreground')}
             style={shadows.length ? { boxShadow: shadows.join(', ') } : undefined}
             onClick={() => onSelect(week.start_date)} onDoubleClick={() => onOpen(week.start_date)}
             onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); onOpen(week.start_date) } }}>

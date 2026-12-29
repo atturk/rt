@@ -401,6 +401,44 @@ test('inizio periodo, avviso lezioni mancanti e collegamento al calendario', asy
   }
 })
 
+test('sul telefono la data e i comandi restano leggibili anche nella vista annuale', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginViaLink(page)
+  await page.goto('/calendario')
+  const label = page.getByTestId('calendar-week-label')
+  await expect(label).not.toHaveText('Caricamento…')
+  const header = label.locator('xpath=ancestor::header')
+  for (const view of ['Anno', 'Giorno']) {
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      await expect.poll(() => label.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+      expect(await header.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    }
+    await header.getByRole('button', { name: view, exact: true }).click()
+    if (view === 'Anno') {
+      const week = page.getByTestId('calendar-year-view').locator('button[data-week]').first()
+      await expect(week).toBeVisible()
+      expect((await week.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+  }
+})
+
+test('il calendario non propone di incollare su settimane di un altro anno', async ({ page }) => {
+  await loginViaLink(page)
+  await page.evaluate(() => sessionStorage.setItem('rt:calendar-clipboard', JSON.stringify({ sourceStart: '2025-01-06', entries: [] })))
+  await page.goto('/calendario?data=2026-10-12')
+  await page.getByRole('button', { name: 'Anno', exact: true }).click()
+  const grid = page.getByTestId('calendar-year-view')
+  const week = grid.locator('button[data-week]').first()
+  await week.click()
+  const first = await week.getAttribute('data-week')
+  await page.getByRole('button', { name: 'Anno successivo' }).click()
+  await expect(week).toBeVisible()
+  await expect(week).not.toHaveAttribute('data-week', first!)
+  await page.getByRole('button', { name: 'Modifica orario' }).click()
+  await expect(page.getByRole('button', { name: /^Incolla lo stampo/ })).toHaveAttribute('aria-disabled', 'true')
+})
+
 for (const width of [390, 1280]) {
   test(`calendario annuale a ${width} px: attesa, errore, riprova e selezione durante l’aggiornamento`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
