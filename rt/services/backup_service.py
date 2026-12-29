@@ -58,11 +58,13 @@ def default_dest() -> str:
     return os.environ.get("RT_BACKUP_DIR") or os.path.join(paths.data_dir(), "backups")
 
 
-def sha256_file(path: str) -> str:
+def sha256_file(path: str, *, on_chunk: Optional[Callable[[int], None]] = None) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             h.update(chunk)
+            if on_chunk:
+                on_chunk(len(chunk))
     return h.hexdigest()
 
 
@@ -537,10 +539,58 @@ def resolve_snapshot(path: str) -> str:
     raise BackupError(f"Nessun backup di RT in {path}.")
 
 
+def _verify_restore_objects(store_root, entries, progress):
+    objects = {}
+    for entry in entries:
+        sha, size, name = entry["sha256"], entry.get("size"), entry["path"]
+        if type(size) is not int or size < 0 or (sha in objects and objects[sha][0] != size):
+            raise BackupError(f"Backup danneggiato. Dimensione non valida per {name}. Usa un’altra copia.")
+        objects.setdefault(sha, (size, name))
+
+    total = sum(size for size, _ in objects.values())
+    done = 0
+
+    def advance(size):
+        nonlocal done
+        done += size
+        progress("verifica", done, total)
+
+    if progress:
+        advance(0)
+    for sha, (size, name) in objects.items():
+        path = _store_path(store_root, sha)
+        try:
+            valid = os.path.getsize(path) == size and sha256_file(path, on_chunk=advance if progress else None) == sha
+        except OSError as exc:
+            raise BackupError(f"Backup danneggiato. Impossibile leggere {name}. Usa un’altra copia.") from exc
+        if not valid:
+            raise BackupError(f"Backup danneggiato. Contenuto non valido per {name}. Usa un’altra copia.")
+
+
+def _verify_restore_sqlite(path: str) -> None:
+    import sqlite3
+    from contextlib import closing
+    from pathlib import Path
+
+    message = "Backup danneggiato. Il database SQLite è illeggibile. Usa un’altra copia."
+    try:
+        if not os.path.getsize(path):
+            raise BackupError(message)
+        # Controlla il solo file che verrà copiato, senza aprire o creare WAL e SHM.
+        uri = Path(path).absolute().as_uri() + "?mode=ro&immutable=1"
+        with closing(sqlite3.connect(uri, uri=True)) as conn:
+            if conn.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                raise BackupError(message)
+    except (OSError, sqlite3.Error) as exc:
+        raise BackupError(message) from exc
+
+
 def restore_backup(source: str, say: Callable[[str], None] = print, check_services: bool = True,
                    progress: Optional[Callable[[str, int, int], None]] = None) -> str:
     """Ripristina un backup nella cartella dati attiva. DB, config e .env attuali vengono
-    prima spostati in <dati>/backups/prima-del-ripristino-<data>. Restituisce quella cartella."""
+    spostati in <dati>/backups/prima-del-ripristino-<data> dopo la verifica della copia.
+    Il callback di avanzamento può interrompere la verifica sollevando un'eccezione.
+    Restituisce la cartella dei dati sostituiti."""
     import zipfile
     from rt.db.engine import current_database_url, reset_database_cache, sqlite_file
 
@@ -573,10 +623,12 @@ def restore_backup(source: str, say: Callable[[str], None] = print, check_servic
             raise BackupError("Il backup viene da una versione di RT più recente: aggiorna RT prima.")
         _validate_manifest(manifest)
         portable = manifest.get('segreti') is False
-        if not os.path.isfile(os.path.join(snap, manifest['database'])):
+        incoming_db = os.path.join(snap, manifest['database'])
+        if not os.path.isfile(incoming_db):
             raise BackupError('Database mancante nel backup. Nulla è stato modificato.')
         store_root = os.path.dirname(snap)
-        absent = [e["path"] for e in (manifest.get("media") or []) + (manifest.get("archivio") or [])
+        objects = (manifest.get("media") or []) + (manifest.get("archivio") or [])
+        absent = [e["path"] for e in objects
                   if not os.path.isfile(_store_path(store_root, e["sha256"]))]
         if absent:
             store = os.path.join(store_root, STORE)
@@ -598,6 +650,10 @@ def restore_backup(source: str, say: Callable[[str], None] = print, check_servic
         if manifest["database"] == "rt.db" and not db_file:
             raise BackupError("Il backup contiene un database SQLite ma RT usa un altro database. "
                               "Nulla è stato modificato.")
+        _verify_restore_objects(store_root, objects, progress)
+        if manifest["database"] == "rt.db":
+            _verify_restore_sqlite(incoming_db)
+
         stamp = time.strftime("%Y%m%d-%H%M%S")
         aside = os.path.join(data, "backups", f"prima-del-ripristino-{stamp}")
         if os.path.exists(aside):
@@ -627,9 +683,9 @@ def restore_backup(source: str, say: Callable[[str], None] = print, check_servic
                     if 'RT_DATABASE_URL' in os.environ:
                         os.environ['RT_DATABASE_URL'] = 'sqlite:///' + db_file
                 os.makedirs(os.path.dirname(db_file), exist_ok=True)
-                shutil.copy2(os.path.join(snap, "rt.db"), db_file)
+                shutil.copy2(incoming_db, db_file)
             else:
-                _pg_restore(url, os.path.join(snap, "rt.pgdump"))
+                _pg_restore(url, incoming_db)
             reset_database_cache()
             say("🗄  Database ripristinato.")
             if progress:

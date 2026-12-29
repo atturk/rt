@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -115,6 +116,72 @@ def test_restore_refuses_incomplete_backup(data, tmp_path):
             os.remove(os.path.join(base, f))
     with pytest.raises(bs.BackupError, match="incompleto"):
         bs.restore_backup(str(tmp_path / "b"), say=lambda _m: None, check_services=False)
+
+
+@pytest.mark.parametrize("zipped", [False, True], ids=["cartella", "zip"])
+@pytest.mark.parametrize("corruption", ["media", "archivio", "sqlite"])
+def test_restore_rejects_corruption_before_touching_local_data(data, tmp_path, zipped, corruption):
+    data_dir, db = data
+    rel = _add_media(db, data_dir, 1, "audio.m4a", b"audio")
+    archive = data_dir / "archivio" / "slide.pdf"
+    archive.parent.mkdir(exist_ok=True)
+    archive.write_bytes(b"slide")
+    backup_root = tmp_path / "b"
+    snapshot = Path(bs.create_backup(str(backup_root), say=lambda _m: None).path)
+    if corruption == "sqlite":
+        sqlite = snapshot / "rt.db"
+        sqlite.write_bytes(sqlite.read_bytes()[:512])  # header valido, pagine mancanti
+    else:
+        content = b"audio" if corruption == "media" else b"slide"
+        sha = hashlib.sha256(content).hexdigest()
+        obj = backup_root / bs.STORE / sha[:2] / sha
+        obj.write_bytes(b"XXXXX")  # corruzione a parità di lunghezza
+    source = bs.export_backup(str(snapshot), str(tmp_path / "backup.zip")) if zipped else str(snapshot)
+
+    with session_scope(db) as session:
+        session.add(Lesson(id=2, path="/lezioni/L2", folder_name="L2", storage="db"))
+    database_files = {path: path.read_bytes() for path in data_dir.glob("rt.db*")}
+    config = data_dir / "config" / "secrets.enc"
+    config.write_text("configurazione locale", encoding="utf-8")
+    env = data_dir / ".env"
+    env.write_text("RT_TELEGRAM_CHAT_ID=24\n", encoding="utf-8")
+    media = data_dir / "media" / rel
+    media.write_bytes(b"locale")
+    archive.write_bytes(b"archivio locale")
+
+    with pytest.raises(bs.BackupError, match="Backup danneggiato"):
+        bs.restore_backup(source, say=lambda _m: None, check_services=False)
+
+    assert {path: path.read_bytes() for path in data_dir.glob("rt.db*")} == database_files
+    assert config.read_text(encoding="utf-8") == "configurazione locale"
+    assert env.read_text(encoding="utf-8") == "RT_TELEGRAM_CHAT_ID=24\n"
+    assert media.read_bytes() == b"locale"
+    assert archive.read_bytes() == b"archivio locale"
+    assert list((data_dir / "backups").iterdir()) == []
+
+
+def test_restore_verification_reports_bytes_once_and_can_be_interrupted(data, tmp_path):
+    from concurrent.futures import CancelledError
+
+    data_dir, db = data
+    content = b"a" * (2 * 1024 * 1024 + 1)
+    _add_media(db, data_dir, 1, "audio.m4a", content)
+    archive = data_dir / "archivio" / "audio.m4a"
+    archive.parent.mkdir(exist_ok=True)
+    archive.write_bytes(content)  # stesso oggetto del media
+    snapshot = bs.create_backup(str(tmp_path / "b"), say=lambda _m: None).path
+    events = []
+
+    def interrupt(phase, done, total):
+        events.append((phase, done, total))
+        if phase == "verifica" and 0 < done < total:
+            raise CancelledError()
+
+    with pytest.raises(CancelledError):
+        bs.restore_backup(snapshot, check_services=False, progress=interrupt)
+    assert events[0] == ("verifica", 0, len(content))
+    assert len(events) == 2
+    assert list((data_dir / "backups").iterdir()) == []
 
 
 def test_cli_backup_and_doctor(data, tmp_path, capsys):
