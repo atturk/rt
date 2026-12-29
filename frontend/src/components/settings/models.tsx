@@ -326,6 +326,7 @@ export function PhasesSection({ settings }: { settings: Settings }) {
               type="button"
               variant="outline"
               size="sm"
+              className="h-(--control-size)"
               onClick={() => document.getElementById('connessioni')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
             >
               Vai alle connessioni
@@ -342,7 +343,7 @@ export function PhasesSection({ settings }: { settings: Settings }) {
 const BATCH_INELIGIBLE_PHASES = new Set(['image_description', 'enrichment_image'])
 
 /** Connessione 1/3, modello 2/3, Prova a icona. */
-const PHASE_GRID = '@lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_2.25rem]'
+const PHASE_GRID = '@lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_var(--control-size)]'
 
 export function PhaseRows({ settings, hideJobs, showTemperature = true }: { settings: Settings; hideJobs?: ReadonlySet<string>; showTemperature?: boolean }) {
   return (
@@ -487,7 +488,7 @@ function PhaseRow({ phase, connections, showTemperature }: { phase: Phase; conne
           <Select
             id={`fase-${phase.job}-connessione`}
             aria-label="Connessione"
-            className="w-full"
+            className="h-(--control-size) min-h-(--control-size) w-full max-md:[&_button]:size-(--control-size)"
             value={connection}
             onChange={(e) => handleConnectionChange(e.target.value)}
           >
@@ -536,7 +537,7 @@ function PhaseRow({ phase, connections, showTemperature }: { phase: Phase; conne
             vision={phase.job === 'image_description' || phase.job === 'enrichment_judge'}
             iconOnly
             className="contents"
-            buttonClassName="justify-self-end @lg:justify-self-auto"
+            buttonClassName="size-(--control-size) justify-self-end @lg:justify-self-auto"
             resultClassName="@lg:col-span-3"
           />
         ) : (

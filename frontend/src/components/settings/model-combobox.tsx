@@ -127,7 +127,7 @@ export function ModelCombobox({
         autoCorrect="off"
         autoCapitalize="off"
         spellCheck={false}
-        className={cn('w-full', size === 'lg' ? 'h-11' : 'h-9', trailing && 'pr-14')}
+        className={cn('w-full', size === 'lg' ? 'h-11' : 'h-(--control-size)', trailing && 'pr-14')}
         value={value}
         disabled={disabled}
         placeholder={loading ? 'Carico i modelli…' : placeholder}
