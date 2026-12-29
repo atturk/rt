@@ -50,6 +50,20 @@ async function expectNoViolations(page: Page, name: string) {
 }
 
 for (const theme of ['light', 'dark'] as const) {
+  test(`accessibilità: avvisi di Fonti e Versioni, tema ${theme === 'dark' ? 'scuro' : 'chiaro'}`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem('rt-theme', t), theme)
+    await loginViaLink(page)
+    const done = await lessonId(page, 'BIOCHIMICA')
+    await page.route(`**/api/v1/lessons/${done}/{sources,versions}`, (route) => route.fulfill({ status: 503, json: {} }))
+    await page.goto(`/lezioni/${done}?panel=dettagli`)
+    await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^(?!.*dark)/)
+    await page.getByTestId('versions-details').locator('summary').click()
+    await expect(page.getByText('Impossibile caricare le fonti.')).toBeVisible()
+    await expect(page.getByText('Impossibile caricare le versioni.')).toBeVisible()
+    await expect(page.getByTestId('sources-section').getByRole('button', { name: 'Riprova' })).toHaveCount(2)
+    await expectNoViolations(page, 'avvisi di Fonti e Versioni')
+  })
+
   test(`accessibilità: nessuna violazione axe, tema ${theme === 'dark' ? 'scuro' : 'chiaro'}`, async ({ page }) => {
     test.setTimeout(180_000)
     await page.addInitScript((t) => localStorage.setItem('rt-theme', t), theme)

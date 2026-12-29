@@ -2,13 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/api/client'
-import type { SourcesView, LessonVersion } from '@/api/sources'
+import { sourcesApi, sourcesKeys, type SourcesView, type LessonVersion } from '@/api/sources'
 import { SourcesSection } from './SourcesSection'
 
-function renderComponent(lessonId = 42) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
+function renderComponent(lessonId = 42, client = new QueryClient({
+  defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+})) {
   return render(
     <QueryClientProvider client={client}>
       <SourcesSection lessonId={lessonId} />
@@ -134,6 +133,47 @@ describe('SourcesSection (Wireframe RT-fonti-materie scena 2)', () => {
     // Puntini sulle fonti non ancora usate
     const unusedDots = screen.getAllByTestId('source-unused-dot')
     expect(unusedDots).toHaveLength(2)
+  })
+
+  it('distingue il primo errore dagli elenchi vuoti e riprova ogni lettura separatamente', async () => {
+    const sources = vi.spyOn(sourcesApi, 'getSources').mockRejectedValueOnce(new Error('Connessione interrotta.'))
+      .mockResolvedValue({ ...mockView, sources: [] })
+    const versions = vi.spyOn(sourcesApi, 'getVersions').mockRejectedValueOnce(new Error('Connessione interrotta.'))
+      .mockResolvedValue([])
+    renderComponent()
+    screen.getByText('Versioni', { exact: true }).closest('details')!.open = true
+
+    const sourcesAlert = (await screen.findByText('Impossibile caricare le fonti.')).closest('[role="alert"]')!
+    const versionsAlert = (await screen.findByText('Impossibile caricare le versioni.')).closest('[role="alert"]')!
+    expect(screen.queryByText('Nessuna fonte presente.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Nessuna versione registrata.')).not.toBeInTheDocument()
+
+    fireEvent.click(within(sourcesAlert as HTMLElement).getByRole('button', { name: 'Riprova' }))
+    expect(await screen.findByText('Nessuna fonte presente.')).toBeVisible()
+    expect(sources).toHaveBeenCalledTimes(2)
+    expect(versions).toHaveBeenCalledTimes(1)
+    expect(versionsAlert).toBeVisible()
+
+    fireEvent.click(within(versionsAlert as HTMLElement).getByRole('button', { name: 'Riprova' }))
+    expect(await screen.findByText('Nessuna versione registrata.')).toBeVisible()
+    expect(sources).toHaveBeenCalledTimes(2)
+    expect(versions).toHaveBeenCalledTimes(2)
+  })
+
+  it('mantiene fonti e versioni già caricate se l’aggiornamento fallisce', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(sourcesKeys.all(42), mockView)
+    client.setQueryData(sourcesKeys.versions(42), mockVersions)
+    vi.spyOn(sourcesApi, 'getSources').mockRejectedValueOnce(new Error('Connessione interrotta.'))
+    vi.spyOn(sourcesApi, 'getVersions').mockRejectedValueOnce(new Error('Connessione interrotta.'))
+    renderComponent(42, client)
+    screen.getByText('Versioni', { exact: true }).closest('details')!.open = true
+
+    expect(await screen.findByText('L’elenco delle fonti non è aggiornato.')).toBeVisible()
+    expect(await screen.findByText('L’elenco delle versioni non è aggiornato.')).toBeVisible()
+    expect(screen.getByTestId('source-row-s_aud_1')).toBeVisible()
+    expect(screen.getByTestId('version-row-v_1')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Ripristina questa versione' })).toBeEnabled()
   })
 
   it('spostare una parte audio già usata chiede conferma', async () => {

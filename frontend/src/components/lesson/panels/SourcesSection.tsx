@@ -100,6 +100,17 @@ function photoCaption(nome: string): string {
   return stem.length > 12 ? `${stem.slice(0, 11)}…` : stem
 }
 
+function ListLoadError({ message, fetching, onRetry }: { message: string; fetching: boolean; onRetry: () => void }) {
+  return (
+    <Alert tone="danger" className="flex flex-wrap items-center justify-between gap-2">
+      <p>{message}</p>
+      <Button type="button" variant="outline" size="sm" disabled={fetching} onClick={onRetry}>
+        {fetching ? 'Carico…' : 'Riprova'}
+      </Button>
+    </Alert>
+  )
+}
+
 export function SourcesSection({
   lessonId,
   droppedFiles,
@@ -570,7 +581,15 @@ export function SourcesSection({
             <p className="text-meta text-muted-foreground">Carico le fonti…</p>
           )}
 
-          {sources.length === 0 && !sourcesQuery.isPending && (
+          {sourcesQuery.isError && (
+            <ListLoadError
+              message={sourcesQuery.data ? 'L’elenco delle fonti non è aggiornato.' : 'Impossibile caricare le fonti.'}
+              fetching={sourcesQuery.isFetching}
+              onRetry={() => void sourcesQuery.refetch()}
+            />
+          )}
+
+          {sourcesQuery.isSuccess && sources.length === 0 && (
             <p className="text-meta text-muted-foreground">Nessuna fonte presente.</p>
           )}
 
@@ -897,6 +916,13 @@ export function SourcesSection({
           {versionsQuery.isPending && (
             <p className="text-meta text-muted-foreground">Carico le versioni…</p>
           )}
+          {versionsQuery.isError && (
+            <ListLoadError
+              message={versionsQuery.data ? 'L’elenco delle versioni non è aggiornato.' : 'Impossibile caricare le versioni.'}
+              fetching={versionsQuery.isFetching}
+              onRetry={() => void versionsQuery.refetch()}
+            />
+          )}
           {(versionsQuery.data ?? []).map((v) => {
             const modeIcon =
               v.modo === 'extend' ? (
@@ -947,7 +973,7 @@ export function SourcesSection({
               </div>
             )
           })}
-          {(versionsQuery.data ?? []).length === 0 && !versionsQuery.isPending && (
+          {versionsQuery.isSuccess && versionsQuery.data.length === 0 && (
             <p className="text-meta text-muted-foreground">Nessuna versione registrata.</p>
           )}
         </div>
