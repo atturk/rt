@@ -149,15 +149,23 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
     const [from, to] = a <= b ? [a, b] : [b, a]
     return ids.slice(from, to + 1).reduce((sum, id) => sum + (skippedStatuses.has(units[ids.indexOf(id)].status ?? '') ? 0 : estimates[id] ?? 0), 0)
   }
+  // «4 selezionate · 15 rimanenti»: unità da studiare dentro e fuori l'intervallo (apprese e ignorate non contano).
+  const toStudy = units.map((u) => !skippedStatuses.has(u.status ?? ''))
+  const countsBetween = (a: number, b: number) => {
+    const [from, to] = a <= b ? [a, b] : [b, a]
+    const picked = toStudy.slice(from, to + 1).filter(Boolean).length
+    return `${picked === 1 ? '1 selezionata' : `${picked} selezionate`} · ${toStudy.filter(Boolean).length - picked} rimanenti`
+  }
   const targetLabel = (i: number) => {
     if (editable) {
-      if (i < first) return 'Sposta qui l’inizio della sessione'
-      if (i > last) return `Sposta qui la fine della sessione · ${formatEstimate(minutesBetween(first, i))}`
-      return i - first > last - i ? 'Sposta qui la fine della sessione' : 'Sposta qui l’inizio della sessione'
+      if (i < first) return `Sposta qui l’inizio della sessione · ${formatEstimate(minutesBetween(i, last))} · ${countsBetween(i, last)}`
+      if (i > last) return `Sposta qui la fine della sessione · ${formatEstimate(minutesBetween(first, i))} · ${countsBetween(first, i)}`
+      const [a, b] = i - first > last - i ? [first, i] : [i, last]
+      return `Sposta qui ${i - first > last - i ? 'la fine' : 'l’inizio'} della sessione · ${formatEstimate(minutesBetween(a, b))} · ${countsBetween(a, b)}`
     }
     if (anchor === null) return 'Inizio della sessione'
-    if (i === anchor) return `Sessione di un’unità · ${formatEstimate(minutesBetween(i, i))}`
-    return `${i > anchor ? 'Fine' : 'Inizio'} della sessione · ${formatEstimate(minutesBetween(anchor, i))}`
+    if (i === anchor) return `Sessione di un’unità · ${formatEstimate(minutesBetween(i, i))} · ${countsBetween(i, i)}`
+    return `${i > anchor ? 'Fine' : 'Inizio'} della sessione · ${formatEstimate(minutesBetween(anchor, i))} · ${countsBetween(anchor, i)}`
   }
   const quick = () => {
     const range = quickSession(units.map((u) => ({ id: u.id, skipped: skippedStatuses.has(u.status ?? '') })), estimates, quickMinutes)
