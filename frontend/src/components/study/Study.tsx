@@ -168,6 +168,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const planReady = Boolean(onlyUnits) || planQuery.isFetched || planQuery.isError
   // Le unità della lezione nell'ordine: con onlyUnits quelle della parte.
   const [units, setUnits] = useState<StudyUnit[] | null>(null)
+  const reloadUnits = useCallback(() => setUnits(null), [])
   const loaded = study.data && study.data.id === lesson?.id ? study.data : null
   const settingsQuery = useSettings()
   const customStatuses = useMemo(() => (settingsQuery.data?.stati_studio as CustomStudyStatus[]) ?? [], [settingsQuery.data])
@@ -916,7 +917,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   if (units.length === 0 || !unit || !live || none) {
     return (
       <StudyShell title={title} back={studyBack}>
-        {onlyUnits ? <NoQuestionsYet lessonId={lesson!.id} units={units.length ? units.map((u) => u.id) : onlyUnits} onReady={() => setUnits(null)} /> : (
+        {onlyUnits ? <NoQuestionsYet lessonId={lesson!.id} units={units.length ? units.map((u) => u.id) : onlyUnits} onReady={reloadUnits} /> : (
           <div className="flex flex-col items-start gap-4">
             <p className="text-body text-muted-foreground">Questa lezione non ha unità da studiare.</p>
             {lessonIndex + 1 < lessons.length && <Button onClick={advance}>Lezione successiva</Button>}
@@ -1810,23 +1811,30 @@ function NoQuestionsYet({ lessonId, units, onReady }: { lessonId: number; units:
   )
   const hasPending = units.some(u => pendingUnitIds.has(u))
   const targetUnit = units.find(u => pendingUnitIds.has(u)) || units[0]
-  const [readyBlocked, setReadyBlocked] = useState(false)
+  const succeeded = job.data?.state === 'succeeded'
 
   useEffect(() => {
-    if (!done) return
-    if (job.data?.state === 'succeeded' && hasPending) {
-      // oxlint-disable-next-line react/set-state-in-effect
-      setReadyBlocked(true)
-    }
+    if (!succeeded || issuesQuery.isPending || hasPending) return
     void client.invalidateQueries({ queryKey: recallKeys.all(lessonId) }).then(onReady)
-  }, [done, job.data?.state, hasPending, client, lessonId, onReady])
+  }, [succeeded, issuesQuery.isPending, hasPending, client, lessonId, onReady])
 
   return (
     <div className="flex flex-col items-start gap-4" data-testid="study-no-questions">
       <p className="text-body">Nessuna domanda su {units.length === 1 ? 'questa unità' : 'queste unità'} ({units.join(', ')}).</p>
-      {jobId && !done ? (
-        <p role="status" className="text-meta text-muted-foreground">Genero le domande…</p>
-      ) : readyBlocked ? (
+      {jobId && !done && job.isError ? (
+        <Alert tone="warning" className="flex flex-wrap items-center gap-2">
+          <p>Impossibile leggere lo stato della generazione.</p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-(--control-size) text-foreground"
+            disabled={job.isFetching}
+            onClick={() => void job.refetch({ cancelRefetch: false })}
+          >
+            Rileggi lo stato
+          </Button>
+        </Alert>
+      ) : succeeded && hasPending ? (
         <Alert tone="warning" data-testid="recall-blocked-by-review">
           Domande pronte: compariranno quando avrai deciso le segnalazioni della{' '}
           <Link
@@ -1837,6 +1845,10 @@ function NoQuestionsYet({ lessonId, units, onReady }: { lessonId: number; units:
           </Link>
           .
         </Alert>
+      ) : jobId && (!done || succeeded) ? (
+        <p role="status" className="text-meta text-muted-foreground">
+          {succeeded ? 'Carico le domande…' : 'Genero le domande…'}
+        </p>
       ) : (
         <Button onClick={() => generate.mutate({ unitIds: units }, { onSuccess: (accepted) => setJobId(accepted.job_id) })} disabled={generate.isPending}>
           Genera le domande
