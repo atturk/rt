@@ -250,7 +250,7 @@ export function LessonPanel({
         data-menu-bounds
         data-view={view}
         data-overlay={isNarrow || undefined}
-        className="fixed z-10 flex flex-col overflow-y-auto bg-background px-4 pb-6 pt-3 rt-panel-container max-[899px]:z-40 max-md:max-h-[80dvh] max-md:pb-[calc(80px+env(safe-area-inset-bottom))]"
+        className="fixed z-10 flex flex-col overflow-y-auto bg-background px-4 pb-6 pt-3 rt-panel-container max-[899px]:z-40 max-md:max-h-[80dvh] max-md:pb-[calc(80px+env(safe-area-inset-bottom))] data-[view=arricchimento]:[scrollbar-gutter:stable] max-md:data-[view=arricchimento]:h-[80dvh]"
       >
         <div className="mb-3 flex items-center gap-2">
           {backToDetails && onSwitchView && (

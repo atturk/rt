@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { vi } from 'vitest'
 
 import { api } from '@/api/client'
+import { imageKeys } from '@/api/images'
 import { GlobalFileDrop } from '@/components/shell/GlobalFileDrop'
 import { EnrichmentPanel } from './EnrichmentPanel'
 
@@ -40,8 +41,9 @@ const sampleElements = [
   },
 ]
 
-function mockApi() {
+function mockApi(reads: Record<string, () => Promise<unknown>> = {}) {
   vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+    if (reads[path]) return reads[path]()
     if (path === '/api/v1/lessons/{lesson_id}') return Promise.resolve(ok({ id: 5, materia: 'FISIOLOGIA' }))
     if (path === '/api/v1/archive/summary') return Promise.resolve(ok({ file: 124, da_continuare: 2 }))
     if (path === '/api/v1/lessons/{lesson_id}/sources') return Promise.resolve(ok({ sources: [] }))
@@ -71,11 +73,69 @@ function renderPanel() {
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  return client
 }
 
 afterEach(() => vi.restoreAllMocks())
 
 describe('EnrichmentPanel', () => {
+  it('distingue le letture lente dagli errori e conserva media e selezione durante i tentativi', async () => {
+    const unavailable = { response: new Response('{}', { status: 503 }) }
+    let finishImages!: (result: unknown) => void
+    const images = ok({ images: sampleImages })
+    const readImages = vi.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => { finishImages = resolve }))
+      .mockResolvedValueOnce(unavailable)
+      .mockResolvedValue(images)
+    const readIdeas = vi.fn()
+      .mockResolvedValueOnce(unavailable)
+      .mockResolvedValue(ok({ elements: sampleElements.slice(0, 1), units: [] }))
+    mockApi({
+      '/api/v1/lessons/{lesson_id}/images': readImages,
+      '/api/v1/lessons/{lesson_id}/enrichment': readIdeas,
+    })
+
+    const client = renderPanel()
+    const ideasError = await screen.findByRole('alert')
+    expect(ideasError).toHaveTextContent('Impossibile caricare le idee.')
+    expect(screen.getByText('Caricamento dei media…')).toBeVisible()
+    expect(screen.queryByText(/^Nessun medi[ao]/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Nessuna idea.')).not.toBeInTheDocument()
+    await act(async () => finishImages(images))
+    const tile = within(await screen.findByTestId('media-cell-img1.png')).getByRole('button', { pressed: false, name: /^Immagine/ })
+    fireEvent.click(tile)
+
+    fireEvent.click(within(ideasError).getByRole('button', { name: 'Riprova' }))
+    expect(await screen.findByText('Formula del gap')).toBeVisible()
+    expect(readIdeas).toHaveBeenCalledTimes(2)
+    expect(tile).toHaveAttribute('aria-pressed', 'true')
+
+    await act(async () => client.invalidateQueries({ queryKey: imageKeys.list(5) }))
+    const imagesError = await screen.findByRole('alert')
+    expect(imagesError).toHaveTextContent('Impossibile caricare le immagini.')
+    expect(tile).toBeVisible()
+    expect(tile).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(imagesError).getByRole('button', { name: 'Riprova' }))
+    await waitFor(() => expect(imagesError).not.toBeInTheDocument())
+    expect(readImages).toHaveBeenCalledTimes(3)
+    expect(tile).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('mostra lo stato vuoto dei media e l’azione per le idee se manca la bozza', async () => {
+    const readIdeas = vi.fn()
+    mockApi({
+      '/api/v1/lessons/{lesson_id}': async () => ok({ id: 5, materia: 'FISIOLOGIA', phases: { rewrite: 'MISSING' } }),
+      '/api/v1/lessons/{lesson_id}/images': async () => ok({ images: [] }),
+      '/api/v1/lessons/{lesson_id}/enrichment': readIdeas,
+    })
+    renderPanel()
+    expect(await screen.findByText('Nessun media presente nella lezione.')).toBeVisible()
+    expect(screen.getByText('Rielabora la lezione per trovare idee.')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Analizza la lezione' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.queryByText('Caricamento delle idee…')).not.toBeInTheDocument()
+    expect(readIdeas).not.toHaveBeenCalled()
+  })
+
   it('mostra i media della lezione con anteprima reale e gestisce il clic', async () => {
     mockApi()
     const scrollHandler = vi.fn()
@@ -638,6 +698,7 @@ it('filtro placed/unplaced, combinazione AND con Da descrivere, badge unplaced-c
   fireEvent.click(screen.getByTestId('filter-placement'))
   fireEvent.click(screen.getByTestId('filter-placement-placed'))
   expect(screen.queryByTestId('media-cell-placed-desc.png')).not.toBeInTheDocument()
+  expect(screen.getByText('Nessun media corrisponde ai filtri.')).toBeVisible()
 
   // Tutti (LayoutGrid) azzera entrambi i filtri
   fireEvent.click(screen.getByTestId('filter-all'))

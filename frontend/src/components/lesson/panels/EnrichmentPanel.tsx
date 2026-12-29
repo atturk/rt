@@ -80,6 +80,25 @@ function scrollToMedia(target: { imageName?: string | null; unitId?: string | nu
   window.dispatchEvent(new CustomEvent(EDITOR_SCROLL_EVENT, { detail: target }))
 }
 
+function LoadingSection({ label }: { label: string }) {
+  return (
+    <div role="status" className="flex min-h-16 items-center rounded-lg border bg-muted/30 px-3 text-meta text-muted-foreground">
+      {label}
+    </div>
+  )
+}
+
+function ReadError({ label, retry, retrying }: { label: string; retry: () => void; retrying: boolean }) {
+  return (
+    <Alert tone="danger" className="flex min-h-16 flex-wrap items-center justify-between gap-2">
+      <span>{label}</span>
+      <Button variant="outline" size="sm" className="h-(--control-size) text-foreground" onClick={retry} disabled={retrying}>
+        Riprova
+      </Button>
+    </Alert>
+  )
+}
+
 export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const params = useParams()
   const id = lessonId ?? Number(params.lessonId)
@@ -100,6 +119,10 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const docQuery = useLessonDocument(id)
 
   const enrichment = useEnrichment(id, { enabled: hasRewrite })
+  const ideasQuery = lessonQuery.data === undefined ? lessonQuery : enrichment
+  const ideasEnabled = hasRewrite || lessonQuery.data === undefined
+  const ideasLoading = ideasEnabled && ideasQuery.isPending
+  const ideasError = ideasEnabled && ideasQuery.isError
   const { analyze, generate, action, refresh: refreshEnrichment } = useEnrichmentActions(id)
 
   const [openUpload, setOpenUpload] = useState(false)
@@ -314,6 +337,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const docUnits = unitsFromMarkdown(docQuery.data?.markdown)
   // Stesso ordine della galleria: l'indice che la galleria passa al visore punta all'immagine giusta.
   const displayedImages = groupMediaImages(filteredImages, mediaGrouping, sectionTitles).flatMap((g) => g.images)
+  const mediaLoading = images.isPending || ideasLoading
   const placementLabel =
     placementFilter === 'placed'
       ? 'Nel testo'
@@ -682,109 +706,101 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
 
       {/* Sezione Media della lezione */}
       <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <h3 className="text-meta font-semibold uppercase tracking-wider text-muted-foreground">
-              Media della lezione · {totalMedia}
-            </h3>
-            <div className="flex items-center gap-0.5">
-              <IconButton
-                label="Tutti"
-                icon={LayoutGrid}
-                active={!onlyUndescribed && placementFilter === 'all'}
-                className="size-7"
-                data-testid="filter-all"
-                onClick={() => {
-                  setOnlyUndescribed(false)
-                  setPlacementFilter('all')
-                }}
-              />
-              <IconButton
-                label={undescribedCount > 0 ? `Da descrivere (${undescribedCount})` : 'Da descrivere'}
-                icon={CircleDot}
-                active={onlyUndescribed}
-                className="size-7 relative"
-                data-testid="filter-undescribed"
-                badge={
-                  undescribedCount > 0 ? (
-                    <span
-                      className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-[9px] font-bold text-foreground"
-                      data-testid="undescribed-count"
-                    >
-                      {undescribedCount}
-                    </span>
-                  ) : null
-                }
-                onClick={() => setOnlyUndescribed((prev) => !prev)}
-              />
-              <MenuButton
-                label={`Mostra: ${placementLabel}`}
-                icon={MapPin}
-                active={placementFilter !== 'all'}
-                buttonClassName="size-7 relative"
-                testId="filter-placement"
-                badge={
-                  toPlaceCount > 0 ? (
-                    <span
-                      className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-[9px] font-bold text-foreground"
-                      data-testid="unplaced-count"
-                    >
-                      {toPlaceCount}
-                    </span>
-                  ) : null
-                }
-                sections={[
-                  {
-                    label: 'Collocazione',
-                    items: [
-                      {
-                        label: 'Tutti',
-                        checked: placementFilter === 'all',
-                        testId: 'filter-placement-all',
-                        onSelect: () => setPlacementFilter('all'),
-                      },
-                      {
-                        label: 'Nel testo',
-                        checked: placementFilter === 'placed',
-                        testId: 'filter-placement-placed',
-                        onSelect: () => setPlacementFilter('placed'),
-                      },
-                      {
-                        label: 'Da collocare',
-                        checked: placementFilter === 'unplaced',
-                        testId: 'filter-placement-unplaced',
-                        onSelect: () => setPlacementFilter('unplaced'),
-                      },
-                      {
-                        label: 'Non nel testo',
-                        checked: placementFilter === 'unused',
-                        testId: 'filter-placement-unused',
-                        onSelect: () => setPlacementFilter('unused'),
-                      },
-                    ],
-                  },
-                ]}
-              />
-            </div>
+        <h3 className="text-meta font-semibold uppercase tracking-wider text-muted-foreground">
+          Media della lezione {totalMedia > 0 || (!mediaLoading && !images.isError && !ideasError) ? `· ${totalMedia}` : ''}
+        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-0.5">
+            <IconButton
+              label="Tutti"
+              icon={LayoutGrid}
+              active={!onlyUndescribed && placementFilter === 'all'}
+              data-testid="filter-all"
+              onClick={() => {
+                setOnlyUndescribed(false)
+                setPlacementFilter('all')
+              }}
+            />
+            <IconButton
+              label={undescribedCount > 0 ? `Da descrivere (${undescribedCount})` : 'Da descrivere'}
+              icon={CircleDot}
+              active={onlyUndescribed}
+              data-testid="filter-undescribed"
+              badge={
+                undescribedCount > 0 ? (
+                  <span
+                    className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-[9px] font-bold text-foreground"
+                    data-testid="undescribed-count"
+                  >
+                    {undescribedCount}
+                  </span>
+                ) : null
+              }
+              onClick={() => setOnlyUndescribed((prev) => !prev)}
+            />
+            <MenuButton
+              label={`Mostra: ${placementLabel}`}
+              icon={MapPin}
+              active={placementFilter !== 'all'}
+              testId="filter-placement"
+              badge={
+                toPlaceCount > 0 ? (
+                  <span
+                    className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-[9px] font-bold text-foreground"
+                    data-testid="unplaced-count"
+                  >
+                    {toPlaceCount}
+                  </span>
+                ) : null
+              }
+              sections={[
+                {
+                  label: 'Collocazione',
+                  items: [
+                    {
+                      label: 'Tutti',
+                      checked: placementFilter === 'all',
+                      testId: 'filter-placement-all',
+                      onSelect: () => setPlacementFilter('all'),
+                    },
+                    {
+                      label: 'Nel testo',
+                      checked: placementFilter === 'placed',
+                      testId: 'filter-placement-placed',
+                      onSelect: () => setPlacementFilter('placed'),
+                    },
+                    {
+                      label: 'Da collocare',
+                      checked: placementFilter === 'unplaced',
+                      testId: 'filter-placement-unplaced',
+                      onSelect: () => setPlacementFilter('unplaced'),
+                    },
+                    {
+                      label: 'Non nel testo',
+                      checked: placementFilter === 'unused',
+                      testId: 'filter-placement-unused',
+                      onSelect: () => setPlacementFilter('unused'),
+                    },
+                  ],
+                },
+              ]}
+            />
           </div>
           <div className="flex items-center gap-1">
             <IconButton
               label={mediaGrouping === 'section' ? 'Raggruppa per file' : 'Raggruppa per sezione della lezione'}
               icon={mediaGrouping === 'section' ? FolderOpen : ListTree}
-              className="size-7"
               data-testid="toggle-media-grouping"
               onClick={toggleMediaGrouping}
             />
             <IconButton
               label={mediaView === 'rows' ? 'Vista a griglia' : 'Una pagina per riga'}
               icon={mediaView === 'rows' ? LayoutGrid : Rows3}
-              className="size-7"
               onClick={toggleMediaView}
             />
             <IconButton
               label="Aggiungi immagini (PDF o foto)"
               icon={Upload}
-              className="size-7"
               active={openUpload}
               onClick={() => {
                 if (openUpload) {
@@ -958,6 +974,13 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
           />
         )}
 
+        {images.isError && (
+          <ReadError label="Impossibile caricare le immagini." retry={() => void images.refetch()} retrying={images.isFetching} />
+        )}
+        {mediaLoading && !images.isError && displayedImages.length === 0 && (
+          <LoadingSection label="Caricamento dei media…" />
+        )}
+
         {/* Griglia della Galleria */}
         {displayedImages.length > 0 && (
           <MediaGallery
@@ -1003,7 +1026,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
           />
         )}
 
-        {displayedImages.length === 0 && (
+        {displayedImages.length === 0 && !mediaLoading && !images.isError && !ideasError && (
           <p className="py-2 text-center text-meta text-muted-foreground">
             {totalMedia === 0
               ? 'Nessun media presente nella lezione.'
@@ -1067,16 +1090,18 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
                 }
                 icon={showIgnored ? EyeOff : Eye}
                 active={showIgnored}
-                className="size-7 min-w-7 [&_svg]:size-4"
                 onClick={() => setShowIgnored((prev) => !prev)}
               />
             )}
             <IconButton
               label="Analizza la lezione"
               icon={Sparkles}
-              className="size-7 min-w-7 [&_svg]:size-4"
-              disabled={analyze.isPending || enrichmentOff}
-              unavailable={enrichmentOff ? 'Accendi il Classificatore Arricchimento in Impostazioni › Lavorazione' : null}
+              disabled={analyze.isPending || !hasRewrite}
+              unavailable={
+                enrichmentOff ? 'Accendi il Classificatore Arricchimento in Impostazioni › Lavorazione'
+                  : !hasRewrite && lessonQuery.data ? 'Rielabora la lezione per trovare idee.'
+                    : null
+              }
               onClick={() => analyze.mutate()}
             />
           </div>
@@ -1087,24 +1112,33 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
           <JobProgress jobId={analyze.data.job_id} label="Analisi delle idee" onFinished={refreshEnrichment} />
         )}
 
-        <ul className="flex flex-col gap-0.5" aria-label="Elenco idee">
-          {visibleIdeas.map((e: Schemas['Element']) => (
-            <li key={e.id}>
-              <IdeaRow
-                element={e}
-                generatePending={generate.isPending}
-                actionPending={action.isPending}
-                onGenerate={(elementId) => generate.mutate({ element_id: elementId })}
-                onDismiss={(elementId) => action.mutate({ element: elementId, action: 'dismiss' })}
-                onRestore={(elementId) => action.mutate({ element: elementId, action: 'restore' })}
-              />
-            </li>
-          ))}
-        </ul>
+        {ideasError && (
+          <ReadError label="Impossibile caricare le idee." retry={() => void ideasQuery.refetch()} retrying={ideasQuery.isFetching} />
+        )}
+        {ideasLoading && <LoadingSection label="Caricamento delle idee…" />}
 
-        {visibleIdeas.length === 0 && (
+        {visibleIdeas.length > 0 && (
+          <ul className="flex flex-col gap-0.5" aria-label="Elenco idee">
+            {visibleIdeas.map((e: Schemas['Element']) => (
+              <li key={e.id}>
+                <IdeaRow
+                  element={e}
+                  generatePending={generate.isPending}
+                  actionPending={action.isPending}
+                  onGenerate={(elementId) => generate.mutate({ element_id: elementId })}
+                  onDismiss={(elementId) => action.mutate({ element: elementId, action: 'dismiss' })}
+                  onRestore={(elementId) => action.mutate({ element: elementId, action: 'restore' })}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {visibleIdeas.length === 0 && !ideasLoading && !ideasError && (
           <p className="text-meta text-muted-foreground">
-            Nessuna idea.
+            {!hasRewrite ? 'Rielabora la lezione per trovare idee.'
+              : !showIgnored && ignoredCount > 0 ? 'Nessuna idea da generare. Mostra le idee ignorate.'
+                : 'Nessuna idea.'}
           </p>
         )}
       </div>
