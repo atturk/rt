@@ -415,14 +415,13 @@ def get_image(lesson_id: int, name: str, lesson_dir: LessonDir, _actor: Actor, m
             raw_bytes = f.read()
         sha = hashlib.sha256(raw_bytes).hexdigest()
         cache_dir = os.path.join(fs.data_dir(), "cache", "pdf-images")
-        prefix = f"{sha}-{max_dim}."
-        if os.path.isdir(cache_dir):
-            cached_file = next((f for f in os.listdir(cache_dir) if f.startswith(prefix)), None)
-            if cached_file:
-                cache_path = os.path.join(cache_dir, cached_file)
-                media_type = "image/jpeg" if cached_file.endswith((".jpg", ".jpeg")) else "image/png"
+        for extension, media_type in (("png", "image/png"), ("jpg", "image/jpeg")):
+            cache_path = os.path.join(cache_dir, f"{sha}-{max_dim}.{extension}")
+            try:
                 with open(cache_path, "rb") as cf:
                     return Response(content=cf.read(), media_type=media_type, headers=headers)
+            except FileNotFoundError:
+                continue
 
         im = Image.open(io.BytesIO(raw_bytes))
         w, h = im.size

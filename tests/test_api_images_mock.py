@@ -74,6 +74,46 @@ def test_images_list_and_file(api_client, ws, rt_db, tmp_path, monkeypatch):
     assert served.content.startswith(b"\x89PNG")
 
 
+@pytest.mark.parametrize(("extension", "image_format", "media_type"), [
+    ("png", "PNG", "image/png"),
+    ("jpg", "JPEG", "image/jpeg"),
+])
+def test_image_thumbnail_cache_hit_does_not_list_directory(
+    api_client, ws, tmp_path, monkeypatch, extension, image_format, media_type,
+):
+    import hashlib
+    from pathlib import Path
+
+    from PIL import Image
+
+    from rt.pipeline.add_images import get_images_dir
+    from rt.storage import fs
+
+    lesson = make_lesson(ws)
+    lid = _lesson_id(api_client)
+    img_dir = Path(get_images_dir(lesson))
+    img_dir.mkdir(parents=True, exist_ok=True)
+    source = img_dir / "slide.png"
+    source.write_bytes(_png(tmp_path / "source.png").read_bytes())
+
+    cache_dir = Path(fs.data_dir()) / "cache" / "pdf-images"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    fingerprint = hashlib.sha256(source.read_bytes()).hexdigest()
+    cached = cache_dir / f"{fingerprint}-12.{extension}"
+    Image.new("RGB", (12, 12), (0, 100, 200)).save(cached, format=image_format)
+    original_listdir = os.listdir
+
+    def listdir(path="."):
+        assert path != str(cache_dir) and path != cache_dir, "La lettura in cache non deve elencare la directory"
+        return original_listdir(path)
+
+    monkeypatch.setattr(os, "listdir", listdir)
+    response = api_client.get(f"/api/v1/lessons/{lid}/assets/images/{source.name}", params={"max": 12})
+    assert response.status_code == 200
+    assert response.headers["content-type"] == media_type
+    assert response.content == cached.read_bytes()
+
+
 @pytest.mark.parametrize("name", ["descriptions.json", "..%2Finfo.yaml", ".hidden.png", "nope.png"])
 def test_image_file_rejects_other_files(api_client, ws, name):
     run_mock_pipeline(make_lesson(ws))
