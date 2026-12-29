@@ -198,13 +198,13 @@ def test_replace_restores_original_when_metadata_sync_fails(
     real_sync = sync.sync_lesson
     failed = []
 
-    def fail_once_after_copy(session, lesson_dir):
+    def fail_once_after_copy(session, lesson_dir, **kwargs):
         if not failed and fs.isfile(os.path.join(lesson_dir, "slide del professore.md")):
             failed.append(lesson_dir)
             if missing_lesson:
                 return None
             raise RuntimeError("Errore temporaneo nei metadati")
-        return real_sync(session, lesson_dir)
+        return real_sync(session, lesson_dir, **kwargs)
 
     monkeypatch.setattr(sync, "sync_lesson", fail_once_after_copy)
     result = _import(api_client, worker, payload, [{"file": "lezione-di-b.zip", "action": "replace", "lesson_id": lid}])
@@ -229,3 +229,21 @@ def test_invalid_decisions_are_rejected(api_client, workspace):
                                files=[("archives", ("a.zip", b"PK\x03\x04", "application/zip"))])
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "invalid_decision"
+
+
+def test_replace_rejects_bad_incoming_ledger_before_removing_original(api_client, workspace, worker, lesson_a):
+    from pathlib import Path
+    from rt.pipeline.ledger import get_ledger_path
+
+    path, lid = lesson_a
+    folder = f"[{DAY}] BIOCHIMICA - Membrane"
+    incoming = make_lesson(workspace, name=folder)
+    _set_info(incoming, ora="09:00", cartella=folder)
+    Path(get_ledger_path(incoming)).write_text('{"decisions": [', encoding="utf-8")
+    payload = export_zip(incoming, scope="all")
+    assert api_client.delete(f"/api/v1/lessons/{_lesson_id(api_client, folder)}").status_code == 204
+
+    result = _import(api_client, worker, payload, [{"file": "lezione-di-b.zip", "action": "replace", "lesson_id": lid}])
+    assert result["results"][0]["status"] == "rejected"
+    assert _lesson_id(api_client, os.path.basename(path)) == lid
+    assert progress.list_units(lid)

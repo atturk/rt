@@ -259,6 +259,11 @@ def import_archive(archive: Union[str, BinaryIO], on_existing: str = "ask",
             # controllo, e prima se ne fa una copia completa per poterla rimettere.
             backup, links = None, []
             if replacing:
+                from rt.pipeline.ledger import UnreadableLedger, load_ledger
+                try:
+                    load_ledger(staging, strict=True, _migrate=False)
+                except UnreadableLedger as exc:
+                    raise Invalid("invalid_archive", "Il registro delle decisioni nell’archivio è illeggibile.") from exc
                 backup = _backup_for_replace(replacing["lesson_id"])
                 with session_scope(db) as session:
                     links = _calendar_links(session, replacing["lesson_id"])
@@ -281,7 +286,7 @@ def import_archive(archive: Union[str, BinaryIO], on_existing: str = "ask",
                 from rt.db.sync import sync_lesson
                 from rt.services.study_progress_service import restore_units
                 with session_scope(db) as session:
-                    synced = sync_lesson(session, target)
+                    synced = sync_lesson(session, target, strict_ledger=bool(replacing))
                     if synced is None or synced.id != created_id:
                         raise Invalid("invalid_archive", "Metadati della lezione importata mancanti o non validi.")
                     restore_units(session, created_id, manifest.get("study"))
