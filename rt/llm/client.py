@@ -474,12 +474,12 @@ class LLMClient:
                 route_attempt == 1
                 and not self.force_mock
                 and not self.interactive
-                and not is_batch_fallback()
                 and (job_name or "").lower().strip() not in INTERACTIVE_JOB_NAMES
                 and get_database() is not None
                 and current_job_id()
             ):
-                pre_cached = deferred.find_for_job(current_job_id(), messages)
+                states = ("done", "error") if is_batch_fallback() else ("done", "submitted", "error")
+                pre_cached = deferred.find_for_job(current_job_id(), messages, states=states)
 
             if pre_cached is not None:
                 provider_name = pre_cached.provider.lower().strip()

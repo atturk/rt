@@ -9,6 +9,7 @@ import contextlib
 import contextvars
 import hashlib
 import json
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, TypeVar
@@ -18,7 +19,7 @@ from sqlalchemy import delete as sa_delete, or_, select, update
 from rt.db.engine import Database, get_database
 from rt.db.models import Job, LlmDeferred, utcnow
 from rt.db.repositories import normalize_lesson_path
-from rt.db.session import read_scope, session_scope
+from rt.db.session import joined_scope, read_scope, session_scope
 from rt.llm.cancel import RunCancelled
 from rt.llm.errors import DeferredCall, DeferredPhase
 
@@ -287,8 +288,10 @@ def store_results(
 
     now = utcnow()
     job_ids: set[str] = set()
-    with session_scope(target) as s:
-        rows = list(s.scalars(select(LlmDeferred).where(LlmDeferred.batch_id == batch_id)))
+    with joined_scope(target) as s:
+        rows = s.scalars(select(LlmDeferred).where(
+            LlmDeferred.batch_id == batch_id, LlmDeferred.state == "submitted",
+        ))
         for row in rows:
             if row.job_id:
                 job_ids.add(row.job_id)
@@ -303,7 +306,7 @@ def store_results(
                     row.response = resp_dict
                     row.error = None
                 row.updated_at = now
-            elif row.state == "submitted":
+            else:
                 row.state = "error"
                 row.error = f"Risposta mancante nel lotto {batch_id} per la chiave {row.key}"
                 row.response = None
@@ -411,20 +414,29 @@ def batch_still_used_by_other_job(batch_id: str, exclude_job_id: Optional[str] =
 
 
 def mark_batch_fallback(batch_id: str, error: Optional[str] = None, *, db: Optional[Database] = None) -> List[str]:
-    """Rimuove le righe 'submitted' di un lotto fallito/scaduto per permettere il fallback sincrono."""
+    """Registra il ripiego nel job e rimuove le richieste del lotto fallito."""
     target = _resolve_db(db)
-    with session_scope(target) as s:
+    with joined_scope(target) as s:
         rows = list(
             s.scalars(
                 select(LlmDeferred).where(LlmDeferred.batch_id == batch_id, LlmDeferred.state == "submitted")
             )
         )
-        job_ids = sorted({r.job_id for r in rows if r.job_id})
+        counts = Counter(row.job_id for row in rows if row.job_id)
+        if counts:
+            jobs = s.scalars(select(Job).where(
+                Job.id.in_(counts), Job.state.not_in(("succeeded", "failed", "cancelled")),
+            ))
+            for job in jobs:
+                payload = dict(job.payload or {})
+                failed_batches = dict(payload.get("batch_fallback_batches") or {})
+                failed_batches[batch_id] = failed_batches.get(batch_id, 0) + counts[job.id]
+                job.payload = {**payload, "batch_fallback": True, "batch_fallback_batches": failed_batches}
         if rows:
             s.execute(
                 sa_delete(LlmDeferred).where(LlmDeferred.batch_id == batch_id, LlmDeferred.state == "submitted")
             )
-        return job_ids
+        return sorted(counts)
 
 
 def cleanup(
@@ -433,7 +445,7 @@ def cleanup(
     db: Optional[Database] = None,
     now: Optional[datetime] = None,
 ) -> int:
-    """Pulisce le righe 'done' più vecchie di max_age_days e le righe pendenti/errore dei job terminati."""
+    """Pulisce gli esiti scaduti dei job inattivi e le richieste pendenti o errate dei job terminati."""
     target = _resolve_db(db)
     ref_now = now or utcnow()
     cutoff = ref_now - timedelta(days=max_age_days)
@@ -441,10 +453,12 @@ def cleanup(
     with session_scope(target) as s:
         terminal_job_ids = select(Job.id).where(Job.state.in_(terminal_states))
         cancelled_job_ids = select(Job.id).where(Job.state == "cancelled")
+        active_job_ids = select(Job.id).where(Job.state.not_in(terminal_states))
         res = s.execute(
             sa_delete(LlmDeferred).where(
                 or_(
-                    (LlmDeferred.state == "done") & (LlmDeferred.updated_at < cutoff),
+                    (LlmDeferred.state == "done") & (LlmDeferred.updated_at < cutoff)
+                    & or_(LlmDeferred.job_id.is_(None), LlmDeferred.job_id.not_in(active_job_ids)),
                     (LlmDeferred.state != "done") & LlmDeferred.job_id.in_(terminal_job_ids),
                     LlmDeferred.job_id.in_(cancelled_job_ids),
                 )

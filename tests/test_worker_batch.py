@@ -120,16 +120,141 @@ def _seed_review_lesson(tmp_path: Path) -> str:
     return str(lesson_dir)
 
 
-def _setup_batch_env(monkeypatch, fake_provider: _FakeBatchProvider):
+def _setup_batch_env(monkeypatch, fake_provider: _FakeBatchProvider, *, outline_model=None):
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
     route = RouteConfig(provider="openrouter", credential="openrouter", model="openai/gpt-4o", batch=True)
-    cfg = RTConfig(mock_llm=False, jobs={"review": JobRoutingConfig(primary=route), "outline": JobRoutingConfig(primary=route)})
+    outline_route = route.model_copy(update={"model": outline_model}) if outline_model else route
+    cfg = RTConfig(mock_llm=False, jobs={"review": JobRoutingConfig(primary=route), "outline": JobRoutingConfig(primary=outline_route)})
     monkeypatch.setattr("rt.llm.client.load_config", lambda *a, **kw: cfg)
     monkeypatch.setattr("rt.pipeline.review.load_config", lambda *a, **kw: cfg)
     monkeypatch.setattr("rt.llm.client.get_provider", lambda name: fake_provider)
     monkeypatch.setattr("rt.services.worker.Worker._submit_deferred_job", Worker._submit_deferred_job)
     import rt.llm.providers
     monkeypatch.setattr(rt.llm.providers, "get_provider", lambda name: fake_provider)
+
+
+@pytest.fixture
+def two_batch_job(rt_db, monkeypatch):
+    provider = _FakeBatchProvider()
+    _setup_batch_env(monkeypatch, provider, outline_model="openai/gpt-4o-mini")
+    queue = DbJobQueue(rt_db)
+
+    class Reply(BaseModel):
+        value: str
+
+    def handler(job, ctx):
+        def call(name):
+            return LLMClient(force_mock=False).call_structured(
+                prompt=name, system_prompt="Sys", response_model=Reply, job_name=name, stream=False,
+            ).value
+
+        with ctx.activate():
+            values = deferred.run_collecting(["review", "outline"], call)
+        return JobOutcome(state=JobState.SUCCEEDED, result={"values": values})
+
+    handlers = {"two_batches": handler}
+    job_id = queue.enqueue("two_batches", None, {})
+    waiting = Worker(queue, handlers=handlers, stt="none").run_once()
+    assert waiting.state == JobState.WAITING_FOR_PROVIDER.value, waiting.error
+    assert len(provider.submitted) == 2
+    return queue, handlers, job_id, provider
+
+
+def _batch_result(batch):
+    key = batch["requests"][0]["custom_id"]
+    return {key: NormalizedResponse(content='{"value": "cache"}', provider="openrouter",
+                                    model=batch["model"], finish_reason="stop")}
+
+
+@pytest.mark.parametrize("failure_first", [True, False])
+def test_worker_retries_atomic_batch_resume_after_restart(two_batch_job, monkeypatch, failure_first):
+    import json
+    from unittest.mock import Mock
+
+    from rt.db.session import in_session
+
+    queue, handlers, job_id, provider = two_batch_job
+    last, first = provider.submitted
+    failed, completed = (first, last) if failure_first else (last, first)
+    terminal = {
+        failed["batch_id"]: ("expired", None),
+        completed["batch_id"]: ("completed", _batch_result(completed)),
+    }
+    ready = {first["batch_id"]}
+
+    def poll(batch_id, **_):
+        assert not in_session(queue.db)
+        return terminal[batch_id] if batch_id in ready else ("in_progress", None)
+
+    def cleanup(batch_id, **_):
+        assert not in_session(queue.db)
+        provider.cleaned.append(batch_id)
+
+    monkeypatch.setattr(provider, "poll_batch", poll)
+    monkeypatch.setattr(provider, "cleanup_batch", cleanup)
+    assert Worker(queue, handlers=handlers).poll_provider_batches() == 0
+    assert provider.cleaned == [first["batch_id"]]
+    assert queue.get(job_id).state == JobState.WAITING_FOR_PROVIDER.value
+
+    ready.add(last["batch_id"])
+    interrupted = Mock(side_effect=RuntimeError("Ripresa interrotta"))
+    with monkeypatch.context() as patch:
+        patch.setattr(queue, "resume_after_provider", interrupted)
+        assert Worker(queue, handlers=handlers).poll_provider_batches() == 0
+    interrupted.assert_called_once()
+    assert queue.get(job_id).state == JobState.WAITING_FOR_PROVIDER.value
+    assert [batch["batch_id"] for batch in deferred.open_batches(db=queue.db)] == [last["batch_id"]]
+    assert provider.cleaned == [first["batch_id"]]
+
+    restarted = Worker(queue, handlers=handlers)
+    assert restarted.poll_provider_batches() == 1
+    assert restarted.poll_provider_batches() == 0
+    assert provider.cleaned == [first["batch_id"], last["batch_id"]]
+    assert queue.get(job_id).payload["batch_fallback"] is True
+    assert len([event for event in queue.events(job_id) if event.type == "job_resumed"]) == 1
+
+    response = Mock(status_code=200)
+    response.json.return_value = {
+        "id": "sync", "choices": [{"message": {"content": '{"value": "sync"}'}, "finish_reason": "stop"}],
+    }
+    response.content = json.dumps(response.json.return_value).encode("utf-8")
+    post = Mock(return_value=response)
+    monkeypatch.setattr("rt.llm.client.requests.post", post)
+    finished = restarted.run_once()
+    assert finished.state == JobState.SUCCEEDED.value, finished.error
+    assert finished.result["values"] == (["cache", "sync"] if failure_first else ["sync", "cache"])
+    post.assert_called_once()
+    assert len(provider.submitted) == 2
+
+
+@pytest.mark.parametrize("lost_result", [False, True])
+def test_worker_reconciles_legacy_wait_without_polling_provider(two_batch_job, monkeypatch, lost_result):
+    from unittest.mock import Mock
+
+    queue, handlers, job_id, provider = two_batch_job
+    first, second = provider.submitted
+    for batch in (second, first):
+        deferred.store_results(batch["batch_id"], _batch_result(batch), db=queue.db)
+    if lost_result:
+        deferred.delete_key(first["requests"][0]["custom_id"], db=queue.db)
+
+    post = Mock(side_effect=AssertionError("Nessun invio al provider"))
+    monkeypatch.setattr("rt.llm.client.requests.post", post)
+    restarted = Worker(queue, handlers=handlers)
+    assert restarted.poll_provider_batches() == (0 if lost_result else 1)
+    assert restarted.poll_provider_batches() == 0
+    if lost_result:
+        stopped = queue.get(job_id)
+        assert stopped.state == JobState.FAILED.value
+        assert "Riprova" in stopped.error
+        assert restarted.run_once() is None
+    else:
+        finished = restarted.run_once()
+        assert finished.state == JobState.SUCCEEDED.value, finished.error
+        assert finished.result["values"] == ["cache", "cache"]
+    assert len([event for event in queue.events(job_id) if event.type == "job_resumed"]) == (0 if lost_result else 1)
+    assert len(provider.submitted) == 2 and provider.polls == 0
+    post.assert_not_called()
 
 
 def test_worker_batch_full_roundtrip_matches_sync(rt_db, tmp_path, monkeypatch):

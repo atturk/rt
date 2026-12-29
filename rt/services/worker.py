@@ -524,10 +524,14 @@ class Worker:
         now_mono = time.monotonic() if now is None else now
         resumed = 0
         try:
+            resumed = self.queue.reconcile_provider_waits()
+        except Exception:
+            logger.warning("Recupero dei job in attesa del provider non riuscito", exc_info=True)
+        try:
             batches = deferred.open_batches(db=self.queue.db)
         except Exception as exc:
             logger.warning("Lettura dei lotti batch aperti non riuscita: %s", exc)
-            return 0
+            return resumed
         if batches:
             try:
                 from rt.core.config import load_env_file
@@ -567,40 +571,17 @@ class Worker:
             self._batch_backoff_until.pop(batch_id, None)
             self._batch_backoff_strikes.pop(batch_id, None)
 
-            if status == "completed":
-                affected = deferred.store_results(batch_id, results or {}, db=self.queue.db)
-                try:
-                    provider.cleanup_batch(batch_id, api_key=api_key, base_url=base_url)
-                except Exception:
-                    logger.debug("Pulizia remota lotto %s non riuscita", batch_id, exc_info=True)
-                for jid in affected:
-                    if not deferred.job_has_waiting_items(jid, db=self.queue.db):
-                        try:
-                            info = self.queue.get(jid)
-                            if info and info.state == JobState.WAITING_FOR_PROVIDER.value:
-                                self.queue.resume_after_provider(jid)
-                                resumed += 1
-                        except Exception:
-                            logger.warning("Ripresa del job %s dopo lotto %s non riuscita", jid, batch_id, exc_info=True)
-            elif status in ("failed", "expired", "cancelled"):
-                affected = deferred.mark_batch_fallback(batch_id, error=status, db=self.queue.db)
-                try:
-                    provider.cleanup_batch(batch_id, api_key=api_key, base_url=base_url)
-                except Exception:
-                    logger.debug("Pulizia remota lotto %s non riuscita", batch_id, exc_info=True)
-                for jid in affected:
-                    if not deferred.job_has_waiting_items(jid, db=self.queue.db):
-                        try:
-                            info = self.queue.get(jid)
-                            if info and info.state == JobState.WAITING_FOR_PROVIDER.value:
-                                self.queue.resume_after_provider(
-                                    jid,
-                                    fallback_sync=True,
-                                    reason=f"Lotto batch {status}: ripresa automatica in modalità sincrona",
-                                )
-                                resumed += 1
-                        except Exception:
-                            logger.warning("Ripresa in fallback del job %s dopo lotto %s non riuscita", jid, batch_id, exc_info=True)
+            if status not in ("completed", "failed", "expired", "cancelled"):
+                continue
+            try:
+                resumed += self.queue.settle_provider_batch(batch_id, status, results)
+            except Exception:
+                logger.warning("Registrazione dell'esito del lotto %s non riuscita", batch_id, exc_info=True)
+                continue
+            try:
+                provider.cleanup_batch(batch_id, api_key=api_key, base_url=base_url)
+            except Exception:
+                logger.debug("Pulizia remota lotto %s non riuscita", batch_id, exc_info=True)
         return resumed
 
     def _submit_deferred_job(self, job: JobInfo, ctx: RunContext) -> JobOutcome:

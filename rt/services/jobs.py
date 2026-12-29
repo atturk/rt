@@ -20,6 +20,7 @@ import json
 import threading
 import time
 import uuid
+from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from enum import Enum
@@ -30,9 +31,9 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from rt.db.engine import Database
-from rt.db.models import Job, JobEvent, Lesson, Worker, utcnow
+from rt.db.models import Job, JobEvent, Lesson, LlmDeferred, Worker, utcnow
 from rt.db.repositories import normalize_lesson_path
-from rt.db.session import read_scope, session_scope
+from rt.db.session import joined_scope, read_scope, session_scope
 from rt.services.document_edit_lease import DocumentBeingEdited, is_being_edited
 
 
@@ -702,15 +703,18 @@ class DbJobQueue:
     def resume_after_provider(self, job_id: str, *, fallback_sync: bool = False,
                               reason: Optional[str] = None) -> JobInfo:
         """Un job in attesa del provider (batch) torna in coda al completamento o fallback del lotto."""
-        with session_scope(self.db) as s:
+        with joined_scope(self.db) as s:
             row = s.get(Job, job_id)
             if row is None:
                 raise JobError(f"Job {job_id} inesistente")
             if row.state != JobState.WAITING_FOR_PROVIDER.value:
                 raise JobError(f"Job {job_id} non è in attesa del provider (stato: {row.state})")
             payload = unforced_payload(row.type, row.payload or {})
+            fallback_sync = fallback_sync or bool(payload.get("batch_fallback"))
+            payload.pop("batch_fallback_batches", None)
             if fallback_sync:
                 payload["batch_fallback"] = True
+                reason = reason or "Ripresa automatica in modalità sincrona dopo un lotto batch non riuscito"
             else:
                 payload.pop("batch_fallback", None)
             row.payload = json_safe(payload)
@@ -723,6 +727,61 @@ class DbJobQueue:
                 ev_payload["reason"] = reason
             s.add(JobEvent(job_id=job_id, type="job_resumed", payload=ev_payload))
             return JobInfo.from_row(row)
+
+    def settle_provider_batch(self, batch_id: str, status: str, results: Any) -> int:
+        """Registra l'esito del lotto e rimette in coda i job pronti nella stessa transazione."""
+        from rt.llm import deferred
+
+        with session_scope(self.db):
+            if status == "completed":
+                job_ids = deferred.store_results(batch_id, results or {}, db=self.db)
+                reason = None
+            else:
+                job_ids = deferred.mark_batch_fallback(batch_id, error=status, db=self.db)
+                reason = f"Lotto batch {status}: ripresa automatica in modalità sincrona"
+            return self.reconcile_provider_waits(job_ids, reason=reason)
+
+    def reconcile_provider_waits(self, job_ids: Optional[Sequence[str]] = None, *, reason: Optional[str] = None) -> int:
+        """Chiude le attese senza richieste aperte, comprese quelle rimaste da un arresto."""
+        outstanding = select(LlmDeferred.key).where(
+            LlmDeferred.job_id == Job.id, LlmDeferred.state.in_(("pending", "submitted")),
+        ).exists()
+        ready = select(Job).where(Job.state == JobState.WAITING_FOR_PROVIDER.value, ~outstanding)
+        if job_ids is None:
+            with read_scope(self.db) as s:
+                job_ids = list(s.scalars(ready.with_only_columns(Job.id)))
+        if not job_ids:
+            return 0
+
+        resumed = 0
+        with joined_scope(self.db) as s:
+            for row in s.scalars(ready.where(Job.id.in_(job_ids))):
+                # L'evento conserva i lotti attesi anche se una vecchia esecuzione ne ha perso le righe.
+                wait = s.scalar(select(JobEvent.payload).where(
+                    JobEvent.job_id == row.id, JobEvent.type == "job_waiting_provider",
+                ).order_by(JobEvent.id.desc()).limit(1)) or {}
+                counts = Counter(s.scalars(select(LlmDeferred.batch_id).where(
+                    LlmDeferred.job_id == row.id, LlmDeferred.batch_id.is_not(None),
+                    LlmDeferred.state.in_(("done", "error")),
+                )))
+                counts.update((row.payload or {}).get("batch_fallback_batches") or {})
+                expected = wait.get("batches") or counts.keys()
+                if counts and all(counts[batch_id] for batch_id in expected) and (
+                    sum(counts[batch_id] for batch_id in expected) >= (wait.get("requests") or 0)
+                ):
+                    self.resume_after_provider(row.id, reason=reason)
+                    resumed += 1
+                    continue
+
+                payload = dict(row.payload or {})
+                payload.pop("batch_fallback_batches", None)
+                row.payload = payload
+                row.state = JobState.FAILED.value
+                row.progress = None
+                row.finished_at = utcnow()
+                row.error = "Risultati del lotto non disponibili. Controlla il lotto presso il provider prima di usare Riprova."
+                s.add(JobEvent(job_id=row.id, type="job_finished", payload={"state": row.state, "error": row.error}))
+        return resumed
 
     # ------------------------------------------------------------ registro dei worker
 

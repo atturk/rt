@@ -87,6 +87,8 @@ def test_delete_for_job_and_cleanup(rt_db):
         s.add(LlmDeferred(key="k-cancel-done", job_id="j-cancel", provider="openrouter", model="m", request={}, state="done", response={"content": "z"}, created_at=recent, updated_at=recent))
         # Riga submitted di job in attesa: resta
         s.add(LlmDeferred(key="k-wait-sub", job_id="j-wait", batch_id="b-wait", provider="openrouter", model="m", request={}, state="submitted", created_at=recent, updated_at=recent))
+        # Un esito ancora necessario alla ripresa resta anche se supera il limite della cache.
+        s.add(LlmDeferred(key="k-wait-done", job_id="j-wait", batch_id="b-ready", provider="openrouter", model="m", request={}, state="done", response={"content": "ok"}, created_at=old, updated_at=old))
 
     removed = deferred.cleanup(max_age_days=7, now=now)
     assert removed == 3
@@ -95,6 +97,7 @@ def test_delete_for_job_and_cleanup(rt_db):
     assert deferred.get("k-cancel-done") is None
     assert deferred.get("k-fresh-done") is not None
     assert deferred.get("k-wait-sub") is not None
+    assert deferred.get("k-wait-done") is not None
 
     deleted = deferred.delete_for_job("j-wait")
     assert len(deleted) == 1 and deleted[0].key == "k-wait-sub"
