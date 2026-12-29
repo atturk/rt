@@ -683,10 +683,13 @@ describe('SetupWizard: riga Modello decisionale', () => {
     expect(document.getElementById(tooltipId)).toHaveTextContent('Serve una connessione OpenRouter')
   })
 
-  it('esegue probe prima di salvare e conserva jobs e gli altri campi letti da GET', async () => {
+  it('blocca Continua durante prova e salvataggio, poi avanza se il modello è salvato', async () => {
     const order: string[] = []
+    let resolveProbe!: (value: unknown) => void
+    let resolveSave!: (value: unknown) => void
+    let classifier = savedClassifier
     vi.spyOn(api, 'GET').mockImplementation(((path: string, opts?: { params?: { query?: { phase?: string } } }) => {
-      if (path === '/api/v1/settings/classifier') return Promise.resolve(ok(savedClassifier))
+      if (path === '/api/v1/settings/classifier') return Promise.resolve(ok(classifier))
       if (path === '/api/v1/settings/connections/{name}/catalog') {
         if (opts?.params?.query?.phase === 'classifier') return Promise.resolve(ok(decisionModels))
         return Promise.resolve(ok(catalogModels.slice(0, 2)))
@@ -695,10 +698,11 @@ describe('SetupWizard: riga Modello decisionale', () => {
     }) as never)
     const post = vi.spyOn(api, 'POST').mockImplementation(((path: string) => {
       order.push(`POST ${path}`)
-      return Promise.resolve(ok({ ok: true, choice: 'banana', confidence: 0.99, request_type: 'choice' }))
+      return new Promise((resolve) => { resolveProbe = resolve })
     }) as never)
     const put = vi.spyOn(api, 'PUT').mockImplementation(((path: string, opts?: { body?: unknown }) => {
       order.push(`PUT ${path}`)
+      if (path === '/api/v1/settings/classifier') return new Promise((resolve) => { resolveSave = resolve })
       return Promise.resolve(ok(opts?.body ?? savedClassifier))
     }) as never)
 
@@ -707,6 +711,10 @@ describe('SetupWizard: riga Modello decisionale', () => {
 
     const row = await screen.findByTestId('optional-model-classifier')
     await waitFor(() => expect(row).toHaveTextContent('typesafe/jev-1.13'))
+    await user.click(screen.getByRole('combobox', { name: /Modello principale/ }))
+    await user.click(within(screen.getByRole('listbox')).getByText('DeepSeek V4 Flash'))
+    const continueButton = screen.getByRole('button', { name: 'Continua' })
+    expect(continueButton).toBeEnabled()
     await user.click(within(row).getByRole('button', { name: 'Cambia' }))
 
     const combo = screen.getByRole('combobox', { name: 'Modello per Modello decisionale' })
@@ -719,6 +727,11 @@ describe('SetupWizard: riga Modello decisionale', () => {
     expect(optionTexts.some((t) => t?.includes('Text Only'))).toBe(false)
 
     await user.click(within(listbox).getByText('Jev 1.14'))
+    expect(within(row).getByRole('status')).toHaveTextContent('Verifico il modello…')
+    expect(continueButton).toBeDisabled()
+    await user.click(continueButton)
+    expect(put).not.toHaveBeenCalled()
+    resolveProbe(ok({ ok: true, choice: 'banana', confidence: 0.99, request_type: 'choice' }))
 
     await waitFor(() =>
       expect(put).toHaveBeenCalledWith('/api/v1/settings/classifier', {
@@ -745,9 +758,21 @@ describe('SetupWizard: riga Modello decisionale', () => {
       'POST /api/v1/settings/classifier/probe',
       'PUT /api/v1/settings/classifier',
     ])
+    expect(continueButton).toBeDisabled()
+    await user.click(continueButton)
+    expect(screen.queryByTestId('wizard-summary')).not.toBeInTheDocument()
+    expect(put).toHaveBeenCalledTimes(1)
+
+    classifier = { ...savedClassifier, model: 'typesafe/jev-1.14', credential: 'or_1' }
+    resolveSave(ok(classifier))
+    await waitFor(() => expect(continueButton).toBeEnabled())
+    await user.click(continueButton)
+    expect(await screen.findByTestId('wizard-summary')).toHaveTextContent('typesafe/jev-1.14')
+    expect(order.filter((call) => call === 'PUT /api/v1/settings/classifier')).toHaveLength(1)
+    expect(order.filter((call) => call === 'PUT /api/v1/settings/phases/{job}')).toHaveLength(6)
   })
 
-  it('mostra errore nella riga e non salva se il probe fallisce', async () => {
+  it.each(['prova', 'salvataggio'])('mostra l’errore dopo %s, conserva la scelta e permette di mantenere il modello salvato', async (step) => {
     vi.spyOn(api, 'GET').mockImplementation(((path: string, opts?: { params?: { query?: { phase?: string } } }) => {
       if (path === '/api/v1/settings/classifier') return Promise.resolve(ok(savedClassifier))
       if (path === '/api/v1/settings/connections/{name}/catalog') {
@@ -756,18 +781,23 @@ describe('SetupWizard: riga Modello decisionale', () => {
       }
       return Promise.resolve(ok({}))
     }) as never)
-    vi.spyOn(api, 'POST').mockResolvedValue({
+    const failure = {
       data: undefined,
       error: { error: { code: 'decision_protocol_failed', message: 'Il classificatore non ha superato la verifica' } },
       response: new Response(JSON.stringify({ error: { code: 'decision_protocol_failed', message: 'Il classificatore non ha superato la verifica' } }), { status: 422 }),
-    } as never)
-    const put = vi.spyOn(api, 'PUT').mockResolvedValue(ok(savedClassifier))
+    } as never
+    vi.spyOn(api, 'POST').mockResolvedValue(step === 'prova' ? failure : ok({ ok: true }))
+    const put = vi.spyOn(api, 'PUT').mockResolvedValue(failure)
 
     renderWizard('/impostazioni/configurazione?passo=2', openRouterSettings)
     const user = userEvent.setup()
 
     const row = await screen.findByTestId('optional-model-classifier')
     await waitFor(() => expect(row).toHaveTextContent('typesafe/jev-1.13'))
+    await user.click(screen.getByRole('combobox', { name: /Modello principale/ }))
+    await user.click(within(screen.getByRole('listbox')).getByText('DeepSeek V4 Flash'))
+    const continueButton = screen.getByRole('button', { name: 'Continua' })
+    expect(continueButton).toBeEnabled()
     await user.click(within(row).getByRole('button', { name: 'Cambia' }))
 
     const combo = screen.getByRole('combobox', { name: 'Modello per Modello decisionale' })
@@ -775,8 +805,13 @@ describe('SetupWizard: riga Modello decisionale', () => {
     await user.click(within(screen.getByRole('listbox')).getByText('Jev 1.14'))
 
     expect(await within(row).findByRole('alert')).toHaveTextContent('Il classificatore non ha superato la verifica')
-    expect(put).not.toHaveBeenCalled()
-    expect(screen.getByRole('combobox', { name: 'Modello per Modello decisionale' })).toBeVisible()
+    expect(put).toHaveBeenCalledTimes(step === 'prova' ? 0 : 1)
+    expect(combo).toHaveValue('typesafe/jev-1.14')
+    expect(continueButton).toBeDisabled()
+    await user.click(within(row).getByRole('button', { name: 'Mantieni il modello salvato' }))
+    expect(within(row).queryByRole('alert')).not.toBeInTheDocument()
+    expect(row).toHaveTextContent('typesafe/jev-1.13')
+    expect(continueButton).toBeEnabled()
   })
 
   it('nel passo Pronto mostra il modello decisionale salvato nel riepilogo', async () => {
