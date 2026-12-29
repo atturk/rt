@@ -10,7 +10,7 @@ chiedere un link di accesso monouso (POST /api/v1/auth/login-link) e per rilegge
 Ogni avvio riparte da zero: lezioni, DB e configurazione vengono ricreati. Il worker gira con
 --mock (LLM e risposte vocali finti), la Bot API di Telegram è finta
 (tests/api_support.fake_telegram_server), la "Prova" dei modelli è in mock (RT_API_MOCK=1);
-niente finestra di Finder per la scelta cartella.
+niente finestra di Finder per la scelta cartella. I download dei componenti sono simulati in memoria.
 """
 import argparse
 import json
@@ -51,7 +51,7 @@ def _workspace(base: str, telegram: bool = False) -> str:
         yaml.safe_dump(general, f, sort_keys=False, allow_unicode=True)
     os.environ["HOME"] = home
     os.environ["RT_NATIVE_FOLDER_PICKER"] = "0"
-    os.environ["RT_COMPONENTS_AUTO"] = "0"  # niente download veri dei componenti negli e2e
+    os.environ["RT_COMPONENTS_AUTO"] = "0"
     os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [ROOT, os.environ.get("PYTHONPATH")]))
     os.environ.pop("RT_DATABASE_URL", None)
     os.environ.pop("RT_DATA_DIR", None)  # anche nell'ambiente cloud i dati degli e2e restano isolati
@@ -200,6 +200,41 @@ def _worker(args):
     return 0
 
 
+def _mock_components() -> None:
+    from rt.core import components
+
+    installed: set[str] = set()
+
+    def status(component_id: str) -> dict:
+        if component_id not in components.VALID_COMPONENT_IDS:
+            raise components.ComponentNotFound("Componente sconosciuto.")
+        meta = components._component_meta(component_id)
+        if component_id in (components.TRANSCRIPTION_ID, components.MACPARAKEET_ID):
+            meta.update(available=True, unavailable_reason=None)
+        ready = component_id in installed
+        return {
+            **meta,
+            "state": "ready" if ready else "not_downloaded",
+            "downloaded_bytes": meta["approx_bytes"] if ready else 0,
+            "percent": 100 if ready else None,
+        }
+
+    def download(component_id: str) -> dict:
+        if not status(component_id)["available"]:
+            raise components.ComponentUnavailable("Componente non disponibile.")
+        installed.add(component_id)
+        return status(component_id)
+
+    def remove(component_id: str) -> dict:
+        installed.discard(component_id)
+        return status(component_id)
+
+    components.get_component = status
+    components.start_download = download
+    components.cancel_download = status  # i download simulati terminano subito
+    components.delete_component = remove
+
+
 def main() -> int:
     if sys.argv[1:2] == ["--worker"]:
         sys.path.insert(0, ROOT)
@@ -233,6 +268,7 @@ def main() -> int:
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump({"base_url": base_url, "token": token, "lessons_root": root}, f)
     print(f"Server e2e su {base_url} (lezioni in {root})", flush=True)
+    _mock_components()
     # Il wrapper appartiene solo al server di prova, non al worker di produzione.
     import rt.api.launcher as launcher
     launcher.worker_command = lambda extra=None: [sys.executable, __file__, "--worker", *(extra or [])]

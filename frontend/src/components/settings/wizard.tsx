@@ -31,7 +31,7 @@ import { ModelCombobox } from './model-combobox'
 import { CloudPanel } from './cloud'
 import { useCloudStatus } from '@/api/cloud'
 import { useComponents, useDownloadComponent } from '@/api/components'
-import { ComponentActions, ComponentProgressDetails } from './components'
+import { ComponentActions, ComponentProgressDetails, ComponentStatusBadge } from './components'
 
 /** Configurazione guidata del primo avvio (RT4-F5): ogni passo salva subito sul backend e
  * il passo corrente sta nell'URL, così una ricarica riprende da dove si era. */
@@ -167,7 +167,7 @@ export function SetupWizard({ settings }: { settings: Settings }) {
         {step === 3 && <ProntoStep settings={settings} onComplete={markCompleted} />}
       </Card>
 
-      <WizardTranscriptionCard settings={settings} />
+      <WizardTranscriptionCard settings={settings} autoDownload={!settings.notices.dismissed.includes('setup_wizard')} />
     </section>
   )
 }
@@ -252,7 +252,7 @@ const WIZARD_ENGINE_LABEL: Record<WizardEngine, string> = {
   custom: 'Server personalizzato',
 }
 
-function WizardTranscriptionCard({ settings, autoDownload = true }: { settings: Settings; autoDownload?: boolean }) {
+function WizardTranscriptionCard({ settings, autoDownload }: { settings: Settings; autoDownload: boolean }) {
   const components = useComponents()
   const download = useDownloadComponent()
   const save = useSaveTranscription()
@@ -419,7 +419,10 @@ function WizardTranscriptionCard({ settings, autoDownload = true }: { settings: 
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1 flex flex-col gap-1">
-                <span className="text-body font-medium text-foreground">{comp.name}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-body font-medium text-foreground">{comp.name}</span>
+                  {comp.available && <ComponentStatusBadge component={comp} />}
+                </div>
                 <ComponentProgressDetails component={comp} />
               </div>
               <ComponentActions component={comp} allowDelete={false} />

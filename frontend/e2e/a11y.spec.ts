@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, type Page } from '@playwright/test'
+import { expect, type Page, type Route } from '@playwright/test'
 
-import { test, apiGet, loginViaLink } from './support'
+import { test, apiGet, authHeaders, loginViaLink, serverState } from './support'
 
 // Accessibilità di base (RT4-F7): axe con le regole WCAG 2 A/AA su ogni pagina, nei due temi.
 // Controlla etichette, nomi dei pulsanti, ruoli, focus visibile e contrasto dei colori.
@@ -49,6 +49,49 @@ async function expectNoViolations(page: Page, name: string) {
   expect(summary, `violazioni di accessibilità in "${name}"`).toEqual([])
 }
 
+const blockExternalRequests = (route: Route) =>
+  new URL(route.request().url()).origin === serverState().base_url ? route.continue() : route.abort()
+
+test('configurazione guidata: scarica il motore una volta al primo avvio e solo su richiesta dopo', async ({ page }) => {
+  await page.route(/^https?:\/\//, blockExternalRequests)
+  await loginViaLink(page)
+  const headers = authHeaders()
+  const settings = await apiGet<{ notices: { dismissed: string[] }; transcription: { effective_engine: string } }>(page.request, '/settings')
+  const localId = settings.transcription.effective_engine === 'macparakeet' ? 'macparakeet' : 'transcription'
+  const component = `/api/v1/components/${localId}`
+  const setDismissed = (dismissed: boolean) => page.request.put('/api/v1/settings/notices', {
+    headers, data: { notice: 'setup_wizard', dismissed },
+  })
+  const commands: string[] = []
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname
+    if (request.method() === 'POST' && /^\/api\/v1\/components\/[^/]+\/download$/.test(path)) commands.push(path)
+  })
+  const card = page.getByTestId('wizard-transcription-download')
+  try {
+    expect((await setDismissed(false)).ok()).toBe(true)
+    await page.goto('/impostazioni/configurazione')
+    await expect(card).toContainText('Motore di trascrizione RT pronto')
+    expect(commands).toEqual([`${component}/download`])
+    await page.getByRole('button', { name: 'Configura dopo' }).click()
+    await expect(page).toHaveURL(/\/$/)
+    expect((await page.request.delete(component, { headers })).ok()).toBe(true)
+
+    await page.goto('/impostazioni/info')
+    await page.getByRole('link', { name: 'Configurazione guidata' }).click()
+    await expect(card.getByText('Non scaricato')).toBeVisible()
+    await expect(card).toContainText(/~[\d.]+ (MB|GB)/)
+    expect(commands).toEqual([`${component}/download`])
+    await card.getByRole('button', { name: 'Scarica' }).click()
+    await expect(card).toContainText('Motore di trascrizione RT pronto')
+    expect(commands).toEqual(Array(2).fill(`${component}/download`))
+  } finally {
+    await page.goto('about:blank')
+    expect((await setDismissed(settings.notices.dismissed.includes('setup_wizard'))).ok()).toBe(true)
+    expect((await page.request.delete(component, { headers })).ok()).toBe(true)
+  }
+})
+
 for (const theme of ['light', 'dark'] as const) {
   test(`accessibilità: avvisi di Fonti e Versioni, tema ${theme === 'dark' ? 'scuro' : 'chiaro'}`, async ({ page }) => {
     await page.addInitScript((t) => localStorage.setItem('rt-theme', t), theme)
@@ -74,10 +117,14 @@ for (const theme of ['light', 'dark'] as const) {
     await loginViaLink(page)
     await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^(?!.*dark)/)
     for (const [name, url] of await pages(page)) {
+      const wizard = url === '/impostazioni/configurazione'
+      if (wizard) await page.route(/^https?:\/\//, blockExternalRequests)
       await page.goto(url)
       await expect(page.locator('main').first()).toBeVisible()
       await expect(page.getByText(/^Carico/)).toHaveCount(0)
+      if (wizard) await expect(page.getByTestId('wizard-transcription-download').getByText('Non scaricato')).toBeVisible()
       await expectNoViolations(page, name)
+      if (wizard) await page.unroute(/^https?:\/\//, blockExternalRequests)
     }
     // Pagina della lezione (design 4.2): pannello Dettagli, menu Esporta, menu contestuale e Genera.
     const done = await lessonId(page, 'BIOCHIMICA')

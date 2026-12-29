@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/api/client'
+import type { ComponentStatus } from '@/api/components'
 import type { Settings } from '@/api/settings'
 import { NewLessonContext } from '@/components/shell/newLesson'
 import { testSettings } from './testSettings'
@@ -416,8 +417,11 @@ describe('SetupWizard: passo Pronto', () => {
     expect(await screen.findByText('Elenco lezioni')).toBeVisible()
   })
 
-  it('avvia il download del motore di trascrizione RT al passo Modello e mostra la barra', async () => {
-    const comp = {
+  it.each([
+    { entry: 'prima configurazione', dismissed: [], autoDownload: true },
+    { entry: 'riapertura dopo Configura dopo', dismissed: ['setup_wizard'], autoDownload: false },
+  ])('gestisce il download del motore RT alla $entry', async ({ dismissed, autoDownload }) => {
+    let comp: ComponentStatus = {
       id: 'transcription',
       name: 'Motore di trascrizione RT',
       description: "necessario per trascrivere l'audio",
@@ -439,16 +443,27 @@ describe('SetupWizard: passo Pronto', () => {
       if (path === '/api/v1/settings/connections/{name}/catalog') return Promise.resolve(ok(catalogModels.slice(0, 2)))
       return Promise.resolve(ok({}))
     }) as never)
-    const post = vi.spyOn(api, 'POST').mockResolvedValue(ok({ ...comp, state: 'downloading' }))
+    const downloading: ComponentStatus = { ...comp, state: 'downloading', percent: 25 }
+    const post = vi.spyOn(api, 'POST').mockImplementation(async () => {
+      comp = downloading
+      return ok(downloading)
+    })
 
-    renderWizard('/impostazioni/configurazione?passo=2', unassignedSettings)
+    renderWizard('/impostazioni/configurazione?passo=2', { ...unassignedSettings, notices: { dismissed } })
+    const card = await screen.findByTestId('wizard-transcription-download')
+    if (!autoDownload) {
+      expect(card).toHaveTextContent('Non scaricato')
+      expect(card).toHaveTextContent('~900.0 MB')
+      expect(post).not.toHaveBeenCalled()
+      fireEvent.click(within(card).getByRole('button', { name: 'Scarica' }))
+    }
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith('/api/v1/components/{component_id}/download', {
         params: { path: { component_id: 'transcription' } },
       }),
     )
-    expect(await screen.findByTestId('wizard-transcription-download')).toHaveTextContent('Trascrizione')
-    expect(screen.getByTestId('wizard-transcription-download')).toHaveTextContent('Motore di trascrizione RT')
+    expect(await within(card).findByText('25%')).toBeVisible()
+    expect(post).toHaveBeenCalledTimes(1)
   })
 
   it('sul Mac scheda Trascrizione avvia il motore locale e «Usa un server personalizzato» apre le due scelte', async () => {
