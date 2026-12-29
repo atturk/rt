@@ -183,7 +183,7 @@ describe('lettura veloce', () => {
     expect(screen.getByTestId('speed-reader-before')).not.toBeEmptyDOMElement()
   })
 
-  it('tasti: frasi, velocità, Home, e le frecce non cambiano unità dello Studio', async () => {
+  it('tasti: frasi, velocità, Home e R, e le frecce non cambiano unità dello Studio', async () => {
     await open()
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     expect(screen.getByTestId('speed-reader-word')).toHaveTextContent('Poi,')
@@ -196,6 +196,9 @@ describe('lettura veloce', () => {
     expect(screen.getByText('275')).toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     fireEvent.keyDown(window, { key: 'Home' })
+    expect(screen.getByTestId('speed-reader-word')).toHaveTextContent('Il')
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    fireEvent.keyDown(window, { key: 'r' })
     expect(screen.getByTestId('speed-reader-word')).toHaveTextContent('Il')
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.getByRole('heading', { level: 2, name: '1.1 Primo' })).toBeInTheDocument()

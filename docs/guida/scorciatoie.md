@@ -82,7 +82,7 @@ Personalizzabili, tranne Annulla, Ripeti e Cerca.
 | Spazio | Avvia o mette in pausa |
 | ← / → | Frase precedente o successiva |
 | ↑ / ↓ | Velocità più o meno 25 parole al minuto |
-| Home | Ricomincia l'unità |
+| R oppure Home | Ricomincia l'unità |
 | ⌥← / ⌥→ | Unità precedente o successiva |
 | S | Stato successivo dell'unità |
 | L oppure Esc | Torna allo Studio sull'ultima parola letta (Esc chiude prima le impostazioni, se aperte) |
