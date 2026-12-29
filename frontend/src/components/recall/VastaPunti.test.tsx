@@ -176,6 +176,45 @@ describe('Vasta con punti da toccare', () => {
     expect(items[3]).toHaveAttribute('data-point-status', 'missing')
   })
 
+  it('conserva il giro della vasta mentre recupera la valutazione finale', async () => {
+    const first = { answer_text: 'Ipertrofia e iperplasia.', covered: [0, 1], at: '2026-12-10T10:01:00' }
+    const second = { answer_text: 'Atrofia e metaplasia.', covered: [2, 3], at: '2026-12-10T10:02:00' }
+    const partial = { question_id: VASTA_Q.id, rounds: [first], points_covered: [0, 1] }
+    mockNextMutateAsync.mockResolvedValue({ ...VASTA_Q, saved_evaluation: partial })
+    mockAnswerMutateAsync.mockResolvedValue({ job: { job_id: 'j-r2' } })
+    mockHistoryRefetch
+      .mockResolvedValueOnce({ data: { answers: [partial] } })
+      .mockResolvedValueOnce({ data: { answers: [{
+        ...partial,
+        rounds: [first, second],
+        points_covered: [0, 1, 2, 3],
+        evaluation: 'Hai trattato tutti i punti.',
+        grade: 28,
+        correttezza: 90,
+      }] } })
+    mockSeenMutateAsync.mockRejectedValueOnce(new Error('Connessione interrotta.'))
+    renderSession()
+
+    fireEvent.change(await screen.findByLabelText('Completa la tua risposta'), { target: { value: second.answer_text } })
+    fireEvent.click(screen.getByRole('button', { name: 'Rispondi' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Valutazione della risposta' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('La valutazione aggiornata manca dalla cronologia.')
+    expect(screen.getByLabelText('Completa la tua risposta')).toHaveValue(second.answer_text)
+    expect(screen.getByRole('button', { name: 'Rispondi' })).toBeDisabled()
+    expect(screen.getByText('Mancano 2 punti')).toBeVisible()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ricarica la valutazione' }))
+    expect(await screen.findByTestId('vasta-final-grade')).toHaveTextContent('28/30')
+    expect(screen.getByText('Correttezza 90%')).toBeVisible()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Impossibile confermare la lettura.')
+    fireEvent.click(screen.getByRole('button', { name: 'Ricarica la valutazione' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(screen.getByTestId('vasta-final-grade')).toHaveTextContent('28/30')
+    expect(mockAnswerMutateAsync.mock.calls).toEqual([[{ questionId: VASTA_Q.id, answer: second.answer_text, round: 2 }]])
+    expect(mockHistoryRefetch).toHaveBeenCalledTimes(2)
+    expect(mockSeenMutateAsync).toHaveBeenCalledTimes(2)
+  })
+
   it('scheda intermedia comprime i giri precedenti quando ce ne sono più di uno', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>

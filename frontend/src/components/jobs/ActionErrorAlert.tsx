@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import type { ReactNode } from 'react'
 
 import { ApiError, errorMessage } from '@/api/client'
 import { useSettings } from '@/api/settings'
@@ -17,6 +18,7 @@ export function ActionErrorAlert({
   error,
   fallbackMessage,
   detail,
+  action,
   onDismiss,
   dismissLabel,
   className,
@@ -24,6 +26,7 @@ export function ActionErrorAlert({
   error: unknown
   fallbackMessage?: string
   detail?: string | null
+  action?: ReactNode
   onDismiss?: () => void
   dismissLabel?: string
   className?: string
@@ -39,6 +42,7 @@ export function ActionErrorAlert({
         error={error}
         onDismiss={onDismiss}
         dismissLabel={dismissLabel}
+        action={action}
         className={className}
       />
     )
@@ -61,11 +65,14 @@ export function ActionErrorAlert({
           <pre className="mt-1 whitespace-pre-wrap break-words font-mono">{technical}</pre>
         </details>
       )}
-      {onDismiss && (
-        <div>
-          <Button variant="outline" size="sm" onClick={onDismiss}>
-            {dismissLabel ?? 'Chiudi'}
-          </Button>
+      {(action || onDismiss) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {action}
+          {onDismiss && (
+            <Button variant="outline" size="sm" onClick={onDismiss}>
+              {dismissLabel ?? 'Chiudi'}
+            </Button>
+          )}
         </div>
       )}
     </Alert>
@@ -76,11 +83,13 @@ function MissingModelConfigAlert({
   error,
   onDismiss,
   dismissLabel,
+  action,
   className,
 }: {
   error: ApiError
   onDismiss?: () => void
   dismissLabel?: string
+  action?: ReactNode
   className?: string
 }) {
   const setup = isSetupIncomplete(useSettings().data)
@@ -108,6 +117,7 @@ function MissingModelConfigAlert({
         >
           Configura
         </Link>
+        {action}
         {onDismiss && (
           <Button variant="ghost" size="sm" onClick={onDismiss}>
             {dismissLabel ?? 'Annulla'}
