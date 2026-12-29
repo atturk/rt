@@ -778,6 +778,7 @@ export function LightweightSession({
         }
         muted
         titleAs="h1"
+        className="max-md:[&>h1]:line-clamp-2 max-md:[&>h1]:whitespace-normal max-md:[&>h1]:wrap-anywhere"
         actions={
           unit ? (
             <IconButton label="Torna allo studio" icon={BookOpen} onClick={unit.onBack} />
@@ -802,6 +803,7 @@ export function LightweightSession({
               return (
                 <Chip
                   key={typeId}
+                  className="min-h-(--control-size) max-w-full wrap-anywhere"
                   active={active}
                   aria-pressed={active}
                   disabled={count === 0 || evaluationLocked}
@@ -870,7 +872,7 @@ export function LightweightSession({
                 void askNext('mista')
               }} />}
               {restore.isError && <ActionErrorAlert error={restore.error} onDismiss={restore.reset} className="mt-3" />}
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2 empty:hidden [&_button]:min-h-(--control-size)">
                 {/* Prova mista: solo quando serve davvero (tipo diverso da mista e domande da porre > 0) */}
                 {qtype !== 'mista' && (unit ? unitPending > 0 : daPorreCount > 0) && (
                   <Button variant="outline" size="sm" onClick={() => handleTypeChange('mista')}>
