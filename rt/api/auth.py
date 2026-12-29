@@ -103,10 +103,10 @@ def ensure_token(db=None) -> Optional[str]:
 
 def verify_token(token: str) -> bool:
     from rt.db.repositories import SettingRepository
-    from rt.db.session import session_scope
+    from rt.db.session import read_scope
     if not token:
         return False
-    with session_scope(_db()) as session:
+    with read_scope(_db()) as session:
         record = SettingRepository(session).get(AUTH_KEY) or {}
     if not record.get("token_hash"):
         return False
@@ -129,10 +129,10 @@ def create_session() -> str:
 
 def verify_session(session_id: str) -> bool:
     from rt.db.repositories import SettingRepository
-    from rt.db.session import session_scope
+    from rt.db.session import read_scope
     if not session_id:
         return False
-    with session_scope(_db()) as session:
+    with read_scope(_db()) as session:
         expires = (SettingRepository(session).get(SESSIONS_KEY) or {}).get(_hash(session_id, ""))
     return bool(expires) and datetime.fromisoformat(expires) > _now()
 

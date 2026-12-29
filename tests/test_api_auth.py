@@ -39,6 +39,29 @@ def test_right_token_200(anon, api_token):
     assert res.status_code == 200 and res.json() == {"actor": "api"}
 
 
+@pytest.mark.parametrize("use_cookie", [True, False])
+def test_auth_read_completes_while_writer_is_open(anon, api_token, rt_db, use_cookie):
+    from sqlalchemy import event
+
+    from rt.db.repositories import SettingRepository
+    from rt.db.session import session_scope
+
+    headers = {}
+    if use_cookie:
+        assert anon.post("/api/v1/auth/session", json={"token": api_token}).status_code == 200
+    else:
+        headers["Authorization"] = f"Bearer {api_token}"
+
+    @event.listens_for(rt_db.engine, "checkout")
+    def fail_immediately_on_lock(connection, *_):
+        connection.execute("PRAGMA busy_timeout=0")
+
+    with session_scope(rt_db) as writer:
+        SettingRepository(writer).set("test.writer", True)
+        writer.flush()
+        assert anon.get("/api/v1/auth/me", headers=headers).status_code == 200
+
+
 def test_token_is_stored_hashed(rt_db, api_token):
     from rt.db.repositories import SettingRepository
     from rt.db.session import session_scope
