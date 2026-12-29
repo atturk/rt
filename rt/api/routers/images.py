@@ -3,8 +3,10 @@ per l'anteprima nel documento. Il caricamento (POST /lessons/{id}/images) è un 
 from rt.core.archive import page_image_path, import_material_cache
 import mimetypes
 import os
+import posixpath
 import re
 from typing import List, Optional
+from urllib.parse import unquote, urlsplit
 
 from fastapi import APIRouter, File, Form, Query, UploadFile
 from starlette.concurrency import run_in_threadpool
@@ -112,6 +114,42 @@ def _is_described(desc: Optional[dict]) -> bool:
     return bool(desc.get("summary_keywords") or desc.get("ocr_text") or desc.get("visual_elements"))
 
 
+def _document_image_units(document: str) -> dict[str, dict[str, None]]:
+    """Indicizza le immagini per nome. Una mappa vuota indica un'immagine prima dei titoli."""
+    from rt.core.markdown_render import markdown_parser
+
+    units_by_name: dict[str, dict[str, None]] = {}
+    current_unit = None
+    heading = None
+    for token in markdown_parser().parse(document):
+        if token.type == "heading_open" and token.level == 0:
+            heading = token.tag
+        if token.type != "inline":
+            continue
+        if heading in {"h2", "h3"}:
+            pattern = r"^([0-9]+(?:\.[0-9]+)*)" if heading == "h3" else r"^([0-9]+)"
+            match = re.match(pattern, token.content)
+            if match:
+                current_unit = match.group(1)
+        heading = None
+        for child in token.children or ():
+            if child.type != "image":
+                continue
+            try:
+                target = urlsplit(child.attrGet("src") or "")
+            except ValueError:
+                continue
+            if target.scheme or target.netloc:
+                continue
+            path = posixpath.normpath(unquote(target.path).replace("\\", "/"))
+            parent, name = posixpath.split(path)
+            if parent in {"", "assets/images", "images"} and _IMAGE_NAME.fullmatch(name):
+                units = units_by_name.setdefault(name, {})
+                if current_unit is not None:
+                    units[current_unit] = None
+    return units_by_name
+
+
 @router.get("/lessons/{lesson_id}/images", response_model=LessonImages,
             summary="Immagini della lezione con descrizione e presenza nel documento")
 def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
@@ -124,7 +162,7 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
     import json
 
     placement = load_image_placement(lesson_dir) or {}
-    document = load_markdown_preview(lesson_dir) or ""
+    document_images = _document_image_units(load_markdown_preview(lesson_dir) or "")
     descriptions = load_image_descriptions(lesson_dir)
     fill_material_texts(lesson_dir, descriptions)  # solo in memoria: la GET non scrive
 
@@ -141,35 +179,6 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
                     unplaced_by_key[(str(sid), int(pnum))] = item
         except Exception:
             pass
-
-    def find_units_for_image(img_name: str) -> list[str]:
-        if not document or not img_name:
-            return []
-        found_units = []
-        current_unit = None
-        base_name = img_name.split("#")[0]
-        for line in document.splitlines():
-            sub = re.match(r"^###\s+([0-9]+(?:\.[0-9]+)*)", line)
-            if sub:
-                current_unit = sub.group(1)
-            else:
-                macro = re.match(r"^##\s+([0-9]+)", line)
-                if macro:
-                    current_unit = macro.group(1)
-            if base_name in line and current_unit and current_unit not in found_units:
-                found_units.append(current_unit)
-        return found_units
-
-    def _is_in_document(name: str, rel: str, units: list[str]) -> bool:
-        if bool(units):
-            return True
-        for target in (name, rel):
-            if not target:
-                continue
-            base = target.split("#")[0]
-            if base in document:
-                return True
-        return False
 
     images: list[LessonImage] = []
     processed_desc_hashes = set()
@@ -224,8 +233,8 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
                 processed_desc_hashes.add(found_hash)
                 rel = str(found_desc.get("filename") or "")
                 name = os.path.basename(rel)
-                units = find_units_for_image(name)
-                in_doc = _is_in_document(name, rel, units)
+                units = list(document_images.get(name, ()))
+                in_doc = name in document_images
                 is_unplaced = (not in_doc) and bool(unplaced_entry is not None or found_desc.get("unplaced"))
                 suggested_macro = (
                     str(unplaced_entry["macro_id"])
@@ -331,8 +340,8 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
         else:
             group_name = s_tag or "Altre immagini"
 
-        units = find_units_for_image(name)
-        in_doc = _is_in_document(name, rel, units)
+        units = list(document_images.get(name, ()))
+        in_doc = name in document_images
         unplaced_entry = None
         if s_tag.startswith("material:") and page_num is not None:
             parts = s_tag.split(":")

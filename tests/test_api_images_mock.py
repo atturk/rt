@@ -884,3 +884,77 @@ def test_foreign_source_flag_thresholds(api_client, ws):
     assert all(by_name[f"poche_{i}.png"]["foreign_source"] is False for i in range(1, 5))
     assert by_name["poche_crop.png"]["foreign_source"] is False
     assert all(by_name[f"mat_{i}.png"]["foreign_source"] is True for i in range(1, 6))
+
+
+def test_images_index_only_image_references_in_document_order(api_client, ws, monkeypatch):
+    from rt.pipeline.add_images import save_image_descriptions
+
+    lesson = make_lesson(ws)
+    lid = _lesson_id(api_client)
+    save_image_descriptions(lesson, {
+        name: {"filename": f"assets/images/{name}"}
+        for name in ("1.png", "11.png", "prima.png", "testo.png", "remota.png")
+    })
+    document = """![Prima del titolo](prima.png)
+## 2 Macro
+![Macro](./assets/images/11.png#w=320)
+### 2.3 Unità
+![Ripetuta](11.png) ![Ripetuta](assets/images/11.png#w=400)
+Il nome testo.png è citato. [Link](assets/images/testo.png)
+![Remota](https://example.test/remota.png)
+### 2.1 Altra unità
+![Slide][slide]
+
+[slide]: ./assets/images/11.png
+"""
+    monkeypatch.setattr("rt.services.lesson_service.load_markdown_preview", lambda _: document)
+
+    response = api_client.get(f"/api/v1/lessons/{lid}/images")
+    assert response.status_code == 200
+    assert {img["name"]: (img["in_document"], img["units"]) for img in response.json()["images"]} == {
+        "1.png": (False, []),
+        "11.png": (True, ["2", "2.3", "2.1"]),
+        "prima.png": (True, []),
+        "testo.png": (False, []),
+        "remota.png": (False, []),
+    }
+
+
+def test_images_scan_markdown_once_for_300_images(api_client, ws, monkeypatch):
+    from rt.core import markdown_render
+    from rt.pipeline.add_images import save_image_descriptions
+
+    lesson = make_lesson(ws)
+    lid = _lesson_id(api_client)
+    names = [f"slide-{i}.png" for i in range(300)]
+    save_image_descriptions(lesson, {name: {"filename": f"assets/images/{name}"} for name in names})
+    scans = []
+
+    class Document(str):
+        def splitlines(self, *args, **kwargs):
+            scans.append("splitlines")
+            return super().splitlines(*args, **kwargs)
+
+    document = Document("### 1.1 Unità\n" + "\n".join(f"![](assets/images/{name})" for name in names))
+    monkeypatch.setattr("rt.services.lesson_service.load_markdown_preview", lambda _: document)
+    markdown_parser = markdown_render.markdown_parser
+
+    def counted_parser(*args, **kwargs):
+        parser = markdown_parser(*args, **kwargs)
+        parse = parser.parse
+
+        def counted_parse(*args, **kwargs):
+            scans.append("parse")
+            return parse(*args, **kwargs)
+
+        monkeypatch.setattr(parser, "parse", counted_parse)
+        return parser
+
+    monkeypatch.setattr(markdown_render, "markdown_parser", counted_parser)
+
+    response = api_client.get(f"/api/v1/lessons/{lid}/images")
+    assert response.status_code == 200
+    images = response.json()["images"]
+    assert len(images) == 300
+    assert all(img["in_document"] and img["units"] == ["1.1"] for img in images)
+    assert len(scans) == 1
