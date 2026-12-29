@@ -64,6 +64,7 @@ Personalizzabili, tranne Annulla, Ripeti e Cerca.
 | B | Apre la [bussola](/guida/bussola); di nuovo B torna all'unità |
 | D | Domande su questa unità |
 | P | Player audio, se la lezione ha l'audio |
+| Spazio | Con il player aperto: pausa e riproduzione |
 | M | Mostra o nasconde le immagini dell'unità |
 | + / − | Testo più grande o più piccolo |
 | ← / → | Unità precedente o successiva. Con il player aperto: audio ±5 secondi |

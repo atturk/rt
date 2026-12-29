@@ -170,6 +170,27 @@ describe('Study audio player and keyboard navigation', () => {
     expect(screen.queryByTestId('audio-player')).not.toBeInTheDocument()
   })
 
+  it('con il player aperto Spazio mette in pausa e fa ripartire l\'audio', () => {
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <StudyFlow lessons={[LESSON]} back={{ to: '/', label: 'Esci' }} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' })
+    expect(play).not.toHaveBeenCalled()
+    fireEvent.keyDown(window, { key: 'p' })
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' })
+    expect(play).toHaveBeenCalledTimes(1)
+    const paused = vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockReturnValue(false)
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' })
+    expect(pause).toHaveBeenCalledTimes(1)
+    paused.mockRestore(); play.mockRestore(); pause.mockRestore()
+  })
+
   it('non mostra il bottone ▶ dell\'unità', () => {
     render(
       <QueryClientProvider client={client}>

@@ -641,6 +641,25 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- setAudioPlayerOpen usa solo setState
   }, [phase, studyHasAudio])
 
+  // Con il player aperto, Spazio mette in pausa o fa ripartire l'audio (non nella lettura veloce, che usa Spazio).
+  useEffect(() => {
+    if (phase !== 'lettura' || !audioPlayerOpen || speedReading) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || (e.key !== ' ' && e.code !== 'Space')) return
+      const target = e.target instanceof Element ? e.target : null
+      // Su un pulsante o un campo Spazio fa già il suo lavoro.
+      if (target?.closest('[data-study-chat], input, textarea, select, button, a, [role="button"], [role="slider"], [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]')) return
+      e.preventDefault()
+      if (e.repeat) return
+      const audio = audioRef.current
+      if (!audio) return
+      if (audio.paused) void audio.play().catch(() => {})
+      else audio.pause()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [phase, audioPlayerOpen, speedReading, audioRef])
+
   // B apre le previsioni (la bussola) e, da lì, torna all'unità.
   useEffect(() => {
     if (phase !== 'lettura' || speedReading || onlyUnits) return
