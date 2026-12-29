@@ -105,3 +105,30 @@ def test_find_quote_near_rejects_different_or_short_quotes():
     text = "L'acido risale, con modifica della composizione cellulare e tissutale della mucosa."
     assert find_quote_near(text, "una frase completamente diversa dal testo") is None
     assert find_quote_near(text, "cellulaire") is None
+
+
+def test_correction_rejects_an_exact_quote_with_incompatible_context():
+    from rt.pipeline.anchors import locate_correction
+
+    original = "Arteria: pressione alta." + "\n" * 70 + "Vena: pressione bassa."
+    start = original.index("pressione")
+    anchor = make_anchor(original, start, start + len("pressione"))
+    edited = original.replace("pressione", "tensione", 1)
+    assert locate(anchor, edited).start == edited.rindex("pressione")
+    assert locate_correction(anchor, {"1.1": edited}) is None
+
+
+def test_correction_ranks_repeated_numbers_with_normalized_context_across_units():
+    from rt.pipeline.anchors import locate_correction
+
+    original = "Sangue\tarterioso: 7,4 a riposo"
+    start = original.index("7,4")
+    anchor = make_anchor(original, start, start + len("7,4"))
+    decoy = "Sangue venoso: 7,4 dopo sforzo"
+    moved = "Misure.\n\nSangue arterioso:   7,4 a\nriposo"
+    found = locate_correction(anchor, {"1.1": decoy, "1.2": moved})
+    assert found and found[0] == "1.2"
+    assert moved[found[1].start:found[1].end] == "7,4"
+    assert locate_correction(anchor, {"1.1": moved, "1.2": moved}) is None
+    no_context = make_anchor("7,4", 0, len("7,4"))
+    assert locate_correction(no_context, {"1.1": "7,4 e 7,4"}) is None

@@ -1,4 +1,5 @@
 """Ritrovamento deterministico di citazioni, sempre nel solo testo passato."""
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 import re
@@ -7,6 +8,7 @@ from rt.core.models import Anchor
 
 CONTEXT_SIZE = 40
 FUZZY_THRESHOLD = 0.82
+CORRECTION_CONTEXT_THRESHOLD = 0.70
 
 
 @dataclass(frozen=True)
@@ -95,17 +97,51 @@ def _similar(a: str, b: str) -> float:
     return SequenceMatcher(None, a, b, autojunk=False).ratio()
 
 
+def _side_score(expected: str, actual: str, *, prefix: bool = False) -> float:
+    near_size = min(12, len(expected))
+    expected_near = expected[-near_size:] if prefix else expected[:near_size]
+    actual_near = actual[-near_size:] if prefix else actual[:near_size]
+    return (2 * _similar(expected_near, actual_near) + _similar(expected, actual)) / 3
+
+
 def _context(anchor: Anchor, text: str, start: int, end: int) -> float:
     scores = []
     if anchor.prefix:
-        near = _similar(anchor.prefix[-12:], text[max(0, start-min(12, len(anchor.prefix))):start])
-        whole = _similar(anchor.prefix, text[max(0, start-len(anchor.prefix)):start])
-        scores.append((2 * near + whole) / 3)
+        scores.append(_side_score(anchor.prefix, text[max(0, start-len(anchor.prefix)):start], prefix=True))
     if anchor.suffix:
-        near = _similar(anchor.suffix[:12], text[end:end+min(12, len(anchor.suffix))])
-        whole = _similar(anchor.suffix, text[end:end+len(anchor.suffix)])
-        scores.append((2 * near + whole) / 3)
+        scores.append(_side_score(anchor.suffix, text[end:end+len(anchor.suffix)]))
     return sum(scores) / len(scores) if scores else 0.0
+
+
+def locate_correction(anchor: Anchor, texts: dict[str, str]) -> tuple[str, Located] | None:
+    """Cerca una citazione identica con contesto compatibile, senza risolvere i pari per distanza."""
+    prefix = " ".join(anchor.prefix.split())
+    suffix = " ".join(anchor.suffix.split())
+    candidates = []
+    for unit_id, text in texts.items():
+        spans = list(_occurrences(text, anchor.quote))
+        if not spans:
+            continue
+        normalized, starts, ends = _normalized(text)
+        for start, end in spans:
+            scores = []
+            if prefix:
+                left = bisect_right(ends, start)
+                before = normalized[max(0, left-len(prefix)-1):left].rstrip()[-len(prefix):]
+                scores.append(_side_score(prefix, before, prefix=True))
+            if suffix:
+                right = bisect_left(starts, end)
+                after = normalized[right:right+len(suffix)+1].lstrip()[:len(suffix)]
+                scores.append(_side_score(suffix, after))
+            compatible = sum(score >= CORRECTION_CONTEXT_THRESHOLD for score in scores)
+            if compatible or not scores:
+                candidates.append(((compatible, sum(scores)), unit_id, Located(start, end, True)))
+    if not candidates:
+        return None
+    score, unit_id, located = max(candidates, key=lambda match: match[0])
+    if sum(match[0] == score for match in candidates) != 1:
+        return None
+    return unit_id, located
 
 
 def _best(anchor: Anchor, text: str, spans, exact: bool):

@@ -8,7 +8,7 @@ from rt.core.models import Anchor, ScienceIssue, ScienceSeverity, ScienceType
 from rt.db.engine import get_database
 from rt.db.models import ReviewDecision, StudyChatMessage, StudyNote
 from rt.db.session import read_scope, session_scope
-from rt.pipeline.anchors import locate, make_anchor
+from rt.pipeline.anchors import locate, locate_correction, make_anchor
 from rt.pipeline.ledger import load_resolved_draft
 from rt.pipeline.review import load_science_issues, save_science_issues
 from rt.services.errors import Conflict, Invalid, NotFound
@@ -98,12 +98,15 @@ def delete_study_note(lesson_id: int, note_id: int) -> None:
         session.delete(row)
 
 
-def update_study_note_applied(lesson_id: int, note_id: int, decision_id: Optional[int]) -> dict[str, Any]:
+def update_study_note_applied(lesson_id: int, note_id: int, decision_id: Optional[int],
+                              *, unit_id: Optional[str] = None) -> dict[str, Any]:
     with session_scope(get_database()) as session:
         row = session.get(StudyNote, note_id)
         if row is None or row.lesson_id != lesson_id:
             raise NotFound("study_note_not_found", "Nota dello studio non trovata.")
         row.applied_decision_id = decision_id
+        if unit_id is not None:
+            row.unit_id = unit_id
         session.flush()
         return _row(row)
 
@@ -124,30 +127,31 @@ def decorate_study_note(note: dict[str, Any], lesson_dir: str, lesson_id: int) -
         return note
     draft = load_resolved_draft(lesson_dir)
     anchor_obj = Anchor.model_validate(note["anchor"])
-    target_unit = next((u for u in draft.units if u.unit_id == note["unit_id"]), None)
+    texts = {unit.unit_id: unit.content for unit in draft.units}
+    original_unit = note["unit_id"]
+    requires_context = note["kind"] == "verifica" and bool((note["response"].get("correzione") or "").strip())
+    confirmed = locate_correction(anchor_obj, texts) if requires_context else None
+    match = confirmed
+    if match is None:
+        located = locate(anchor_obj, texts.get(original_unit, ""))
+        if located:
+            match = original_unit, located
+        elif not requires_context:
+            for unit_id, content in texts.items():
+                located = locate(anchor_obj, content)
+                if located:
+                    match = unit_id, located
+                    break
 
-    located = locate(anchor_obj, target_unit.content) if target_unit else None
-    if located:
-        exact = located.exact and target_unit.content[located.start:located.end] == anchor_obj.quote
-        state = "trovata" if exact else "cambiata"
-        current_quote = target_unit.content[located.start:located.end]
-    else:
-        # Cerca nelle altre unità della lezione
-        for other in draft.units:
-            if target_unit and other.unit_id == target_unit.unit_id:
-                continue
-            other_located = locate(anchor_obj, other.content)
-            if other_located:
-                if note["unit_id"] != other.unit_id:
-                    update_study_note_unit(lesson_id, note["id"], other.unit_id)
-                    note["unit_id"] = other.unit_id
-                exact = other_located.exact and other.content[other_located.start:other_located.end] == anchor_obj.quote
-                state = "trovata" if exact else "cambiata"
-                current_quote = other.content[other_located.start:other_located.end]
-                break
-        else:
-            state = "non_ritrovata"
-            current_quote = None
+    state, current_quote = "non_ritrovata", None
+    if match:
+        unit_id, located = match
+        current_quote = texts[unit_id][located.start:located.end]
+        if unit_id != original_unit:
+            update_study_note_unit(lesson_id, note["id"], unit_id)
+            note["unit_id"] = unit_id
+        exact = located.exact and current_quote == anchor_obj.quote
+        state = "trovata" if exact and (confirmed or not requires_context) else "cambiata"
 
     issue_id = None
     if note.get("applied_decision_id"):
@@ -182,16 +186,14 @@ def apply_study_note(lesson_dir: str, lesson_id: int, note_id: int) -> dict[str,
                     raise Conflict("already_applied", "Questa correzione è già stata applicata.")
 
         draft = load_resolved_draft(lesson_dir)
-        unit = next((u for u in draft.units if u.unit_id == note["unit_id"]), None)
-        if unit is None:
-            raise NotFound("unit_not_found", f"Unità {note['unit_id']} non trovata nella bozza.")
-
+        texts = {unit.unit_id: unit.content for unit in draft.units}
         anchor_obj = Anchor.model_validate(note["anchor"])
-        located = locate(anchor_obj, unit.content)
-        if not located or unit.content[located.start:located.end] != anchor_obj.quote:
-            raise Conflict("passage_changed", "Il passaggio è cambiato o non si ritrova uguale: la correzione non si può applicare.")
+        match = locate_correction(anchor_obj, texts)
+        if match is None:
+            raise Conflict("passage_changed", "Il passaggio è cambiato o il contesto è diverso. Selezionalo di nuovo.")
 
-        exact_anchor = make_anchor(unit.content, located.start, located.end)
+        unit_id, located = match
+        exact_anchor = make_anchor(texts[unit_id], located.start, located.end)
 
         # Crea un'issue con origin 'studio'
         prior_issues = list(load_science_issues(lesson_dir))
@@ -203,7 +205,7 @@ def apply_study_note(lesson_dir: str, lesson_id: int, note_id: int) -> dict[str,
             id=issue_id,
             type=ScienceType.ERR_CONCETTUALE,
             severity=ScienceSeverity.MEDIUM,
-            unit_id=unit.unit_id,
+            unit_id=unit_id,
             claim=exact_anchor.quote,
             reason=(note.get("response") or {}).get("spiegazione") or "Correzione da Verifica nello Studio.",
             suggested_fix=fix,
@@ -235,8 +237,7 @@ def apply_study_note(lesson_dir: str, lesson_id: int, note_id: int) -> dict[str,
             decision_id = dec_row.id if dec_row else None
 
         if decision_id:
-            update_study_note_applied(lesson_id, note_id, decision_id)
-            note["applied_decision_id"] = decision_id
+            note = update_study_note_applied(lesson_id, note_id, decision_id, unit_id=unit_id)
 
         decorated = decorate_study_note(note, lesson_dir, lesson_id)
         return {

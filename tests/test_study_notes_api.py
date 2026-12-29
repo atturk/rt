@@ -256,6 +256,54 @@ def test_applica_rifiuta_se_passaggio_cambiato(tmp_path, monkeypatch, rt_db, api
     assert "cambiato" in res.json()["error"]["message"].lower()
 
 
+@pytest.mark.parametrize("decoy_unit", ["1.1", "1.2"])
+def test_correction_ignores_homonyms_and_follows_the_moved_context(tmp_path, monkeypatch, rt_db, api_client, decoy_unit):
+    original = "Arteria: pressione alta."
+    decoy = "Vena: pressione bassa."
+    gap = "\n\n" + "Descrizione della circolazione. " * 3 + "\n\n"
+    contents = {"1.1": original}
+    contents[decoy_unit] = (original + gap if decoy_unit == "1.1" else "") + decoy
+    lesson = _synthetic_lesson(isolated_workspace(tmp_path, monkeypatch), contents)
+    write_ledger_file(DecisionLedger(schema_version="2.0"), lesson)
+    lesson_id = api_client.get("/api/v1/lessons").json()[0]["id"]
+    start = contents["1.1"].index("pressione")
+    anchor = make_anchor(contents["1.1"], start, start + len("pressione")).model_dump()
+    note = add_study_note(
+        lesson_id, "1.1", "verifica", anchor,
+        response={"spiegazione": "Controlla il valore arterioso.", "correzione": "pressione arteriosa"},
+    )
+    url = f"/api/v1/lessons/{lesson_id}/study-notes/{note['id']}"
+    draft = load_draft(lesson)
+    draft.units[0].content = draft.units[0].content.replace("pressione", "tensione", 1)
+    save_draft(draft, lesson)
+
+    looked_up = api_client.get(url).json()
+    assert looked_up["anchor_state"] != "trovata"
+    assert looked_up["unit_id"] == "1.1"
+    blocked = api_client.post(url + "/apply")
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["code"] == "passage_changed"
+    assert not load_ledger(lesson).decisions
+    assert not load_science_issues(lesson)
+    assert get_study_note(lesson_id, note["id"])["anchor"] == anchor
+
+    draft.units[2].content = "Valori a riposo.\n\n" + original.replace(": ", ":   ")
+    save_draft(draft, lesson)
+    if decoy_unit == "1.1":
+        looked_up = api_client.get(url).json()
+        assert looked_up["anchor_state"] == "trovata"
+        assert looked_up["unit_id"] == "2.1"
+    applied = api_client.post(url + "/apply")
+    assert applied.status_code == 200, applied.text
+    assert load_science_issues(lesson)[0].unit_id == "2.1"
+    resolved = load_resolved_draft(lesson)
+    assert "Arteria:   pressione arteriosa alta." in resolved.units[2].content
+    assert decoy in next(unit.content for unit in resolved.units if unit.unit_id == decoy_unit)
+    stored = get_study_note(lesson_id, note["id"])
+    assert stored["unit_id"] == "2.1"
+    assert stored["anchor"] == anchor
+
+
 def test_delete_note_non_tocca_correzione(tmp_path, monkeypatch, rt_db, api_client):
     text = "Passaggio con errore iniziale."
     lesson_dir = _synthetic_lesson(isolated_workspace(tmp_path, monkeypatch), {"1.1": text})
