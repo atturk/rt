@@ -79,7 +79,7 @@ it('Studio: badge numero sezione sugli allegati macro ereditati e conteggio nell
 })
 
 it('Studio: con «Media dell’unità sempre aperti» la striscia si apre da sola', () => {
-    const imagesUnit = { ...unit, start_formatted: '00:00', immagini_sezione: ['slide.png'], html: '<p><img src="assets/images/slide.png" alt="Slide.pdf, p. 2"></p><p>Testo</p>' }
+  const imagesUnit = { ...unit, start_formatted: '00:00', immagini_sezione: ['slide.png'], html: '<p><img src="assets/images/slide.png" alt="Slide.pdf, p. 2"></p><p>Testo</p>' }
   const view = render(<UnitText lessonId={1} unit={imagesUnit} highlightMode={null} onReady={vi.fn()} mediaOpen />)
   expect(view.container.querySelector<HTMLElement>('.rt-unit-images-section')!.hidden).toBe(false)
   expect(screen.getByRole('button', { name: 'Nascondi le immagini · M' })).toHaveAttribute('aria-expanded', 'true')
