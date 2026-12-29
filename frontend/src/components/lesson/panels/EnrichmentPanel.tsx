@@ -667,7 +667,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
     >
       {sectionDragActive && (
         <div
-          className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-primary/10 p-5 text-center font-semibold text-foreground pointer-events-none select-none animate-in fade-in duration-150"
+          className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary bg-primary/10 p-5 text-center font-semibold text-foreground pointer-events-none select-none animate-in fade-in duration-150"
           data-testid="enrichment-remove-veil"
           role="status"
           aria-live="polite"
@@ -678,7 +678,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
       )}
       {mediaDragActive && (
         <div
-          className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-primary/10 p-5 text-center font-semibold text-foreground pointer-events-none select-none animate-in fade-in duration-150"
+          className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary bg-primary/10 p-5 text-center font-semibold text-foreground pointer-events-none select-none animate-in fade-in duration-150"
           data-testid="enrichment-drop-veil"
           role="status"
           aria-live="polite"
