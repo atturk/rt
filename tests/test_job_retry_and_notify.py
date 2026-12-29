@@ -343,3 +343,26 @@ def test_retry_payload_drops_force_but_keeps_single_unit_rewrite():
     assert forced["options"]["force"] is True  # il payload del job fallito non cambia
     unit = {"unit": "1.2", "options": {"force": True}}
     assert retry_payload("rewrite_unit", unit) == unit
+
+
+def test_retry_locks_parent_before_checking_for_children(rt_db):
+    from sqlalchemy import event
+    from sqlalchemy.dialects import postgresql
+
+    queue = DbJobQueue(rt_db)
+    job = queue.enqueue("run_phase")
+    assert queue.claim("worker").id == job
+    assert queue.finish(job, "worker", "failed")
+    statements = []
+
+    def capture(conn, clauseelement, *_):
+        if getattr(clauseelement, "is_select", False):
+            statements.append(str(clauseelement.compile(dialect=postgresql.dialect())))
+
+    event.listen(rt_db.engine, "before_execute", capture)
+    try:
+        queue.retry(job)
+    finally:
+        event.remove(rt_db.engine, "before_execute", capture)
+    assert "FOR UPDATE" in statements[0]
+    assert "jobs.retry_of =" in statements[1]

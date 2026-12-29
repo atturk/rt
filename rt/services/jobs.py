@@ -274,7 +274,9 @@ class DbJobQueue:
         JobError se il job non è fallito o è già stato ripreso; LessonHasActiveJob se sulla lezione
         c'è un altro job attivo."""
         with session_scope(self.db) as s:
-            row = s.get(Job, job_id)
+            # Su PostgreSQL due Riprova devono serializzarsi sul padre prima di cercare il figlio.
+            # SQLite ignora FOR UPDATE e serializza già gli scrittori con BEGIN IMMEDIATE.
+            row = s.get(Job, job_id, with_for_update=True)
             if row is None:
                 raise JobError(f"Job {job_id} inesistente")
             if row.state != JobState.FAILED.value:
