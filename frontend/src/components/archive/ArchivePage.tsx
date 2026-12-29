@@ -7,6 +7,8 @@ import { errorMessage } from '@/api/client'
 import { useLessons } from '@/api/hooks'
 import { Alert } from '@/components/ui/alert'
 import { IconButton } from '@/components/ui/icon-button'
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { useIsPhone } from '@/lib/phone'
 import { usePreference } from '@/lib/preferences'
 import { cn } from '@/lib/utils'
@@ -175,13 +177,13 @@ export function ArchivePage() {
     // Quando sono affiancati, elenco e dettaglio scorrono ciascuno per conto suo.
     <div className={cn('flex min-h-0 flex-1 flex-col bg-background p-5', sideBySide && 'h-dvh max-h-dvh')} data-testid="archive-page">
       <header className="mb-5 flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 max-md:gap-2">
           <IconButton
             icon={ArrowLeft}
             label="Indietro"
             onClick={() => (origin ? navigate(`/lezioni/${origin}?panel=arricchimento`) : navigate(-1))}
           />
-          <input
+          <Input
             aria-label="Cerca nell'archivio"
             placeholder="Cerca per nome, lezione o testo"
             value={query}
@@ -189,35 +191,35 @@ export function ArchivePage() {
               setQuery(e.target.value)
               resetSelection()
             }}
-            className="min-w-32 flex-1 rounded-lg border bg-card px-3 py-2 text-body"
+            className="h-(--control-size) min-w-32 flex-1 text-body placeholder:text-muted-foreground focus-visible:border-foreground max-md:basis-[calc(100%-var(--control-size)-0.5rem)]"
           />
-          <select
+          <Select
             aria-label="Materia"
             value={materia}
             onChange={(e) => {
               setSubject(e.target.value)
               resetSelection()
             }}
-            className="rounded-lg border bg-card p-2 text-body"
+            className="h-(--control-size) w-auto min-w-0 max-w-64 text-body max-md:flex-1 max-md:max-w-none max-md:text-sm"
           >
             <option value="">Tutte le materie</option>
             {subjects.map((s) => (
               <option key={s}>{s}</option>
             ))}
-          </select>
-          <select
+          </Select>
+          <Select
             aria-label="Raggruppa"
             value={groupMode}
             onChange={(e) => {
               setGroupMode(e.target.value as GroupMode)
               resetSelection()
             }}
-            className="rounded-lg border bg-card p-2 text-body"
+            className="h-(--control-size) w-auto min-w-0 max-w-64 text-body max-md:flex-1 max-md:max-w-none max-md:text-sm"
           >
             <option value="lezione">Raggruppa: lezione</option>
             <option value="tipo">Raggruppa: tipo</option>
             <option value="nessuno">Raggruppa: nessuno</option>
-          </select>
+          </Select>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -233,7 +235,7 @@ export function ArchivePage() {
                   resetSelection()
                 }}
                 className={cn(
-                  'cursor-pointer rounded-full border px-3 py-1 text-meta font-medium transition-colors',
+                  'min-h-(--control-size) cursor-pointer rounded-full border px-3 py-1 text-meta font-medium transition-colors',
                   active
                     ? 'border-transparent bg-accent text-accent-foreground'
                     : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -251,7 +253,7 @@ export function ArchivePage() {
               resetSelection()
             }}
             className={cn(
-              'ml-auto cursor-pointer rounded-full border px-3 py-1 text-meta font-medium transition-colors',
+              'ml-auto min-h-(--control-size) cursor-pointer rounded-full border px-3 py-1 text-meta font-medium transition-colors',
               onlyUnused
                 ? 'border-transparent bg-accent text-accent-foreground'
                 : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground',

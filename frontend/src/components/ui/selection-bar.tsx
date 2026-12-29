@@ -6,7 +6,7 @@ export function SelectionBar({ count, children }: { count: string; children: Rea
     <div
       role="toolbar"
       aria-label="Selezione"
-      className="inline-flex items-center gap-1 rounded-[10px] border bg-white px-[6px] py-1 shadow-sm [--control-size:32px] dark:bg-card"
+      className="inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-lg border bg-card px-1.5 py-1 shadow-sm"
     >
       <span className="px-2 text-xs text-muted-foreground">{count}</span>
       {children}
