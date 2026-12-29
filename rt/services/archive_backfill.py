@@ -11,7 +11,7 @@ def lesson_directories():
     from rt.core.config import load_config
     from rt.db.engine import get_database
     from rt.db.models import Lesson
-    from rt.db.session import session_scope
+    from rt.db.session import read_scope
     from sqlalchemy import select
     # Chiave canonica: su Windows lo stesso percorso arriva dal DB e dal disco in forme diverse
     # (nome breve RUNNER~1, maiuscole), e la lezione si conterebbe due volte.
@@ -22,7 +22,7 @@ def lesson_directories():
 
     db = get_database()
     if db:
-        with session_scope(db) as session:
+        with read_scope(db) as session:
             for path in session.scalars(select(Lesson.path)):
                 add(path)
     root = load_config().telegram.lessons_root
@@ -91,6 +91,7 @@ def prune_page_images(directories=None):
 
 def archive_backfill(directories=None, progress=None) -> int:
     """Popola l'archivio e restituisce il numero di lezioni da riprovare."""
+    from rt.core.archive import find, original_path
     from rt.core.sources import load_sources
     from rt.pipeline.add_images import is_standalone_image, load_image_descriptions
     from rt.pipeline.source_update import _read_state
@@ -101,7 +102,7 @@ def archive_backfill(directories=None, progress=None) -> int:
             return 0
         directories = lesson_directories() if directories is None else list(directories)
         failed_lessons = set()
-        failed_wavs = set()
+        failed_audio = set()
         for index, directory in enumerate(directories):
             if progress:
                 progress(index, len(directories), os.path.basename(directory))
@@ -109,13 +110,17 @@ def archive_backfill(directories=None, progress=None) -> int:
                 state = _read_state(directory)
                 for source in load_sources(directory):
                     path = os.path.join(directory, source.file)
-                    if not fs.isfile(path) or source.tipo == 'appunti':
+                    if source.tipo == 'appunti':
                         continue
-                    if source.tipo == 'audio' and path.lower().endswith('.wav'):
-                        from rt.core.archive import find
+                    if not fs.isfile(path):
+                        if not find(source.impronta) or not os.path.isfile(original_path(source.impronta)):
+                            logging.getLogger(__name__).warning('Fonte mancante: %s', path)
+                            failed_lessons.add(directory)
+                        continue
+                    if source.tipo == 'audio' and not path.lower().endswith('.m4a'):
                         meta = find(source.impronta)
-                        if meta is None:
-                            if source.impronta in failed_wavs:
+                        if meta is None or not os.path.isfile(original_path(source.impronta)):
+                            if source.impronta in failed_audio:
                                 failed_lessons.add(directory)
                                 continue
                             import tempfile
@@ -126,7 +131,7 @@ def archive_backfill(directories=None, progress=None) -> int:
                                     converted_ok = transcode_audio_for_storage(real, converted)
                                 if not converted_ok:
                                     logging.getLogger(__name__).warning('Audio non convertibile: %s', path)
-                                    failed_wavs.add(source.impronta)
+                                    failed_audio.add(source.impronta)
                                     failed_lessons.add(directory)
                                     continue
                                 meta = register_file(converted, nome=os.path.basename(source.file), tipo='audio', alias=[source.impronta])

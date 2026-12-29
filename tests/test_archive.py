@@ -107,7 +107,8 @@ def test_backfill_once(tmp_path, monkeypatch):
     archive_backfill(['missing'])
 
 
-def test_backfill_retries_failed_lessons_and_reuses_archived_audio(tmp_path, monkeypatch, rt_db):
+@pytest.mark.parametrize("filename", ["legacy.wav", "registrazione.mp3"])
+def test_backfill_retries_failed_lessons_and_reuses_archived_audio(tmp_path, monkeypatch, rt_db, filename):
     import hashlib
 
     from rt.core.lesson_paths import lesson_path
@@ -118,8 +119,8 @@ def test_backfill_retries_failed_lessons_and_reuses_archived_audio(tmp_path, mon
     contents = [b'prima registrazione', b'da riparare', b'prima registrazione', b'ultima registrazione']
     directories = [lesson(tmp_path, str(i)) for i in range(len(contents))]
     for directory, content in zip(directories, contents):
-        (Path(directory) / 'info.yaml').write_text('materia: Test\nfile_audio: legacy.wav\n')
-        (Path(directory) / 'legacy.wav').write_bytes(content)
+        (Path(directory) / 'info.yaml').write_text(f'materia: Test\nfile_audio: {filename}\n')
+        (Path(directory) / filename).write_bytes(content)
     unreadable = Path(lesson_path(directories[2], 'sources.json'))
     unreadable.parent.mkdir(parents=True, exist_ok=True)
     unreadable.write_text('{')
@@ -426,3 +427,19 @@ def test_usage_index_skips_lesson_without_info(tmp_path, monkeypatch):
     (ghost / "_state").mkdir(parents=True)
     monkeypatch.setattr('rt.services.archive_backfill.lesson_directories', lambda: [str(ghost), good])
     assert src.impronta in usage_index()
+
+
+def test_backfill_retries_missing_registered_source(tmp_path):
+    from rt.core.sources import load_sources
+    from rt.services.archive_backfill import archive_backfill
+
+    directory = lesson(tmp_path, "audio")
+    (Path(directory) / "info.yaml").write_text("materia: Test\nfile_audio: voce.m4a\n")
+    audio = Path(directory) / "voce.m4a"
+    audio.write_bytes(b"voce")
+    source, = load_sources(directory)
+    audio.rename(tmp_path / "voce.m4a")
+    assert archive_backfill([directory]) == 1
+    (tmp_path / "voce.m4a").rename(audio)
+    assert archive_backfill([directory]) == 0
+    assert archive.find(source.impronta)
