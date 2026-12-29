@@ -1,10 +1,12 @@
 """Immagini integrate da 'rt add-images' (RT4-F6): elenco con le descrizioni e file serviti
 per l'anteprima nel documento. Il caricamento (POST /lessons/{id}/images) è un job, in jobs.py."""
 from rt.core.archive import page_image_path, import_material_cache
+from contextlib import suppress
 import mimetypes
 import os
 import posixpath
 import re
+import tempfile
 from typing import List, Optional
 from urllib.parse import unquote, urlsplit
 
@@ -468,10 +470,15 @@ def get_image(lesson_id: int, name: str, lesson_dir: LessonDir, _actor: Actor, m
 
         os.makedirs(cache_dir, exist_ok=True)
         cache_path = os.path.join(cache_dir, f"{sha}-{max_dim}.{ext}")
-        tmp_path = cache_path + f".tmp.{os.getpid()}"
-        with open(tmp_path, "wb") as cf:
-            cf.write(final_bytes)
-        os.replace(tmp_path, cache_path)
+        # Due richieste nello stesso processo possono generare la stessa miniatura.
+        fd, tmp_path = tempfile.mkstemp(dir=cache_dir, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as cf:
+                cf.write(final_bytes)
+            os.replace(tmp_path, cache_path)
+        finally:
+            with suppress(FileNotFoundError):
+                os.unlink(tmp_path)
         return Response(content=final_bytes, media_type=media_type, headers=headers)
 
     ext_map = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif'}

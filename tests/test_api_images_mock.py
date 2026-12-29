@@ -114,6 +114,36 @@ def test_image_thumbnail_cache_hit_does_not_list_directory(
     assert response.content == cached.read_bytes()
 
 
+def test_concurrent_thumbnail_cache_misses(ws, tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+    from threading import Barrier
+
+    from rt.api.routers.images import get_image
+    from rt.pipeline.add_images import get_images_dir
+    from rt.storage import fs
+
+    lesson = make_lesson(ws)
+    directory = Path(get_images_dir(lesson))
+    directory.mkdir(parents=True, exist_ok=True)
+    source = _png(directory / "slide.png")
+    cache = Path(fs.data_dir()) / "cache" / "pdf-images"
+    ready = Barrier(2)
+    replace = os.replace
+
+    def publish(src, dst):
+        if Path(dst).parent == cache:
+            ready.wait(timeout=5)
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", publish)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        requests = [pool.submit(get_image, 1, source.name, lesson, None, 12) for _ in range(2)]
+        first, second = [request.result() for request in requests]
+    cached, = cache.iterdir()
+    assert first.body == second.body == cached.read_bytes()
+
+
 @pytest.mark.parametrize("name", ["descriptions.json", "..%2Finfo.yaml", ".hidden.png", "nope.png"])
 def test_image_file_rejects_other_files(api_client, ws, name):
     run_mock_pipeline(make_lesson(ws))
