@@ -113,10 +113,21 @@ def _context(anchor: Anchor, text: str, start: int, end: int) -> float:
     return sum(scores) / len(scores) if scores else 0.0
 
 
+def _extends_number(edge: str, original: str, current: str) -> bool:
+    """Un numero intero nella selezione non può diventare parte di un altro numero."""
+    return edge.isdigit() and bool(re.match(r"[.,]?\d", current)) and current != original
+
+
 def locate_correction(anchor: Anchor, texts: dict[str, str]) -> tuple[str, Located] | None:
     """Cerca una citazione identica con contesto compatibile, senza risolvere i pari per distanza."""
     prefix = " ".join(anchor.prefix.split())
     suffix = " ".join(anchor.suffix.split())
+    if re.search(r"\w", prefix + suffix):
+        # La sola punteggiatura non conferma il contesto dell'altro lato.
+        if not re.search(r"\w", prefix):
+            prefix = ""
+        if not re.search(r"\w", suffix):
+            suffix = ""
     candidates = []
     for unit_id, text in texts.items():
         spans = list(_occurrences(text, anchor.quote))
@@ -124,6 +135,9 @@ def locate_correction(anchor: Anchor, texts: dict[str, str]) -> tuple[str, Locat
             continue
         normalized, starts, ends = _normalized(text)
         for start, end in spans:
+            if (_extends_number(anchor.quote[0], anchor.prefix[-2:][::-1], text[max(0, start-2):start][::-1])
+                    or _extends_number(anchor.quote[-1], anchor.suffix[:2], text[end:end+2])):
+                continue
             scores = []
             if prefix:
                 left = bisect_right(ends, start)

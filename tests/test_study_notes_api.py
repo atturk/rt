@@ -357,3 +357,20 @@ def test_api_study_note_selection_from_rendered_text(tmp_path, monkeypatch, rt_d
     saved = run_study_note(lesson_dir=lesson_dir, unit_id="1.1", kind="verifica", anchor=anchor,
                            lesson_id=lesson_id, force_mock=True)
     assert saved["note"]["anchor"]["quote"] == "La **mitosi** produce due cellule"
+
+
+def test_unreadable_ledger_leaves_no_pending_study_issue(tmp_path, monkeypatch, rt_db, api_client):
+    from rt.pipeline.ledger import get_ledger_path
+    from rt.storage import fs
+
+    text = "La mitosi."
+    lesson = _synthetic_lesson(isolated_workspace(tmp_path, monkeypatch), {"1.1": text})
+    lid = api_client.get("/api/v1/lessons").json()[0]["id"]
+    note = add_study_note(lid, "1.1", "verifica", make_anchor(text, 3, 9).model_dump(),
+                          response={"correzione": "meiosi"})
+    with fs.open(get_ledger_path(lesson), "w", encoding="utf-8") as stream:
+        stream.write("{")
+    response = api_client.post(f"/api/v1/lessons/{lid}/study-notes/{note['id']}/apply")
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "unreadable_ledger"
+    assert not load_science_issues(lesson)

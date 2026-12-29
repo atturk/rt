@@ -185,7 +185,7 @@ def apply_study_note(lesson_dir: str, lesson_id: int, note_id: int) -> dict[str,
                 if dec_row is not None and dec_row.reverted_at is None:
                     raise Conflict("already_applied", "Questa correzione è già stata applicata.")
 
-        draft = load_resolved_draft(lesson_dir)
+        draft = load_resolved_draft(lesson_dir, strict_ledger=True)
         texts = {unit.unit_id: unit.content for unit in draft.units}
         anchor_obj = Anchor.model_validate(note["anchor"])
         match = locate_correction(anchor_obj, texts)

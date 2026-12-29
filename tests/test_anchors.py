@@ -132,3 +132,20 @@ def test_correction_ranks_repeated_numbers_with_normalized_context_across_units(
     assert locate_correction(anchor, {"1.1": moved, "1.2": moved}) is None
     no_context = make_anchor("7,4", 0, len("7,4"))
     assert locate_correction(no_context, {"1.1": "7,4 e 7,4"}) is None
+
+
+@pytest.mark.parametrize("changed", ["50", "15", "5,2", "0.5"])
+def test_correction_rejects_part_of_a_different_number(changed):
+    from rt.pipeline.anchors import locate_correction
+
+    text = "Quantità: 5 grammi."
+    anchor = make_anchor(text, text.index("5"), text.index("5") + 1)
+    assert locate_correction(anchor, {"1.1": text.replace("5", changed)}) is None
+
+
+def test_correction_cannot_rely_on_final_punctuation_alone():
+    from rt.pipeline.anchors import locate_correction
+
+    text = "Arteria: pressione."
+    anchor = make_anchor(text, text.index("pressione"), len(text) - 1)
+    assert locate_correction(anchor, {"1.1": "Vena: pressione."}) is None
