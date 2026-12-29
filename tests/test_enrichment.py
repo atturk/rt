@@ -4,7 +4,6 @@ import io
 import json
 import os
 from pathlib import Path
-import shutil
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -19,9 +18,24 @@ FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "enrichment"
 KIT_DIR = Path(__file__).resolve().parent.parent / "rt" / "assets" / "enrichment-kit"
 
 
-def _has_capture_browser() -> bool:
+@pytest.fixture
+def capture_browser(monkeypatch):
+    from rt.core import components
     from rt.llm.enrichment_media import find_capture_browser_executable
-    return bool(find_capture_browser_executable() or os.environ.get("RT_ENRICHMENT_CHROMIUM") or shutil.which("chromium"))
+
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    with sync_playwright() as playwright:
+        executable = find_capture_browser_executable(playwright)
+    if not executable:
+        pytest.skip("Chromium non disponibile in questo ambiente")
+
+    # La cattura apre una seconda sessione, che può usare una cache diversa.
+    monkeypatch.setenv("RT_ENRICHMENT_CHROMIUM", executable)
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", components.browsers_dir())
+    fallback = Mock()
+    monkeypatch.setattr(components, "ensure_browser_fallback_download", fallback)
+    yield sync_playwright
+    fallback.assert_not_called()
 
 
 @pytest.fixture
@@ -418,9 +432,7 @@ def test_standalone_includes_only_form_libs_and_keeps_csp_and_kit_sha256():
         ("good_richiami.html", "simulazione", {"mode": "static", "controls": []}),
     ],
 )
-def test_check_and_snapshot_good_fixtures(fixture_name, form, brief):
-    if not _has_capture_browser():
-        pytest.skip("Browser per catture non installato")
+def test_check_and_snapshot_good_fixtures(fixture_name, form, brief, capture_browser):
     from rt.llm.enrichment_media import check_and_snapshot, libs_for_brief, standalone
 
     body = (FIXTURES_DIR / fixture_name).read_text(encoding="utf-8")
@@ -442,9 +454,7 @@ def test_check_and_snapshot_good_fixtures(fixture_name, form, brief):
         ("bad_richiami.html", {"mode": "static", "controls": []}, "«Lume» e «Tonaca media» si incrociano"),
     ],
 )
-def test_check_and_snapshot_bad_fixtures(fixture_name, brief, expected_fragment):
-    if not _has_capture_browser():
-        pytest.skip("Browser per catture non installato")
+def test_check_and_snapshot_bad_fixtures(fixture_name, brief, expected_fragment, capture_browser):
     from rt.llm.enrichment_media import check_and_snapshot, standalone
 
     body = (FIXTURES_DIR / fixture_name).read_text(encoding="utf-8")
@@ -765,19 +775,12 @@ def test_visual_judge_off_without_model_and_only_after_clean_checks(lesson, monk
     assert [c.kwargs["job_name"] for c in llm.call_args_list] == ["enrichment_visualizer", "enrichment_visualizer", "enrichment_judge"]
 
 
-def test_schema_renders_clean_in_real_browser():
+def test_schema_renders_clean_in_real_browser(capture_browser):
     """(se Chromium è disponibile) lo schema reso da rt-schema.js passa i controlli di RT, compreso quello
     geometrico in ogni vista: sottotitoli diversi per vista, gruppi, etichette sulle frecce."""
-    from playwright.sync_api import sync_playwright
-    from rt.llm.enrichment_media import (FORM_LIBS, check_and_snapshot, find_capture_browser_executable,
-                                         schema_body, standalone)
+    from rt.llm.enrichment_media import FORM_LIBS, check_and_snapshot, schema_body, standalone
 
-    try:
-        with sync_playwright() as p:
-            if not find_capture_browser_executable(p):
-                pytest.skip("Chromium non disponibile in questo ambiente")
-    except Exception:
-        pytest.skip("Playwright non disponibile")
+    browsers_path = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
     spec = _spec(
         groups=[{"id": "via", "label": "Via dei polioli"}, {"id": "redox", "label": "Ramo redox e glutatione"}],
         nodes=[
@@ -804,23 +807,17 @@ def test_schema_renders_clean_in_real_browser():
     )
     html = standalone(schema_body(spec), libs=list(FORM_LIBS["schema"]))
     png, errors = check_and_snapshot(html, {"mode": "interactive", "controls": []}, libs=list(FORM_LIBS["schema"]))
-    assert png.startswith(b"\x89PNG")
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
     assert errors == []
+    assert os.environ.get("PLAYWRIGHT_BROWSERS_PATH") == browsers_path
 
 
 
-def test_schema_geometry_check_flags_text_on_border_and_crossed_group_label():
+def test_schema_geometry_check_flags_text_on_border_and_crossed_group_label(capture_browser):
     """(se Chromium è disponibile) il controllo geometrico vede un testo che esce dal riquadro e un titolo di
     gruppo attraversato da una freccia, senza bisogno del controllo visivo."""
-    from playwright.sync_api import sync_playwright
-    from rt.llm.enrichment_media import _SCHEMA_GEOMETRY_JS, find_capture_browser_executable, launch_capture_browser
+    from rt.llm.enrichment_media import _SCHEMA_GEOMETRY_JS, launch_capture_browser
 
-    try:
-        with sync_playwright() as p:
-            if not find_capture_browser_executable(p):
-                pytest.skip("Chromium non disponibile in questo ambiente")
-    except Exception:
-        pytest.skip("Playwright non disponibile")
     page_html = """<!doctype html><body><script>window.RTSchema = {};</script>
 <svg class="rts-svg" viewBox="0 0 400 200" width="400" height="200" style="font:14px sans-serif">
  <g class="rts-group" data-id="g"><rect x="10" y="10" width="300" height="180"/></g>
@@ -828,7 +825,7 @@ def test_schema_geometry_check_flags_text_on_border_and_crossed_group_label():
  <g class="rts-edge" data-id="e1"><path class="rts-edge-line" d="M50,0 L50,120" fill="none" stroke="#000"/></g>
  <g class="rts-node" data-id="n"><rect x="150" y="60" width="60" height="30"/><text class="rts-node-label" x="180" y="88" text-anchor="middle">accumulo limitato</text></g>
 </svg></body>"""
-    with sync_playwright() as p:
+    with capture_browser() as p:
         browser = launch_capture_browser(p)
         try:
             page = browser.new_page()
