@@ -27,7 +27,7 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Dict, Iterator, List, Literal, Optional, Protocol, Sequence, Tuple, Union
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
@@ -551,49 +551,60 @@ class DbJobQueue:
         now = now or utcnow()
         now_ts = _epoch_utc(now)
         self.requeue_expired(now)
+        page_size = 200
+        stmt = (select(Job).where(Job.state == JobState.QUEUED.value)
+                .order_by(Job.created_at, Job.id).limit(page_size))
+        if job_types:
+            stmt = stmt.where(Job.type.in_(list(job_types)))
+        editor_now = datetime.fromtimestamp(now_ts, timezone.utc)
+        cursor = None
         try:
-            with session_scope(self.db) as s:
-                stmt = (select(Job).where(Job.state == JobState.QUEUED.value)
-                        .order_by(Job.created_at, Job.id).execution_options(yield_per=200))
-                if job_types:
-                    stmt = stmt.where(Job.type.in_(list(job_types)))
-                if s.get_bind().dialect.name == "postgresql":
-                    stmt = stmt.with_for_update(skip_locked=True)
-                busy = set(s.scalars(select(Job.active_lesson).where(Job.active_lesson.is_not(None))))
-                busy |= set(s.scalars(select(Job.lesson_path).where(
-                    Job.state == JobState.RUNNING.value,
-                    Job.lesson_path.is_not(None),
-                )))
-                editor_now = datetime.fromtimestamp(now_ts, timezone.utc)
-                for row in s.scalars(stmt):
-                    not_before = (row.payload or {}).get("not_before")
-                    if not_before is not None:
-                        try:
-                            if now_ts < float(not_before):
-                                continue
-                        except (TypeError, ValueError):
-                            pass
-                    shared = row.type in SHARED_LESSON_JOB_TYPES
-                    if not shared and row.lesson_path and row.lesson_path in busy:
-                        continue
-                    if not can_transcribe and job_needs_stt(row.type, row.payload, row.lesson_path):
-                        continue
-                    if _blocked_by_editor(s, row.type, row.lesson_path, editor_now):
-                        continue
-                    row.state = JobState.RUNNING.value
-                    row.worker_id = worker_id
-                    row.lease_until = now + timedelta(seconds=lease_seconds)
-                    row.attempts += 1
-                    row.started_at = row.started_at or now
-                    row.active_lesson = None if shared else row.lesson_path
-                    row.result = None
-                    s.add(JobEvent(job_id=row.id, type="job_started",
-                                   payload={"worker_id": worker_id, "attempt": row.attempts}))
-                    s.flush()
-                    return JobInfo.from_row(row)
+            while True:
+                page = stmt
+                if cursor is not None:
+                    page = page.where(tuple_(Job.created_at, Job.id) > cursor)
+                # Ogni pagina rilegge stato e lezioni occupate sotto lo stesso lock
+                # usato per assegnare il candidato.
+                with session_scope(self.db) as s:
+                    if s.get_bind().dialect.name == "postgresql":
+                        page = page.with_for_update(skip_locked=True)
+                    busy = set(s.scalars(select(Job.active_lesson).where(Job.active_lesson.is_not(None))))
+                    busy |= set(s.scalars(select(Job.lesson_path).where(
+                        Job.state == JobState.RUNNING.value,
+                        Job.lesson_path.is_not(None),
+                    )))
+                    rows = s.scalars(page).all()
+                    for row in rows:
+                        not_before = (row.payload or {}).get("not_before")
+                        if not_before is not None:
+                            try:
+                                if now_ts < float(not_before):
+                                    continue
+                            except (TypeError, ValueError):
+                                pass
+                        shared = row.type in SHARED_LESSON_JOB_TYPES
+                        if not shared and row.lesson_path and row.lesson_path in busy:
+                            continue
+                        if not can_transcribe and job_needs_stt(row.type, row.payload, row.lesson_path):
+                            continue
+                        if _blocked_by_editor(s, row.type, row.lesson_path, editor_now):
+                            continue
+                        row.state = JobState.RUNNING.value
+                        row.worker_id = worker_id
+                        row.lease_until = now + timedelta(seconds=lease_seconds)
+                        row.attempts += 1
+                        row.started_at = row.started_at or now
+                        row.active_lesson = None if shared else row.lesson_path
+                        row.result = None
+                        s.add(JobEvent(job_id=row.id, type="job_started",
+                                       payload={"worker_id": worker_id, "attempt": row.attempts}))
+                        s.flush()
+                        return JobInfo.from_row(row)
+                    if len(rows) < page_size:
+                        return None
+                    cursor = rows[-1].created_at, rows[-1].id
         except (IntegrityError, OperationalError):
             return None  # un altro worker ha preso la stessa lezione o il DB è occupato: si riprova
-        return None
 
     def heartbeat(self, job_id: str, worker_id: str, lease_seconds: int = DEFAULT_LEASE_SECONDS) -> Heartbeat:
         """Rinnova il lease. lease_kept=False se il job non è più di questo worker."""

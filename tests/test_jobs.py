@@ -11,7 +11,7 @@ RT4-D1: coda dei job su database e worker con lease.
 """
 import os
 import shutil
-from datetime import timedelta
+from datetime import timedelta, timezone
 
 import pytest
 from sqlalchemy.exc import IntegrityError
@@ -463,3 +463,42 @@ def test_worker_idle_backoff_and_reset_on_job(queue, monkeypatch):
     assert done == 1
     # 1 -> 2 -> 5 a coda vuota, poi torna a 1 dopo aver eseguito il job
     assert waits == [1.0, 2.0, 5.0, 1.0]
+
+
+@pytest.mark.parametrize("needs_stt", [False, True])
+def test_claim_pages_past_200_delayed_jobs_at_same_timestamp(queue, tmp_path, monkeypatch, needs_stt):
+    from types import SimpleNamespace
+
+    from sqlalchemy import event
+
+    now = utcnow()
+    available_at = now + timedelta(minutes=1)
+    ids = iter(f"{i:032x}" for i in range(201))
+    monkeypatch.setattr("rt.services.jobs._enqueue_time", lambda: now)
+    monkeypatch.setattr("rt.services.jobs.uuid", SimpleNamespace(uuid4=lambda: SimpleNamespace(hex=next(ids))))
+    delayed_path = str(tmp_path / "importazioni")
+    ready_path = str(tmp_path / "pronta")
+    audio = tmp_path / "lezione.wav"
+    audio.touch()
+    job_type = "ingest_audio" if needs_stt else "run_phase"
+    payload = {"not_before": available_at.replace(tzinfo=timezone.utc).timestamp(), "inputs": [str(audio)]}
+    first = [queue.enqueue(job_type, delayed_path, payload) for _ in range(200)]
+    ready = queue.enqueue("run_phase", ready_path, {})
+    pages = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        if "ORDER BY jobs.created_at, jobs.id" in statement:
+            pages.append((statement, parameters))
+
+    event.listen(queue.db.engine, "before_cursor_execute", record)
+    try:
+        claim_at = available_at if needs_stt else now
+        assert queue.claim("worker", now=claim_at, can_transcribe=not needs_stt).id == ready
+    finally:
+        event.remove(queue.db.engine, "before_cursor_execute", record)
+    assert len(pages) == 2
+    assert all("LIMIT" in statement and parameters[-2:] == (200, 0) for statement, parameters in pages)
+
+    if needs_stt:
+        assert queue.claim("worker", now=available_at, can_transcribe=False) is None
+    assert queue.claim("worker", now=available_at, can_transcribe=True).id == first[0]
