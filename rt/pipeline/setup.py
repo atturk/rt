@@ -661,7 +661,8 @@ def _reuse_raw_transcript(path, request, model, info_file, info, json_path, md_p
     return _setup_result(path, request, "setup_completato", audio_names, info_file, json_path, md_path)
 
 
-def _resumable_setup_folder(path: str, *, require_transcript: bool = False) -> bool:
+def _resumable_setup_folder(path: str, *, require_transcript: bool = False,
+                            validate_transcript: bool = True) -> bool:
     """Riconosce un setup provvisorio, anche dopo la pubblicazione del JSON."""
     from rt.core.lesson_paths import lesson_path
     from rt.core.segments import parse_segments_from_json
@@ -676,7 +677,7 @@ def _resumable_setup_folder(path: str, *, require_transcript: bool = False) -> b
         json_path, md_path = _raw_paths(path)
         if not fs.isfile(json_path):
             return not require_transcript and not fs.isfile(md_path)
-        return bool(parse_segments_from_json(json_path))
+        return not validate_transcript or bool(parse_segments_from_json(json_path))
     except Exception:  # noqa: BLE001 - un grezzo illeggibile resta protetto.
         return False
 

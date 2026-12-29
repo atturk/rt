@@ -963,3 +963,28 @@ def test_forced_transcription_cannot_mix_placeholder_audio_and_new_input(tmp_pat
     assert not archive.find(fs.sha256(audio))
     assert Path(result["audio_files"][0]).read_bytes() == b"prima"
     assert not (Path(result["lesson_dir"]) / "trascritto grezzo.json").exists()
+
+
+def test_claim_does_not_parse_a_transcript_under_sqlite_write_lock(tmp_path, monkeypatch, rt_db):
+    from rt.core import segments
+    from rt.db.session import in_session
+    from rt.services.jobs import DbJobQueue
+
+    audio = tmp_path / "voce.m4a"
+    audio.write_bytes(b"voce")
+    lesson = tmp_path / "lezione"
+    lesson.mkdir()
+    (lesson / "info.yaml").write_text("stato: in_attesa_di_trascrizione\n")
+    (lesson / "trascritto grezzo.json").write_text('{"segments":[{"start":0,"end":1000,"text":"Voce"}]}')
+    queue = DbJobQueue(rt_db)
+    job = queue.enqueue("run_pipeline", str(lesson), {"inputs": [str(audio)]})
+    parse = segments.parse_segments_from_json
+    reads = []
+
+    def tracked(path):
+        reads.append(in_session(rt_db))
+        return parse(path)
+
+    monkeypatch.setattr(segments, "parse_segments_from_json", tracked)
+    assert queue.claim("worker", can_transcribe=False).id == job
+    assert True not in reads

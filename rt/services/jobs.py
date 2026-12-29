@@ -862,11 +862,13 @@ def job_needs_stt(job_type: str, payload: Optional[Dict[str, Any]], lesson_path:
         from rt.pipeline.setup import _resumable_setup_folder
         from rt.storage import fs
         if fs.isdir(lesson_path):
-            if _resumable_setup_folder(lesson_path, require_transcript=True):
+            # Durante claim basta la presenza del JSON. Il setup lo valida prima del riuso,
+            # fuori dalla transazione che riserva il job.
+            if _resumable_setup_folder(lesson_path, require_transcript=True, validate_transcript=False):
                 return False
             if job_type == "run_pipeline":
                 # Dopo una decisione si riparte dalla lezione; prima del JSON serve ancora STT.
-                return _resumable_setup_folder(lesson_path)
+                return _resumable_setup_folder(lesson_path, validate_transcript=False)
     return True
 
 
