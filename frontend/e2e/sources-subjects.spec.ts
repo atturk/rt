@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { test, apiGet, authHeaders, loginViaLink, openLessonDetails } from './support'
+import { test, apiGet, authHeaders, loginViaLink, openLessonDetails, tinyPdf } from './support'
 
 // 4.2.5b2: Materie in Impostazioni, Fonti nel pannello Dettagli e chip Consigliato.
 
@@ -52,6 +52,76 @@ test('fonti: la sezione Fonti sta in cima a Dettagli e mostra la registrazione c
   }
   // Le fasi restano sotto, come prima.
   await expect(panel.getByText('Fasi', { exact: true })).toBeVisible()
+})
+
+test.describe('fonte principale su touch', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+
+  for (const theme of ['light', 'dark']) {
+    test(`la stella è visibile e raggiungibile in tema ${theme}`, async ({ page }) => {
+      await page.addInitScript(value => localStorage.setItem('rt-theme', value), theme)
+      const [lesson] = await apiGet<Lesson[]>(page.request, '/lessons?materia=BIOCHIMICA')
+      const url = `/lessons/${lesson.id}/sources`
+      const original = await apiGet<{ principale: string }>(page.request, url)
+      const materials: { id: string; name: string }[] = []
+      try {
+        for (const letter of ['A', 'B']) {
+          const name = `${letter.repeat(116)}.pdf`
+          const upload = await page.request.post(`/api/v1${url}`, {
+            headers: authHeaders(),
+            multipart: {
+              tipo: 'materiale', uso: 'guida',
+              file: { name, mimeType: 'application/pdf', buffer: tinyPdf(`Fonte ${theme} ${letter}`) },
+            },
+          })
+          expect(upload.ok(), await upload.text()).toBeTruthy()
+          const { id } = await upload.json() as { id: string }
+          materials.push({ id, name })
+        }
+        const primary = await page.request.put(`/api/v1${url}/primary`, {
+          headers: authHeaders(), data: { id: original.principale },
+        })
+        expect(primary.ok(), await primary.text()).toBeTruthy()
+
+        await loginViaLink(page)
+        await page.goto(`/lezioni/${lesson.id}?panel=dettagli`)
+        const html = page.locator('html')
+        if (theme === 'dark') await expect(html).toHaveClass(/\bdark\b/)
+        else await expect(html).not.toHaveClass(/\bdark\b/)
+        expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true)
+        const panel = await openLessonDetails(page)
+        for (const { id, name } of materials) {
+          const row = panel.getByTestId(`source-row-${id}`)
+          const star = row.getByRole('button', { name: `Usa ${name} come fonte principale` })
+          await expect(star).toHaveCSS('opacity', '1')
+          await expect(star).toHaveCSS('width', '44px')
+          await expect(star).toHaveCSS('height', '44px')
+          const filename = row.getByText(name, { exact: true })
+          await expect(filename).toHaveCSS('-webkit-line-clamp', '2')
+          expect(await filename.evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeCloseTo(2, 1)
+          expect(await row.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+          await star.focus()
+          await page.keyboard.press('Tab')
+          await expect(row.getByRole('button', { name: `Opzioni ${name}` })).toBeFocused()
+        }
+
+        let mutations = 0
+        page.on('request', request => {
+          if (request.method() === 'PUT' && new URL(request.url()).pathname === `/api/v1${url}/primary`) mutations++
+        })
+        const row = panel.getByTestId(`source-row-${materials[1].id}`)
+        await row.getByTestId(`star-choose-${materials[1].id}`).tap()
+        await page.getByRole('dialog', { name: "Usare un'altra fonte come principale?" }).getByRole('button', { name: 'Cambia', exact: true }).tap()
+        const current = row.getByRole('img', { name: 'Fonte principale' })
+        await expect(current.locator('svg')).toHaveCSS('fill', await current.evaluate(el => getComputedStyle(el).color))
+        expect(await current.evaluate(el => el.classList.contains('text-warning'))).toBe(true)
+        expect(mutations).toBe(1)
+      } finally {
+        await page.request.put(`/api/v1${url}/primary`, { headers: authHeaders(), data: { id: original.principale } })
+        for (const { id } of materials) await page.request.delete(`/api/v1${url}/${id}`, { headers: authHeaders() })
+      }
+    })
+  }
 })
 
 test('registrazione unita: parti e barra restano dentro la card a 390 px', async ({ page }) => {

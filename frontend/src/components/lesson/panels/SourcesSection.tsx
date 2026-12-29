@@ -777,30 +777,25 @@ export function SourcesSection({
                           tabIndex={0}
                           role="img"
                           aria-label="Fonte principale"
-                          className="flex size-4 shrink-0 items-center justify-center rounded-sm text-amber-500 focus-visible:outline-2 focus-visible:outline-ring"
+                          className="flex size-(--control-size) shrink-0 items-center justify-center rounded-md text-warning focus-visible:outline-2 focus-visible:outline-ring"
                           data-testid="star-primary"
                         >
-                          <Star className="size-3.5 fill-current" />
+                          <Star className="size-[18px] fill-current" aria-hidden />
                         </span>
                       )}
                     </Tooltip>
                   ) : !(isAudio && audioIsPrimary) ? (
-                    <Tooltip content="Usa come fonte principale" describe={false}>
-                      {(trigger) => (
-                        <button
-                          type="button"
-                          className="flex size-4 shrink-0 cursor-pointer items-center justify-center text-muted-foreground opacity-0 hover:text-amber-500 group-hover:opacity-100 group-focus-within:opacity-100"
-                          aria-label={`Usa ${s.nome} come principale`}
-                          data-testid={`star-choose-${s.id}`}
-                          {...trigger}
-                          onClick={() => handleSelectPrimary(s)}
-                        >
-                          <Star className="size-3.5" />
-                        </button>
-                      )}
-                    </Tooltip>
+                    <IconButton
+                      icon={Star}
+                      label="Usa come fonte principale"
+                      aria-label={`Usa ${s.nome} come fonte principale`}
+                      className="text-muted-foreground hover:text-warning [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
+                      data-testid={`star-choose-${s.id}`}
+                      disabled={setPrimaryMutation.isPending}
+                      onClick={() => handleSelectPrimary(s)}
+                    />
                   ) : (
-                    <span className="size-4 shrink-0" aria-hidden />
+                    <span className="size-(--control-size) shrink-0" aria-hidden />
                   )}
 
                   {/* Nome ed eventuali parti */}
