@@ -109,6 +109,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const { audioRef, currentTime, seek } = useLessonAudio()
   const [shortcutPrefs] = usePreference<ShortcutPreferences>('editor.shortcuts', DEFAULT_SHORTCUTS)
   const [predictionInZen] = usePreference('study.previsione-in-zen', true)
+  const [mediaOpen] = usePreference('study.media-aperti', false)
   const [sessionFlag] = usePreference('study.bandierina-sessione', true)
   const [zenPauseCount] = usePreference('study.zen-unita-alla-pausa', true)
   const [zenPauseReady] = usePreference('study.zen-avviso-pausa', true)
@@ -1267,6 +1268,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
               onStart={(unitId) => { const at = unitId ? liveUnits.findIndex((u) => u.id === unitId) : -1; goToUnit(at >= 0 ? at : initialStudyUnit(liveUnits, customStatuses)) }} />
           ) : (
           <UnitText
+            mediaOpen={mediaOpen}
             key={`${lesson!.id}-${unit.id}`}
             lessonId={lesson!.id}
             unit={live}
@@ -1653,7 +1655,9 @@ function clipToRoot(range: Range, root: HTMLElement): Range | null {
 }
 
 /** Testo dell'unità: HTML sanificato dall'API, immagini della lezione e formule. */
-export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1, fontFamily, prediction }: {
+export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1, fontFamily, prediction, mediaOpen = false }: {
+  /** Impostazioni › Media dell'unità sempre aperti: la striscia delle immagini parte aperta. */
+  mediaOpen?: boolean
   /** Previsione fatta sulla prima pagina: si guarda accanto al titolo, non si rifà da qui. */
   prediction?: StudyPrediction
   lessonId: number
@@ -1678,9 +1682,9 @@ export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1
         immagini_sezione_macro: unit.immagini_sezione_macro,
         start_formatted: unit.start_formatted,
       }],
-      { metaBelow: true },
+      { metaBelow: true, open: mediaOpen },
     )
-  }, [unit.html, unit.id, unit.immagini_sezione, unit.immagini_sezione_macro, unit.start_formatted])
+  }, [unit.html, unit.id, unit.immagini_sezione, unit.immagini_sezione_macro, unit.start_formatted, mediaOpen])
   useEffect(() => {
     const root = ref.current
     if (!root) return

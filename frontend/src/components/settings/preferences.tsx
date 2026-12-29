@@ -26,6 +26,7 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
   const [copy, setCopy] = useCopyFormat()
   const [rate, setRate] = usePreference('audio.rate', 1)
   const [playerFollowsUnit, setPlayerFollowsUnit] = usePreference('study.player-follows-unit', true)
+  const [mediaOpen, setMediaOpen] = usePreference('study.media-aperti', false)
   const [recallAfterUnit, setRecallAfterUnit] = usePreference('study.ora-dillo-tu', false)
   const [startFromPredictions, setStartFromPredictions] = usePreference('study.parti-da-previsioni', true)
   const [predictionInZen, setPredictionInZen] = usePreference('study.previsione-in-zen', true)
@@ -184,6 +185,13 @@ export function AppearanceSection({ settings }: { settings: Settings }) {
         label="Il player segue l'unità"
         checked={playerFollowsUnit}
         onChange={setPlayerFollowsUnit}
+      />
+      <SettingsSwitch
+        id="pref-study-media-aperti"
+        label="Media dell'unità sempre aperti"
+        info="Le immagini dell'unità si aprono da sole sotto il titolo, anche nella modalità zen. Spento, restano dietro la graffetta (tasto M)."
+        checked={mediaOpen}
+        onChange={setMediaOpen}
       />
       <SettingsSwitch
         id="pref-study-arrows"
