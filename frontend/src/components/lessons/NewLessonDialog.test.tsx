@@ -9,11 +9,13 @@ import { NewLessonDialog } from './NewLessonDialog'
 
 const mutateCreate = vi.fn()
 const mutateZips = vi.fn()
+const pdfPageCount = vi.fn()
+const renderPdfPage = vi.fn()
 
 vi.mock('@/lib/pdf', () => ({
   createPdfSession: () => ({
-    getPageCount: vi.fn().mockResolvedValue(4),
-    renderPage: vi.fn().mockResolvedValue('data:image/png;base64,iVBORw0KGgo='),
+    getPageCount: pdfPageCount,
+    renderPage: renderPdfPage,
     releaseFile: vi.fn(),
     destroyAll: vi.fn(),
   }),
@@ -30,7 +32,10 @@ vi.mock('@/api/hooks', async (importOriginal) => {
 const facts = vi.fn()
 vi.mock('@/api/archive', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/archive')>()),
-  fileFacts: (file: File) => Promise.resolve(facts(file) ?? { entry: null, pagine_totali: null, estrai: null }),
+  fileFacts: (file: File, digest?: Promise<string>) => {
+    void digest?.catch(() => {})
+    return Promise.resolve(facts(file) ?? { entry: null, pagine_totali: null, estrai: null })
+  },
 }))
 
 vi.mock('@/api/jobs', async (importOriginal) => {
@@ -79,6 +84,8 @@ beforeEach(() => {
   mutateCreate.mockReset()
   mutateZips.mockReset()
   facts.mockReset()
+  pdfPageCount.mockReset().mockResolvedValue(4)
+  renderPdfPage.mockReset().mockResolvedValue('data:image/png;base64,iVBORw0KGgo=')
 })
 
 describe('NewLessonDialog', () => {
@@ -429,6 +436,40 @@ describe('Import nuovo: fonti con il layer delle opzioni', () => {
       'note.md': { estrai: 'testo', uso: 'contesto' },
       'lavagna.png': { estrai: 'immagini', uso: 'contesto' },
     })
+  })
+
+  it('ispeziona due PDF con gli stessi metadati e usa le pagine e la miniatura del sostituto', async () => {
+    const metadata = { type: 'application/pdf', lastModified: 1 }
+    const first = new File(['PDF A'], 'dispensa.pdf', metadata)
+    const second = new File(['PDF B'], 'dispensa.pdf', metadata)
+    facts.mockImplementation((file: File) => file === first
+      ? { entry: { impronta: 'a', pagine_totali: 4, usate: [], da_continuare: '2–4' }, pagine_totali: 4, estrai: 'testo' }
+      : { entry: null, pagine_totali: 6, estrai: 'immagini' })
+    pdfPageCount.mockImplementation((file: File) => Promise.resolve(file === first ? 4 : 6))
+    renderPdfPage.mockImplementation((file: File) => Promise.resolve(file === first ? '/prima.png' : '/seconda.png'))
+    renderDialog()
+
+    choose(first)
+    const buttonName = { name: 'Opzioni dispensa.pdf' }
+    fireEvent.click(screen.getByRole('button', buttonName))
+    const initial = screen.getByTestId('source-layer')
+    expect(await within(initial).findByRole('button', { name: 'Togli pagine 2–4' })).toBeVisible()
+    expect(screen.getByLabelText("Già nell'archivio")).toBeVisible()
+    fireEvent.click(within(initial).getByRole('button', { name: 'Elimina fonte' }))
+
+    choose(second)
+    const thumbnail = screen.getByRole('button', buttonName)
+    fireEvent.click(thumbnail)
+    const replacement = screen.getByTestId('source-layer')
+    expect(await within(screen.getByTestId('source-preview')).findByRole('button', { name: 'Pagina 6' })).toBeVisible()
+    expect(within(replacement).queryByRole('button', { name: 'Togli pagine 2–4' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText("Già nell'archivio")).not.toBeInTheDocument()
+    await waitFor(() => expect(thumbnail.querySelector('img')).toHaveAttribute('src', '/seconda.png'))
+
+    fireEvent.click(thumbnail)
+    fireEvent.click(thumbnail)
+    expect(await screen.findByRole('button', { name: 'Pagina 6' })).toBeVisible()
+    expect(facts.mock.calls.map(([file]) => file === first)).toEqual([true, false])
   })
 
   it('Shift+clic su 3 immagini → «Bassa» le mette tutte a bassa; valori diversi → nessun pulsante attivo', async () => {

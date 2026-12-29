@@ -4,6 +4,7 @@ import { EMPTY_SELECTION, clickSelection, reconcileSelection, selectAllSelection
 import { ExtractOptions, NotaControl, OptionGroup, PagesOptions, ReliabilityOptions, SourceBadges, UseOptions } from '@/components/sources/SourceControls'
 import { MaterialThumbnail, SourcePreview } from '@/components/sources/SourcePreview'
 import { fileFacts, type SourceOptions } from '@/api/archive'
+import { fileIdentity } from '@/lib/fileIdentity'
 import { createPdfSession } from '@/lib/pdf'
 import { defaultGuide, defaultOptions, hasPages, selectionReasons, useSourceDefaults } from '@/lib/sourceDefaults'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -48,6 +49,7 @@ import { JobProgress } from '@/components/JobProgress'
 import { AudioOrder } from '@/components/lessons/AudioOrder'
 import { ImportConflicts } from '@/components/lessons/ImportConflicts'
 import { MergeAudioToggle } from '@/components/lessons/MergeAudioToggle'
+import { createPdfInputs } from './pdfInputs'
 import { ProgressBar } from '@/components/jobs/JobParts'
 import { Alert } from '@/components/ui/alert'
 import { SetupIncompleteNotice } from '@/components/settings/SetupIncompleteNotice'
@@ -291,7 +293,8 @@ export function NewLessonDialog({
   const [zipFiles, setZipFiles] = useState<File[]>([])
   const [selectedPrimaryMaterialName, setPrimaryMaterialName] = useState<string | null>(null)
   const [sourceDefaults] = useSourceDefaults()
-  const pdfSession = useMemo(() => (open ? createPdfSession() : null), [open])
+  const [pdfInputs] = useState(createPdfInputs)
+  const pdfSession = useMemo(() => (open ? createPdfSession(undefined, pdfInputs.read) : null), [open, pdfInputs])
   useEffect(() => {
     if (!pdfSession) return
     return () => pdfSession.destroyAll()
@@ -300,17 +303,19 @@ export function NewLessonDialog({
   useEffect(() => {
     const previous = prevMaterialFilesRef.current
     prevMaterialFilesRef.current = materialFiles
-    if (!pdfSession) return
     const currentSet = new Set(materialFiles)
     for (const file of previous) {
-      if (!currentSet.has(file)) pdfSession.releaseFile(file)
+      if (!currentSet.has(file)) {
+        pdfSession?.releaseFile(file)
+        pdfInputs.release(file)
+      }
     }
-  }, [materialFiles, pdfSession])
+  }, [materialFiles, pdfSession, pdfInputs])
 
   const facts = useQueries({
     queries: materialFiles.map((file) => ({
-      queryKey: ['file-facts', file.name, file.size, file.lastModified],
-      queryFn: () => fileFacts(file),
+      queryKey: ['file-facts', fileIdentity(file)],
+      queryFn: () => fileFacts(file, pdfInputs.digest(file)),
       staleTime: Infinity,
       retry: false,
     })),
@@ -504,6 +509,10 @@ export function NewLessonDialog({
         setNotice(null)
         setAudioFiles([])
         setMaterialFiles([])
+        setMaterialOptions({})
+        setPendingMarks({})
+        setPrimaryMaterialName(null)
+        setSelection(EMPTY_SELECTION)
         setProblem(null)
         setZipJob(null)
         setUploadError(null)
@@ -528,6 +537,7 @@ export function NewLessonDialog({
       )
 
       const apply = () => {
+        mats.forEach(pdfInputs.register)
         setZipFiles([])
         setAudioFiles((prev) => [...prev, ...sortedAuds])
         setMaterialFiles((prev) => [...prev, ...mats])
@@ -538,7 +548,7 @@ export function NewLessonDialog({
       }
       guardPptxFiles(mats, apply)
     },
-    [busy, audioFiles, materialFiles, guardPptxFiles],
+    [busy, audioFiles, materialFiles, guardPptxFiles, pdfInputs],
   )
 
   // Ogni nuovo gruppo di file (anche aperto dal Finder con la finestra già aperta) si carica una volta.
@@ -559,6 +569,7 @@ export function NewLessonDialog({
     }
     const { fresh, repeated } = withoutRepeated(chosen.filter(isMaterialFile), [...audioFiles, ...materialFiles])
     guardPptxFiles(fresh, () => {
+      fresh.forEach(pdfInputs.register)
       setMaterialFiles((prev) => [...prev, ...fresh])
       setNotice(repeatedNotice(repeated))
     })
@@ -570,6 +581,7 @@ export function NewLessonDialog({
     const names = new Set(filesToRemove.map((f) => f.name))
     const remaining = materialFiles.filter((f) => !names.has(f.name))
     setMaterialFiles(remaining)
+    setPrimaryMaterialName((name) => name && names.has(name) ? null : name)
     setMaterialOptions((prev) => {
       const next = { ...prev }
       for (const name of names) delete next[name]
@@ -1017,7 +1029,7 @@ export function NewLessonDialog({
                       const isFocused = activeSelection.focus === m.name
                       return (
                         <div
-                          key={`${m.name}-${i}`}
+                          key={fileIdentity(m)}
                           className="relative flex w-16 flex-col gap-1 text-[11px] text-muted-foreground"
                           data-testid={`material-thumb-${i}`}
                         >
@@ -1110,7 +1122,7 @@ export function NewLessonDialog({
                         {reasons.showPages && focusTotal !== 1 && (
                           <OptionGroup caption="Pagine">
                             <PagesOptions
-                              key={focusItem.file.name}
+                              key={fileIdentity(focusItem.file)}
                               value={focusItem.options.pagine}
                               total={focusTotal}
                               onChange={(pagine) => {

@@ -7,6 +7,7 @@ import { useConverters } from '@/api/converters'
 import { IconButton } from '@/components/ui/icon-button'
 import { Tooltip } from '@/components/ui/tooltip'
 import type { PdfSession } from '@/lib/pdf'
+import { fileIdentity } from '@/lib/fileIdentity'
 import { usePreference } from '@/lib/preferences'
 import { hasPages, isImageName } from '@/lib/sourceDefaults'
 import { cn } from '@/lib/utils'
@@ -429,10 +430,9 @@ function Spinner({ className }: { className?: string }) {
 export function SourcePreview(props: SourcePreviewProps) {
   const [expanded, setExpanded] = usePreference('sources.preview', true)
   const [view, setView] = usePreference<PreviewView>('sources.preview.view', 'griglia')
-  const fileKey = `${props.file.name}:${props.file.size}:${props.file.lastModified}`
   return (
     <SourcePreviewBody
-      key={fileKey}
+      key={fileIdentity(props.file)}
       {...props}
       expanded={expanded}
       onToggleExpanded={() => setExpanded(!expanded)}
