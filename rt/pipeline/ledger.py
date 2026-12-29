@@ -307,7 +307,8 @@ def _resolved_key(lesson_dir):
         ledger_version(lesson_dir), database.url if database else None)
 
 
-def load_resolved_draft(lesson_dir: str, *, missing_decisions: Optional[Set[str]] = None) -> Draft:
+def load_resolved_draft(lesson_dir: str, *, missing_decisions: Optional[Set[str]] = None,
+                        strict_ledger: bool = False) -> Draft:
     """Carica il draft con le decisioni del ledger scientifiche già applicate —
     la stessa vista che build.py usa per generare i documenti finali.
 
@@ -327,7 +328,8 @@ def load_resolved_draft(lesson_dir: str, *, missing_decisions: Optional[Set[str]
     from rt.pipeline.review import drop_vanished_unit_issues, load_obsolete_science_issues
     drop_vanished_unit_issues(lesson_dir)
     migrate_review_anchors(lesson_dir)
-    path = os.path.realpath(lesson_dir)
+    # Una lettura tollerante può aver scartato decisioni e non vale per indice o modifiche.
+    path = (os.path.realpath(lesson_dir), strict_ledger)
     with _resolved_cache_lock:
         while True:
             key = _resolved_key(lesson_dir)
@@ -337,7 +339,7 @@ def load_resolved_draft(lesson_dir: str, *, missing_decisions: Optional[Set[str]
                 _resolved_cache.move_to_end(path)
                 break
             draft = load_draft(lesson_dir)
-            ledger = load_ledger(lesson_dir, _migrate=False)
+            ledger = load_ledger(lesson_dir, strict=strict_ledger, _migrate=False)
             science_issues = load_science_issues(lesson_dir, _migrate=False)
             missing = set()
             result = apply_decisions_to_draft(draft, ledger, science_issues, edited_unit_dates(lesson_dir),

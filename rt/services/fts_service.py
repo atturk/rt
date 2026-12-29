@@ -62,7 +62,7 @@ def index_lesson_units(lesson_id: int, path: str, subject: str, date: str, title
         if fingerprint == indexed_fingerprint:
             return None
         try:
-            units = load_resolved_draft(path).units
+            units = load_resolved_draft(path, strict_ledger=True).units
         except FileNotFoundError:
             try:
                 fs.getmtime(get_draft_path(path))

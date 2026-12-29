@@ -263,3 +263,23 @@ def test_fts_retries_one_failed_lesson_and_updates_the_others(tmp_path, monkeypa
     assert hits("mitocondri") == set()
     assert fingerprint(first_id) != previous_fingerprint
     assert fingerprint(second_id)
+
+
+def test_fts_keeps_last_index_when_ledger_is_unreadable(tmp_path, monkeypatch, rt_db):
+    from pathlib import Path
+    from rt.pipeline.ledger import get_ledger_path, load_resolved_draft
+    from rt.pipeline.rewrite import load_draft, save_draft
+    from rt.services.fts_service import search_lessons_fts
+
+    lesson = _synthetic_lesson(isolated_workspace(tmp_path, monkeypatch), {"1.1": "Mitocondri."})
+    assert search_lessons_fts("mitocondri", db=rt_db)
+    draft = load_draft(lesson)
+    draft.units[0].content = "Ribosomi."
+    save_draft(draft, lesson)
+    path = Path(get_ledger_path(lesson))
+    path.write_text("{", encoding="utf-8")
+    assert load_resolved_draft(lesson).units  # lettura tollerante già in cache
+    assert search_lessons_fts("mitocondri", db=rt_db)
+    path.write_text('{"schema_version":"2.0","decisions":[]}', encoding="utf-8")
+    assert search_lessons_fts("ribosomi", db=rt_db)
+    assert not search_lessons_fts("mitocondri", db=rt_db)
