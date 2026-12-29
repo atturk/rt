@@ -169,6 +169,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   // Le unità della lezione nell'ordine: con onlyUnits quelle della parte.
   const [units, setUnits] = useState<StudyUnit[] | null>(null)
   const loaded = study.data && study.data.id === lesson?.id ? study.data : null
+  const chatUnitIds = useMemo(() => loaded?.units.map((u) => u.id), [loaded])
   const settingsQuery = useSettings()
   const customStatuses = useMemo(() => (settingsQuery.data?.stati_studio as CustomStudyStatus[]) ?? [], [settingsQuery.data])
   // Prima unità scelta in automatico: se le impostazioni arrivano dopo, gli stati «Salta in Studio» la correggono.
@@ -1203,6 +1204,13 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
                 zen={zenActive}
                 selection={chatSelection}
                 onClearSelection={() => setChatSelection(null)}
+                unitIds={chatUnitIds}
+                onOpenUnit={(unitId) => {
+                  const idx = units.findIndex((u) => u.id === unitId)
+                  // Con lo Studio ristretto a una parte, un'unità fuori parte si apre nello Studio di tutta la lezione.
+                  if (idx >= 0) goToUnit(idx)
+                  else navigate(`/studio/lezione/${lesson.id}?unita=${encodeURIComponent(unitId)}`)
+                }}
                 onClose={() => setChatOpen(false)}
                 onToast={(message) => setToast({ message })}
               />

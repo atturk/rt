@@ -149,6 +149,25 @@ describe('StudyChat', () => {
     expect(screen.queryByTestId('study-chat-selection')).not.toBeInTheDocument()
   })
 
+  it('«[1.2]» in una risposta è un link che apre l\'unità; senza unità note resta testo', async () => {
+    vi.spyOn(studyChatApi, 'list').mockResolvedValue([
+      MSG_USER,
+      { ...MSG_ASSISTANT, content: 'Vedi [1.2].', content_html: '<p>Vedi [1.2] e [7.7].</p>' },
+    ])
+    const open = vi.fn()
+    render(<StudyChat lessonId={10} unitId="1.1" onClose={vi.fn()} unitIds={['1.1', '1.2']} onOpenUnit={open} />, { wrapper: wrapper() })
+    const answer = await screen.findByTestId('chat-msg-assistant-2')
+    const cite = await waitFor(() => {
+      const button = answer.querySelector<HTMLButtonElement>('button[data-unit-cite="1.2"]')
+      expect(button).not.toBeNull()
+      return button!
+    })
+    expect(cite).toHaveAttribute('title', "Vai all'unità 1.2")
+    expect(answer.querySelector('[data-missing]')).toHaveTextContent('7.7')
+    fireEvent.click(cite)
+    expect(open).toHaveBeenCalledWith('1.2')
+  })
+
   it('gestisce incolla immagine dagli appunti e limite 4 immagini', async () => {
     vi.spyOn(studyChatApi, 'list').mockResolvedValue([])
     vi.stubGlobal('URL', {

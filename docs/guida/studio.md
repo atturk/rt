@@ -67,6 +67,7 @@ Aprendo lo Studio, RT salta le unità **Appresa** e **Ignorata**. Le frecce inve
 - Il microfono detta il messaggio. Lo trascrive il motore di trascrizione di RT.
 - **Invio** invia, **⇧Invio** va a capo.
 - Con la chat aperta, seleziona un pezzo dell'unità: compare sopra il campo e parte con il prossimo messaggio, così chiedi proprio di quello. La **×** o un clic nel testo lo tolgono.
+- Nelle risposte i numeri delle unità tra parentesi, come [2.1], si cliccano e aprono l'unità, anche nei messaggi salvati. Un numero grigio è un'unità che non c'è più nella lezione.
 - Il segnalibro su una risposta la salva in **Dettagli › Messaggi salvati**.
 - Il cestino in alto cancella tutta la chat della lezione.
 - Trascina il bordo sinistro della chat per allargarla o stringerla; RT ricorda la larghezza su questo dispositivo. Doppio clic sul bordo per tornare alla larghezza di partenza.

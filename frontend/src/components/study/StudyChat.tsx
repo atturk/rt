@@ -22,6 +22,7 @@ import {
   useState,
   type ClipboardEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 
@@ -42,6 +43,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { IconButton } from '@/components/ui/icon-button'
 import { renderDelimitedMath } from '@/lib/math'
+import { citedUnit, linkUnitCitations } from '@/lib/unitCitations'
 import { useIsNarrow, useIsPhone } from '@/lib/phone'
 import { recordingFormat } from '@/lib/recording'
 import { cn } from '@/lib/utils'
@@ -94,6 +96,9 @@ export interface StudyChatProps {
   /** Testo selezionato nell'unità: un'etichetta sopra il campo, va con il prossimo messaggio. */
   selection?: string | null
   onClearSelection?: () => void
+  /** Unità della lezione: «[2.1]» nelle risposte diventa un link; onOpenUnit la apre. */
+  unitIds?: readonly string[]
+  onOpenUnit?: (unitId: string) => void
 }
 
 // Larghezza del pannello scelta trascinando il bordo sinistro, per dispositivo.
@@ -136,7 +141,8 @@ type PendingAttachment = {
   previewUrl: string
 }
 
-export function StudyChat({ lessonId, unitId, onClose, onToast, zen = false, selection = null, onClearSelection }: StudyChatProps) {
+export function StudyChat({ lessonId, unitId, onClose, onToast, zen = false, selection = null, onClearSelection, unitIds, onOpenUnit }: StudyChatProps) {
+  const unitSet = useMemo(() => (unitIds ? new Set(unitIds) : null), [unitIds])
   const isPhone = useIsPhone()
   const isNarrow = useIsNarrow()
   const [width, setWidth] = useState(readChatWidth)
@@ -610,7 +616,7 @@ export function StudyChat({ lessonId, unitId, onClose, onToast, zen = false, sel
                 </div>
               ) : (
                 <>
-                  <ChatMarkdown html={msg.content_html} text={msg.content} />
+                  <ChatMarkdown html={msg.content_html} text={msg.content} units={unitSet} onOpenUnit={onOpenUnit} />
                   <div className="flex items-center gap-1 pt-0.5 text-muted-foreground">
                     <IconButton
                       label={isCopied ? 'Copiato' : 'Copia'}
@@ -829,11 +835,24 @@ function SelectionQuote({ text, testId }: { text: string; testId?: string }) {
   )
 }
 
-function ChatMarkdown({ html, text }: { html?: string; text: string }) {
+function ChatMarkdown({ html, text, units, onOpenUnit }: {
+  html?: string
+  text: string
+  units?: ReadonlySet<string> | null
+  onOpenUnit?: (unitId: string) => void
+}) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (ref.current) void renderDelimitedMath(ref.current)
-  }, [html, text])
+    const root = ref.current
+    if (!root) return
+    let alive = true
+    void renderDelimitedMath(root).finally(() => { if (alive) linkUnitCitations(root, units ?? null) })
+    return () => { alive = false }
+  }, [html, text, units])
+  const onClick = (event: MouseEvent<HTMLDivElement>) => {
+    const unitId = citedUnit(event.target)
+    if (unitId && onOpenUnit) onOpenUnit(unitId)
+  }
   if (!html) {
     return (
       <div ref={ref} className="rt-document rt-reading rt-chat-md text-body leading-relaxed [overflow-wrap:anywhere]">
@@ -842,9 +861,11 @@ function ChatMarkdown({ html, text }: { html?: string; text: string }) {
     )
   }
   return (
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- i pulsanti delle citazioni dentro sono focalizzabili
     <div
       ref={ref}
       className="rt-document rt-reading rt-chat-md text-body leading-relaxed [overflow-wrap:anywhere]"
+      onClick={onClick}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   )
