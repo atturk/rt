@@ -1104,6 +1104,7 @@ export function NewConnectionForm({
   variant?: 'default' | 'wizard'
   existingNames?: string[]
 }) {
+  const serviceGroup = useId()
   const create = useCreateConnection()
   const verify = useVerifyConnectionKey()
   const [name, setName] = useState('')
@@ -1216,30 +1217,31 @@ export function NewConnectionForm({
 
     return (
       <form className="flex flex-col gap-4" onSubmit={submit} aria-label="Nuova connessione">
-        <div className="flex flex-col gap-2">
-          <span className="text-body font-medium text-foreground">Servizio</span>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4" role="radiogroup" aria-label="Servizio">
-            {WIZARD_SERVICES.map((svc) => {
-              const selected = provider === svc.value
-              return (
-                <button
-                  key={svc.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => selectProvider(svc.value)}
-                  className={cn(
-                    'flex min-h-16 flex-col items-start justify-center gap-1 rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer',
-                    selected ? 'border-foreground bg-muted/60 font-semibold' : 'border-border bg-card hover:bg-muted/30',
-                  )}
-                >
+        <fieldset className="min-w-0">
+          <legend className="mb-2 text-body font-medium text-foreground">Servizio</legend>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {WIZARD_SERVICES.map((svc) => (
+              <label key={svc.value} className="relative cursor-pointer">
+                <input
+                  type="radio"
+                  name={serviceGroup}
+                  value={svc.value}
+                  checked={provider === svc.value}
+                  onChange={() => selectProvider(svc.value)}
+                  className="peer sr-only"
+                />
+                <span className={cn(
+                  'flex min-h-16 h-full flex-col items-start justify-center gap-1 rounded-lg border px-3 py-2 text-left transition-colors',
+                  'border-border bg-card hover:bg-muted/30 peer-checked:border-foreground peer-checked:bg-muted/60 peer-checked:font-semibold',
+                  'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring',
+                )}>
                   <span className="text-body leading-tight text-foreground">{svc.label}</span>
                   {svc.badge && <Badge tone={svc.badge.tone}>{svc.badge.text}</Badge>}
-                </button>
-              )
-            })}
+                </span>
+              </label>
+            ))}
           </div>
-        </div>
+        </fieldset>
 
         {showAdvancedFields && (
           <div className="divide-y divide-border/60 rounded-lg border">
