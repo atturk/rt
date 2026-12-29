@@ -122,7 +122,7 @@ test('tutto verificato: nessuna unità mancante e la ri-verifica globale parte s
   await page.getByRole('menuitem', { name: 'Riesegui tutta la lezione' }).click()
   expect((await launched).postDataJSON()).toMatchObject({ type: 'run_phase', phase: 'review', force: true })
   await expect(panel.getByRole('group', { name: /Riesegui/ })).toHaveCount(0)
-  await expect.poll(async () => (await apiGet<{ state: string }[]>(page.request, `/jobs?lesson_id=${lesson.id}&limit=1`))[0].state).toBe('succeeded')
+  await expect.poll(async () => (await apiGet<{ state: string }[]>(page.request, `/jobs?lesson_id=${lesson.id}&limit=1`))[0]?.state).toBe('succeeded')
 })
 
 test('l’elenco resta per unità dopo il ricaricamento e conserva l’ordine', async ({ page }) => {
