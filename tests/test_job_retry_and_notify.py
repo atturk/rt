@@ -9,6 +9,8 @@ RT4-FA1:
   fallire il job.
 """
 import os
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import pytest
 
@@ -84,6 +86,45 @@ def test_retry_resumes_from_failed_phase(api_client, ws, worker):
     assert len(progress) == 1  # una sola unità (la mock ha un'unità: quella fallita)
     assert "build" in completed
     assert api_client.post(f"/api/v1/jobs/{retry_id}/retry").json()["error"]["code"] == "job_not_retryable"
+
+
+def test_concurrent_retry_creates_one_child_and_one_event(api_client, ws, rt_db, monkeypatch):
+    lesson_id, _ = _lesson_id(api_client, ws)
+    queue = DbJobQueue(rt_db)
+    first = queue.enqueue("run_phase", lesson_id, {"phase": "prepare", "options": {"force": True}})
+    assert queue.claim("w1").id == first
+    assert queue.finish(first, "w1", "failed", error="Errore di prova")
+
+    start = Barrier(2, timeout=10)
+    before_enqueue = Barrier(2, timeout=10)
+    enqueue = DbJobQueue.enqueue
+
+    def synchronized_enqueue(self, *args, **kwargs):
+        # Con due transazioni, entrambe le richieste hanno già superato i controlli.
+        if kwargs.get("retry_of") == first:
+            before_enqueue.wait()
+        return enqueue(self, *args, **kwargs)
+
+    monkeypatch.setattr(DbJobQueue, "enqueue", synchronized_enqueue)
+
+    def retry():
+        start.wait()
+        return api_client.post(f"/api/v1/jobs/{first}/retry")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(retry) for _ in range(2)]
+        accepted, conflict = sorted((future.result() for future in futures), key=lambda res: res.status_code)
+
+    assert (accepted.status_code, conflict.status_code) == (202, 409)
+    child_id = accepted.json()["job_id"]
+    error = conflict.json()["error"]
+    assert error["code"] == "already_retried" and error["details"]["job_id"] == child_id
+    children = [info for info in queue.list(lesson_id=lesson_id) if info.retry_of == first]
+    assert [info.id for info in children] == [child_id]
+    assert children[0].payload["options"]["force"] is False
+    assert [(event.type, event.payload) for event in queue.events(child_id)] == [
+        ("job_queued", {"job_type": "run_phase", "retry_of": first}),
+    ]
 
 
 def test_retry_refused_while_lesson_busy(api_client, ws, worker, rt_db):

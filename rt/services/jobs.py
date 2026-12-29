@@ -27,6 +27,7 @@ from typing import Any, Dict, Iterator, List, Optional, Protocol, Sequence, Tupl
 
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.orm import Session
 
 from rt.db.engine import Database
 from rt.db.models import Job, JobEvent, Worker, utcnow
@@ -236,28 +237,31 @@ class DbJobQueue:
     def enqueue(self, job_type: str, lesson_id: LessonRef = None, payload: Optional[Dict[str, Any]] = None,
                 *, created_by: Optional[str] = None, max_attempts: int = DEFAULT_MAX_ATTEMPTS,
                 retry_of: Optional[str] = None) -> str:
-        job_id = uuid.uuid4().hex
-        created_at = _enqueue_time()
         with session_scope(self.db) as s:
-            lesson_path = self._lesson_path(s, lesson_id)
-            if lesson_path:
-                # Un job non deve scrivere sotto un editor aperto: DocumentBeingEdited (409
-                # document_edit_busy nell'API) finché il lease non è rilasciato o scaduto.
-                from rt.db.models import Lesson
-                from rt.services.document_edit_lease import DocumentBeingEdited, is_being_edited
-                lesson = s.scalar(select(Lesson).where(Lesson.path == lesson_path))
-                if job_type != "documents" and lesson and is_being_edited(s, lesson.id):
-                    raise DocumentBeingEdited()
-            job = Job(id=job_id, type=job_type, state=JobState.QUEUED.value,
-                      lesson_path=lesson_path, payload=json_safe(payload or {}),
-                      attempts=0, max_attempts=max_attempts, cancel_requested=False, created_by=created_by,
-                      retry_of=retry_of, created_at=created_at)
-            s.add(job)
-            s.flush()
-            event = {"job_type": job_type}
-            if retry_of:
-                event["retry_of"] = retry_of
-            s.add(JobEvent(job_id=job_id, type="job_queued", payload=event))
+            return self._enqueue(s, job_type, self._lesson_path(s, lesson_id), payload,
+                                 created_by=created_by, max_attempts=max_attempts, retry_of=retry_of)
+
+    def _enqueue(self, s: Session, job_type: str, lesson_path: Optional[str], payload: Optional[Dict[str, Any]],
+                 *, created_by: Optional[str], max_attempts: int, retry_of: Optional[str]) -> str:
+        if lesson_path:
+            # Un job non deve scrivere sotto un editor aperto: DocumentBeingEdited (409
+            # document_edit_busy nell'API) finché il lease non è rilasciato o scaduto.
+            from rt.db.models import Lesson
+            from rt.services.document_edit_lease import DocumentBeingEdited, is_being_edited
+            lesson = s.scalar(select(Lesson).where(Lesson.path == lesson_path))
+            if job_type != "documents" and lesson and is_being_edited(s, lesson.id):
+                raise DocumentBeingEdited()
+        job_id = uuid.uuid4().hex
+        job = Job(id=job_id, type=job_type, state=JobState.QUEUED.value,
+                  lesson_path=lesson_path, payload=json_safe(payload or {}),
+                  attempts=0, max_attempts=max_attempts, cancel_requested=False, created_by=created_by,
+                  retry_of=retry_of, created_at=_enqueue_time())
+        s.add(job)
+        s.flush()
+        event = {"job_type": job_type}
+        if retry_of:
+            event["retry_of"] = retry_of
+        s.add(JobEvent(job_id=job_id, type="job_queued", payload=event))
         return job_id
 
     def retry(self, job_id: str, *, created_by: Optional[str] = None) -> str:
@@ -285,10 +289,9 @@ class DbJobQueue:
                 busy = s.scalar(active.limit(1))
                 if busy:
                     raise LessonHasActiveJob(busy)
-            job_type, lesson_path, payload = row.type, row.lesson_path, retry_payload(row.type, row.payload or {})
-            max_attempts = row.max_attempts
-        return self.enqueue(job_type, lesson_path, payload, created_by=created_by, max_attempts=max_attempts,
-                            retry_of=job_id)
+            payload = retry_payload(row.type, row.payload or {})
+            return self._enqueue(s, row.type, self._lesson_path(s, row.lesson_path), payload,
+                                 created_by=created_by, max_attempts=row.max_attempts, retry_of=job_id)
 
     def _with_retries(self, s, infos: List[JobInfo]) -> List[JobInfo]:
         """Completa retried_by (il job nato da 'Riprova') con una sola query."""
