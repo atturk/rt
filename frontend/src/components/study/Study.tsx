@@ -1565,7 +1565,7 @@ function Dots({
             <span
               data-testid="unit-pending-marker"
               title="Punto da verificare"
-              className="absolute -top-1.5 left-1/2 -translate-x-1/2 size-1.5 rounded-full bg-amber-500 ring-1 ring-background"
+              className="absolute -top-1.5 left-1/2 -translate-x-1/2 size-1.5 rounded-full bg-warning ring-1 ring-background"
             />
           )}
         </button>}</Tooltip>
@@ -1947,7 +1947,7 @@ function UnitIndexMenu({
                       title="Punto da verificare"
                       aria-label="Punto da verificare"
                       data-testid="unit-menu-pending-marker"
-                      className="size-2 rounded-full bg-amber-500 shrink-0"
+                      className="size-2 rounded-full bg-warning shrink-0"
                     />
                   )}
                 </span>
