@@ -7,11 +7,17 @@ import { api } from '@/api/client'
 import { QuestionsSettingsSection } from './questions'
 const definition = { id: 'query-sql', nome: 'Query SQL', icona: 'Database', materie: ['Informatica'], cerca: 'Trova query', chiedi: 'Chiedi una query', anche_adatti: false, continua: false, correzione: 'soluzione', varianti: 'no', varianti_numero: 1 } as const
 const result = (data: unknown) => ({ data, response: new Response('{}', { status: 200 }) })
-function setup() {
-  vi.spyOn(api, 'GET').mockImplementation((async (path: string) => result(path === '/api/v1/settings/questions' ? { types: [definition], templates: [definition], materie: ['Informatica', 'Storia'] } : path.includes('/export') ? definition : path === '/api/v1/lessons' ? [{ id: 7, titolo: 'Tabelle', materia: 'Informatica' }] : { units: [{ id: '1.1', title: 'SELECT' }] })) as never)
+function setup(preferences: Record<string, unknown> = {}) {
+  vi.spyOn(api, 'GET').mockImplementation((async (path: string) => {
+    if (path === '/api/v1/preferences') return result({ ...preferences })
+    if (path === '/api/v1/settings/questions') return result({ types: [definition], templates: [definition], materie: ['Informatica', 'Storia'] })
+    if (path.includes('/export')) return result(definition)
+    if (path === '/api/v1/lessons') return result([{ id: 7, titolo: 'Tabelle', materia: 'Informatica' }])
+    return result({ units: [{ id: '1.1', title: 'SELECT' }] })
+  }) as never)
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><QuestionsSettingsSection /></MemoryRouter></QueryClientProvider>)
 }
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); localStorage.removeItem('rt-pref:recall.daily'); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 async function choose(label: string, value: string) {
   await userEvent.click(screen.getByRole('button', { name: label }))
   await userEvent.click(await screen.findByRole('menuitemradio', { name: value }))
@@ -31,6 +37,20 @@ it('modifica i campi mantenendo l’id quando cambia il nome', async () => {
   await choose('Numero di varianti', '2')
   await userEvent.click(screen.getByRole('button', { name: 'Salva tipo' }))
   await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/settings/questions/{identifier}', { params: { path: { identifier: 'query-sql' } }, body: { ...definition, nome: 'Tabelle', cerca: 'Trova tabelle', chiedi: 'Scrivi SELECT', materie: ['Informatica', 'Storia'], anche_adatti: true, continua: true, varianti: 'dopo', varianti_numero: 2, correzione: 'testo' } }))
+})
+it('attiva il ripasso giornaliero di default e salva lo spegnimento esplicito', async () => {
+  const preferences: Record<string, unknown> = {}
+  const put = vi.spyOn(api, 'PUT').mockImplementation((async (_, request) => {
+    preferences['recall.daily'] = request?.body
+    return result(null)
+  }) as typeof api.PUT)
+  setup(preferences)
+  await screen.findByRole('button', { name: 'Modifica Query SQL' })
+  const toggle = screen.getByRole('switch', { name: 'Ripasso giornaliero' })
+  expect(toggle).toBeChecked()
+  await userEvent.click(toggle)
+  await waitFor(() => expect(toggle).not.toBeChecked())
+  expect(put).toHaveBeenCalledWith('/api/v1/preferences/{name}', { params: { path: { name: 'recall.daily' } }, body: false })
 })
 it('copia la galleria, richiede la materia e demanda l’id al server', async () => {
   const post = vi.spyOn(api, 'POST').mockResolvedValue(result(definition) as never)

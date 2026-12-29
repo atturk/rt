@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { BrowserRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
-import { ApiError } from '@/api/client'
+import { api, ApiError } from '@/api/client'
 
 import { LightweightSession } from './LightweightSession'
 
@@ -143,14 +143,14 @@ function renderUnitSession(onBack = vi.fn(), onDone = vi.fn(), pending: Record<s
   return { onBack, onDone, updatePending: (next: Record<string, number>) => view.rerender(tree(next)) }
 }
 
-function renderSession(lessonId: number | undefined = 1, selectionIds?: number[]) {
+function renderSession(lessonId: number | undefined = 1, selectionIds?: number[], dailyQuestionId?: string) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
   return render(
     <QueryClientProvider client={client}>
       <BrowserRouter>
-        <LightweightSession lessonId={lessonId} selectionIds={selectionIds} />
+        <LightweightSession lessonId={lessonId} selectionIds={selectionIds} dailyQuestionId={dailyQuestionId} />
       </BrowserRouter>
     </QueryClientProvider>,
   )
@@ -183,6 +183,26 @@ describe('LightweightSession', () => {
     expect(await screen.findByText("Quale valore di bicarbonato definisce l'acidosi metabolica?")).toBeInTheDocument()
     expect(screen.getByText('A.')).toBeInTheDocument()
     expect(screen.getByText('Sotto 22 mEq/L')).toBeInTheDocument()
+  })
+
+  it('apre solo la domanda del calendario e torna alla lista giornaliera', async () => {
+    const post = vi.spyOn(api, 'POST').mockResolvedValue({
+      data: { ...sampleQuestion, status: 'asked', correct_index: null, explanation: null },
+      response: new Response(null, { status: 200 }),
+    } as never)
+    try {
+      renderSession(1, undefined, sampleQuestion.id)
+      expect(await screen.findByText(sampleQuestion.question_text)).toBeVisible()
+      expect(post).toHaveBeenCalledWith('/api/v1/lessons/{lesson_id}/recall/daily/{question_id}/start', {
+        params: { path: { lesson_id: 1, question_id: sampleQuestion.id } },
+      })
+      expect(mockNextMutateAsync).not.toHaveBeenCalled()
+      expect(screen.queryByRole('group', { name: 'Tipo di domanda' })).toBeNull()
+      expect(screen.getByRole('link', { name: 'Esci' })).toHaveAttribute('href', '/recall/oggi')
+      expect(screen.getByRole('button', { name: 'Torna al ripasso di oggi' })).toBeVisible()
+    } finally {
+      post.mockRestore()
+    }
   })
 
   it('risposta aperta: aspetta la valutazione e mostra l’esito del valutatore', async () => {

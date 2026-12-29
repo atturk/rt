@@ -441,6 +441,7 @@ def recall_evaluate_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
         is_followup=is_followup,
         round_num=p.get("round"),
         actor=job.created_by or "system",
+        generate_variants=p.get("generate_variants", True),
     )
     if evaluation is None:
         raise ValueError("Domanda inesistente o a scelta multipla.")

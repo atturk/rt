@@ -3,10 +3,10 @@ rt.api.schemas
 Schemi Pydantic delle risposte e delle richieste dell'API (compaiono nell'OpenAPI e da lì nel
 client generato della SPA).
 """
-from datetime import datetime
+from datetime import date, datetime
 from typing import Union, Any, Dict, List, Literal, Optional
 from rt.services.study_progress_service import StudyStatus
-from rt.core.models import Anchor, ASRRiskSegment
+from rt.core.models import Anchor, ASRRiskSegment, RecallOutcome
 
 # Tipi di domanda; "mista" (solo per pescare la prossima domanda) li alterna tutti.
 QuestionType = str
@@ -942,6 +942,24 @@ class RecallSessionInfo(BaseModel):
 class RecallSessionState(BaseModel):
     web: Optional[RecallSessionInfo] = Field(None, description="Sessione in corso nella web app")
     last: Optional[RecallSessionInfo] = Field(None, description="Ultima sessione web chiusa, con il riepilogo")
+
+
+class DailyReviewItem(BaseModel):
+    lesson_id: int
+    lesson_title: str
+    materia: str
+    question_id: str
+    question_text: str
+    answered_on: date
+    outcome: RecallOutcome
+    interval_days: int
+    due_on: date
+    postponed: bool
+
+
+class DailyReview(BaseModel):
+    enabled: bool
+    items: List[DailyReviewItem]
 
 
 class ClassificationStatus(BaseModel):

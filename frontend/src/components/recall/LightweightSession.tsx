@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ApiError, errorMessage, type Schemas } from '@/api/client'
+import { useStartDailyReview } from '@/api/dailyReview'
 import { useIssues, useLesson } from '@/api/hooks'
 import {
   BASE_RECALL_TYPES,
@@ -79,11 +80,13 @@ export function LightweightSession({
   lessonId: propLessonId,
   selectionIds: propSelectionIds,
   materia: propMateria,
+  dailyQuestionId,
   unit,
 }: {
   lessonId?: number
   selectionIds?: number[]
   materia?: string
+  dailyQuestionId?: string
   /** Ripasso di una sola unità (dallo Studio): domande filtrate e ritorno alla lettura. */
   unit?: {
     id: string
@@ -103,6 +106,8 @@ export function LightweightSession({
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const location = useLocation()
+  const dailyReview = Boolean(dailyQuestionId)
+  const dailyUrl = `/recall/oggi${location.search}`
 
   const selectedQuestionIds = useMemo(() => {
     const raw = searchParams.get('domande')
@@ -130,8 +135,8 @@ export function LightweightSession({
   const types = useRecallTypes(lessonId, subjectKey || undefined).data ?? BASE_RECALL_TYPES
   const sessionTypes = [{ id: 'mista', label: 'Mista' }, ...types.filter(t => !unit || t.id !== 'vasta').map(t => ({ id: t.id, label: t.nome }))]
 
-  const overviewQuery = useRecallOverview(unit ? 0 : (lessonId ?? 0))
-  const subjectRecallQuery = useSubjectRecall(unit ? '' : subjectKey)
+  const overviewQuery = useRecallOverview(unit || dailyReview ? 0 : (lessonId ?? 0))
+  const subjectRecallQuery = useSubjectRecall(unit || dailyReview ? '' : subjectKey)
 
   // Lezione della domanda corrente: nella selezione arriva insieme alla domanda
   const [questionLessonId, setQuestionLessonId] = useState<number | null>(null)
@@ -147,11 +152,12 @@ export function LightweightSession({
   // Hooks mutazioni
   const nextLesson = useNextQuestion(lessonId ?? 0)
   const nextSubject = useSubjectNext(subjectKey)
+  const startDaily = useStartDailyReview(lessonId ?? 0).mutateAsync
   const prefetchStatic = usePrefetchRecallStatic()
-  const answerSeen = useAnswerSeen(activeLessonId)
+  const answerSeen = useAnswerSeen(activeLessonId, dailyReview)
   const markSeen = answerSeen.mutateAsync
   const pointsOpenedMutation = usePointsOpened(activeLessonId)
-  const answerMutation = useAnswer(activeLessonId)
+  const answerMutation = useAnswer(activeLessonId, dailyReview)
   const voteMutation = useVote(activeLessonId)
   // Ripasso mirato: domande scelte a cui si è già risposto (per il conteggio «da porre»).
   const [answeredTargeted, setAnsweredTargeted] = useState<ReadonlySet<string>>(() => new Set())
@@ -169,12 +175,12 @@ export function LightweightSession({
   const skipMutation = useSkip(activeLessonId)
   const endLessonSession = useEndSession(lessonId ?? 0)
   const endSubjectSession = useSubjectEnd(subjectKey)
-  const restorable = useRestorable(lessonId ?? 0, Boolean(lessonId && !isSelection && !unit))
+  const restorable = useRestorable(lessonId ?? 0, Boolean(lessonId && !isSelection && !unit && !dailyReview))
   const restore = useRestoreQuestions(lessonId ?? 0)
   const askedCount = restorable.data?.asked ?? 0
   const wrongCount = restorable.data?.wrong ?? 0
 
-  const issuesQuery = useIssues(lessonId ?? 0, Boolean(lessonId && !isSelection && !unit))
+  const issuesQuery = useIssues(lessonId ?? 0, Boolean(lessonId && !isSelection && !unit && !dailyReview))
   const pendingUnitIds = useMemo(() => new Set(
     (issuesQuery.data?.items ?? [])
       // Come il server e il pannello Domande: le segnalazioni ASR non bloccano le domande.
@@ -199,7 +205,7 @@ export function LightweightSession({
   // Tipo di recall (persiste l'ultimo usato)
   const [qtype, setQtype] = useState<SessionType>(() => {
     // Ripasso di un'unità o di domande scelte: si parte sempre da tutti i tipi, l'ultimo usato altrove non c'entra.
-    if (unit || selectedQuestionIds) return 'mista'
+    if (unit || selectedQuestionIds || dailyReview) return 'mista'
     try {
       const saved = localStorage.getItem(LAST_TYPE_KEY)
       if (saved && /^[a-z][a-z0-9-]{0,63}$/.test(saved)) {
@@ -329,7 +335,10 @@ export function LightweightSession({
 
       try {
         let q: RecallQuestion
-        if (isSelection) {
+        if (dailyQuestionId) {
+          q = await startDaily(dailyQuestionId)
+          if (seq !== requestSeq.current) return
+        } else if (isSelection) {
           const res = await nextSubject.mutateAsync({ qtype: typeToAsk, exclude: excludeId, questions: selectedQuestionIds?.join(',') })
           if (seq !== requestSeq.current) return
           q = res.lesson_title && !res.question.lesson_title
@@ -376,7 +385,7 @@ export function LightweightSession({
         }
       }
     },
-    [isSelection, lessonId, nextLesson, nextSubject, qtype, unit, selectedQuestionIds],
+    [dailyQuestionId, startDaily, isSelection, lessonId, nextLesson, nextSubject, qtype, unit, selectedQuestionIds],
   )
 
   // Caricamento iniziale
@@ -661,6 +670,10 @@ export function LightweightSession({
 
   // Una domanda lasciata senza risposta resta posta e si riprende al rientro.
   const handleEnd = async () => {
+    if (dailyReview) {
+      navigate(dailyUrl)
+      return
+    }
     if (unit) {
       if (lessonId) {
         try {
@@ -692,7 +705,7 @@ export function LightweightSession({
     return 'Lezione'
   }, [isSelection, selectionIds.length, lessonQuery.data])
 
-  const backUrl = isSelection ? '/' : `/lezioni/${lessonId ?? ''}`
+  const backUrl = dailyReview ? dailyUrl : isSelection ? '/' : `/lezioni/${lessonId ?? ''}`
 
   // Calcolo domande da porre
   const daPorreCount = useMemo(() => {
@@ -761,7 +774,7 @@ export function LightweightSession({
             </>
           ) : (
             <>
-              Ripasso · <strong className="font-semibold text-foreground">{title}</strong>
+              {dailyReview ? 'Ripasso di oggi' : 'Ripasso'} · <strong className="font-semibold text-foreground">{title}</strong>
             </>
           )
         }
@@ -770,9 +783,9 @@ export function LightweightSession({
         actions={
           unit ? (
             <IconButton label="Torna allo studio" icon={BookOpen} onClick={unit.onBack} />
-          ) : (
+          ) : !dailyReview ? (
             <span className="text-meta text-muted-foreground">{daPorreCount} da porre</span>
-          )
+          ) : undefined
         }
       />
 
@@ -780,7 +793,7 @@ export function LightweightSession({
       <section className="flex flex-1 justify-center px-4 py-8">
         <div className="flex w-full max-w-(--reading-width) flex-col gap-5">
           {/* Selettore tipi (chips) */}
-          <div
+          {!dailyReview && <div
             role="group"
             aria-label="Tipo di domanda"
             className="flex flex-wrap justify-center gap-1.5"
@@ -800,7 +813,7 @@ export function LightweightSession({
                 </Chip>
               )
             })}
-          </div>
+          </div>}
 
           <ActionErrorAlert error={generalError} onDismiss={() => setGeneralError(null)} />
 
@@ -1248,7 +1261,7 @@ export function LightweightSession({
 
               {/* Barra azioni inferiori */}
               <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-                <div className="flex items-center gap-1.5">
+                {!dailyReview && <div className="flex items-center gap-1.5">
                   {votesEnabled && <>
                   <IconButton
                     label="Buona domanda"
@@ -1278,13 +1291,13 @@ export function LightweightSession({
                       onClick={handleSkip}
                     />
                   )}
-                </div>
+                </div>}
 
-                <div className="flex items-center gap-2">
+                <div className="ml-auto flex items-center gap-2">
                   <Button variant="outline" onClick={handleEnd} disabled={busy}>
-                    Termina
+                    {dailyReview ? 'Torna al ripasso di oggi' : 'Termina'}
                   </Button>
-                  {evaluatedResult && !evaluatedResult.domandaFollowup && (
+                  {!dailyReview && evaluatedResult && !evaluatedResult.domandaFollowup && (
                     <Button
                       variant="default"
                       disabled={busy}

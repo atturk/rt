@@ -326,7 +326,7 @@ def _vasta_round_for_payload(lesson_dir: str, question, explicit_round: Optional
 @router.post("/lessons/{lesson_id}/recall/answer", summary="Risponde: quiz subito, risposta scritta con un job di valutazione",
              response_model=schemas.QuizResult,
              responses={202: {"model": schemas.JobAccepted, "description": "Risposta aperta: valutazione in un job"}})
-def answer(lesson_id: int, body: schemas.RecallAnswer, lesson_dir: LessonDir, actor: Actor):
+def answer(lesson_id: int, body: schemas.RecallAnswer, lesson_dir: LessonDir, actor: Actor, daily_review: bool = False):
     from fastapi.responses import JSONResponse
     from rt.core.models import RecallQuestionType
     from rt.services.recall_service import answer_quiz, answer_dont_know, find_question
@@ -344,13 +344,16 @@ def answer(lesson_id: int, body: schemas.RecallAnswer, lesson_dir: LessonDir, ac
             raise ApiError(422, "validation_error", str(exc))
     if body.skip_followup:
         from rt.services.recall_service import skip_recall_followup
-        parte_mancante = skip_recall_followup(lesson_dir, body.question_id, force_mock=body.mock, actor=actor)
+        parte_mancante = skip_recall_followup(lesson_dir, body.question_id, force_mock=body.mock, actor=actor,
+                                              generate_variants=not daily_review)
         return JSONResponse(status_code=200, content={"message": "Approfondimento saltato.", "parte_mancante": parte_mancante})
     answer_text = "[Non lo so]" if body.dont_know else (body.answer or "").strip()
     if not answer_text:
         raise ApiError(422, "validation_error", "Scrivi una risposta.")
     payload = {"question_id": body.question_id, "answer": answer_text, "mock": body.mock,
                "is_followup": body.is_followup}
+    if daily_review:
+        payload["generate_variants"] = False
     round_num = _vasta_round_for_payload(lesson_dir, question, body.round)
     if round_num is not None:
         payload["round"] = round_num
@@ -427,9 +430,9 @@ def regenerate_question(lesson_id: int, body: schemas.RecallRegenerate, lesson_d
 
 @router.post("/lessons/{lesson_id}/recall/seen", response_model=schemas.Message,
              summary="Segna come vista la valutazione di una risposta aperta")
-def seen(lesson_id: int, body: schemas.RecallSkip, lesson_dir: LessonDir, actor: Actor):
+def seen(lesson_id: int, body: schemas.RecallSkip, lesson_dir: LessonDir, actor: Actor, daily_review: bool = False):
     from rt.services.recall_editing import mark_answer_seen
-    mark_answer_seen(lesson_dir, body.question_id, actor=actor)
+    mark_answer_seen(lesson_dir, body.question_id, actor=actor, generate_variants=not daily_review)
     return {"message": "Valutazione vista."}
 
 
@@ -441,6 +444,28 @@ def skip(lesson_id: int, body: schemas.RecallSkip, lesson_dir: LessonDir, _actor
 
 
 # ---------------------------------------------------------------- sessioni
+
+@router.get("/recall/daily", response_model=schemas.DailyReview, summary="Domande da ripassare oggi")
+def daily(_actor: Actor, materia: Optional[str] = Query(None)):
+    from rt.services.recall_daily import daily_review
+    return daily_review(materia)
+
+
+@router.post("/lessons/{lesson_id}/recall/daily/{question_id}/start", response_model=schemas.RecallQuestion,
+             summary="Apri una domanda del ripasso giornaliero")
+def daily_start(lesson_id: int, question_id: str, lesson_dir: LessonDir, actor: Actor):
+    from rt.services.recall_daily import update_daily_question
+    from rt.services.recall_service import question_resume_view
+    question = update_daily_question(lesson_id, lesson_dir, question_id)
+    return question_resume_view(lesson_dir, question, actor)
+
+
+@router.post("/lessons/{lesson_id}/recall/daily/{question_id}/postpone", status_code=204,
+             summary="Rimanda a domani una domanda del ripasso giornaliero")
+def daily_postpone(lesson_id: int, question_id: str, lesson_dir: LessonDir, _actor: Actor):
+    from rt.services.recall_daily import update_daily_question
+    update_daily_question(lesson_id, lesson_dir, question_id, postpone=True)
+
 
 def _session_error(exc) -> ApiError:
     status = 404 if exc.code in ("no_active_session", "session_not_found") else 409

@@ -10,6 +10,7 @@ import { exportQuestionType, useQuestionSettings, useSaveQuestionType, useDelete
 import { TypeIcon } from '@/components/recall/TypeIcon'
 import { TYPE_ICON_NAMES } from '@/lib/typeIcons'
 import { QUESTION_TYPE_LABELS } from '@/lib/questionTypes'
+import { DAILY_REVIEW_PREFERENCE, usePreference } from '@/lib/preferences'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
@@ -29,13 +30,24 @@ function withVariantDefaults(definition: QuestionDefinition): QuestionDefinition
 
 export function QuestionsSettingsSection() {
   const query = useQuestionSettings()
-  if (query.isError) return <Alert tone="danger">{errorMessage(query.error)}</Alert>
+  const [dailyReview, setDailyReview] = usePreference(DAILY_REVIEW_PREFERENCE, true)
   return (
     <SettingsPage
       title="Domande"
       description="Regole imparate dai tuoi voti, tipi personalizzati per materia e modelli pronti."
     >
-      {query.data ? <QuestionsSettings data={query.data} /> : <p className="text-body text-muted-foreground">Carico i tipi di domanda…</p>}
+      <SettingsGroup id="daily-review" title="Ripasso">
+        <SettingsSwitch
+          id="recall-daily"
+          label="Ripasso giornaliero"
+          description="Mostra in Lezioni le domande in scadenza, in base alle risposte che hai già dato."
+          checked={dailyReview !== false}
+          onChange={setDailyReview}
+        />
+      </SettingsGroup>
+      {query.isError ? <Alert tone="danger">{errorMessage(query.error)}</Alert>
+        : query.data ? <QuestionsSettings data={query.data} />
+        : <p className="text-body text-muted-foreground">Carico i tipi di domanda…</p>}
     </SettingsPage>
   )
 }

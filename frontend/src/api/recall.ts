@@ -210,10 +210,10 @@ export function useGenerateForUnits(id: number) {
 }
 
 /** Quiz: risultato subito. Risposta aperta: job di valutazione (202). */
-export function useAnswer(id: number) {
+export function useAnswer(id: number, dailyReview = false) {
   return useRecallMutation(id, async (vars: { questionId: string; choice?: number; answer?: string; dontKnow?: boolean; isFollowup?: boolean; skipFollowup?: boolean; round?: number; mock?: boolean }) => {
     const res = await api.POST('/api/v1/lessons/{lesson_id}/recall/answer', {
-      params: path(id),
+      params: { ...path(id), ...(dailyReview ? { query: { daily_review: true } } : {}) },
       body: {
         question_id: vars.questionId,
         dont_know: vars.dontKnow ?? false,
@@ -463,11 +463,14 @@ export function useSubjectGenerate(materia: string) {
   return useSubjectMutation(() => unwrap(api.POST('/api/v1/recall/subject/generate', { params: { query: { materia } } })))
 }
 
-export function useAnswerSeen(id: number) {
+export function useAnswerSeen(id: number, dailyReview = false) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (questionId: string) =>
-      unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/seen', { params: path(id), body: { question_id: questionId } })),
+      unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/seen', {
+        params: { ...path(id), ...(dailyReview ? { query: { daily_review: true } } : {}) },
+        body: { question_id: questionId },
+      })),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: recallKeys.history(id) })
     },

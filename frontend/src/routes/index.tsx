@@ -110,6 +110,8 @@ const recallArea: Area = {
     { path: 'recall/materie/:materia', element: <RedirectSubjectRecall /> },
     { path: 'recall/giorno', element: <Navigate to="/" replace /> },
     { path: 'recall/giorno/:day', element: <Navigate to="/" replace /> },
+    { path: 'recall/oggi', Component: page(recall, (m) => m.DailyReviewPage), handle: bare },
+    { path: 'recall/oggi/:lessonId/:questionId', Component: page(recall, (m) => m.DailyReviewSession), handle: bare },
     { path: 'recall/selezione/:ids', Component: page(recall, (m) => m.LightweightSession), handle: bare },
     { path: 'lezioni/:lessonId/recall', Component: page(recall, (m) => m.LightweightSession), handle: bare },
     { path: 'lezioni/:lessonId/sessione', Component: page(recall, (m) => m.LightweightSession), handle: bare },

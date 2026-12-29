@@ -26,6 +26,7 @@ async function pages(page: Page): Promise<[string, string][]> {
     ['pannello Classificatore', `/lezioni/${done}?panel=classificatore`],
     ['pannello Arricchimento', `/lezioni/${done}?panel=arricchimento`],
     ['sessione di ripasso', `/lezioni/${done}/sessione`],
+    ['ripasso di oggi', '/recall/oggi'],
     ['studio di una materia', '/studio/materia/BIOCHIMICA'],
     ['job', '/job'],
     ['bot', '/impostazioni/bot'],

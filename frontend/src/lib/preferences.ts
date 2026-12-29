@@ -5,6 +5,7 @@ import { api, unwrap } from '@/api/client'
 import { clampRate } from './playbackRate'
 
 export const PREFERENCES_KEY = ['preferences'] as const
+export const DAILY_REVIEW_PREFERENCE = 'recall.daily'
 const PREFIX = 'rt-pref:'
 const MIGRATIONS = 'rt-pref:migrations'
 type Preferences = Record<string, unknown>

@@ -224,6 +224,7 @@ def handle_recall_answer(
     is_followup: bool = False,
     round_num: Optional[int] = None,
     actor: str = "system",
+    generate_variants: bool = True,
 ) -> Optional[str]:
     """Salva la risposta a una domanda mirata/vasta e la valuta con l'LLM.
     Ritorna il testo di valutazione, o None se la domanda non esiste o è un quiz
@@ -260,7 +261,7 @@ def handle_recall_answer(
             is_voice=is_voice,
             mark_answered=mark_answered,
         )
-        if getattr(evaluation, "vasta_is_final", False) and mark_answered:
+        if generate_variants and getattr(evaluation, "vasta_is_final", False) and mark_answered:
             maybe_enqueue_dopo_variants(lesson_dir, question_id, force_mock=bool(force_mock), actor=actor)
         return evaluation
 
@@ -281,15 +282,17 @@ def handle_recall_answer(
         parte_mancante=None if is_followup else getattr(evaluation, "parte_mancante", None),
         is_followup=is_followup,
     )
-    if mark:
+    if generate_variants and mark:
         maybe_enqueue_dopo_variants(lesson_dir, question_id, force_mock=bool(force_mock), actor=actor)
     return evaluation
 
 
-def skip_recall_followup(lesson_dir: str, question_id: str, *, force_mock: bool = False, actor: str = "system") -> Optional[str]:
+def skip_recall_followup(lesson_dir: str, question_id: str, *, force_mock: bool = False, actor: str = "system",
+                         generate_variants: bool = True) -> Optional[str]:
     from rt.pipeline.recall import skip_recall_followup as skip_followup
     parte_mancante = skip_followup(lesson_dir, question_id)
-    maybe_enqueue_dopo_variants(lesson_dir, question_id, force_mock=force_mock, actor=actor)
+    if generate_variants:
+        maybe_enqueue_dopo_variants(lesson_dir, question_id, force_mock=force_mock, actor=actor)
     return parte_mancante
 
 

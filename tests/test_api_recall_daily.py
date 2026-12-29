@@ -1,0 +1,221 @@
+from datetime import datetime
+
+import pytest
+
+from rt.core.models import RecallAnswer, RecallBank, RecallEvaluation, RecallQuestion, RecallQuestionStatus, ScienceIssue
+from rt.pipeline.recall import load_recall_bank, save_recall_bank
+from rt.pipeline.review import save_science_issues
+from rt.services.jobs import DbJobQueue
+from tests.api_support import isolated_workspace, make_lesson, run_mock_pipeline
+from tests.offline_network import block_external_network  # noqa: F401
+
+
+DAILY = "/api/v1/recall/daily"
+PREFERENCE = "/api/v1/preferences/recall.daily"
+
+
+@pytest.fixture
+def lessons(api_client, tmp_path, monkeypatch):
+    root = isolated_workspace(tmp_path, monkeypatch)
+    paths = [make_lesson(root), make_lesson(root, name="2025-01-02 BIOCHIMICA seconda")]
+    for path in paths:
+        run_mock_pipeline(path)
+    from rt.services.lesson_service import resolve_lesson_dir
+    return {lid: resolve_lesson_dir(lid) for lid in sorted(
+        row["id"] for row in api_client.get("/api/v1/lessons").json()
+    )}
+
+
+def question(qid, kind="quiz", **fields):
+    if kind == "quiz":
+        fields.update(options=["Una", "Due", "Tre", "Quattro"], correct_index=0)
+    return RecallQuestion(
+        id=qid, type=kind, unit_ids=["1.1"], question_text=f"Domanda {qid}?",
+        status="answered", **fields,
+    )
+
+
+def attempt(qid, day, outcome=None, text="Una", **fields):
+    return RecallAnswer(question_id=qid, answered_at=f"2025-03-{day}T08:00:00",
+                        answer_text=text, outcome=outcome, **fields)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    class Clock(datetime):
+        current = datetime(2025, 3, 10, 12)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.current
+
+    import rt.pipeline.recall
+    import rt.core.models
+    monkeypatch.setattr(rt.pipeline.recall, "datetime", Clock)
+    monkeypatch.setattr(rt.core.models, "datetime", Clock)
+    return Clock
+
+
+def freeze_daily(monkeypatch, clock):
+    import rt.services.recall_daily
+    monkeypatch.setattr(rt.services.recall_daily, "datetime", clock)
+
+
+def items(client, **params):
+    response = client.get(DAILY, params=params)
+    assert response.status_code == 200, response.text
+    return response.json()["items"]
+
+
+def action(lesson_id, qid, operation):
+    return f"/api/v1/lessons/{lesson_id}/recall/daily/{qid}/{operation}"
+
+
+def test_daily_uses_latest_completed_attempt_across_lessons(api_client, lessons, clock, monkeypatch, rt_db):
+    first, second = lessons
+    save_recall_bank(RecallBank(
+        questions=[
+            question("quiz"), question("pending-review", da_verificare=True),
+            question("discarded").model_copy(update={"status": RecallQuestionStatus.DISCARDED}),
+            question("unanswered"), question("future"),
+        ],
+        answers=[
+            attempt("quiz", "08", "sbagliata", "Due"), attempt("quiz", "07", "corretta"),
+            attempt("quiz", "09", text="", vote="up"), attempt("pending-review", "01", "corretta"),
+            attempt("discarded", "01", "sbagliata"), attempt("future", "09", "corretta"),
+        ],
+    ), lessons[first])
+    save_recall_bank(RecallBank(
+        questions=[question("quiz"), question("custom", "personalizzata", custom_type="esercizio"),
+                   question("legacy", "vasta", pregenerated_material="Origine\nFunzione\nRegolazione")],
+        answers=[attempt("quiz", "01"), attempt("custom", "07", "parziale"),
+                 attempt("custom", "09", text="Si avvia", rounds=[{"answer_text": "Si avvia"}]),
+                 attempt("legacy", "02", "corretta")],
+    ), lessons[second])
+    freeze_daily(monkeypatch, clock)
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Il calendario non deve accodare job o invocare un modello")
+
+    queue = DbJobQueue(rt_db)
+    jobs = {job.id for job in queue.list()}
+    monkeypatch.setattr(DbJobQueue, "enqueue", unexpected)
+    monkeypatch.setattr("rt.llm.client.LLMClient.call_structured", unexpected)
+    result = items(api_client, materia=" biochimica ")
+    assert [(row["lesson_id"], row["question_id"], row["due_on"], row["outcome"], row["interval_days"])
+            for row in result] == [
+        (second, "quiz", "2025-03-08", "corretta", 7),
+        (first, "quiz", "2025-03-09", "sbagliata", 1),
+        (second, "legacy", "2025-03-09", "corretta", 7),
+        (second, "custom", "2025-03-10", "parziale", 3),
+    ]
+    assert items(api_client, materia="ANATOMIA") == []
+    save_science_issues([
+        ScienceIssue(id="sci_099999", type="ERR_CONCETTUALE", severity="high",
+                     unit_id="1.1", claim="Dato da verificare", reason="Correzione pendente"),
+    ], lessons[first])
+    assert all(row["lesson_id"] != first for row in items(api_client))
+    assert api_client.post(action(first, "quiz", "start")).status_code == 404
+    assert api_client.post(action(first, "quiz", "postpone")).status_code == 404
+    opened = api_client.post(action(second, "legacy", "start"))
+    assert opened.status_code == 200, opened.text
+    assert opened.json()["punti"] is None
+    assert opened.json()["saved_evaluation"] is None
+    assert api_client.post(action(second, "legacy", "start")).status_code == 200
+    assert {job.id for job in queue.list()} == jobs
+
+
+def test_daily_keeps_schedule_when_vasta_is_converted(api_client, lessons, clock, monkeypatch):
+    from rt.services.recall_vasta_split import split_legacy_vasta
+
+    first = next(iter(lessons))
+    path = lessons[first]
+    legacy = question("vasta", "vasta", pregenerated_material="Origine\nFunzione\nRegolazione")
+    legacy.question_text = "Come funzionano gli enzimi, con particolare riferimento a origine, funzione e regolazione?"
+    legacy.status = RecallQuestionStatus.PENDING
+    save_recall_bank(RecallBank(questions=[legacy], answers=[attempt("vasta", "07", "parziale")]), path)
+    freeze_daily(monkeypatch, clock)
+    previous, = items(api_client)
+    assert split_legacy_vasta(path, force_mock=True) == {"converted": 1, "failed": 0}
+    after, = items(api_client)
+    assert after["question_id"] == previous["question_id"]
+    assert after["due_on"] == previous["due_on"]
+    assert after["question_text"] != previous["question_text"]
+    opened = api_client.post(action(first, "vasta", "start"))
+    assert opened.status_code == 200, opened.text
+    assert opened.json()["punti"] == load_recall_bank(path).questions[0].punti
+    assert len(opened.json()["punti"]) >= 3
+    assert opened.json()["saved_evaluation"] is None
+
+
+def test_daily_postpone_resume_and_disable(api_client, lessons, clock, monkeypatch):
+    first, second = lessons
+    for path in lessons.values():
+        save_recall_bank(RecallBank(questions=[question("quiz")],
+                                   answers=[attempt("quiz", "08", "sbagliata", "Due")]), path)
+    assert api_client.get(DAILY).json()["enabled"] is True
+    freeze_daily(monkeypatch, clock)
+    assert len(items(api_client)) == 2
+    for _ in range(2):
+        assert api_client.post(action(first, "quiz", "postpone")).status_code == 204
+    assert [row["lesson_id"] for row in items(api_client)] == [second]
+    assert api_client.post(action(first, "quiz", "start")).status_code == 404
+
+    assert api_client.put(PREFERENCE, json=False).status_code == 204
+
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("A ripasso spento il calendario non deve leggere le lezioni o il banco")
+
+    with monkeypatch.context() as disabled:
+        disabled.setattr("rt.services.recall_daily.list_lessons", unexpected_read)
+        disabled.setattr("rt.services.recall_daily.load_recall_bank", unexpected_read)
+        assert api_client.get(DAILY).json() == {"enabled": False, "items": []}
+        assert api_client.post(action(second, "quiz", "postpone")).status_code == 409
+        assert api_client.post(action(second, "quiz", "start")).status_code == 409
+    assert load_recall_bank(lessons[second]).questions[0].status == "answered"
+    assert api_client.delete(PREFERENCE).status_code == 204
+    assert [row["lesson_id"] for row in items(api_client)] == [second]
+
+    clock.current = datetime(2025, 3, 11, 12)
+    rows = items(api_client)
+    assert [(row["lesson_id"], row["due_on"], row["postponed"]) for row in rows] == [
+        (second, "2025-03-09", False), (first, "2025-03-11", True),
+    ]
+    opened = api_client.post(action(first, "quiz", "start")).json()
+    assert opened["status"] == "asked" and opened["correct_index"] is None
+    result = api_client.post(f"/api/v1/lessons/{first}/recall/answer",
+                             json={"question_id": "quiz", "choice": 0})
+    assert result.json()["correct"] is True
+    assert [row["lesson_id"] for row in items(api_client)] == [second]
+    clock.current = datetime(2025, 3, 18, 12)
+    assert [row["due_on"] for row in items(api_client)] == ["2025-03-09", "2025-03-18"]
+
+
+def test_daily_open_answer_does_not_generate_variants(api_client, lessons, clock, monkeypatch, rt_db):
+    from rt.services.worker import Worker
+
+    first = next(iter(lessons))
+    path = lessons[first]
+    custom = question("custom", "personalizzata", custom_type="esercizio", template_id="template_1")
+    save_recall_bank(RecallBank(questions=[custom], answers=[attempt("custom", "01", "corretta")]), path)
+    freeze_daily(monkeypatch, clock)
+    assert api_client.post(action(first, "custom", "start")).status_code == 200
+    variants = []
+    monkeypatch.setattr("rt.services.recall_service.maybe_enqueue_dopo_variants",
+                        lambda *args, **kwargs: variants.append(args))
+    monkeypatch.setattr("rt.pipeline.recall.evaluate_recall_answer",
+                        lambda *args, **kwargs: RecallEvaluation("Risposta corretta.", outcome="corretta"))
+    endpoint = f"/api/v1/lessons/{first}/recall"
+    response = api_client.post(f"{endpoint}/answer", params={"daily_review": True},
+                               json={"question_id": "custom", "answer": "Risposta di prova", "mock": True})
+    assert response.status_code == 202, response.text
+    assert Worker(DbJobQueue(rt_db), worker_id="w", mock=True).run_once() is not None
+    bank = load_recall_bank(path)
+    assert len(bank.answers) == 2 and bank.answers[-1].outcome
+    reopened = api_client.post(action(first, "custom", "start"))
+    assert reopened.status_code == 200 and reopened.json()["saved_evaluation"]["evaluation"]
+    assert api_client.post(f"{endpoint}/seen", params={"daily_review": True},
+                           json={"question_id": "custom"}).status_code == 200
+    assert variants == []
+    assert load_recall_bank(path).questions[0].status == "answered"
+    assert api_client.post(action(first, "custom", "start")).status_code == 404

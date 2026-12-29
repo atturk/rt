@@ -1,4 +1,4 @@
-import { BookOpen, Brain, Check, Download, Image, Info, LoaderCircle, SearchX, ShieldCheck, TriangleAlert } from 'lucide-react'
+import { BookOpen, Brain, CalendarCheck, Check, Download, Image, Info, LoaderCircle, SearchX, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
@@ -49,12 +49,13 @@ import type { LessonListFilters } from '@/lib/lessonSearch'
 import { cn } from '@/lib/utils'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button-variants'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
 import { LinkMenuButton } from '@/components/ui/menu'
 import { Tooltip } from '@/components/ui/tooltip'
 import { lessonTitle } from '@/lib/format'
-import { usePreference } from '@/lib/preferences'
+import { DAILY_REVIEW_PREFERENCE, usePreference } from '@/lib/preferences'
 
 export { PrintLessonPage } from '@/components/lesson/PrintLessonPage'
 
@@ -70,6 +71,7 @@ export function DashboardPage() {
   const { pins, togglePin, unpinGroup } = useCategoryPins()
   const { searchPin, pinSearch, unpinSearch } = useSearchPin()
   const [legacyPinned, setLegacyPinned] = usePreference<unknown>(LEGACY_PINNED_VIEW_PREF, undefined)
+  const [dailyReview] = usePreference(DAILY_REVIEW_PREFERENCE, true)
   const [searchParams] = useSearchParams()
   // Il pin può arrivare da RT dopo il primo disegno (copia locale vuota): si applica la prima
   // volta che è noto, solo se la pagina non è stata aperta con filtri nell'URL.
@@ -204,6 +206,14 @@ export function DashboardPage() {
         }
       />
       <div className={cn('flex-1 px-7 py-6 max-md:px-4 max-md:py-2', selecting && 'pb-24')} data-testid="lessons-page">
+        {dailyReview !== false && all.data?.some(lesson => !lesson.is_sample) && !selecting && (
+          <Link
+            to={`/recall/oggi${filters.materia ? `?materia=${encodeURIComponent(filters.materia)}` : ''}`}
+            className={buttonVariants({ variant: 'outline', className: 'mb-4' })}
+          >
+            <CalendarCheck aria-hidden /> Ripasso di oggi
+          </Link>
+        )}
         {all.isPending && <LessonsSkeleton />}
         {all.isError && (
           <p role="alert" className="flex items-center gap-3 text-body">

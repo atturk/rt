@@ -315,7 +315,8 @@ def regenerate_comment(lesson_dir: str, question_id: str, *, force_mock: bool = 
         return question
 
 
-def mark_answer_seen(lesson_dir: str, question_id: str, *, force_mock: bool = False, actor: str = "system") -> None:
+def mark_answer_seen(lesson_dir: str, question_id: str, *, force_mock: bool = False, actor: str = "system",
+                     generate_variants: bool = True) -> None:
     """La valutazione aperta diventa risposta quando viene mostrata nel ripasso web."""
     from rt.pipeline.recall import load_recall_bank, recall_bank_lock, save_recall_bank, current_answers
     transitioned = False
@@ -327,6 +328,6 @@ def mark_answer_seen(lesson_dir: str, question_id: str, *, force_mock: bool = Fa
             question.status = RecallQuestionStatus.ANSWERED
             save_recall_bank(bank, lesson_dir)
             transitioned = True
-    if transitioned:
+    if generate_variants and transitioned:
         from rt.services.recall_service import maybe_enqueue_dopo_variants
         maybe_enqueue_dopo_variants(lesson_dir, question_id, force_mock=force_mock, actor=actor)
