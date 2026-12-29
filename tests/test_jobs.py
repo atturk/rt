@@ -240,8 +240,9 @@ def test_database_rejects_two_running_jobs_on_same_lesson(queue, tmp_path):
 
 
 def test_worker_releases_job_when_lesson_is_busy(queue, tmp_path, monkeypatch):
-    sleeps = []
-    monkeypatch.setattr("rt.services.worker.time.sleep", sleeps.append)
+    now = utcnow()
+    monkeypatch.setattr("rt.services.jobs.utcnow", lambda: now)
+    monkeypatch.setattr("rt.services.worker.time.time", lambda: now.replace(tzinfo=timezone.utc).timestamp())
     lesson_dir = make_lesson(tmp_path / "lezioni")
     job_id = queue.enqueue(RUN_PIPELINE, lesson_dir, _payload(lesson_dir))
     with lesson_work_lock(lesson_dir):  # come un 'rt run' in processo sulla stessa lezione
@@ -249,7 +250,8 @@ def test_worker_releases_job_when_lesson_is_busy(queue, tmp_path, monkeypatch):
     job = queue.get(job_id)
     assert job.state == "queued" and job.attempts == 0
     assert any(e.type == "job_requeued" and e.payload["reason"] == "lesson_busy" for e in queue.events(job_id))
-    assert sleeps and sleeps[0] > 0  # pausa prima di riprovare: niente ciclo senza fine
+    assert _worker(queue).run_once() is None
+    now += timedelta(seconds=5)
     assert _worker(queue).run_once().state == "succeeded"
 
 

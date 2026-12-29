@@ -7,6 +7,7 @@ concorrenti di due pipeline complete.
 """
 import threading
 import time
+from datetime import timedelta, timezone
 
 import pytest
 
@@ -69,6 +70,55 @@ def test_jobs_on_same_lesson_never_overlap(ws, rt_db):
                for i in range(2)]
     _run_threads(workers, lambda: all(queue.get(i).state == "succeeded" for i in ids))
     assert _overlap(spans[ids[0]], spans[ids[1]]) <= 0
+
+
+def test_busy_recall_job_waits_while_worker_serves_another_lesson(ws, rt_db, monkeypatch):
+    from pathlib import Path
+
+    from rt.core.models import RecallBank, RecallQuestion
+    from rt.core.process_lock import lesson_work_lock
+    from rt.db.models import utcnow
+    from rt.pipeline.recall import load_recall_bank, save_recall_bank
+    from tests.test_document_edit import _synthetic_lesson
+
+    now = utcnow()
+    sleeps = []
+    monkeypatch.setattr("rt.services.jobs.utcnow", lambda: now)
+    monkeypatch.setattr("rt.services.worker.time.time", lambda: now.replace(tzinfo=timezone.utc).timestamp())
+    monkeypatch.setattr("rt.services.worker.time.sleep", sleeps.append)
+    queue = DbJobQueue(rt_db)
+    worker = Worker(queue, job_types=["recall_comment"], mock=True)
+    lesson_a, lesson_b = [_synthetic_lesson(Path(ws) / name) for name in ("A", "B")]
+    question = RecallQuestion(id="recall_000001", type="quiz", unit_ids=["1.1"],
+                              question_text="Quale risposta è corretta?", options=["A", "B", "C", "D"],
+                              correct_index=0, pregenerated_material="Commento iniziale")
+    for lesson in (lesson_a, lesson_b):
+        save_recall_bank(RecallBank(questions=[question]), lesson)
+
+    with lesson_work_lock(lesson_a):
+        refill = queue.enqueue("recall_refill", lesson_a)
+        assert queue.claim("generatore", ["recall_refill"]).id == refill
+        job_a, job_b = [queue.enqueue("recall_comment", lesson, {"question_id": question.id})
+                        for lesson in (lesson_a, lesson_b)]
+        assert worker.run_once().state == "queued"
+        assert worker.run_once().id == job_b
+        assert queue.get(job_b).state == "succeeded"
+        assert load_recall_bank(lesson_a).questions == [question]
+        assert queue.finish(refill, "generatore", JobState.SUCCEEDED)
+
+    assert sleeps == []
+    assert worker.run_once() is None
+    now += timedelta(seconds=5)
+    assert worker.run_once().state == "succeeded"
+    assert queue.get(job_a).attempts == 1
+    events = queue.events(job_a)
+    assert sum(e.type == "job_requeued" for e in events) == 1
+    assert sum(e.type == "job_finished" for e in events) == 1
+    for lesson in (lesson_a, lesson_b):
+        updated, = load_recall_bank(lesson).questions
+        assert updated.question_text == question.question_text
+        assert updated.options == question.options
+        assert updated.pregenerated_material.startswith(f"Commento rigenerato per {question.id}")
 
 
 def test_two_mock_pipelines_in_parallel_on_sqlite_wal(ws, rt_db):

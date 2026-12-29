@@ -684,10 +684,8 @@ class Worker:
             try:
                 lock.__enter__()
             except LessonBusy:
-                # la lezione è in lavorazione da un 'rt run' in processo: si riprova dopo
-                self.queue.release(job.id, self.worker_id, reason="lesson_busy")
-                # Pausa: senza, il worker lo riprende e lo rilascia migliaia di volte al secondo.
-                time.sleep(LESSON_BUSY_BACKOFF_SECONDS)
+                self.queue.release(job.id, self.worker_id, reason="lesson_busy",
+                                   not_before=time.time() + LESSON_BUSY_BACKOFF_SECONDS)
                 return
         token = CancelToken()
         ctx = RunContext(lesson_dir=job.lesson_path, reporter=JobEventReporter(self.queue, job.id, token), cancel_token=token)
