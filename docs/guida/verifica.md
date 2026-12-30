@@ -29,6 +29,8 @@ In alto leggi quante segnalazioni restano da decidere e quante unità sono verif
 
 **Accetta tutte** lascia da decidere a mano gli avvisi di paragrafo, i testi cambiati e i soli suggerimenti.
 
+Apri **Confronta testo e fonte** per vedere il passaggio accanto alla pagina citata. Usa le frecce della finestra per cambiare segnalazione. Sul telefono, alterna **Mostra la fonte** e **Torna al testo** per riprendere dallo stesso punto. Premi **Chiudi** per decidere sulla segnalazione che stavi confrontando.
+
 ## Elenco delle unità
 
 Ogni unità mostra il suo stato: **Senza problemi**, **Con segnalazioni**, **Testo cambiato**, **Mai verificata**, **Verifica fallita**, **Esclusa dal classificatore**. I puntini a destra sono le segnalazioni da decidere: rosso gravità alta, giallo media, grigio bassa.
@@ -78,6 +80,7 @@ Finché un'unità ha segnalazioni da decidere, le sue domande non vengono poste 
 
 - **Verifica è spento.** Passa il mouse sul pulsante: dice il motivo. Di solito la rielaborazione non è finita, oppure tutte le unità sono già verificate.
 - **«Posizione nel testo non trovata».** Il modello ha citato una frase che nel testo non c'è. Puoi solo rifiutare la segnalazione.
+- **«Pagina della fonte non individuata».** Usa la citazione mostrata nel confronto per cercare il materiale nell'Archivio.
 - **«Testo cambiato» su una segnalazione.** Hai modificato quel passaggio dopo la verifica. Premi **Chiudi**, oppure **Verifica di nuovo l'unità**.
 - **«Da riconfermare».** Il testo è cambiato dopo la tua decisione. Riconferma la correzione oppure mantieni il testo attuale.
 - **«Verifica fallita» su un'unità.** La chiamata al modello non è riuscita. Premi **Verifica l'unità**; se fallisce ancora, controlla la chiave in **Impostazioni › Modelli e connessioni**.

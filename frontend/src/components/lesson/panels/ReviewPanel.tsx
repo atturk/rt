@@ -1,4 +1,5 @@
 import { ASRSegments } from './ASRSegments'
+import { ReviewComparison } from './ReviewComparison'
 import { ReviewUnits } from './ReviewUnits'
 import { usePreference } from '@/lib/preferences'
 import { IconButton } from '@/components/ui/icon-button'
@@ -37,6 +38,7 @@ export function ReviewPanel({ lesson: l, beforeAction = async () => undefined }:
   const initialIssue = useRef(params.get('issue'))
   const [savedOrder, setSavedOrder] = usePreference('review.order', 'cronologico')
   const [showDecided, setShowDecided] = useState(false)
+  const [comparing, setComparing] = useState(false)
   const [queuedUnits, setQueuedUnits] = useState<string[]>([])
   const [cardFailure, setCardFailure] = useState<{ id: string; message: string } | null>(null)
   // L'ultima decisione resta annullabile dall'intestazione anche quando l'avviso è sparito.
@@ -53,6 +55,7 @@ export function ReviewPanel({ lesson: l, beforeAction = async () => undefined }:
   const order = parseIssueOrder(params.get('ordine') ?? savedOrder)
   const ordered = sortIssues(items, order, item => ({ ...issueOf(item), startSeconds: item.context?.start_s }))
   const pending = ordered.filter(item => !item.decision || item.needs_reconfirmation)
+  const visible = showDecided ? ordered : pending
   // Anche le issue di unità sparite restano raggiungibili.
   const units = [...(reviewUnits.data ?? [])]
   for (const item of items) {
@@ -192,11 +195,17 @@ export function ReviewPanel({ lesson: l, beforeAction = async () => undefined }:
       </div>
     </div>
     <p className="text-meta text-muted-foreground" data-testid="documents-status">{l.phases.build === 'VALID' && !documentsUpdating ? 'Documento aggiornato' : 'Documento in aggiornamento'}{units.some(u => u.state === 'excluded') ? ` · ${units.filter(u => u.state === 'excluded').length} escluse` : ''}</p>
+    {selected && <Button variant="outline" size="sm" className="h-(--control-size) self-start" aria-haspopup="dialog"
+      disabled={editing} onClick={(event) => { event.currentTarget.focus(); setComparing(true) }}>
+      Confronta testo e fonte
+    </Button>}
     {verifying && <Button variant="outline" size="sm" disabled={cancel.isPending} onClick={() => cancel.mutate(active!.id)}>Interrompi</Button>}
     {reviewUnits.isError && <Alert tone="danger">{errorMessage(reviewUnits.error)}</Alert>}
-    {complete && !showDecided ? <Card data-testid="review-summary" className="flex flex-col gap-2 p-4 text-meta"><Check className="size-6 text-success" /><p className="font-semibold">La verifica è tutta decisa.</p><p>{ordered.filter(item => item.decision?.decision === 'accepted').length} accettate · {ordered.filter(item => item.decision?.decision === 'edited').length} modificate · {ordered.filter(item => item.decision?.decision === 'rejected').length} mantenute</p></Card> : <ReviewUnits units={orderedUnits} busy={busy} running={runningUnits} queued={waitingUnits} missing={units.filter(unit => !(reviewUnits.data ?? []).some(row => row.unit_id === unit.unit_id)).map(unit => unit.unit_id)} selectedUnit={(selected ? issueOf(selected).unit_id : null) ?? params.get('review_unit')} items={ordered.filter(item => !item.decision || item.needs_reconfirmation || showDecided)} onVerify={unit => verify(unit)} onReverify={unit => verify(unit, true)} onBypass={(unit, excluded) => verify(unit, true, true, excluded)} onClassifier={() => { const next = new URLSearchParams(params); next.set('panel', 'classificatore'); next.delete('issue'); next.delete('review_unit'); setParams(next) }} renderIssues={unit => <ul aria-label={`Issue dell’unità ${unit}`} className="flex flex-col gap-1">
-      {ordered.filter(item => issueOf(item).unit_id === unit && (!item.decision || item.needs_reconfirmation || showDecided)).map(item => <li key={issueOf(item).id}>{selected === item ? <IssueCard key={`${issueOf(item).id}:${item.decision?.timestamp}:${item.needs_reconfirmation}`} item={item} busy={decisionBusy(issueOf(item).unit_id)} editing={editing} onEditing={setEditing} onDecide={onDecide} onSeek={l.has_audio ? seek : undefined} phone={phone} failure={cardFailure?.id === issueOf(item).id ? cardFailure.message : undefined} changed={item.quote_status === 'changed'} onReverify={() => verify(issueOf(item).unit_id ?? undefined, true)} onUndo={() => void action(async () => { await undo.mutateAsync(issueOf(item).id); if (message?.ids.includes(issueOf(item).id)) { const rest = message.ids.filter(id => id !== issueOf(item).id); setMessage(rest.length ? { ...message, ids: rest } : null); if (!rest.length) setToast(false) } select(issueOf(item).id) })} /> : <Button variant="ghost" className="h-auto w-full flex-col items-start whitespace-normal py-2 text-left text-meta" aria-current={selected === item ? 'true' : undefined} onClick={() => select(issueOf(item).id)}><span>{issueLabels[issueOf(item).type]} · {item.context?.timecode}</span><span className="line-clamp-2 text-muted-foreground"><MathText text={item.decision?.resolved_text ?? issueOf(item).suggested_fix ?? issueOf(item).claim} /></span>{item.decision && <span>{item.needs_reconfirmation ? 'Da riconfermare' : decisionLabels[item.decision.decision]}</span>}</Button>}</li>)}
+    {complete && !showDecided ? <Card data-testid="review-summary" className="flex flex-col gap-2 p-4 text-meta"><Check className="size-6 text-success" /><p className="font-semibold">La verifica è tutta decisa.</p><p>{ordered.filter(item => item.decision?.decision === 'accepted').length} accettate · {ordered.filter(item => item.decision?.decision === 'edited').length} modificate · {ordered.filter(item => item.decision?.decision === 'rejected').length} mantenute</p></Card> : <ReviewUnits units={orderedUnits} busy={busy} running={runningUnits} queued={waitingUnits} missing={units.filter(unit => !(reviewUnits.data ?? []).some(row => row.unit_id === unit.unit_id)).map(unit => unit.unit_id)} selectedUnit={(selected ? issueOf(selected).unit_id : null) ?? params.get('review_unit')} items={visible} onVerify={unit => verify(unit)} onReverify={unit => verify(unit, true)} onBypass={(unit, excluded) => verify(unit, true, true, excluded)} onClassifier={() => { const next = new URLSearchParams(params); next.set('panel', 'classificatore'); next.delete('issue'); next.delete('review_unit'); setParams(next) }} renderIssues={unit => <ul aria-label={`Issue dell’unità ${unit}`} className="flex flex-col gap-1">
+      {visible.filter(item => issueOf(item).unit_id === unit).map(item => <li key={issueOf(item).id}>{selected === item ? <IssueCard key={`${issueOf(item).id}:${item.decision?.timestamp}:${item.needs_reconfirmation}`} item={item} busy={decisionBusy(issueOf(item).unit_id)} editing={editing} onEditing={setEditing} onDecide={onDecide} onSeek={l.has_audio ? seek : undefined} phone={phone} failure={cardFailure?.id === issueOf(item).id ? cardFailure.message : undefined} changed={item.quote_status === 'changed'} onReverify={() => verify(issueOf(item).unit_id ?? undefined, true)} onUndo={() => void action(async () => { await undo.mutateAsync(issueOf(item).id); if (message?.ids.includes(issueOf(item).id)) { const rest = message.ids.filter(id => id !== issueOf(item).id); setMessage(rest.length ? { ...message, ids: rest } : null); if (!rest.length) setToast(false) } select(issueOf(item).id) })} /> : <Button variant="ghost" className="h-auto w-full flex-col items-start whitespace-normal py-2 text-left text-meta" aria-current={selected === item ? 'true' : undefined} onClick={() => select(issueOf(item).id)}><span>{issueLabels[issueOf(item).type]} · {item.context?.timecode}</span><span className="line-clamp-2 text-muted-foreground"><MathText text={item.decision?.resolved_text ?? issueOf(item).suggested_fix ?? issueOf(item).claim} /></span>{item.decision && <span>{item.needs_reconfirmation ? 'Da riconfermare' : decisionLabels[item.decision.decision]}</span>}</Button>}</li>)}
     </ul>} />}
+    <ReviewComparison open={comparing} onClose={() => setComparing(false)} lessonId={l.id} items={visible}
+      selected={selected} onSelect={select} excerpt={comparing && selected ? comparisonExcerpt(selected) : null} />
     <ConfirmDialog open={confirmAll} title="Accetta tutte le correzioni" confirmLabel={`Accetta ${acceptable.length}`} confirmDisabled={busy || acceptable.length === 0} onConfirm={acceptAll} onCancel={() => setConfirmAll(false)}>
       <p>Accetti {acceptable.length === 1 ? 'la correzione proposta' : `le ${acceptable.length} correzioni proposte`} ancora da decidere. Avvisi di paragrafo, testi cambiati e soli suggerimenti restano da decidere a mano. Puoi annullare tutto con Annulla l'ultima decisione.</p>
     </ConfirmDialog>
@@ -211,6 +220,12 @@ export function ReviewPanel({ lesson: l, beforeAction = async () => undefined }:
       />
     )}
   </div>
+}
+
+function comparisonExcerpt(item: IssueItem) {
+  const issue = issueOf(item)
+  if (paragraphIssue(issue) || item.quote_status === 'changed') return <MathText text={item.context?.unit_content ?? issue.claim} />
+  return renderInText(issue.anchor, issue.claim)
 }
 
 function renderInText(anchor?: { quote?: string; prefix?: string; suffix?: string } | null, fallback?: string) {

@@ -134,6 +134,7 @@ def _lessons(root: str) -> None:
     _study_lesson(root, materia="VERIFICA PARTE", argomenti="Selezione di prova", date="2026-08-09")
     _study_lesson(root, materia="VERIFICA LIVE", argomenti="Risultati progressivi", date="2026-08-10")
     os.environ["RT_E2E_REVIEW_LIVE_LESSON"] = os.path.join(root, "[2026-08-10] VERIFICA LIVE - Risultati progressivi")
+    _comparison_lesson(root)
     # Come le lezioni reali da RT 4.0: testi nel DB, media in media/ (le cartelle vanno nel backup).
     from rt.storage.migrate import migrate_storage
     report = migrate_storage(root)
@@ -141,7 +142,7 @@ def _lessons(root: str) -> None:
         raise RuntimeError("; ".join(report.errors))
 
 
-def _study_lesson(root: str, *, materia: str = "STUDIO", argomenti: str = "Unità di prova", date: str = "2026-09-02") -> None:
+def _study_lesson(root: str, *, materia: str = "STUDIO", argomenti: str = "Unità di prova", date: str = "2026-09-02") -> str:
     from rt.core.lesson_paths import lesson_path
     from rt.core.segments import load_segments_json
     from rt.pipeline.outline import load_outline, save_outline
@@ -175,6 +176,47 @@ def _study_lesson(root: str, *, materia: str = "STUDIO", argomenti: str = "Unit�
     result = run_mock_pipeline(path, with_review=False, auto_accept=True)
     if result.error:
         raise RuntimeError(result.error)
+    return path
+
+
+def _comparison_lesson(root: str) -> None:
+    import pymupdf
+
+    from rt.core.materials import material_pages
+    from rt.core.models import ScienceIssue, ScienceSeverity, ScienceType
+    from rt.core.sources import add_source
+    from rt.pipeline.build import write_automatic_documents
+    from rt.pipeline.review import run_review, save_science_issues
+    from rt.pipeline.rewrite import load_draft, save_draft
+    from rt.services.documents_service import mark_documents_written
+    from rt.services.phase_validation_service import validate_phase
+
+    lesson = _study_lesson(root, materia="VERIFICA CONFRONTO", argomenti="Confronto di prova", date="2026-08-11")
+    name = "Dispensa confronto.pdf"
+    with pymupdf.open() as pdf:
+        for number in (1, 2):
+            pdf.new_page().insert_text((45, 50), f"Pagina {number} della dispensa di verifica.")
+        source = add_source(lesson, "materiale", name, pdf.tobytes(), estrai="testo")
+    material_pages(lesson, source, mock=True)
+
+    draft = load_draft(lesson)
+    for number, unit in enumerate(draft.units, start=1):
+        unit.content = f"Passaggio {number}\n\n" + "Contesto del paragrafo da confrontare. " * 130
+    draft.units[1].content += "\n\nPassaggio 3"
+    save_draft(draft, lesson, manual=True)
+    validate_phase(lesson, "rewrite", channel="api")
+    run_review(lesson, force_mock=True)
+    proofs = (f"[Fonte: {name}, pag. 1]", "slide 2: seconda pagina", "Fonte: Dispensa assente.pdf, pag. 2")
+    save_science_issues([
+        ScienceIssue(id=f"sci_confronto_{number}",
+                     type=ScienceType.ERR_REWRITE_DRIFT if number < 3 else ScienceType.ERR_CONCETTUALE,
+                     severity=ScienceSeverity.HIGH, unit_id="1.1" if number == 1 else "1.2",
+                     claim=f"Passaggio {number}", reason="Segnalazione di prova", prova=proof)
+        for number, proof in enumerate(proofs, start=1)
+    ], lesson)
+    write_automatic_documents(lesson)
+    mark_documents_written(lesson)
+    validate_phase(lesson, "review", channel="api")
 
 
 def _worker(args):
