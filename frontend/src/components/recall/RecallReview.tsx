@@ -94,7 +94,7 @@ function ReviewLesson({ id, onlyUnit, questionIds, showTitle }: {
   for (const question of history.data?.questions ?? []) {
     const answer = latest.get(question.id)
     if (!answer || (answer.outcome !== 'sbagliata' && answer.outcome !== 'parziale' && !(answer.grade != null && answer.grade < 18))) continue
-    for (const unitId of question.unit_ids) {
+    for (const unitId of question.unit_ids.length ? question.unit_ids : ['']) {
       const entries = weakAnswers.get(unitId) ?? []
       entries.push({ question, answer })
       weakAnswers.set(unitId, entries)
@@ -102,10 +102,14 @@ function ReviewLesson({ id, onlyUnit, questionIds, showTitle }: {
   }
 
   const openIssues = (issues.data?.items ?? []).filter(item => !item.decision || item.needs_reconfirmation)
-  const groups = (study.data?.units ?? []).filter(unit => !onlyUnit || unit.id === onlyUnit).map(unit => ({
-    unit,
-    answers: weakAnswers.get(unit.id) ?? [],
-    doubts: openIssues.filter(item => item.issue.unit_id === unit.id),
+  const units = new Map(study.data?.units.map(unit => [unit.id, unit]))
+  // Mantieni l'ordine del testo e includi anche i punti rimasti senza paragrafo.
+  const unitIds = new Set([...units.keys(), ...weakAnswers.keys(), ...openIssues.map(item => String(item.issue.unit_id ?? ''))])
+  const groups = [...unitIds].filter(key => !onlyUnit || key === onlyUnit).map(key => ({
+    key,
+    unit: units.get(key),
+    answers: weakAnswers.get(key) ?? [],
+    doubts: openIssues.filter(item => (item.issue.unit_id ?? '') === key),
   })).filter(group => group.answers.length > 0 || group.doubts.length > 0)
 
   return (
@@ -123,13 +127,15 @@ function ReviewLesson({ id, onlyUnit, questionIds, showTitle }: {
       )}
       {!failed && loading && <p role="status" className="text-meta text-muted-foreground">Carico i punti da rivedere…</p>}
       {!failed && !loading && groups.length === 0 && <p className="text-body text-muted-foreground">Nessun punto da rivedere.</p>}
-      {groups.map(({ unit, answers, doubts }) => {
+      {!study.isPending && groups.map(({ key, unit, answers, doubts }) => {
         const Heading = showTitle ? 'h3' : 'h2'
         return (
-          <article key={unit.id} className="space-y-4 rounded-lg border bg-card p-4">
+          <article key={key} className="space-y-4 rounded-lg border bg-card p-4">
             <header className="flex flex-wrap items-center justify-between gap-2">
-              <Heading className="min-w-0 wrap-anywhere text-body font-semibold">{unit.id} {unit.title}</Heading>
-              <Link
+              <Heading className="min-w-0 wrap-anywhere text-body font-semibold">
+                {unit ? `${unit.id} ${unit.title}` : key ? `Unità ${key} non disponibile` : 'Senza unità'}
+              </Heading>
+              {unit && <Link
                 to={`/studio/lezione/${id}?unita=${encodeURIComponent(unit.id)}`}
                 aria-label={`Rileggi il paragrafo ${unit.id} ${unit.title}`}
                 className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'min-h-(--control-size)')}
@@ -142,7 +148,7 @@ function ReviewLesson({ id, onlyUnit, questionIds, showTitle }: {
                 }}
               >
                 Rileggi il paragrafo
-              </Link>
+              </Link>}
             </header>
             {answers.length > 0 && (
               <div className="space-y-2 border-t pt-3">
