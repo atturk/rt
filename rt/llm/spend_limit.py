@@ -75,6 +75,7 @@ class SpendLimit:
         self._submitted = Estimate()
         self._submitted_requests = 0
         self._submitted_batches = 0
+        self._pending_quotes = {}
         self._unread_results = {}
         self._blocked = None
 
@@ -148,11 +149,17 @@ class SpendLimit:
                 del self._unread_results[key]
                 self._spent.add(cost)
 
-    def check_batch(self, lesson_dir, pending):
-        estimate = Estimate()
-        for entry in pending:
-            estimate.add(self._batch_quote(entry))
+    def quote_pending(self, key, quote):
+        # Solo il client conosce il listino della route scelta, anche dopo un fallback.
         with self._changed:
+            self._pending_quotes[key] = quote
+
+    def check_batch(self, lesson_dir, pending):
+        with self._changed:
+            estimate = Estimate()
+            for entry in pending:
+                estimate.add(self._pending_quotes[entry.key] if entry.key in self._pending_quotes
+                             else self._batch_quote(entry))
             self._load(lesson_dir)
             self._check(estimate)
 

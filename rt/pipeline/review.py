@@ -1129,7 +1129,9 @@ def _run_review(lesson_dir: str, force: bool = False, force_mock: bool = False, 
     for unit in draft.units:
         entry = registry.get(unit.unit_id) or {}
         digest = entry.get("text_hash") or prior_hashes.get(unit.unit_id)
-        known = bool(entry) or unit.unit_id in completed
+        # In una verifica forzata interrotta il registro contiene anche i risultati
+        # della verifica precedente. Il checkpoint identifica le unità già rifatte.
+        known = unit.unit_id in completed or (bool(entry) and ckpt_status != PhaseStatus.PARTIAL)
         failed = entry.get("result") == "failed"
         newly_included = entry.get("result") == "excluded" and unit.unit_id in eligible_ids
         if not force and known and not failed and not newly_included and (digest == current_hashes[unit.unit_id] or unit.unit_id in manual):

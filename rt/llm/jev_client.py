@@ -208,9 +208,16 @@ def call_jev(
         in_tok = usage.get("input_tokens")
         out_tok = usage.get("output_tokens")
         reported_cost = usage.get("cost") if isinstance(usage.get("cost"), (int, float)) else None
-        cost_est = reported_cost if reported_cost is not None else calculate_cost(
-            provider="openrouter", model=model, input_tokens=in_tok, output_tokens=out_tok
-        )
+        cost_est = reported_cost
+        try:
+            if cost_est is None:
+                cost_est = calculate_cost(
+                    provider="openrouter", model=model, input_tokens=in_tok, output_tokens=out_tok,
+                    custom_pricing=spend_limit.pricing if spend_limit is not None else None,
+                )
+        finally:
+            if spend_limit is not None:
+                spend_limit.settle(quote, cost_est)
 
         record = LLMTelemetryRecord(
             request_id=f"jev_{int(t_start * 1000)}",
@@ -246,8 +253,6 @@ def call_jev(
                 **({"images": images} if images else {}),
                 "jev_answers": resp_json.get("answers") if isinstance(resp_json, dict) else None,
             })
-        if spend_limit is not None:
-            spend_limit.settle(quote, cost_est)
 
     if not isinstance(resp_json, dict) or not isinstance(resp_json.get("answers"), dict):
         raise JevError("Risposta del modello decisionale incompleta.")

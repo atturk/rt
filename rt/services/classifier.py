@@ -1,5 +1,6 @@
 """Coordinamento delle domande del classificatore, con impronte indipendenti."""
 from rt.core.config import load_config, classifier_jev, classifier_job
+from rt.llm.errors import SpendLimitReached
 from rt.pipeline.rewrite import load_draft
 from rt.services import jev_mapping, question_types, unit_relevance
 from rt.services.recall_context import lesson_context
@@ -38,6 +39,8 @@ def classify_units(lesson_dir, ctx=None, *, force_mock=False):
         sl_job = classifier_job(cfg, "section_labels")
         if sl_job.mode == "pipeline" and (mock or jev_client.classifier_job_available(sl_job)[0]):
             section_labels.refresh(lesson_dir, force_mock=mock)
+    except SpendLimitReached:
+        raise
     except Exception:
         import logging
         logging.getLogger(__name__).warning("Etichette non disponibili", exc_info=True)
@@ -86,7 +89,7 @@ def classify_units(lesson_dir, ctx=None, *, force_mock=False):
                         model=connection.relevance_model, credential=connection.credential, base_url=connection.base_url,
                         timeout_seconds=connection.timeout_seconds)
                     answers.update(response.answers)
-                except RunCancelled:
+                except (RunCancelled, SpendLimitReached):
                     raise
                 except Exception as exc:
                     errors.append(exc)

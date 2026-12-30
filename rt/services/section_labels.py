@@ -8,6 +8,7 @@ from typing import Dict, List, Optional
 from rt.core.config import load_config, classifier_jev, classifier_job
 from rt.core.filelock import file_lock
 from rt.core.lesson_paths import lesson_path
+from rt.llm.errors import SpendLimitReached
 from rt.storage import fs
 
 LOG = logging.getLogger(__name__)
@@ -176,6 +177,8 @@ def refresh(lesson_dir, *, force_mock=False, force=False, progress=None, unit_id
             try:
                 vals, probs = _classify(lesson_dir, sec, cfg, types)
                 return sec['id'], vals, probs, None
+            except SpendLimitReached:
+                raise
             except Exception as exc:
                 return sec['id'], {}, {}, exc
 

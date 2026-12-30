@@ -154,3 +154,87 @@ def test_batch_pause_preserves_submitted_requests(spend_job, api_client):
     assert finished.state == "succeeded", finished.error
     assert deferred.get("existing").state == "submitted"
     post.assert_not_called()
+
+
+@pytest.mark.parametrize("limit, before_pause", [(0.01, 0), (0.15, 1)])
+def test_confirmation_finishes_forced_review_even_with_old_results(spend_job, limit, before_pause):
+    from rt.pipeline.review import run_review
+
+    setup, queue, _, path = spend_job
+    run_review(path, force=True, force_mock=True)
+    job_id, post = setup(limit)
+    worker = Worker(queue, stt="none", job_types=["run_phase"])
+    paused = worker.run_once()
+    assert paused.state == "waiting_for_decision", paused.error
+    assert post.call_count == before_pause
+    queue.resume(job_id, confirm_spend=True)
+    finished = worker.run_once()
+    assert finished.state == "succeeded", finished.error
+    assert post.call_count == 2
+
+
+def test_empty_response_cost_survives_pause(spend_job):
+    from rt.db.llm_calls import load_entries
+
+    setup, queue, _, path = spend_job
+    _, post = setup(0.15)
+    post.return_value.json.return_value["choices"][0]["message"]["content"] = ""
+    post.return_value.content = json.dumps(post.return_value.json.return_value).encode()
+    paused = Worker(queue, stt="none").run_once()
+    assert paused.state == "waiting_for_decision", paused.error
+    assert paused.decision["payload"]["estimated_spent_usd"] == pytest.approx(0.1)
+    assert [entry["estimated_cost"] for entry in load_entries(path)] == [0.1]
+
+
+@pytest.mark.parametrize("stage", ["rewrite", "review"])
+def test_classifier_does_not_hide_spend_pause(tmp_path, monkeypatch, stage):
+    from rt.core.config import JevConfig
+    from rt.llm.errors import SpendLimitReached
+    from rt.services import classifier, question_types, section_labels, unit_relevance
+    from tests.test_jev_prefilter import setup_mock_lesson
+
+    path = setup_mock_lesson(tmp_path, num_units=2)
+    cfg = RTConfig(jev=JevConfig(relevance_mode="shadow", relevance_model="typesafe/jev-1.13"))
+    for service in (classifier, question_types, section_labels, unit_relevance):
+        monkeypatch.setattr(service, "load_config", lambda: cfg)
+    monkeypatch.setattr("rt.llm.jev_client.classifier_job_available", lambda _: (True, None))
+    monkeypatch.setattr("rt.llm.jev_client.call_jev", Mock(side_effect=SpendLimitReached("job")))
+    classify = classifier.classify_units if stage == "rewrite" else unit_relevance.refresh
+    with pytest.raises(SpendLimitReached):
+        classify(path)
+
+
+def test_batch_uses_route_price_before_submission(spend_job):
+    from rt.core import config
+    from rt.llm.pricing import ModelPricing
+
+    setup, queue, provider, _ = spend_job
+    setup(0.2, batch=True)
+    config.load_config().jobs["review"].primary.pricing = ModelPricing(input_per_million=0, output_per_million=100)
+    paused = Worker(queue, stt="none").run_once()
+    assert paused.state == "waiting_for_decision", paused.error
+    assert paused.decision["payload"]["next_estimated_usd"] > 0.2
+    assert not provider.submitted
+
+
+@pytest.mark.parametrize("classifier", [False, True])
+def test_bad_provider_usage_releases_reservation(spend_job, rt_db, classifier):
+    from rt.core import config
+    from rt.llm.jev_client import JevChoiceQuestion, call_jev
+    from rt.llm.spend_limit import use_spend_limit
+
+    setup, _, _, path = spend_job
+    job_id, post = setup(0.15)
+    response = post.return_value
+    response.json.return_value["usage"] = {"input_tokens": "dato non valido", "output_tokens": 1}
+    response.content = json.dumps(response.json.return_value).encode()
+    with use_spend_limit(0.15, rt_db, config.load_config().pricing, job_id) as limit:
+        with pytest.raises((TypeError, ValueError)):
+            if classifier:
+                call_jev("Testo", {"tipo": JevChoiceQuestion(instructions="Scegli", criteria={"a": "A"})},
+                         job_name="classifier", lesson_dir=path, model="test/known", credential="openrouter")
+            else:
+                LLMClient().call_structured("Testo", "Sistema", RTConfig, job_name="review",
+                                            lesson_dir=path, max_retries=0)
+        post.assert_called_once()
+        assert limit._in_flight == 0

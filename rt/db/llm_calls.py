@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from rt.db.engine import get_database
 from rt.db.repositories import LessonRepository, LlmCallRepository
-from rt.db.session import session_scope
+from rt.db.session import read_scope, session_scope
 from rt.storage import fs
 
 logger = logging.getLogger(__name__)
@@ -87,7 +87,7 @@ def load_entries(lesson_dir: str) -> Optional[List[Dict[str, Any]]]:
         db = get_database()
         if db is None:
             return None
-        with session_scope(db) as session:
+        with read_scope(db) as session:
             lesson = LessonRepository(session).get_by_path(lesson_dir)
             if lesson is None:
                 return None

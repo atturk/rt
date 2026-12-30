@@ -10,6 +10,7 @@ from typing import Optional
 from rt.core.config import load_config, read_config, classifier_jev, classifier_job
 from rt.core.filelock import file_lock
 from rt.core.lesson_paths import lesson_path
+from rt.llm.errors import SpendLimitReached
 from rt.pipeline.rewrite import load_draft
 from rt.services import jev_mapping
 from rt.services.jev_mapping import RELEVANCE_CRITERIA, RELEVANCE_INSTRUCTIONS
@@ -149,6 +150,8 @@ def refresh(lesson_dir: str, *, force_mock: bool = False, ctx=None, force: bool 
                 if ans.type != decision.type:
                     raise ValueError("Risposta del classificatore di tipo inatteso")
                 return u.unit_id, ans, None
+            except SpendLimitReached:
+                raise
             except Exception as exc:
                 return u.unit_id, None, exc
 

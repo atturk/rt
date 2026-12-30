@@ -89,3 +89,16 @@ def test_mock_uses_words_of_name_and_text_change_invalidates_override(configured
     assert sid not in labels.labels(path)
     labels.refresh(path, force_mock=True)
     assert labels.labels(path)[sid]['query-sql'] == 'presente'
+
+
+def test_section_labels_propagate_spend_pause(configured, monkeypatch):
+    from rt.llm.errors import SpendLimitReached
+    from rt.services import classifier
+
+    path, cfg = configured
+    monkeypatch.setattr(classifier, "load_config", lambda: cfg)
+    monkeypatch.setattr("rt.llm.jev_client.classifier_job_available", lambda _: (True, None))
+    with patch("rt.llm.jev_client.call_jev", side_effect=SpendLimitReached("job")) as call:
+        with pytest.raises(SpendLimitReached):
+            classifier.classify_units(path)
+    assert {c.kwargs["job_name"] for c in call.call_args_list} == {"section_labels"}

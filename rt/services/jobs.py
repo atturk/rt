@@ -760,7 +760,13 @@ class DbJobQueue:
             # Una pipeline forzata ("Rifare tutte le fasi") ha già rifatto le fasi prima della
             # decisione: ripresa ancora forzata rifarebbe la scaletta, che va di nuovo approvata,
             # e così all'infinito. Come per Riprova, l'idempotenza rifà solo ciò che serve.
-            row.payload = unforced_payload(row.type, row.payload or {})
+            # Se la soglia ferma una fase prima del primo checkpoint, togliere
+            # force riutilizzerebbe gli artefatti della vecchia esecuzione.
+            tracks = (row.progress or {}).get("tracks", {})
+            phase = (row.payload or {}).get("phase") if row.type == "run_phase" else "outline"
+            track = tracks.get(phase, {})
+            if not confirm_spend or track.get("state") == "done" or track.get("done_units"):
+                row.payload = unforced_payload(row.type, row.payload or {})
             if confirm_spend:
                 row.payload = {**row.payload, APPROVAL_KEY: True}
             row.state = JobState.QUEUED.value

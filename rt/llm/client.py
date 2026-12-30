@@ -763,6 +763,12 @@ class LLMClient:
                                         base_url=base_url,
                                         request=payload,
                                     )
+                                if spend_limit is not None:
+                                    spend_limit.quote_pending(batch_cache_key, estimate_request(
+                                        provider_name, effective_model_name, payload,
+                                        self._resolve_custom_pricing(route, provider_name, effective_model_name),
+                                        output_tokens=max(1, max_output_chars // 4),
+                                    ))
                                 raise DeferredCall(
                                     key=batch_cache_key,
                                     provider=provider_name,
@@ -1061,6 +1067,7 @@ class LLMClient:
                                 http_status=http_status
                             )
                             if repair_turn < max_retries:
+                                repair_retried = True
                                 time.sleep(1.0)
                                 if finish_reason == "length" and provider_name == "openrouter" and payload.get("reasoning"):
                                     # Ripetere con lo stesso budget ripete l'esaurimento: il ragionamento
@@ -1302,21 +1309,21 @@ class LLMClient:
                             break
                     finally:
                         if spend_limit is not None and (reserved_cost is not None or served_from_batch_cache):
-                            if cost_est is None and final_usage:
-                                in_t, out_t, reas_t, _, reas_incl = extract_usage_tokens(final_usage)
-                                cost_est = _extract_real_cost(
-                                    final_usage, provider_name=provider_name,
-                                    served_from_batch_cache=served_from_batch_cache,
-                                )
-                                if cost_est is None:
-                                    cost_est = calculate_cost(
-                                        provider_name, resolved_model or effective_model_name, in_t, out_t,
-                                        reasoning_tokens=reas_t, cached_input_tokens=cached_prompt_tokens(final_usage),
-                                        custom_pricing=self._resolve_custom_pricing(route, provider_name, effective_model_name),
-                                        reasoning_included_in_output=reas_incl,
+                            try:
+                                if cost_est is None and final_usage:
+                                    in_t, out_t, reas_t, _, reas_incl = extract_usage_tokens(final_usage)
+                                    cost_est = _extract_real_cost(
+                                        final_usage, provider_name=provider_name,
+                                        served_from_batch_cache=served_from_batch_cache,
                                     )
-                            if reserved_cost is not None:
-                                if repair_retried:
+                                    if cost_est is None:
+                                        cost_est = calculate_cost(
+                                            provider_name, resolved_model or effective_model_name, in_t, out_t,
+                                            reasoning_tokens=reas_t, cached_input_tokens=cached_prompt_tokens(final_usage),
+                                            custom_pricing=self._resolve_custom_pricing(route, provider_name, effective_model_name),
+                                            reasoning_included_in_output=reas_incl,
+                                        )
+                                if reserved_cost is not None and repair_retried:
                                     _append_debug_log(lesson_dir, {
                                         "timestamp": datetime.datetime.now().isoformat(),
                                         "execution_id": execution_id,
@@ -1328,9 +1335,12 @@ class LLMClient:
                                         "status": "error",
                                         "estimated_cost": cost_est,
                                     })
-                                spend_limit.settle(reserved_cost, cost_est)
-                            else:
-                                spend_limit.consume_batch_result(lesson_dir, batch_cache_key, cost_est)
+                            finally:
+                                # Una risposta con conteggi malformati non deve bloccare gli altri thread.
+                                if reserved_cost is not None:
+                                    spend_limit.settle(reserved_cost, cost_est)
+                                else:
+                                    spend_limit.consume_batch_result(lesson_dir, batch_cache_key, cost_est)
 
                 # Anche una risposta rifiutata dal validatore ha consumato token.
                 self.last_usage = dict(final_usage) if final_usage else None
