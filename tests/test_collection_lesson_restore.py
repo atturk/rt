@@ -302,3 +302,76 @@ def test_preview_does_not_upgrade_the_destination_database(library):
     with read_scope(db) as session:
         assert session.scalar(text("SELECT version_num FROM alembic_version")) == "0023"
     assert _snapshot(db, data) == before
+
+
+def test_restore_reindexes_costs_from_restored_log(library, tmp_path):
+    from rt.db.llm_calls import load_entries
+    from rt.llm.client import _append_debug_log
+
+    _, _, _, selected, target, _, _ = library
+    _append_debug_log(target, {"job": "review", "estimated_cost": 0.1})
+    source = bs.export_collection(str(tmp_path / "costi.rtdb"), say=lambda _: None)
+    _append_debug_log(target, {"job": "rewrite", "estimated_cost": 0.3})
+    bs.restore_collection_lesson(source, selected, replace_id=selected)
+    assert [entry["estimated_cost"] for entry in load_entries(target)] == [0.1]
+
+
+def test_restore_rejects_corrupt_raw_text_before_replacement(library, tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    db, data, collection, selected, _, _, _ = library
+    corrupt = tmp_path / "testo-corrotto.rtdb"
+    path = tmp_path / "testo.db"
+    with zipfile.ZipFile(collection) as incoming, zipfile.ZipFile(corrupt, "w") as outgoing:
+        for name in incoming.namelist():
+            content = incoming.read(name)
+            if name.endswith("/rt.db"):
+                path.write_bytes(content)
+                with closing(sqlite3.connect(path)) as conn, conn:
+                    conn.execute("UPDATE lesson_files SET content = ? WHERE lesson_id = ? AND name = ?",
+                                 (b"Trascritto alterato", selected, "trascritto grezzo.md"))
+                content = path.read_bytes()
+            outgoing.writestr(name, content)
+    before = _snapshot(db, data)
+    with pytest.raises(bs.BackupError, match="trascritto grezzo"):
+        bs.restore_collection_lesson(str(corrupt), selected, replace_id=selected)
+    assert _snapshot(db, data) == before
+
+
+def test_restore_rechecks_changes_during_safety_copy(library, monkeypatch):
+    from rt.db.session import in_session
+    from rt.services import lesson_import_service
+
+    db, data, collection, selected, target, _, _ = library
+    save = lesson_import_service._save_local_lesson
+
+    def change_after_snapshot(*args, **kwargs):
+        assert not in_session(db), "La copia di sicurezza blocca gli altri scrittori SQLite"
+        archive = save(*args, **kwargs)
+        _write(target, LEDGER, _ledger("Nuova decisione"))
+        return archive
+
+    monkeypatch.setattr(lesson_import_service, "_save_local_lesson", change_after_snapshot)
+    with pytest.raises(Conflict):
+        bs.restore_collection_lesson(collection, selected, replace_id=selected)
+    with fs.open(os.path.join(target, LEDGER), "rb") as stream:
+        assert stream.read() == _ledger("Nuova decisione")
+    assert not list((data / "backups").glob("prima-del-ripristino-lezione-*.rt"))
+
+
+def test_replacement_serializes_with_decisions_and_daily_review(library, monkeypatch):
+    from rt.db import sync
+    from rt.pipeline.recall import get_recall_bank_lock_path
+
+    _, _, collection, selected, target, _, _ = library
+    lock_paths = [fs.lock_path(os.path.join(target, ".rt.lock")), fs.lock_path(get_recall_bank_lock_path(target))]
+    original = sync.sync_lesson
+
+    def check_locks(*args, **kwargs):
+        assert all(os.path.isfile(path) for path in lock_paths)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(sync, "sync_lesson", check_locks)
+    bs.restore_collection_lesson(collection, selected, replace_id=selected)
+    assert not any(os.path.exists(path) for path in lock_paths)

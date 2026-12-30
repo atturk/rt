@@ -408,13 +408,16 @@ def _append(t: DbTarget, delta: bytes) -> None:
             _write_text_row(s, t, existing + delta, row=row, now=now)
 
 
-def _register_media_file(t: DbTarget, real_file: str, move: bool, *, created_media=None) -> None:
+def _register_media_file(t: DbTarget, real_file: str, move: bool, *, created_media=None,
+                         verified_sha256: Optional[str] = None) -> None:
     """Porta un file reale (anche grande) nella cartella media senza caricarlo in memoria."""
     from rt.db.models import LessonFile
-    h = hashlib.sha256()
-    with io.open(real_file, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
+    if verified_sha256 is None:
+        h = hashlib.sha256()
+        with io.open(real_file, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        verified_sha256 = h.hexdigest()
     size = os.path.getsize(real_file)
     with _session(t) as s:
         row = _row(s, t)
@@ -427,23 +430,15 @@ def _register_media_file(t: DbTarget, real_file: str, move: bool, *, created_med
         if os.path.abspath(real_file) != os.path.abspath(target):
             os.makedirs(os.path.dirname(target), exist_ok=True)
             if created_media is not None:
-                # La transazione del chiamante può fallire anche dopo la copia.
-                import tempfile
-                with tempfile.NamedTemporaryFile(dir=os.path.dirname(target), delete=False) as output:
-                    temporary = output.name
-                try:
-                    shutil.copyfile(real_file, temporary)
-                    os.replace(temporary, target)
-                    created_media.append(target)
-                finally:
-                    if os.path.exists(temporary):
-                        os.unlink(temporary)
+                # File già verificato nello staging sullo stesso volume del DB.
+                os.replace(real_file, target)
+                created_media.append(target)
             elif move:
                 shutil.move(real_file, target)
             else:
                 shutil.copy2(real_file, target)
         row.content = None
-        row.size, row.sha256, row.mtime = size, h.hexdigest(), time.time()
+        row.size, row.sha256, row.mtime = size, verified_sha256, time.time()
 
 
 def _load(t: DbTarget) -> bytes:
@@ -783,13 +778,13 @@ def rmtree(path, ignore_errors: bool = False) -> None:
             pass
 
 
-def copy_import_file(src: str, dst: str, lesson_id: int, created_media: List[str]) -> None:
-    """Copia un file preparato nella lezione DB della transazione di importazione."""
+def move_import_file(src: str, dst: str, lesson_id: int, created_media: List[str], sha256: str) -> None:
+    """Importa un file verificato nella lezione DB della transazione di importazione."""
     target = resolve(dst)
     if target is None or target.lesson_id != lesson_id or not target.rel:
         raise ValueError("Percorso di destinazione della lezione non valido.")
     if is_media_name(target.rel):
-        _register_media_file(target, src, move=False, created_media=created_media)
+        _register_media_file(target, src, move=True, created_media=created_media, verified_sha256=sha256)
     else:
         _store(target, _read_real(src))
 

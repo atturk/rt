@@ -284,39 +284,68 @@ def _save_local_lesson(db, row):
                 os.unlink(temporary)
 
 
-def _import_selective(db, target, incoming, staging, names, study, replace_id):
+def _replacement_version(session, row):
+    from sqlalchemy import select
+    from rt.db.models import LessonFile
+    from rt.services.study_progress_service import list_units
+
+    files = session.execute(select(
+        LessonFile.name, LessonFile.sha256, LessonFile.mtime, LessonFile.size, LessonFile.media_path,
+    ).where(LessonFile.lesson_id == row.id).order_by(LessonFile.name)).all()
+    return row.path, row.folder_name, files, list_units(row.id)
+
+
+def _import_selective(db, target, incoming, staging, checksums, study, replace_id):
     from contextlib import ExitStack
     from sqlalchemy import delete, select
+    from rt.core.lesson_lock import lesson_lock
     from rt.core.process_lock import LessonBusy, lesson_work_lock
-    from rt.db.models import LessonFile, LessonSummaryCache, StudyUnit
+    from rt.db.models import LessonFile, LessonSummaryCache, LlmCall, StudyUnit
     from rt.db.sync import sync_lesson
     from rt.pipeline.ledger import load_ledger
+    from rt.pipeline.recall import recall_bank_lock
     from rt.services.study_progress_service import restore_units
 
     load_ledger(staging, strict=True, _migrate=False)
     added_media, old_media = [], []
     backup = None
+
+    def check_target(session):
+        conflicts = _selective_conflicts(session, target, incoming)
+        if replace_id is None and not conflicts:
+            return None
+        if replace_id is not None and any(entry["id"] == replace_id and entry["sostituibile"]
+                                          for entry in conflicts):
+            return session.get(Lesson, replace_id)
+        raise Conflict("selective_import_conflict",
+                       "La lezione è in conflitto con i dati locali. Controlla l’anteprima.", conflicts)
+
     with ExitStack() as locks:
         try:
-            with session_scope(db) as session:
-                conflicts = _selective_conflicts(session, target, incoming)
-                replacement = next((entry for entry in conflicts if entry["id"] == replace_id and
-                                    entry["sostituibile"]), None)
-                if (replace_id is not None and replacement is None) or (replace_id is None and conflicts):
-                    raise Conflict("selective_import_conflict",
-                                   "La lezione è in conflitto con i dati locali. Controlla l’anteprima.",
-                                   conflicts)
-                if replacement:
-                    row = session.get(Lesson, replace_id)
-                    target = row.path
+            if replace_id is not None:
+                # Leggere audio e PDF per la copia può richiedere minuti. Non tenere
+                # BEGIN IMMEDIATE e ricontrollare file, studio, job e modifiche al commit.
+                with read_scope(db) as session:
+                    row = check_target(session)
                     try:
-                        locks.enter_context(lesson_work_lock(target))
+                        locks.enter_context(lesson_work_lock(row.path))
                     except LessonBusy as exc:
                         raise Conflict("lesson_busy", "La lezione è già in lavorazione.") from exc
+                    version = _replacement_version(session, row)
                     backup = _save_local_lesson(db, row)
+                    local_path = row.path
+                # Stesso ordine del ripasso giornaliero, prima del lock di scrittura SQLite.
+                locks.enter_context(lesson_lock(local_path))
+                locks.enter_context(recall_bank_lock(local_path))
+            with session_scope(db) as session:
+                row = check_target(session)
+                if row is not None:
+                    if _replacement_version(session, row) != version:
+                        raise Conflict("selective_import_conflict", "La lezione è cambiata. Controlla l’anteprima.")
+                    target = row.path
                     old_media = list(session.scalars(select(LessonFile.media_path).where(
                         LessonFile.lesson_id == row.id, LessonFile.media_path.is_not(None))))
-                    for model in (LessonFile, LessonSummaryCache):
+                    for model in (LessonFile, LessonSummaryCache, LlmCall):
                         session.execute(delete(model).where(model.lesson_id == row.id))
                     if isinstance(study, list):
                         session.execute(delete(StudyUnit).where(StudyUnit.lesson_id == row.id))
@@ -324,9 +353,9 @@ def _import_selective(db, target, incoming, staging, names, study, replace_id):
                     row = LessonRepository(session).get_or_create(target)
                     row.storage = fs.STORAGE_DB
                     session.flush()
-                for name in names:
-                    fs.copy_import_file(os.path.join(staging, *name.split("/")), lesson_path(target, name),
-                                        row.id, added_media)
+                for name, sha256 in checksums.items():
+                    fs.move_import_file(os.path.join(staging, *name.split("/")), lesson_path(target, name),
+                                        row.id, added_media, sha256)
                 synced = sync_lesson(session, target, strict_ledger=True, migrate_review=False)
                 if synced is None or synced.id != row.id:
                     raise Invalid("invalid_archive", "Metadati della lezione importata mancanti o non validi.")
@@ -453,7 +482,8 @@ def import_archive(archive: Union[str, BinaryIO], on_existing: str = "ask",
                 if digest.hexdigest() != row.get("sha256"):
                     raise Invalid("invalid_archive", "Checksum dei file non corrispondente.")
             if selective:
-                return _import_selective(db, target, incoming, staging, relatives, manifest.get("study"), replace_id)
+                checksums = {row["path"]: row["sha256"] for row in declared.values()}
+                return _import_selective(db, target, incoming, staging, checksums, manifest.get("study"), replace_id)
             # La lezione da rimpiazzare si toglie solo dopo che l'archivio ha passato ogni
             # controllo, e prima se ne fa una copia completa per poterla rimettere.
             backup, links = None, []

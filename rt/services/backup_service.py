@@ -1028,7 +1028,9 @@ def _collection_lesson_files(session, archive, directory, files, media):
     for file in files:
         if file.media_path is None:
             content = session.scalar(select(LessonFile.content).where(LessonFile.id == file.id))
-            yield file.name, content if content is not None else b""
+            if content is None or (file.sha256 and hashlib.sha256(content).hexdigest() != file.sha256):
+                raise BackupError(f"Contenuto del file non valido nella raccolta ({file.name}).")
+            yield file.name, content
             continue
         entry = media.get(file.media_path)
         if not entry or entry.get("size") != file.size or (file.sha256 and entry["sha256"] != file.sha256):
