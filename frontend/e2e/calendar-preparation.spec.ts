@@ -58,6 +58,7 @@ test('a 390 px corregge le ore, annulla e riprova solo l’invio rifiutato', asy
     await expect(dialog.getByRole('heading', { name: 'Riepilogo degli abbinamenti' })).toBeFocused()
     await dialog.getByRole('button', { name: 'Chiudi', exact: true }).click()
     await expect(dialog).toHaveCount(0)
+    await expect(open).toBeFocused()
     expect(uploads).toBe(0)
 
     await open.click()
@@ -140,6 +141,8 @@ test('dal menu della settimana in tema scuro controlla due parti omonime', async
     await dialog.getByRole('button', { name: 'Rivedi abbinamenti' }).click()
     await expect(dialog.getByRole('list', { name: 'Registrazioni escluse', exact: true })).toContainText('Due parti hanno lo stesso nome.')
     await checkDialogA11y(page)
+    await dialog.getByRole('button', { name: 'Chiudi', exact: true }).press('Enter')
+    await expect(page.getByTestId('calendar-day-header-Lun')).toBeFocused()
   } finally {
     await removeHours(page, keys)
   }

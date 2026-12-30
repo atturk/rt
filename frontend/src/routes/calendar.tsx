@@ -1,7 +1,7 @@
 import { useSearchParams } from 'react-router'
 import { shiftVisibleDay, useCalendarDays } from '@/lib/calendarDays'
 import { errorMessage } from '@/api/client'
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Calendar as CalendarIcon,
   CalendarSearch,
@@ -130,8 +130,11 @@ export function CalendarPage() {
   const [activeDayMenu, setActiveDayMenu] = useState<{
     day: CalendarDayView
     anchor: PopupAnchor
+    trigger: HTMLButtonElement
   } | null>(null)
   const [prepareDate, setPrepareDate] = useState<string | null>(null)
+  const prepareTrigger = useRef<HTMLButtonElement>(null)
+  const todayButton = useRef<HTMLButtonElement>(null)
   const [infoAnchor, setInfoAnchor] = useState<PopupAnchor | null>(null)
   const [addSlot, setAddSlot] = useState<{
     day: CalendarDayView
@@ -209,10 +212,20 @@ export function CalendarPage() {
     setEditSlot(null)
   }
 
-  function prepareLessons(date: string) {
+  function prepareLessons(date: string, trigger: HTMLButtonElement) {
+    prepareTrigger.current = trigger
     closeAllPopups()
     setPrepareDate(date)
   }
+
+  // Il dialogo viene smontato insieme alla finestra. Dopo l'invio il comando può sparire.
+  useEffect(() => {
+    if (prepareDate || !prepareTrigger.current) return
+    const trigger = prepareTrigger.current
+    prepareTrigger.current = null
+    if (trigger.isConnected) trigger.focus()
+    else todayButton.current?.focus()
+  }, [prepareDate])
 
   function handlePrev() {
     closeAllPopups()
@@ -359,7 +372,7 @@ export function CalendarPage() {
           />
         </div>
 
-        <IconButton label="Oggi" icon={CalendarIcon} side="bottom" onClick={handleToday} />
+        <IconButton ref={todayButton} label="Oggi" icon={CalendarIcon} side="bottom" onClick={handleToday} />
         <IconButton label="Vai alla settimana" icon={CalendarSearch} onClick={event => {
           closeAllPopups()
           const rect = event.currentTarget.getBoundingClientRect()
@@ -480,10 +493,10 @@ export function CalendarPage() {
               closeAllPopups()
               setActiveEvent({ event, anchor })
             }}
-            onOpenDayMenu={(day, anchor) => {
+            onOpenDayMenu={(day, anchor, trigger) => {
               if (outsideRange) return
               closeAllPopups()
-              setActiveDayMenu({ day, anchor })
+              setActiveDayMenu({ day, anchor, trigger })
             }}
             onOpenAdd={(day, hour, anchor) => {
               closeAllPopups()
@@ -502,7 +515,7 @@ export function CalendarPage() {
             days={days}
             selectedDayIndex={selectedDayIndex}
             readOnly={outsideRange}
-            onPrepareLessons={!editing && day?.events?.some(event => !eventUnavailable(event)) ? () => prepareLessons(day.date) : undefined}
+            onPrepareLessons={!editing && day?.events?.some(event => !eventUnavailable(event)) ? trigger => prepareLessons(day.date, trigger) : undefined}
             onSelectDayIndex={(i) => {
               closeAllPopups()
               if (days[i]) setCurrentDate(days[i].date)
@@ -566,7 +579,7 @@ export function CalendarPage() {
           anchor={activeDayMenu.anchor}
           onClose={() => setActiveDayMenu(null)}
           onPrepareLessons={!editing && activeDayMenu.day.events?.some(event => !eventUnavailable(event))
-            ? () => prepareLessons(activeDayMenu.day.date) : undefined}
+            ? () => prepareLessons(activeDayMenu.day.date, activeDayMenu.trigger) : undefined}
           onSetDayState={(status) => {
             setDayStateMutation.mutate({
               date: activeDayMenu.day.date,
