@@ -1,7 +1,7 @@
 import { useSearchParams } from 'react-router'
 import { shiftVisibleDay, useCalendarDays } from '@/lib/calendarDays'
 import { errorMessage } from '@/api/client'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
 import {
   Calendar as CalendarIcon,
   CalendarSearch,
@@ -55,6 +55,10 @@ import { CalendarClipboardActions } from '@/components/calendar/CalendarClipboar
 import { WeekRangePopup } from '@/components/calendar/WeekRangePopup'
 import { academicYear, academicWeeks, weekRangesLabel, type WeekRange } from '@/components/calendar/weekRange'
 import { useClickExpand } from '@/lib/useClickExpand'
+import { eventUnavailable } from '@/components/calendar/recordingAssignments'
+
+const PrepareLessonsDialog = lazy(() => import('@/components/calendar/PrepareLessonsDialog')
+  .then(module => ({ default: module.PrepareLessonsDialog })))
 
 // Date in ora locale: toISOString() passa per UTC e sbaglia giorno vicino a mezzanotte e al cambio d'ora.
 function toLocalIso(d: Date): string {
@@ -127,6 +131,7 @@ export function CalendarPage() {
     day: CalendarDayView
     anchor: PopupAnchor
   } | null>(null)
+  const [prepareDate, setPrepareDate] = useState<string | null>(null)
   const [infoAnchor, setInfoAnchor] = useState<PopupAnchor | null>(null)
   const [addSlot, setAddSlot] = useState<{
     day: CalendarDayView
@@ -189,6 +194,7 @@ export function CalendarPage() {
     days.findIndex((d) => d.date === currentDate),
   )
   const dayMode = !annual && (isPhone || calendarView === 'day' || narrowWeek)
+  const day = days[selectedDayIndex]
   const calendarQuery = annual ? yearQuery : weekQuery
   // Incolla solo sulle settimane visibili, anche durante il cambio di anno.
   const selectedInYear = yearQuery.data?.filter(w => selectedWeeks.includes(w.start_date)).map(w => w.start_date) ?? []
@@ -201,6 +207,11 @@ export function CalendarPage() {
     setInfoAnchor(null)
     setAddSlot(null)
     setEditSlot(null)
+  }
+
+  function prepareLessons(date: string) {
+    closeAllPopups()
+    setPrepareDate(date)
   }
 
   function handlePrev() {
@@ -491,6 +502,7 @@ export function CalendarPage() {
             days={days}
             selectedDayIndex={selectedDayIndex}
             readOnly={outsideRange}
+            onPrepareLessons={!editing && day?.events?.some(event => !eventUnavailable(event)) ? () => prepareLessons(day.date) : undefined}
             onSelectDayIndex={(i) => {
               closeAllPopups()
               if (days[i]) setCurrentDate(days[i].date)
@@ -553,6 +565,8 @@ export function CalendarPage() {
           day={activeDayMenu.day}
           anchor={activeDayMenu.anchor}
           onClose={() => setActiveDayMenu(null)}
+          onPrepareLessons={!editing && activeDayMenu.day.events?.some(event => !eventUnavailable(event))
+            ? () => prepareLessons(activeDayMenu.day.date) : undefined}
           onSetDayState={(status) => {
             setDayStateMutation.mutate({
               date: activeDayMenu.day.date,
@@ -560,6 +574,11 @@ export function CalendarPage() {
             })
           }}
         />
+      )}
+      {prepareDate && (
+        <Suspense fallback={<p role="status" className="px-4 py-2 text-sm">Caricamento…</p>}>
+          <PrepareLessonsDialog date={prepareDate} onClose={() => setPrepareDate(null)} />
+        </Suspense>
       )}
 
       {infoAnchor && week && (

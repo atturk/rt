@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
  * destra, chiusura con Esc e con un clic fuori (con `dismissable={false}` solo con la X). Elemento <dialog> nativo: il focus resta dentro
  * finché è aperto e torna dov'era alla chiusura.
  */
-export function Modal({ open, onClose, title, children, className, testId, actions, compact = false, dismissable = true }: {
+export function Modal({ open, onClose, title, children, className, testId, actions, compact = false, dismissable = true, closeDisabled = false }: {
   open: boolean
   onClose: () => void
   title: ReactNode
@@ -21,6 +21,7 @@ export function Modal({ open, onClose, title, children, className, testId, actio
   compact?: boolean
   /** Falso: Esc e clic fuori non chiudono, resta solo la X (Nuova lezione: file scelti da non perdere). */
   dismissable?: boolean
+  closeDisabled?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -43,11 +44,11 @@ export function Modal({ open, onClose, title, children, className, testId, actio
       data-testid={testId}
       onCancel={(event) => {
         event.preventDefault()
-        if (dismissable) onClose()
+        if (dismissable && !closeDisabled) onClose()
       }}
       // Il clic sullo sfondo arriva al <dialog> stesso: il contenuto sta tutto nel div interno.
       onClick={(event) => {
-        if (dismissable && event.target === event.currentTarget) onClose()
+        if (dismissable && !closeDisabled && event.target === event.currentTarget) onClose()
       }}
       className={cn(
         'm-auto max-h-[calc(100dvh-48px)] w-[min(380px,calc(100vw-32px))] overflow-auto rounded-lg border bg-card p-0 text-foreground shadow-panel',
@@ -63,7 +64,7 @@ export function Modal({ open, onClose, title, children, className, testId, actio
               {title}
             </h2>
             {actions}
-            <IconButton label="Chiudi" icon={X} onClick={onClose} className="-my-2 -mr-2" />
+            <IconButton label="Chiudi" icon={X} disabled={closeDisabled} onClick={onClose} className="-my-2 -mr-2" />
           </div>
           {children}
         </div>
