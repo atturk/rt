@@ -168,6 +168,9 @@ describe('Pagina delle previsioni', () => {
     wrap(<StudyPredictions lessonId={1} title="Lezione" units={UNITS} onStart={() => {}} />)
     expect(screen.getByTestId('study-predictions-summary')).toHaveTextContent('1 di 2 previste · media 75')
     const row = screen.getAllByTestId('prediction-row')[0]
+    // Gli anelli allargano solo la loro riga: quella senza previsione lascia lo spazio al titolo.
+    expect(within(row).getByTestId('prediction-actions')).toHaveClass('w-[24rem]')
+    expect(within(screen.getAllByTestId('prediction-row')[1]).getByTestId('prediction-actions')).toHaveClass('w-52')
     expect(within(row).getAllByTestId('prediction-score').map(s => s.getAttribute('aria-label'))).toEqual(['Copertura 60', 'Correttezza 90', 'Attinenza 75'])
     expect(screen.queryByTestId('prediction-text')).not.toBeInTheDocument()
     fireEvent.click(within(row).getByTestId('prediction-show'))

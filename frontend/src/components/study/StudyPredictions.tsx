@@ -96,7 +96,6 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
   const [hover, setHover] = useState<number | null>(null)
   const [testing, setTesting] = useState<string[] | null>(null)
   const saved = predictions.data?.units ?? {}
-  const wide = Object.keys(saved).length > 0
   const done = units.filter((u) => saved[u.id])
   const average = done.length ? Math.round(done.reduce((sum, u) => sum + predictionAverage(saved[u.id]), 0) / done.length) : null
   const estimates = plan?.estimates ?? {}
@@ -272,7 +271,8 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
                 targetLabel={targetLabel(i)}
                 onTarget={(shift) => pick(i, shift)}
                 onHover={() => setHover(i)}
-                wide={wide}
+                // Solo le righe con i punteggi hanno gli anelli: le altre lasciano lo spazio al titolo.
+                wide={Boolean(saved[unit.id])}
               />
               {pastPauses.has(unit.id) && <PastPauseRow lessonId={lessonId} entry={pastPauses.get(unit.id)!} />}
               {session && unit.id === lastInSession && (
@@ -414,13 +414,13 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
         />
         <span className="-ml-1.5 -mr-1 w-8 shrink-0 text-meta tabular-nums text-muted-foreground">{unit.id}</span>
         <ScrollingTitle text={unit.title} />
-        {/* Colonna destra larga uguale in tutte le righe: tempi allineati, righe alte uguali.
-            Senza previsioni nella lezione non servono gli anelli: la colonna si stringe e il titolo si allarga.
+        {/* Colonna destra a larghezza fissa: righe alte uguali, tempi allineati tra righe dello stesso tipo.
+            Una riga senza previsione non ha anelli: la colonna si stringe e il titolo si allarga.
             Mentre scrivi o registri la previsione restano solo i minuti: il titolo prende tutto lo spazio. */}
         <div className={cn('flex shrink-0 items-center gap-2 max-sm:w-auto', editing ? 'w-auto' : wide ? 'w-[24rem]' : 'w-52')} data-wide={wide || undefined} data-testid="prediction-actions">
         {minutes != null && !excluded && (
           <Tooltip content={studied && studied >= 60 ? `Studiata ${formatDuration(studied)} · stima ${formatEstimate(minutes)}, ${rateNote}` : rateNote}>{(trigger) => (
-            <span {...trigger} className={cn('w-28 shrink-0 text-right text-meta text-muted-foreground', editing && 'ml-auto')} data-testid="prediction-minutes">
+            <span {...trigger} className={cn('w-32 shrink-0 whitespace-nowrap text-right text-meta text-muted-foreground', editing && 'ml-auto')} data-testid="prediction-minutes">
               {studied && studied >= 60 ? <><span className="text-foreground" data-testid="prediction-studied">{formatDuration(studied)}</span> / {formatEstimate(minutes)}</> : formatEstimate(minutes)}
             </span>
           )}</Tooltip>
