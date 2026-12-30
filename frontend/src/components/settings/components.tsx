@@ -60,6 +60,11 @@ function badgeForComponent(
   return STATE_BADGE[c.state]
 }
 
+export function ComponentStatusBadge({ component, pptx }: { component: ComponentStatus; pptx?: PptxInfo }) {
+  const badge = badgeForComponent(component, pptx)
+  return <Badge tone={badge.tone} data-testid={`component-badge-${component.id}`}>{badge.label}</Badge>
+}
+
 const PRESENTATIONS_DESCRIPTION =
   'Serve per convertire le presentazioni PowerPoint (.pptx) in PDF, così RT vede le slide come immagini. Senza convertitore RT legge solo il testo.'
 
@@ -313,7 +318,6 @@ export function ComponentsSection() {
       )}
       {items.map((c) => {
         const unused = isUnusedOther(c)
-        const badge = badgeForComponent(c, pptx)
         const showDot = !unused && isComponentMissing(c)
         const isLibreOffice = c.id === 'libreoffice'
         const desc = isLibreOffice
@@ -349,9 +353,7 @@ export function ComponentsSection() {
             }
             control={
               <div className="flex flex-wrap items-center justify-end gap-2">
-                <Badge tone={badge.tone} data-testid={`component-badge-${c.id}`}>
-                  {badge.label}
-                </Badge>
+                <ComponentStatusBadge component={c} pptx={pptx} />
                 <ComponentActions component={c} onlyDelete={unused} onConfirmDelete={setConfirmDelete} />
               </div>
             }

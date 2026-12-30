@@ -1,4 +1,4 @@
-import { Tooltip } from '@/components/ui/tooltip'
+import { Tooltip, type TooltipTriggerProps } from '@/components/ui/tooltip'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Archive, Check, Brain, Calendar, CalendarRange, FileText, Info, List, ListFilter, Pin, Plus, Search, SquareCheck, SquareMinus, Tag, Trash2, User, X } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
@@ -195,8 +195,8 @@ export function LessonsHeaderActions({
         role="search"
         onSubmit={(event) => event.preventDefault()}
         className={cn(
-          'flex w-[220px] items-center gap-2 rounded-md border px-2.5 py-1.5 text-muted-foreground focus-within:border-foreground',
-          'max-md:order-last max-md:w-full max-md:basis-full max-md:py-2.5',
+          'flex h-(--control-size) w-[220px] items-center gap-2 rounded-md border px-2.5 text-muted-foreground focus-within:border-foreground',
+          'max-md:order-last max-md:w-full max-md:basis-full',
           !searchOpen && !query && 'max-md:hidden',
         )}
       >
@@ -227,7 +227,7 @@ export function LessonsHeaderActions({
 
 const DOT_CLASSES: Record<LessonStatus, string> = {
   'in-corso': 'bg-muted-foreground animate-[rt-pulse_1.8s_ease-in-out_infinite]',
-  'da-verificare': 'bg-amber-500',
+  'da-verificare': 'bg-warning',
   errore: 'bg-danger',
   pronta: 'bg-muted-foreground',
   'da-completare': 'border border-muted-foreground bg-transparent',
@@ -258,18 +258,20 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
   const broken = failed && lesson.phases.rewrite !== 'VALID'
   const failedTitle = failed ? (failedJob?.error_message || failedJob?.error || 'Elaborazione non riuscita.') : undefined
   const titleId = useId()
-  const row = 'relative flex items-start gap-3 rounded-lg px-2.5 py-3 text-foreground no-underline transition-colors hover:bg-muted max-md:px-2 max-md:py-2.5'
+  const row = 'relative flex items-start gap-3 rounded-lg px-2.5 py-3 text-foreground no-underline transition-colors hover:bg-muted max-md:px-2 max-md:py-1.5'
+  const renderTitle = (trigger?: TooltipTriggerProps) => selecting
+    ? <span {...trigger} id={titleId} className="block text-body">{title}</span>
+    : <Link {...trigger} id={titleId} to={`/lezioni/${lesson.id}`} className="block text-body after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-2 focus-visible:outline-ring">{title}</Link>
   const text = (
     <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-      {selecting ? <span id={titleId} className="block text-body">{title}</span> :
-        <Link id={titleId} to={`/lezioni/${lesson.id}`} className="block text-body after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-2 focus-visible:outline-ring">{title}</Link>}
+      {failedTitle ? <Tooltip content={failedTitle}>{renderTitle}</Tooltip> : renderTitle()}
       {subtitle && (
         <span className="block text-meta text-muted-foreground" data-testid="lesson-subtitle">
           {subtitle}
         </span>
       )}
       {failed && (
-        <span className="inline-flex items-center gap-1 text-meta text-danger" data-testid="lesson-row-error" title={failedTitle}>
+        <span className="inline-flex items-center gap-1 text-meta text-danger" data-testid="lesson-row-error">
           <span aria-hidden>⚠</span> errore
         </span>
       )}
@@ -284,7 +286,7 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
           <StatusDot status={lessonStatus(lesson, running, broken)} />
           {text}
           <div className="flex shrink-0 self-center items-center gap-2" data-testid="lesson-indicators">
-            <div className="flex size-[34px] items-center justify-center max-md:size-10"><StudyRing lesson={lesson} interactive={false} /></div>
+            <div className="flex size-(--control-size) items-center justify-center"><StudyRing lesson={lesson} interactive={false} /></div>
           </div>
         </label>
       ) : (
@@ -292,7 +294,7 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
           <StatusDot status={lessonStatus(lesson, running, broken)} />
           {text}
           <div className="relative z-1 flex shrink-0 self-center items-center gap-2" data-testid="lesson-indicators">
-            <div className="flex size-[34px] items-center justify-center max-md:size-10"><StudyRing lesson={lesson} /></div>
+            <div className="flex size-(--control-size) items-center justify-center"><StudyRing lesson={lesson} /></div>
           </div>
         </div>
       )}
@@ -326,7 +328,9 @@ export function StudyRing({ lesson, interactive = true }: { lesson: Lesson, inte
     {total > 0 && learned + (lesson.study_learning ?? 0) + ignored >= total && <Check data-testid="lesson-study-complete" aria-hidden className="absolute size-2.5 text-study-learned" strokeWidth={1.5} />}
   </>
   // In selezione la riga è un'etichetta della casella: l'anello resta visibile ma non è un link.
-  if (!interactive) return <span role="img" aria-label={label} title={label} data-testid="lesson-study-ring" className="relative flex size-full items-center justify-center">{ring}</span>
+  if (!interactive) return <Tooltip content={label} describe={false}>{trigger =>
+    <span {...trigger} role="img" aria-label={label} data-testid="lesson-study-ring" className="relative flex size-full items-center justify-center">{ring}</span>
+  }</Tooltip>
   return <Tooltip content={label} describe={false}>{trigger => <Link {...trigger} to={`/studio/lezione/${lesson.id}`} aria-label={label} data-testid="lesson-study-ring" className="relative flex size-full items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
     {ring}
   </Link>}</Tooltip>
@@ -355,15 +359,20 @@ function GroupHeader({
   const pinLabel = pinned ? `Togli ${label} dalla cima` : `Fissa in cima ${label}`
   // Recall su un gruppo: si seleziona il gruppo (o le lezioni che si vogliono) e Recall nella barra in basso.
   return (
-    <div className="group/header flex items-center gap-2 px-2.5 pt-1 pb-0.5 max-md:gap-2 max-md:px-2">
+    <div className="group/header relative flex items-center px-2.5 max-md:px-2">
       {selecting && (
         <Checkbox
+          className="mr-3"
           label={`Seleziona il gruppo ${label}`}
           checked={selectedCount > 0 && selectedCount === group.lessons.length}
           indeterminate={selectedCount > 0 && selectedCount < group.lessons.length}
           onChange={onSelectGroup}
         />
       )}
+      <h2 className="ml-[18px] mr-1 flex min-w-0 items-center gap-1.5 max-md:flex-1 text-meta font-semibold uppercase tracking-[.05em] text-muted-foreground">
+        <span className="wrap-anywhere">{label}</span>
+        {grouping !== 'nessuno' && <MissingLessonsButton grouping={grouping} groupKey={group.key} />}
+      </h2>
       {!hidePin && (
         <IconButton
           icon={Pin}
@@ -371,7 +380,7 @@ function GroupHeader({
           aria-pressed={pinned}
           data-testid="group-pin"
           className={cn(
-            'size-5 min-h-5 min-w-5 [&_svg]:size-3.5 max-md:size-7 max-md:min-h-7 max-md:min-w-7 max-md:[&_svg]:size-4',
+            '[&_svg]:size-3.5 max-md:[&_svg]:size-4',
             pinned
               ? 'opacity-100 text-success [&_svg]:fill-current'
               : 'text-muted-foreground opacity-0 group-hover/header:opacity-100 group-focus-within/header:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 max-md:opacity-100',
@@ -382,9 +391,8 @@ function GroupHeader({
       <GroupStudyInfo
         label={label}
         lessons={group.lessons}
-        className="size-5 min-h-5 min-w-5 text-muted-foreground opacity-0 group-hover/header:opacity-100 group-focus-within/header:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [&_svg]:size-3.5 [@media(hover:none)]:opacity-100 max-md:size-7 max-md:min-h-7 max-md:min-w-7 max-md:opacity-100 max-md:[&_svg]:size-4"
+        className="text-muted-foreground opacity-0 group-hover/header:opacity-100 group-focus-within/header:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [&_svg]:size-3.5 [@media(hover:none)]:opacity-100 max-md:opacity-100 max-md:[&_svg]:size-4"
       />
-      <h2 className="flex min-w-0 flex-1 items-center gap-1.5 text-meta font-semibold uppercase tracking-[.05em] text-muted-foreground">{label}{grouping !== 'nessuno' && <MissingLessonsButton grouping={grouping} groupKey={group.key} />}</h2>
     </div>
   )
 }
@@ -431,7 +439,7 @@ export function LessonsList({
         <section
           key={group.key || '-'}
           aria-label={grouping !== 'nessuno' ? groupLabel(group, grouping) : undefined}
-          className={cn('rounded-xl px-1.5 pt-2.5 pb-1.5', (background === 'niente' || grouping === 'nessuno') && 'px-0 pt-0 pb-0')}
+          className={cn('rounded-xl p-1.5', (background === 'niente' || grouping === 'nessuno') && 'px-0 pt-0 pb-0')}
           style={{ background: grouping !== 'nessuno' ? groupBackground(index, background) : undefined }}
           data-testid="lesson-group"
           data-group={group.key}

@@ -39,7 +39,7 @@ export function EmptyGeneration({ lessonId, unit, available = true, onGenerated 
         onGenerated()
       })
     }} />}
-    {!running && <div className="rt-empty-generation flex flex-wrap items-center justify-center gap-2">
+    {!running && <div className="flex flex-wrap items-center justify-center gap-2 [&_button]:h-(--control-size) [&_[role=group]]:justify-center">
       <QuestionTypeChips lessonId={lessonId} types={types} value={customType} onChange={setCustomType} suggested={suggested} unit={!!unit} disabled={generate.isPending} groupLabel="Tipo di domanda da generare" />
       <Button disabled={generate.isPending || (!unit && types.some(t => t.id === customType && t.custom && !t.available))} onClick={() => start(customType)}>Genera</Button>
     </div>}

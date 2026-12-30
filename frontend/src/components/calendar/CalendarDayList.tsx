@@ -1,5 +1,6 @@
 import type { CalendarDayView, CalendarEventView } from '@/api/calendar'
 import { Tooltip } from '@/components/ui/tooltip'
+import { Button } from '@/components/ui/button'
 import { getSubjectColor } from './subjectColor'
 
 import { EventStatus, EventTooltipContent } from './EventTooltipContent'
@@ -13,12 +14,14 @@ export function CalendarDayList({
   selectedDayIndex,
   onSelectDayIndex,
   onOpenEvent,
+  onPrepareLessons,
 }: {
   days: CalendarDayView[]
   readOnly?: boolean
   selectedDayIndex: number
   onSelectDayIndex: (index: number) => void
   onOpenEvent: (event: CalendarEventView, anchor: PopupAnchor) => void
+  onPrepareLessons?: (trigger: HTMLButtonElement) => void
 }) {
   const currentDay = days[selectedDayIndex] || days[0]
 
@@ -59,6 +62,7 @@ export function CalendarDayList({
 
       {/* Elenco ore del giorno selezionato */}
       <div className="flex-1 overflow-auto p-3">
+        {onPrepareLessons && <Button variant="outline" className="mb-3 h-(--control-size)" onClick={event => onPrepareLessons(event.currentTarget)}>Prepara lezioni</Button>}
         {currentDay && (currentDay.events ?? []).length > 0 ? (
           <div className="flex flex-col gap-2.5">
             {(currentDay.events ?? []).map((ev) => {

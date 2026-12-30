@@ -31,6 +31,7 @@ import { SelectionBar } from '@/components/ui/selection-bar'
 import { formatBytes } from '@/lib/jobs'
 import { cn } from '@/lib/utils'
 import { AddPanel } from './AddPanel'
+import { ArchivePageView } from './ArchivePageView'
 import {
   audioMinutes,
   clampAspectRatio,
@@ -517,13 +518,7 @@ export function ArchiveDetailPanel({
                     }
                   />
                 ) : single ? (
-                  <div className="flex max-h-[min(70vh,640px)] justify-center overflow-auto rounded-lg border bg-muted/30 p-2">
-                    <img
-                      className="max-h-[calc(min(70vh,640px)-1rem)] max-w-full object-contain"
-                      src={pageImageUrl(sha, current, detail.versione || query.dataUpdatedAt)}
-                      alt={`Pagina ${current}`}
-                    />
-                  </div>
+                  <ArchivePageView sha={sha} page={current} version={detail.versione || query.dataUpdatedAt} />
                 ) : (
                   <PageGrid
                     sha={sha}

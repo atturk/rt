@@ -100,6 +100,17 @@ function photoCaption(nome: string): string {
   return stem.length > 12 ? `${stem.slice(0, 11)}…` : stem
 }
 
+function ListLoadError({ message, fetching, onRetry }: { message: string; fetching: boolean; onRetry: () => void }) {
+  return (
+    <Alert tone="danger" className="flex flex-wrap items-center justify-between gap-2">
+      <p>{message}</p>
+      <Button type="button" variant="outline" size="sm" className="h-(--control-size)" disabled={fetching} onClick={onRetry}>
+        {fetching ? 'Carico…' : 'Riprova'}
+      </Button>
+    </Alert>
+  )
+}
+
 export function SourcesSection({
   lessonId,
   droppedFiles,
@@ -570,7 +581,15 @@ export function SourcesSection({
             <p className="text-meta text-muted-foreground">Carico le fonti…</p>
           )}
 
-          {sources.length === 0 && !sourcesQuery.isPending && (
+          {sourcesQuery.isError && (
+            <ListLoadError
+              message={sourcesQuery.data ? 'L’elenco delle fonti non è aggiornato.' : 'Impossibile caricare le fonti.'}
+              fetching={sourcesQuery.isFetching}
+              onRetry={() => void sourcesQuery.refetch()}
+            />
+          )}
+
+          {sourcesQuery.isSuccess && sources.length === 0 && (
             <p className="text-meta text-muted-foreground">Nessuna fonte presente.</p>
           )}
 
@@ -584,7 +603,7 @@ export function SourcesSection({
                       type="button"
                       aria-expanded={photosOpen}
                       onClick={() => setPhotosOpen((v) => !v)}
-                      className="flex w-full cursor-pointer items-center gap-2 text-left text-body hover:text-primary"
+                      className="flex w-full cursor-pointer items-center gap-2 text-left text-body hover:text-link"
                     >
                       <ImageIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                       <span className="flex-1 truncate font-medium">Foto · {photoSources.length}</span>
@@ -601,7 +620,6 @@ export function SourcesSection({
                             <div
                               key={photo.id}
                               className="group/photo relative flex min-w-0 flex-col gap-1"
-                              title={photo.nome}
                               data-testid={`source-row-${photo.id}`}
                             >
                               <button
@@ -623,7 +641,7 @@ export function SourcesSection({
                                         {...trigger}
                                         role="img"
                                         aria-label="Fonte principale"
-                                        className="absolute left-1 top-1 flex size-4 items-center justify-center rounded-full bg-background/90 text-amber-500 shadow-xs"
+                                        className="absolute left-1 top-1 flex size-4 items-center justify-center rounded-full bg-background/90 text-warning shadow-xs"
                                         data-testid="star-primary"
                                       >
                                         <Star className="size-3 fill-current" />
@@ -637,7 +655,7 @@ export function SourcesSection({
                                       <span
                                         {...trigger}
                                         role="img"
-                                        className="absolute right-1 bottom-1 size-2 rounded-full bg-amber-500 ring-1 ring-background"
+                                        className="absolute right-1 bottom-1 size-2 rounded-full bg-warning ring-1 ring-background"
                                         aria-label="Non ancora usata"
                                         data-testid="source-unused-dot"
                                       />
@@ -659,11 +677,11 @@ export function SourcesSection({
                                   </Tooltip>
                                 )}
                               </button>
-                              <div className="absolute right-1 top-1 opacity-0 transition-opacity group-hover/photo:opacity-100 group-focus-within/photo:opacity-100 focus-within:opacity-100">
+                              <div className="absolute right-1 top-1 [@media(hover:hover)]:opacity-0 transition-opacity group-hover/photo:opacity-100 group-focus-within/photo:opacity-100 focus-within:opacity-100">
                                 <LinkMenuButton
                                   icon={MoreHorizontal}
                                   label={`Opzioni ${photo.nome}`}
-                                  buttonClassName="size-6 min-w-6 bg-background/90 shadow-xs"
+                                  buttonClassName="md:size-6 md:min-w-6 bg-background/90 shadow-xs"
                                   items={[
                                     { label: 'Modifica', icon: Pencil, onSelect: () => setEditingSource(photo) },
                                     { label: "Nota per l'IA", icon: StickyNote, onSelect: () => { setEditingNoteSourceId(photo.id); setNoteDraft(photo.nota ?? '') } },
@@ -674,9 +692,11 @@ export function SourcesSection({
                                   ]}
                                 />
                               </div>
-                              <span className="truncate text-center text-meta text-muted-foreground tabular-nums" title={photo.nome}>
-                                {photoCaption(photo.nome)}
-                              </span>
+                              <Tooltip content={<span className="wrap-anywhere">{photo.nome}</span>}>
+                                {trigger => <span {...trigger} className="truncate text-center text-meta text-muted-foreground tabular-nums">
+                                  {photoCaption(photo.nome)}
+                                </span>}
+                              </Tooltip>
                             </div>
                           )
                         })}
@@ -716,7 +736,7 @@ export function SourcesSection({
                     isAudio && dragOverIndex === audioIdx && 'border-2 border-accent',
                   )}
                 >
-                  <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-1">
                   {/* Icona tipo */}
                   {s.tipo === 'audio' && <Mic className="size-4 shrink-0 text-muted-foreground" />}
                   {s.tipo === 'appunti' && <FileText className="size-4 shrink-0 text-muted-foreground" />}
@@ -758,30 +778,25 @@ export function SourcesSection({
                           tabIndex={0}
                           role="img"
                           aria-label="Fonte principale"
-                          className="flex size-4 shrink-0 items-center justify-center rounded-sm text-amber-500 focus-visible:outline-2 focus-visible:outline-ring"
+                          className="flex size-(--control-size) shrink-0 items-center justify-center rounded-md text-warning focus-visible:outline-2 focus-visible:outline-ring"
                           data-testid="star-primary"
                         >
-                          <Star className="size-3.5 fill-current" />
+                          <Star className="size-[18px] fill-current" aria-hidden />
                         </span>
                       )}
                     </Tooltip>
                   ) : !(isAudio && audioIsPrimary) ? (
-                    <Tooltip content="Usa come fonte principale" describe={false}>
-                      {(trigger) => (
-                        <button
-                          type="button"
-                          className="flex size-4 shrink-0 cursor-pointer items-center justify-center text-muted-foreground opacity-0 hover:text-amber-500 group-hover:opacity-100 group-focus-within:opacity-100"
-                          aria-label={`Usa ${s.nome} come principale`}
-                          data-testid={`star-choose-${s.id}`}
-                          {...trigger}
-                          onClick={() => handleSelectPrimary(s)}
-                        >
-                          <Star className="size-3.5" />
-                        </button>
-                      )}
-                    </Tooltip>
+                    <IconButton
+                      icon={Star}
+                      label="Usa come fonte principale"
+                      aria-label={`Usa ${s.nome} come fonte principale`}
+                      className="text-muted-foreground hover:text-warning [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
+                      data-testid={`star-choose-${s.id}`}
+                      disabled={setPrimaryMutation.isPending}
+                      onClick={() => handleSelectPrimary(s)}
+                    />
                   ) : (
-                    <span className="size-4 shrink-0" aria-hidden />
+                    <span className="size-(--control-size) shrink-0" aria-hidden />
                   )}
 
                   {/* Nome ed eventuali parti */}
@@ -807,7 +822,7 @@ export function SourcesSection({
                         {s.tipo === 'materiale' && s.pagine?.length ? <span className="text-meta text-muted-foreground">pag. {compressPages(s.pagine)}</span> : null}
                         {s.uso === 'integra' && <GitMerge className="size-3 text-muted-foreground" aria-label="Integra" />}
                         <ReliabilityShield level={s.affidabilita} />
-                        <span className="truncate font-medium">{isAudio && (s.parti?.length ?? 0) > 1 ? `Registrazione unita da ${s.parti?.length} parti` : s.nome}</span>
+                        <span className="line-clamp-2 wrap-anywhere font-medium">{isAudio && (s.parti?.length ?? 0) > 1 ? `Registrazione unita da ${s.parti?.length} parti` : s.nome}</span>
                       </>
                     )}
                   </div>
@@ -848,7 +863,7 @@ export function SourcesSection({
                           {...trigger}
                           role="img"
                           tabIndex={0}
-                          className="size-1.5 shrink-0 rounded-full bg-amber-500 focus-visible:outline-2 focus-visible:outline-ring"
+                          className="size-1.5 shrink-0 rounded-full bg-warning focus-visible:outline-2 focus-visible:outline-ring"
                           aria-label="Non ancora usata"
                           data-testid="source-unused-dot"
                         />
@@ -860,7 +875,7 @@ export function SourcesSection({
                   <IconButton
                     icon={X}
                     label={`Togli ${s.nome}`}
-                    className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                    className="text-muted-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
                     disabled={deleteMutation.isPending}
                     onClick={() => handleDeleteSource(s)}
                   />
@@ -897,25 +912,19 @@ export function SourcesSection({
           {versionsQuery.isPending && (
             <p className="text-meta text-muted-foreground">Carico le versioni…</p>
           )}
+          {versionsQuery.isError && (
+            <ListLoadError
+              message={versionsQuery.data ? 'L’elenco delle versioni non è aggiornato.' : 'Impossibile caricare le versioni.'}
+              fetching={versionsQuery.isFetching}
+              onRetry={() => void versionsQuery.refetch()}
+            />
+          )}
           {(versionsQuery.data ?? []).map((v) => {
-            const modeIcon =
-              v.modo === 'extend' ? (
-                <span className="text-sm font-bold text-muted-foreground" title="Estendi">
-                  +
-                </span>
-              ) : v.modo === 'rebuild' ? (
-                <span title="Ricostruisci">
-                  <RotateCw className="size-3.5 text-muted-foreground" />
-                </span>
-              ) : v.modo === 'restore' ? (
-                <span title="Ripristino">
-                  <Undo2 className="size-3.5 text-muted-foreground" />
-                </span>
-              ) : (
-                <span className="text-sm font-bold text-muted-foreground" title="Import">
-                  •
-                </span>
-              )
+            const modeLabel = v.modo === 'extend' ? 'Estendi' : v.modo === 'rebuild' ? 'Ricostruisci'
+              : v.modo === 'restore' ? 'Ripristino' : 'Importazione'
+            const modeIcon = v.modo === 'rebuild' ? <RotateCw className="size-3.5" aria-hidden />
+              : v.modo === 'restore' ? <Undo2 className="size-3.5" aria-hidden />
+                : v.modo === 'extend' ? '+' : '•'
 
             const names = v.fonti_aggiunte.map((id) => sources.find((s) => s.id === id)?.nome ?? id)
             const added = names.length ? ` · ${names.join(', ')}` : ''
@@ -927,7 +936,9 @@ export function SourcesSection({
                 data-testid={`version-row-${v.id}`}
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="flex size-4 shrink-0 items-center justify-center">{modeIcon}</span>
+                  <Tooltip content={modeLabel} describe={false}>
+                    {trigger => <span {...trigger} role="img" aria-label={modeLabel} className="flex size-4 shrink-0 items-center justify-center text-sm font-bold text-muted-foreground">{modeIcon}</span>}
+                  </Tooltip>
                   <span className="truncate">
                     {formatVersionDate(v.il)}
                     {added}
@@ -939,7 +950,7 @@ export function SourcesSection({
                   <IconButton
                     icon={Undo2}
                     label="Ripristina questa versione"
-                    className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                    className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
                     disabled={restoreMutation.isPending || restoreJob.running}
                     onClick={() => handleRestoreVersionClick(v)}
                   />
@@ -947,7 +958,7 @@ export function SourcesSection({
               </div>
             )
           })}
-          {(versionsQuery.data ?? []).length === 0 && !versionsQuery.isPending && (
+          {versionsQuery.isSuccess && versionsQuery.data.length === 0 && (
             <p className="text-meta text-muted-foreground">Nessuna versione registrata.</p>
           )}
         </div>

@@ -1,5 +1,7 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { readFileBytes } from './fileBytes'
+import { fileIdentity } from './fileIdentity'
 
 let pdfjsPromise: Promise<typeof import('pdfjs-dist')> | null = null
 
@@ -20,30 +22,16 @@ export type PdfSession = {
   destroyAll: () => void
 }
 
-function fileId(file: File): string {
-  return `${file.name}:${file.size}:${file.lastModified}`
-}
-
-async function readArrayBuffer(file: File): Promise<ArrayBuffer> {
-  if (typeof file.arrayBuffer === 'function') return file.arrayBuffer()
-  return new Promise<ArrayBuffer>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result as ArrayBuffer)
-    reader.onerror = () => reject(reader.error)
-    reader.readAsArrayBuffer(file)
-  })
-}
-
 /**
  * Cache in memoria per documenti PDF aperti e miniature renderizzate delle pagine.
  * Un documento aperto per file, condiviso tra miniatura e griglia, chiuso con destroyAll().
  */
-export function createPdfSession(maxConcurrent = 2): PdfSession {
-  const docs = new Map<string, Promise<PDFDocumentProxy>>()
-  const openedDocs = new Map<string, PDFDocumentProxy>()
+export function createPdfSession(maxConcurrent = 2, readFile = readFileBytes): PdfSession {
+  const docs = new Map<number, Promise<PDFDocumentProxy>>()
+  const openedDocs = new Map<number, PDFDocumentProxy>()
   const pageImages = new Map<string, string>()
   const inflight = new Map<string, Promise<string>>()
-  const disposedKeys = new Set<string>()
+  const disposedKeys = new Set<number>()
   let destroyed = false
   let activeRenders = 0
   const waitQueue: Array<() => void> = []
@@ -62,14 +50,14 @@ export function createPdfSession(maxConcurrent = 2): PdfSession {
   }
 
   function getDoc(file: File): Promise<PDFDocumentProxy> {
-    const key = fileId(file)
+    const key = fileIdentity(file)
     disposedKeys.delete(key)
     const existing = docs.get(key)
     if (existing) return existing
 
     const promise = (async () => {
       const lib = await loadPdfJs()
-      const data = await readArrayBuffer(file)
+      const data = await readFile(file)
       if (destroyed || disposedKeys.has(key)) {
         throw new Error('PDF session closed')
       }
@@ -97,7 +85,7 @@ export function createPdfSession(maxConcurrent = 2): PdfSession {
     },
 
     renderPage(file: File, pageNumber: number, width: number): Promise<string> {
-      const key = fileId(file)
+      const key = fileIdentity(file)
       const cacheKey = `${key}:${pageNumber}:${width}`
       const cached = pageImages.get(cacheKey)
       if (cached) return Promise.resolve(cached)
@@ -136,7 +124,7 @@ export function createPdfSession(maxConcurrent = 2): PdfSession {
     },
 
     releaseFile(file: File): void {
-      const key = fileId(file)
+      const key = fileIdentity(file)
       disposedKeys.add(key)
       docs.delete(key)
       const doc = openedDocs.get(key)

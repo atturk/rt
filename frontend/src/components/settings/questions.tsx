@@ -11,6 +11,7 @@ import { TypeIcon } from '@/components/recall/TypeIcon'
 import { TYPE_ICON_NAMES } from '@/lib/typeIcons'
 import { QUESTION_TYPE_LABELS } from '@/lib/questionTypes'
 import { DAILY_REVIEW_PREFERENCE, usePreference } from '@/lib/preferences'
+import { useRecallReviewPreference } from '@/lib/recallReviewPreference'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
@@ -31,18 +32,26 @@ function withVariantDefaults(definition: QuestionDefinition): QuestionDefinition
 export function QuestionsSettingsSection() {
   const query = useQuestionSettings()
   const [dailyReview, setDailyReview] = usePreference(DAILY_REVIEW_PREFERENCE, true)
+  const [recallReview, setRecallReview] = useRecallReviewPreference()
   return (
     <SettingsPage
       title="Domande"
       description="Regole imparate dai tuoi voti, tipi personalizzati per materia e modelli pronti."
     >
-      <SettingsGroup id="daily-review" title="Ripasso">
+      <SettingsGroup id="ripasso" title="Ripasso">
         <SettingsSwitch
           id="recall-daily"
           label="Ripasso giornaliero"
           description="Mostra in Lezioni le domande in scadenza, in base alle risposte che hai già dato."
           checked={dailyReview !== false}
           onChange={setDailyReview}
+        />
+        <SettingsSwitch
+          id="pref-recall-review"
+          label="Riepilogo a fine ripasso"
+          info="Ritrova le risposte da rivedere e i dubbi aperti sul testo."
+          checked={recallReview}
+          onChange={setRecallReview}
         />
       </SettingsGroup>
       {query.isError ? <Alert tone="danger">{errorMessage(query.error)}</Alert>

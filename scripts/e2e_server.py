@@ -10,7 +10,7 @@ chiedere un link di accesso monouso (POST /api/v1/auth/login-link) e per rilegge
 Ogni avvio riparte da zero: lezioni, DB e configurazione vengono ricreati. Il worker gira con
 --mock (LLM e risposte vocali finti), la Bot API di Telegram è finta
 (tests/api_support.fake_telegram_server), la "Prova" dei modelli è in mock (RT_API_MOCK=1);
-niente finestra di Finder per la scelta cartella.
+niente finestra di Finder per la scelta cartella. I download dei componenti sono simulati in memoria.
 """
 import argparse
 import json
@@ -51,7 +51,7 @@ def _workspace(base: str, telegram: bool = False) -> str:
         yaml.safe_dump(general, f, sort_keys=False, allow_unicode=True)
     os.environ["HOME"] = home
     os.environ["RT_NATIVE_FOLDER_PICKER"] = "0"
-    os.environ["RT_COMPONENTS_AUTO"] = "0"  # niente download veri dei componenti negli e2e
+    os.environ["RT_COMPONENTS_AUTO"] = "0"
     os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [ROOT, os.environ.get("PYTHONPATH")]))
     os.environ.pop("RT_DATABASE_URL", None)
     os.environ.pop("RT_DATA_DIR", None)  # anche nell'ambiente cloud i dati degli e2e restano isolati
@@ -134,6 +134,8 @@ def _lessons(root: str) -> None:
     _study_lesson(root, materia="VERIFICA PARTE", argomenti="Selezione di prova", date="2026-08-09")
     _study_lesson(root, materia="VERIFICA LIVE", argomenti="Risultati progressivi", date="2026-08-10")
     os.environ["RT_E2E_REVIEW_LIVE_LESSON"] = os.path.join(root, "[2026-08-10] VERIFICA LIVE - Risultati progressivi")
+    _recall_review_lesson(root)
+    _comparison_lesson(root)
     # Come le lezioni reali da RT 4.0: testi nel DB, media in media/ (le cartelle vanno nel backup).
     from rt.storage.migrate import migrate_storage
     report = migrate_storage(root)
@@ -141,7 +143,7 @@ def _lessons(root: str) -> None:
         raise RuntimeError("; ".join(report.errors))
 
 
-def _study_lesson(root: str, *, materia: str = "STUDIO", argomenti: str = "Unità di prova", date: str = "2026-09-02") -> None:
+def _study_lesson(root: str, *, materia: str = "STUDIO", argomenti: str = "Unità di prova", date: str = "2026-09-02") -> str:
     from rt.core.lesson_paths import lesson_path
     from rt.core.segments import load_segments_json
     from rt.pipeline.outline import load_outline, save_outline
@@ -175,6 +177,74 @@ def _study_lesson(root: str, *, materia: str = "STUDIO", argomenti: str = "Unit�
     result = run_mock_pipeline(path, with_review=False, auto_accept=True)
     if result.error:
         raise RuntimeError(result.error)
+    return path
+
+
+def _recall_review_lesson(root: str) -> None:
+    from rt.core.models import RecallBank, RecallQuestion, RecallQuestionType, ScienceIssue, ScienceSeverity, ScienceType
+    from rt.pipeline.recall import save_recall_bank
+    from rt.pipeline.review import save_science_issues
+    from rt.services.recall_context import POLICY_VERSION
+
+    path = _study_lesson(root, materia="RIEPILOGO RIPASSO", argomenti="Punti da rivedere", date="2026-08-11")
+    save_recall_bank(RecallBank(questions=[
+        RecallQuestion(id="recall_000001", type=RecallQuestionType.QUIZ, unit_ids=["1.1"],
+                       question_text="Quale simbolo compare nella formula?",
+                       options=["z", "r", "q", "v"], correct_index=0,
+                       pregenerated_material="La formula contiene z.", generation_version=POLICY_VERSION),
+        RecallQuestion(id="recall_000002", type=RecallQuestionType.MIRATA, unit_ids=["1.1"],
+                       question_text="Come definisci un lipide?", risposta_attesa="Una molecola idrofoba.",
+                       generation_version=POLICY_VERSION),
+        RecallQuestion(id="recall_000003", type=RecallQuestionType.VASTA, unit_ids=["1.1", "1.2"],
+                       question_text="Descrivi le due unità e collegale.",
+                       punti=["Definizione di lipide", "Struttura", "Funzioni"],
+                       generation_version=POLICY_VERSION),
+    ], last_question_number=3), path)
+    save_science_issues([
+        ScienceIssue(id="sci_recap", type=ScienceType.ERR_ASR_ST, severity=ScienceSeverity.MEDIUM,
+                     unit_id="1.2", claim="Trascrizione da controllare", reason="Il passaggio nell’audio è poco chiaro."),
+    ], path)
+
+
+def _comparison_lesson(root: str) -> None:
+    import pymupdf
+
+    from rt.core.materials import material_pages
+    from rt.core.models import ScienceIssue, ScienceSeverity, ScienceType
+    from rt.core.sources import add_source
+    from rt.pipeline.build import write_automatic_documents
+    from rt.pipeline.review import run_review, save_science_issues
+    from rt.pipeline.rewrite import load_draft, save_draft
+    from rt.services.documents_service import mark_documents_written
+    from rt.services.phase_validation_service import validate_phase
+
+    lesson = _study_lesson(root, materia="VERIFICA CONFRONTO", argomenti="Confronto di prova", date="2026-08-11")
+    name = "Dispensa confronto.pdf"
+    with pymupdf.open() as pdf:
+        for number in (1, 2):
+            pdf.new_page().insert_text((45, 50), f"Pagina {number} della dispensa di verifica.")
+        source = add_source(lesson, "materiale", name, pdf.tobytes(), estrai="testo")
+    material_pages(lesson, source, mock=True)
+
+    draft = load_draft(lesson)
+    for number, unit in enumerate(draft.units, start=1):
+        unit.content = f"Passaggio {number}\n\n" + "Contesto del paragrafo da confrontare. " * 130
+    draft.units[1].content += "\n\nPassaggio 3"
+    save_draft(draft, lesson, manual=True)
+    validate_phase(lesson, "rewrite", channel="api")
+    run_review(lesson, force_mock=True)
+    # Il file assente ha come suffisso il nome completo del PDF disponibile.
+    proofs = (f"[Fonte: {name}, pag. 1]", "slide 2: seconda pagina", f"[Fonte: Altra {name}, pag. 2]")
+    save_science_issues([
+        ScienceIssue(id=f"sci_confronto_{number}",
+                     type=ScienceType.ERR_REWRITE_DRIFT if number < 3 else ScienceType.ERR_CONCETTUALE,
+                     severity=ScienceSeverity.HIGH, unit_id="1.1" if number == 1 else "1.2",
+                     claim=f"Passaggio {number}", reason="Segnalazione di prova", prova=proof)
+        for number, proof in enumerate(proofs, start=1)
+    ], lesson)
+    write_automatic_documents(lesson)
+    mark_documents_written(lesson)
+    validate_phase(lesson, "review", channel="api")
 
 
 def _worker(args):
@@ -198,6 +268,41 @@ def _worker(args):
     review._validated_review_issues = controlled
     cli_main(["worker", *args])
     return 0
+
+
+def _mock_components() -> None:
+    from rt.core import components
+
+    installed: set[str] = set()
+
+    def status(component_id: str) -> dict:
+        if component_id not in components.VALID_COMPONENT_IDS:
+            raise components.ComponentNotFound("Componente sconosciuto.")
+        meta = components._component_meta(component_id)
+        if component_id in (components.TRANSCRIPTION_ID, components.MACPARAKEET_ID):
+            meta.update(available=True, unavailable_reason=None)
+        ready = component_id in installed
+        return {
+            **meta,
+            "state": "ready" if ready else "not_downloaded",
+            "downloaded_bytes": meta["approx_bytes"] if ready else 0,
+            "percent": 100 if ready else None,
+        }
+
+    def download(component_id: str) -> dict:
+        if not status(component_id)["available"]:
+            raise components.ComponentUnavailable("Componente non disponibile.")
+        installed.add(component_id)
+        return status(component_id)
+
+    def remove(component_id: str) -> dict:
+        installed.discard(component_id)
+        return status(component_id)
+
+    components.get_component = status
+    components.start_download = download
+    components.cancel_download = status  # i download simulati terminano subito
+    components.delete_component = remove
 
 
 def main() -> int:
@@ -233,6 +338,7 @@ def main() -> int:
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump({"base_url": base_url, "token": token, "lessons_root": root}, f)
     print(f"Server e2e su {base_url} (lezioni in {root})", flush=True)
+    _mock_components()
     # Il wrapper appartiene solo al server di prova, non al worker di produzione.
     import rt.api.launcher as launcher
     launcher.worker_command = lambda extra=None: [sys.executable, __file__, "--worker", *(extra or [])]

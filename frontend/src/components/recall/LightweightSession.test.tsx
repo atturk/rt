@@ -238,6 +238,46 @@ describe('LightweightSession', () => {
     expect(screen.queryByText('Valutazione vecchia.')).not.toBeInTheDocument()
   })
 
+  it('ricarica la risposta aperta dopo un errore di rete o uno storico vecchio e ripete solo la conferma fallita', async () => {
+    const askedAt = '2026-12-10T10:00:00'
+    const answer = { question_id: 'q200', answer_text: 'Sotto 22', outcome: 'corretta', evaluation: 'Risposta completa.', correttezza: 95 }
+    const old = { ...answer, answered_at: '2026-12-09T10:00:00', evaluation: 'Valutazione precedente.', correttezza: 30 }
+    const current = { ...answer, answered_at: '2026-12-10T10:01:00' }
+    mockNextMutateAsync.mockResolvedValue({ ...sampleQuestion, id: 'q200', asked_at: askedAt, type: 'mirata' })
+    mockAnswerMutateAsync.mockResolvedValue({ job: { job_id: 'j1' } })
+    mockHistoryRefetch
+      .mockResolvedValueOnce({ isError: true, error: new Error('Connessione interrotta.'), data: { answers: [current] } })
+      .mockResolvedValueOnce({ data: { answers: [old] } })
+      .mockResolvedValueOnce({ data: { answers: [current, old] } })
+    mockSeenMutateAsync.mockRejectedValueOnce(new Error('Connessione interrotta.'))
+    renderSession()
+
+    fireEvent.change(await screen.findByLabelText('Risposta scritta'), { target: { value: 'Sotto 22' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Rispondi' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Valutazione della risposta' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Connessione interrotta.')
+    expect(screen.getByLabelText('Risposta scritta')).toHaveValue('Sotto 22')
+    expect(screen.getByRole('button', { name: 'Rispondi' })).toBeDisabled()
+    expect(screen.queryByTestId('recall-result-card')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ricarica la valutazione' }))
+    expect(await screen.findByText('La valutazione aggiornata manca dalla cronologia.')).toBeVisible()
+    expect(screen.getByLabelText('Risposta scritta')).toHaveValue('Sotto 22')
+    expect(screen.getByTestId('recall-question')).toHaveAttribute('data-question-id', 'q200')
+    expect(mockSeenMutateAsync).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ricarica la valutazione' }))
+    expect(await screen.findByText('Correttezza 95%')).toBeVisible()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Impossibile confermare la lettura.')
+    fireEvent.click(screen.getByRole('button', { name: 'Ricarica la valutazione' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(screen.getByText('Correttezza 95%')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Prossima' })).toBeEnabled()
+    expect(mockHistoryRefetch).toHaveBeenCalledTimes(3)
+    expect(mockSeenMutateAsync.mock.calls).toEqual([['q200'], ['q200']])
+    expect(mockAnswerMutateAsync).toHaveBeenCalledTimes(1)
+  })
+
   it('quiz: il clic sull’alternativa è la risposta e l’esito è quello del server', async () => {
     // Il server rivela la risposta giusta e la spiegazione: /recall/next non le manda.
     mockAnswerMutateAsync.mockResolvedValue({ quiz: {

@@ -731,6 +731,7 @@ test('finite le domande dell’ultima unità: Genera consigliato riprende la ses
     await expect(generation.getByRole('button', { name: 'Genera', exact: true })).toBeVisible()
     for (const button of await generation.getByRole('button').all()) {
       const box = await button.boundingBox()
+      expect(box!.height).toBeGreaterThanOrEqual(44)
       expect(box!.x).toBeGreaterThanOrEqual(0)
       expect(box!.x + box!.width).toBeLessThanOrEqual(390)
       expect(await button.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)

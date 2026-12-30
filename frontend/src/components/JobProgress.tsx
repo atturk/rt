@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 
 import { errorMessage } from '@/api/client'
 import { useWorkers } from '@/api/hooks'
-import { jobFinished, useJobStatus } from '@/api/jobStatus'
+import { jobFinished, useJobStatus, type Job } from '@/api/jobStatus'
 import { MissingModelAction } from '@/components/jobs/LessonConflictAction'
 import { Alert } from '@/components/ui/alert'
 
@@ -26,22 +26,21 @@ export function JobProgress({
   jobId: string
   label: string
   /** Chiamata una volta quando il job finisce: di solito invalida le query toccate dal job. */
-  onFinished?: (state: string) => void
+  onFinished?: (state: string, job: Job) => void
   /** Versione compatta per spazi fissi (es. segnaposto di un'idea in generazione). */
   compact?: boolean
 }) {
   const job = useJobStatus(jobId)
   const workers = useWorkers()
   const notified = useRef<string | null>(null)
-  const finalState = jobFinished(job.data) ? job.data!.state : null
-  useEffect(() => {
-    if (finalState && notified.current !== jobId) {
-      notified.current = jobId
-      onFinished?.(finalState)
-    }
-  }, [finalState, jobId, onFinished])
-  if (job.isError) return <Alert tone="danger">{errorMessage(job.error)}</Alert>
   const data = job.data
+  useEffect(() => {
+    if (data && jobFinished(data) && notified.current !== jobId) {
+      notified.current = jobId
+      onFinished?.(data.state, data)
+    }
+  }, [data, jobId, onFinished])
+  if (job.isError) return <Alert tone="danger">{errorMessage(job.error)}</Alert>
   const state = data?.state ?? 'queued'
   const progress = data?.progress as { phase?: string; message?: string; current?: number; total?: number } | null | undefined
   const percent = progress?.total ? Math.round(((progress.current ?? 0) / progress.total) * 100) : null

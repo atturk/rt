@@ -1,8 +1,9 @@
-import { CheckSquare, ChevronDown, FileText, Plus, Scissors, TriangleAlert, X } from 'lucide-react'
+import { CheckSquare, ChevronDown, Ellipsis, FileText, Plus, Scissors, TriangleAlert, X } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 
 import type { LessonImage } from '@/api/images'
+import { LinkMenuButton } from '@/components/ui/menu'
 import { Tooltip } from '@/components/ui/tooltip'
 import { useMenuPosition } from '@/lib/useMenuPosition'
 import { cn } from '@/lib/utils'
@@ -68,7 +69,7 @@ function UnitChip({
   const tooltipText = title ? `${unitId} ${title}` : unitId
 
   const clearLongPress = () => {
-    if (longPressRef.current) {
+    if (longPressRef.current !== null) {
       clearTimeout(longPressRef.current)
       longPressRef.current = null
     }
@@ -91,7 +92,7 @@ function UnitChip({
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation()
-            if (longPressTriggeredRef.current) {
+            if (e.detail !== 0 && longPressTriggeredRef.current) {
               longPressTriggeredRef.current = false
               return
             }
@@ -107,6 +108,7 @@ function UnitChip({
             longPressTriggeredRef.current = false
             clearLongPress()
             longPressRef.current = setTimeout(() => {
+              longPressRef.current = null
               longPressTriggeredRef.current = true
               onStartMove()
             }, 500)
@@ -119,9 +121,13 @@ function UnitChip({
             e.stopPropagation()
             clearLongPress()
           }}
+          onTouchCancel={(e) => {
+            e.stopPropagation()
+            clearLongPress()
+            longPressTriggeredRef.current = false
+          }}
           className={cn(
-            'inline-flex h-5 shrink-0 cursor-pointer items-center rounded bg-muted px-1.5 font-mono text-[11px] font-semibold leading-none text-foreground transition-colors hover:bg-primary/15 hover:text-primary focus-visible:outline-2 focus-visible:outline-ring',
-            onRemove && 'pr-4',
+            'inline-flex h-5 max-md:h-(--control-size) max-md:min-w-(--control-size) shrink-0 cursor-pointer items-center justify-center rounded-md bg-muted px-1.5 font-mono text-[11px] font-semibold leading-none text-foreground transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-ring',
             flashing && 'rt-unit-chip-flash',
           )}
         >
@@ -131,25 +137,18 @@ function UnitChip({
     </Tooltip>
   )
 
-  if (!onRemove) return chip
+  if (!editable) return chip
 
   return (
-    <span className="group/chip relative inline-flex shrink-0 items-center">
+    <div className="inline-flex shrink-0 items-center">
       {chip}
-      <button
-        type="button"
-        aria-label={`Togli da ${unitId}`}
-        onPointerDown={(e) => e.stopPropagation()}
-        onMouseDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation()
-          onRemove()
-        }}
-        className="absolute right-0.5 flex size-3.5 cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-opacity hover:bg-muted-foreground/20 hover:text-foreground focus:opacity-100 group-hover/chip:opacity-100 group-focus-within/chip:opacity-100"
-      >
-        <X className="size-2.5" aria-hidden />
-      </button>
-    </span>
+      <LinkMenuButton label={`Azioni per l’unità ${unitId}`} icon={Ellipsis} side="top"
+        items={[
+          { label: 'Sposta in…', onSelect: onStartMove },
+          ...(onRemove ? [{ label: `Togli da ${unitId}`, icon: X, onSelect: onRemove }] : []),
+        ]}
+      />
+    </div>
   )
 }
 
@@ -247,22 +246,20 @@ function MediaCell({
       setPopoverOpen(false)
       setPickerState((cur) => (cur?.inPopover ? null : cur))
     }
-    const onKeyDownOutside = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        event.stopPropagation()
-        setPopoverOpen(false)
-        setPickerState((cur) => (cur?.inPopover ? null : cur))
-        overflowRootRef.current?.querySelector('button')?.focus({ preventScroll: true })
-      }
-    }
     document.addEventListener('pointerdown', onPointerDownOutside)
-    document.addEventListener('keydown', onKeyDownOutside, true)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDownOutside)
-      document.removeEventListener('keydown', onKeyDownOutside, true)
-    }
+    return () => document.removeEventListener('pointerdown', onPointerDownOutside)
   }, [popoverOpen])
+
+  useEffect(() => {
+    if (popoverOpen && popoverPos.style.visibility !== 'hidden') {
+      overflowPanelRef.current?.querySelector('button')?.focus({ preventScroll: true })
+    }
+  }, [popoverOpen, popoverPos.host, popoverPos.style.visibility])
+
+  const closePopover = () => {
+    setPopoverOpen(false)
+    setPickerState((cur) => (cur?.inPopover ? null : cur))
+  }
 
   const triggerFlash = useCallback((unitId: string) => {
     setFlashingUnit(unitId)
@@ -310,6 +307,11 @@ function MediaCell({
       : `${fullCaption} ${unitLabel}: vai nel testo`
   }
 
+  const caption = (
+    <Tooltip content={fullCaption}>
+      {trigger => <span {...trigger} className={cn('min-w-0 truncate', view !== 'rows' && 'font-mono')}>{shortCaption}</span>}
+    </Tooltip>
+  )
   const visibleUnits = imageUnits.slice(0, MAX_VISIBLE_CHIPS)
   const hiddenUnits = imageUnits.slice(MAX_VISIBLE_CHIPS)
   const hiddenCount = hiddenUnits.length
@@ -343,7 +345,7 @@ function MediaCell({
             if (!canEditUnits) return
             setPickerState({ mode: 'add', inPopover })
           }}
-          className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border border-dashed border-border text-muted-foreground transition-colors hover:border-foreground/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex size-5 max-md:size-(--control-size) shrink-0 cursor-pointer items-center justify-center rounded-md border border-dashed border-border text-muted-foreground transition-colors hover:border-foreground/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Plus className="size-3" aria-hidden />
         </button>
@@ -351,36 +353,46 @@ function MediaCell({
     </Tooltip>
   )
 
+  const renderUnit = (unitId: string, inPopover: boolean) => (
+    <div key={unitId} className="inline-flex max-w-full flex-wrap items-center gap-1">
+      <UnitChip
+        unitId={unitId}
+        title={unitTitleMap.get(unitId)}
+        flashing={flashingUnit === unitId}
+        editable={canEditUnits}
+        onClick={() => onScrollToMedia?.({ imageName: img.name, unitId })}
+        onStartMove={() => setPickerState({ mode: 'move', fromUnit: unitId, inPopover })}
+        onRemove={inPopover && canEditUnits ? () => onRemoveImageFromUnit?.(img, unitId) : undefined}
+      />
+      {canEditUnits && pickerState?.mode === 'move' && pickerState.inPopover === inPopover && pickerState.fromUnit === unitId && (
+        <UnitPicker
+          mode="move"
+          units={units}
+          currentUnits={imageUnits}
+          fromUnit={unitId}
+          onSelect={(toUnit) => {
+            setPickerState(null)
+            onMoveImageToUnit?.(img, unitId, toUnit)
+          }}
+          onCancel={handleCancelPicker}
+        />
+      )}
+    </div>
+  )
+
   const unitChips = (
     <>
-      {visibleUnits.map((unitId) =>
-        pickerState?.mode === 'move' && !pickerState.inPopover && pickerState.fromUnit === unitId ? (
-          <UnitPicker
-            key={unitId}
-            mode="move"
-            units={units}
-            currentUnits={imageUnits}
-            fromUnit={unitId}
-            onSelect={(toUnit) => {
-              setPickerState(null)
-              onMoveImageToUnit?.(img, unitId, toUnit)
-            }}
-            onCancel={handleCancelPicker}
-          />
-        ) : (
-          <UnitChip
-            key={unitId}
-            unitId={unitId}
-            title={unitTitleMap.get(unitId)}
-            flashing={flashingUnit === unitId}
-            editable={canEditUnits}
-            onClick={() => onScrollToMedia?.({ imageName: img.name, unitId })}
-            onStartMove={() => setPickerState({ mode: 'move', fromUnit: unitId, inPopover: false })}
-          />
-        ),
-      )}
+      {visibleUnits.map((unitId) => renderUnit(unitId, false))}
       {hiddenCount > 0 && (
-        <div ref={overflowRootRef} className="relative inline-flex shrink-0">
+        <div ref={overflowRootRef} className="relative inline-flex shrink-0" onKeyDownCapture={(e) => {
+          if (e.key !== 'Escape' || !popoverOpen) return
+          // Il selettore e il menu chiudono prima il proprio livello.
+          if ((e.target as HTMLElement).closest('[role="combobox"], [role="menu"]')) return
+          e.preventDefault()
+          e.stopPropagation()
+          closePopover()
+          overflowRootRef.current?.querySelector('button')?.focus({ preventScroll: true })
+        }}>
           <Tooltip content={`Altre ${hiddenCount} unità`} side="top" describe={false}>
             {(trigger) => (
               <button
@@ -398,10 +410,11 @@ function MediaCell({
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation()
-                  setPopoverOpen((v) => !v)
+                  if (popoverOpen) closePopover()
+                  else setPopoverOpen(true)
                 }}
                 className={cn(
-                  'inline-flex h-5 shrink-0 cursor-pointer items-center rounded bg-muted px-1.5 font-mono text-[11px] font-semibold leading-none text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+                  'inline-flex h-5 max-md:h-(--control-size) max-md:min-w-(--control-size) shrink-0 cursor-pointer items-center justify-center rounded-md bg-muted px-1.5 font-mono text-[11px] font-semibold leading-none text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
                   flashingInHidden && 'rt-unit-chip-flash',
                 )}
               >
@@ -419,42 +432,15 @@ function MediaCell({
                 data-testid="unit-chips-popover"
                 style={popoverPos.style}
                 onClick={(e) => e.stopPropagation()}
-                onPointerDown={(e) => e.stopPropagation()}
+                onPointerDown={(e) => {
+                  if (!e.currentTarget.contains(e.target as Node)) e.stopPropagation()
+                }}
                 onMouseDown={(e) => e.stopPropagation()}
                 className="fixed z-50 flex max-w-[260px] flex-wrap items-center gap-1.5 rounded-lg border border-border bg-card p-2 shadow-panel"
               >
-                {imageUnits.map((unitId) =>
-                  pickerState?.mode === 'move' && pickerState.inPopover && pickerState.fromUnit === unitId ? (
-                    <UnitPicker
-                      key={unitId}
-                      mode="move"
-                      units={units}
-                      currentUnits={imageUnits}
-                      fromUnit={unitId}
-                      onSelect={(toUnit) => {
-                        setPickerState(null)
-                        onMoveImageToUnit?.(img, unitId, toUnit)
-                      }}
-                      onCancel={handleCancelPicker}
-                    />
-                  ) : (
-                    <UnitChip
-                      key={unitId}
-                      unitId={unitId}
-                      title={unitTitleMap.get(unitId)}
-                      flashing={flashingUnit === unitId}
-                      editable={canEditUnits}
-                      onClick={() => onScrollToMedia?.({ imageName: img.name, unitId })}
-                      onStartMove={() => setPickerState({ mode: 'move', fromUnit: unitId, inPopover: true })}
-                      onRemove={
-                        canEditUnits
-                          ? () => onRemoveImageFromUnit?.(img, unitId)
-                          : undefined
-                      }
-                    />
-                  ),
-                )}
-                {pickerState?.mode === 'add' && pickerState.inPopover ? (
+                {imageUnits.map((unitId) => renderUnit(unitId, true))}
+                {addButton(true)}
+                {pickerState?.mode === 'add' && pickerState.inPopover && (
                   <UnitPicker
                     mode="add"
                     units={units}
@@ -466,15 +452,14 @@ function MediaCell({
                     onAlreadyPresent={handleAlreadyPresent}
                     onCancel={handleCancelPicker}
                   />
-                ) : (
-                  addButton(true)
                 )}
               </div>,
               popoverPos.host,
             )}
         </div>
       )}
-      {pickerState?.mode === 'add' && !pickerState.inPopover ? (
+      {addButton(false)}
+      {pickerState?.mode === 'add' && !pickerState.inPopover && (
         <UnitPicker
           mode="add"
           units={units}
@@ -486,8 +471,6 @@ function MediaCell({
           onAlreadyPresent={handleAlreadyPresent}
           onCancel={handleCancelPicker}
         />
-      ) : (
-        addButton(false)
       )}
     </>
   )
@@ -507,6 +490,7 @@ function MediaCell({
           stopDragPreview()
         }}
         aria-label={ariaLabel}
+        aria-description={!img.descritta ? 'Da descrivere' : undefined}
         aria-pressed={isSelected}
         className={cn(
           'relative w-full rounded-lg border bg-muted overflow-hidden cursor-pointer transition-all',
@@ -524,6 +508,7 @@ function MediaCell({
         onDoubleClick={() => { if (img.url) onOpenViewer(flatIndex) }}
         onTouchStart={() => { if (img.url) startLongPress(flatIndex) }}
         onTouchEnd={cancelLongPress}
+        onTouchCancel={cancelLongPress}
         onTouchMove={cancelLongPress}
       >
         {img.url ? (
@@ -576,16 +561,15 @@ function MediaCell({
           <span
             className="absolute right-1.5 top-1.5 size-2 rounded-full bg-warning pointer-events-none"
             data-testid="undescribed-dot"
-            title="Da descrivere"
             aria-hidden
           />
         )}
       </button>
 
       {view === 'rows' ? (
-        <div className="flex min-w-0 flex-nowrap items-center justify-between gap-2 overflow-hidden text-meta text-muted-foreground tabular-nums">
-          <span className="min-w-0 truncate" title={fullCaption}>{shortCaption}</span>
-          <div className="flex shrink-0 flex-nowrap items-center gap-1">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-meta text-muted-foreground tabular-nums">
+          {caption}
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
             {isUnplaced && (
               <span className="truncate font-medium text-warning">{unplacedLabel}</span>
             )}
@@ -593,12 +577,12 @@ function MediaCell({
           </div>
         </div>
       ) : (
-        <div className="flex min-w-0 flex-nowrap items-center gap-1 overflow-hidden text-meta text-muted-foreground tabular-nums">
-          <span className="min-w-0 truncate font-mono" title={fullCaption}>{shortCaption}</span>
+        <div className="flex min-w-0 flex-wrap items-center gap-1 text-meta text-muted-foreground tabular-nums">
+          {caption}
           {isUnplaced && (
             <span className="min-w-0 truncate font-medium text-warning">{unplacedLabel}</span>
           )}
-          <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-1">
+          <div className="ml-auto flex min-w-0 flex-wrap items-center gap-1">
             {unitChips}
           </div>
         </div>

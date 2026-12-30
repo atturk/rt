@@ -147,3 +147,38 @@ test('scrivere, aspettare il salvataggio e continuare: cursore e posizione dellâ
   await expect(doc.locator('.cm-line', { hasText: 'Prima parte e seconda parte.' })).toHaveCount(1)
   await expect(status(page)).toHaveAttribute('data-status', 'saved', { timeout: 10_000 })
 })
+
+for (const [width, height, size] of [[390, 844, 44], [1280, 800, 34]]) {
+  test(`comandi delle fasi a ${width} px con rapporto di validazione`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await loginViaLink(page)
+    const chir = await lesson(page, 'CHIRURGIA')
+    await page.route(`**/api/v1/lessons/${chir.id}/phases`, async (route) => {
+      const result = await route.fetch()
+      const json = await result.json()
+      await route.fulfill({ response: result, json: { ...json, draft_validation: { valid: false, draft_units_count: 2 } } })
+    })
+    await page.goto(`/lezioni/${chir.id}?panel=dettagli`)
+    const panel = page.getByTestId('lesson-panel')
+    const row = panel.locator('[data-phase-row="rewrite"]')
+    const label = row.getByText('Rielaborazione', { exact: true })
+    const report = row.getByTestId('validation-draft')
+    await report.scrollIntoViewIfNeeded()
+    const controls = row.getByRole('button')
+    await expect(controls).toHaveCount(4)
+    for (const control of await controls.all()) {
+      await expect.poll(async () => {
+        const box = await control.boundingBox()
+        return [Math.round(box!.width), Math.round(box!.height)]
+      }).toEqual([size, size])
+    }
+    const labelBox = (await label.boundingBox())!
+    const reportBox = (await report.boundingBox())!
+    const actionBoxes = await Promise.all(['redo', 'options', 'validate'].map(action => row.getByTestId(`phase-${action}-rewrite`).boundingBox()))
+    expect(labelBox.y).toBeLessThan(reportBox.y + reportBox.height)
+    expect(actionBoxes.every(box => box!.y >= reportBox.y + reportBox.height)).toBe(true)
+    expect(actionBoxes.map(box => box!.x)).toEqual(actionBoxes.map(box => box!.x).sort((a, b) => a - b))
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(await panel.evaluate(el => getComputedStyle(el).getPropertyValue('--rt-panel-width').trim())).toBe('24rem')
+  })
+}

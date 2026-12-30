@@ -67,7 +67,6 @@ const UNITS = [
 let mockSuggestions = false
 let mockEnrichmentElements: EnrichmentElement[] = []
 let mockUnits: typeof UNITS = UNITS
-const mockGenerate = vi.fn()
 const progress = vi.hoisted(() => ({ status: vi.fn(), read: vi.fn() }))
 vi.mock('@/api/studyProgress', () => ({
   useStudyStatus: () => ({ mutate: progress.status, isPending: false }),
@@ -104,7 +103,6 @@ vi.mock('@/api/recall', async (importOriginal) => {
       isPending: false,
       isError: false,
     }),
-    useGenerateForUnits: () => ({ mutate: mockGenerate, isPending: false, isError: false }),
   }
 })
 
@@ -116,13 +114,14 @@ function CurrentLocation() {
 function renderStudy(
   entry: string | { pathname: string; search: string; state: { enter: string } } = '/',
   lessons: Lesson[] = [LESSON],
+  onlyUnits?: string[],
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const makeElement = () => (
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
         <CurrentLocation />
-        <StudyFlow lessons={lessons} back={{ to: '/', label: 'Esci' }} />
+        <StudyFlow lessons={lessons} onlyUnits={onlyUnits} back={{ to: '/', label: 'Esci' }} />
       </MemoryRouter>
     </QueryClientProvider>
   )
@@ -163,6 +162,41 @@ describe('StudyFlow unit navigation', () => {
     expect(screen.getByTestId('study-text')).toHaveAttribute('data-unit-id', '2.1')
     fireEvent.keyDown(window, { key: 'ArrowLeft' })
     expect(screen.getByTestId('study-text')).toHaveAttribute('data-unit-id', '1.2')
+  })
+
+  it('rilegge il job della stessa generazione e apre la Verifica per le unità selezionate', async () => {
+    const accepted = vi.spyOn(api, 'POST').mockResolvedValue({
+      data: { job_id: 'generazione-42' }, response: new Response(null, { status: 202 }),
+    } as never)
+    const jobStatus = vi.fn()
+      .mockResolvedValueOnce({ response: new Response(null, { status: 503 }) })
+      .mockResolvedValueOnce({ data: { state: 'succeeded' }, response: new Response() })
+    const issues = {
+      pending: 1, total: 1, review_complete: false,
+      items: [{ issue: { id: 'sci_1', unit_id: '2.1' }, decision: null, needs_reconfirmation: false }],
+    }
+    vi.spyOn(api, 'GET').mockImplementation((path, options) => {
+      if (path === '/api/v1/jobs/{job_id}') return jobStatus(options)
+      const data = path === '/api/v1/lessons/{lesson_id}/issues' ? issues : {}
+      return Promise.resolve({ data, response: new Response() } as never)
+    })
+
+    renderStudy('/studio/lezione/1?parte=2.1', [LESSON], ['2.1'])
+    fireEvent.click(screen.getByRole('button', { name: 'Genera le domande' }))
+    const readAgain = await screen.findByRole('button', { name: 'Rileggi lo stato' })
+    expect(screen.getByTestId('study-no-questions')).toHaveTextContent('(2.1)')
+    expect(screen.queryByText('Genero le domande…')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Genera le domande' })).toBeNull()
+    fireEvent.click(readAgain)
+
+    expect(await screen.findByRole('link', { name: /^Verifica$/ })).toHaveAttribute('href', '/lezioni/1?panel=verifica&review_unit=2.1')
+    expect(accepted).toHaveBeenCalledExactlyOnceWith('/api/v1/lessons/{lesson_id}/recall/generate', expect.objectContaining({
+      body: expect.objectContaining({ unit_ids: ['2.1'] }),
+    }))
+    expect(jobStatus).toHaveBeenCalledTimes(2)
+    for (const [options] of jobStatus.mock.calls) {
+      expect(options).toEqual({ params: { path: { job_id: 'generazione-42' } } })
+    }
   })
 
   it('un’unità inesistente ignora anche l’azione e conserva l’ingresso precedente', () => {

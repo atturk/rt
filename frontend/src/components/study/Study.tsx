@@ -168,6 +168,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const planReady = Boolean(onlyUnits) || planQuery.isFetched || planQuery.isError
   // Le unità della lezione nell'ordine: con onlyUnits quelle della parte.
   const [units, setUnits] = useState<StudyUnit[] | null>(null)
+  const reloadUnits = useCallback(() => setUnits(null), [])
   const loaded = study.data && study.data.id === lesson?.id ? study.data : null
   const settingsQuery = useSettings()
   const customStatuses = useMemo(() => (settingsQuery.data?.stati_studio as CustomStudyStatus[]) ?? [], [settingsQuery.data])
@@ -916,7 +917,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   if (units.length === 0 || !unit || !live || none) {
     return (
       <StudyShell title={title} back={studyBack}>
-        {onlyUnits ? <NoQuestionsYet lessonId={lesson!.id} units={units.length ? units.map((u) => u.id) : onlyUnits} onReady={() => setUnits(null)} /> : (
+        {onlyUnits ? <NoQuestionsYet lessonId={lesson!.id} units={units.length ? units.map((u) => u.id) : onlyUnits} onReady={reloadUnits} /> : (
           <div className="flex flex-col items-start gap-4">
             <p className="text-body text-muted-foreground">Questa lezione non ha unità da studiare.</p>
             {lessonIndex + 1 < lessons.length && <Button onClick={advance}>Lezione successiva</Button>}
@@ -1064,12 +1065,13 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
           zenMinHeight={zenMinHeight}
           banner={
             showIssuesBanner && !zenActive && !speedReading ? (
-              <div
+              <Alert
+                tone="warning"
                 data-testid="study-pending-issues-banner"
-                className="flex items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-900 dark:text-amber-200"
+                className="flex items-center justify-between gap-3 px-4"
               >
                 <div className="flex items-center gap-2">
-                  <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+                  <AlertTriangle className="size-4 shrink-0" aria-hidden />
                   <span>
                     {openIssuesCount} {openIssuesCount === 1 ? 'punto da verificare' : 'punti da verificare'}
                   </span>
@@ -1080,8 +1082,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
                 >
                   Apri Verifica
                 </Link>
-                <IconButton label="Chiudi l'avviso" icon={X} onClick={() => setIssuesBannerDismissed(openIssuesCount)} className="-my-1 size-7 min-w-7" data-testid="study-pending-issues-dismiss" />
-              </div>
+                <IconButton label="Chiudi l'avviso" icon={X} onClick={() => setIssuesBannerDismissed(openIssuesCount)} data-testid="study-pending-issues-dismiss" />
+              </Alert>
             ) : undefined
           }
           zenBar={zenActive ? <ZenHeader title={`${unit.id} ${unit.title}`} settings={zenSettings} onSettings={setZenSettings} onExit={toggleZen}
@@ -1562,8 +1564,8 @@ function Dots({
           {hasPending && (
             <span
               data-testid="unit-pending-marker"
-              title="Punto da verificare"
-              className="absolute -top-1.5 left-1/2 -translate-x-1/2 size-1.5 rounded-full bg-amber-500 ring-1 ring-background"
+              aria-hidden
+              className="absolute -top-1.5 left-1/2 -translate-x-1/2 size-1.5 rounded-full bg-warning ring-1 ring-background"
             />
           )}
         </button>}</Tooltip>
@@ -1593,15 +1595,57 @@ function clipToRoot(range: Range, root: HTMLElement): Range | null {
   return clipped.collapsed ? null : clipped
 }
 
+/** Lettura del paragrafo dal riepilogo, con le preferenze dello Studio. */
+export function ReviewReading({ lessonId, unitId, onBack }: { lessonId: number; unitId: string; onBack: () => void }) {
+  const study = useStudyLesson(lessonId)
+  const [prefs] = useRsvpPrefs()
+  const [zen] = useStudyZen()
+  const [margins] = useZenMargins()
+  const [scale] = useStudyTextScale()
+  const [font] = useStudyFont()
+  const setZenLayout = useZenLayout()
+  const root = useRef<HTMLDivElement>(null)
+  const unit = study.data?.units.find(item => item.id === unitId)
+
+  useLayoutEffect(() => {
+    root.current?.focus()
+  }, [])
+  useLayoutEffect(() => {
+    setZenLayout({ active: zen || prefs.irlen !== null, tint: prefs.irlen })
+    return () => setZenLayout({ active: false, tint: null })
+  }, [setZenLayout, zen, prefs.irlen])
+
+  return (
+    <div ref={root} tabIndex={-1} className="min-h-dvh outline-none">
+      <PageHeader title="Rileggi il paragrafo" back={{ onClick: onBack, label: 'Torna al riepilogo' }} />
+      <div
+        className="mx-auto w-full max-w-(--reading-width) px-4 py-6"
+        style={zen && margins !== null ? { maxWidth: 'none', paddingInline: `max(18px, ${margins}vw)` } : undefined}
+      >
+        {study.isError && (
+          <Alert tone="danger" className="flex flex-wrap items-center justify-between gap-2">
+            Impossibile caricare il paragrafo.
+            <Button variant="outline" size="sm" className="min-h-(--control-size)" onClick={() => void study.refetch()}>Riprova</Button>
+          </Alert>
+        )}
+        {study.isPending && <ReadingSkeleton />}
+        {unit && <UnitText lessonId={lessonId} unit={unit} titleId="recall-reading-unit-title" highlightMode={null} textScale={scale} fontFamily={studyFontStack(font)} />}
+        {study.isSuccess && !unit && <Alert tone="warning">Paragrafo non ritrovato.</Alert>}
+      </div>
+    </div>
+  )
+}
+
 /** Testo dell'unità: HTML sanificato dall'API, immagini della lezione e formule. */
-export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1, fontFamily, prediction }: {
+export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1, fontFamily, prediction, titleId = 'study-unit-title' }: {
   /** Previsione fatta sulla prima pagina: si guarda accanto al titolo, non si rifà da qui. */
   prediction?: StudyPrediction
+  titleId?: string
   lessonId: number
   unit: StudyUnit
   highlightMode: HighlightMode
   /** Il testo è pronto (formule disegnate): evidenziatore e lettura veloce lo usano. */
-  onReady: (root: HTMLElement | null) => void
+  onReady?: (root: HTMLElement | null) => void
   textScale?: number
   /** Stack CSS del font scelto in Impostazioni › Testo dello Studio (titolo e testo). */
   fontFamily?: string
@@ -1639,11 +1683,11 @@ export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1
     }, () => undefined).finally(() => {
       // Anche se il motore delle formule non si carica, il testo resta usabile.
       if (!alive) return
-      onReady(root)
+      onReady?.(root)
     })
     return () => {
       alive = false
-      onReady(null)
+      onReady?.(null)
     }
   }, [unit.html, onReady])
 
@@ -1676,7 +1720,7 @@ export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1
     const sel = window.getSelection(), root = ref.current
     if (!root || !sel?.rangeCount || sel.isCollapsed) return
     const rawRange = sel.getRangeAt(0)
-    const titleEl = document.getElementById('study-unit-title')
+    const titleEl = document.getElementById(titleId)
     const includesTitle = Boolean(rawRange && titleEl && rawRange.intersectsNode(titleEl))
 
     if (includesTitle) {
@@ -1705,9 +1749,9 @@ export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1
   }
 
   return (
-    <section aria-labelledby="study-unit-title" data-testid="study-unit" onCopy={handleCopy} style={fontFamily ? { fontFamily } : undefined}>
+    <section aria-labelledby={titleId} data-testid="study-unit" onCopy={handleCopy} style={fontFamily ? { fontFamily } : undefined}>
       <div className="mb-3.5 flex items-start gap-3">
-        <h2 id="study-unit-title" className="min-w-0 flex-1 text-heading font-semibold leading-snug">{unit.id} {unit.title}</h2>
+        <h2 id={titleId} className="min-w-0 flex-1 text-heading font-semibold leading-snug">{unit.id} {unit.title}</h2>
         {prediction && <PredictionChip prediction={prediction} />}
       </div>
       <div
@@ -1810,23 +1854,30 @@ function NoQuestionsYet({ lessonId, units, onReady }: { lessonId: number; units:
   )
   const hasPending = units.some(u => pendingUnitIds.has(u))
   const targetUnit = units.find(u => pendingUnitIds.has(u)) || units[0]
-  const [readyBlocked, setReadyBlocked] = useState(false)
+  const succeeded = job.data?.state === 'succeeded'
 
   useEffect(() => {
-    if (!done) return
-    if (job.data?.state === 'succeeded' && hasPending) {
-      // oxlint-disable-next-line react/set-state-in-effect
-      setReadyBlocked(true)
-    }
+    if (!succeeded || issuesQuery.isPending || hasPending) return
     void client.invalidateQueries({ queryKey: recallKeys.all(lessonId) }).then(onReady)
-  }, [done, job.data?.state, hasPending, client, lessonId, onReady])
+  }, [succeeded, issuesQuery.isPending, hasPending, client, lessonId, onReady])
 
   return (
     <div className="flex flex-col items-start gap-4" data-testid="study-no-questions">
       <p className="text-body">Nessuna domanda su {units.length === 1 ? 'questa unità' : 'queste unità'} ({units.join(', ')}).</p>
-      {jobId && !done ? (
-        <p role="status" className="text-meta text-muted-foreground">Genero le domande…</p>
-      ) : readyBlocked ? (
+      {jobId && !done && job.isError ? (
+        <Alert tone="warning" className="flex flex-wrap items-center gap-2">
+          <p>Impossibile leggere lo stato della generazione.</p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-(--control-size) text-foreground"
+            disabled={job.isFetching}
+            onClick={() => void job.refetch({ cancelRefetch: false })}
+          >
+            Rileggi lo stato
+          </Button>
+        </Alert>
+      ) : succeeded && hasPending ? (
         <Alert tone="warning" data-testid="recall-blocked-by-review">
           Domande pronte: compariranno quando avrai deciso le segnalazioni della{' '}
           <Link
@@ -1837,6 +1888,10 @@ function NoQuestionsYet({ lessonId, units, onReady }: { lessonId: number; units:
           </Link>
           .
         </Alert>
+      ) : jobId && (!done || succeeded) ? (
+        <p role="status" className="text-meta text-muted-foreground">
+          {succeeded ? 'Carico le domande…' : 'Genero le domande…'}
+        </p>
       ) : (
         <Button onClick={() => generate.mutate({ unitIds: units }, { onSuccess: (accepted) => setJobId(accepted.job_id) })} disabled={generate.isPending}>
           Genera le domande
@@ -1931,11 +1986,9 @@ function UnitIndexMenu({
                   <StudyStatusIcon status={u.status} />
                   {hasPending && (
                     <span
-                      title="Punto da verificare"
-                      aria-label="Punto da verificare"
                       data-testid="unit-menu-pending-marker"
-                      className="size-2 rounded-full bg-amber-500 shrink-0"
-                    />
+                      className="size-2 rounded-full bg-warning shrink-0"
+                    ><span className="sr-only">Punto da verificare</span></span>
                   )}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{u.id} {u.title}</span>

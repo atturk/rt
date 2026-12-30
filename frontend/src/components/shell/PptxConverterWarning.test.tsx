@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useConverters } from '@/api/converters'
+import * as archive from '@/api/archive'
+import { componentsKeys } from '@/api/components'
+import { convertersKeys, useConverters } from '@/api/converters'
 import { api } from '@/api/client'
 import { SourcesSection } from '@/components/lesson/panels/SourcesSection'
 import { NewLessonDialog } from '@/components/lessons/NewLessonDialog'
@@ -40,11 +42,14 @@ function wrap(ui: React.ReactElement, client?: QueryClient) {
     new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     })
-  return render(
-    <QueryClientProvider client={qc}>
-      <MemoryRouter>{ui}</MemoryRouter>
-    </QueryClientProvider>,
-  )
+  return {
+    ...render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>{ui}</MemoryRouter>
+      </QueryClientProvider>,
+    ),
+    client: qc,
+  }
 }
 
 describe('PptxConverterWarning', () => {
@@ -141,20 +146,29 @@ describe('PptxConverterWarning', () => {
       return Promise.resolve({ data: [], error: undefined, response: new Response('[]', { status: 200 }) } as never)
     })
 
-    const { unmount } = wrap(<NewLessonDialog open onClose={vi.fn()} />)
-    await waitFor(() => expect(api.GET).toHaveBeenCalledWith('/api/v1/system/converters'))
-    await new Promise((r) => setTimeout(r, 0))
+    let finishDigest!: (sha: string) => void
+    const digest = new Promise<string>((resolve) => { finishDigest = resolve })
+    const facts = vi.spyOn(archive, 'fileFacts').mockImplementation(async () => {
+      await digest
+      return { entry: null, pagine_totali: null, estrai: null }
+    })
+    const { client, unmount } = wrap(<NewLessonDialog open onClose={vi.fn()} />)
+    await waitFor(() => expect(client.getQueryState(convertersKeys.all)?.status).toBe('success'))
     const pptx = new File(['slide'], 'lezione.pptx')
     fireEvent.change(screen.getByLabelText('Audio o pacchetto della lezione'), { target: { files: [pptx] } })
     expect(screen.getByRole('button', { name: 'Continua comunque' })).toBeInTheDocument()
     expect(screen.queryByText('lezione.pptx')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Continua comunque' }))
-    expect(screen.getByText('lezione.pptx')).toBeInTheDocument()
+    expect(screen.getByTestId('materials-list')).toHaveTextContent('lezione.pptx')
+    await waitFor(() => expect(facts).toHaveBeenCalledTimes(1))
+    expect(facts.mock.calls[0][0]).toBe(pptx)
     unmount()
+    await act(async () => {
+      finishDigest('impronta-di-prova')
+      await facts.mock.results[0].value
+    })
 
-    wrap(<SourcesSection lessonId={42} />)
-    await waitFor(() => expect(api.GET).toHaveBeenCalledWith('/api/v1/system/converters'))
-    await new Promise((r) => setTimeout(r, 0))
+    wrap(<SourcesSection lessonId={42} />, client)
     const input = document.querySelector('input[accept*=".pptx"]') as HTMLInputElement
     fireEvent.change(input, { target: { files: [new File(['slide'], 'altro.pptx')] } })
     expect(screen.getByRole('button', { name: 'Continua comunque' })).toBeInTheDocument()
@@ -178,18 +192,22 @@ describe('PptxConverterWarning', () => {
       }
       return Promise.resolve({ data: {}, response: new Response('{}', { status: 200 }) } as never)
     })
-    const post = vi.spyOn(api, 'POST')
+    const post = vi.spyOn(api, 'POST').mockResolvedValue({
+      data: { id: 'libreoffice', state: 'downloading', percent: 37 },
+      response: new Response('{}', { status: 202 }),
+    } as never)
     const onProceed = vi.fn()
-    const { container } = wrap(<GuardHarness onProceed={onProceed} />)
+    const { client, container } = wrap(<GuardHarness onProceed={onProceed} />)
     await waitFor(() => expect(container.querySelector('[data-converters-ready="yes"]')).not.toBeNull())
-    await waitFor(() => {
-      fireEvent.click(screen.getByRole('button', { name: 'Aggiungi PPTX' }))
-      expect(screen.getByTestId('pptx-converter-coming')).toHaveTextContent('(37%): sarà pronto a breve')
-    })
+    await waitFor(() => expect(client.getQueryState(componentsKeys.all)?.status).toBe('success'))
+    fireEvent.click(screen.getByRole('button', { name: 'Aggiungi PPTX' }))
+    expect(await screen.findByTestId('pptx-converter-coming')).toHaveTextContent('(37%): sarà pronto a breve')
     expect(screen.getByTestId('pptx-converter-coming')).toHaveTextContent('Impostazioni › Lavorazione delle lezioni › Componenti')
     expect(screen.queryByText(/LibreOffice \(gratuito\)/i)).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Continua' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continua' })) })
     expect(onProceed).toHaveBeenCalledTimes(1)
-    expect(post).not.toHaveBeenCalled()
+    expect(post).not.toHaveBeenCalledWith('/api/v1/components/{component_id}/download', expect.objectContaining({
+      params: expect.objectContaining({ path: expect.objectContaining({ component_id: 'libreoffice' }) }),
+    }))
   })
 })

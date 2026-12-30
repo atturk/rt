@@ -30,6 +30,10 @@ Un pallino su **Lavorazione delle lezioni** indica che manca un componente; su *
 
 Qui configuri come nascono le domande. Come si usano lo trovi in [Domande](/guida/domande) e [Ripasso](/guida/ripasso).
 
+### Ripasso
+
+- **Riepilogo a fine ripasso**: accendilo per ritrovare le risposte da rivedere e i dubbi sul testo. È spento all'inizio.
+
 ### Regole imparate dai tuoi voti
 
 - **Usa i voti per migliorare le domande**: quando voti una domanda nel ripasso, RT aggiorna le regole di quella materia.

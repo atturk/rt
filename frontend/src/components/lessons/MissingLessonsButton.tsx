@@ -30,12 +30,12 @@ export function MissingLessonsButton({
   if (!items.length) return null
 
   return (
-    <div ref={ref} className="relative inline-flex items-center">
+    <div ref={ref} className="inline-flex items-center">
       <IconButton
         icon={TriangleAlert}
         label={items.length === 1 ? '1 lezione mancante' : `${items.length} lezioni mancanti`}
         aria-expanded={open}
-        className="size-5 min-h-5 min-w-5 text-warning [&_svg]:size-3.5"
+        className="text-warning [&_svg]:size-3.5"
         onClick={() => setOpen((value) => !value)}
         data-testid="missing-lessons-button"
       />
@@ -44,7 +44,7 @@ export function MissingLessonsButton({
           role="region"
           aria-label="Lezioni mancanti"
           data-testid="missing-lessons-popup"
-          className="absolute left-0 top-full z-50 mt-1 min-w-[280px] max-w-[360px] rounded-lg border border-border bg-card p-2 shadow-panel normal-case tracking-normal"
+          className="absolute left-0 top-full z-50 mt-1 w-full max-w-[360px] rounded-lg border border-border bg-card p-2 shadow-panel normal-case tracking-normal"
         >
           <ul className="flex max-h-64 flex-col gap-1.5 overflow-auto text-meta">
             {items.map((item) => {

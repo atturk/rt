@@ -326,6 +326,7 @@ export function PhasesSection({ settings }: { settings: Settings }) {
               type="button"
               variant="outline"
               size="sm"
+              className="h-(--control-size)"
               onClick={() => document.getElementById('connessioni')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
             >
               Vai alle connessioni
@@ -342,7 +343,7 @@ export function PhasesSection({ settings }: { settings: Settings }) {
 const BATCH_INELIGIBLE_PHASES = new Set(['image_description', 'enrichment_image'])
 
 /** Connessione 1/3, modello 2/3, Prova a icona. */
-const PHASE_GRID = '@lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_2.25rem]'
+const PHASE_GRID = '@lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_var(--control-size)]'
 
 export function PhaseRows({ settings, hideJobs, showTemperature = true }: { settings: Settings; hideJobs?: ReadonlySet<string>; showTemperature?: boolean }) {
   return (
@@ -487,7 +488,7 @@ function PhaseRow({ phase, connections, showTemperature }: { phase: Phase; conne
           <Select
             id={`fase-${phase.job}-connessione`}
             aria-label="Connessione"
-            className="w-full"
+            className="h-(--control-size) min-h-(--control-size) w-full max-md:[&_button]:size-(--control-size)"
             value={connection}
             onChange={(e) => handleConnectionChange(e.target.value)}
           >
@@ -536,7 +537,7 @@ function PhaseRow({ phase, connections, showTemperature }: { phase: Phase; conne
             vision={phase.job === 'image_description' || phase.job === 'enrichment_judge'}
             iconOnly
             className="contents"
-            buttonClassName="justify-self-end @lg:justify-self-auto"
+            buttonClassName="size-(--control-size) justify-self-end @lg:justify-self-auto"
             resultClassName="@lg:col-span-3"
           />
         ) : (
@@ -1104,6 +1105,7 @@ export function NewConnectionForm({
   variant?: 'default' | 'wizard'
   existingNames?: string[]
 }) {
+  const serviceGroup = useId()
   const create = useCreateConnection()
   const verify = useVerifyConnectionKey()
   const [name, setName] = useState('')
@@ -1216,30 +1218,31 @@ export function NewConnectionForm({
 
     return (
       <form className="flex flex-col gap-4" onSubmit={submit} aria-label="Nuova connessione">
-        <div className="flex flex-col gap-2">
-          <span className="text-body font-medium text-foreground">Servizio</span>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4" role="radiogroup" aria-label="Servizio">
-            {WIZARD_SERVICES.map((svc) => {
-              const selected = provider === svc.value
-              return (
-                <button
-                  key={svc.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => selectProvider(svc.value)}
-                  className={cn(
-                    'flex min-h-16 flex-col items-start justify-center gap-1 rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer',
-                    selected ? 'border-foreground bg-muted/60 font-semibold' : 'border-border bg-card hover:bg-muted/30',
-                  )}
-                >
+        <fieldset className="min-w-0">
+          <legend className="mb-2 text-body font-medium text-foreground">Servizio</legend>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {WIZARD_SERVICES.map((svc) => (
+              <label key={svc.value} className="relative cursor-pointer">
+                <input
+                  type="radio"
+                  name={serviceGroup}
+                  value={svc.value}
+                  checked={provider === svc.value}
+                  onChange={() => selectProvider(svc.value)}
+                  className="peer sr-only"
+                />
+                <span className={cn(
+                  'flex min-h-16 h-full flex-col items-start justify-center gap-1 rounded-lg border px-3 py-2 text-left transition-colors',
+                  'border-border bg-card hover:bg-muted/30 peer-checked:border-foreground peer-checked:bg-muted/60 peer-checked:font-semibold',
+                  'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring',
+                )}>
                   <span className="text-body leading-tight text-foreground">{svc.label}</span>
                   {svc.badge && <Badge tone={svc.badge.tone}>{svc.badge.text}</Badge>}
-                </button>
-              )
-            })}
+                </span>
+              </label>
+            ))}
           </div>
-        </div>
+        </fieldset>
 
         {showAdvancedFields && (
           <div className="divide-y divide-border/60 rounded-lg border">

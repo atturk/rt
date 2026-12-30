@@ -20,6 +20,7 @@ import type {
   CalendarWeekSummary,
 } from '@/api/calendar'
 import { IconButton } from '@/components/ui/icon-button'
+import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
 import { getSubjectColor } from './subjectColor'
 import { computePopupStyle } from './popupPosition'
@@ -352,11 +353,13 @@ export function DayMenuPopup({
   anchor,
   onClose,
   onSetDayState,
+  onPrepareLessons,
 }: {
   day: CalendarDayView
   anchor: PopupAnchor
   onClose: () => void
   onSetDayState: (status: string) => void
+  onPrepareLessons?: () => void
 }) {
   const popupRef = useRef<HTMLDivElement>(null)
 
@@ -433,6 +436,7 @@ export function DayMenuPopup({
           }}
         />
       </div>
+      {onPrepareLessons && <Button variant="outline" className="h-(--control-size)" onClick={onPrepareLessons}>Prepara lezioni</Button>}
     </div>
   )
 }

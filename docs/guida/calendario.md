@@ -86,6 +86,14 @@ RT collega da solo una lezione a un'ora quando hanno la stessa data, la stessa m
 
 Clic sul nome del giorno in cima alla colonna: **Non seguita**, **Da saltare**, **Annullata** valgono per tutte le ore del giorno. **Come da orario** toglie lo stato del giorno.
 
+## Preparare più lezioni
+
+Apri **Prepara lezioni** dal menu del giorno o sopra l’elenco delle ore in vista **Giorno**.
+
+1. Aggiungi le registrazioni. Con **Parti della stessa lezione** scegli un’ora e ordina i file.
+2. Con **Lezioni diverse** scegli un’ora per ogni registrazione. Se più file appartengono alla stessa ora, spunta **Parti della stessa lezione** per quell’ora.
+3. Premi **Rivedi abbinamenti** e controlla ore, file ed esclusi. La lavorazione parte quando confermi con **Accoda**.
+
 ## Vista Anno
 
 Una riga per settimana, divise per mese. Le ore hanno il colore della materia, più chiaro nelle settimane future. Grigio vuol dire annullata, bordo rosso non seguita. La settimana di oggi ha il bordo nero.
@@ -108,5 +116,6 @@ Importando puoi scegliere **Solo in un periodo** (**Dal**, **Al**). Se l'orario 
 
 - **Un'ora resta «Non seguita» anche se hai la lezione.** Data, materia o ora di inizio della lezione non coincidono con l'ora. Apri l'ora e usa **Collega una lezione**.
 - **Gli stati sono grigi e non si cliccano.** L'ora ha già una lezione: resta **Seguita**. Usa **Scollega lezione** se il collegamento è sbagliato.
+- **Alcune registrazioni sono escluse.** Premi **Rivedi gli esclusi** per cambiare ora o sostituire un file. Se due parti hanno lo stesso nome, rinomina un file prima di aggiungerlo di nuovo.
 - **In modifica vedi «Fuori dall'intervallo scelto».** Stai guardando una settimana che non fa parte dell'intervallo: torna a una settimana scelta o cambia l'intervallo.
 - **«Il file non contiene un orario valido» o «Il file supera 1 MB».** Il file non è un `.rtcal` di RT.

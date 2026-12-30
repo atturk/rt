@@ -3,6 +3,24 @@ import path from 'node:path'
 import { expect } from '@playwright/test'
 import { test, apiGet, authHeaders, loginViaLink, serverState } from './support'
 
+test('il titolo e le gravità restano leggibili nel pannello Verifica', async ({ page }) => {
+  await loginViaLink(page)
+  const [lesson] = await apiGet<{ id: number }[]>(page.request, '/lessons?materia=FARMACOLOGIA')
+  await page.goto(`/lezioni/${lesson.id}?panel=verifica`)
+  const panel = page.getByTestId('lesson-panel')
+  const unit = panel.getByTestId('review-unit-issues').first()
+  const title = unit.getByRole('button', { name: /Unità Didattica/ }).locator('span').first()
+  const dots = unit.getByRole('group', { name: /segnalazioni da decidere/ })
+  await expect(title).toBeVisible()
+  await expect(dots.getByRole('img')).toHaveCount(10)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const element of [panel, title, dots]) {
+      expect(await element.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    }
+  }
+})
+
 test('revisione decisa: documento aggiornato automaticamente', async ({ page }) => {
   test.setTimeout(150_000)
   await loginViaLink(page)
@@ -104,7 +122,7 @@ test('tutto verificato: nessuna unità mancante e la ri-verifica globale parte s
   await page.getByRole('menuitem', { name: 'Riesegui tutta la lezione' }).click()
   expect((await launched).postDataJSON()).toMatchObject({ type: 'run_phase', phase: 'review', force: true })
   await expect(panel.getByRole('group', { name: /Riesegui/ })).toHaveCount(0)
-  await expect.poll(async () => (await apiGet<{ state: string }[]>(page.request, `/jobs?lesson_id=${lesson.id}&limit=1`))[0].state).toBe('succeeded')
+  await expect.poll(async () => (await apiGet<{ state: string }[]>(page.request, `/jobs?lesson_id=${lesson.id}&limit=1`))[0]?.state).toBe('succeeded')
 })
 
 test('l’elenco resta per unità dopo il ricaricamento e conserva l’ordine', async ({ page }) => {

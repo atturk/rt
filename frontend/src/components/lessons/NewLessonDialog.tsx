@@ -4,6 +4,7 @@ import { EMPTY_SELECTION, clickSelection, reconcileSelection, selectAllSelection
 import { ExtractOptions, NotaControl, OptionGroup, PagesOptions, ReliabilityOptions, SourceBadges, UseOptions } from '@/components/sources/SourceControls'
 import { MaterialThumbnail, SourcePreview } from '@/components/sources/SourcePreview'
 import { fileFacts, type SourceOptions } from '@/api/archive'
+import { fileIdentity } from '@/lib/fileIdentity'
 import { createPdfSession } from '@/lib/pdf'
 import { defaultGuide, defaultOptions, hasPages, selectionReasons, useSourceDefaults } from '@/lib/sourceDefaults'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -48,8 +49,10 @@ import { JobProgress } from '@/components/JobProgress'
 import { AudioOrder } from '@/components/lessons/AudioOrder'
 import { ImportConflicts } from '@/components/lessons/ImportConflicts'
 import { MergeAudioToggle } from '@/components/lessons/MergeAudioToggle'
+import { createPdfInputs } from './pdfInputs'
 import { ProgressBar } from '@/components/jobs/JobParts'
 import { Alert } from '@/components/ui/alert'
+import { Tooltip } from '@/components/ui/tooltip'
 import { SetupIncompleteNotice } from '@/components/settings/SetupIncompleteNotice'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
@@ -229,11 +232,11 @@ const softFieldDanger = 'border-danger focus-within:border-danger'
 const softLabel = 'text-[11px] leading-none text-muted-foreground'
 const softInput =
   'w-full min-w-0 border-0 bg-transparent p-0 text-body text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-50'
-const pillField =
-  'inline-flex h-10 cursor-text items-center gap-2 rounded-full border-[1.5px] border-transparent bg-muted px-3.5 transition-[background-color,border-color,box-shadow] focus-within:border-link focus-within:bg-card focus-within:shadow-[0_0_0_4px_var(--primary)] motion-reduce:transition-none'
-const pillInput = 'border-0 bg-transparent p-0 text-body tabular-nums text-foreground outline-none disabled:opacity-50'
+const dateTimeField =
+  'inline-flex h-(--control-size) max-w-full cursor-text items-center gap-2 rounded-lg border-[1.5px] border-transparent bg-muted px-3.5 transition-[background-color,border-color,box-shadow] focus-within:border-link focus-within:bg-card focus-within:shadow-[0_0_0_4px_var(--primary)] motion-reduce:transition-none'
+const dateTimeInput = 'min-w-0 border-0 bg-transparent p-0 text-body tabular-nums text-foreground outline-none disabled:opacity-50'
 const quickChip =
-  'inline-flex h-7 max-w-full cursor-pointer items-center truncate rounded-full bg-muted px-2.5 text-meta text-foreground transition-colors hover:bg-primary hover:text-primary-foreground disabled:opacity-50'
+  'inline-flex h-(--control-size) max-w-full cursor-pointer items-center truncate rounded-full bg-muted px-2.5 text-meta text-foreground transition-colors hover:bg-primary hover:text-primary-foreground disabled:opacity-50'
 
 /**
  * Popup Nuova lezione (4.2.5 con wireframe RT-import.html):
@@ -291,7 +294,8 @@ export function NewLessonDialog({
   const [zipFiles, setZipFiles] = useState<File[]>([])
   const [selectedPrimaryMaterialName, setPrimaryMaterialName] = useState<string | null>(null)
   const [sourceDefaults] = useSourceDefaults()
-  const pdfSession = useMemo(() => (open ? createPdfSession() : null), [open])
+  const [pdfInputs] = useState(createPdfInputs)
+  const pdfSession = useMemo(() => (open ? createPdfSession(undefined, pdfInputs.read) : null), [open, pdfInputs])
   useEffect(() => {
     if (!pdfSession) return
     return () => pdfSession.destroyAll()
@@ -300,17 +304,19 @@ export function NewLessonDialog({
   useEffect(() => {
     const previous = prevMaterialFilesRef.current
     prevMaterialFilesRef.current = materialFiles
-    if (!pdfSession) return
     const currentSet = new Set(materialFiles)
     for (const file of previous) {
-      if (!currentSet.has(file)) pdfSession.releaseFile(file)
+      if (!currentSet.has(file)) {
+        pdfSession?.releaseFile(file)
+        pdfInputs.release(file)
+      }
     }
-  }, [materialFiles, pdfSession])
+  }, [materialFiles, pdfSession, pdfInputs])
 
   const facts = useQueries({
     queries: materialFiles.map((file) => ({
-      queryKey: ['file-facts', file.name, file.size, file.lastModified],
-      queryFn: () => fileFacts(file),
+      queryKey: ['file-facts', fileIdentity(file)],
+      queryFn: () => fileFacts(file, pdfInputs.digest(file)),
       staleTime: Infinity,
       retry: false,
     })),
@@ -504,6 +510,10 @@ export function NewLessonDialog({
         setNotice(null)
         setAudioFiles([])
         setMaterialFiles([])
+        setMaterialOptions({})
+        setPendingMarks({})
+        setPrimaryMaterialName(null)
+        setSelection(EMPTY_SELECTION)
         setProblem(null)
         setZipJob(null)
         setUploadError(null)
@@ -528,6 +538,7 @@ export function NewLessonDialog({
       )
 
       const apply = () => {
+        mats.forEach(pdfInputs.register)
         setZipFiles([])
         setAudioFiles((prev) => [...prev, ...sortedAuds])
         setMaterialFiles((prev) => [...prev, ...mats])
@@ -538,7 +549,7 @@ export function NewLessonDialog({
       }
       guardPptxFiles(mats, apply)
     },
-    [busy, audioFiles, materialFiles, guardPptxFiles],
+    [busy, audioFiles, materialFiles, guardPptxFiles, pdfInputs],
   )
 
   // Ogni nuovo gruppo di file (anche aperto dal Finder con la finestra già aperta) si carica una volta.
@@ -559,6 +570,7 @@ export function NewLessonDialog({
     }
     const { fresh, repeated } = withoutRepeated(chosen.filter(isMaterialFile), [...audioFiles, ...materialFiles])
     guardPptxFiles(fresh, () => {
+      fresh.forEach(pdfInputs.register)
       setMaterialFiles((prev) => [...prev, ...fresh])
       setNotice(repeatedNotice(repeated))
     })
@@ -570,6 +582,7 @@ export function NewLessonDialog({
     const names = new Set(filesToRemove.map((f) => f.name))
     const remaining = materialFiles.filter((f) => !names.has(f.name))
     setMaterialFiles(remaining)
+    setPrimaryMaterialName((name) => name && names.has(name) ? null : name)
     setMaterialOptions((prev) => {
       const next = { ...prev }
       for (const name of names) delete next[name]
@@ -829,7 +842,7 @@ export function NewLessonDialog({
       >
       <form onSubmit={submit} aria-label="Nuova lezione" noValidate>
         <SetupIncompleteNotice
-          className="mb-4"
+          className="my-4"
           text="Mancano ancora la chiave e i modelli: RT può caricare e trascrivere la lezione, ma si ferma prima della scaletta."
         />
         {/* Input file principale (audio, zip, o materiali) */}
@@ -896,7 +909,12 @@ export function NewLessonDialog({
             <span className="text-meta">{DROP_TEXT}</span>
           </div>
         ) : initialJob ? (
-          <ul className="my-3 text-meta" aria-label="Fonti già caricate">{[...(original?.audio ?? original?.inputs ?? []), ...(original?.materiali ?? [])].map(path => <li key={path}>{path.split(/[\\/]/).pop()}</li>)}{(original?.text || original?.appunti) && <li>Appunti</li>}</ul>
+          <ul className="my-3 text-meta [overflow-wrap:anywhere]" aria-label="Fonti già caricate">
+            {[...(original?.audio ?? original?.inputs ?? []), ...(original?.materiali ?? [])].map(path => (
+              <li key={path}>{path.split(/[\\/]/).pop()}</li>
+            ))}
+            {(original?.text || original?.appunti) && <li>Appunti</li>}
+          </ul>
         ) : kind === 'zip' ? (
           /* 2. Pacchetto zip selezionato */
           <div
@@ -1017,7 +1035,7 @@ export function NewLessonDialog({
                       const isFocused = activeSelection.focus === m.name
                       return (
                         <div
-                          key={`${m.name}-${i}`}
+                          key={fileIdentity(m)}
                           className="relative flex w-16 flex-col gap-1 text-[11px] text-muted-foreground"
                           data-testid={`material-thumb-${i}`}
                         >
@@ -1052,9 +1070,9 @@ export function NewLessonDialog({
                             </button>
                             {facts[i]?.data?.entry && <KnownBadge />}
                           </div>
-                          <span className="truncate text-center" title={m.name}>
-                            {m.name}
-                          </span>
+                          <Tooltip content={<span className="wrap-anywhere">{m.name}</span>}>
+                            {trigger => <span {...trigger} className="truncate text-center">{m.name}</span>}
+                          </Tooltip>
                         </div>
                       )
                     })}
@@ -1110,7 +1128,7 @@ export function NewLessonDialog({
                         {reasons.showPages && focusTotal !== 1 && (
                           <OptionGroup caption="Pagine">
                             <PagesOptions
-                              key={focusItem.file.name}
+                              key={fileIdentity(focusItem.file)}
                               value={focusItem.options.pagine}
                               total={focusTotal}
                               onChange={(pagine) => {
@@ -1237,7 +1255,7 @@ export function NewLessonDialog({
                           </span>
                         </div>
                         {h.is_recorded && (
-                          <Check className="size-3.5 text-emerald-600 shrink-0 ml-1" />
+                          <Check className="size-3.5 text-success shrink-0 ml-1" />
                         )}
                         {!h.is_recorded && h.status === 'annullata' && (
                           <Ban className="size-3.5 text-muted-foreground shrink-0 ml-1" aria-hidden />
@@ -1304,12 +1322,12 @@ export function NewLessonDialog({
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <label className={cn(pillField, conflict && softFieldDanger)}>
+                <label className={cn(dateTimeField, conflict && softFieldDanger)}>
                   <CalendarDays className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="sr-only">Data</span>
                   {date === today() && <span className="text-meta text-muted-foreground" aria-hidden>oggi ·</span>}
                   <input
-                    className={pillInput}
+                    className={dateTimeInput}
                     type="date"
                     value={date}
                     required
@@ -1318,11 +1336,11 @@ export function NewLessonDialog({
                     onChange={(e) => { setDate(e.target.value); clearConflict() }}
                   />
                 </label>
-                <label className={cn(pillField, conflict && softFieldDanger)}>
+                <label className={cn(dateTimeField, conflict && softFieldDanger)}>
                   <Clock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="sr-only">Ora</span>
                   <input
-                    className={pillInput}
+                    className={dateTimeInput}
                     type="time"
                     value={time}
                     disabled={busy}

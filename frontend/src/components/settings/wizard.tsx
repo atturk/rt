@@ -31,7 +31,7 @@ import { ModelCombobox } from './model-combobox'
 import { CloudPanel } from './cloud'
 import { useCloudStatus } from '@/api/cloud'
 import { useComponents, useDownloadComponent } from '@/api/components'
-import { ComponentActions, ComponentProgressDetails } from './components'
+import { ComponentActions, ComponentProgressDetails, ComponentStatusBadge } from './components'
 
 /** Configurazione guidata del primo avvio (RT4-F5): ogni passo salva subito sul backend e
  * il passo corrente sta nell'URL, così una ricarica riprende da dove si era. */
@@ -62,6 +62,7 @@ export function SetupWizard({ settings }: { settings: Settings }) {
   const next = () => go(step + 1)
   const navigate = useNavigate()
   const dismiss = useDismissNotice()
+  const [classifierSaving, setClassifierSaving] = useState(false)
   // Senza connessioni ogni pagina porta qui (setup_required): "Configura dopo" lo spegne.
   const markCompleted = () => {
     if (!settings.notices.dismissed.includes('setup_wizard')) {
@@ -89,7 +90,7 @@ export function SetupWizard({ settings }: { settings: Settings }) {
           <h1 className="text-heading font-bold tracking-tight">Configurazione guidata</h1>
         </div>
         {step < STEPS.length ? (
-          <Button variant="ghost" size="sm" onClick={later} disabled={dismiss.isPending} className="text-link hover:underline">
+          <Button variant="ghost" size="sm" onClick={later} disabled={dismiss.isPending || classifierSaving} className="text-link hover:underline">
             Configura dopo
           </Button>
         ) : (
@@ -107,6 +108,7 @@ export function SetupWizard({ settings }: { settings: Settings }) {
               <button
                 type="button"
                 onClick={() => go(i + 1)}
+                disabled={classifierSaving}
                 aria-current={active ? 'step' : undefined}
                 className={cn(
                   'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 transition-colors cursor-pointer disabled:opacity-50',
@@ -161,11 +163,11 @@ export function SetupWizard({ settings }: { settings: Settings }) {
             )}
           </div>
         )}
-        {step === 2 && <ModelsStep settings={settings} onBack={() => go(1)} onDone={next} />}
+        {step === 2 && <ModelsStep settings={settings} onBack={() => go(1)} onDone={next} classifierSaving={classifierSaving} setClassifierSaving={setClassifierSaving} />}
         {step === 3 && <ProntoStep settings={settings} onComplete={markCompleted} />}
       </Card>
 
-      <WizardTranscriptionCard settings={settings} />
+      <WizardTranscriptionCard settings={settings} autoDownload={!settings.notices.dismissed.includes('setup_wizard')} />
     </section>
   )
 }
@@ -250,7 +252,7 @@ const WIZARD_ENGINE_LABEL: Record<WizardEngine, string> = {
   custom: 'Server personalizzato',
 }
 
-function WizardTranscriptionCard({ settings, autoDownload = true }: { settings: Settings; autoDownload?: boolean }) {
+function WizardTranscriptionCard({ settings, autoDownload }: { settings: Settings; autoDownload: boolean }) {
   const components = useComponents()
   const download = useDownloadComponent()
   const save = useSaveTranscription()
@@ -417,7 +419,10 @@ function WizardTranscriptionCard({ settings, autoDownload = true }: { settings: 
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1 flex flex-col gap-1">
-                <span className="text-body font-medium text-foreground">{comp.name}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-body font-medium text-foreground">{comp.name}</span>
+                  {comp.available && <ComponentStatusBadge component={comp} />}
+                </div>
                 <ComponentProgressDetails component={comp} />
               </div>
               <ComponentActions component={comp} allowDelete={false} />
@@ -510,7 +515,9 @@ function OptionalModelRow({
         disabled ? 'cursor-not-allowed text-muted-foreground opacity-60' : 'cursor-pointer text-link hover:underline',
       )}
     >
-      {savedModel ? (isEditing ? 'Chiudi' : 'Cambia') : isEditing ? 'Chiudi' : 'Aggiungi'}
+      {isEditing
+        ? error ? (savedModel ? 'Mantieni il modello salvato' : 'Salta il modello decisionale') : 'Chiudi'
+        : savedModel ? 'Cambia' : 'Aggiungi'}
     </button>
   )
 
@@ -582,7 +589,7 @@ function OptionalModelRow({
           {saving && (
             <p className="inline-flex items-center gap-1.5 text-meta text-muted-foreground" role="status">
               <Loader2 className="size-3.5 animate-spin" aria-hidden />
-              Verifica…
+              Verifico il modello…
             </p>
           )}
           {error && <Alert tone="danger">{error}</Alert>}
@@ -592,7 +599,13 @@ function OptionalModelRow({
   )
 }
 
-function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: () => void; onDone: () => void }) {
+function ModelsStep({ settings, onBack, onDone, classifierSaving, setClassifierSaving }: {
+  settings: Settings
+  onBack: () => void
+  onDone: () => void
+  classifierSaving: boolean
+  setClassifierSaving: (saving: boolean) => void
+}) {
   const [params, setParams] = useSearchParams()
   const [perPhase, setPerPhase] = useState(params.get('modelli') === 'per-fase')
   const queryClient = useQueryClient()
@@ -602,7 +615,6 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
     queryKey: ['classifier-settings'],
     queryFn: () => unwrap(api.GET('/api/v1/settings/classifier')),
   })
-  const [classifierSaving, setClassifierSaving] = useState(false)
   const [classifierError, setClassifierError] = useState<string | null>(null)
 
   const firstAssigned = settings.phases.find((p) => p.connection && !OPTIONAL_JOBS.has(p.job)) ?? null
@@ -663,7 +675,7 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
   }
 
   async function saveClassifierModel(modelId: string) {
-    if (!selectedConn) return
+    if (!selectedConn || modelsSaving) return
     setClassifierSaving(true)
     setClassifierError(null)
     try {
@@ -704,7 +716,7 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
   }
 
   function handleContinue() {
-    if (!selectedConn) return
+    if (!selectedConn || !canContinue || modelsSaving) return
     if (useForAll && effectiveMainModel) {
       // Il Controllo visivo resta spento: si accende solo scegliendogli un modello in Impostazioni → Modelli.
       const jobs = settings.phases.filter((p) => !['image_description', 'enrichment_image', 'enrichment_judge'].includes(p.job)).map((p) => p.job)
@@ -729,7 +741,8 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
     )
   }
 
-  const canContinue = useForAll ? Boolean(effectiveMainModel) : stepDone(settings, 1)
+  const modelsSaving = assignAll.isPending || assignOptional.isPending || classifierSaving
+  const canContinue = !classifierError && (useForAll ? Boolean(effectiveMainModel) : stepDone(settings, 1))
   const mutationError = assignAll.isError
     ? errorMessage(assignAll.error)
     : assignOptional.isError
@@ -751,7 +764,7 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
             label="Connessione"
             htmlFor="wizard-connection"
             control={
-              <Select id="wizard-connection" className="w-full @sm:w-60" value={connection} onChange={(e) => handleConnectionChange(e.target.value)}>
+              <Select id="wizard-connection" className="w-full @sm:w-60" value={connection} disabled={classifierSaving} onChange={(e) => handleConnectionChange(e.target.value)}>
                 {settings.connections.map((c) => (
                   <option key={c.name} value={c.name}>
                     {c.name}
@@ -842,7 +855,7 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
                 isEditing={isEditing}
                 disabled={disabled}
                 disabledReason={disabled ? 'Serve una connessione OpenRouter' : undefined}
-                saving={isClassifier ? classifierSaving : false}
+                saving={modelsSaving || (!isClassifier && Boolean(classifierError))}
                 error={isClassifier ? classifierError : null}
                 onToggle={() => {
                   if (isClassifier) setClassifierError(null)
@@ -869,13 +882,13 @@ function ModelsStep({ settings, onBack, onDone }: { settings: Settings; onBack: 
       {mutationError && <Alert tone="danger">{mutationError}</Alert>}
 
       <div className="flex items-center justify-between gap-3 pt-1">
-        <Button type="button" variant="outline" className="h-11" onClick={onBack}>
+        <Button type="button" variant="outline" className="h-11" disabled={classifierSaving} onClick={onBack}>
           Indietro
         </Button>
         <Button
           type="button"
           className="h-11 px-6"
-          disabled={!canContinue || assignAll.isPending || assignOptional.isPending}
+          disabled={!canContinue || modelsSaving}
           onClick={handleContinue}
         >
           Continua

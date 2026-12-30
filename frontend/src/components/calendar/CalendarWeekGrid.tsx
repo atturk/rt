@@ -36,7 +36,7 @@ export function CalendarWeekGrid({
   readOnly?: boolean
   selectedEventKey: string | null
   onOpenEvent: (event: CalendarEventView, anchor: PopupAnchor) => void
-  onOpenDayMenu: (day: CalendarDayView, anchor: PopupAnchor) => void
+  onOpenDayMenu: (day: CalendarDayView, anchor: PopupAnchor, trigger: HTMLButtonElement) => void
   onOpenAdd: (day: CalendarDayView, hour: number, anchor: PopupAnchor) => void
   onRemoveEvent: (event: CalendarEventView) => void
   /** In modalità modifica il clic su un'ora apre il popup per cambiarla. */
@@ -81,7 +81,7 @@ export function CalendarWeekGrid({
                     y: rect.bottom,
                     width: rect.width,
                     height: rect.height,
-                  })
+                  }, e.currentTarget)
                 }}
                 {...trigger}
               >

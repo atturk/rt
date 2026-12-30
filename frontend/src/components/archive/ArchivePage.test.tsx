@@ -72,7 +72,7 @@ function Location() {
   )
 }
 
-function setup(params = '?da=7') {
+function renderArchive(params = '') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -84,6 +84,11 @@ function setup(params = '?da=7') {
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  return client
+}
+
+function setup(params = '?da=7') {
+  renderArchive(params)
   return screen.findByRole('button', { name: 'Aggiungi a una lezione…' }, { timeout: 5000 })
 }
 
@@ -155,7 +160,13 @@ it('uses continuation fields with no selection and navigates back to enrichment'
 })
 
 it('opens the requested page, handles arrows outside fields and resizes by keyboard', async () => {
-  await setup(`?file=${detail.impronta}&pagina=3`)
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockReturnValue(new DOMRect(0, 0, 960, 600))
+  try {
+    await setup(`?file=${detail.impronta}&pagina=3`)
+  } finally {
+    bounds.mockRestore()
+  }
   expect(await screen.findByText('3 / 4')).toBeInTheDocument()
   fireEvent.keyDown(document.body, { key: 'ArrowRight' })
   expect(screen.getByText('4 / 4')).toBeInTheDocument()
@@ -169,6 +180,12 @@ it('opens the requested page, handles arrows outside fields and resizes by keybo
   fireEvent.keyDown(separator, { key: 'ArrowRight', shiftKey: true })
   expect(separator).toHaveAttribute('aria-valuenow', '500')
   expect(localStorage.getItem('rt.archive.detailWidth')).toBe('500')
+  expect(separator).toHaveAttribute('aria-valuemin', '380')
+  expect(separator).toHaveAttribute('aria-valuemax', '644')
+  fireEvent.keyDown(separator, { key: 'ArrowLeft', shiftKey: true })
+  fireEvent.keyDown(separator, { key: 'ArrowLeft', shiftKey: true })
+  expect(separator).toHaveAttribute('aria-valuenow', '644')
+  expect(localStorage.getItem('rt.archive.detailWidth')).toBe('644')
 })
 
 it('compresses inclusive page runs', () => {
@@ -200,6 +217,33 @@ it('shows skeleton while loading files and disappears after', async () => {
     expect(screen.queryByRole('status', { name: "Carico l'archivio" })).not.toBeInTheDocument()
   })
   expect(screen.getAllByText('Libro.pdf').length).toBeGreaterThan(0)
+})
+
+it('shows only the error when the first file request fails, then shows the empty state after success', async () => {
+  vi.mocked(archiveFilesApi.list).mockRejectedValueOnce(new Error('Impossibile caricare i file.'))
+  const client = renderArchive()
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Impossibile caricare i file.')
+  expect(screen.queryByText('Nessun file')).not.toBeInTheDocument()
+  expect(screen.queryByRole('status', { name: "Carico l'archivio" })).not.toBeInTheDocument()
+
+  vi.mocked(archiveFilesApi.list).mockResolvedValueOnce([])
+  void client.invalidateQueries({ queryKey: ['archive', 'list'] })
+  expect(await screen.findByText('Nessun file')).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+it('keeps cached files visible when a later file request fails', async () => {
+  const client = renderArchive()
+  const list = within(screen.getByLabelText("File dell'archivio"))
+  const row = await list.findByRole('button', { name: /Libro\.pdf/ })
+
+  vi.mocked(archiveFilesApi.list).mockRejectedValueOnce(new Error('Impossibile caricare i file.'))
+  void client.invalidateQueries({ queryKey: ['archive', 'list'] })
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Impossibile caricare i file.')
+  expect(row).toBeInTheDocument()
+  expect(screen.queryByText('Nessun file')).not.toBeInTheDocument()
 })
 
 it('does not fetch files list with da until lessons have arrived and does not pass tipo', async () => {

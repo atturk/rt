@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { readFileBytes, sha256 } from '@/lib/fileBytes'
 import { api, CSRF_COOKIE, CSRF_HEADER, readCookie, toApiError, unwrap } from './client'
 import { formData } from './jobStatus'
 
@@ -70,10 +71,10 @@ export type FileFacts = {
 const NO_FACTS: FileFacts = { entry: null, pagine_totali: null, estrai: null, anteprima: null }
 
 /** Cosa si sa di un file prima di caricarlo: dall'archivio se c'è, altrimenti (PDF, presentazioni, DOCX, TXT e MD) dal server. */
-export async function fileFacts(file: File): Promise<FileFacts> {
+export async function fileFacts(file: File, digest?: Promise<string>): Promise<FileFacts> {
   let entry: ArchiveLookup | null = null
   try {
-    const sha = await fileSha(file)
+    const sha = await (digest ?? fileSha(file))
     entry = (await archiveApi.lookup([sha]))[sha] ?? null
   } catch {
     /* Il riconoscimento non impedisce l'aggiunta di un file nuovo. */
@@ -102,17 +103,7 @@ export async function fileFacts(file: File): Promise<FileFacts> {
 }
 
 export async function fileSha(file: File): Promise<string> {
-  const data =
-    typeof file.arrayBuffer === 'function'
-      ? await file.arrayBuffer()
-      : await new Promise<ArrayBuffer>((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(reader.result as ArrayBuffer)
-          reader.onerror = () => reject(reader.error)
-          reader.readAsArrayBuffer(file)
-        })
-  const digest = await crypto.subtle.digest('SHA-256', data)
-  return Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('')
+  return sha256(await readFileBytes(file))
 }
 
 export function compressPages(pages: number[]): string {

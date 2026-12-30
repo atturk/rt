@@ -12,12 +12,13 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ApiError, errorMessage, type Schemas } from '@/api/client'
 import { useStartDailyReview } from '@/api/dailyReview'
 import { useIssues, useLesson } from '@/api/hooks'
+import type { Job } from '@/api/jobStatus'
 import {
   BASE_RECALL_TYPES,
   useRecallTypes,
@@ -55,13 +56,17 @@ import { IconButton } from '@/components/ui/icon-button'
 import { Modal } from '@/components/ui/modal'
 import { Tooltip } from '@/components/ui/tooltip'
 import { lessonTitle } from '@/lib/format'
+import { useRecallReviewPreference } from '@/lib/recallReviewPreference'
 import { selectionSubject } from '@/lib/recallView'
 import { cn } from '@/lib/utils'
 
+const RecallReview = lazy(() => import('./RecallReview'))
+
 type SessionType = RecallType | 'mista'
 
-
-
+type EvaluationRecovery =
+  | { step: 'history'; result: Job['result']; error?: string }
+  | { step: 'seen'; error?: string }
 
 type DiscardReason = NonNullable<Schemas['RecallVote']['reasons']>[number]
 
@@ -108,6 +113,17 @@ export function LightweightSession({
   const location = useLocation()
   const dailyReview = Boolean(dailyQuestionId)
   const dailyUrl = `/recall/oggi${location.search}`
+  const [reviewEnabled] = useRecallReviewPreference()
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [reviewError, setReviewError] = useState<unknown>(null)
+  const [reviewedQuestions, setReviewedQuestions] = useState<ReadonlyMap<number, ReadonlySet<string>>>(() => new Map())
+  const sessionRoot = useRef<HTMLDivElement>(null)
+  const reviewTrigger = useRef<HTMLElement | null>(null)
+  const openReview = useCallback(() => {
+    reviewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setReviewError(null)
+    setReviewOpen(true)
+  }, [])
 
   const selectedQuestionIds = useMemo(() => {
     const raw = searchParams.get('domande')
@@ -141,8 +157,17 @@ export function LightweightSession({
   // Lezione della domanda corrente: nella selezione arriva insieme alla domanda
   const [questionLessonId, setQuestionLessonId] = useState<number | null>(null)
   const activeLessonId = questionLessonId ?? lessonId ?? 0
+  const recordReviewed = useCallback((questionId: string) => {
+    if (!activeLessonId) return
+    setReviewedQuestions(previous => {
+      const ids = previous.get(activeLessonId)
+      if (ids?.has(questionId)) return previous
+      return new Map(previous).set(activeLessonId, new Set(ids).add(questionId))
+    })
+  }, [activeLessonId])
   // Valutazione delle risposte aperte: job in corso, poi esito letto dallo storico
   const [evaluationJob, setEvaluationJob] = useState<string | null>(null)
+  const [evaluationRecovery, setEvaluationRecovery] = useState<EvaluationRecovery | null>(null)
   // Valutazione fallita (es. registrazione senza parlato): resta visibile l'errore e si può rispondere di nuovo
   const [failedEvaluationJob, setFailedEvaluationJob] = useState<string | null>(null)
   // Rigenerazione della domanda: job in corso
@@ -264,54 +289,72 @@ export function LightweightSession({
   const [commentModalOpen, setCommentModalOpen] = useState<boolean>(false)
   const [commentText, setCommentText] = useState<string>('')
 
-  // Rientrando, la valutazione già salvata si mostra subito; il job in corso si riaggancia.
-  useEffect(() => {
-    if (!currentQuestion) return
-    const saved = currentQuestion.saved_evaluation
-    if (!saved) return
-    const hasPointsVasta = currentQuestion.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
-    if (hasPointsVasta && !saved.evaluation) {
-      return
-    }
-    let active = true
-    void markSeen(currentQuestion.id).then(() => {
-      if (!active) return
-      if (hasPointsVasta) {
-        setVastaRounds(saved.rounds ?? [])
-        setVastaCovered(saved.points_covered ?? [])
-        setVastaFinal({
-          grade: saved.grade ?? 0,
-          outcome: saved.outcome ?? undefined,
-          commento: saved.evaluation,
-          correttezza: saved.correttezza,
-          completezza: saved.completezza,
-          attinenza: saved.attinenza,
-        })
-      }
-      setWrittenAnswer(hasPointsVasta ? '' : saved.answer_text)
-      setEvaluatedResult({
+  // Richiesta prossima domanda: vale solo la risposta dell'ultima richiesta (es. tipo cambiato al volo)
+  const requestSeq = useRef(0)
+  const showEvaluation = useCallback((saved: Schemas['RecallAnswerRecord'] | Schemas['RecallSavedEvaluation'], hasPointsVasta: boolean) => {
+    if (hasPointsVasta) {
+      setVastaRounds(saved.rounds ?? [])
+      setVastaCovered(saved.points_covered ?? [])
+      setWrittenAnswer('')
+      if (!saved.evaluation) return
+      setVastaFinal({
+        grade: saved.grade ?? 0,
         outcome: saved.outcome ?? undefined,
-        explanation: saved.evaluation,
+        commento: saved.evaluation,
         correttezza: saved.correttezza,
         completezza: saved.completezza,
         attinenza: saved.attinenza,
-        domandaFollowup: saved.domanda_followup,
-        followupQuestion: saved.followup_question,
-        followupAnswer: saved.followup_answer,
-        followupEvaluation: saved.followup_evaluation,
-        followupCorrettezza: saved.followup_correttezza,
-        followupCompletezza: saved.followup_completezza,
-        followupAttinenza: saved.followup_attinenza,
-        parteMancante: saved.parte_mancante,
       })
-    }).catch(error => { if (active) setGeneralError(error) })
-    return () => { active = false }
-  }, [currentQuestion, activeLessonId, markSeen])
+    } else {
+      setWrittenAnswer(saved.answer_text)
+      setFollowupAnswer('')
+    }
+    setEvaluatedResult({
+      outcome: saved.outcome ?? undefined,
+      explanation: saved.evaluation ?? undefined,
+      correttezza: saved.correttezza,
+      completezza: saved.completezza,
+      attinenza: saved.attinenza,
+      domandaFollowup: saved.domanda_followup,
+      followupQuestion: saved.followup_question,
+      followupAnswer: saved.followup_answer,
+      followupEvaluation: saved.followup_evaluation,
+      followupCorrettezza: saved.followup_correttezza,
+      followupCompletezza: saved.followup_completezza,
+      followupAttinenza: saved.followup_attinenza,
+      parteMancante: saved.parte_mancante,
+    })
+  }, [])
 
-  // Richiesta prossima domanda: vale solo la risposta dell'ultima richiesta (es. tipo cambiato al volo)
-  const requestSeq = useRef(0)
+  const confirmEvaluation = useCallback(async (questionId: string, seq: number) => {
+    setEvaluationRecovery({ step: 'seen' })
+    try {
+      await markSeen(questionId)
+      if (seq === requestSeq.current) setEvaluationRecovery(null)
+    } catch (error) {
+      if (seq === requestSeq.current) {
+        setEvaluationRecovery({ step: 'seen', error: `Impossibile confermare la lettura. ${errorMessage(error)}` })
+      }
+    }
+  }, [markSeen])
+
+  // Rientrando, la valutazione già salvata si mostra anche se la conferma richiede un altro tentativo.
+  useEffect(() => {
+    if (!currentQuestion || currentQuestion.evaluation_job_id) return
+    const saved = currentQuestion.saved_evaluation
+    if (!saved?.evaluation) return
+    const seq = requestSeq.current
+    const hasPointsVasta = currentQuestion.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
+    void Promise.resolve().then(() => {
+      if (seq !== requestSeq.current) return
+      showEvaluation(saved, hasPointsVasta)
+      recordReviewed(currentQuestion.id)
+      void confirmEvaluation(currentQuestion.id, seq)
+    })
+  }, [currentQuestion, confirmEvaluation, recordReviewed, showEvaluation])
+
   const askNext = useCallback(
-    async (typeToAsk: SessionType = qtype, excludeId?: string) => {
+    async (typeToAsk: SessionType = qtype, excludeId?: string, reviewOnEmpty = false) => {
       const seq = ++requestSeq.current
       setLoadingNext(true)
       setEmptyPoolError(false)
@@ -325,6 +368,7 @@ export function LightweightSession({
       setVastaCovered([])
       setVastaFinal(null)
       setEvaluationJob(null)
+      setEvaluationRecovery(null)
       setFailedEvaluationJob(null)
       setRegenerationJob(null)
       setCurrentVote(null)
@@ -375,6 +419,7 @@ export function LightweightSession({
         if (err instanceof ApiError && err.code === 'no_questions') {
           setEmptyPoolError(true)
           setCurrentQuestion(null)
+          if (reviewOnEmpty) openReview()
         } else {
           setCurrentQuestion(null)
           setNextError(errorMessage(err))
@@ -385,7 +430,7 @@ export function LightweightSession({
         }
       }
     },
-    [dailyQuestionId, startDaily, isSelection, lessonId, nextLesson, nextSubject, qtype, unit, selectedQuestionIds],
+    [dailyQuestionId, startDaily, isSelection, lessonId, nextLesson, nextSubject, openReview, qtype, unit, selectedQuestionIds],
   )
 
   // Caricamento iniziale
@@ -398,6 +443,8 @@ export function LightweightSession({
     }
     return () => {
       active = false
+      // oxlint-disable-next-line react-hooks/exhaustive-deps -- invalida le richieste ancora in corso all'uscita
+      requestSeq.current++
     }
   }, [lessonId, isSelection]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -438,6 +485,7 @@ export function LightweightSession({
         explanation: quiz?.question.explanation ?? undefined,
         correctIndex: quiz?.question.correct_index ?? undefined,
       })
+      recordReviewed(currentQuestion.id)
       prefetchStatic(activeLessonId)
     } catch (err) {
       setSelectedChoice(null)
@@ -454,7 +502,7 @@ export function LightweightSession({
 
   // Risposta aperta scritta
   const handleWrittenAnswer = async () => {
-    if (!writtenAnswer.trim() || !currentQuestion || !activeLessonId) return
+    if (busy || !writtenAnswer.trim() || !currentQuestion || !activeLessonId) return
     const hasPointsVasta = currentQuestion.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
     try {
       const result = await submitAnswer({
@@ -469,67 +517,54 @@ export function LightweightSession({
     }
   }
 
-  // Fine della valutazione: esito e commento del modello dalla risposta salvata
-  const evaluationFinished = async (state: string) => {
-    if (state !== 'succeeded') {
-      setFailedEvaluationJob(evaluationJob)
-      setEvaluationJob(null)
-      return
-    }
-    const questionId = currentQuestion?.id
-    const hasPointsVasta = currentQuestion?.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
-    const { data } = await history.refetch()
-    const saved = data?.answers.find((a) => a.question_id === questionId) // la cronologia arriva dalla più recente
-    if (hasPointsVasta) {
-      setVastaRounds(saved?.rounds ?? [])
-      setVastaCovered(saved?.points_covered ?? [])
-      setWrittenAnswer('')
-      setEvaluationJob(null)
-      if (saved?.evaluation) {
-        if (questionId) await answerSeen.mutateAsync(questionId)
-        setVastaFinal({
-          grade: saved.grade ?? 0,
-          outcome: saved.outcome ?? undefined,
-          commento: saved.evaluation,
-          correttezza: saved.correttezza,
-          completezza: saved.completezza,
-          attinenza: saved.attinenza,
-        })
-        setEvaluatedResult({
-          outcome: saved.outcome ?? undefined,
-          explanation: saved.evaluation,
-          correttezza: saved.correttezza,
-          completezza: saved.completezza,
-          attinenza: saved.attinenza,
-        })
+  const readEvaluation = async (result: Job['result']) => {
+    if (!currentQuestion) return
+    const seq = requestSeq.current
+    const { id, asked_at } = currentQuestion
+    const expectedAnswer = typeof result?.answer === 'string' ? result.answer : undefined
+    const round = typeof result?.round === 'number' ? result.round : vastaRounds.length + 1
+    const isFollowup = result?.is_followup === true
+    setEvaluationRecovery({ step: 'history', result })
+    try {
+      const { data, isError, error } = await history.refetch()
+      if (seq !== requestSeq.current) return
+      if (isError) throw error
+      // I tentativi precedenti restano nello storico anche quando la domanda torna in coda.
+      const saved = data?.answers.find((answer) => {
+        if (answer.question_id !== id || (asked_at && answer.answered_at < asked_at)) return false
+        if (isVastaWithPoints) {
+          return answer.rounds?.length === round &&
+            (expectedAnswer === undefined || answer.rounds[round - 1]?.answer_text === expectedAnswer)
+        }
+        const text = isFollowup ? answer.followup_answer : answer.answer_text
+        const evaluation = isFollowup ? answer.followup_evaluation : answer.evaluation
+        return evaluation != null && (expectedAnswer === undefined || text === expectedAnswer)
+      })
+      if (!saved) throw new Error('La valutazione aggiornata manca dalla cronologia.')
+      showEvaluation(saved, isVastaWithPoints)
+      if (isVastaWithPoints && !saved.evaluation) {
+        setEvaluationRecovery(null)
+      } else {
+        recordReviewed(id)
+        void confirmEvaluation(id, seq)
         if (activeLessonId) prefetchStatic(activeLessonId)
       }
-      return
+    } catch (error) {
+      if (seq === requestSeq.current) {
+        setEvaluationRecovery({ step: 'history', result, error: errorMessage(error) })
+      }
     }
-    if (questionId && saved?.evaluation) await answerSeen.mutateAsync(questionId)
+  }
+
+  const evaluationFinished = (state: string, job: Job) => {
     setEvaluationJob(null)
-    setEvaluatedResult({
-      outcome: saved?.outcome ?? undefined,
-      explanation: saved?.evaluation ?? currentQuestion?.explanation ?? undefined,
-      correttezza: saved?.correttezza,
-      completezza: saved?.completezza,
-      attinenza: saved?.attinenza,
-      domandaFollowup: saved?.domanda_followup,
-      followupQuestion: saved?.followup_question,
-      followupAnswer: saved?.followup_answer,
-      followupEvaluation: saved?.followup_evaluation,
-      followupCorrettezza: saved?.followup_correttezza,
-      followupCompletezza: saved?.followup_completezza,
-      followupAttinenza: saved?.followup_attinenza,
-      parteMancante: saved?.parte_mancante,
-    })
-    setFollowupAnswer('')
-    if (activeLessonId) prefetchStatic(activeLessonId)
+    if (state === 'succeeded') void readEvaluation(job?.result)
+    else setFailedEvaluationJob(evaluationJob)
   }
 
   // Risposta di approfondimento scritta
   const handleFollowupAnswer = async () => {
-    if (!followupAnswer.trim() || !currentQuestion || !activeLessonId) return
+    if (busy || !followupAnswer.trim() || !currentQuestion || !activeLessonId) return
     try {
       const result = await submitAnswer({
         questionId: currentQuestion.id,
@@ -545,7 +580,7 @@ export function LightweightSession({
 
   // Non lo so sull'approfondimento
   const handleFollowupDontKnow = async () => {
-    if (!currentQuestion || !activeLessonId) return
+    if (busy || !currentQuestion || !activeLessonId) return
     try {
       const res = await submitAnswer({
         questionId: currentQuestion.id,
@@ -560,7 +595,7 @@ export function LightweightSession({
 
   // Salta approfondimento
   const handleSkipFollowup = async () => {
-    if (!currentQuestion || !activeLessonId) return
+    if (busy || !currentQuestion || !activeLessonId) return
     try {
       const res = await submitAnswer({
         questionId: currentQuestion.id,
@@ -582,7 +617,7 @@ export function LightweightSession({
 
   // Non lo so
   const handleDontKnow = async () => {
-    if (!currentQuestion || !activeLessonId) return
+    if (busy || !currentQuestion || !activeLessonId) return
     const hasPointsVasta = currentQuestion.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
     try {
       const res = await submitAnswer({
@@ -601,6 +636,7 @@ export function LightweightSession({
         explanation: quiz?.question.explanation ?? currentQuestion.explanation ?? undefined,
         correctIndex: quiz?.question.correct_index ?? undefined,
       })
+      recordReviewed(currentQuestion.id)
       prefetchStatic(activeLessonId)
     } catch (err) {
       setGeneralError(err)
@@ -669,7 +705,7 @@ export function LightweightSession({
   }
 
   // Una domanda lasciata senza risposta resta posta e si riprende al rientro.
-  const handleEnd = async () => {
+  const finishSession = async () => {
     if (dailyReview) {
       navigate(dailyUrl)
       return
@@ -691,6 +727,26 @@ export function LightweightSession({
     } else if (lessonId) {
       await endLessonSession.mutateAsync()
       navigate(`/lezioni/${lessonId}`)
+    }
+  }
+
+  const handleEnd = () => {
+    if (!dailyReview && reviewEnabled) openReview()
+    else void finishSession()
+  }
+
+  const returnToSession = () => {
+    setReviewOpen(false)
+    requestAnimationFrame(() => (reviewTrigger.current?.isConnected ? reviewTrigger.current : sessionRoot.current)?.focus())
+  }
+
+  const closeFromReview = async () => {
+    setReviewError(null)
+    try {
+      await finishSession()
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'no_active_session') navigate(backUrl)
+      else setReviewError(error)
     }
   }
 
@@ -734,7 +790,8 @@ export function LightweightSession({
   // Le domande vaste non si attaccano a una singola unità: nel ripasso dell'unità non ci sono.
   const isQuiz = currentQuestion?.type === 'quiz'
   const isVastaWithPoints = currentQuestion?.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
-  const isAnswered = evaluatedResult !== null || evaluationJob !== null || vastaFinal !== null
+  const isAnswered = evaluatedResult !== null || vastaFinal !== null
+  const evaluationLocked = answerMutation.isPending || evaluationJob !== null || evaluationRecovery !== null
   const hasFollowupEval = Boolean(evaluatedResult?.followupEvaluation)
   const displayCorrettezza = hasFollowupEval
     ? (evaluatedResult?.followupCorrettezza ?? evaluatedResult?.correttezza)
@@ -751,7 +808,7 @@ export function LightweightSession({
     evaluatedResult?.correttezza != null ||
     evaluatedResult?.completezza != null ||
     evaluatedResult?.attinenza != null
-  const busy =
+  const sessionBusy =
     loadingNext ||
     answerMutation.isPending ||
     voteMutation.isPending ||
@@ -759,11 +816,12 @@ export function LightweightSession({
     regenerationJob !== null ||
     nextLesson.isPending ||
     nextSubject.isPending
+  const busy = sessionBusy || evaluationLocked
 
   const optionLetters = ['A', 'B', 'C', 'D']
 
-  return (
-    <div className="flex min-h-screen flex-col bg-background" data-testid="recall-session-page">
+  const session = (
+    <div hidden={reviewOpen} ref={sessionRoot} tabIndex={-1} className="flex min-h-screen flex-col bg-background outline-none" data-testid="recall-session-page">
       {/* Header sessione */}
       <PageHeader
         back={unit ? { onClick: unit.onBack, label: 'Torna allo studio' } : { to: backUrl, label: 'Esci' }}
@@ -780,6 +838,7 @@ export function LightweightSession({
         }
         muted
         titleAs="h1"
+        className="max-md:[&>h1]:line-clamp-2 max-md:[&>h1]:whitespace-normal max-md:[&>h1]:wrap-anywhere"
         actions={
           unit ? (
             <IconButton label="Torna allo studio" icon={BookOpen} onClick={unit.onBack} />
@@ -804,9 +863,10 @@ export function LightweightSession({
               return (
                 <Chip
                   key={typeId}
+                  className="min-h-(--control-size) max-w-full wrap-anywhere"
                   active={active}
                   aria-pressed={active}
-                  disabled={count === 0}
+                  disabled={count === 0 || evaluationLocked}
                   onClick={() => handleTypeChange(typeId)}
                 >
                   {label}{count ? ` ${count}` : ''}
@@ -872,7 +932,7 @@ export function LightweightSession({
                 void askNext('mista')
               }} />}
               {restore.isError && <ActionErrorAlert error={restore.error} onDismiss={restore.reset} className="mt-3" />}
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2 empty:hidden [&_button]:min-h-(--control-size)">
                 {/* Prova mista: solo quando serve davvero (tipo diverso da mista e domande da porre > 0) */}
                 {qtype !== 'mista' && (unit ? unitPending > 0 : daPorreCount > 0) && (
                   <Button variant="outline" size="sm" onClick={() => handleTypeChange('mista')}>
@@ -902,6 +962,11 @@ export function LightweightSession({
                   </Button>
                 )}
 
+                {!dailyReview && reviewEnabled && (
+                  <Button variant="outline" size="sm" onClick={openReview}>
+                    Apri il riepilogo
+                  </Button>
+                )}
                 {/* Modo unità: Torna allo studio e Unità successiva */}
                 {unit && (
                   <Button variant="outline" size="sm" onClick={unit.onBack}>
@@ -996,7 +1061,7 @@ export function LightweightSession({
                 </h2>
               </div>
 
-              {isVastaWithPoints && vastaRounds.length === 0 && !vastaFinal && !evaluationJob && (
+              {isVastaWithPoints && vastaRounds.length === 0 && !vastaFinal && !evaluationLocked && (
                 <PointsBox points={currentQuestion.punti!} onFirstOpen={handlePointsOpened} />
               )}
 
@@ -1054,7 +1119,7 @@ export function LightweightSession({
                       points={currentQuestion.punti!}
                       rounds={vastaRounds}
                       covered={vastaCovered}
-                      busy={busy || evaluationJob !== null}
+                      busy={busy}
                       evaluating={evaluationJob !== null}
                       writtenAnswer={writtenAnswer}
                       onWrittenAnswerChange={setWrittenAnswer}
@@ -1065,7 +1130,7 @@ export function LightweightSession({
                       resetKey={`${currentQuestion.id}:vasta:${vastaRounds.length}`}
                     />
                   )}
-                  {!isAnswered && !(isVastaWithPoints && vastaRounds.length > 0) && (
+                  {!isAnswered && !evaluationJob && !(isVastaWithPoints && vastaRounds.length > 0) && (
                     <AnswerComposer
                       value={writtenAnswer}
                       onChange={setWrittenAnswer}
@@ -1084,7 +1149,24 @@ export function LightweightSession({
               )}
 
               {evaluationJob && (
-                <JobProgress jobId={evaluationJob} label="Valutazione della risposta" onFinished={(state) => void evaluationFinished(state)} />
+                <JobProgress jobId={evaluationJob} label="Valutazione della risposta" onFinished={evaluationFinished} />
+              )}
+              {evaluationRecovery?.error ? (
+                <ActionErrorAlert
+                  error={evaluationRecovery.error}
+                  action={(
+                    <Button type="button" variant="outline" size="sm" onClick={() => {
+                      if (evaluationRecovery.step === 'history') void readEvaluation(evaluationRecovery.result)
+                      else void confirmEvaluation(currentQuestion.id, requestSeq.current)
+                    }}>
+                      Ricarica la valutazione
+                    </Button>
+                  )}
+                />
+              ) : evaluationRecovery && (
+                <p className="text-meta text-muted-foreground" role="status">
+                  {evaluationRecovery.step === 'history' ? 'Carico la valutazione…' : 'Confermo la lettura…'}
+                </p>
               )}
               {failedEvaluationJob && !evaluationJob && (
                 <JobProgress jobId={failedEvaluationJob} label="Valutazione della risposta" />
@@ -1267,23 +1349,26 @@ export function LightweightSession({
                     label="Buona domanda"
                     icon={ThumbsUp}
                     active={currentVote === 'up'}
+                    disabled={evaluationLocked}
                     onClick={() => handleVote('up')}
                   />
                   <IconButton
                     label="Domanda da scartare"
                     icon={ThumbsDown}
                     active={currentVote === 'down'}
+                    disabled={evaluationLocked}
                     onClick={() => handleVote('down')}
                   />
                   </>}
                   <IconButton
                     label="Commenta la domanda"
                     icon={MessageSquare}
+                    disabled={evaluationLocked}
                     onClick={() => setCommentModalOpen(true)}
                   />
                   {/* Prima di rispondere si salta (la domanda torna fra quelle da porre); "Prossima"
                       compare dopo la risposta, quando non lascia niente a metà. */}
-                  {!isAnswered && vastaRounds.length === 0 && (
+                  {!isAnswered && !evaluationLocked && vastaRounds.length === 0 && (
                     <IconButton
                       label="Salta la domanda"
                       icon={SkipForward}
@@ -1294,7 +1379,7 @@ export function LightweightSession({
                 </div>}
 
                 <div className="ml-auto flex items-center gap-2">
-                  <Button variant="outline" onClick={handleEnd} disabled={busy}>
+                  <Button variant="outline" onClick={handleEnd} disabled={sessionBusy}>
                     {dailyReview ? 'Torna al ripasso di oggi' : 'Termina'}
                   </Button>
                   {!dailyReview && evaluatedResult && !evaluatedResult.domandaFollowup && (
@@ -1303,9 +1388,12 @@ export function LightweightSession({
                       disabled={busy}
                       onClick={() => {
                         if (!isSelection && currentQuestion.remaining === 0) {
-                          setCurrentQuestion(null)
-                          setEmptyPoolError(true)
-                        } else void askNext()
+                          if (reviewEnabled) openReview()
+                          else {
+                            setCurrentQuestion(null)
+                            setEmptyPoolError(true)
+                          }
+                        } else void askNext(qtype, undefined, reviewEnabled)
                       }}
                     >
                       {!isSelection && currentQuestion.remaining === 0 ? 'Fine' : 'Prossima'}
@@ -1448,5 +1536,27 @@ export function LightweightSession({
         )}
       </Modal>
     </div>
+  )
+
+  return (
+    <>
+      {reviewOpen && (
+        <Suspense fallback={<p role="status" className="p-4 text-body text-muted-foreground">Carico il riepilogo…</p>}>
+          <RecallReview
+            lessonIds={lessonId ? [lessonId] : selectionIds}
+            unitId={unit?.id}
+            questionIds={reviewedQuestions}
+            onBack={returnToSession}
+            onFinish={closeFromReview}
+            onAdvance={unit?.onDone}
+            advanceLabel={unit?.doneLabel}
+            closing={endLessonSession.isPending || endSubjectSession.isPending}
+            error={reviewError}
+            onDismissError={() => setReviewError(null)}
+          />
+        </Suspense>
+      )}
+      {session}
+    </>
   )
 }

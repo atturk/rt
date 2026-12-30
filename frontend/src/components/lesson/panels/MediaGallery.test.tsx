@@ -95,9 +95,9 @@ describe('MediaGallery (MS1a & MS1b)', () => {
     expect(screen.getByText('1 usate su 3')).toBeInTheDocument()
     expect(screen.getByText('Dal web')).toBeInTheDocument()
 
-    // Didascalie corte con didascalia completa in title
-    expect(screen.getByText('p. 1')).toHaveAttribute('title', 'Pag. 1')
-    expect(screen.getByText('p. 2')).toHaveAttribute('title', 'Pag. 2')
+    // Didascalie corte con didascalia completa nel suggerimento
+    expect(screen.getByText('p. 1')).toHaveAccessibleDescription('Pag. 1')
+    expect(screen.getByText('p. 2')).toHaveAccessibleDescription('Pag. 2')
     expect(screen.getByRole('button', { name: 'Vai a 2.1' })).toHaveTextContent('2.1')
     expect(screen.queryByText(/non usata/)).not.toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: "Aggiungi a un'unità" })).toHaveLength(mockImages.length)
@@ -144,7 +144,7 @@ describe('MediaGallery (MS1a & MS1b)', () => {
     expect(group).toHaveClass('grid-cols-3')
     expect(button).toHaveClass('aspect-[4/3]')
     expect(button).not.toHaveClass('aspect-video')
-    expect(screen.getByText('p. 1')).toHaveAttribute('title', 'Pag. 1')
+    expect(screen.getByText('p. 1')).toHaveAccessibleDescription('Pag. 1')
   })
 
   it('permette di comprimere ed espandere un gruppo', () => {
@@ -970,7 +970,7 @@ describe('Chip unità e UnitPicker', () => {
       />,
     )
 
-    expect(screen.getByText('p. 2 · r. 1')).toHaveAttribute('title', 'Pag. 2 · ritaglio 1')
+    expect(screen.getByText('p. 2 · r. 1')).toHaveAccessibleDescription('Pag. 2 · ritaglio 1')
     expect(screen.getByRole('button', { name: 'Vai a 1.1' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Vai a 1.2' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Vai a 1.3' })).not.toBeInTheDocument()
@@ -983,14 +983,15 @@ describe('Chip unità e UnitPicker', () => {
     expect(onScrollToMedia).toHaveBeenCalledWith({ imageName: 'multi.png', unitId: '1.2' })
     expect(onToggleSelect).not.toHaveBeenCalled()
 
-    // Popover +K mostra tutti i chip, × per togliere e + in fondo
+    // Popover +K mostra tutti i chip, il menu delle azioni e + in fondo
     fireEvent.click(overflow)
     const popover = screen.getByTestId('unit-chips-popover')
     expect(within(popover).getByRole('button', { name: 'Vai a 1.3' })).toBeInTheDocument()
     expect(within(popover).getByRole('button', { name: 'Vai a 2.1' })).toBeInTheDocument()
     expect(within(popover).getByTestId('unit-add-popover-button')).toBeInTheDocument()
 
-    fireEvent.click(within(popover).getByRole('button', { name: 'Togli da 1.3' }))
+    fireEvent.click(within(popover).getByRole('button', { name: 'Azioni per l’unità 1.3' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Togli da 1.3' }))
     expect(onRemoveImageFromUnit).toHaveBeenCalledWith(multiUnitImg, '1.3')
 
     // Doppio clic nel popover apre il campo in modalità sposta
@@ -1036,9 +1037,9 @@ describe('Chip unità e UnitPicker', () => {
     expect(options.length).toBeLessThanOrEqual(6)
     expect(options.some((o) => o.textContent?.startsWith('1.1'))).toBe(false)
 
-    // Unità non trovata -> bordo rosso + title="Unità non trovata", Invio non fa nulla
+    // Unità non trovata -> bordo rosso e messaggio accessibile, Invio non fa nulla
     fireEvent.change(input, { target: { value: '9.9' } })
-    expect(input).toHaveAttribute('title', 'Unità non trovata')
+    expect(input).toHaveAccessibleDescription('Unità non trovata')
     expect(input).toHaveAttribute('aria-invalid', 'true')
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(onAddImageToUnit).not.toHaveBeenCalled()
@@ -1053,11 +1054,20 @@ describe('Chip unità e UnitPicker', () => {
     act(() => { vi.advanceTimersByTime(650) })
     expect(screen.getByRole('button', { name: 'Vai a 1.1' })).not.toHaveClass('rt-unit-chip-flash')
 
-    // Esc annulla
-    fireEvent.click(screen.getByRole('button', { name: "Aggiungi a un'unità" }))
+    // Esc riporta il focus sul comando di apertura.
+    const add = screen.getByRole('button', { name: "Aggiungi a un'unità" })
+    add.focus()
+    fireEvent.click(add)
     input = screen.getByRole('combobox')
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+
+    expect(add).toHaveFocus()
+    fireEvent.click(add)
+    input = screen.getByRole('combobox')
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onAddImageToUnit).toHaveBeenCalledWith(singleUnitImg, '1.2')
 
     // Filtro per titolo quando nessun id combacia + freccia giù + Invio
     fireEvent.click(screen.getByRole('button', { name: "Aggiungi a un'unità" }))
@@ -1092,6 +1102,12 @@ describe('Chip unità e UnitPicker', () => {
     )
 
     const chip = screen.getByRole('button', { name: 'Vai a 1.1' })
+    fireEvent.touchStart(chip)
+    act(() => { vi.advanceTimersByTime(450) })
+    fireEvent.touchCancel(chip)
+    act(() => { vi.advanceTimersByTime(50) })
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+
     fireEvent.touchStart(chip)
     act(() => { vi.advanceTimersByTime(500) })
     const input = screen.getByRole('combobox')
@@ -1128,7 +1144,7 @@ describe('Chip unità e UnitPicker', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Mostra tutte le unità' }))
     const popover = screen.getByTestId('unit-chips-popover')
-    expect(within(popover).queryByRole('button', { name: /Togli da/ })).not.toBeInTheDocument()
+    expect(within(popover).queryByRole('button', { name: /Azioni per l’unità/ })).not.toBeInTheDocument()
   })
 })
 

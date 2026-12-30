@@ -14,6 +14,32 @@ const LONG = 90_000
 type Job = { id: string; state: string; lesson_id: number | null; payload: { options?: Record<string, unknown> } }
 type Lesson = { id: number; materia: string; docente: string; data: string; folder_name: string }
 
+test('il nome lungo di una fonte già caricata va a capo sul telefono', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginViaLink(page)
+  const filename = `${'a'.repeat(116)}.pdf`
+  const jobId = 'importazione-in-conflitto'
+  await page.route(`**/api/v1/jobs/${jobId}`, route => route.fulfill({
+    json: {
+      id: jobId, type: 'ingest_sources', state: 'failed',
+      payload: {
+        materiali: [`/uploads/${filename}`],
+        options: { date: '2026-10-21', materia: 'BIOCHIMICA', argomenti: 'Lipidi' },
+      },
+      result: { code: 'lesson_exists', details: { lesson_id: 1, titolo: 'Lezione esistente' } },
+    },
+  }))
+  await page.goto(`/job/${jobId}`)
+  await page.getByRole('button', { name: 'Cambia i dati' }).click()
+  const list = page.getByRole('list', { name: 'Fonti già caricate' })
+  const item = list.getByText(filename, { exact: true })
+  await expect(item).toBeVisible()
+  expect(await item.evaluate(el => ({
+    wraps: el.clientHeight > parseFloat(getComputedStyle(el).lineHeight),
+    overflow: el.scrollWidth - el.clientWidth,
+  }))).toEqual({ wraps: true, overflow: 0 })
+})
+
 test('audio: materia, docente, data di oggi, Avvia e si arriva alla lezione con l’avanzamento', async ({ page }) => {
   test.setTimeout(3 * LONG)
   await loginViaLink(page)
