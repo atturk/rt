@@ -134,6 +134,7 @@ def _lessons(root: str) -> None:
     _study_lesson(root, materia="VERIFICA PARTE", argomenti="Selezione di prova", date="2026-08-09")
     _study_lesson(root, materia="VERIFICA LIVE", argomenti="Risultati progressivi", date="2026-08-10")
     os.environ["RT_E2E_REVIEW_LIVE_LESSON"] = os.path.join(root, "[2026-08-10] VERIFICA LIVE - Risultati progressivi")
+    _recall_review_lesson(root)
     _comparison_lesson(root)
     # Come le lezioni reali da RT 4.0: testi nel DB, media in media/ (le cartelle vanno nel backup).
     from rt.storage.migrate import migrate_storage
@@ -177,6 +178,32 @@ def _study_lesson(root: str, *, materia: str = "STUDIO", argomenti: str = "Unit�
     if result.error:
         raise RuntimeError(result.error)
     return path
+
+
+def _recall_review_lesson(root: str) -> None:
+    from rt.core.models import RecallBank, RecallQuestion, RecallQuestionType, ScienceIssue, ScienceSeverity, ScienceType
+    from rt.pipeline.recall import save_recall_bank
+    from rt.pipeline.review import save_science_issues
+    from rt.services.recall_context import POLICY_VERSION
+
+    path = _study_lesson(root, materia="RIEPILOGO RIPASSO", argomenti="Punti da rivedere", date="2026-08-11")
+    save_recall_bank(RecallBank(questions=[
+        RecallQuestion(id="recall_000001", type=RecallQuestionType.QUIZ, unit_ids=["1.1"],
+                       question_text="Quale simbolo compare nella formula?",
+                       options=["z", "r", "q", "v"], correct_index=0,
+                       pregenerated_material="La formula contiene z.", generation_version=POLICY_VERSION),
+        RecallQuestion(id="recall_000002", type=RecallQuestionType.MIRATA, unit_ids=["1.1"],
+                       question_text="Come definisci un lipide?", risposta_attesa="Una molecola idrofoba.",
+                       generation_version=POLICY_VERSION),
+        RecallQuestion(id="recall_000003", type=RecallQuestionType.VASTA, unit_ids=["1.1", "1.2"],
+                       question_text="Descrivi le due unità e collegale.",
+                       punti=["Definizione di lipide", "Struttura", "Funzioni"],
+                       generation_version=POLICY_VERSION),
+    ], last_question_number=3), path)
+    save_science_issues([
+        ScienceIssue(id="sci_recap", type=ScienceType.ERR_ASR_ST, severity=ScienceSeverity.MEDIUM,
+                     unit_id="1.2", claim="Trascrizione da controllare", reason="Il passaggio nell’audio è poco chiaro."),
+    ], path)
 
 
 def _comparison_lesson(root: str) -> None:

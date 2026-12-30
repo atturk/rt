@@ -75,6 +75,11 @@ I pollici compaiono solo se in **Impostazioni › Domande** è acceso **Usa i vo
 
 ## Quando le domande finiscono
 
+Accendi **Riepilogo a fine ripasso** in **Impostazioni › Domande › Ripasso**. Il riepilogo è spento all'inizio.
+
+- **Fine** o **Termina** apre **Punti da rivedere**. Per ogni unità trovi l'ultimo esito delle risposte da rivedere e i dubbi aperti sul testo.
+- **Rileggi il paragrafo** apre il testo. Usa **Torna al riepilogo**, poi **Torna al ripasso** per riprendere la sessione o **Chiudi ripasso** per uscire.
+
 - **Prova mista**: se ce ne sono ancora di altri tipi.
 - **Riproponi le sbagliate** o **Riproponi le risposte**: rimette fra quelle da porre le domande già fatte.
 - **Genera**: solo nel ripasso di una lezione, quando non resta nessuna domanda di nessun tipo.

@@ -12,7 +12,7 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ApiError, errorMessage, type Schemas } from '@/api/client'
@@ -55,8 +55,11 @@ import { IconButton } from '@/components/ui/icon-button'
 import { Modal } from '@/components/ui/modal'
 import { Tooltip } from '@/components/ui/tooltip'
 import { lessonTitle } from '@/lib/format'
+import { useRecallReviewPreference } from '@/lib/recallReviewPreference'
 import { selectionSubject } from '@/lib/recallView'
 import { cn } from '@/lib/utils'
+
+const RecallReview = lazy(() => import('./RecallReview'))
 
 type SessionType = RecallType | 'mista'
 
@@ -105,6 +108,17 @@ export function LightweightSession({
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const location = useLocation()
+  const [reviewEnabled] = useRecallReviewPreference()
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [reviewError, setReviewError] = useState<unknown>(null)
+  const [reviewedQuestions, setReviewedQuestions] = useState<ReadonlyMap<number, ReadonlySet<string>>>(() => new Map())
+  const sessionRoot = useRef<HTMLDivElement>(null)
+  const reviewTrigger = useRef<HTMLElement | null>(null)
+  const openReview = useCallback(() => {
+    reviewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setReviewError(null)
+    setReviewOpen(true)
+  }, [])
 
   const selectedQuestionIds = useMemo(() => {
     const raw = searchParams.get('domande')
@@ -138,6 +152,14 @@ export function LightweightSession({
   // Lezione della domanda corrente: nella selezione arriva insieme alla domanda
   const [questionLessonId, setQuestionLessonId] = useState<number | null>(null)
   const activeLessonId = questionLessonId ?? lessonId ?? 0
+  const recordReviewed = useCallback((questionId: string) => {
+    if (!activeLessonId) return
+    setReviewedQuestions(previous => {
+      const ids = previous.get(activeLessonId)
+      if (ids?.has(questionId)) return previous
+      return new Map(previous).set(activeLessonId, new Set(ids).add(questionId))
+    })
+  }, [activeLessonId])
   // Valutazione delle risposte aperte: job in corso, poi esito letto dallo storico
   const [evaluationJob, setEvaluationJob] = useState<string | null>(null)
   const [evaluationRecovery, setEvaluationRecovery] = useState<EvaluationRecovery | null>(null)
@@ -320,12 +342,13 @@ export function LightweightSession({
     void Promise.resolve().then(() => {
       if (seq !== requestSeq.current) return
       showEvaluation(saved, hasPointsVasta)
+      recordReviewed(currentQuestion.id)
       void confirmEvaluation(currentQuestion.id, seq)
     })
-  }, [currentQuestion, confirmEvaluation, showEvaluation])
+  }, [currentQuestion, confirmEvaluation, recordReviewed, showEvaluation])
 
   const askNext = useCallback(
-    async (typeToAsk: SessionType = qtype, excludeId?: string) => {
+    async (typeToAsk: SessionType = qtype, excludeId?: string, reviewOnEmpty = false) => {
       const seq = ++requestSeq.current
       setLoadingNext(true)
       setEmptyPoolError(false)
@@ -387,6 +410,7 @@ export function LightweightSession({
         if (err instanceof ApiError && err.code === 'no_questions') {
           setEmptyPoolError(true)
           setCurrentQuestion(null)
+          if (reviewOnEmpty) openReview()
         } else {
           setCurrentQuestion(null)
           setNextError(errorMessage(err))
@@ -397,7 +421,7 @@ export function LightweightSession({
         }
       }
     },
-    [isSelection, lessonId, nextLesson, nextSubject, qtype, unit, selectedQuestionIds],
+    [isSelection, lessonId, nextLesson, nextSubject, openReview, qtype, unit, selectedQuestionIds],
   )
 
   // Caricamento iniziale
@@ -452,6 +476,7 @@ export function LightweightSession({
         explanation: quiz?.question.explanation ?? undefined,
         correctIndex: quiz?.question.correct_index ?? undefined,
       })
+      recordReviewed(currentQuestion.id)
       prefetchStatic(activeLessonId)
     } catch (err) {
       setSelectedChoice(null)
@@ -511,6 +536,7 @@ export function LightweightSession({
       if (isVastaWithPoints && !saved.evaluation) {
         setEvaluationRecovery(null)
       } else {
+        recordReviewed(id)
         void confirmEvaluation(id, seq)
         if (activeLessonId) prefetchStatic(activeLessonId)
       }
@@ -601,6 +627,7 @@ export function LightweightSession({
         explanation: quiz?.question.explanation ?? currentQuestion.explanation ?? undefined,
         correctIndex: quiz?.question.correct_index ?? undefined,
       })
+      recordReviewed(currentQuestion.id)
       prefetchStatic(activeLessonId)
     } catch (err) {
       setGeneralError(err)
@@ -669,7 +696,7 @@ export function LightweightSession({
   }
 
   // Una domanda lasciata senza risposta resta posta e si riprende al rientro.
-  const handleEnd = async () => {
+  const finishSession = async () => {
     if (unit) {
       if (lessonId) {
         try {
@@ -687,6 +714,26 @@ export function LightweightSession({
     } else if (lessonId) {
       await endLessonSession.mutateAsync()
       navigate(`/lezioni/${lessonId}`)
+    }
+  }
+
+  const handleEnd = () => {
+    if (reviewEnabled) openReview()
+    else void finishSession()
+  }
+
+  const returnToSession = () => {
+    setReviewOpen(false)
+    requestAnimationFrame(() => (reviewTrigger.current?.isConnected ? reviewTrigger.current : sessionRoot.current)?.focus())
+  }
+
+  const closeFromReview = async () => {
+    setReviewError(null)
+    try {
+      await finishSession()
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'no_active_session') navigate(backUrl)
+      else setReviewError(error)
     }
   }
 
@@ -760,8 +807,8 @@ export function LightweightSession({
 
   const optionLetters = ['A', 'B', 'C', 'D']
 
-  return (
-    <div className="flex min-h-screen flex-col bg-background" data-testid="recall-session-page">
+  const session = (
+    <div hidden={reviewOpen} ref={sessionRoot} tabIndex={-1} className="flex min-h-screen flex-col bg-background outline-none" data-testid="recall-session-page">
       {/* Header sessione */}
       <PageHeader
         back={unit ? { onClick: unit.onBack, label: 'Torna allo studio' } : { to: backUrl, label: 'Esci' }}
@@ -902,6 +949,11 @@ export function LightweightSession({
                   </Button>
                 )}
 
+                {reviewEnabled && (
+                  <Button variant="outline" size="sm" onClick={openReview}>
+                    Apri il riepilogo
+                  </Button>
+                )}
                 {/* Modo unità: Torna allo studio e Unità successiva */}
                 {unit && (
                   <Button variant="outline" size="sm" onClick={unit.onBack}>
@@ -1323,9 +1375,12 @@ export function LightweightSession({
                       disabled={busy}
                       onClick={() => {
                         if (!isSelection && currentQuestion.remaining === 0) {
-                          setCurrentQuestion(null)
-                          setEmptyPoolError(true)
-                        } else void askNext()
+                          if (reviewEnabled) openReview()
+                          else {
+                            setCurrentQuestion(null)
+                            setEmptyPoolError(true)
+                          }
+                        } else void askNext(qtype, undefined, reviewEnabled)
                       }}
                     >
                       {!isSelection && currentQuestion.remaining === 0 ? 'Fine' : 'Prossima'}
@@ -1468,5 +1523,27 @@ export function LightweightSession({
         )}
       </Modal>
     </div>
+  )
+
+  return (
+    <>
+      {reviewOpen && (
+        <Suspense fallback={<p role="status" className="p-4 text-body text-muted-foreground">Carico il riepilogo…</p>}>
+          <RecallReview
+            lessonIds={lessonId ? [lessonId] : selectionIds}
+            unitId={unit?.id}
+            questionIds={reviewedQuestions}
+            onBack={returnToSession}
+            onFinish={closeFromReview}
+            onAdvance={unit?.onDone}
+            advanceLabel={unit?.doneLabel}
+            closing={endLessonSession.isPending || endSubjectSession.isPending}
+            error={reviewError}
+            onDismissError={() => setReviewError(null)}
+          />
+        </Suspense>
+      )}
+      {session}
+    </>
   )
 }

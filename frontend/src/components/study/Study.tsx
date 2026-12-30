@@ -1595,15 +1595,57 @@ function clipToRoot(range: Range, root: HTMLElement): Range | null {
   return clipped.collapsed ? null : clipped
 }
 
+/** Lettura del paragrafo dal riepilogo, con le preferenze dello Studio. */
+export function ReviewReading({ lessonId, unitId, onBack }: { lessonId: number; unitId: string; onBack: () => void }) {
+  const study = useStudyLesson(lessonId)
+  const [prefs] = useRsvpPrefs()
+  const [zen] = useStudyZen()
+  const [margins] = useZenMargins()
+  const [scale] = useStudyTextScale()
+  const [font] = useStudyFont()
+  const setZenLayout = useZenLayout()
+  const root = useRef<HTMLDivElement>(null)
+  const unit = study.data?.units.find(item => item.id === unitId)
+
+  useLayoutEffect(() => {
+    root.current?.focus()
+  }, [])
+  useLayoutEffect(() => {
+    setZenLayout({ active: zen || prefs.irlen !== null, tint: prefs.irlen })
+    return () => setZenLayout({ active: false, tint: null })
+  }, [setZenLayout, zen, prefs.irlen])
+
+  return (
+    <div ref={root} tabIndex={-1} className="min-h-dvh outline-none">
+      <PageHeader title="Rileggi il paragrafo" back={{ onClick: onBack, label: 'Torna al riepilogo' }} />
+      <div
+        className="mx-auto w-full max-w-(--reading-width) px-4 py-6"
+        style={zen && margins !== null ? { maxWidth: 'none', paddingInline: `max(18px, ${margins}vw)` } : undefined}
+      >
+        {study.isError && (
+          <Alert tone="danger" className="flex flex-wrap items-center justify-between gap-2">
+            Impossibile caricare il paragrafo.
+            <Button variant="outline" size="sm" className="min-h-(--control-size)" onClick={() => void study.refetch()}>Riprova</Button>
+          </Alert>
+        )}
+        {study.isPending && <ReadingSkeleton />}
+        {unit && <UnitText lessonId={lessonId} unit={unit} titleId="recall-reading-unit-title" highlightMode={null} textScale={scale} fontFamily={studyFontStack(font)} />}
+        {study.isSuccess && !unit && <Alert tone="warning">Paragrafo non ritrovato.</Alert>}
+      </div>
+    </div>
+  )
+}
+
 /** Testo dell'unità: HTML sanificato dall'API, immagini della lezione e formule. */
-export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1, fontFamily, prediction }: {
+export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1, fontFamily, prediction, titleId = 'study-unit-title' }: {
   /** Previsione fatta sulla prima pagina: si guarda accanto al titolo, non si rifà da qui. */
   prediction?: StudyPrediction
+  titleId?: string
   lessonId: number
   unit: StudyUnit
   highlightMode: HighlightMode
   /** Il testo è pronto (formule disegnate): evidenziatore e lettura veloce lo usano. */
-  onReady: (root: HTMLElement | null) => void
+  onReady?: (root: HTMLElement | null) => void
   textScale?: number
   /** Stack CSS del font scelto in Impostazioni › Testo dello Studio (titolo e testo). */
   fontFamily?: string
@@ -1641,11 +1683,11 @@ export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1
     }, () => undefined).finally(() => {
       // Anche se il motore delle formule non si carica, il testo resta usabile.
       if (!alive) return
-      onReady(root)
+      onReady?.(root)
     })
     return () => {
       alive = false
-      onReady(null)
+      onReady?.(null)
     }
   }, [unit.html, onReady])
 
@@ -1678,7 +1720,7 @@ export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1
     const sel = window.getSelection(), root = ref.current
     if (!root || !sel?.rangeCount || sel.isCollapsed) return
     const rawRange = sel.getRangeAt(0)
-    const titleEl = document.getElementById('study-unit-title')
+    const titleEl = document.getElementById(titleId)
     const includesTitle = Boolean(rawRange && titleEl && rawRange.intersectsNode(titleEl))
 
     if (includesTitle) {
@@ -1707,9 +1749,9 @@ export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1
   }
 
   return (
-    <section aria-labelledby="study-unit-title" data-testid="study-unit" onCopy={handleCopy} style={fontFamily ? { fontFamily } : undefined}>
+    <section aria-labelledby={titleId} data-testid="study-unit" onCopy={handleCopy} style={fontFamily ? { fontFamily } : undefined}>
       <div className="mb-3.5 flex items-start gap-3">
-        <h2 id="study-unit-title" className="min-w-0 flex-1 text-heading font-semibold leading-snug">{unit.id} {unit.title}</h2>
+        <h2 id={titleId} className="min-w-0 flex-1 text-heading font-semibold leading-snug">{unit.id} {unit.title}</h2>
         {prediction && <PredictionChip prediction={prediction} />}
       </div>
       <div

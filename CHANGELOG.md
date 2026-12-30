@@ -6,6 +6,7 @@ Raccoglie le beta da 4.3.15b1 a 4.3.15b7: previsioni e sessioni di studio con pa
 
 ### Novità
 
+- **Riepilogo a fine ripasso**: rileggi i paragrafi con risposte da rivedere o dubbi aperti sul testo, poi torna alla sessione. Accendilo in Impostazioni › Domande › Ripasso.
 - **Prepara lezioni dal calendario**: abbina le registrazioni alle ore, unisci le parti della stessa lezione e controlla il riepilogo prima di accodare. Se un invio viene rifiutato, riprova con i file esclusi.
 - **Previsioni prima di studiare**: nello Studio una prima pagina con i titoli delle unità, dove scrivi o dici cosa ti aspetti; RT dà copertura, correttezza e attinenza. Si apre da sola quando tutte le unità sono ancora «Da imparare» (Impostazioni › Inizia dalle previsioni). Si può dimenticare una previsione, nasconderla in modalità zen, e i suoi costi compaiono in Costi.
 - **Sessioni e pause nella bussola**: fissa la prossima sessione con due clic sui mirini o con «Sessione da ~45 min»; ogni unità ha la sua stima. A fine sessione la bussola diventa gialla e puoi metterti alla prova, avviare la pausa col conto alla rovescia o saltarla; a fine pausa RT suona e manda un messaggio su Telegram. Con la lezione tutta appresa la bussola diventa verde finché non apri il riepilogo. Una bandierina nella barra delle unità, e in alto a sinistra in modalità zen, dice quante unità mancano alla pausa.

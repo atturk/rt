@@ -185,10 +185,11 @@ export type StudyLesson = Schemas['StudyLesson']
 export type StudyUnit = Schemas['StudyUnit']
 
 /** Studio: unità della lezione con testo, tratto d'audio e domande da porre (si rilegge dopo ogni risposta). */
-export function useStudyLesson(id: number | null) {
+export function useStudyLesson(id: number | null, refetchOnMount: true | 'always' = true) {
   return useQuery({
     queryKey: recallKeys.study(id ?? 0),
     enabled: id != null,
+    refetchOnMount,
     queryFn: () => unwrap(api.GET('/api/v1/lessons/{lesson_id}/study', { params: path(id!) })),
   })
 }

@@ -10,6 +10,7 @@ import { exportQuestionType, useQuestionSettings, useSaveQuestionType, useDelete
 import { TypeIcon } from '@/components/recall/TypeIcon'
 import { TYPE_ICON_NAMES } from '@/lib/typeIcons'
 import { QUESTION_TYPE_LABELS } from '@/lib/questionTypes'
+import { useRecallReviewPreference } from '@/lib/recallReviewPreference'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
@@ -29,12 +30,22 @@ function withVariantDefaults(definition: QuestionDefinition): QuestionDefinition
 
 export function QuestionsSettingsSection() {
   const query = useQuestionSettings()
+  const [recallReview, setRecallReview] = useRecallReviewPreference()
   if (query.isError) return <Alert tone="danger">{errorMessage(query.error)}</Alert>
   return (
     <SettingsPage
       title="Domande"
       description="Regole imparate dai tuoi voti, tipi personalizzati per materia e modelli pronti."
     >
+      <SettingsGroup id="ripasso" title="Ripasso">
+        <SettingsSwitch
+          id="pref-recall-review"
+          label="Riepilogo a fine ripasso"
+          info="Ritrova le risposte da rivedere e i dubbi aperti sul testo."
+          checked={recallReview}
+          onChange={setRecallReview}
+        />
+      </SettingsGroup>
       {query.data ? <QuestionsSettings data={query.data} /> : <p className="text-body text-muted-foreground">Carico i tipi di domanda…</p>}
     </SettingsPage>
   )
