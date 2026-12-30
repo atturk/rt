@@ -55,7 +55,7 @@ stato: setup_completato
     with open(sci_path, "r", encoding="utf-8") as f:
         sci_data = json.load(f)
     for iss in sci_data:
-        record_decision(lesson_dir, iss["id"], "accetta", notes="auto test accept")
+        record_decision(lesson_dir, iss["id"], "accepted", notes="auto test accept")
 
     return lesson_dir
 

@@ -545,7 +545,7 @@ def _publish_raw_transcript(lesson_dir, json_path, md_path, raw, markdown):
     from rt.core.segments import parse_segments_from_json
 
     json_tmp, md_tmp = json_path + ".tmp", md_path + ".tmp"
-    # I buffer DB scrivono al close anche in caso di eccezione: fino a replace sono temporanei.
+    # I buffer DB scrivono al close anche se si verifica un'eccezione: fino a replace sono temporanei.
     with lesson_lock(lesson_dir):
         if (raw is not None and fs.isfile(json_path)) or (fs.isfile(md_path) and not _metadata_placeholder(md_path)):
             raise SetupError("Il trascritto grezzo è già presente.")

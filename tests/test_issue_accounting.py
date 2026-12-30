@@ -48,7 +48,7 @@ stato: completed
     for i in range(7):
         record_decision(lesson_dir, f"sci_auto_{i}", "accepted", notes="auto applied", resolved_by="cli_auto")
     # 1 science issue risolta dall'utente
-    record_decision(lesson_dir, "sci_0", "riformula", notes="manual rewrite note", resolved_by="user")
+    record_decision(lesson_dir, "sci_0", "edited", notes="manual rewrite note", resolved_by="user")
 
     from types import SimpleNamespace
     args = SimpleNamespace(lesson_dir=lesson_dir, issues=True)
