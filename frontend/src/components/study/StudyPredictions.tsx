@@ -415,8 +415,9 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
         <span className="-ml-1.5 -mr-1 w-8 shrink-0 text-meta tabular-nums text-muted-foreground">{unit.id}</span>
         <ScrollingTitle text={unit.title} />
         {/* Colonna destra larga uguale in tutte le righe: tempi allineati, righe alte uguali.
-            Senza previsioni nella lezione non servono gli anelli: la colonna si stringe e il titolo si allarga. */}
-        <div className={cn('flex shrink-0 items-center gap-2 max-sm:w-auto', wide ? 'w-[24rem]' : 'w-52')} data-wide={wide || undefined} data-testid="prediction-actions">
+            Senza previsioni nella lezione non servono gli anelli: la colonna si stringe e il titolo si allarga.
+            Mentre scrivi o registri la previsione restano solo i minuti: il titolo prende tutto lo spazio. */}
+        <div className={cn('flex shrink-0 items-center gap-2 max-sm:w-auto', editing ? 'w-auto' : wide ? 'w-[24rem]' : 'w-52')} data-wide={wide || undefined} data-testid="prediction-actions">
         {minutes != null && !excluded && (
           <Tooltip content={studied && studied >= 60 ? `Studiata ${formatDuration(studied)} · stima ${formatEstimate(minutes)}, ${rateNote}` : rateNote}>{(trigger) => (
             <span {...trigger} className={cn('w-28 shrink-0 text-right text-meta text-muted-foreground', editing && 'ml-auto')} data-testid="prediction-minutes">

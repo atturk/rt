@@ -154,7 +154,10 @@ describe('Pagina delle previsioni', () => {
   it('scrivi la previsione e confronta manda il testo al server', () => {
     wrap(<StudyPredictions lessonId={1} title="Lezione" units={UNITS} onStart={() => {}} />)
     const row = screen.getAllByTestId('prediction-row')[1]
+    expect(within(row).getByTestId('prediction-actions')).toHaveClass('w-52')
     fireEvent.click(within(row).getByTestId('prediction-write'))
+    // Mentre scrive, la colonna destra lascia lo spazio al titolo.
+    expect(within(row).getByTestId('prediction-actions')).toHaveClass('w-auto')
     fireEvent.change(within(row).getByTestId('prediction-input'), { target: { value: 'pH, bicarbonati' } })
     fireEvent.click(within(row).getByTestId('prediction-submit'))
     expect(state.mutate).toHaveBeenCalledWith({ unitId: '1.2', text: 'pH, bicarbonati', isVoice: false }, expect.anything())
