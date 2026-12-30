@@ -26,9 +26,9 @@ function citedPage(proof: string, sources: SourceItem[]) {
 
     const names = [nameOf(source.nome), nameOf(source.file)].filter(Boolean)
     const named = names.some(name => {
-      const start = before.length - name.length
-      return before.endsWith(name) && (start === 0 || /[\s:[«“"]/u.test(before[start - 1])) ||
-        !!postfix?.startsWith(name) && (postfix.length === name.length || /[\s,;:.)\]»”"]/u.test(postfix[name.length]))
+      // Lo spazio può far parte del nome. «Altra dispensa.pdf» non identifica «dispensa.pdf».
+      if (before.endsWith(name) && /(?:^|[:[«“"])\s*$/u.test(before.slice(0, -name.length))) return true
+      return postfix?.startsWith(name) && /^(?:$|[\s,;:)\]»”"]|\.(?:\s|$))/u.test(postfix.slice(name.length))
     })
     if (unnamed || named) matches.set(source.impronta, source)
   }

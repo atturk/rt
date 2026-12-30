@@ -233,7 +233,8 @@ def _comparison_lesson(root: str) -> None:
     save_draft(draft, lesson, manual=True)
     validate_phase(lesson, "rewrite", channel="api")
     run_review(lesson, force_mock=True)
-    proofs = (f"[Fonte: {name}, pag. 1]", "slide 2: seconda pagina", "Fonte: Dispensa assente.pdf, pag. 2")
+    # Il file assente ha come suffisso il nome completo del PDF disponibile.
+    proofs = (f"[Fonte: {name}, pag. 1]", "slide 2: seconda pagina", f"[Fonte: Altra {name}, pag. 2]")
     save_science_issues([
         ScienceIssue(id=f"sci_confronto_{number}",
                      type=ScienceType.ERR_REWRITE_DRIFT if number < 3 else ScienceType.ERR_CONCETTUALE,
