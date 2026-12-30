@@ -7,7 +7,9 @@ from rt.core.models import RecallAnswer, RecallBank, RecallOutcome, RecallQuesti
 from rt.db.engine import require_database
 from rt.db.repositories import SettingRepository
 from rt.db.session import read_scope, session_scope
-from rt.pipeline.recall import load_recall_bank, pending_issue_unit_ids, recall_bank_lock, save_recall_bank
+from rt.pipeline.recall import (
+    load_recall_bank, pending_issue_unit_ids, recall_bank_lock, repair_duplicate_ids, save_recall_bank,
+)
 from rt.services.errors import Conflict, NotFound
 from rt.services.lesson_service import lesson_summary, list_lessons
 from rt.services.preferences_service import PREFIX
@@ -107,7 +109,9 @@ def daily_review(materia: str | None = None) -> dict:
             if not _eligible(lesson):
                 continue
             path, lesson_id = lesson["path"], lesson["id"]
-            for qid, (question, schedule) in _due_items(load_recall_bank(path), path, today).items():
+            bank = load_recall_bank(path)
+            repair_duplicate_ids(bank)  # Il calendario non salva il banco durante la lettura.
+            for qid, (question, schedule) in _due_items(bank, path, today).items():
                 due_on = schedule.postponed_until(postponed.get(question_key(lesson_id, qid), {}))
                 if due_on <= today:
                     items.append({
@@ -136,6 +140,7 @@ def update_daily_question(lesson_id: int, lesson_dir: str, qid: str, *, postpone
         raise unavailable
     with lesson_lock(lesson_dir), recall_bank_lock(lesson_dir):
         bank = load_recall_bank(lesson_dir)
+        repaired = repair_duplicate_ids(bank)
         now = datetime.now()
         today = now.date()
         candidate = _due_items(bank, lesson_dir, today, resume=None if postpone else qid).get(qid)
@@ -153,8 +158,11 @@ def update_daily_question(lesson_id: int, lesson_dir: str, qid: str, *, postpone
                 settings.set(_POSTPONED_KEY, {**postponed, key: entry})
             elif schedule.postponed_until(postponed.get(key, {})) > today:
                 raise unavailable
-            elif question.status != RecallQuestionStatus.ASKED or not question.asked_at:
-                question.status = RecallQuestionStatus.ASKED
-                question.asked_at = now.isoformat()
-                save_recall_bank(bank, lesson_dir)
+            else:
+                opening = question.status != RecallQuestionStatus.ASKED or not question.asked_at
+                if opening:
+                    question.status = RecallQuestionStatus.ASKED
+                    question.asked_at = now.isoformat()
+                if opening or repaired:
+                    save_recall_bank(bank, lesson_dir)
         return question

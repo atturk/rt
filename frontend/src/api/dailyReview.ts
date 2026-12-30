@@ -9,6 +9,7 @@ const questionParams = (lessonId: number, questionId: string) => ({
 export function useDailyReview(materia: string) {
   return useQuery({
     queryKey: [...dailyKey, materia],
+    refetchOnMount: 'always',
     queryFn: () => unwrap(api.GET('/api/v1/recall/daily', { params: { query: { materia: materia || undefined } } })),
   })
 }

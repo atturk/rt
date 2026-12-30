@@ -219,3 +219,21 @@ def test_daily_open_answer_does_not_generate_variants(api_client, lessons, clock
     assert variants == []
     assert load_recall_bank(path).questions[0].status == "answered"
     assert api_client.post(action(first, "custom", "start")).status_code == 404
+
+
+def test_daily_uses_answered_copy_of_legacy_duplicate(api_client, lessons, clock, monkeypatch):
+    first = next(iter(lessons))
+    path = lessons[first]
+    answered = question("recall_000001")
+    duplicate = answered.model_copy(update={"status": RecallQuestionStatus.PENDING,
+                                             "question_text": "Domanda mai posta?"})
+    save_recall_bank(RecallBank(questions=[answered, duplicate],
+                                answers=[attempt(answered.id, "08", "sbagliata")]), path)
+    freeze_daily(monkeypatch, clock)
+    item, = items(api_client)
+    assert item["question_text"] == answered.question_text
+    assert [q.id for q in load_recall_bank(path).questions] == [answered.id, answered.id]
+    opened = api_client.post(action(first, answered.id, "start"))
+    assert opened.status_code == 200 and opened.json()["question_text"] == answered.question_text
+    stored, other = load_recall_bank(path).questions
+    assert stored.status == "asked" and other.status == "pending" and other.id != stored.id
