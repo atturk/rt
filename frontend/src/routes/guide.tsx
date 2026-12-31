@@ -4,6 +4,7 @@ import { Activity, Archive, BookOpen, Calendar, ChevronRight, CircleHelp, Compas
 
 import { PageBody, PageHeader } from '@/components/shell/PageHeader'
 import { GuideMarkdown } from '@/components/guide/GuideMarkdown'
+import { Select } from '@/components/ui/select'
 import { guidePath } from '@/lib/guide'
 import { getGuidePage, getGuidePages, searchGuide, type GuidePage as GuideDocPage, type GuideSearchResult } from '@/lib/guideDocs'
 import { useIsPhone } from '@/lib/phone'
@@ -150,18 +151,18 @@ function GuideTopicSelect({
   onSelect: (slug: string) => void
 }) {
   return (
-    <select
+    <Select
       aria-label="Argomento della guida"
       value={activeSlug}
       onChange={(e) => onSelect(e.target.value)}
-      className="w-full rounded-lg border border-input bg-card px-3 py-2 text-body text-foreground"
+      className="h-(--control-size) w-full rounded-lg text-body text-foreground"
     >
       {pages.map((p) => (
         <option key={p.slug} value={p.slug}>
           {p.title}
         </option>
       ))}
-    </select>
+    </Select>
   )
 }
 

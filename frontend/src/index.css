@@ -1085,6 +1085,40 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
 /* Zen dello Studio: la barra si sovrappone al testo senza cambiarne la posizione. */
 [data-testid="study"][data-zen] .rt-study-classic-header { visibility: hidden; pointer-events: none; }
 [data-testid="study"][data-zen] .rt-study-footer { display: none; }
+[data-testid="study"].rt-study-split { height: 100dvh; min-height: 0; overflow: hidden; }
+.rt-study-split[data-zen] .rt-study-classic-header { display: none; }
+.rt-study-divider {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  background: var(--muted);
+}
+.rt-study-divider::before {
+  position: absolute;
+  inset: -8px 0;
+  content: '';
+}
+.rt-study-divider::after {
+  width: 28px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--muted-foreground);
+  opacity: 0.55;
+  content: '';
+}
+.rt-study-divider[aria-orientation="horizontal"] { cursor: row-resize; }
+.rt-study-divider[aria-orientation="vertical"] { cursor: col-resize; }
+.rt-study-divider[aria-orientation="vertical"]::before { inset: 0 -8px; }
+.rt-study-divider[aria-orientation="vertical"]::after { width: 3px; height: 28px; }
+.rt-study-divider:is(:hover, :focus-visible),
+.rt-study-split-grid[data-resizing] .rt-study-divider { background: var(--accent); }
+.rt-study-divider:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.rt-study-split-grid[data-resizing] > :not(.rt-study-divider) { pointer-events: none; }
+@media (width < 768px) {
+  [data-testid="study"].rt-study-split:not([data-zen]) { height: calc(100dvh - 64px - env(safe-area-inset-bottom)); }
+}
 [data-testid="study"][data-zen] .rt-unit-meta,
 [data-testid="study"][data-zen] .rt-unit-meta-below { display: none !important; }
 .rt-zen-pause { animation: rt-zen-pause-in 600ms ease-out; }
@@ -1420,6 +1454,13 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
   object-fit: contain;
   border-radius: 6px;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+.rt-viewer-pane .rt-viewer-pane-slide {
+  max-width: calc(100% - 1.5rem);
+  max-height: calc(100% - 1.5rem);
+}
+@container (width < 148px) {
+  .rt-viewer-pane-real-size { display: none; }
 }
 .rt-vstrip {
   display: flex;

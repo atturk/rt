@@ -1,10 +1,11 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MoreHorizontal } from 'lucide-react'
 import { api, unwrap, errorMessage } from '@/api/client'
 import type { components } from '@/api/schema'
 import { decisionCatalogItems, useConnectionCatalog, useSettings } from '@/api/settings'
 import { Input } from '@/components/ui/input'
+import { SuggestionInput } from '@/components/ui/suggestion-input'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
 import { Alert } from '@/components/ui/alert'
@@ -65,7 +66,6 @@ function ClassifierForm({ initial }: { initial: Config }) {
     if (immediate) autoSave.saveNow(next)
   }
   const credentials = settings.data?.credentials ?? []
-  const suggestionsId = useId()
   const openrouterConn = settings.data?.connections?.find(
     c => c.provider === 'openrouter' && c.name === draft.credential,
   ) ?? settings.data?.connections?.find(c => c.provider === 'openrouter')
@@ -77,19 +77,14 @@ function ClassifierForm({ initial }: { initial: Config }) {
         label="Modello condiviso"
         htmlFor="classifier-model"
         control={
-          <>
-            <Input
-              id="classifier-model"
-              list={suggestionsId}
-              className="w-full @sm:w-60"
-              value={draft.model ?? ''}
-              onChange={e => setDraft({ ...draft, model: e.target.value })}
-              onBlur={autoSave.flush}
-            />
-            <datalist id={suggestionsId}>
-              {recommendedDecisionModels.map(id => <option key={id} value={id} />)}
-            </datalist>
-          </>
+          <SuggestionInput
+            id="classifier-model"
+            options={recommendedDecisionModels}
+            containerClassName="w-full @sm:w-60"
+            value={draft.model ?? ''}
+            onValueChange={model => setDraft({ ...draft, model })}
+            onBlur={autoSave.flush}
+          />
         }
       />
       <SettingsRow

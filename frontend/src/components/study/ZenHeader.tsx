@@ -1,5 +1,5 @@
 import { FlagTriangleRight, Info, SlidersHorizontal, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Tooltip } from '@/components/ui/tooltip'
 import { openGuide } from '@/lib/guide'
 import { IconButton } from '@/components/ui/icon-button'
@@ -25,7 +25,7 @@ const IRLEN_SWATCHES = [
 ] as const
 
 export function ZenHeader({
-  title, settings, onSettings, onExit, irlen, onIrlen, hasNonYellowHighlight, status, onStatus, pauseFlag,
+  title, settings, onSettings, onExit, irlen, onIrlen, hasNonYellowHighlight, status, onStatus, pauseFlag, timerControl, timerStrip, splitControl,
 }: {
   title: string; settings: boolean; onSettings: (open: boolean) => void; onExit: () => void
   irlen: RsvpPreference['irlen']; onIrlen: (value: RsvpPreference['irlen']) => void
@@ -33,6 +33,9 @@ export function ZenHeader({
   status?: StudyStatus
   onStatus?: () => void
   pauseFlag?: ZenPauseFlag | null
+  timerControl?: ReactNode
+  timerStrip?: ReactNode
+  splitControl?: ReactNode
 }) {
   const [prefs, setPrefs] = useRsvpPrefs()
   const [zenMargins, setZenMargins] = useZenMargins()
@@ -113,7 +116,9 @@ export function ZenHeader({
     <div className="rt-zen-hot" data-testid="zen-hot" aria-hidden />
     {pinnedStatus && renderStatusButton(true)}
     {pinnedStatus && renderFlag(true)}
-    <div ref={bar} className="rt-zen-bar flex items-center gap-2 bg-background px-3" data-open={barOpen || undefined}
+    {timerStrip && <div className={cn('fixed inset-x-0 z-[38]', barOpen ? 'top-[52px]' : 'top-0')}>{timerStrip}</div>}
+    {timerControl && <div className={cn('fixed right-2 z-[41] rounded-md bg-background/90', !barOpen && timerStrip ? 'top-6' : 'top-2')}>{timerControl}</div>}
+    <div ref={bar} className={cn('rt-zen-bar flex items-center gap-2 bg-background px-3', timerControl && 'pr-[calc(var(--control-size)+1rem)]')} data-open={barOpen || undefined}
       data-testid="zen-bar" onPointerEnter={event => { if (event.pointerType === 'mouse') show() }}
       onPointerLeave={event => {
         if (!(event.relatedTarget instanceof Element && event.relatedTarget.closest('.rt-zen-status, .rt-zen-flag'))) leave()
@@ -124,6 +129,7 @@ export function ZenHeader({
       ) : renderStatusButton(false))}
       {pinnedStatus ? pauseFlag && <span className="h-7 w-12 shrink-0" aria-hidden /> : renderFlag(false)}
       <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">{title}</span>
+      {splitControl}
       <IconButton label="Impostazioni zen" icon={SlidersHorizontal} aria-expanded={settings} onClick={() => onSettings(!settings)} />
       <IconButton label="Esci dalla modalità zen · Z" icon={X} onClick={onExit} />
     </div>

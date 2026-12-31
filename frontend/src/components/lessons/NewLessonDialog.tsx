@@ -12,10 +12,8 @@ import {
   Archive,
   Check,
   Ban,
-  CalendarDays,
   ChevronLeft,
   ChevronRight,
-  Clock,
   FileAudio,
   FileText,
   Image,
@@ -27,7 +25,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 
 import { api, unwrap, type Schemas, ApiError, errorMessage } from '@/api/client'
@@ -55,9 +53,12 @@ import { Alert } from '@/components/ui/alert'
 import { Tooltip } from '@/components/ui/tooltip'
 import { SetupIncompleteNotice } from '@/components/settings/SetupIncompleteNotice'
 import { Button } from '@/components/ui/button'
+import { DatePicker, TimePicker } from '@/components/ui/date-time-picker'
 import { IconButton } from '@/components/ui/icon-button'
 import { Modal } from '@/components/ui/modal'
+import { SuggestionInput } from '@/components/ui/suggestion-input'
 import { AUDIO_EXTENSIONS, MATERIAL_EXTENSIONS, formatBytes } from '@/lib/jobs'
+import { normalizeText } from '@/lib/lessonSearch'
 import { cancelUpload, enqueueUpload, isUploadActive, useUpload, type UploadSend } from '@/lib/uploadQueue'
 import { usePptxConverterGuard } from '@/components/shell/PptxConverterWarning'
 import { cn } from '@/lib/utils'
@@ -232,9 +233,6 @@ const softFieldDanger = 'border-danger focus-within:border-danger'
 const softLabel = 'text-[11px] leading-none text-muted-foreground'
 const softInput =
   'w-full min-w-0 border-0 bg-transparent p-0 text-body text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-50'
-const dateTimeField =
-  'inline-flex h-(--control-size) max-w-full cursor-text items-center gap-2 rounded-lg border-[1.5px] border-transparent bg-muted px-3.5 transition-[background-color,border-color,box-shadow] focus-within:border-link focus-within:bg-card focus-within:shadow-[0_0_0_4px_var(--primary)] motion-reduce:transition-none'
-const dateTimeInput = 'min-w-0 border-0 bg-transparent p-0 text-body tabular-nums text-foreground outline-none disabled:opacity-50'
 const quickChip =
   'inline-flex h-(--control-size) max-w-full cursor-pointer items-center truncate rounded-full bg-muted px-2.5 text-meta text-foreground transition-colors hover:bg-primary hover:text-primary-foreground disabled:opacity-50'
 
@@ -284,7 +282,6 @@ export function NewLessonDialog({
   }, [])
   const input = useRef<HTMLInputElement>(null)
   const materialsInput = useRef<HTMLInputElement>(null)
-  const listId = useId()
 
   const [audioFiles, setAudioFiles] = useState<File[]>([])
   const [materialOptions, setMaterialOptions] = useState<Record<string, SourceOptions>>({})
@@ -451,7 +448,8 @@ export function NewLessonDialog({
     ? subjectsQuery.data.map((s) => s.nome)
     : [...new Set((lessons.data ?? []).filter((l) => !l.is_sample).map((l) => l.materia).filter(Boolean))].sort()
   const teachers = useTeacherSuggestions(materia)
-  const subjectChips = quickPicks(subjects, materia)
+  const subjectSearch = normalizeText(materia.trim())
+  const subjectChips = subjects.filter(subject => normalizeText(subject).includes(subjectSearch))
   const teacherChips = materia.trim() ? quickPicks(teachers, docente) : []
 
   const calendarDayQuery = useQuery({
@@ -1272,13 +1270,12 @@ export function NewLessonDialog({
               className={cn('mb-3 flex flex-col gap-2', showSlots && !allRecorded && 'hidden')}
               data-testid="manual-fields"
             >
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+              <div className="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <label className={cn(softField, conflict && softFieldDanger)}>
                     <span className={softLabel}>Materia</span>
                     <input
                       className={softInput}
-                      list={`${listId}-materie`}
                       value={materia}
                       required
                       disabled={busy}
@@ -1287,9 +1284,11 @@ export function NewLessonDialog({
                     />
                   </label>
                   {subjectChips.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5" data-testid="subject-chips">
+                    <div role="region" aria-label="Materie disponibili" tabIndex={0} data-testid="subject-chips"
+                      className="flex w-full min-w-0 max-w-full gap-1.5 overflow-x-auto overscroll-x-contain rounded-md pb-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
                       {subjectChips.map((s) => (
-                        <button key={s} type="button" disabled={busy} className={quickChip}
+                        <button key={s} type="button" disabled={busy} aria-pressed={normalizeText(s) === subjectSearch}
+                          className={cn(quickChip, 'shrink-0 aria-pressed:bg-accent aria-pressed:text-accent-foreground')}
                           onClick={() => { setMateria(s); clearConflict() }}>
                           {s}
                         </button>
@@ -1300,13 +1299,13 @@ export function NewLessonDialog({
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <label className={softField}>
                     <span className={softLabel}>Docente</span>
-                    <input
+                    <SuggestionInput
                       className={softInput}
-                      list={`${listId}-docenti`}
+                      options={teachers}
                       value={docente}
                       placeholder="facoltativo"
                       disabled={busy}
-                      onChange={(e) => { setDocente(e.target.value); clearConflict() }}
+                      onValueChange={(value) => { setDocente(value); clearConflict() }}
                     />
                   </label>
                   {teacherChips.length > 0 && (
@@ -1319,46 +1318,16 @@ export function NewLessonDialog({
                       ))}
                     </div>
                   )}
+                  <div className="grid min-w-0 grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2">
+                    <DatePicker label="Data" value={date} required disabled={busy} invalid={!!conflict}
+                      className="border-transparent bg-muted focus-within:bg-card"
+                      onChange={value => { setDate(value); clearConflict() }} />
+                    <TimePicker label="Ora" value={time} disabled={busy} invalid={!!conflict}
+                      className="border-transparent bg-muted focus-within:bg-card"
+                      onChange={value => { setTime(value); clearConflict() }} />
+                  </div>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className={cn(dateTimeField, conflict && softFieldDanger)}>
-                  <CalendarDays className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="sr-only">Data</span>
-                  {date === today() && <span className="text-meta text-muted-foreground" aria-hidden>oggi ·</span>}
-                  <input
-                    className={dateTimeInput}
-                    type="date"
-                    value={date}
-                    required
-                    disabled={busy}
-                    aria-invalid={!!conflict}
-                    onChange={(e) => { setDate(e.target.value); clearConflict() }}
-                  />
-                </label>
-                <label className={cn(dateTimeField, conflict && softFieldDanger)}>
-                  <Clock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="sr-only">Ora</span>
-                  <input
-                    className={dateTimeInput}
-                    type="time"
-                    value={time}
-                    disabled={busy}
-                    aria-invalid={!!conflict}
-                    onChange={(e) => { setTime(e.target.value); clearConflict() }}
-                  />
-                </label>
-              </div>
-              <datalist id={`${listId}-materie`}>
-                {subjects.map((s) => (
-                  <option key={s} value={s} />
-                ))}
-              </datalist>
-              <datalist id={`${listId}-docenti`}>
-                {teachers.map((t) => (
-                  <option key={t} value={t} />
-                ))}
-              </datalist>
             </div>
 
             <details className="mb-3 rounded-lg border bg-card px-3 py-2">
@@ -1486,11 +1455,8 @@ export function NewLessonDialog({
           ) : (
             <Button
               type="submit"
-              className={cn(
-                kind === 'zip'
-                  ? 'h-10 px-4 font-semibold'
-                  : 'size-11 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90',
-              )}
+              size={kind === 'zip' ? 'default' : 'icon'}
+              className={kind === 'zip' ? 'h-10 px-4 font-semibold' : 'size-(--control-size) [&_svg]:size-[18px]'}
               disabled={busy || !!zipJob}
               aria-label={kind === 'zip' ? 'Importa' : 'Avvia'}
               title={kind === 'zip' ? 'Importa' : 'Avvia'}

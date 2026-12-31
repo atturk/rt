@@ -1,12 +1,16 @@
 import {
   ChevronLeft,
   ChevronRight,
-  Maximize,
+  Columns2,
+  Layers,
   Minimize2,
   Minus,
   Plus,
   RotateCcw,
-  Scan,
+  Rows2,
+  Ruler,
+  Scaling,
+  X,
 } from 'lucide-react'
 import {
   useCallback,
@@ -14,6 +18,8 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type SetStateAction,
   type TouchEvent,
 } from 'react'
 import { useEnrichmentView } from '@/components/lesson/enrichmentView'
@@ -21,7 +27,7 @@ import { IconButton } from '@/components/ui/icon-button'
 import { copyImageToClipboard } from '@/lib/copyImage'
 import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import type { ImageItem } from './imageUtils'
+import { OPEN_STUDY_BOARD, type BoardLayout, type ImageItem } from './imageUtils'
 
 const MIN_SCALE = 0.25
 const MAX_SCALE = 4
@@ -35,14 +41,33 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 type ViewerState = { images: ImageItem[]; index: number }
 type ImageView = { scale: number; x: number; y: number }
+const FITTED_VIEW: ImageView = { scale: 1, x: 0, y: 0 }
+type ViewerPane = {
+  state: ViewerState
+  layout: BoardLayout
+  minimal: boolean
+  onSelect: (index: number) => void
+  onCycleLayout: () => void
+  onClose: () => void
+  scope?: { showAll: boolean; onToggle: () => void }
+  emptyMessage?: string
+  notice?: ReactNode
+}
 
-export function ImageViewer() {
-  const [state, setState] = useState<ViewerState | null>(null)
+export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
+  const [overlay, setOverlay] = useState<ViewerState | null>(null)
+  const state = pane?.state ?? overlay
+  const embedded = pane !== undefined
+  const minimal = pane?.minimal === true
+  const onClose = pane?.onClose
+  const onSelect = pane?.onSelect
+  const paneCount = pane?.state.images.length ?? 0
   const [copied, setCopied] = useState<'ok' | 'error' | null>(null)
-  const [imgView, setImgView] = useState<ImageView>({ scale: 1, x: 0, y: 0 })
+  const [savedView, setSavedView] = useState<{ src: string | undefined; view: ImageView } | null>(null)
   const [imgDragging, setImgDragging] = useState(false)
 
   const frameRef = useRef<HTMLIFrameElement>(null)
+  const viewerRef = useRef<HTMLDivElement>(null)
   const imgRef = useRef<HTMLImageElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const minimapRef = useRef<HTMLDivElement>(null)
@@ -53,34 +78,57 @@ export function ImageViewer() {
   const minimapDragRef = useRef<number | null>(null)
 
   const current = state && state.images.length > 0 ? state.images[state.index] : null
+  const src = current?.src
+  const imgView = savedView && savedView.src === src ? savedView.view : FITTED_VIEW
+  const setImgView = useCallback((update: SetStateAction<ImageView>) => {
+    setSavedView(previous => ({
+      src,
+      view: typeof update === 'function' ? update(previous && previous.src === src ? previous.view : FITTED_VIEW) : update,
+    }))
+  }, [src])
   const isInteractive = Boolean(current?.interactiveUrl)
+  const canSplit = !embedded && Boolean(current && document.querySelector('[data-study-media-available]'))
 
   const close = useCallback(() => {
-    setState(null)
-  }, [])
+    if (onClose) onClose()
+    else setOverlay(null)
+  }, [onClose])
 
   const setIndex = useCallback((nextIndex: number) => {
-    setState((prev) => {
-      if (!prev || prev.images.length === 0) return null
-      const n = prev.images.length
-      const idx = ((nextIndex % n) + n) % n
-      return { images: prev.images, index: idx }
-    })
-    setImgView({ scale: 1, x: 0, y: 0 })
-  }, [])
+    if (onSelect && paneCount) onSelect(((nextIndex % paneCount) + paneCount) % paneCount)
+    else {
+      setOverlay((prev) => {
+        if (!prev?.images.length) return null
+        const n = prev.images.length
+        return { images: prev.images, index: ((nextIndex % n) + n) % n }
+      })
+    }
+    setSavedView(null)
+  }, [onSelect, paneCount])
+
+  const cycleLayout = useCallback(() => {
+    if (pane) {
+      pane.onCycleLayout()
+    } else if (current && canSplit && !window.dispatchEvent(
+      new CustomEvent<ImageItem>(OPEN_STUDY_BOARD, { detail: current, cancelable: true }),
+    )) {
+      close()
+    }
+  }, [pane, current, canSplit, close])
 
   // Gestione apertura da entrambi gli eventi (galleria immagini ed elementi interattivi).
   useEffect(() => {
+    if (embedded) return
     const onOpen = (e: Event) => {
       const custom = e as CustomEvent<{ images: ImageItem[]; index?: number }>
-      if (custom.detail?.images?.length) {
+      if (!custom.defaultPrevented && custom.detail?.images?.length) {
         if (!previousFocusRef.current) {
           previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
         }
         const rawIndex = custom.detail.index ?? 0
         const safeIndex = clamp(rawIndex, 0, custom.detail.images.length - 1)
-        setImgView({ scale: 1, x: 0, y: 0 })
-        setState({ images: custom.detail.images, index: safeIndex })
+        setSavedView(null)
+        setOverlay({ images: custom.detail.images, index: safeIndex })
       }
     }
     window.addEventListener('rt-image-viewer-open', onOpen)
@@ -89,24 +137,25 @@ export function ImageViewer() {
       window.removeEventListener('rt-image-viewer-open', onOpen)
       window.removeEventListener('rt-interactive-viewer-open', onOpen)
     }
-  }, [])
+  }, [embedded])
 
   // Focus sul pulsante Indietro all'apertura e ritorno del focus alla chiusura.
   const isOpen = state !== null
   useEffect(() => {
+    if (embedded) return
     if (isOpen) {
-      backButtonRef.current?.focus()
+      backButtonRef.current?.focus({ preventScroll: true })
       return
     }
     const prev = previousFocusRef.current
     previousFocusRef.current = null
     if (prev && prev.isConnected) {
-      prev.focus()
+      prev.focus({ preventScroll: true })
     }
-  }, [isOpen])
+  }, [embedded, isOpen])
 
   const fitImage = useCallback(() => {
-    setImgView({ scale: 1, x: 0, y: 0 })
+    setSavedView(null)
   }, [])
 
   const realImage = useCallback(() => {
@@ -117,7 +166,7 @@ export function ImageViewer() {
     } else {
       setImgView({ scale: 1, x: 0, y: 0 })
     }
-  }, [])
+  }, [setImgView])
 
   const zoomImage = useCallback((factor: number, clientX?: number, clientY?: number) => {
     setImgView((prev) => {
@@ -138,7 +187,7 @@ export function ImageViewer() {
       }
       return { ...prev, scale: nextScale }
     })
-  }, [])
+  }, [setImgView])
 
   const viewControlsRef = useRef<{ zoomBy: (factor: number) => void; fit: (mode: 'width' | 'contain') => void; real: () => void } | null>(null)
   const handleViewKey = useCallback((key: string) => {
@@ -169,6 +218,13 @@ export function ImageViewer() {
     initialFit: isInteractive ? 'contain' : undefined,
     onKey: handleViewKey,
   })
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!embedded || !isInteractive || !stage || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => fit('contain'))
+    observer.observe(stage)
+    return () => observer.disconnect()
+  }, [embedded, isInteractive, fit])
 
   useEffect(() => {
     viewControlsRef.current = { zoomBy, fit, real }
@@ -178,7 +234,8 @@ export function ImageViewer() {
   useEffect(() => {
     if (!state) return
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null
+      if (e.defaultPrevented || (embedded && !(e.target instanceof Node && viewerRef.current?.contains(e.target)))) return
+      const target = e.target instanceof HTMLElement ? e.target : null
       const editing = Boolean(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable))
       // ⌘C (Ctrl+C su Windows) copia l'immagine aperta; con del testo selezionato copia il testo.
       const mod = IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
@@ -192,14 +249,19 @@ export function ImageViewer() {
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if (editing) return
+      if ((embedded || canSplit) && e.key.toLowerCase() === 'm' && e.shiftKey && !e.repeat) {
+        e.preventDefault()
+        cycleLayout()
+        return
+      }
       if (['Escape', 'ArrowLeft', 'ArrowRight', '+', '=', '-', '0', '1'].includes(e.key)) {
         e.preventDefault()
         handleViewKey(e.key)
       }
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [state, current, handleViewKey])
+    window.addEventListener('keydown', onKeyDown, embedded)
+    return () => window.removeEventListener('keydown', onKeyDown, embedded)
+  }, [state, current, handleViewKey, embedded, canSplit, cycleLayout])
 
   useEffect(() => {
     if (!copied) return
@@ -293,15 +355,16 @@ export function ImageViewer() {
     setView({ x: -targetVx * viewState.scale, y: -targetVy * viewState.scale })
   }
 
-  if (!state || !current) return null
+  if (!state || (!embedded && !current)) return null
 
   const count = state.images.length
-  const docRef = current.docName
+  const docRef = current?.docName
     ? `${current.docName}${current.pageNumber !== undefined ? `, pagina ${current.pageNumber}` : ''}`
     : ''
-  const mainCaption = current.caption || docRef || current.alt || 'Immagine'
-  const subRef = current.subtitle || (current.caption && docRef ? docRef : '')
+  const mainCaption = current?.caption || docRef || current?.alt || (embedded ? 'Lavagna' : 'Immagine')
+  const subRef = current?.subtitle || (current?.caption && docRef ? docRef : '')
   const fullTitle = subRef ? `${mainCaption} — ${subRef}` : mainCaption
+  const graphical = Boolean(current?.src || isInteractive)
 
   const scale = isInteractive ? (viewState?.scale ?? 1) : imgView.scale
   const percent = Math.round(scale * 100)
@@ -312,15 +375,17 @@ export function ImageViewer() {
   const handleReal = () => (isInteractive ? real() : realImage())
 
   const showMinimap =
-    isInteractive &&
-    Boolean(current.snapshotUrl) &&
+    !minimal && isInteractive &&
+    Boolean(current?.snapshotUrl) &&
     viewState !== null &&
     (viewState.viewport.w < viewState.content.w - 1 || viewState.viewport.h < viewState.content.h - 1)
 
-  const showStrip = count > 1 && !state.images.some((img) => Boolean(img.interactiveUrl))
+  const showStrip = !embedded && count > 1 && !state.images.some((img) => Boolean(img.interactiveUrl))
 
-  const barBtnClass =
-    'size-8 min-w-8 text-white hover:bg-white/15 hover:text-white focus-visible:outline-white [&_svg]:size-4'
+  const barBtnClass = cn(
+    'size-8 min-w-8 text-white hover:bg-white/15 hover:text-white focus-visible:outline-white [&_svg]:size-4',
+    embedded && '@max-xs:size-6 @max-xs:min-w-6 @max-xs:[&_svg]:size-3.5',
+  )
 
   let minimapRect = { left: 0, top: 0, width: MINIMAP_W, height: MINIMAP_H }
   if (showMinimap && viewState) {
@@ -343,12 +408,17 @@ export function ImageViewer() {
 
   return (
     <div
-      className="rt-viewer-overlay rt-viewer-dots flex flex-col p-0"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Visore immagini"
+      ref={viewerRef}
+      className={cn('rt-viewer-dots flex flex-col p-0', embedded ? 'rt-viewer-pane @container group relative h-full min-h-0 overflow-hidden' : 'rt-viewer-overlay')}
+      role={embedded ? 'region' : 'dialog'}
+      aria-modal={embedded ? undefined : true}
+      aria-label={embedded ? 'Lavagna' : 'Visore immagini'}
+      data-study-board={embedded || undefined}
+      data-testid={embedded ? 'study-board' : undefined}
+      data-minimal={minimal || undefined}
+      data-slide-scope={pane?.scope ? (pane.scope.showAll ? 'lesson' : 'unit') : undefined}
       onClick={(e) => {
-        if (e.target === e.currentTarget) close()
+        if (!embedded && e.target === e.currentTarget) close()
       }}
     >
       {copied && (
@@ -361,76 +431,101 @@ export function ImageViewer() {
         </div>
       )}
       {/* Barra superiore scura (Z2) */}
-      <header className="flex h-12 w-full shrink-0 items-center gap-2 border-b border-white/10 bg-neutral-950/90 px-3 text-white backdrop-blur-sm">
-        <IconButton
+      <header className={cn(
+        'flex shrink-0 items-center gap-2 text-white',
+        minimal ? 'absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] left-2 z-20 rounded-lg border border-white/15 bg-neutral-950/85 p-0.5 backdrop-blur-sm'
+          : 'h-12 w-full border-b border-white/10 bg-neutral-950/90 px-3 backdrop-blur-sm',
+        embedded && !minimal && 'h-10 gap-1 px-2 @max-xs:justify-end @max-xs:px-1',
+      )}>
+        {!embedded && <IconButton
           ref={backButtonRef}
           label="Torna alla lezione (Esc)"
           icon={ChevronLeft}
           side="bottom"
           className={barBtnClass}
           onClick={close}
-        />
-        <div className="cap flex min-w-0 flex-1 flex-col leading-tight" title={fullTitle}>
+        />}
+        {!minimal && <div className={cn('cap flex min-w-0 flex-1 flex-col leading-tight', embedded && '@max-xs:hidden')} title={fullTitle}>
           <span className="cap-title truncate text-[13px] font-medium text-white">{mainCaption}</span>
           {subRef && <span className="cap-ref truncate text-[11px] text-neutral-400">{subRef}</span>}
-        </div>
+        </div>}
 
         <div className="flex shrink-0 items-center gap-0.5">
-          <IconButton
-            label="Riduci (−)"
-            icon={Minus}
-            side="bottom"
-            className={barBtnClass}
-            onClick={handleZoomOut}
-          />
-          <Tooltip content="Dimensione reale (1)" side="bottom" describe={false}>
-            {(trigger) => (
-              <button
-                type="button"
-                aria-label={`Dimensione reale (${percent}%)`}
-                className="inline-flex h-8 min-w-[46px] cursor-pointer items-center justify-center rounded-md px-1.5 text-[12px] font-medium tabular-nums text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                onClick={handleReal}
-                {...trigger}
-              >
-                {percent}%
-              </button>
-            )}
-          </Tooltip>
-          <IconButton
-            label="Ingrandisci (+)"
-            icon={Plus}
-            side="bottom"
-            className={barBtnClass}
-            onClick={handleZoomIn}
-          />
-          <IconButton
+          {!minimal && graphical && <>
+            <IconButton
+              label="Riduci (−)"
+              icon={Minus}
+              side="bottom"
+              className={cn(barBtnClass, embedded && '@max-sm:hidden')}
+              onClick={handleZoomOut}
+            />
+            <Tooltip content="Dimensione reale (1)" side="bottom" describe={false}>
+              {(trigger) => (
+                <button
+                  type="button"
+                  aria-label={`Dimensione reale (${percent}%)`}
+                  className={cn('inline-flex h-8 min-w-[46px] cursor-pointer items-center justify-center rounded-md px-1.5 text-[12px] font-medium tabular-nums text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white', embedded && '@max-sm:hidden')}
+                  onClick={handleReal}
+                  {...trigger}
+                >
+                  {percent}%
+                </button>
+              )}
+            </Tooltip>
+            <IconButton
+              label="Ingrandisci (+)"
+              icon={Plus}
+              side="bottom"
+              className={cn(barBtnClass, embedded && '@max-sm:hidden')}
+              onClick={handleZoomIn}
+            />
+          </>}
+          {graphical && <IconButton
             label="Adatta allo schermo (0)"
-            icon={Scan}
+            icon={Scaling}
             side="bottom"
             className={barBtnClass}
             onClick={handleFit}
-          />
-          <IconButton
+          />}
+          {!minimal && graphical && <IconButton
             label="Dimensione reale (1)"
-            icon={Maximize}
+            icon={Ruler}
             side="bottom"
-            className={barBtnClass}
+            className={cn(barBtnClass, embedded && 'rt-viewer-pane-real-size')}
             onClick={handleReal}
-          />
-          {isInteractive && (
+          />}
+          {isInteractive && !minimal && (
             <IconButton
               label="Ripristina lo stato iniziale dell'elemento"
               icon={RotateCcw}
               side="bottom"
-              className={barBtnClass}
+              className={cn(barBtnClass, embedded && '@max-sm:hidden')}
               onClick={reset}
             />
           )}
-          <span aria-hidden="true" className="mx-1.5 h-5 w-px bg-white/15" />
+          {pane?.scope && <IconButton
+            data-testid="image-viewer-scope"
+            label="Tutte le slide della lezione"
+            icon={Layers}
+            aria-pressed={pane.scope.showAll}
+            side={minimal ? 'top' : 'bottom'}
+            className={cn(barBtnClass, pane.scope.showAll && 'bg-white/20')}
+            onClick={pane.scope.onToggle}
+          />}
+          {!minimal && <span aria-hidden="true" className={cn('mx-1.5 h-5 w-px bg-white/15', embedded && '@max-xs:hidden')} />}
+          {(pane || canSplit) && <IconButton
+            data-testid="image-viewer-split"
+            label={pane ? (pane.layout === 'vertical' ? 'Lavagna a destra' : 'Lavagna sopra') : 'Apri vista divisa'}
+            shortcut="Shift+M"
+            icon={pane?.layout === 'vertical' ? Columns2 : Rows2}
+            side={minimal ? 'top' : 'bottom'}
+            className={cn(barBtnClass, embedded && 'bg-white/10')}
+            onClick={cycleLayout}
+          />}
           <IconButton
-            label="Esci da schermo intero (Esc)"
-            icon={Minimize2}
-            side="bottom"
+            label={embedded ? 'Chiudi vista divisa (Esc)' : 'Esci da schermo intero (Esc)'}
+            icon={embedded ? X : Minimize2}
+            side={minimal ? 'top' : 'bottom'}
             className={barBtnClass}
             onClick={close}
           />
@@ -444,10 +539,10 @@ export function ImageViewer() {
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
         onClick={(e) => {
-          if (e.target === e.currentTarget) close()
+          if (!embedded && e.target === e.currentTarget) close()
         }}
       >
-        {isInteractive ? (
+        {current?.interactiveUrl ? (
           <iframe
             ref={frameRef}
             key={current.interactiveUrl}
@@ -457,7 +552,7 @@ export function ImageViewer() {
             referrerPolicy="no-referrer"
             className="h-full w-full border-0 bg-white"
           />
-        ) : (
+        ) : current?.src ? (
           <img
             ref={imgRef}
             src={current.src}
@@ -472,11 +567,23 @@ export function ImageViewer() {
               transformOrigin: 'center center',
             }}
             className={cn(
-              'rt-viewer-slide max-h-[calc(100vh-8rem)] max-w-[calc(100vw-4rem)] select-none rounded-md object-contain shadow-2xl',
+              'rt-viewer-slide select-none rounded-md object-contain shadow-2xl',
+              embedded ? 'rt-viewer-pane-slide' : 'max-h-[calc(100vh-8rem)] max-w-[calc(100vw-4rem)]',
               imgView.scale > 1.001 && (imgDragging ? 'cursor-grabbing' : 'cursor-grab'),
             )}
           />
+        ) : current?.text ? (
+          <div className="max-h-full w-full max-w-prose overflow-y-auto whitespace-pre-wrap px-4 py-8 text-sm text-neutral-100">
+            {current.text}
+          </div>
+        ) : (
+          <p role="status" className="px-3 text-center text-sm text-neutral-300">
+            {current ? 'Anteprima non disponibile.' : pane?.emptyMessage}
+          </p>
         )}
+        {pane?.notice && <div className="absolute left-1/2 top-2 z-20 w-max max-w-full -translate-x-1/2 px-2">
+          {pane.notice}
+        </div>}
 
         {/* Minimappa in basso a sinistra (180×96) */}
         {showMinimap && (
@@ -484,7 +591,7 @@ export function ImageViewer() {
             ref={minimapRef}
             data-testid="viewer-minimap"
             aria-label="Minimappa della vista"
-            className="absolute bottom-3 left-3 z-20 overflow-hidden rounded-md border border-white/20 bg-neutral-950/85 shadow-lg backdrop-blur-sm select-none touch-none cursor-crosshair"
+            className={cn('absolute bottom-3 left-3 z-20 overflow-hidden rounded-md border border-white/20 bg-neutral-950/85 shadow-lg backdrop-blur-sm select-none touch-none cursor-crosshair', embedded && '@max-sm:hidden')}
             style={{ width: MINIMAP_W, height: MINIMAP_H }}
             onPointerDown={(e) => {
               if (e.button !== 0) return
@@ -507,7 +614,7 @@ export function ImageViewer() {
             }}
           >
             <img
-              src={current.snapshotUrl}
+              src={current?.snapshotUrl}
               alt=""
               draggable={false}
               className="h-full w-full object-contain opacity-80 pointer-events-none"
@@ -533,7 +640,7 @@ export function ImageViewer() {
                   aria-label={pageLabel}
                   onClick={() => setIndex(idx)}
                 >
-                  <img src={img.src} alt={img.alt} loading="lazy" />
+                  {img.src && <img src={img.src} alt={img.alt} loading="lazy" />}
                 </button>
               )
             })}
@@ -541,7 +648,8 @@ export function ImageViewer() {
         )}
 
         {/* Navigazione in basso a destra: ‹ n / N › */}
-        <div className="absolute bottom-3 right-3 z-20 flex items-center gap-1 rounded-lg border border-white/15 bg-neutral-950/85 p-1 text-white shadow-lg backdrop-blur-sm">
+        {(!embedded || count > 1) && <div className={cn('absolute bottom-3 right-3 z-20 flex items-center gap-1 rounded-lg border border-white/15 bg-neutral-950/85 p-1 text-white shadow-lg backdrop-blur-sm',
+          embedded && 'bottom-2 right-2 gap-0 p-0.5', minimal && '@max-xs:bottom-auto @max-xs:top-2')}>
           <IconButton
             label="Precedente"
             icon={ChevronLeft}
@@ -561,7 +669,7 @@ export function ImageViewer() {
             disabled={count <= 1}
             onClick={() => setIndex(state.index + 1)}
           />
-        </div>
+        </div>}
       </div>
     </div>
   )

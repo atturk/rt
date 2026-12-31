@@ -9,7 +9,7 @@ import { saveFile } from '@/lib/fileExport'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
-import { Input } from '@/components/ui/input'
+import { DatePicker } from '@/components/ui/date-time-picker'
 import { Modal } from '@/components/ui/modal'
 import { SettingsRow } from './ui'
 
@@ -84,8 +84,14 @@ export function CalendarScheduleSettings({ onError }: { onError: (error: string 
         <p className="text-sm">{file?.name}{preview.data ? ` · ${preview.data.subjects} materie` : ''}</p>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={period} onChange={event => setPeriod(event.target.checked)} disabled={mutation.isPending} />Solo in un periodo</label>
         {period && <div className="grid grid-cols-2 gap-2">
-          <label className="text-sm">Dal<Input type="date" value={from} onChange={event => setFrom(event.target.value)} disabled={mutation.isPending} /></label>
-          <label className="text-sm">Al<Input type="date" value={to} min={from} onChange={event => setTo(event.target.value)} disabled={mutation.isPending} /></label>
+          <div className="grid min-w-0 gap-1">
+            <label htmlFor="calendar-import-from" className="text-sm">Dal</label>
+            <DatePicker id="calendar-import-from" label="Dal" value={from} onChange={setFrom} disabled={mutation.isPending} />
+          </div>
+          <div className="grid min-w-0 gap-1">
+            <label htmlFor="calendar-import-to" className="text-sm">Al</label>
+            <DatePicker id="calendar-import-to" label="Al" value={to} min={from} onChange={setTo} disabled={mutation.isPending} />
+          </div>
         </div>}
         {preview.isError && <Alert tone="danger">{errorMessage(preview.error)}</Alert>}
         {mutation.isError && <Alert tone="danger">{errorMessage(mutation.error)}</Alert>}

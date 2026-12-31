@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Brain, Check, ChevronRight, Clock, Compass, Eye, EyeOff, Info, LoaderCircle, Mic, Play, Plus, RotateCcw, SkipForward, Target, Trash2, Type, X } from 'lucide-react'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 
 import { errorMessage } from '@/api/client'
@@ -18,8 +19,10 @@ import { usePreference } from '@/lib/preferences'
 import { AnswerComposer } from '@/components/recall/AnswerComposer'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { DurationSliders } from '@/components/ui/duration-sliders'
 import { IconButton } from '@/components/ui/icon-button'
 import { Tooltip } from '@/components/ui/tooltip'
+import { pickerPanelClass, usePickerPopover } from '@/components/ui/usePickerPopover'
 import { openGuide } from '@/lib/guide'
 import { cn } from '@/lib/utils'
 
@@ -271,8 +274,6 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
                 targetLabel={targetLabel(i)}
                 onTarget={(shift) => pick(i, shift)}
                 onHover={() => setHover(i)}
-                // Solo le righe con i punteggi hanno gli anelli: le altre lasciano lo spazio al titolo.
-                wide={Boolean(saved[unit.id])}
               />
               {pastPauses.has(unit.id) && <PastPauseRow lessonId={lessonId} entry={pastPauses.get(unit.id)!} />}
               {session && unit.id === lastInSession && (
@@ -322,47 +323,7 @@ function endTime(minutes: number) {
   return `il ${at.toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' })} alle ${time}`
 }
 
-/** Titolo su una riga in un blocco largo fisso: se non ci sta sfuma a destra; col mouse sopra scorre fino alla fine. */
-function ScrollingTitle({ text }: { text: string }) {
-  const box = useRef<HTMLSpanElement>(null)
-  const inner = useRef<HTMLSpanElement>(null)
-  const [overflow, setOverflow] = useState(0)
-  const [hover, setHover] = useState(false)
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    const measure = () => setOverflow(Math.max(0, (inner.current?.scrollWidth ?? 0) - el.clientWidth))
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [text])
-  const moving = hover && overflow > 0
-  const seconds = Math.max(1.5, overflow / 45)
-  // Titolo lungo: scorre al passaggio del mouse e il suggerimento lo mostra intero.
-  return (
-    <Tooltip content={text} disabled={overflow === 0} describe={false} delay={300}>{(trigger) => (
-      <span
-        {...trigger}
-        ref={(el) => { box.current = el; trigger.ref(el) }}
-        className="relative min-w-0 flex-1 overflow-hidden whitespace-nowrap text-body"
-        style={overflow > 0 && !moving ? { maskImage: 'linear-gradient(90deg, #000 85%, transparent)' } : undefined}
-        onMouseEnter={() => { setHover(true); trigger.onMouseEnter() }}
-        onMouseLeave={() => { setHover(false); trigger.onMouseLeave() }}
-        data-testid="prediction-title"
-      >
-        <span
-          ref={inner}
-          className="inline-block motion-reduce:transition-none"
-          style={{ transform: `translateX(-${moving ? overflow : 0}px)`, transition: moving ? `transform ${seconds}s linear 0.5s` : 'transform 0.3s ease-out' }}
-        >{text}</span>
-      </span>
-    )}</Tooltip>
-  )
-}
-
-function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, preview, anchored, canPredict, minutes, rateNote, targetLabel, onTarget, onHover, wide, studied }: {
+function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, preview, anchored, canPredict, minutes, rateNote, targetLabel, onTarget, onHover, studied }: {
   lessonId: number
   unit: StudyUnit
   prediction?: StudyPrediction
@@ -377,8 +338,6 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
   targetLabel: string
   onTarget: (shift: boolean) => void
   onHover: () => void
-  /** Almeno una previsione nella lezione: colonna destra larga per gli anelli dei punteggi. */
-  wide: boolean
   /** Secondi di studio misurati su questa unità. */
   studied?: number
 }) {
@@ -413,14 +372,15 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
           data-testid="session-target"
         />
         <span className="-ml-1.5 -mr-1 w-8 shrink-0 text-meta tabular-nums text-muted-foreground">{unit.id}</span>
-        <ScrollingTitle text={unit.title} />
-        {/* Colonna destra a larghezza fissa: righe alte uguali, tempi allineati tra righe dello stesso tipo.
-            Una riga senza previsione non ha anelli: la colonna si stringe e il titolo si allarga.
-            Mentre scrivi o registri la previsione restano solo i minuti: il titolo prende tutto lo spazio. */}
-        <div className={cn('flex shrink-0 items-center gap-2 max-sm:w-auto', editing ? 'w-auto' : wide ? 'w-[24rem]' : 'w-52')} data-wide={wide || undefined} data-testid="prediction-actions">
+        <span
+          tabIndex={0}
+          className="min-w-0 flex-1 truncate wrap-anywhere text-body hover:whitespace-normal focus-visible:whitespace-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-sm:basis-16"
+          data-testid="prediction-title"
+        >{unit.title}</span>
+        <div className="ml-auto flex shrink-0 items-center gap-2 empty:hidden" data-testid="prediction-actions">
         {minutes != null && !excluded && (
           <Tooltip content={studied && studied >= 60 ? `Studiata ${formatDuration(studied)} · stima ${formatEstimate(minutes)}, ${rateNote}` : rateNote}>{(trigger) => (
-            <span {...trigger} className={cn('w-32 shrink-0 whitespace-nowrap text-right text-meta text-muted-foreground', editing && 'ml-auto')} data-testid="prediction-minutes">
+            <span {...trigger} className="shrink-0 whitespace-nowrap text-meta text-muted-foreground" data-testid="prediction-minutes">
               {studied && studied >= 60 ? <><span className="text-foreground" data-testid="prediction-studied">{formatDuration(studied)}</span> / {formatEstimate(minutes)}</> : formatEstimate(minutes)}
             </span>
           )}</Tooltip>
@@ -431,20 +391,20 @@ function PredictionRow({ lessonId, unit, prediction, status, inside, excluded, p
             icon={Trash2}
             onClick={() => forget.mutate(unit.id, { onSuccess: () => setEditing(null) })}
             unavailable={forget.isPending ? 'Dimentico…' : null}
-            className={cn('text-muted-foreground hover:text-danger', (minutes == null || excluded) && 'ml-auto')}
+            className="text-muted-foreground hover:text-danger"
             data-testid="prediction-forget"
           />
         )}
         {save.isPending ? (
-          <span role="status" className="ml-auto inline-flex items-center gap-2 text-meta text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden />Confronto…</span>
+          <span role="status" className="inline-flex items-center gap-2 text-meta text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden />Confronto…</span>
         ) : prediction && !editing ? (
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {SCORE_LABELS.map(([key, label]) => <ScoreRing key={key} compact label={label} value={prediction.scores[key]} />)}
             <IconButton label={showText ? 'Nascondi la previsione' : 'Vedi la previsione'} icon={showText ? EyeOff : Eye} aria-expanded={showText} onClick={() => setShowText((v) => !v)} data-testid="prediction-show" />
             <IconButton label="Rifai la previsione" icon={RotateCcw} onClick={() => open('text')} data-testid="prediction-redo" />
           </div>
         ) : !editing && canPredict && !excluded ? (
-          <div className="ml-auto flex items-center gap-1">
+          <div className="flex items-center gap-1">
             <IconButton label="Previsione a voce" icon={Mic} onClick={() => open('voice')} data-testid="prediction-voice" />
             <IconButton label="Scrivi la previsione" icon={Type} onClick={() => open('text')} data-testid="prediction-write" />
           </div>
@@ -539,7 +499,12 @@ function PauseRow({ lessonId, session, onTest }: { lessonId: number; session: St
   const client = useQueryClient()
   const state = session.pause?.state
   const countdown = useCountdown(state === 'running' ? session.pause?.ends_at : null)
-  const [draft, setDraft] = useState<string | null>(null)
+  const [localDuration, setLocalDuration] = useState<{ sessionId: string; seconds: number; savedMinutes: number } | null>(null)
+  const savedMinutes = session.pause_minutes ?? 0
+  const pauseSeconds = localDuration?.sessionId === session.id && localDuration.savedMinutes === savedMinutes
+    ? localDuration.seconds
+    : savedMinutes * 60
+  const hasLocalSeconds = pauseSeconds % 60 !== 0
   const finished = countdown?.left === 0
   useEffect(() => {
     if (state === 'running' && session.pause?.ends_at) rememberPause({ lessonId, endsAt: session.pause.ends_at })
@@ -549,11 +514,14 @@ function PauseRow({ lessonId, session, onTest }: { lessonId: number; session: St
   }, [finished, client, lessonId])
   const error = setPause.error ?? start.error ?? skip.error
   const yellow = state === 'ready' || state === 'running'
-  const commit = () => {
-    if (draft === null) return
-    const minutes = Math.max(0, Math.min(180, Math.round(Number(draft) || 0)))
-    setDraft(null)
-    if (minutes !== session.pause_minutes) setPause.mutate(minutes)
+  const commitDuration = (seconds: number) => {
+    // L'endpoint della pausa accetta solo minuti interi.
+    if (seconds % 60 !== 0) {
+      setLocalDuration({ sessionId: session.id, seconds, savedMinutes })
+    } else {
+      setLocalDuration(null)
+      if (seconds / 60 !== savedMinutes) setPause.mutate(seconds / 60)
+    }
   }
   return (
     <li className={cn('border-b border-l-2 border-l-success/70 last:border-b-0', yellow && 'bg-study-pause text-study-pause-foreground')} data-testid="session-pause" data-state={state ?? 'waiting'}>
@@ -561,35 +529,67 @@ function PauseRow({ lessonId, session, onTest }: { lessonId: number; session: St
         <Clock className="size-4 shrink-0" aria-hidden />
         {state === 'running' ? (
           <b className="flex-1 font-semibold tabular-nums" role="timer" aria-label="Pausa: tempo rimasto" data-testid="session-pause-countdown">{countdown?.text}</b>
-        ) : state === 'ready' ? (
-          <b className="flex-1 font-semibold">Pausa {session.pause_minutes} min</b>
         ) : session.pause_minutes ? (
-          <span className="flex flex-1 items-center gap-1.5 text-muted-foreground">Pausa
-            <input
-              type="number" min={1} max={180} inputMode="numeric" aria-label="Minuti di pausa"
-              value={draft ?? String(session.pause_minutes)}
-              onChange={(e) => setDraft(e.target.value)}
-              onBlur={commit}
-              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-              className="h-7 w-14 rounded-md border bg-background px-2 text-center text-foreground tabular-nums"
-              data-testid="session-pause-minutes"
-            /> min</span>
+          <div className={cn('flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1', !yellow && 'text-muted-foreground')}>
+            <span>Pausa</span>
+            <PauseDurationPicker value={pauseSeconds} onApply={commitDuration} disabled={setPause.isPending || start.isPending} />
+            {hasLocalSeconds && <span className="text-xs">I secondi non sono ancora salvati.</span>}
+          </div>
         ) : (
           <span className="flex-1 text-muted-foreground">Senza pausa</span>
         )}
         <div className="flex items-center gap-1">
           {state === 'ready' && <>
             <IconButton label="Mettimi alla prova sulla sessione" icon={Brain} onClick={onTest} className="hover:bg-black/10" data-testid="session-test" />
-            <IconButton label="Inizia la pausa" icon={Play} onClick={() => start.mutate(undefined)} className="bg-study-pause-foreground text-study-pause hover:bg-study-pause-foreground/90" data-testid="session-pause-start" />
+            <IconButton label="Inizia la pausa" icon={Play} onClick={() => start.mutate(undefined)}
+              unavailable={hasLocalSeconds ? 'Scegli una durata in minuti interi' : null} disabled={setPause.isPending || start.isPending}
+              className="bg-study-pause-foreground text-study-pause hover:bg-study-pause-foreground/90" data-testid="session-pause-start" />
           </>}
           {state === 'running' && <IconButton label="Salta la pausa" icon={SkipForward} onClick={() => skip.mutate(undefined, { onSuccess: () => rememberPause(null) })} className="hover:bg-black/10" data-testid="session-pause-skip" />}
           {state !== 'running' && (session.pause_minutes
-            ? <IconButton label="Togli la pausa" icon={X} onClick={() => setPause.mutate(0)} className={yellow ? 'hover:bg-black/10' : undefined} data-testid="session-pause-remove" />
+            ? <IconButton label="Togli la pausa" icon={X} onClick={() => commitDuration(0)} className={yellow ? 'hover:bg-black/10' : undefined} data-testid="session-pause-remove" />
             : <IconButton label="Aggiungi la pausa" icon={Plus} onClick={() => setPause.mutate(10)} data-testid="session-pause-add" />)}
         </div>
       </div>
       {error && <Alert tone="danger" className="mx-4 mb-2">{errorMessage(error)}</Alert>}
     </li>
+  )
+}
+
+function PauseDurationPicker({ value, onApply, disabled }: { value: number; onApply: (seconds: number) => void; disabled?: boolean }) {
+  const { open, root, panel, host, id, style, close, setOpen } = usePickerPopover(false, !disabled)
+  const [draft, setDraft] = useState(value)
+  const minutes = Math.floor(value / 60)
+  const seconds = value % 60
+  useLayoutEffect(() => {
+    if (open && style.visibility !== 'hidden') panel.current?.focus({ preventScroll: true })
+  }, [open, panel, style.visibility])
+
+  return (
+    <div ref={root} className="shrink-0">
+      <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs tabular-nums text-foreground"
+        data-menu-anchor="" data-testid="session-pause-minutes" aria-label={`Durata della pausa, ${minutes} minuti e ${seconds} secondi`}
+        aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled}
+        onClick={() => { if (open) close(true); else { setDraft(value); setOpen(true) } }}>
+        {minutes}:{String(seconds).padStart(2, '0')}
+        <ChevronRight className="!size-3 rotate-90" aria-hidden />
+      </Button>
+      {open && createPortal(
+        <div ref={panel} id={id} role="dialog" aria-label="Durata della pausa" tabIndex={-1} style={style}
+          className={cn(pickerPanelClass, 'w-52 p-3 outline-none')}
+          onKeyDown={event => {
+            if (event.key !== 'Escape') return
+            event.preventDefault()
+            event.stopPropagation()
+            close(true)
+          }}>
+          <DurationSliders value={draft} onChange={setDraft} maxMinutes={180} />
+          <div className="mt-2 flex justify-end border-t pt-2">
+            <Button size="sm" disabled={draft > 180 * 60} onClick={() => { close(true); onApply(draft) }}>Applica</Button>
+          </div>
+        </div>, host,
+      )}
+    </div>
   )
 }
 

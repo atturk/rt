@@ -100,7 +100,17 @@ describe('Sessione nella bussola', () => {
     fireEvent.click(screen.getAllByTestId('session-target')[2])
     expect(plan.setSession).toHaveBeenLastCalledWith({ first: '1.1', last: '2.1', pauseMinutes: null })
     expect(screen.getByTestId('session-pause')).toHaveAttribute('data-state', 'waiting')
-    expect(screen.getByTestId('session-pause-minutes')).toHaveValue(10)
+    const duration = screen.getByRole('button', { name: 'Durata della pausa, 10 minuti e 0 secondi' })
+    fireEvent.click(duration)
+    const durationPicker = screen.getByRole('dialog', { name: 'Durata della pausa' })
+    fireEvent.change(within(durationPicker).getByRole('slider', { name: 'Minuti' }), { target: { value: '8' } })
+    fireEvent.click(within(durationPicker).getByRole('button', { name: 'Applica' }))
+    expect(plan.setPause).toHaveBeenLastCalledWith(8)
+    fireEvent.click(duration)
+    fireEvent.change(within(screen.getByRole('dialog')).getByRole('slider', { name: 'Secondi' }), { target: { value: '15' } })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Applica' }))
+    expect(screen.getByRole('button', { name: 'Durata della pausa, 10 minuti e 15 secondi' })).toBeVisible()
+    expect(plan.setPause).toHaveBeenCalledTimes(1)
   })
 
   it('pausa pronta: icone per mettersi alla prova, iniziare e togliere; in corso: conto alla rovescia e salta', () => {
@@ -152,12 +162,12 @@ describe('Pagina delle previsioni', () => {
   })
 
   it('scrivi la previsione e confronta manda il testo al server', () => {
+    plan.data = basePlan()
     wrap(<StudyPredictions lessonId={1} title="Lezione" units={UNITS} onStart={() => {}} />)
     const row = screen.getAllByTestId('prediction-row')[1]
-    expect(within(row).getByTestId('prediction-actions')).toHaveClass('w-52')
     fireEvent.click(within(row).getByTestId('prediction-write'))
-    // Mentre scrive, la colonna destra lascia lo spazio al titolo.
-    expect(within(row).getByTestId('prediction-actions')).toHaveClass('w-auto')
+    expect(within(row).getByTestId('prediction-actions')).toHaveTextContent('~9 min')
+    expect(within(row).queryByTestId('prediction-write')).not.toBeInTheDocument()
     fireEvent.change(within(row).getByTestId('prediction-input'), { target: { value: 'pH, bicarbonati' } })
     fireEvent.click(within(row).getByTestId('prediction-submit'))
     expect(state.mutate).toHaveBeenCalledWith({ unitId: '1.2', text: 'pH, bicarbonati', isVoice: false }, expect.anything())
@@ -167,10 +177,8 @@ describe('Pagina delle previsioni', () => {
     state.units = { '1.1': prediction('1.1', [60, 90, 75]) }
     wrap(<StudyPredictions lessonId={1} title="Lezione" units={UNITS} onStart={() => {}} />)
     expect(screen.getByTestId('study-predictions-summary')).toHaveTextContent('1 di 2 previste · media 75')
-    const row = screen.getAllByTestId('prediction-row')[0]
-    // Gli anelli allargano solo la loro riga: quella senza previsione lascia lo spazio al titolo.
-    expect(within(row).getByTestId('prediction-actions')).toHaveClass('w-[24rem]')
-    expect(within(screen.getAllByTestId('prediction-row')[1]).getByTestId('prediction-actions')).toHaveClass('w-52')
+    const [row, withoutPrediction] = screen.getAllByTestId('prediction-row')
+    expect(within(withoutPrediction).queryByTestId('prediction-score')).not.toBeInTheDocument()
     expect(within(row).getAllByTestId('prediction-score').map(s => s.getAttribute('aria-label'))).toEqual(['Copertura 60', 'Correttezza 90', 'Attinenza 75'])
     expect(screen.queryByTestId('prediction-text')).not.toBeInTheDocument()
     fireEvent.click(within(row).getByTestId('prediction-show'))

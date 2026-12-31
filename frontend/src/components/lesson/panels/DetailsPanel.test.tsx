@@ -501,10 +501,11 @@ it('le azioni restano indisponibili finché il job da capo non termina', () => {
 it('i suggerimenti dei docenti seguono la materia nei Dettagli', () => {
   render(<MemoryRouter><DetailsPanel lesson={sampleLesson} sections={[]} editingDocument={false} /></MemoryRouter>)
   const teacher = screen.getByLabelText('Docente')
-  const list = document.getElementById(teacher.getAttribute('list')!)!
-  expect(list.querySelector('option')).toHaveValue('Rossi')
+  fireEvent.click(teacher)
+  const list = screen.getByRole('listbox', { name: 'Suggerimenti' })
+  expect(within(list).getByRole('option', { name: 'Rossi' })).toBeVisible()
   fireEvent.change(screen.getByLabelText('Materia'), { target: { value: 'ANATOMIA' } })
-  expect(list.querySelector('option')).toHaveValue('Bianchi')
+  expect(within(list).getByRole('option', { name: 'Bianchi' })).toBeVisible()
 })
 
 it("mostra il commento per l'IA, consente modifica, annullamento e salvataggio via PATCH", () => {

@@ -8,8 +8,15 @@ import { useLessonJump } from '@/lib/useLessonJump'
 import { LessonJumpButtons, LessonJumpTab } from './LessonJump'
 
 import { lessonArrowAllowed } from '@/lib/lessonNavigationKeys'
+import { cn } from '@/lib/utils'
 
-export function LessonPageNavigation({ id, panel, title, children }: { id: number; panel: string | null; title: ReactNode; children: ReactNode }) {
+export function LessonPageNavigation({ id, panel, title, onEditMetadata, children }: {
+  id: number
+  panel: string | null
+  title: ReactNode
+  onEditMetadata?: () => void
+  children: ReactNode
+}) {
   const all = useLessons()
   const navigate = useNavigate()
   const navigation = useLessonJump()
@@ -76,13 +83,28 @@ export function LessonPageNavigation({ id, panel, title, children }: { id: numbe
       const direction = detectSwipe({ startX: start.x, startY: start.y, startTime: start.time, endX: point.clientX, endY: point.clientY, endTime: Date.now() }, { hasSelection: !!window.getSelection()?.toString() })
       if (direction) navigation.show(direction === 'next' ? 'right' : 'left')
     }}>
-    <div ref={titleRef} className="relative" data-testid="lesson-title-box" tabIndex={-1}
+    <div ref={titleRef} className={cn('relative', onEditMetadata && 'cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring')}
+      data-testid="lesson-title-box" role={onEditMetadata ? 'group' : undefined}
+      aria-label={onEditMetadata ? 'Dati della lezione' : undefined}
+      aria-keyshortcuts={onEditMetadata ? 'Enter' : undefined}
+      tabIndex={onEditMetadata ? 0 : -1}
+      onMouseDown={event => {
+        if (onEditMetadata && event.detail === 2 && !(event.target as Element).closest('button, a, [data-lesson-jump-zone]')) event.preventDefault()
+      }}
+      onDoubleClick={event => {
+        if (onEditMetadata && !(event.target as Element).closest('button, a, [data-lesson-jump-zone]')) onEditMetadata()
+      }}
+      onKeyDown={event => {
+        if (!onEditMetadata || event.key !== 'Enter' || event.currentTarget !== event.target) return
+        event.preventDefault()
+        onEditMetadata()
+      }}
       onPointerDown={event => { if (!(event.target as Element).closest('button, a')) event.currentTarget.focus({ preventScroll: true }) }}>
       {title}
       {/* Con il pannello aperto sotto xl i margini laterali si stringono: le zone di salto restano solo da xl. */}
       {!floating && (['left', 'right'] as const).map(side => <div key={side}
         className={`absolute top-0 hidden h-full min-h-24 w-[76px] ${panel ? 'xl:[@media(hover:hover)]:block' : 'md:[@media(hover:hover)]:block'} ${side === 'left' ? 'right-full' : 'left-full'}`}
-        data-testid={`lesson-jump-zone-${side}`} onMouseEnter={enter} onMouseLeave={leave}>
+        data-testid={`lesson-jump-zone-${side}`} data-lesson-jump-zone onMouseEnter={enter} onMouseLeave={leave}>
         <div className={hover || navigation.jump?.side === side ? '' : 'invisible'}>
           <LessonJumpButtons neighbors={neighbors} side={side} onJump={jump} dim={hover} sequence={navigation.jump?.side === side ? navigation.jump.sequence : undefined} paused={navigation.paused} />
         </div>

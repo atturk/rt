@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -777,6 +777,41 @@ it('M apre e chiude la sezione immagini, anche in zen', async () => {
 
   button.remove()
   slot.remove()
+})
+
+it('Maiusc + M apre la lavagna dell’unità, cambia disposizione e funziona in Zen', () => {
+  const original = unitsState[0]
+  unitsState[0] = { ...original, html: '<p>Il rene</p><p><img src="assets/images/schema.png" alt="Schema"></p>' }
+  try {
+    renderStudy()
+    const study = screen.getByTestId('study')
+    fireEvent.keyDown(window, { key: 'M', shiftKey: true })
+    expect(study).toHaveAttribute('data-split-layout', 'vertical')
+    const board = screen.getByRole('region', { name: 'Lavagna' })
+    expect(within(board).getByRole('img', { name: 'Schema' })).toHaveAttribute('src', '/api/v1/lessons/1/assets/images/schema.png')
+    const divider = screen.getByRole('separator', { name: 'Dimensione della lavagna' })
+    expect(divider).toHaveAttribute('aria-orientation', 'horizontal')
+    fireEvent.keyDown(divider, { key: 'End' })
+    expect(divider.getAttribute('aria-valuenow')).toBe(divider.getAttribute('aria-valuemax'))
+    fireEvent.click(within(board).getByTestId('image-viewer-split'))
+    expect(study).toHaveAttribute('data-split-layout', 'horizontal')
+    expect(divider).toHaveAttribute('aria-orientation', 'vertical')
+    expect(divider).toHaveAttribute('aria-valuenow', '50')
+    fireEvent.keyDown(divider, { key: 'ArrowLeft' })
+    expect(divider).toHaveAttribute('aria-valuenow', '55')
+    expect(screen.getByTestId('study-text')).toHaveAttribute('data-unit-id', '1.1')
+    fireEvent.keyDown(window, { key: 'z' })
+    expect(board).toHaveAttribute('data-minimal', 'true')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(study).toHaveAttribute('data-zen', 'true')
+    expect(screen.queryByTestId('study-board')).not.toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'z' })
+    fireEvent.click(screen.getByRole('button', { name: /^Unità 2:/ }))
+    fireEvent.keyDown(window, { key: 'M', shiftKey: true })
+    expect(screen.queryByTestId('study-board')).not.toBeInTheDocument()
+  } finally {
+    unitsState[0] = original
+  }
 })
 
 it('il triplo clic non seleziona il paragrafo', async () => {

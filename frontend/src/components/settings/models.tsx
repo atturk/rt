@@ -27,6 +27,7 @@ import { Input } from '@/components/ui/input'
 import { Modal } from '@/components/ui/modal'
 import { SecretInput } from '@/components/ui/secret-input'
 import { Select as NativeSelect } from '@/components/ui/select'
+import { SuggestionInput } from '@/components/ui/suggestion-input'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -1762,7 +1763,6 @@ export function CredentialTestOutcome({ status }: { status: CredentialTestStatus
 export function CredentialTest({ credential, settings, action }: { credential: string; settings: Settings; action?: ReactNode }) {
   const { connection, defaultModel, status, isPending, run } = useCredentialTest(credential, settings)
   const [model, setModel] = useState(defaultModel)
-  const listId = `modelli-prova-${credential}`
 
   return (
     <div className="flex flex-col gap-2">
@@ -1774,12 +1774,8 @@ export function CredentialTest({ credential, settings, action }: { credential: s
         }}
       >
         <div className="flex min-w-48 flex-1 flex-col gap-1">
-          <Input aria-label={`Modello per provare ${credential}`} list={listId} value={model} placeholder="Modello per la prova" onChange={(e) => setModel(e.target.value)} />
-          <datalist id={listId}>
-            {(connection?.models ?? []).map((m) => (
-              <option key={m} value={m} />
-            ))}
-          </datalist>
+          <SuggestionInput aria-label={`Modello per provare ${credential}`} options={connection?.models ?? []}
+            value={model} placeholder="Modello per la prova" onValueChange={setModel} />
         </div>
         {action ?? (
           <Button type="submit" variant="outline" disabled={!model.trim() || isPending}>

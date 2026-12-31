@@ -106,6 +106,7 @@ export function buildImageStripDOM(images: ImageItem[], options?: StripOptions):
       } else {
         window.dispatchEvent(
           new CustomEvent('rt-image-viewer-open', {
+            cancelable: true,
             detail: { images, index: idx },
           }),
         )

@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ChevronUp, Copy, Download, Info, Loader2, MessageSquare, Pencil, RotateCcw, SlidersHorizontal, RotateCw, ScrollText, ShieldCheck, ShieldAlert, Trash2, Tags } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useClassifier } from '@/api/classifier'
 import { useStudyNotes } from '@/api/studyNotes'
 import { useNavigate } from 'react-router'
@@ -31,6 +31,7 @@ import { fetchExport, saveFile } from '@/lib/fileExport'
 import { useMenuPosition } from '@/lib/useMenuPosition'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { SuggestionInput } from '@/components/ui/suggestion-input'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip } from '@/components/ui/tooltip'
 import { PHASE_LABELS, PHASE_ORDER, STATE_LABELS, formatCost, formatDateTime, phaseTone } from '@/lib/format'
@@ -212,12 +213,14 @@ export function DetailsPanel({
   lesson: l,
   sections,
   editingDocument = false,
+  metadataHighlight,
   droppedFiles,
   onDroppedFilesConsumed,
 }: {
   lesson: Schemas['LessonDetail']
   sections: Section[]
   editingDocument: boolean
+  metadataHighlight?: number
   droppedFiles?: File[]
   onDroppedFilesConsumed?: () => void
 }) {
@@ -225,6 +228,13 @@ export function DetailsPanel({
   const deleteInputId = useId()
 
   // Metadati modificabili
+  const metadataRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (metadataHighlight === undefined) return
+    const fields = metadataRef.current
+    fields?.focus({ preventScroll: true })
+    fields?.scrollIntoView?.({ block: 'center', behavior: 'instant' })
+  }, [metadataHighlight])
   const [prevId, setPrevId] = useState(l.id)
   const [title, setTitle] = useState(l.titolo || '')
   const [materia, setMateria] = useState(l.materia || '')
@@ -486,7 +496,9 @@ export function DetailsPanel({
       <hr className="border-border" />
 
       {/* Campi metadati */}
-      <div className="grid grid-cols-2 gap-2.5 [&_input]:h-(--control-size) [&_select]:h-(--control-size)">
+      <div ref={metadataRef} role="group" aria-label="Dati della lezione" tabIndex={-1}
+        data-testid="lesson-metadata" data-highlighted={metadataHighlight !== undefined || undefined}
+        className="relative isolate grid grid-cols-2 gap-2.5 outline-none before:pointer-events-none before:absolute before:-inset-2 before:-z-10 before:rounded-lg before:bg-accent/65 before:opacity-0 before:ring-1 before:ring-success/60 before:transition-opacity data-[highlighted=true]:before:opacity-100 motion-reduce:before:transition-none [&_input]:h-(--control-size) [&_select]:h-(--control-size)">
         <div className="col-span-2 flex flex-col gap-1">
           <label htmlFor="details-title" className="text-meta text-muted-foreground">
             Titolo
@@ -559,18 +571,17 @@ export function DetailsPanel({
           <label htmlFor="details-teacher" className="text-meta text-muted-foreground">
             Docente
           </label>
-          <Input
+          <SuggestionInput
             id="details-teacher"
-            list="details-known-teachers"
+            options={teachers}
             value={docente}
             disabled={busy}
-            onChange={(e) => setDocente(e.target.value)}
+            onValueChange={setDocente}
             onBlur={() => saveMetadata()}
             onKeyDown={(e) => {
               if (e.key === 'Enter') saveMetadata()
             }}
           />
-          <datalist id="details-known-teachers">{teachers.map(name => <option key={name} value={name} />)}</datalist>
         </div>
       </div>
 
