@@ -16,6 +16,8 @@ Lo Studio si apre sulla prima unità che non è **Appresa** o **Ignorata**. Si a
 | **Strumenti** | | Apre evidenziatore, gomma, chat e cestino. **Fatto** li richiude. |
 | Stato dell'unità | S | Passa allo stato successivo. |
 | **Lettura veloce** | L | Mostra il testo una parola alla volta. |
+| **Timer dell'unità** | T | Conto alla rovescia per l'unità. Vedi [Timer](#timer). |
+| **Apri vista divisa** | ⇧M | Apre la lavagna. Vedi [Lavagna](#lavagna). |
 | **Domande su questa unità** | D | Apre le domande dell'unità. |
 | **Player audio** | P | Solo se la lezione ha l'audio. |
 | **Unità N di M** | | Elenco delle unità per sezione, con lo stato e il giorno dell'ultimo cambio. |
@@ -41,6 +43,25 @@ Sotto il titolo c'è il minuto della registrazione in cui comincia l'unità. Se 
 **+** e **−** cambiano la grandezza del testo, dall'80% al 200%. Font e grandezza di partenza sono in **Impostazioni › Aspetto e lettura › Testo dello Studio**.
 
 **⌘A** (Ctrl+A su Windows) seleziona solo titolo e testo dell'unità. Selezionando una formula ne vedi il testo sorgente, ed è quello che viene copiato.
+
+## Lavagna
+
+**⇧M** divide la finestra: sopra la lavagna con le immagini dell'unità, sotto il testo. Di nuovo **⇧M** la sposta a destra, poi ancora sopra. **Esc** la chiude.
+
+- Se l'unità non ha immagini, la lavagna è vuota.
+- **Tutte le slide della lezione** mostra anche quelle delle altre unità.
+- Con la lavagna aperta, un clic su un'immagine del testo la mostra lì.
+- Trascina il bordo tra lavagna e testo per cambiare lo spazio.
+
+## Timer
+
+1. Premi **T**: si apre il riquadro del timer.
+2. Tieni **Usa stima di lettura**, oppure spegnilo e scegli minuti e secondi.
+3. Premi di nuovo **T** per avviarlo.
+
+Il tempo rimasto scorre in una barra in alto. **T** durante il conto lo mette in pausa e apre **Aggiungi 15 secondi** e **Ferma timer**; chiudendo il riquadro riparte. A zero la barra si svuota, senza suono.
+
+Quando cambi unità il timer riparte con la durata della nuova. **Mantieni il timer** fa continuare lo stesso conto; con **Riavvia in automatico** spento si ferma.
 
 ## Evidenziatore e gomma
 

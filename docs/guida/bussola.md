@@ -36,7 +36,7 @@ Nella modalità zen la bandierina :icona-flag-triangle-right: sta in alto a sini
 
 ## Pausa
 
-La riga della pausa sta sotto l'ultima unità della sessione. Prima della fine scrivi i minuti nel campo; :icona-x: **Togli la pausa** la toglie e :icona-plus: **Aggiungi la pausa** la rimette. A fine sessione la riga diventa gialla:
+La riga della pausa sta sotto l'ultima unità della sessione. Prima della fine clicca la durata, scegli minuti e secondi (fino a 180 minuti) e premi **Applica**; :icona-x: **Togli la pausa** la toglie e :icona-plus: **Aggiungi la pausa** la rimette. A fine sessione la riga diventa gialla:
 
 | Icona | Cosa fa |
 | --- | --- |
@@ -53,7 +53,7 @@ Le sessioni fatte restano sopra le unità: tratto, ora di fine, tempo vero e sti
 
 ## Righe delle unità
 
-Ogni riga ha, da sinistra: lo stato dell'unità (il trattino colorato), il mirino :icona-target: della sessione, il numero e il titolo. Un titolo lungo sfuma a destra e scorre quando ci passi sopra. A destra c'è la stima del tempo di studio.
+Ogni riga ha, da sinistra: lo stato dell'unità (il trattino colorato), il mirino :icona-target: della sessione, il numero e il titolo. Un titolo lungo è tagliato: passaci sopra per leggerlo tutto. A destra c'è la stima del tempo di studio.
 
 | Icona | Cosa fa |
 | --- | --- |

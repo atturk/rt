@@ -5,6 +5,8 @@ Qui scegli come RT lavora, legge e si collega. Ci arrivi con **Impostazioni** in
 Finché mancano chiave e modelli, in alto compare «Mancano ancora la chiave e i modelli»: **Completa la configurazione** riapre la configurazione guidata.
 Un pallino su **Lavorazione delle lezioni** indica che manca un componente; su **Info e aggiornamenti**, che c'è un aggiornamento.
 
+**Cerca impostazioni** trova le singole voci: un clic sul risultato apre la sezione e porta alla riga.
+
 ## Aspetto e lettura
 
 - **Sfondo dei gruppi in Lezioni**: colore dei riquadri che raggruppano le lezioni nell'elenco (Colori, Grigi, Niente).

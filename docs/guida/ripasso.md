@@ -8,7 +8,7 @@ Una domanda alla volta sulle tue lezioni: rispondi, il modello corregge, passi a
 | --- | --- | --- |
 | Pannello **Domande** della lezione | **Ripassa** | Tutte quelle da porre della lezione |
 | Pannello **Domande**, dopo una selezione | **Ripassa solo queste** | Solo quelle scelte |
-| Elenco delle lezioni | **Ripasso di oggi** | Quelle in scadenza, anche di lezioni diverse |
+| Barra laterale | :icona-brain: **Ripasso di oggi** | Quelle in scadenza, anche di lezioni diverse |
 | Elenco delle lezioni, dopo una selezione | **Ripasso sulle lezioni selezionate** | Quelle di tutte le lezioni scelte |
 | Studio | **Domande su questa unità** (tasto `D`) | Solo quelle dell'unità che stai leggendo |
 | [Bussola](/guida/bussola), riga gialla della pausa | :icona-brain: **Mettimi alla prova sulla sessione** | Quelle delle unità della sessione; se non ce ne sono, scegli quali generare |
@@ -16,11 +16,26 @@ Una domanda alla volta sulle tue lezioni: rispondi, il modello corregge, passi a
 
 ## Ripasso di oggi
 
-Scegli una **Materia** per preparare un esame. Usa **Ripassa** per aprire una domanda o **Rimanda a domani** per farla ricomparire il giorno dopo.
+Le domande arrivano una dopo l'altra: **Prossima** passa avanti, **Rimanda a domani** la fa ricomparire il giorno dopo. **Termina** o la freccia a sinistra tornano alle lezioni.
 
 La scadenza parte dall'ultima risposta conclusa: 1 giorno se sbagliata, 3 se parziale, 7 se corretta. RT riusa le domande salvate e lascia fuori quelle in attesa di **Verifica**.
 
-Per nascondere la lista e spegnere il calendario, disattiva **Ripasso giornaliero** in **Impostazioni › Domande**.
+### Filtri
+
+:icona-sliders-horizontal: **Apri filtri** mostra a destra i filtri e al centro le domande che corrispondono, di tutte le lezioni.
+
+| Filtro | Cosa sceglie |
+| --- | --- |
+| **Cerca lezione** | Materia, docente o titolo. |
+| **Data** | Il giorno della lezione. |
+| **Visibilità** | **Già viste**, **Mai viste** o **Tutte**. Con **Mai viste**, scadenza ed esito non valgono. |
+| **Scadenza** | **In scadenza** o **Tutte**. |
+| **Esito** | L'ultimo: **Sbagliate**, **Corrette** o **Tutte**. |
+| **Cerca domande** | Parole della domanda, delle alternative o della tua risposta. |
+
+Per ripassare le domande trovate accendi **Solo filtrate** e chiudi il pannello: arrivano anche quelle non in scadenza. Con **Solo filtrate** spento, chiudendo torni alle domande di oggi.
+
+Per togliere **Ripasso di oggi** dalla barra e spegnere il calendario, disattiva **Ripasso giornaliero** in **Impostazioni › Domande**.
 
 ## Barra in alto
 
