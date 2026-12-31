@@ -66,6 +66,8 @@ Personalizzabili, tranne Annulla, Ripeti e Cerca.
 | P | Player audio, se la lezione ha l'audio |
 | Spazio | Con il player aperto: pausa e riproduzione |
 | M | Mostra o nasconde le immagini dell'unità |
+| ⇧M | Apre la [lavagna](/guida/studio#lavagna) sopra il testo; di nuovo la sposta a destra o sopra. Esc la chiude |
+| T | Apre il [timer](/guida/studio#timer); di nuovo T lo avvia. Durante il conto: pausa |
 | + / − | Testo più grande o più piccolo |
 | ← / → | Unità precedente o successiva. Con il player aperto: audio ±5 secondi |
 | ⌥← / ⌥→ | Unità precedente o successiva (personalizzabili) |
