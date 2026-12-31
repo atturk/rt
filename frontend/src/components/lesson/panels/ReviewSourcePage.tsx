@@ -27,7 +27,8 @@ function citedPage(proof: string, sources: SourceItem[]) {
     const names = [nameOf(source.nome), nameOf(source.file)].filter(Boolean)
     const named = names.some(name => {
       // Lo spazio può far parte del nome. «Altra dispensa.pdf» non identifica «dispensa.pdf».
-      if (before.endsWith(name) && /(?:^|[:[«“"])\s*$/u.test(before.slice(0, -name.length))) return true
+      // Dopo «. » o «; » comincia un altro riferimento (prima il trascritto, poi le slide).
+      if (before.endsWith(name) && /(?:^|[:[«“"]|[.;]\s)\s*$/u.test(before.slice(0, -name.length))) return true
       return postfix?.startsWith(name) && /^(?:$|[\s,;:)\]»”"]|\.(?:\s|$))/u.test(postfix.slice(name.length))
     })
     if (unnamed || named) matches.set(source.impronta, source)
