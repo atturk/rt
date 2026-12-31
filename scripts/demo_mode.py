@@ -207,12 +207,16 @@ def _mark(job_id: str) -> str:
         return ""
 
 
+_closing = threading.Event()
+
+
 def _wait(seconds: float) -> None:
     from rt.llm.cancel import raise_if_cancelled
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         raise_if_cancelled()
-        time.sleep(0.1)
+        if _closing.wait(0.1):
+            raise RuntimeError("La demo si sta chiudendo.")
 
 
 def _answer(job_id) -> None:
@@ -259,6 +263,13 @@ def patch_llm() -> None:
     LLMClient.call_structured = call
 
 
+def _exit_with_parent(parent: int) -> None:
+    """Le lavorazioni ferme apposta non devono tenere vivo il worker dopo la chiusura del server."""
+    while os.getppid() == parent:
+        time.sleep(1)
+    os._exit(0)
+
+
 def patch_worker() -> None:
     from rt.pipeline import setup
     script_llm()
@@ -281,6 +292,7 @@ def patch_worker() -> None:
         return run_handler(self, handler, job, ctx)
 
     Worker._run_handler = run
+    threading.Thread(target=_exit_with_parent, args=(os.getppid(),), daemon=True).start()
 
 
 def start_jobs(base_url: str, token: str) -> None:
@@ -360,6 +372,15 @@ def patch_server() -> None:
     # I trascritti seminati non hanno un file nell'archivio: la lavorazione d'avvio fallirebbe sempre.
     archive_backfill.start_backfill = lambda *args, **kwargs: None
     patch_llm()
+    # Una risposta tenuta ferma non deve impedire a Ctrl+C di chiudere il server.
+    import uvicorn
+    handle_exit = uvicorn.Server.handle_exit
+
+    def closing(self, *args):
+        _closing.set()
+        handle_exit(self, *args)
+
+    uvicorn.Server.handle_exit = closing
     # Anche le previsioni hanno punteggi finti senza passare dal modello.
     from rt.services import study_prediction
     scores = study_prediction._mock_scores
