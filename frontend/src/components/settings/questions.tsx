@@ -42,7 +42,7 @@ export function QuestionsSettingsSection() {
         <SettingsSwitch
           id="recall-daily"
           label="Ripasso giornaliero"
-          description="Mostra in Lezioni le domande in scadenza, in base alle risposte che hai già dato."
+          description="Mostra nella barra le domande in scadenza, in base alle risposte che hai già dato."
           checked={dailyReview !== false}
           onChange={setDailyReview}
         />

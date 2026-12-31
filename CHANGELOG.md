@@ -1,5 +1,19 @@
 # Novità di RT
 
+## 4.3.16b3 — 2026-12-31
+
+### Novità
+- Ripasso di oggi: ha la sua voce nella barra, pone le domande una dopo l'altra e si filtra per lezione, data, esito, scadenza e testo.
+- Studio: lavagna accanto o sopra il testo (⇧M), anche nelle unità senza immagini.
+- Studio: timer (T).
+- Impostazioni: la ricerca trova le singole voci e porta alla riga giusta.
+
+### Modifiche
+- Bussola: la pausa si imposta anche con i secondi.
+- Nuova lezione: nuovi campi per data e ora.
+- Verifica: «Confronta testo e fonte» trova la pagina anche quando la segnalazione cita prima il trascritto e poi le slide.
+- Windows: le miniature non danno più errore quando si caricano insieme.
+
 ## 4.3.16b2 — 2026-12-31
 
 ### Novità
