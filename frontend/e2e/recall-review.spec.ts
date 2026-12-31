@@ -85,6 +85,8 @@ test('riepilogo facoltativo con quiz, risposta a voce, vasta e rilettura di un p
   for (const [width, theme] of [[1280, 'chiaro'], [390, 'scuro']] as const) {
     await page.setViewportSize({ width, height: 844 })
     await page.evaluate(dark => document.documentElement.classList.toggle('dark', dark), theme === 'scuro')
+    // I colori sfumano da un tema all'altro: il contrasto si misura a transizioni finite.
+    await expect.poll(() => page.evaluate(() => document.getAnimations().filter(a => a instanceof CSSTransition).length)).toBe(0)
     expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([])
 
     await first.getByRole('link', { name: `Rileggi il paragrafo 1.1 ${newTitle}` }).click()
