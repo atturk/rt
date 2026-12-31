@@ -21,6 +21,7 @@ import type {
 } from '@/api/calendar'
 import { IconButton } from '@/components/ui/icon-button'
 import { Button } from '@/components/ui/button'
+import { SuggestionInput } from '@/components/ui/suggestion-input'
 import { Tooltip } from '@/components/ui/tooltip'
 import { getSubjectColor } from './subjectColor'
 import { computePopupStyle } from './popupPosition'
@@ -603,6 +604,7 @@ export function AddEventPopup({
       style={style}
       role="dialog"
       data-testid={isEdit ? 'calendar-edit-event-popup' : 'calendar-add-event-popup'}
+      data-picker-host
       aria-label={isEdit ? 'Modifica ora' : 'Aggiungi ora'}
       className="flex flex-col gap-2.5 rounded-xl border bg-background p-3 text-xs shadow-xl"
     >
@@ -619,20 +621,15 @@ export function AddEventPopup({
       }}>
         <label className="flex flex-col gap-1">
           <span className="text-muted-foreground">Materia</span>
-          <input
+          <SuggestionInput
             type="text"
             value={materia}
-            onChange={(e) => setMateria(e.target.value)}
+            onValueChange={setMateria}
             placeholder="Nome materia"
-            list="calendar-known-subjects"
-            className="rounded border bg-background px-2 py-1 outline-none"
+            options={knownSubjects}
+            className="h-8 rounded border bg-background px-2 py-1 text-xs"
             autoFocus
           />
-          <datalist id="calendar-known-subjects">
-            {knownSubjects.map((m) => (
-              <option key={m} value={m} />
-            ))}
-          </datalist>
         </label>
 
         <div className="grid grid-cols-2 gap-2">
@@ -658,15 +655,14 @@ export function AddEventPopup({
 
         <label className="flex flex-col gap-1">
           <span className="text-muted-foreground">Docente</span>
-          <input
+          <SuggestionInput
             type="text"
-            list="calendar-known-teachers"
+            options={teachers}
             value={docente}
-            onChange={(e) => setDocente(e.target.value)}
+            onValueChange={setDocente}
             placeholder="Facoltativo"
-            className="rounded border bg-background px-2 py-1 outline-none"
+            className="h-8 rounded border bg-background px-2 py-1 text-xs"
           />
-          <datalist id="calendar-known-teachers">{teachers.map(name => <option key={name} value={name} />)}</datalist>
         </label>
 
       <div className="flex justify-end gap-1 pt-1">

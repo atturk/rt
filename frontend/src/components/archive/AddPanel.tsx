@@ -7,6 +7,7 @@ import { parseRanges, rangesProblem } from '@/components/sources/pageMarks'
 import { RangesInput } from '@/components/sources/SourceControls'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Select } from '@/components/ui/select'
 
 export function AddPanel({
   tipo,
@@ -77,19 +78,19 @@ export function AddPanel({
         <label htmlFor={lessonSelectId} className="text-meta font-medium text-muted-foreground">
           Lezione
         </label>
-        <select
+        <Select
           id={lessonSelectId}
           aria-label="Lezione"
           value={target}
           onChange={(e) => setLessonId(Number(e.target.value))}
-          className="rounded-md border bg-card p-2 text-body"
+          className="h-(--control-size) text-body"
         >
           {eligible.map((l) => (
             <option key={l.id} value={l.id}>
               {l.data} · {l.titolo || l.argomenti || l.materia}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       {showPages && (

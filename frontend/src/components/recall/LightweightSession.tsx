@@ -12,7 +12,7 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ApiError, errorMessage, type Schemas } from '@/api/client'
@@ -28,6 +28,7 @@ import {
   useNextQuestion,
   usePointsOpened,
   usePrefetchRecallStatic,
+  useQuestionStatus,
   useRecallHistory,
   useRecallOverview,
   useRecallQuestions,
@@ -81,21 +82,48 @@ const DISCARD_REASONS: { id: DiscardReason; label: string }[] = [
 
 const LAST_TYPE_KEY = 'rt-recall-last-type'
 
+export function RecallSessionHeader({ strip, ...props }: Pick<ComponentProps<typeof PageHeader>, 'title' | 'back' | 'actions'> & { strip?: ReactNode }) {
+  const header = <PageHeader {...props} muted className="max-md:[&>h1]:line-clamp-2 max-md:[&>h1]:whitespace-normal max-md:[&>h1]:wrap-anywhere" />
+  return strip ? <div className="sticky top-0 z-20">{header}{strip}</div> : header
+}
+
+export function RecallSessionContent({ children }: { children: ReactNode }) {
+  return (
+    <section className="flex flex-1 justify-center px-4 py-8">
+      <div className="flex w-full max-w-(--reading-width) flex-col gap-5">{children}</div>
+    </section>
+  )
+}
+
 export function LightweightSession({
   lessonId: propLessonId,
   selectionIds: propSelectionIds,
   materia: propMateria,
   dailyQuestionId,
+  dailyQueue,
   unit,
 }: {
   lessonId?: number
   selectionIds?: number[]
   materia?: string
   dailyQuestionId?: string
+  dailyQueue?: {
+    lessonTitle: string
+    position: number
+    hasMore: boolean
+    postponing: boolean
+    practiceQuestion?: Pick<RecallQuestion, 'id' | 'status'>
+    onAdvance: () => void
+    onPostpone?: () => void
+    onEvaluationLock: (locked: boolean) => void
+    onAnswerComplete: (complete: boolean) => void
+  }
   /** Ripasso di una sola unità (dallo Studio): domande filtrate e ritorno alla lettura. */
   unit?: {
     id: string
     title: string
+    headerAction?: ReactNode
+    headerStrip?: ReactNode
     /** Domande da porre per tipo: i tipi vuoti restano spenti. */
     suggestions?: boolean
     suggestedQtype?: RecallType | null
@@ -111,7 +139,8 @@ export function LightweightSession({
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const location = useLocation()
-  const dailyReview = Boolean(dailyQuestionId)
+  const dailyReview = Boolean(dailyQuestionId || dailyQueue)
+  const practiceQuestion = dailyQueue?.practiceQuestion
   const dailyUrl = `/recall/oggi${location.search}`
   const [reviewEnabled] = useRecallReviewPreference()
   const [reviewOpen, setReviewOpen] = useState(false)
@@ -176,6 +205,8 @@ export function LightweightSession({
 
   // Hooks mutazioni
   const nextLesson = useNextQuestion(lessonId ?? 0)
+  const reopenQuestion = useQuestionStatus(lessonId ?? 0).mutateAsync
+  const reopened = useRef(false)
   const nextSubject = useSubjectNext(subjectKey)
   const startDaily = useStartDailyReview(lessonId ?? 0).mutateAsync
   const prefetchStatic = usePrefetchRecallStatic()
@@ -390,11 +421,17 @@ export function LightweightSession({
             : res.question
           setQuestionLessonId(res.lesson_id)
         } else if (lessonId) {
+          if (practiceQuestion?.status === 'answered' && !reopened.current) {
+            await reopenQuestion({ questionId: practiceQuestion.id, status: 'pending' })
+            reopened.current = true
+            if (seq !== requestSeq.current) return
+          }
+          const questionIds = practiceQuestion ? [practiceQuestion.id] : selectedQuestionIds
           q = await nextLesson.mutateAsync({
             qtype: typeToAsk,
             excludeId,
             unitId: unit?.id,
-            ...(selectedQuestionIds ? { questionIds: selectedQuestionIds } : {}),
+            ...(questionIds ? { questionIds } : {}),
           })
           if (seq !== requestSeq.current) return
           setQuestionLessonId(lessonId)
@@ -416,7 +453,7 @@ export function LightweightSession({
         setQuestionCount((c) => c + 1)
       } catch (err: unknown) {
         if (seq !== requestSeq.current) return
-        if (err instanceof ApiError && err.code === 'no_questions') {
+        if (!dailyReview && err instanceof ApiError && err.code === 'no_questions') {
           setEmptyPoolError(true)
           setCurrentQuestion(null)
           if (reviewOnEmpty) openReview()
@@ -430,7 +467,7 @@ export function LightweightSession({
         }
       }
     },
-    [dailyQuestionId, startDaily, isSelection, lessonId, nextLesson, nextSubject, openReview, qtype, unit, selectedQuestionIds],
+    [dailyQuestionId, dailyReview, startDaily, isSelection, lessonId, nextLesson, nextSubject, openReview, practiceQuestion, qtype, reopenQuestion, unit, selectedQuestionIds],
   )
 
   // Caricamento iniziale
@@ -707,7 +744,7 @@ export function LightweightSession({
   // Una domanda lasciata senza risposta resta posta e si riprende al rientro.
   const finishSession = async () => {
     if (dailyReview) {
-      navigate(dailyUrl)
+      navigate(dailyQueue ? '/' : dailyUrl)
       return
     }
     if (unit) {
@@ -792,6 +829,15 @@ export function LightweightSession({
   const isVastaWithPoints = currentQuestion?.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
   const isAnswered = evaluatedResult !== null || vastaFinal !== null
   const evaluationLocked = answerMutation.isPending || evaluationJob !== null || evaluationRecovery !== null
+  const onDailyEvaluationLock = dailyQueue?.onEvaluationLock
+  const onDailyAnswerComplete = dailyQueue?.onAnswerComplete
+  const dailyAnswerComplete = isAnswered && !evaluatedResult?.domandaFollowup
+  useEffect(() => {
+    onDailyEvaluationLock?.(evaluationLocked)
+  }, [onDailyEvaluationLock, evaluationLocked])
+  useEffect(() => {
+    onDailyAnswerComplete?.(dailyAnswerComplete)
+  }, [onDailyAnswerComplete, dailyAnswerComplete])
   const hasFollowupEval = Boolean(evaluatedResult?.followupEvaluation)
   const displayCorrettezza = hasFollowupEval
     ? (evaluatedResult?.followupCorrettezza ?? evaluatedResult?.correttezza)
@@ -815,15 +861,25 @@ export function LightweightSession({
     regenerateMutation.isPending ||
     regenerationJob !== null ||
     nextLesson.isPending ||
-    nextSubject.isPending
+    nextSubject.isPending ||
+    Boolean(dailyQueue?.postponing)
   const busy = sessionBusy || evaluationLocked
 
   const optionLetters = ['A', 'B', 'C', 'D']
+  const Content = dailyQueue ? Fragment : RecallSessionContent
+  const questionLessonTitle = currentQuestion?.lesson_title || dailyQueue?.lessonTitle
+  const questionNumber = dailyQueue?.position ?? questionCount
 
   const session = (
-    <div hidden={reviewOpen} ref={sessionRoot} tabIndex={-1} className="flex min-h-screen flex-col bg-background outline-none" data-testid="recall-session-page">
-      {/* Header sessione */}
-      <PageHeader
+    <div
+      hidden={reviewOpen}
+      ref={sessionRoot}
+      tabIndex={-1}
+      className={cn('flex flex-col outline-none', dailyQueue ? 'gap-5' : 'min-h-screen bg-background')}
+      data-testid={dailyQueue ? undefined : 'recall-session-page'}
+    >
+      {!dailyQueue && <RecallSessionHeader
+        strip={unit?.headerStrip}
         back={unit ? { onClick: unit.onBack, label: 'Torna allo studio' } : { to: backUrl, label: 'Esci' }}
         title={
           unit ? (
@@ -836,21 +892,19 @@ export function LightweightSession({
             </>
           )
         }
-        muted
-        titleAs="h1"
-        className="max-md:[&>h1]:line-clamp-2 max-md:[&>h1]:whitespace-normal max-md:[&>h1]:wrap-anywhere"
         actions={
           unit ? (
-            <IconButton label="Torna allo studio" icon={BookOpen} onClick={unit.onBack} />
+            <div className="flex items-center gap-1">
+              <IconButton label="Torna allo studio" icon={BookOpen} onClick={unit.onBack} />
+              {unit.headerAction}
+            </div>
           ) : !dailyReview ? (
             <span className="text-meta text-muted-foreground">{daPorreCount} da porre</span>
           ) : undefined
         }
-      />
+      />}
 
-      {/* Main content */}
-      <section className="flex flex-1 justify-center px-4 py-8">
-        <div className="flex w-full max-w-(--reading-width) flex-col gap-5">
+      <Content>
           {/* Selettore tipi (chips) */}
           {!dailyReview && <div
             role="group"
@@ -884,6 +938,9 @@ export function LightweightSession({
                 <Button variant="outline" size="sm" onClick={() => void askNext()}>
                   Riprova
                 </Button>
+                {dailyQueue && (
+                  <Button variant="outline" size="sm" onClick={dailyQueue.onAdvance}>Salta</Button>
+                )}
                 <Button variant="ghost" size="sm" onClick={handleEnd}>
                   Termina
                 </Button>
@@ -1021,24 +1078,24 @@ export function LightweightSession({
             <div className="flex flex-col gap-4" data-testid="recall-question" data-question-id={currentQuestion.id} data-type={questionTypeId(currentQuestion)}>
               <div className="flex flex-col gap-1">
                 <p className="flex flex-wrap items-center gap-x-1 text-meta text-muted-foreground" data-testid="recall-question-meta">
-                  {currentQuestion.lesson_title ? (
+                  {questionLessonTitle ? (
                     <>
                       <span>{typeLabel(questionTypeId(currentQuestion), types).toUpperCase()} ·</span>
-                      <Tooltip content={currentQuestion.lesson_title}>
+                      <Tooltip content={questionLessonTitle}>
                         {(trigger) => (
                           <span
                             {...trigger}
                             className="inline-block max-w-[200px] truncate align-bottom"
                             data-testid="question-lesson-title"
                           >
-                            {currentQuestion.lesson_title}
+                            {questionLessonTitle}
                           </span>
                         )}
                       </Tooltip>
-                      <span>· unità {currentQuestion.unit_ids.join(', ')} · domanda {questionCount}</span>
+                      <span>· unità {currentQuestion.unit_ids.join(', ')} · domanda {questionNumber}</span>
                     </>
                   ) : (
-                    `${typeLabel(questionTypeId(currentQuestion), types).toUpperCase()} · unità ${currentQuestion.unit_ids.join(', ')} · domanda ${questionCount}`
+                    `${typeLabel(questionTypeId(currentQuestion), types).toUpperCase()} · unità ${currentQuestion.unit_ids.join(', ')} · domanda ${questionNumber}`
                   )}
                 </p>
                 <h2 className="flex items-start gap-2 text-heading font-semibold leading-relaxed">
@@ -1343,6 +1400,11 @@ export function LightweightSession({
 
               {/* Barra azioni inferiori */}
               <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+                {dailyQueue?.onPostpone && !isAnswered && vastaRounds.length === 0 && (
+                  <Button variant="ghost" onClick={dailyQueue.onPostpone} disabled={busy}>
+                    Rimanda a domani
+                  </Button>
+                )}
                 {!dailyReview && <div className="flex items-center gap-1.5">
                   {votesEnabled && <>
                   <IconButton
@@ -1380,8 +1442,13 @@ export function LightweightSession({
 
                 <div className="ml-auto flex items-center gap-2">
                   <Button variant="outline" onClick={handleEnd} disabled={sessionBusy}>
-                    {dailyReview ? 'Torna al ripasso di oggi' : 'Termina'}
+                    {dailyReview && !dailyQueue ? 'Torna al ripasso di oggi' : 'Termina'}
                   </Button>
+                  {dailyQueue && dailyAnswerComplete && (
+                    <Button disabled={busy} onClick={dailyQueue.onAdvance}>
+                      {dailyQueue.hasMore ? 'Prossima' : 'Fine'}
+                    </Button>
+                  )}
                   {!dailyReview && evaluatedResult && !evaluatedResult.domandaFollowup && (
                     <Button
                       variant="default"
@@ -1403,8 +1470,7 @@ export function LightweightSession({
               </div>
             </div>
           )}
-        </div>
-      </section>
+      </Content>
 
       {/* Modal Domanda Scartata (Telefono-Pollice-Giu.dc.html) */}
       <Modal

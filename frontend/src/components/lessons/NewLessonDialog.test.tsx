@@ -829,12 +829,12 @@ it('i docenti proposti dipendono dalla materia di Nuova lezione', async () => {
     : { events: [] }, response: new Response('{}') }) as never)
   renderDialog()
   const teacher = screen.getByLabelText('Docente')
-  const list = document.getElementById(teacher.getAttribute('list')!)!
   fireEvent.change(screen.getByLabelText('Materia'), { target: { value: 'Biologia' } })
-  await waitFor(() => expect(list.querySelectorAll('option')).toHaveLength(1))
-  expect(list.querySelector('option')).toHaveValue('Rossi')
+  fireEvent.click(teacher)
+  const list = await screen.findByRole('listbox', { name: 'Suggerimenti' })
+  expect(within(list).getByRole('option', { name: 'Rossi' })).toBeVisible()
   fireEvent.change(screen.getByLabelText('Materia'), { target: { value: 'Chimica' } })
-  expect(list.querySelector('option')).toHaveValue('Verdi')
+  expect(within(list).getByRole('option', { name: 'Verdi' })).toBeVisible()
 })
 
 it('accepts DOCX and TXT and sends extraction options for each file', async () => {
@@ -958,8 +958,8 @@ describe('Conferma materia nuova (Voce 10)', () => {
     const audioFile = new File(['audio'], 'lezione.mp3')
     renderDialog(true, vi.fn(), '2026-10-21', undefined, [audioFile])
     const materiaInput = screen.getByLabelText('Materia')
-    const listId = materiaInput.getAttribute('list')!
-    await waitFor(() => expect(document.querySelectorAll(`#${listId} option`)).toHaveLength(3))
+    const subjects = await screen.findByRole('region', { name: 'Materie disponibili' })
+    expect(within(subjects).getAllByRole('button')).toHaveLength(3)
 
     fireEvent.change(materiaInput, { target: { value: 'Fisica Quantistica' } })
     fireEvent.click(screen.getByRole('button', { name: 'Avvia' }))
@@ -985,8 +985,8 @@ describe('Conferma materia nuova (Voce 10)', () => {
     const audioFile = new File(['audio'], 'lezione.mp3')
     renderDialog(true, vi.fn(), '2026-10-21', undefined, [audioFile])
     const materiaInput = screen.getByLabelText('Materia')
-    const listId = materiaInput.getAttribute('list')!
-    await waitFor(() => expect(document.querySelectorAll(`#${listId} option`)).toHaveLength(3))
+    const subjects = await screen.findByRole('region', { name: 'Materie disponibili' })
+    expect(within(subjects).getAllByRole('button')).toHaveLength(3)
 
     fireEvent.change(materiaInput, { target: { value: 'Data minig' } })
     fireEvent.click(screen.getByRole('button', { name: 'Avvia' }))
@@ -1016,8 +1016,8 @@ describe('Conferma materia nuova (Voce 10)', () => {
     const audioFile = new File(['audio'], 'lezione.mp3')
     renderDialog(true, vi.fn(), '2026-10-21', undefined, [audioFile])
     const materiaInput = screen.getByLabelText('Materia')
-    const listId = materiaInput.getAttribute('list')!
-    await waitFor(() => expect(document.querySelectorAll(`#${listId} option`)).toHaveLength(3))
+    const subjects = await screen.findByRole('region', { name: 'Materie disponibili' })
+    expect(within(subjects).getAllByRole('button')).toHaveLength(3)
 
     fireEvent.change(materiaInput, { target: { value: 'Biologia' } })
     fireEvent.click(screen.getByRole('button', { name: 'Avvia' }))

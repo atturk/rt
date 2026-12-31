@@ -10,16 +10,18 @@ import {
   Keyboard,
   LogOut,
   Palette,
+  Search,
   Send,
   SlidersHorizontal,
   Smartphone,
   Sparkles,
   Wand2,
   Wrench,
+  X,
   type LucideIcon,
 } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 
 import { api, errorMessage, unwrap } from '@/api/client'
@@ -48,7 +50,9 @@ export { SupportSettingsPage } from '@/components/settings/support'
 import { PageBody, PageHeader } from '@/components/shell/PageHeader'
 import { Alert } from '@/components/ui/alert'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
+import { Input } from '@/components/ui/input'
 import { openGuide } from '@/lib/guide'
+import { normalizeText } from '@/lib/lessonSearch'
 import { useIsPhone } from '@/lib/phone'
 import { cn } from '@/lib/utils'
 import { isDesktopApp } from '@/lib/zoom'
@@ -89,6 +93,9 @@ export function SettingsLayout() {
   const returnAddress = useReturnAddress()
   const navigate = useNavigate()
   const phone = useIsPhone()
+  const info = useSystemInfo().data
+  const [query, setQuery] = useState('')
+  const searchInput = useRef<HTMLInputElement>(null)
   const { pathname, hash } = useLocation()
   const index = pathname === '/impostazioni'
   const targets: Record<string, string> = { telegram: 'telegram', cartella: 'info-aggiornamenti', 'job-paralleli': 'lavorazione', trascrizione: 'lavorazione', componenti: 'lavorazione', presentazioni: 'lavorazione', preferenze: 'aspetto' }
@@ -97,13 +104,44 @@ export function SettingsLayout() {
   const isFeedback = pathname === '/impostazioni/feedback'
   const current = SETTINGS_SECTIONS.find(s => pathname === `/impostazioni/${s.path}`) ?? SETTINGS_SECTIONS[0]
   const sectionLabel = isSupport ? 'Supporta RT' : isFeedback ? 'Bug e feedback' : current.label
+  const terms = normalizeText(query).trim().split(/\s+/).filter(Boolean)
+  const matches = (label: string, description: string) => {
+    const text = normalizeText(`${label} ${description}`)
+    return terms.every(term => text.includes(term))
+  }
+  const sections = SETTINGS_SECTIONS.filter(s => matches(s.label, s.description))
+  const showGuide = matches('Guida', 'Manuale e argomenti')
+  const showFeedback = (info?.feedback_bug_url || info?.feedback_feature_url) && matches('Bug e feedback', 'Segnala un problema o un’idea')
+  const showSupport = (info?.donazioni_url || info?.community_discord_url) && matches('Supporta RT', 'Donazioni e community')
+  const clearSearch = () => {
+    setQuery('')
+    searchInput.current?.focus()
+  }
   return <>
     <PageHeader title={phone && !index ? sectionLabel : 'Impostazioni'} back={phone && !index ? { to: '/impostazioni', label: 'Impostazioni' } : { to: returnAddress, label: 'Indietro' }} />
     <PageBody className="md:px-5">
       <SetupIncompleteNotice className="mb-5" text="Mancano ancora la chiave e i modelli: senza, RT non può elaborare le lezioni nuove." />
       <div className="flex min-w-0 gap-8">
         {(!phone || index) && <nav aria-label="Sezioni delle impostazioni" className={cn('shrink-0', phone ? 'w-full' : 'sticky top-20 h-fit max-h-[calc(100vh-6rem)] w-64 overflow-y-auto flex flex-col gap-0.5')}>
-          {SETTINGS_SECTIONS.map((s) => {
+          <div role="search" className={cn('bg-background px-1 pb-2 pt-1', !phone && 'sticky top-0 z-10')}>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input ref={searchInput} type="search" aria-label="Cerca impostazioni" placeholder="Cerca impostazioni…"
+                value={query} onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Escape' || !query) return
+                  event.preventDefault()
+                  clearSearch()
+                }}
+                className="pl-9 pr-9 placeholder:text-muted-foreground max-md:h-11 max-md:text-base [&::-webkit-search-cancel-button]:hidden"
+              />
+              {query && <button type="button" aria-label="Cancella ricerca" onClick={clearSearch}
+                className="absolute inset-y-0 right-0 grid w-9 place-items-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+                <X className="size-4" aria-hidden />
+              </button>}
+            </div>
+          </div>
+          {sections.map((s) => {
             const Icon = SECTION_ICONS[s.path]
             const targetTo = `/impostazioni/${s.path}`
             return (
@@ -135,7 +173,7 @@ export function SettingsLayout() {
               </NavLink>
             )
           })}
-          <Link
+          {showGuide && <Link
             to="/guida"
             onClick={(e) => {
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
@@ -155,9 +193,12 @@ export function SettingsLayout() {
               </span>
             </span>
             {phone && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
-          </Link>
-          <FeedbackNavLink phone={phone} />
-          <SupportButton />
+          </Link>}
+          {showFeedback && <FeedbackNavLink phone={phone} />}
+          {showSupport && <SupportButton />}
+          {sections.length === 0 && !showGuide && !showFeedback && !showSupport && (
+            <p role="status" className="px-3 py-2.5 text-meta text-muted-foreground">Nessuna impostazione trovata.</p>
+          )}
         </nav>}
         {(!phone || !index) && <div className="min-w-0 flex-1">
           <Outlet />
@@ -168,8 +209,6 @@ export function SettingsLayout() {
 }
 
 function FeedbackNavLink({ phone }: { phone: boolean }) {
-  const info = useSystemInfo().data
-  if (!info?.feedback_bug_url && !info?.feedback_feature_url) return null
   return (
     <NavLink
       to="/impostazioni/feedback"
@@ -199,8 +238,6 @@ function FeedbackNavLink({ phone }: { phone: boolean }) {
 /** «Supporta RT» sotto Guida, nascosto solo se mancano tutti gli URL (donazioni, Telegram e Discord).
  * Apre la pagina interna (/impostazioni/supporta). Blu fisso con testo bianco: contrasto uguale in tema chiaro e scuro. */
 function SupportButton() {
-  const info = useSystemInfo().data
-  if (!info?.donazioni_url && !info?.community_discord_url) return null
   return <NavLink to="/impostazioni/supporta" data-testid="link-sostieni-rt"
     className={({ isActive }) => cn(
       'mt-4 flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2.5 text-body font-semibold text-white shadow-sm hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-300',

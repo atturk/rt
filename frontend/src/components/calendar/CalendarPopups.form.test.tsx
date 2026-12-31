@@ -19,10 +19,12 @@ function popup() {
 it('propone i docenti della materia e Invio conferma dal campo Fine', async () => {
   const { onAdd, onClose } = popup()
   fireEvent.change(screen.getByLabelText('Materia'), { target: { value: 'biologia' } })
-  const list = document.getElementById(screen.getByLabelText('Docente').getAttribute('list')!)!
-  expect(within(list).getAllByRole('option', { hidden: true }).map(el => el.getAttribute('value'))).toEqual(['Rossi'])
+  const teacher = screen.getByLabelText('Docente')
+  await userEvent.click(teacher)
+  const teacherList = () => within(document.getElementById(teacher.getAttribute('aria-controls')!)!)
+  expect(teacherList().getAllByRole('option').map(el => el.textContent)).toEqual(['Rossi'])
   fireEvent.change(screen.getByLabelText('Materia'), { target: { value: 'Chimica' } })
-  expect(within(list).getAllByRole('option', { hidden: true }).map(el => el.getAttribute('value'))).toEqual(['Verdi'])
+  expect(teacherList().getAllByRole('option').map(el => el.textContent)).toEqual(['Verdi'])
   await userEvent.type(screen.getByLabelText('Fine'), '{Enter}')
   expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ materia: 'Chimica' }))
   expect(onClose).toHaveBeenCalledOnce()

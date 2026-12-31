@@ -1,6 +1,8 @@
 export type ImageItem = {
+  id?: string
   src: string
   alt: string
+  text?: string
   caption?: string
   subtitle?: string
   docName: string
@@ -10,6 +12,11 @@ export type ImageItem = {
   interactiveUrl?: string
   snapshotUrl?: string
 }
+
+export type BoardLayout = 'vertical' | 'horizontal'
+export const OPEN_STUDY_BOARD = 'rt-open-study-board'
+
+export const viewerItemKey = (item: ImageItem) => item.src || item.interactiveUrl || item.id || item.alt
 
 /**
  * Estrae didascalia opzionale, nome del documento e numero di pagina dal testo alternativo.

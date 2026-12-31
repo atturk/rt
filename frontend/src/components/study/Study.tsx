@@ -1,5 +1,5 @@
-import { Focus, Slash, BookOpen, Brain, Check, SlidersHorizontal, ChevronDown, Eraser, Gauge, Headphones, Highlighter as HighlighterIcon, Info, List, SkipBack, SkipForward, Trash2, X, PencilRuler, AlertTriangle, Compass, FlagTriangleRight } from 'lucide-react'
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { Focus, Slash, BookOpen, Brain, Check, SlidersHorizontal, ChevronDown, Columns2, Eraser, Gauge, Headphones, Highlighter as HighlighterIcon, Info, List, Rows2, SkipBack, SkipForward, Trash2, X, PencilRuler, AlertTriangle, Compass, FlagTriangleRight } from 'lucide-react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useLessons, useIssues } from '@/api/hooks'
 import { AudioPlayer } from '@/components/lesson/AudioPlayer'
@@ -37,6 +37,9 @@ import { useQueryClient, QueryClientContext } from '@tanstack/react-query'
 import { ChatSparkIcon } from './ChatSparkIcon'
 import { StudyChat } from './StudyChat'
 import { RecallAfterUnit, ScoreBars, StudyPredictions } from './StudyPredictions'
+import { StudyTimerBar, StudyTimerButton } from './StudyTimer'
+import { useStudyTimer } from './useStudyTimer'
+import { useStudySplitSize } from './useStudySplitSize'
 import { predictionDate, useStudyPredictions, type StudyPrediction } from '@/api/studyPredictions'
 import { useStudyPlan, type StudyPlan } from '@/api/studySessions'
 import { useActiveReading } from './useActiveReading'
@@ -50,6 +53,7 @@ import { lessonTitle, type Lesson } from '@/lib/format'
 import { formatDuration, longDate, subjectName } from '@/lib/lessonsPage'
 import { withImageUrls } from '@/lib/images'
 import { mountDocumentImageStrips } from '@/components/images/imageStripDOM'
+import { OPEN_STUDY_BOARD, type BoardLayout, type ImageItem } from '@/components/images/imageUtils'
 import { renderDelimitedMath } from '@/lib/math'
 import { sourceOffsets, sourceParts } from '@/lib/sourceText'
 import { useClickExpand } from '@/lib/useClickExpand'
@@ -67,14 +71,17 @@ import { useStudyRead, useStudyStatus } from '@/api/studyProgress'
 import { useSettings } from '@/api/settings'
 import { useEnrichment } from '@/api/enrichment'
 import { GeneratedElement } from '@/components/lesson/Enrichment'
-import { openEnrichmentViewer } from '@/components/lesson/enrichmentView'
+import { buildEnrichmentViewerItems, openEnrichmentViewer } from '@/components/lesson/enrichmentView'
+import { studyImages } from './studyMedia'
+import { StudyBoard } from './StudyBoard'
 import { initialStudyUnit, nextStudyStatus, studyDate, resolveStudyStatus, resolveStatusOrder, type CustomStudyStatus } from './studyProgress'
 import { StudyStatusIcon } from './StudyStatusIcon'
 
 function findTopParagraph(root: HTMLElement | null): HTMLElement | null {
   if (!root) return null
   const paragraphs = Array.from(root.querySelectorAll<HTMLElement>('p, h2, h3, li, blockquote'))
-  return paragraphs.find(el => el.getBoundingClientRect().bottom > 60) ?? paragraphs[0] ?? null
+  const top = root.closest('[data-study-reading-scroll]')?.getBoundingClientRect().top ?? 60
+  return paragraphs.find(el => el.getBoundingClientRect().bottom > top) ?? paragraphs[0] ?? null
 }
 
 /**
@@ -116,6 +123,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const [playerFollowsUnit] = usePreference('study.player-follows-unit', true)
   const [recallAfterUnit] = usePreference('study.ora-dillo-tu', false)
   const [startFromPredictions] = usePreference('study.parti-da-previsioni', true)
+  const [readingRate] = usePreference('study.velocita-lettura', 180)
   const [audioPlayerOpen, setAudioPlayerOpenState] = useState(getStudyAudioOpen)
   const setAudioPlayerOpen = (value: boolean | ((prev: boolean) => boolean)) => {
     setAudioPlayerOpenState((prev) => {
@@ -126,6 +134,15 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   }
   const [zenMinHeight, setZenMinHeight] = useState(0)
   const readingScroll = useRef(0)
+  const readingPaneRef = useRef<HTMLDivElement>(null)
+  const readingViewport = useCallback(() => {
+    const pane = readingPaneRef.current
+    return pane?.hasAttribute('data-study-reading-scroll') ? pane : window
+  }, [])
+  const resetReadingScroll = () => {
+    if (readingPaneRef.current) readingPaneRef.current.scrollTop = 0
+    window.scrollTo?.({ top: 0 })
+  }
   const anchor = useRef<{ node: Element; top: number } | null>(null)
   const location = useLocation()
   const navigate = useNavigate()
@@ -150,6 +167,9 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const [finished, setFinished] = useState(false)
   // Prima pagina dello Studio: titoli delle unità e previsioni dello studente.
   const [predictionsOpen, setPredictionsOpen] = useState(false)
+  const [boardLayout, setBoardLayout] = useState<BoardLayout | null>(null)
+  const [showLessonSlides, setShowLessonSlides] = useState(false)
+  const [chosenMedia, setChosenMedia] = useState<string>()
   const lesson = lessons[lessonIndex] ?? null
   const issuesQuery = useIssues(lesson?.id ?? 0, Boolean(lesson?.id))
   const pendingItems = (issuesQuery.data?.items ?? []).filter(item => !item.decision || item.needs_reconfirmation)
@@ -166,6 +186,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const predictionsQuery = useStudyPredictions(onlyUnits ? null : lesson?.id)
   const planQuery = useStudyPlan(onlyUnits ? null : lesson?.id)
   const plan = planQuery.data
+  const pauseRunning = plan?.session?.pause?.state === 'running' || plan?.history.some(entry => entry.pause?.state === 'running')
+  const timerAvailable = !onlyUnits && !pauseRunning
   const planReady = Boolean(onlyUnits) || planQuery.isFetched || planQuery.isError
   // Le unità della lezione nell'ordine: con onlyUnits quelle della parte.
   const [units, setUnits] = useState<StudyUnit[] | null>(null)
@@ -201,9 +223,30 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     autoStart.current = false
   }, [settingsQuery.data, units, customStatuses])
   const unit = units?.[unitIndex] ?? null
+  const estimatedMinutes = unit ? plan?.estimates[unit.id] : undefined
+  const markdown = unit?.markdown
+  const wordsPerMinute = plan?.rate.wpm ?? readingRate
+  const estimateSeconds = useMemo(() => {
+    if (estimatedMinutes != null) return Math.max(1, Math.round(estimatedMinutes * 60))
+    const wordCount = markdown?.trim().match(/\S+/g)?.length
+    return wordCount ? Math.max(1, Math.round(wordCount * 60 / Math.max(1, wordsPerMinute))) : null
+  }, [estimatedMinutes, markdown, wordsPerMinute])
+  const timer = useStudyTimer(timerAvailable && !finished ? lesson?.id : undefined, unit?.id, estimateSeconds)
   const lessonUrl = lesson ? `/lezioni/${lesson.id}${unit ? `#unit-${encodeURIComponent(unit.id)}` : ''}` : back.to
   const studyBack = { to: lessonUrl, label: back.label, state: { fromStudy: true } }
   const live = loaded?.units.find((u) => u.id === unit?.id) ?? unit
+  const enrichment = useEnrichment(lesson?.id ?? 0, { enabled: Boolean(lesson?.id && unit && !predictionsOpen && phase === 'lettura') })
+  const lessonId = lesson?.id
+  const unitId = live?.id
+  const unitHtml = live?.html
+  const attachments = live?.immagini_sezione
+  const generated = enrichment.data?.elements
+  const boardItems = useMemo(() => {
+    if (!lessonId || !unitId) return []
+    const images = studyImages(lessonId, unitHtml ?? '', attachments)
+    const enriched = buildEnrichmentViewerItems(lessonId, (generated ?? []).filter(el => el.unit_id === unitId))
+    return [...images, ...enriched.items]
+  }, [lessonId, unitId, unitHtml, attachments, generated])
   const liveUnits = units?.map(u => loaded?.units.find(current => current.id === u.id) ?? u) ?? []
   useEffect(() => {
     if (!units || !loaded || onlyUnits) return
@@ -305,7 +348,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     setPredictionsOpen(false)
     setUnitIndex(idx)
     setPhase('lettura')
-    window.scrollTo?.({ top: 0 })
+    resetReadingScroll()
   }
 
   const advance = () => {
@@ -323,7 +366,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       setUnits(null)
       setPhase('lettura')
     } else setFinished(true)
-    window.scrollTo?.({ top: 0 })
+    resetReadingScroll()
   }
 
   const navigateReading = (direction: -1 | 1) => {
@@ -346,7 +389,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       setLessonIndex(lessonIndex - 1)
       setUnits(null)
       setUnitIndex(0)
-      window.scrollTo?.({ top: 0 })
+      resetReadingScroll()
     }
   }
 
@@ -395,6 +438,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const setZenLayout = useZenLayout()
   const [zenMode, setZenMode] = useStudyZen(entry?.zen ?? false)
   const zenActive = zenMode && !speedReading
+  const boardAvailable = !finished && !predictionsOpen && !speedReading && phase === 'lettura' && Boolean(boardLayout || boardItems.length)
+  const activeBoardLayout = boardAvailable ? boardLayout : null
   const [zenSettings, setZenSettings] = useState(false)
   const [rsvpPrefs, setRsvpPrefs] = useRsvpPrefs()
   const [textScale, setTextScale] = useStudyTextScale()
@@ -412,11 +457,61 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   }, [])
   // Tornando dalla lettura veloce comanda la parola letta, non la posizione salvata.
   const returning = useRef(false)
-  const savePosition = () => {
-    readingScroll.current = window.scrollY
-    const node = Array.from(textRoot?.querySelectorAll('p, h2, h3, li') ?? []).find(el => el.getBoundingClientRect().bottom > 52)
-    anchor.current = node ? { node, top: node.getBoundingClientRect().top } : null
+  const savePosition = useCallback(() => {
+    const viewport = readingViewport()
+    const pane = viewport instanceof HTMLElement ? viewport : null
+    readingScroll.current = pane?.scrollTop ?? window.scrollY
+    if (readingScroll.current <= 1) {
+      anchor.current = null
+      return
+    }
+    const top = pane?.getBoundingClientRect().top ?? 52
+    const node = Array.from(textRoot?.querySelectorAll('p, h2, h3, li') ?? []).find(el => el.getBoundingClientRect().bottom > top)
+    anchor.current = node ? { node, top: node.getBoundingClientRect().top - top } : null
+  }, [readingViewport, textRoot])
+  const cycleBoard = useCallback(() => {
+    savePosition()
+    setBoardLayout(current => current === 'vertical' ? 'horizontal' : 'vertical')
+  }, [savePosition])
+  const closeBoard = useCallback(() => {
+    savePosition()
+    setBoardLayout(null)
+    setShowLessonSlides(false)
+  }, [savePosition])
+  const openInlineMedia = (src: string) => {
+    const index = boardItems.findIndex(item => item.src === src)
+    if (index < 0) return
+    window.dispatchEvent(new CustomEvent('rt-image-viewer-open', {
+      cancelable: true,
+      detail: { images: boardItems, index },
+    }))
   }
+  useEffect(() => {
+    if (!boardAvailable) return
+    const fromViewer = (event: Event) => {
+      const item = (event as CustomEvent<ImageItem>).detail
+      event.preventDefault()
+      savePosition()
+      setChosenMedia(item?.src)
+      setBoardLayout('vertical')
+    }
+    const selectMedia = (event: Event) => {
+      if (!activeBoardLayout || !event.cancelable) return
+      const { images, index = 0 } = (event as CustomEvent<{ images: ImageItem[]; index?: number }>).detail
+      const image = images?.[index]
+      if (!image || !boardItems.some(item => item.src === image.src)) return
+      event.preventDefault()
+      setChosenMedia(image.src)
+    }
+    window.addEventListener(OPEN_STUDY_BOARD, fromViewer)
+    window.addEventListener('rt-image-viewer-open', selectMedia, true)
+    window.addEventListener('rt-interactive-viewer-open', selectMedia, true)
+    return () => {
+      window.removeEventListener(OPEN_STUDY_BOARD, fromViewer)
+      window.removeEventListener('rt-image-viewer-open', selectMedia, true)
+      window.removeEventListener('rt-interactive-viewer-open', selectMedia, true)
+    }
+  }, [activeBoardLayout, boardAvailable, boardItems, savePosition])
   const toggleZen = () => {
     if (speedReading) return
     savePosition()
@@ -440,8 +535,10 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     const restore = () => {
       if (returning.current) return
       const saved = anchor.current
-      if (saved?.node.isConnected) window.scrollBy?.(0, saved.node.getBoundingClientRect().top - saved.top)
-      else if (readingScroll.current) window.scrollTo?.({ top: readingScroll.current })
+      const viewport = readingViewport()
+      const top = viewport instanceof HTMLElement ? viewport.getBoundingClientRect().top : 52
+      if (saved?.node.isConnected) viewport.scrollBy?.(0, saved.node.getBoundingClientRect().top - top - saved.top)
+      else if (readingScroll.current || viewport instanceof HTMLElement) viewport.scrollTo?.({ top: readingScroll.current })
     }
     restore()
     const frame = requestAnimationFrame(() => {
@@ -451,7 +548,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       if (zenActive) setZenMinHeight(0)
     })
     return () => cancelAnimationFrame(frame)
-  }, [zenActive, phase])
+  }, [zenActive, phase, activeBoardLayout, readingViewport])
   const [notice, setNotice] = useState<{
     kind: 'status' | 'pen' | 'eraser' | 'unit'
     label: string
@@ -596,13 +693,15 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     const center = () => {
       const rect = returnMark.range.getBoundingClientRect?.()
       if (!rect) return
-      if (rect.height) window.scrollBy?.(0, rect.top + rect.height / 2 - window.innerHeight / 2)
+      const viewport = readingViewport()
+      const pane = viewport instanceof HTMLElement ? viewport.getBoundingClientRect() : null
+      if (rect.height) viewport.scrollBy?.(0, rect.top + rect.height / 2 - (pane ? pane.top + pane.height / 2 : window.innerHeight / 2))
     }
     center()
     // Uscendo dalla lettura veloce lo Studio (e la barra zen) cambia ancora al frame dopo.
     const frame = requestAnimationFrame(() => { center(); returning.current = false })
     return () => { cancelAnimationFrame(frame); returning.current = false }
-  }, [returnMark, speedReading])
+  }, [returnMark, speedReading, readingViewport])
 
   const openReader = useCallback(() => {
     if (!textRoot) return
@@ -775,6 +874,14 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
 
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const key = e.key.toLowerCase()
+      if (e.shiftKey && key === 'm') {
+        if (boardAvailable && !e.repeat) {
+          e.preventDefault()
+          setSelection(null)
+          cycleBoard()
+        }
+        return
+      }
 
       const isZoomIn = e.key === '+' || (!e.shiftKey && e.key === '=') || e.code === 'NumpadAdd'
       const isZoomOut = !e.shiftKey && (e.key === '-' || e.code === 'NumpadSubtract')
@@ -869,6 +976,9 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
         if (selRange) {
           e.preventDefault()
           setSelection(null)
+        } else if (activeBoardLayout) {
+          e.preventDefault()
+          closeBoard()
         } else if (zenActive) {
           e.preventDefault()
           toggleZen()
@@ -888,7 +998,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [phase, unitIndex, units, selection, selRange, liveUnits, lessonIndex, lessons.length, speedReading, arrows, live?.status, hlMode, highlighterPrefs, zenActive, zenSettings, indexOpen, detailsOpen, textRoot, openReader, textScale, showScaleNotice, audioPlayerOpen, audioRef, currentTime, seek, shortcutPrefs, predictionsOpen]) // oxlint-disable-line react-hooks/exhaustive-deps
+  }, [phase, unitIndex, units, selection, selRange, liveUnits, lessonIndex, lessons.length, speedReading, arrows, live?.status, hlMode, highlighterPrefs, zenActive, zenSettings, indexOpen, detailsOpen, textRoot, openReader, textScale, showScaleNotice, audioPlayerOpen, audioRef, currentTime, seek, shortcutPrefs, predictionsOpen, boardAvailable, activeBoardLayout, cycleBoard, closeBoard]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   // Gestione swipe touch fra le unità nella fase di lettura (F1)
   const swipeStartRef = useRef<{ x: number; y: number; time: number; id: number } | null>(null)
@@ -980,6 +1090,16 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const hasAudio = Boolean(loaded?.has_audio)
   const reading = phase === 'lettura'
   const unitPrediction = predictionsQuery.data?.units?.[unit.id]
+  const timerControl = timerAvailable && <StudyTimerButton timer={timer} shortcutEnabled={!detailsOpen && !indexOpen && !readerSettings && !zenSettings} />
+  const timerBar = timer.run && <StudyTimerBar run={timer.run} />
+  const boardControl = boardAvailable && <IconButton
+    data-testid="study-split-toggle"
+    label={activeBoardLayout === 'vertical' ? 'Lavagna a destra' : activeBoardLayout ? 'Lavagna sopra' : 'Apri vista divisa'}
+    shortcut="Shift+M"
+    icon={activeBoardLayout === 'vertical' ? Columns2 : Rows2}
+    active={Boolean(activeBoardLayout)}
+    onClick={cycleBoard}
+  />
 
   const titleButton = (
     <Tooltip content="Dettagli della lezione">{(trigger) => <button
@@ -1016,7 +1136,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
 
   const liveDef = resolveStudyStatus(live.status ?? 'da-imparare', customStatuses)
   const headerActions = (
-    <div className="flex items-center gap-1.5 max-md:gap-0.5" data-testid="study-header-tools">
+    <div className="ml-2 flex items-center gap-1.5 max-md:ml-0.5 max-md:gap-0.5" data-testid="study-header-tools">
       <IconButton label="Modalità zen · Z" icon={Focus} onClick={toggleZen} data-testid="study-zen-btn" />
       <HighlightTools
         mode={hlMode}
@@ -1030,7 +1150,6 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
         onApplyEraser={() => applyEraser()}
         onSaveSelection={saveSelection}
       />
-      <span className="mx-0.5 h-4 w-px bg-border max-md:hidden" aria-hidden />
       <IconButton
         label={`${liveDef.label} · S`}
         aria-label={`Stato: ${liveDef.label.toLocaleLowerCase('it')}`}
@@ -1048,6 +1167,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
         unavailable={textRoot ? null : 'attendi il testo'}
         data-testid="study-rsvp-btn"
       />
+      {reading && !zenActive && timerControl}
+      {!zenActive && boardControl}
       <IconButton
         label="Domande su questa unità · D"
         icon={Brain}
@@ -1066,7 +1187,6 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       )}
       {units.length > 1 && (
         <UnitIndexMenu
-          compact
           units={liveUnits}
           unitIndex={unitIndex}
           open={indexOpen}
@@ -1097,6 +1217,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       />
     )}
     <div ref={settingsButton}><IconButton label="Impostazioni della lettura veloce" icon={SlidersHorizontal} aria-expanded={readerSettings} active={readerSettings} onClick={() => setReaderSettings(!readerSettings)} /></div>
+    {reading && timerControl}
     <UnitIndexMenu units={liveUnits} unitIndex={unitIndex} open={indexOpen} onOpenChange={setIndexOpen} onSelectUnit={goToUnit} pendingUnitIds={pendingUnitIds} />
   </div>
 
@@ -1110,7 +1231,25 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
         <StudyShell
           title={speedReading ? rsvpTitle : titleButton}
           back={speedReading ? undefined : studyBack}
-          actions={speedReading ? rsvpActions : predictionsOpen ? undefined : headerActions}
+          actions={speedReading ? rsvpActions : predictionsOpen ? (reading && timer.run && !zenActive && timerControl) : headerActions}
+          headerStrip={reading && !zenActive ? timerBar : undefined}
+          readingPaneRef={readingPaneRef}
+          boardAvailable={boardAvailable}
+          boardLayout={activeBoardLayout}
+          board={activeBoardLayout && <StudyBoard
+            lessonId={lesson!.id}
+            unitItems={boardItems}
+            elements={generated}
+            units={enrichment.data?.units}
+            selected={chosenMedia}
+            onSelect={setChosenMedia}
+            layout={activeBoardLayout}
+            minimal={zenActive}
+            showAll={showLessonSlides}
+            onToggleScope={() => setShowLessonSlides(current => !current)}
+            onCycleLayout={cycleBoard}
+            onClose={closeBoard}
+          />}
           rsvp={speedReading}
           zen={zenActive}
           zenMinHeight={zenMinHeight}
@@ -1138,6 +1277,9 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             ) : undefined
           }
           zenBar={zenActive ? <ZenHeader title={`${unit.id} ${unit.title}`} settings={zenSettings} onSettings={setZenSettings} onExit={toggleZen}
+            timerControl={reading && timerControl}
+            timerStrip={reading && timerBar}
+            splitControl={boardControl}
             irlen={rsvpPrefs.irlen} onIrlen={irlen => setRsvpPrefs({ ...rsvpPrefs, irlen })}
             hasNonYellowHighlight={Boolean(textRoot?.querySelector('.rt-hl-1, .rt-hl-2, .rt-hl-3, .rt-hl-4'))}
             status={live.status ?? 'da-imparare'}
@@ -1279,6 +1421,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             textScale={textScale}
             fontFamily={studyFontStack(textFont)}
             prediction={zenActive && !predictionInZen ? undefined : unitPrediction}
+            onOpenInlineMedia={boardAvailable ? openInlineMedia : undefined}
           />
           )}
           {!predictionsOpen && recallAfterUnit && !onlyUnits && (
@@ -1314,6 +1457,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             unit={{
               id: unit.id,
               title: unit.title,
+              headerAction: timerControl,
+              headerStrip: timerBar,
               suggestions: loaded.suggestions,
               suggestedQtype: live.suggested_qtype,
               pending: (live.pending ?? {}) as Record<string, number>,
@@ -1456,6 +1601,7 @@ function StudyShell({
   title,
   back,
   actions,
+  headerStrip,
   popup,
   banner,
   footer,
@@ -1469,6 +1615,10 @@ function StudyShell({
   notice,
   reader,
   sidePanel,
+  readingPaneRef,
+  boardAvailable,
+  boardLayout,
+  board,
 }: {
   rsvp?: boolean
   zen?: boolean
@@ -1477,9 +1627,14 @@ function StudyShell({
   notice?: ReactNode
   reader?: ReactNode
   sidePanel?: ReactNode
+  readingPaneRef?: RefObject<HTMLDivElement | null>
+  boardAvailable?: boolean
+  boardLayout?: BoardLayout | null
+  board?: ReactNode
   title: ReactNode
   back?: { to: string; label: string }
   actions?: ReactNode
+  headerStrip?: ReactNode
   popup?: ReactNode
   banner?: ReactNode
   footer?: ReactNode
@@ -1489,28 +1644,49 @@ function StudyShell({
 }) {
   const [zenMargins] = useZenMargins()
   const customZenMargins = zen && zenMargins !== null
+  const { gridRef, style: splitStyle, resizing, dividerProps } = useStudySplitSize(boardLayout)
   return (
-    <div className="relative flex min-h-[calc(100dvh-64px)] flex-1 flex-col md:min-h-dvh" data-testid="study" data-rsvp={rsvp || undefined} data-zen={zen || undefined} style={zen && zenMinHeight ? { minHeight: zenMinHeight } : undefined}>
-      <div className="rt-study-classic-header sticky top-0 z-20" aria-hidden={zen || undefined} inert={zen || undefined}><PageHeader title={title} muted titleAs="h1" back={back} actions={actions} className="max-md:flex-nowrap max-md:gap-1 max-md:px-2 max-md:[--control-size:32px] [&_h1]:max-md:min-w-0 [&_h1]:max-md:text-meta" /></div>
+    <div className={cn('relative flex min-h-[calc(100dvh-64px)] flex-1 flex-col md:min-h-dvh', boardLayout && 'rt-study-split')}
+      data-testid="study" data-rsvp={rsvp || undefined} data-zen={zen || undefined}
+      data-study-media-available={boardAvailable || undefined} data-split-layout={boardLayout ?? undefined}
+      style={zen && zenMinHeight && !boardLayout ? { minHeight: zenMinHeight } : undefined}>
+      <div className="rt-study-classic-header sticky top-0 z-20 shrink-0" aria-hidden={zen || undefined} inert={zen || undefined}>
+        <PageHeader title={title} muted titleAs="h1" back={back} actions={actions} className="max-md:flex-nowrap max-md:gap-1 max-md:px-2 max-md:[--control-size:32px] [&_h1]:max-md:min-w-0 [&_h1]:max-md:text-meta" />
+        {headerStrip}
+      </div>
       {zenBar}
       {notice}
       {popup}
       {banner}
       <div className="relative flex min-h-0 flex-1 flex-row">
-        <div
-          className="rt-study-text min-w-0 flex-1 touch-pan-y px-7 max-md:px-[18px]"
-          style={customZenMargins ? { paddingInline: `max(28px, ${zenMargins}vw)` } : undefined}
-          aria-hidden={rsvp || undefined}
-          inert={rsvp || undefined}
-          {...readingProps}
-        >
+        <div ref={gridRef} style={splitStyle} data-resizing={resizing || undefined}
+          className={cn('min-w-0 flex-1', boardLayout ? 'rt-study-split-grid grid' : 'flex')}>
           <div
-            className={cn('mx-auto w-full pb-8 pt-3', customZenMargins ? 'max-w-none' : 'max-w-(--reading-width)', edge && `rt-study-bump-${edge.side}`)}
-            style={customZenMargins ? { maxWidth: 'none' } : undefined}
-            data-testid="study-reading-column"
+            ref={readingPaneRef}
+            data-study-reading-scroll={boardLayout ? '' : undefined}
+            className={cn('rt-study-text min-w-0 flex-1 touch-pan-y px-7 max-md:px-[18px]', boardLayout && 'min-h-0 overflow-y-auto overscroll-contain',
+              boardLayout === 'vertical' && 'col-start-1 row-start-3', boardLayout === 'horizontal' && 'col-start-1 row-start-1')}
+            style={customZenMargins ? { paddingInline: boardLayout ? `max(18px, ${zenMargins}%)` : `max(28px, ${zenMargins}vw)` } : undefined}
+            aria-hidden={rsvp || undefined}
+            inert={rsvp || undefined}
+            {...readingProps}
           >
-            {children}
+            <div
+              className={cn('mx-auto w-full pb-8', zen && boardLayout === 'horizontal' ? 'pt-12' : 'pt-3',
+                customZenMargins ? 'max-w-none' : 'max-w-(--reading-width)', edge && `rt-study-bump-${edge.side}`)}
+              style={customZenMargins ? { maxWidth: 'none' } : undefined}
+              data-testid="study-reading-column"
+            >
+              {children}
+            </div>
           </div>
+          {boardLayout && <>
+            <div role="separator" aria-label="Dimensione della lavagna" aria-controls="study-board-pane" tabIndex={0} {...dividerProps}
+              className={cn('rt-study-divider', boardLayout === 'vertical' ? 'col-start-1 row-start-2' : 'col-start-2 row-start-1')} />
+            <div id="study-board-pane" className={cn('min-h-0 min-w-0', boardLayout === 'vertical' ? 'col-start-1 row-start-1' : 'col-start-3 row-start-1')}>
+              {board}
+            </div>
+          </>}
         </div>
         {edge && <div key={edge.sequence} data-testid={`study-edge-${edge.side}`} className={`rt-study-edge rt-study-edge-${edge.side}`} aria-hidden /> }
         <div className="sr-only" aria-live="polite"><span key={edge?.sequence}>{edge ? edge.side === 'left' ? 'Prima unità' : 'Ultima unità' : ''}</span></div>
@@ -1698,7 +1874,7 @@ export function ReviewReading({ lessonId, unitId, onBack }: { lessonId: number; 
 }
 
 /** Testo dell'unità: HTML sanificato dall'API, immagini della lezione e formule. */
-export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1, fontFamily, prediction, mediaOpen = false, titleId = 'study-unit-title' }: {
+export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1, fontFamily, prediction, mediaOpen = false, titleId = 'study-unit-title', onOpenInlineMedia }: {
   /** Impostazioni › Media dell'unità sempre aperti: la striscia delle immagini parte aperta. */
   mediaOpen?: boolean
   /** Previsione fatta sulla prima pagina: si guarda accanto al titolo, non si rifà da qui. */
@@ -1712,6 +1888,7 @@ export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1
   textScale?: number
   /** Stack CSS del font scelto in Impostazioni › Testo dello Studio (titolo e testo). */
   fontFamily?: string
+  onOpenInlineMedia?: (src: string) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   // Strisce di immagini consecutive, rimontate a ogni unità (prima di formule e lettura veloce).
@@ -1819,11 +1996,18 @@ export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1
       </div>
       <div
         ref={ref}
-        className="rt-document rt-reading"
+        className={cn('rt-document rt-reading', onOpenInlineMedia && !highlightMode && '[&_img]:cursor-zoom-in')}
         data-testid="study-text"
         data-unit-id={unit.id}
         data-hl-mode={highlightMode === 'gomma' ? 'erase' : undefined}
         onCopy={handleCopy}
+        onClick={event => {
+          if (!onOpenInlineMedia || highlightMode || event.defaultPrevented || window.getSelection()?.toString()) return
+          const target = event.target
+          if (!(target instanceof HTMLImageElement) || target.closest('a, button')) return
+          const src = target.getAttribute('src')
+          if (src) onOpenInlineMedia(src)
+        }}
         style={{
           '--study-text-scale': String(textScale),
           fontSize: 'calc(var(--size-body) * var(--study-text-scale, 1))',
@@ -1978,11 +2162,9 @@ function UnitIndexMenu({
   open,
   onOpenChange,
   onSelectUnit,
-  compact = false,
   pendingUnitIds,
 }: {
   units: StudyUnit[]
-  compact?: boolean
   unitIndex: number
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -2071,16 +2253,15 @@ function UnitIndexMenu({
       <Button
         variant="outline"
         size="sm"
-        className={cn("h-8 gap-1.5 px-2.5 text-meta text-foreground", compact && "max-md:px-2")}
-        aria-label={compact ? `Unità ${unitIndex + 1} di ${units.length}` : undefined}
+        className="h-8 gap-1 px-2 text-foreground max-md:px-1.5"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => onOpenChange(!open)}
         data-testid="unit-index-toggle"
       >
-        <List className={cn("size-3.5 shrink-0", compact && "max-md:hidden")} aria-hidden />
-        <span>{phone && compact ? `${unitIndex + 1}/${units.length}` : phone ? `${unitIndex + 1} di ${units.length}` : `Unità ${unitIndex + 1} di ${units.length}`}</span>
-        {!phone && <ChevronDown className="size-3.5 shrink-0" aria-hidden />}
+        <List aria-hidden />
+        <span className="sr-only">Unità {unitIndex + 1} di {units.length}</span>
+        <ChevronDown className="!size-3" aria-hidden />
       </Button>
 
       {open && !phone && (

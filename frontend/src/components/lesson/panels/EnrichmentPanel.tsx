@@ -33,11 +33,11 @@ import { Card } from '@/components/ui/card'
 import { IconButton } from '@/components/ui/icon-button'
 import { MenuButton } from '@/components/ui/menu'
 import { Tooltip } from '@/components/ui/tooltip'
-import { assetUrl, kindLabel } from '@/lib/enrichment'
 import { EDITOR_SCROLL_EVENT } from '@/lib/lessonPanel'
 import { cn } from '@/lib/utils'
 import { RT_SECTION_IMAGE_DRAG_TYPE } from '../imageSections'
 import { IdeaRow } from '../IdeaRow'
+import { lessonMediaLibrary, mediaViewerItems } from '../mediaLibrary'
 import {
   EDITOR_ADD_IMAGE_TO_UNIT_EVENT,
   EDITOR_CURSOR_STATE_EVENT,
@@ -269,43 +269,9 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
 
   if (!Number.isFinite(id)) return null
 
-  const rawImageList = images.data?.images ?? []
   const elements = enrichment.data?.elements ?? []
-  const completedElements = elements.filter(
-    (e) => e.status === 'ready' || Boolean(e.asset_image),
-  )
-
-  const enrichmentImages: LessonImage[] = completedElements
-    .filter((el) => !rawImageList.some((img) => el.asset_image && img.url.includes(el.asset_image.split('/').pop()!)))
-    .map((el) => {
-      const kindText = kindLabel(el.kind)
-      const assetFileName = el.asset_image ? el.asset_image.split('/').pop()! : el.id
-      const isInteractive = Boolean(el.asset_html && (el.asset_mode ?? el.mode) === 'interactive')
-      const interactiveUrl = isInteractive && el.asset_html ? assetUrl(id, el.asset_html) : undefined
-      return {
-        name: assetFileName,
-        url: el.asset_image ? assetUrl(id, el.asset_image) : '',
-        source_name: 'Arricchimento',
-        source: 'enrichment',
-        alt_text: el.title || `${kindText} ${el.unit_id}`,
-        slide_title: el.title || '',
-        units: [el.unit_id],
-        in_document: el.status !== 'dismissed',
-        in_assets: true,
-        page: null,
-        descritta: true,
-        foreign_source: false,
-        unplaced: false,
-        text_excerpt: '',
-        interactive: isInteractive,
-        interactiveUrl,
-      }
-    })
-
-  // Media dell'arricchimento: si tolgono dal testo e si eliminano con le azioni dell'elemento.
-  const enrichmentByName = new Map(completedElements.map((el) => [el.asset_image ? el.asset_image.split('/').pop()! : el.id, el]))
-
-  const imageList: LessonImage[] = [...rawImageList, ...enrichmentImages].map((img) => {
+  const { images: mediaImages, enrichmentByName } = lessonMediaLibrary(id, images.data?.images ?? [], elements)
+  const imageList: LessonImage[] = mediaImages.map((img) => {
     if (img.source === 'enrichment') return img
     const detected = findUnitForImage(img.name, docQuery.data?.markdown)
     const units = img.units && img.units.length > 0
@@ -417,32 +383,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   }
 
   const handleOpenViewer = (flatIndex: number) => {
-    const unitTitleById = new Map((enrichment.data?.units ?? []).map((u) => [u.id, u.title]))
-    const viewerImages = displayedImages.map((img) => {
-      const enrichmentEl = enrichmentByName.get(img.name)
-      const isInteractive = img.interactive || Boolean(
-        enrichmentEl &&
-        enrichmentEl.asset_html &&
-        (enrichmentEl.asset_mode ?? enrichmentEl.mode) === 'interactive'
-      )
-      const interactiveUrl =
-        img.interactiveUrl ||
-        (isInteractive && enrichmentEl?.asset_html ? assetUrl(id, enrichmentEl.asset_html) : undefined)
-      const unitTitle = enrichmentEl ? unitTitleById.get(enrichmentEl.unit_id) : undefined
-      const subtitle = enrichmentEl
-        ? (unitTitle ? `${enrichmentEl.unit_id} · ${unitTitle}` : enrichmentEl.unit_id)
-        : undefined
-      return {
-        src: img.url,
-        snapshotUrl: isInteractive ? img.url : undefined,
-        alt: img.alt_text || img.name,
-        caption: enrichmentEl?.title || undefined,
-        subtitle,
-        docName: img.source_name || img.source || 'Media',
-        pageNumber: img.page ?? undefined,
-        interactiveUrl,
-      }
-    })
+    const viewerImages = mediaViewerItems(id, displayedImages, enrichmentByName, enrichment.data?.units)
     window.dispatchEvent(
       new CustomEvent('rt-image-viewer-open', {
         detail: { images: viewerImages, index: flatIndex },

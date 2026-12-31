@@ -189,6 +189,7 @@ export function openEnrichmentViewer(
   const index = Math.max(0, ids.indexOf(startId))
   window.dispatchEvent(
     new CustomEvent('rt-interactive-viewer-open', {
+      cancelable: true,
       detail: { images: items, index },
     }),
   )

@@ -70,6 +70,7 @@ export function LessonPanel({
   lesson,
   sections,
   editingDocument,
+  metadataHighlight,
   beforeReviewAction,
   onClose,
   onSwitchView,
@@ -84,6 +85,7 @@ export function LessonPanel({
   lesson: Schemas['LessonDetail']
   sections: Section[]
   editingDocument: boolean
+  metadataHighlight?: number
   beforeReviewAction?: () => Promise<void>
   onClose: () => void
   onSwitchView?: (view: PanelView) => void
@@ -106,12 +108,12 @@ export function LessonPanel({
   const lastView = useRef(view)
   useEffect(() => {
     const aside = asideRef.current
-    if (lastView.current !== view && view === 'dettagli' && aside) {
+    if (lastView.current !== view && view === 'dettagli' && aside && metadataHighlight === undefined) {
       const top = detailsScroll.current
       requestAnimationFrame(() => { aside.scrollTop = top })
     }
     lastView.current = view
-  }, [view])
+  }, [view, metadataHighlight])
   const backToDetails = view === 'classificatore' || view === 'note'
   const resizable = isResizableView(view)
   const activeWidth = resizable ? panelWidths[view] : getLimits().minWidth
@@ -265,6 +267,7 @@ export function LessonPanel({
               lesson={lesson}
               sections={sections}
               editingDocument={editingDocument}
+              metadataHighlight={metadataHighlight}
               droppedFiles={droppedSourceFiles}
               onDroppedFilesConsumed={onDroppedSourceFilesConsumed}
             />

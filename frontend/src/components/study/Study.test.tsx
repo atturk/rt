@@ -1103,6 +1103,38 @@ describe('Previsioni prima dello studio', () => {
     }
   })
 
+  it('ferma il timer dell’unità quando inizia la pausa e lo lascia spento alla fine', () => {
+    const session = { id: 's1', unit_ids: ['1.1'], completed_at: '2026-12-28T09:00:00Z', pause_minutes: 10,
+      done_unit_ids: ['1.1'], excluded_unit_ids: [], pause: { state: 'ready' } }
+    const plan = { compass: 'pausa', session, history: [], estimates: { '1.1': 2 }, rate: { source: 'generale', wpm: 180 } }
+    PLAN.data = plan
+    try {
+      const { rerenderStudy } = renderStudy('/studio/lezione/1?unita=1.1')
+      const timer = screen.getByTestId('study-timer-toggle')
+      fireEvent.click(timer)
+      fireEvent.click(timer)
+      expect(screen.getByTestId('study-timer-bar')).toBeVisible()
+
+      fireEvent.click(screen.getByTestId('study-predictions-dot'))
+      expect(screen.getByTestId('session-pause')).toHaveAttribute('data-state', 'ready')
+      expect(screen.getByTestId('study-timer-bar')).toBeVisible()
+
+      PLAN.data = { ...plan, session: { ...session, pause: { state: 'running' } } }
+      rerenderStudy()
+      expect(screen.getByTestId('session-pause')).toHaveAttribute('data-state', 'running')
+      expect(screen.queryByTestId('study-timer-bar')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('study-timer-toggle')).not.toBeInTheDocument()
+
+      PLAN.data = { ...plan, compass: 'normale', session: null }
+      rerenderStudy()
+      fireEvent.click(screen.getByRole('button', { name: /^Unità 1:/ }))
+      expect(screen.getByTestId('study-timer-toggle')).toBeVisible()
+      expect(screen.queryByTestId('study-timer-bar')).not.toBeInTheDocument()
+    } finally {
+      PLAN.data = undefined
+    }
+  })
+
   it('in zen: unità che mancano alla pausa, poi la bandierina gialla che apre la bussola', () => {
     const session = { id: 's1', unit_ids: ['1.1', '1.2'], completed_at: null, pause_minutes: 10, active_seconds: 0, estimate_minutes: 5,
       done_unit_ids: ['1.1'], excluded_unit_ids: [], pause: null }

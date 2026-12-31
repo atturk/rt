@@ -55,7 +55,7 @@ it('salva subito la lettura delle pagine delle fonti come immagine', async () =>
   await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/settings/classifier', { body: expect.objectContaining({ material_pages_reader: 'image' }) }))
 })
 
-it('propone il modello decisionale consigliato nel campo condiviso tramite datalist', async () => {
+it('propone i modelli decisionali consigliati nel campo condiviso', async () => {
   const initial = { model: 'typesafe/jev-1.13', credential: 'OpenRouter', timeout_seconds: 30, jobs: { images: { mode: 'manual' } } }
   vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
     if (path.endsWith('/classifier')) return Promise.resolve(ok(initial))
@@ -72,11 +72,8 @@ it('propone il modello decisionale consigliato nel campo condiviso tramite datal
   }) as never)
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ClassifierSettingsSection /></QueryClientProvider>)
   const input = await screen.findByLabelText('Modello condiviso')
-  const listId = input.getAttribute('list')
-  expect(listId).toBeTruthy()
-  const datalist = document.getElementById(listId!)
-  await waitFor(() => {
-    const values = Array.from(datalist!.querySelectorAll('option')).map(opt => opt.getAttribute('value'))
-    expect(values).toEqual(['typesafe/jev-1.13', 'typesafe/jev-1.14'])
-  })
+  fireEvent.change(input, { target: { value: 'typesafe/jev-1.' } })
+  expect(await screen.findByRole('option', { name: 'typesafe/jev-1.13' })).toBeVisible()
+  fireEvent.click(await screen.findByRole('option', { name: 'typesafe/jev-1.14' }))
+  expect(input).toHaveValue('typesafe/jev-1.14')
 })
