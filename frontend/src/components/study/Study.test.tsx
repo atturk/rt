@@ -1084,7 +1084,7 @@ describe('Previsioni prima dello studio', () => {
   })
 
   it('la bandierina segna la fine della sessione e segue il colore della bussola', () => {
-    const session = { id: 's1', unit_ids: ['1.1', '1.2'], completed_at: null, pause_minutes: 10, active_seconds: 0, estimate_minutes: 5,
+    const session = { id: 's1', unit_ids: ['1.1', '1.2'], completed_at: null, pause_minutes: 10, pause_seconds: 600, active_seconds: 0, estimate_minutes: 5,
       done_unit_ids: [], excluded_unit_ids: [], pause: null }
     PLAN.data = { compass: 'normale', session, history: [], estimates: {}, rate: { source: 'generale', wpm: 180 } }
     try {
@@ -1104,7 +1104,7 @@ describe('Previsioni prima dello studio', () => {
   })
 
   it('ferma il timer dell’unità quando inizia la pausa e lo lascia spento alla fine', () => {
-    const session = { id: 's1', unit_ids: ['1.1'], completed_at: '2026-12-28T09:00:00Z', pause_minutes: 10,
+    const session = { id: 's1', unit_ids: ['1.1'], completed_at: '2026-12-28T09:00:00Z', pause_minutes: 10, pause_seconds: 600,
       done_unit_ids: ['1.1'], excluded_unit_ids: [], pause: { state: 'ready' } }
     const plan = { compass: 'pausa', session, history: [], estimates: { '1.1': 2 }, rate: { source: 'generale', wpm: 180 } }
     PLAN.data = plan
@@ -1136,7 +1136,7 @@ describe('Previsioni prima dello studio', () => {
   })
 
   it('in zen: unità che mancano alla pausa, poi la bandierina gialla che apre la bussola', () => {
-    const session = { id: 's1', unit_ids: ['1.1', '1.2'], completed_at: null, pause_minutes: 10, active_seconds: 0, estimate_minutes: 5,
+    const session = { id: 's1', unit_ids: ['1.1', '1.2'], completed_at: null, pause_minutes: 10, pause_seconds: 600, active_seconds: 0, estimate_minutes: 5,
       done_unit_ids: ['1.1'], excluded_unit_ids: [], pause: null }
     PLAN.data = { compass: 'normale', session, history: [], estimates: {}, rate: { source: 'generale', wpm: 180 } }
     try {

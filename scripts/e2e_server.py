@@ -266,6 +266,9 @@ def _worker(args):
         return original(client, unit, prompt, lesson_dir, *rest, **kwargs)
 
     review._validated_review_issues = controlled
+    if os.environ.get("RT_DEMO"):
+        from scripts.demo_mode import patch_worker
+        patch_worker()
     cli_main(["worker", *args])
     return 0
 
@@ -312,6 +315,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--dir", default=os.path.join(tempfile.gettempdir(), "rt-e2e"))
+    parser.add_argument("--demo", action="store_true",
+                        help="Lezioni complete, risposte lente e stati ?demo=… per vedere tutte le schermate (scripts/demo_mode.py)")
     parser.add_argument("--telegram", action="store_true",
                         help="Notifiche Telegram accese (gli e2e di Telegram); senza, il predefinito: spente")
     args = parser.parse_args()
@@ -326,7 +331,12 @@ def main() -> int:
     from rt.db.engine import get_database
 
     ensure_database()
-    _lessons(root)
+    if args.demo:
+        from scripts import demo_mode
+        demo_mode.prepare(os.path.realpath(args.dir))
+        demo_mode.seed(root)
+    else:
+        _lessons(root)
     # Bot API finta per "Collega la chat" e per le notifiche: API e worker la ereditano dall'ambiente.
     from tests.api_support import fake_telegram_server
     _telegram, os.environ["RT_TELEGRAM_API_URL"] = fake_telegram_server()
@@ -342,7 +352,12 @@ def main() -> int:
     # Il wrapper appartiene solo al server di prova, non al worker di produzione.
     import rt.api.launcher as launcher
     launcher.worker_command = lambda extra=None: [sys.executable, __file__, "--worker", *(extra or [])]
-    return run_spa(port=args.port, open_browser=False, worker_args=["--mock"])
+    worker_args = ["--mock"]
+    if args.demo:
+        demo_mode.patch_server()
+        demo_mode.start_jobs(base_url, token)
+        worker_args += ["--concurrency", "8"]  # quattro lavorazioni restano ferme apposta
+    return run_spa(port=args.port, open_browser=False, worker_args=worker_args)
 
 
 if __name__ == "__main__":

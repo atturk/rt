@@ -133,10 +133,11 @@ def delete_session(lesson_id: int, _dir: LessonDir, _actor: Actor):
 
 
 @router.put("/lessons/{lesson_id}/study/session/pause", response_model=schemas.StudyPlan,
-            summary="Minuti della pausa in fondo alla sessione (0 o null la toglie)")
+            summary="Durata della pausa in fondo alla sessione, in minuti o in secondi (0 o null la toglie)")
 def put_pause(lesson_id: int, body: schemas.StudyPauseIn, _dir: LessonDir, _actor: Actor):
     from rt.services import study_sessions
-    return _session_call(study_sessions.set_pause, lesson_id, _dir, body.minutes)
+    return _session_call(study_sessions.set_pause, lesson_id, _dir,
+                         body.seconds if body.seconds is not None else (body.minutes or 0) * 60)
 
 
 @router.post("/lessons/{lesson_id}/study/session/pause/start", response_model=schemas.StudyPlan,

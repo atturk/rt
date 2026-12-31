@@ -28,7 +28,6 @@ import {
   useNextQuestion,
   usePointsOpened,
   usePrefetchRecallStatic,
-  useQuestionStatus,
   useRecallHistory,
   useRecallOverview,
   useRecallQuestions,
@@ -112,7 +111,8 @@ export function LightweightSession({
     position: number
     hasMore: boolean
     postponing: boolean
-    practiceQuestion?: Pick<RecallQuestion, 'id' | 'status'>
+    /** Domanda scelta dai filtri: si apre anche se non è in scadenza. */
+    practice: boolean
     onAdvance: () => void
     onPostpone?: () => void
     onEvaluationLock: (locked: boolean) => void
@@ -139,8 +139,8 @@ export function LightweightSession({
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const location = useLocation()
-  const dailyReview = Boolean(dailyQuestionId || dailyQueue)
-  const practiceQuestion = dailyQueue?.practiceQuestion
+  const dailyReview = Boolean(dailyQuestionId)
+  const practice = dailyQueue?.practice
   const dailyUrl = `/recall/oggi${location.search}`
   const [reviewEnabled] = useRecallReviewPreference()
   const [reviewOpen, setReviewOpen] = useState(false)
@@ -205,8 +205,6 @@ export function LightweightSession({
 
   // Hooks mutazioni
   const nextLesson = useNextQuestion(lessonId ?? 0)
-  const reopenQuestion = useQuestionStatus(lessonId ?? 0).mutateAsync
-  const reopened = useRef(false)
   const nextSubject = useSubjectNext(subjectKey)
   const startDaily = useStartDailyReview(lessonId ?? 0).mutateAsync
   const prefetchStatic = usePrefetchRecallStatic()
@@ -411,7 +409,7 @@ export function LightweightSession({
       try {
         let q: RecallQuestion
         if (dailyQuestionId) {
-          q = await startDaily(dailyQuestionId)
+          q = await startDaily({ questionId: dailyQuestionId, practice })
           if (seq !== requestSeq.current) return
         } else if (isSelection) {
           const res = await nextSubject.mutateAsync({ qtype: typeToAsk, exclude: excludeId, questions: selectedQuestionIds?.join(',') })
@@ -421,17 +419,11 @@ export function LightweightSession({
             : res.question
           setQuestionLessonId(res.lesson_id)
         } else if (lessonId) {
-          if (practiceQuestion?.status === 'answered' && !reopened.current) {
-            await reopenQuestion({ questionId: practiceQuestion.id, status: 'pending' })
-            reopened.current = true
-            if (seq !== requestSeq.current) return
-          }
-          const questionIds = practiceQuestion ? [practiceQuestion.id] : selectedQuestionIds
           q = await nextLesson.mutateAsync({
             qtype: typeToAsk,
             excludeId,
             unitId: unit?.id,
-            ...(questionIds ? { questionIds } : {}),
+            ...(selectedQuestionIds ? { questionIds: selectedQuestionIds } : {}),
           })
           if (seq !== requestSeq.current) return
           setQuestionLessonId(lessonId)
@@ -453,7 +445,7 @@ export function LightweightSession({
         setQuestionCount((c) => c + 1)
       } catch (err: unknown) {
         if (seq !== requestSeq.current) return
-        if (!dailyReview && err instanceof ApiError && err.code === 'no_questions') {
+        if (err instanceof ApiError && err.code === 'no_questions') {
           setEmptyPoolError(true)
           setCurrentQuestion(null)
           if (reviewOnEmpty) openReview()
@@ -467,7 +459,7 @@ export function LightweightSession({
         }
       }
     },
-    [dailyQuestionId, dailyReview, startDaily, isSelection, lessonId, nextLesson, nextSubject, openReview, practiceQuestion, qtype, reopenQuestion, unit, selectedQuestionIds],
+    [dailyQuestionId, startDaily, isSelection, lessonId, nextLesson, nextSubject, openReview, practice, qtype, unit, selectedQuestionIds],
   )
 
   // Caricamento iniziale

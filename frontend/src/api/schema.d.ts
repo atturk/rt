@@ -2876,7 +2876,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Minuti della pausa in fondo alla sessione (0 o null la toglie) */
+        /** Durata della pausa in fondo alla sessione, in minuti o in secondi (0 o null la toglie) */
         put: operations["put_pause_api_v1_lessons__lesson_id__study_session_pause_put"];
         post?: never;
         delete?: never;
@@ -3196,6 +3196,23 @@ export interface paths {
         };
         /** Domande da ripassare oggi */
         get: operations["daily_api_v1_recall_daily_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recall/daily/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Domande di tutte le lezioni per i filtri del ripasso di oggi */
+        get: operations["daily_questions_api_v1_recall_daily_questions_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6408,6 +6425,40 @@ export interface components {
              * @default false
              */
             salta: boolean;
+        };
+        /** DailyQuestionMatch */
+        DailyQuestionMatch: {
+            /**
+             * Due
+             * @description In scadenza oggi (rinvii compresi)
+             */
+            due: boolean;
+            /** Lesson Id */
+            lesson_id: number;
+            /**
+             * Outcome
+             * @description Esito dell'ultima risposta valutata
+             */
+            outcome?: ("corretta" | "parziale" | "sbagliata") | null;
+            /** Question Id */
+            question_id: string;
+            /** Question Text */
+            question_text: string;
+            /**
+             * Seen
+             * @description Già posta o già risposta almeno una volta
+             */
+            seen: boolean;
+        };
+        /** DailyQuestionSearch */
+        DailyQuestionSearch: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Items
+             * @description Prima quelle in scadenza
+             */
+            items: components["schemas"]["DailyQuestionMatch"][];
         };
         /** DailyReview */
         DailyReview: {
@@ -10569,6 +10620,8 @@ export interface components {
             ends_at?: string | null;
             /** Minutes */
             minutes?: number | null;
+            /** Seconds */
+            seconds?: number | null;
             /** Started At */
             started_at?: string | null;
             /**
@@ -10584,6 +10637,11 @@ export interface components {
              * @description 0 o null: toglie la pausa
              */
             minutes?: number | null;
+            /**
+             * Seconds
+             * @description Durata esatta: se c'è, vale al posto di minutes
+             */
+            seconds?: number | null;
         };
         /** StudyPauseState */
         StudyPauseState: {
@@ -10785,6 +10843,8 @@ export interface components {
             pause_done: boolean;
             /** Pause Minutes */
             pause_minutes?: number | null;
+            /** Pause Seconds */
+            pause_seconds?: number | null;
             /**
              * Started At
              * @description Primo tempo di studio contato (o, se manca, quando la sessione è stata fissata)
@@ -10843,6 +10903,11 @@ export interface components {
              * @description Pausa in fondo alla sessione; null: senza pausa
              */
             pause_minutes?: number | null;
+            /**
+             * Pause Seconds
+             * @description Durata esatta della pausa; pause_minutes è arrotondato per eccesso
+             */
+            pause_seconds?: number | null;
             /**
              * Unit Ids
              * @description Unità della sessione, nell'ordine della lezione
@@ -21220,7 +21285,10 @@ export interface operations {
     };
     daily_start_api_v1_lessons__lesson_id__recall_daily__question_id__start_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Domanda scelta dai filtri: si apre anche se non è in scadenza */
+                practice?: boolean;
+            };
             header?: never;
             path: {
                 /** @description Id della lezione (da GET /lessons) */
@@ -25943,6 +26011,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DailyReview"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    daily_questions_api_v1_recall_daily_questions_get: {
+        parameters: {
+            query?: {
+                /** @description Già viste, mai viste o tutte */
+                visibility?: "seen" | "unseen" | "all";
+                /** @description Solo in scadenza o tutte */
+                schedule?: "due" | "all";
+                /** @description Esito dell'ultima risposta */
+                outcome?: "sbagliata" | "corretta" | "all";
+                /** @description Testo nella domanda, nelle alternative o nelle tue risposte */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyQuestionSearch"];
                 };
             };
             /** @description Autenticazione mancante o non valida */

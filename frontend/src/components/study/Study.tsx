@@ -41,7 +41,7 @@ import { StudyTimerBar, StudyTimerButton } from './StudyTimer'
 import { useStudyTimer } from './useStudyTimer'
 import { useStudySplitSize } from './useStudySplitSize'
 import { predictionDate, useStudyPredictions, type StudyPrediction } from '@/api/studyPredictions'
-import { useStudyPlan, type StudyPlan } from '@/api/studySessions'
+import { formatPause, useStudyPlan, type StudyPlan } from '@/api/studySessions'
 import { useActiveReading } from './useActiveReading'
 import { PageHeader } from '@/components/shell/PageHeader'
 import { LightweightSession } from '@/components/recall/LightweightSession'
@@ -1715,7 +1715,7 @@ function sessionEndFlag(plan: StudyPlan | undefined): { unitId: string; label: s
   return {
     unitId: last,
     pause,
-    label: session.pause_minutes ? `${session.pause_minutes} min di pausa` : 'Fine della sessione',
+    label: session.pause_seconds ? `${formatPause(session.pause_seconds)} di pausa` : 'Fine della sessione',
   }
 }
 
@@ -1724,11 +1724,11 @@ function sessionEndFlag(plan: StudyPlan | undefined): { unitId: string; label: s
 function zenPauseFlag(plan: StudyPlan | undefined, count: boolean, ready: boolean, onOpen: () => void): ZenPauseFlag | null {
   const session = plan?.session
   if (!session) return null
-  if (plan.compass === 'pausa') return ready ? { left: 0, minutes: session.pause_minutes ?? null, ready: true, onOpen } : null
+  if (plan.compass === 'pausa') return ready ? { left: 0, seconds: session.pause_seconds ?? null, ready: true, onOpen } : null
   if (!count || session.completed_at) return null
   const done = new Set([...session.done_unit_ids, ...session.excluded_unit_ids])
   const left = session.unit_ids.filter((id) => !done.has(id)).length
-  return left ? { left, minutes: session.pause_minutes ?? null, ready: false, onOpen } : null
+  return left ? { left, seconds: session.pause_seconds ?? null, ready: false, onOpen } : null
 }
 
 function Dots({

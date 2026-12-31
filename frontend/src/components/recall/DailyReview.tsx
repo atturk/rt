@@ -17,7 +17,6 @@ type QueueItem = {
   lessonId: number
   lessonTitle: string
   questionId: string
-  question?: ReviewResult['question']
 }
 
 function questionKey(item: QueueItem) {
@@ -97,7 +96,7 @@ function DailyAgenda({ items, error, retry }: { items: DailyItem[]; error: unkno
 
   const dueItems = queue.filter(item => !dailyCompleted.has(reviewQuestionKey(item.lesson_id, item.question_id)))
   const dueIds = new Set(dueItems.map(item => reviewQuestionKey(item.lesson_id, item.question_id)))
-  const preview = useDailyQuestionFilter(filters, lessons.data, dueIds, browsing)
+  const preview = useDailyQuestionFilter(filters, lessons.data, browsing)
   const previewPending = lessons.isPending || preview.pending
   const previewError = lessons.error || preview.error
 
@@ -111,9 +110,9 @@ function DailyAgenda({ items, error, retry }: { items: DailyItem[]; error: unkno
     return (!materia || item.materia === materia) &&
       (!docente || lesson?.docente === docente) && (!data || lesson?.data.slice(0, 10) === data)
   }).map(item => ({ lessonId: item.lesson_id, questionId: item.question_id, lessonTitle: item.lesson_title }))
-  const pending = applied ? (applied.items ?? []).filter(({ lesson, question }) =>
-    !filteredCompleted.has(reviewQuestionKey(lesson.id, question.id))).map(({ lesson, question }) => ({
-      lessonId: lesson.id, questionId: question.id, lessonTitle: lessonTitle(lesson), question,
+  const pending = applied ? (applied.items ?? []).filter(item =>
+    !filteredCompleted.has(reviewQuestionKey(item.lesson_id, item.question_id))).map(item => ({
+      lessonId: item.lesson_id, questionId: item.question_id, lessonTitle: lessonTitle(item.lesson),
     })) : scheduled
   const current: QueueItem | undefined = pending[0]
   const currentIsDue = current != null && dueIds.has(questionKey(current))
@@ -192,13 +191,13 @@ function DailyAgenda({ items, error, retry }: { items: DailyItem[]; error: unkno
             <LightweightSession
               key={`${applied?.key ?? 'daily'}:${questionKey(current)}`}
               lessonId={current.lessonId}
-              dailyQuestionId={currentIsDue ? current.questionId : undefined}
+              dailyQuestionId={current.questionId}
               dailyQueue={{
                 lessonTitle: current.lessonTitle,
                 position,
                 hasMore: pending.length > 1,
                 postponing: postpone.isPending,
-                practiceQuestion: currentIsDue ? undefined : current.question,
+                practice: !currentIsDue,
                 onEvaluationLock: setEvaluationLocked,
                 onAnswerComplete: setAnswerComplete,
                 onAdvance: () => advance(current),

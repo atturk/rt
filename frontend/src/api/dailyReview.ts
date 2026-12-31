@@ -14,6 +14,23 @@ export function useDailyReview(materia: string) {
   })
 }
 
+export type DailyQuestionFilters = {
+  visibility: 'seen' | 'unseen' | 'all'
+  schedule: 'due' | 'all'
+  outcome: 'sbagliata' | 'corretta' | 'all'
+  q: string
+}
+
+/** Domande di tutte le lezioni che corrispondono ai filtri, in una sola richiesta. */
+export function useDailyQuestions(filters: DailyQuestionFilters, enabled: boolean) {
+  return useQuery({
+    queryKey: [...dailyKey, 'questions', filters],
+    enabled,
+    refetchOnMount: 'always',
+    queryFn: ({ signal }) => unwrap(api.GET('/api/v1/recall/daily/questions', { params: { query: filters }, signal })),
+  })
+}
+
 export function usePostponeDailyReview() {
   const client = useQueryClient()
   return useMutation({
@@ -27,9 +44,9 @@ export function usePostponeDailyReview() {
 
 export function useStartDailyReview(lessonId: number) {
   return useMutation({
-    mutationFn: (questionId: string) =>
+    mutationFn: ({ questionId, practice }: { questionId: string; practice?: boolean }) =>
       unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/daily/{question_id}/start', {
-        params: questionParams(lessonId, questionId),
+        params: { ...questionParams(lessonId, questionId), ...(practice ? { query: { practice } } : {}) },
       })),
   })
 }

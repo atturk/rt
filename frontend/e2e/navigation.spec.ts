@@ -60,11 +60,11 @@ test('le pagine tolte portano a Lezioni o al pannello della lezione', async ({ p
   await expect(page).toHaveURL(new RegExp(`/lezioni/${lesson.id}$`))
 })
 
-test('barra a icone: Nuova lezione, Lezioni, Calendario, Lavorazioni con il badge, Impostazioni', async ({ page }) => {
+test('barra a icone: Nuova lezione, Lezioni, Calendario, Ripasso di oggi, Archivio, Lavorazioni con il badge, Impostazioni', async ({ page }) => {
   await loginViaLink(page)
   const nav = page.getByRole('navigation', { name: 'Navigazione' })
   await expect(nav.getByRole('button', { name: 'Nuova lezione' })).toBeVisible()
-  await expect(nav.getByRole('link')).toHaveCount(5)
+  await expect(nav.getByRole('link')).toHaveCount(6)
   // Ogni icona ha un nome accessibile uguale al suo tooltip.
   const lessons = nav.getByRole('link', { name: 'Lezioni' })
   await lessons.hover()
@@ -74,6 +74,11 @@ test('barra a icone: Nuova lezione, Lezioni, Calendario, Lavorazioni con il badg
   const calendar = nav.getByRole('link', { name: 'Calendario' })
   await calendar.hover()
   await expect(page.getByRole('tooltip', { name: 'Calendario' })).toBeVisible()
+
+  const review = nav.getByRole('link', { name: 'Ripasso di oggi' })
+  await review.click()
+  await expect(page).toHaveURL(/\/recall\/oggi$/)
+  await expect(review).toHaveAttribute('aria-current', 'page')
 
   const job = nav.getByRole('link', { name: 'Lavorazioni' })
   await expect(job.getByTestId('jobs-indicator')).toHaveCount(1)
@@ -88,12 +93,12 @@ test('barra a icone: Nuova lezione, Lezioni, Calendario, Lavorazioni con il badg
   await expect(page).toHaveURL(/\/impostazioni$/)
 })
 
-test('telefono: quattro schede in basso, niente barra a sinistra', async ({ page }) => {
+test('telefono: sei schede in basso, niente barra a sinistra', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await loginViaLink(page)
   const tabs = page.getByRole('navigation', { name: 'Navigazione' })
   await expect(tabs).toHaveCount(1)
-  await expect(tabs.getByRole('link')).toHaveCount(4)
+  await expect(tabs.getByRole('link')).toHaveCount(6)
   await expect(tabs.getByRole('button', { name: 'Nuova lezione' })).toHaveCount(0)
   const box = (await tabs.boundingBox())!
   expect(box.y + box.height).toBeCloseTo(844, 0)

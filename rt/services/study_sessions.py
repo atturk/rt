@@ -255,6 +255,14 @@ def record_time(lesson_id: int, lesson_dir: str, unit_id: str, seconds: float) -
 
 # ---------------------------------------------------------------- stato
 
+def _pause_seconds(session: Dict[str, Any]) -> int:
+    """Durata esatta della pausa: i secondi se scelti, altrimenti i minuti (sessioni delle versioni precedenti)."""
+    minutes = int(session.get("pause_minutes") or 0)
+    seconds = session.get("pause_seconds")
+    # Una versione precedente cambia solo i minuti: i secondi valgono finché corrispondono.
+    return int(seconds) if seconds and -(-int(seconds) // 60) == minutes else minutes * 60
+
+
 def _close(data: Dict[str, Any], pause_done: bool = False, pause_end: Optional[str] = None) -> None:
     """Chiude la sessione. Una pausa già partita non sparisce: resta nella sessione fatta, ancora in
     corso se la si chiude per un altro motivo (nuova sessione, ×), «done» a fine tempo, «skipped» saltata."""
@@ -262,11 +270,12 @@ def _close(data: Dict[str, Any], pause_done: bool = False, pause_end: Optional[s
     if not session:
         return
     entry = {k: session.get(k) for k in ("id", "unit_ids", "created_at", "first_at", "completed_at", "active_seconds",
-                                         "estimate_minutes", "pause_minutes")}
+                                         "estimate_minutes", "pause_minutes", "pause_seconds")}
     pause = session.get("pause") or {}
     if pause.get("state") == "running":
         state = pause_end or "running"
-        entry["pause"] = {"state": state, "minutes": session.get("pause_minutes"), "started_at": pause.get("started_at"),
+        entry["pause"] = {"state": state, "minutes": session.get("pause_minutes"),
+                          "seconds": _pause_seconds(session), "started_at": pause.get("started_at"),
                           "ends_at": pause.get("ends_at"), "notified": bool(pause.get("notified")),
                           "ended_at": None if state == "running" else _iso(_now())}
         pause_done = state != "skipped"
@@ -401,7 +410,7 @@ def _view(lesson_id: int, data, units, progress, now) -> Dict[str, Any]:
         view_session = {
             "id": session["id"], "unit_ids": session.get("unit_ids", []),
             "created_at": session.get("created_at"), "completed_at": session.get("completed_at"),
-            "pause_minutes": session.get("pause_minutes"),
+            "pause_minutes": session.get("pause_minutes"), "pause_seconds": _pause_seconds(session) or None,
             "active_seconds": round(float(session.get("active_seconds") or 0)),
             "estimate_minutes": round(sum(estimates.get(uid, 0) for uid in session.get("unit_ids", []) if uid not in excluded), 1),
             "done_unit_ids": done_ids, "excluded_unit_ids": excluded,
@@ -412,9 +421,9 @@ def _view(lesson_id: int, data, units, progress, now) -> Dict[str, Any]:
         "started_at": h.get("first_at") or h.get("created_at"),
         "completed_at": h.get("completed_at"), "active_seconds": round(float(h.get("active_seconds") or 0)),
         "estimate_minutes": h.get("estimate_minutes"), "pause_minutes": h.get("pause_minutes"),
-        "pause_done": bool(h.get("pause_done")), "interrupted": bool(h.get("interrupted")),
+        "pause_seconds": _pause_seconds(h) or None, "pause_done": bool(h.get("pause_done")), "interrupted": bool(h.get("interrupted")),
         "closed_at": h.get("closed_at"),
-        "pause": {k: (h.get("pause") or {}).get(k) for k in ("state", "minutes", "started_at", "ends_at", "ended_at")}
+        "pause": {k: (h.get("pause") or {}).get(k) for k in ("state", "minutes", "seconds", "started_at", "ends_at", "ended_at")}
         if h.get("pause") else None,
     } for h in data["history"]]
     pause_state = (view_session or {}).get("pause") or {}
@@ -464,6 +473,8 @@ def set_session(lesson_id: int, lesson_dir: str, first: str, last: str, pause_mi
             session["unit_ids"] = ids
             session["estimate_minutes"] = estimate
             if pause_minutes is not None:
+                if pause_minutes != session.get("pause_minutes"):
+                    session["pause_seconds"] = None  # stessa durata: restano i secondi scelti
                 session["pause_minutes"] = pause_minutes or None
         else:
             data["session"] = {"id": uuid.uuid4().hex[:12], "unit_ids": ids, "created_at": _iso(now),
@@ -490,8 +501,8 @@ def clear_session(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
     return _mutate(lesson_id, lesson_dir, lambda data, now: _close(data, pause_done=False))
 
 
-def set_pause(lesson_id: int, lesson_dir: str, minutes: Optional[int]) -> Dict[str, Any]:
-    """Minuti della pausa in fondo alla sessione; None la toglie."""
+def set_pause(lesson_id: int, lesson_dir: str, seconds: Optional[int]) -> Dict[str, Any]:
+    """Durata in secondi della pausa in fondo alla sessione; 0 o None la toglie."""
     def change(data, now):
         session = data.get("session")
         if not session:
@@ -499,12 +510,14 @@ def set_pause(lesson_id: int, lesson_dir: str, minutes: Optional[int]) -> Dict[s
         state = (session.get("pause") or {}).get("state")
         if state == "running":
             raise ValueError("La pausa è già in corso.")
-        if not minutes:
-            session["pause_minutes"] = None
+        if not seconds:
+            session["pause_minutes"] = session["pause_seconds"] = None
             if session.get("completed_at"):
                 _close(data, pause_done=False)
             return
-        session["pause_minutes"] = int(minutes)
+        # I minuti, per eccesso, restano per le versioni che non conoscono i secondi.
+        session["pause_minutes"] = -(-int(seconds) // 60)
+        session["pause_seconds"] = int(seconds)
     return _mutate(lesson_id, lesson_dir, change)
 
 
@@ -514,10 +527,10 @@ def start_pause(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
         pause = (session or {}).get("pause") or {}
         if not session or pause.get("state") != "ready":
             raise ValueError("Nessuna pausa pronta.")
-        minutes = int(session.get("pause_minutes") or 0)
-        ends = now + timedelta(minutes=minutes)
+        seconds = _pause_seconds(session)
+        ends = now + timedelta(seconds=seconds)
         session["pause"] = {**pause, "state": "running", "started_at": _iso(now), "ends_at": _iso(ends), "notified": False}
-        _notify_later(lesson_id, lesson_dir, session["id"], minutes * 60)
+        _notify_later(lesson_id, lesson_dir, session["id"], seconds)
     return _mutate(lesson_id, lesson_dir, change)
 
 

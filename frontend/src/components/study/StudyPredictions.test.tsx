@@ -68,7 +68,7 @@ const basePlan = (extra: object = {}) => ({
 })
 const openSession = (pause: object | null = null, extra: object = {}) => ({
   id: 's1', unit_ids: ['1.1', '1.2'], created_at: '2026-12-28T00:00:00Z', completed_at: pause ? '2026-12-28T00:30:00Z' : null,
-  pause_minutes: 10, active_seconds: 0, estimate_minutes: 13, done_unit_ids: [], excluded_unit_ids: [], pause, ...extra,
+  pause_minutes: 10, pause_seconds: 600, active_seconds: 0, estimate_minutes: 13, done_unit_ids: [], excluded_unit_ids: [], pause, ...extra,
 })
 
 describe('Sessione nella bussola', () => {
@@ -105,12 +105,11 @@ describe('Sessione nella bussola', () => {
     const durationPicker = screen.getByRole('dialog', { name: 'Durata della pausa' })
     fireEvent.change(within(durationPicker).getByRole('slider', { name: 'Minuti' }), { target: { value: '8' } })
     fireEvent.click(within(durationPicker).getByRole('button', { name: 'Applica' }))
-    expect(plan.setPause).toHaveBeenLastCalledWith(8)
+    expect(plan.setPause).toHaveBeenLastCalledWith(8 * 60)
     fireEvent.click(duration)
     fireEvent.change(within(screen.getByRole('dialog')).getByRole('slider', { name: 'Secondi' }), { target: { value: '15' } })
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Applica' }))
-    expect(screen.getByRole('button', { name: 'Durata della pausa, 10 minuti e 15 secondi' })).toBeVisible()
-    expect(plan.setPause).toHaveBeenCalledTimes(1)
+    expect(plan.setPause).toHaveBeenLastCalledWith(10 * 60 + 15)
   })
 
   it('pausa pronta: icone per mettersi alla prova, iniziare e togliere; in corso: conto alla rovescia e salta', () => {
@@ -134,7 +133,7 @@ describe('Sessione nella bussola', () => {
 
   it('lezione finita: riepilogo con le sessioni, e la bussola verde si spegne aprendolo', () => {
     plan.data = basePlan({ lesson_complete: true, compass: 'riepilogo', history: [
-      { id: 'a', unit_ids: ['1.1', '1.2'], active_seconds: 2460, estimate_minutes: 13, pause_minutes: 10, pause_done: true, completed_at: '2026-12-27T20:00:00Z' },
+      { id: 'a', unit_ids: ['1.1', '1.2'], active_seconds: 2460, estimate_minutes: 13, pause_minutes: 10, pause_seconds: 600, pause_done: true, completed_at: '2026-12-27T20:00:00Z' },
     ] })
     wrap(<StudyPredictions lessonId={1} title="L" units={THREE} onStart={vi.fn()} />)
     const summary = screen.getByTestId('study-lesson-summary')

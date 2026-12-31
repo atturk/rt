@@ -4668,6 +4668,80 @@
         "title": "CustomStudyStatusIn",
         "type": "object"
       },
+      "DailyQuestionMatch": {
+        "properties": {
+          "due": {
+            "description": "In scadenza oggi (rinvii compresi)",
+            "title": "Due",
+            "type": "boolean"
+          },
+          "lesson_id": {
+            "title": "Lesson Id",
+            "type": "integer"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "corretta",
+                  "parziale",
+                  "sbagliata"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Esito dell'ultima risposta valutata",
+            "title": "Outcome"
+          },
+          "question_id": {
+            "title": "Question Id",
+            "type": "string"
+          },
+          "question_text": {
+            "title": "Question Text",
+            "type": "string"
+          },
+          "seen": {
+            "description": "Già posta o già risposta almeno una volta",
+            "title": "Seen",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lesson_id",
+          "question_id",
+          "question_text",
+          "due",
+          "seen"
+        ],
+        "title": "DailyQuestionMatch",
+        "type": "object"
+      },
+      "DailyQuestionSearch": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "items": {
+            "description": "Prima quelle in scadenza",
+            "items": {
+              "$ref": "#/components/schemas/DailyQuestionMatch"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "items"
+        ],
+        "title": "DailyQuestionSearch",
+        "type": "object"
+      },
       "DailyReview": {
         "properties": {
           "enabled": {
@@ -14308,6 +14382,17 @@
             ],
             "title": "Minutes"
           },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
           "started_at": {
             "anyOf": [
               {
@@ -14350,6 +14435,20 @@
             ],
             "description": "0 o null: toglie la pausa",
             "title": "Minutes"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "maximum": 10800.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Durata esatta: se c'è, vale al posto di minutes",
+            "title": "Seconds"
           }
         },
         "title": "StudyPauseIn",
@@ -14795,6 +14894,17 @@
             ],
             "title": "Pause Minutes"
           },
+          "pause_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause Seconds"
+          },
           "started_at": {
             "anyOf": [
               {
@@ -14931,6 +15041,18 @@
             ],
             "description": "Pausa in fondo alla sessione; null: senza pausa",
             "title": "Pause Minutes"
+          },
+          "pause_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Durata esatta della pausa; pause_minutes è arrotondato per eccesso",
+            "title": "Pause Seconds"
           },
           "unit_ids": {
             "description": "Unità della sessione, nell'ordine della lezione",
@@ -29807,6 +29929,18 @@
               "title": "Question Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Domanda scelta dai filtri: si apre anche se non è in scadenza",
+            "in": "query",
+            "name": "practice",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Domanda scelta dai filtri: si apre anche se non è in scadenza",
+              "title": "Practice",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -34648,7 +34782,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Minuti della pausa in fondo alla sessione (0 o null la toglie)",
+        "summary": "Durata della pausa in fondo alla sessione, in minuti o in secondi (0 o null la toglie)",
         "tags": [
           "studio"
         ]
@@ -36538,6 +36672,147 @@
           }
         ],
         "summary": "Domande da ripassare oggi",
+        "tags": [
+          "recall"
+        ]
+      }
+    },
+    "/api/v1/recall/daily/questions": {
+      "get": {
+        "operationId": "daily_questions_api_v1_recall_daily_questions_get",
+        "parameters": [
+          {
+            "description": "Già viste, mai viste o tutte",
+            "in": "query",
+            "name": "visibility",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "description": "Già viste, mai viste o tutte",
+              "enum": [
+                "seen",
+                "unseen",
+                "all"
+              ],
+              "title": "Visibility",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Solo in scadenza o tutte",
+            "in": "query",
+            "name": "schedule",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "description": "Solo in scadenza o tutte",
+              "enum": [
+                "due",
+                "all"
+              ],
+              "title": "Schedule",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Esito dell'ultima risposta",
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "description": "Esito dell'ultima risposta",
+              "enum": [
+                "sbagliata",
+                "corretta",
+                "all"
+              ],
+              "title": "Outcome",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Testo nella domanda, nelle alternative o nelle tue risposte",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Testo nella domanda, nelle alternative o nelle tue risposte",
+              "maxLength": 500,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyQuestionSearch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Domande di tutte le lezioni per i filtri del ripasso di oggi",
         "tags": [
           "recall"
         ]

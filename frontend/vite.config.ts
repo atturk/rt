@@ -1,15 +1,26 @@
 /// <reference types="vitest/config" />
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 
 // In sviluppo 'npm run dev' inoltra /api e /login a 'rt api' (127.0.0.1:8765): stessa
 // origine come in produzione, dove FastAPI serve la build.
 const API = process.env.RT_API_URL ?? 'http://127.0.0.1:8765'
 
+// scripts/dev.sh --demo: stati ?demo=… per vedere caricamenti, errori ed elenchi vuoti. Mai nella build.
+const demoStates: Plugin = {
+  name: 'rt-demo-states',
+  apply: 'serve',
+  transformIndexHtml: () => [{
+    tag: 'script', injectTo: 'head-prepend',
+    children: readFileSync(new URL('./scripts/demo-states.js', import.meta.url), 'utf-8'),
+  }],
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), process.env.RT_DEMO ? demoStates : null],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     fs: {

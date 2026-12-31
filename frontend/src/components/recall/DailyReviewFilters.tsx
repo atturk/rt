@@ -1,8 +1,9 @@
 import { X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { MathText } from '@/components/MathText'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
 import { DatePicker } from '@/components/ui/date-time-picker'
 import { IconButton } from '@/components/ui/icon-button'
@@ -103,17 +104,20 @@ export function DailyQuestionsSkeleton() {
   )
 }
 
+const RESULTS_STEP = 100
+
 export function DailyQuestionResults({ results }: { results: ReviewResult[] }) {
+  const [limit, setLimit] = useState(RESULTS_STEP)
   if (!results.length) return <p role="status" className="text-body text-muted-foreground">Nessuna domanda corrisponde ai filtri.</p>
   return (
     <ul aria-label="Domande filtrate" className="divide-y rounded-lg border bg-card">
-      {results.map(({ lesson, question, due, seen, outcome }) => (
-        <li key={reviewQuestionKey(lesson.id, question.id)} className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3.5">
+      {results.slice(0, limit).map(({ lesson, question_id, question_text, due, seen, outcome }) => (
+        <li key={reviewQuestionKey(lesson.id, question_id)} className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3.5">
           <div className="min-w-[min(100%,14rem)] flex-1">
             <p className="mb-1 text-meta text-muted-foreground">
               {[lessonTitle(lesson), subjectName(lesson.materia), shortDate(lesson.data)].filter(Boolean).join(' · ')}
             </p>
-            <p className="wrap-anywhere text-body font-medium"><MathText text={question.question_text} /></p>
+            <p className="wrap-anywhere text-body font-medium"><MathText text={question_text} /></p>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {due && <Badge tone="warning">In scadenza</Badge>}
@@ -124,6 +128,11 @@ export function DailyQuestionResults({ results }: { results: ReviewResult[] }) {
           </div>
         </li>
       ))}
+      {results.length > limit && (
+        <li className="flex justify-center px-4 py-3">
+          <Button variant="outline" size="sm" onClick={() => setLimit(limit + RESULTS_STEP)}>Mostra altre {Math.min(RESULTS_STEP, results.length - limit)}</Button>
+        </li>
+      )}
     </ul>
   )
 }

@@ -51,10 +51,10 @@ export function useClearSession(lessonId: number) {
   return usePlanMutation(lessonId, () => unwrap(api.DELETE('/api/v1/lessons/{lesson_id}/study/session', path(lessonId))))
 }
 
-/** Minuti della pausa in fondo alla sessione: 0 la toglie. */
+/** Secondi della pausa in fondo alla sessione: 0 la toglie. */
 export function useSetPause(lessonId: number) {
-  return usePlanMutation(lessonId, (minutes: number) =>
-    unwrap(api.PUT('/api/v1/lessons/{lesson_id}/study/session/pause', { ...path(lessonId), body: { minutes } })))
+  return usePlanMutation(lessonId, (seconds: number) =>
+    unwrap(api.PUT('/api/v1/lessons/{lesson_id}/study/session/pause', { ...path(lessonId), body: { seconds } })))
 }
 
 export function useStartPause(lessonId: number) {
@@ -114,6 +114,12 @@ export function formatMinutes(minutes: number): string {
 /** Stima: «~12 min», sotto il minuto «<1 min» (senza la tilde, che ripeterebbe l'approssimazione). */
 export function formatEstimate(minutes: number): string {
   return minutes < 1 ? '<1 min' : `~${formatMinutes(minutes)}`
+}
+
+/** Durata di una pausa: «10 min» o, con i secondi, «4:30 min». */
+export function formatPause(seconds: number, unit = 'min'): string {
+  const rest = seconds % 60
+  return rest ? `${Math.floor(seconds / 60)}:${String(rest).padStart(2, '0')} ${unit}` : `${seconds / 60} ${unit}`
 }
 
 /** Tempo vero: sotto il minuto in secondi. */

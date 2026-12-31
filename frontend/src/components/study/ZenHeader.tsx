@@ -1,6 +1,7 @@
 import { FlagTriangleRight, Info, SlidersHorizontal, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Tooltip } from '@/components/ui/tooltip'
+import { formatPause } from '@/api/studySessions'
 import { openGuide } from '@/lib/guide'
 import { IconButton } from '@/components/ui/icon-button'
 import { Modal } from '@/components/ui/modal'
@@ -15,7 +16,7 @@ import { IrlenWarningModal } from './IrlenWarningModal'
 
 /** La barra segue il mouse e il focus, mai lo scroll del testo. */
 /** Bandierina della sessione nella barra zen: unità che mancano alla pausa, gialla a pausa pronta. */
-export type ZenPauseFlag = { left: number; minutes: number | null; ready: boolean; onOpen: () => void }
+export type ZenPauseFlag = { left: number; seconds: number | null; ready: boolean; onOpen: () => void }
 
 const IRLEN_SWATCHES = [
   { value: null, label: 'Spenta', color: 'var(--background)' },
@@ -92,7 +93,7 @@ export function ZenHeader({
   )
   const flagLabel = pauseFlag
     ? pauseFlag.ready ? 'Pausa pronta · apri la bussola'
-      : `${pauseFlag.left === 1 ? 'Manca 1 unità' : `Mancano ${pauseFlag.left} unità`} ${pauseFlag.minutes ? `alla pausa di ${pauseFlag.minutes} minuti` : 'alla fine della sessione'}`
+      : `${pauseFlag.left === 1 ? 'Manca 1 unità' : `Mancano ${pauseFlag.left} unità`} ${pauseFlag.seconds ? `alla pausa di ${formatPause(pauseFlag.seconds, 'minuti')}` : 'alla fine della sessione'}`
     : ''
   // La bandierina resta visibile anche con la barra chiusa, accanto allo stato, come lui.
   const renderFlag = (pinned: boolean) => pauseFlag && (

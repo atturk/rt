@@ -124,6 +124,8 @@ scripts/dev.sh
 
 Crea l'ambiente in `.venv-dev`, avvia API e worker finto su `:8766` con dati di prova in `~/.rt-dev` e l'interfaccia con ricarica a caldo su `:5173`. Non tocca i dati veri e non chiama modelli a pagamento.
 
+`scripts/dev.sh --demo` aggiunge lezioni complete (immagini, audio, domande), lavorazioni ferme a metà e gli stati `?demo=caricamento`, `errore`, `vuoto`, `ia-ferma`, `ia-errore`, da aggiungere all'indirizzo di qualunque pagina.
+
 **Test**
 
 ```bash

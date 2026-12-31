@@ -237,3 +237,47 @@ def test_daily_uses_answered_copy_of_legacy_duplicate(api_client, lessons, clock
     assert opened.status_code == 200 and opened.json()["question_text"] == answered.question_text
     stored, other = load_recall_bank(path).questions
     assert stored.status == "asked" and other.status == "pending" and other.id != stored.id
+
+
+def search(client, **params):
+    response = client.get(f"{DAILY}/questions", params=params)
+    assert response.status_code == 200, response.text
+    return [(i["lesson_id"], i["question_id"], i["due"], i["seen"], i["outcome"]) for i in response.json()["items"]]
+
+
+def test_daily_question_search_and_practice(api_client, lessons, clock, monkeypatch):
+    first, second = lessons
+    unseen = question("mai", "mirata").model_copy(update={"status": RecallQuestionStatus.PENDING})
+    save_recall_bank(RecallBank(
+        questions=[question("recente"), unseen, question("dubbia", da_verificare=True),
+                   question("via").model_copy(update={"status": RecallQuestionStatus.DISCARDED})],
+        answers=[attempt("recente", "09", "corretta", text="Perché è così")],
+    ), lessons[first])
+    save_recall_bank(RecallBank(
+        questions=[question("scaduta")], answers=[attempt("scaduta", "05", "sbagliata", text="Due")],
+    ), lessons[second])
+    freeze_daily(monkeypatch, clock)
+    due, recent, new = ((second, "scaduta", True, True, "sbagliata"), (first, "recente", False, True, "corretta"),
+                        (first, "mai", False, False, None))
+    assert search(api_client) == [due, recent, new]
+    assert search(api_client, visibility="unseen") == [new]
+    assert search(api_client, visibility="seen", outcome="corretta") == [recent]
+    assert search(api_client, schedule="due") == [due]
+    assert search(api_client, q="PERCHE cosi") == [recent]
+    assert search(api_client, q="quattro scaduta") == [due]
+    assert api_client.get(f"{DAILY}/questions", params={"outcome": "boh"}).status_code == 422
+
+    # Fuori scadenza si apre solo scegliendola dai filtri; aprirla non tocca esito e calendario.
+    assert api_client.post(action(first, "recente", "start")).status_code == 404
+    opened = api_client.post(action(first, "recente", "start"), params={"practice": True})
+    assert opened.status_code == 200 and opened.json()["id"] == "recente"
+    bank = load_recall_bank(lessons[first])
+    assert next(q for q in bank.questions if q.id == "recente").status == RecallQuestionStatus.ASKED
+    assert len(bank.answers) == 1
+    assert recent in search(api_client)
+    assert api_client.post(action(first, "via", "start"), params={"practice": True}).status_code == 404
+
+    assert api_client.post(action(second, "scaduta", "postpone")).status_code == 204
+    assert search(api_client, schedule="due") == []
+    api_client.put(PREFERENCE, json=False)
+    assert api_client.get(f"{DAILY}/questions").json() == {"enabled": False, "items": []}

@@ -1,5 +1,5 @@
 """Sessioni di studio della bussola: tratto di unità, pausa in fondo, tempi, riepilogo della lezione."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -348,3 +348,24 @@ def test_db_lesson_keeps_sessions_and_predictions_in_the_database(tmp_path, monk
     assert study_files.read_json(target)["unit_seconds"] == {"1.1": 50.0}
     assert study_prediction.load_predictions(path) == {"1.1": {"text": "x"}}
     assert not os.path.exists(os.path.join(path, "study_predictions.json"))
+
+
+def test_pause_keeps_exact_seconds(api_client, ready):
+    _lid, units, base, _sent = ready
+    api_client.put(f"{base}/session", json={"first": units[0], "last": units[0], "pause_minutes": 10})
+    session = api_client.put(f"{base}/session/pause", json={"seconds": 270}).json()["session"]
+    assert (session["pause_seconds"], session["pause_minutes"]) == (270, 5)
+    # Spostare gli estremi con la stessa durata non arrotonda.
+    session = api_client.put(f"{base}/session", json={"first": units[0], "last": units[1], "pause_minutes": 5}).json()["session"]
+    assert session["pause_seconds"] == 270
+    session = api_client.put(f"{base}/session", json={"first": units[0], "last": units[0]}).json()["session"]
+    assert session["pause_seconds"] == 270
+    _status(api_client, base, units[0], "appreso")
+    pause = api_client.post(f"{base}/session/pause/start").json()["session"]["pause"]
+    assert (datetime.fromisoformat(pause["ends_at"]) - datetime.fromisoformat(pause["started_at"])).total_seconds() == 270
+    done = api_client.post(f"{base}/session/pause/skip").json()["history"][0]
+    assert done["pause_seconds"] == 270 and done["pause"]["seconds"] == 270
+    # Una versione precedente cambia solo i minuti: contano quelli.
+    api_client.put(f"{base}/session", json={"first": units[1], "last": units[1], "pause_minutes": 5})
+    assert api_client.put(f"{base}/session/pause", json={"minutes": 7}).json()["session"]["pause_seconds"] == 420
+    assert api_client.put(f"{base}/session/pause", json={"seconds": 0}).json()["session"]["pause_minutes"] is None

@@ -9,7 +9,7 @@ import { jobFinished, useJobStatus } from '@/api/jobStatus'
 import { recallKeys, useBatchQuestionStatus, useGenerateForUnits, useRecallQuestions, useRecallTypes, type RecallGenerateType, type StudyUnit } from '@/api/recall'
 import { predictionAverage, predictionDate, useForgetPrediction, useSavePrediction, useStudyPredictions, type StudyPrediction } from '@/api/studyPredictions'
 import {
-  formatDuration, formatEstimate, planKeys, quickSession, RATE_SOURCE, useClearSession, useSetPause, useSetSession, useSkipPause, useStartPause,
+  formatDuration, formatEstimate, formatPause, planKeys, quickSession, RATE_SOURCE, useClearSession, useSetPause, useSetSession, useSkipPause, useStartPause,
   useStudyPlan, useSummarySeen, type StudyPlan, type StudySessionDone, type StudySessionView,
 } from '@/api/studySessions'
 import { resolveStudyStatus, type CustomStudyStatus } from '@/components/study/studyProgress'
@@ -215,7 +215,7 @@ export function StudyPredictions({ lessonId, title, materia, units, customStatus
         <span className="min-w-0 flex-1 text-body" data-testid="study-session-text">
           {session ? (
             <><b className="font-semibold">Sessione</b> · {rangeLabel(session.unit_ids)} · {formatEstimate(session.estimate_minutes)}
-              {session.pause_minutes ? `, poi ${session.pause_minutes} min di pausa` : ''}
+              {session.pause_seconds ? `, poi ${formatPause(session.pause_seconds)} di pausa` : ''}
               {!session.completed_at && <span className="text-muted-foreground"> · fine verso {endTime(session.estimate_minutes - session.active_seconds / 60)}</span>}</>
           ) : anchor !== null ? (
             <span className="text-muted-foreground">Scegli l’ultima unità della sessione</span>
@@ -481,7 +481,7 @@ function PastPauseRow({ lessonId, entry }: { lessonId: number; entry: StudySessi
         {running ? (
           <span className="flex-1">Pausa · <b className="font-semibold tabular-nums text-foreground" role="timer" aria-label="Pausa: tempo rimasto">{countdown?.text}</b></span>
         ) : pause.state === 'done' ? (
-          <span className="flex-1">Pausa di {pause.minutes} min · finita alle {at(pause.ended_at ?? pause.ends_at)}</span>
+          <span className="flex-1">Pausa di {formatPause(pause.seconds ?? 0)} · finita alle {at(pause.ended_at ?? pause.ends_at)}</span>
         ) : (
           <span className="flex-1">Pausa saltata alle {at(pause.ended_at)}</span>
         )}
@@ -499,12 +499,7 @@ function PauseRow({ lessonId, session, onTest }: { lessonId: number; session: St
   const client = useQueryClient()
   const state = session.pause?.state
   const countdown = useCountdown(state === 'running' ? session.pause?.ends_at : null)
-  const [localDuration, setLocalDuration] = useState<{ sessionId: string; seconds: number; savedMinutes: number } | null>(null)
-  const savedMinutes = session.pause_minutes ?? 0
-  const pauseSeconds = localDuration?.sessionId === session.id && localDuration.savedMinutes === savedMinutes
-    ? localDuration.seconds
-    : savedMinutes * 60
-  const hasLocalSeconds = pauseSeconds % 60 !== 0
+  const pauseSeconds = session.pause_seconds ?? 0
   const finished = countdown?.left === 0
   useEffect(() => {
     if (state === 'running' && session.pause?.ends_at) rememberPause({ lessonId, endsAt: session.pause.ends_at })
@@ -515,13 +510,7 @@ function PauseRow({ lessonId, session, onTest }: { lessonId: number; session: St
   const error = setPause.error ?? start.error ?? skip.error
   const yellow = state === 'ready' || state === 'running'
   const commitDuration = (seconds: number) => {
-    // L'endpoint della pausa accetta solo minuti interi.
-    if (seconds % 60 !== 0) {
-      setLocalDuration({ sessionId: session.id, seconds, savedMinutes })
-    } else {
-      setLocalDuration(null)
-      if (seconds / 60 !== savedMinutes) setPause.mutate(seconds / 60)
-    }
+    if (seconds !== pauseSeconds) setPause.mutate(seconds)
   }
   return (
     <li className={cn('border-b border-l-2 border-l-success/70 last:border-b-0', yellow && 'bg-study-pause text-study-pause-foreground')} data-testid="session-pause" data-state={state ?? 'waiting'}>
@@ -529,11 +518,10 @@ function PauseRow({ lessonId, session, onTest }: { lessonId: number; session: St
         <Clock className="size-4 shrink-0" aria-hidden />
         {state === 'running' ? (
           <b className="flex-1 font-semibold tabular-nums" role="timer" aria-label="Pausa: tempo rimasto" data-testid="session-pause-countdown">{countdown?.text}</b>
-        ) : session.pause_minutes ? (
+        ) : pauseSeconds ? (
           <div className={cn('flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1', !yellow && 'text-muted-foreground')}>
             <span>Pausa</span>
             <PauseDurationPicker value={pauseSeconds} onApply={commitDuration} disabled={setPause.isPending || start.isPending} />
-            {hasLocalSeconds && <span className="text-xs">I secondi non sono ancora salvati.</span>}
           </div>
         ) : (
           <span className="flex-1 text-muted-foreground">Senza pausa</span>
@@ -542,13 +530,13 @@ function PauseRow({ lessonId, session, onTest }: { lessonId: number; session: St
           {state === 'ready' && <>
             <IconButton label="Mettimi alla prova sulla sessione" icon={Brain} onClick={onTest} className="hover:bg-black/10" data-testid="session-test" />
             <IconButton label="Inizia la pausa" icon={Play} onClick={() => start.mutate(undefined)}
-              unavailable={hasLocalSeconds ? 'Scegli una durata in minuti interi' : null} disabled={setPause.isPending || start.isPending}
+              disabled={setPause.isPending || start.isPending}
               className="bg-study-pause-foreground text-study-pause hover:bg-study-pause-foreground/90" data-testid="session-pause-start" />
           </>}
           {state === 'running' && <IconButton label="Salta la pausa" icon={SkipForward} onClick={() => skip.mutate(undefined, { onSuccess: () => rememberPause(null) })} className="hover:bg-black/10" data-testid="session-pause-skip" />}
-          {state !== 'running' && (session.pause_minutes
+          {state !== 'running' && (pauseSeconds
             ? <IconButton label="Togli la pausa" icon={X} onClick={() => commitDuration(0)} className={yellow ? 'hover:bg-black/10' : undefined} data-testid="session-pause-remove" />
-            : <IconButton label="Aggiungi la pausa" icon={Plus} onClick={() => setPause.mutate(10)} data-testid="session-pause-add" />)}
+            : <IconButton label="Aggiungi la pausa" icon={Plus} onClick={() => setPause.mutate(10 * 60)} data-testid="session-pause-add" />)}
         </div>
       </div>
       {error && <Alert tone="danger" className="mx-4 mb-2">{errorMessage(error)}</Alert>}
@@ -603,7 +591,7 @@ function LessonSummary({ lessonId, plan, average, predicted, rangeLabel }: {
 }) {
   const navigate = useNavigate()
   const pauses = plan.history.filter((h) => h.pause_done)
-  const pauseMinutes = pauses.reduce((sum, h) => sum + (h.pause_minutes ?? 0), 0)
+  const pauseTotal = pauses.reduce((sum, h) => sum + (h.pause_seconds ?? 0), 0)
   return (
     <div className="grid gap-3 rounded-xl border p-4" data-testid="study-lesson-summary">
       <div className="flex items-center gap-2.5">
@@ -623,7 +611,7 @@ function LessonSummary({ lessonId, plan, average, predicted, rangeLabel }: {
                 <td className="text-muted-foreground">{(h.completed_at ?? h.closed_at) ? new Date((h.completed_at ?? h.closed_at)!).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }) : ''}</td>
               </tr>
             ))}
-            {pauses.length > 0 && <tr><td className="py-0.5">Pause</td><td><b className="font-semibold">{pauses.length} · {pauseMinutes} min</b></td><td /><td /></tr>}
+            {pauses.length > 0 && <tr><td className="py-0.5">Pause</td><td><b className="font-semibold">{pauses.length} · {formatPause(pauseTotal)}</b></td><td /><td /></tr>}
           </tbody>
         </table>
       ) : null}

@@ -676,6 +676,7 @@ class StudySessionView(BaseModel):
     created_at: Optional[str] = None
     completed_at: Optional[str] = Field(None, description="Quando ogni unità ha avuto uno stato durante la sessione")
     pause_minutes: Optional[int] = Field(None, description="Pausa in fondo alla sessione; null: senza pausa")
+    pause_seconds: Optional[int] = Field(None, description="Durata esatta della pausa; pause_minutes è arrotondato per eccesso")
     active_seconds: int = Field(0, description="Tempo attivo di lettura sulle unità della sessione")
     estimate_minutes: float = 0
     done_unit_ids: List[str] = Field(default_factory=list, description="Unità che hanno avuto uno stato durante la sessione")
@@ -686,6 +687,7 @@ class StudySessionView(BaseModel):
 class StudyPastPause(BaseModel):
     state: Literal["running", "done", "skipped"]
     minutes: Optional[int] = None
+    seconds: Optional[int] = None
     started_at: Optional[str] = None
     ends_at: Optional[str] = None
     ended_at: Optional[str] = None
@@ -700,6 +702,7 @@ class StudySessionDone(BaseModel):
     active_seconds: int = 0
     estimate_minutes: Optional[float] = None
     pause_minutes: Optional[int] = None
+    pause_seconds: Optional[int] = None
     pause_done: bool = False
     interrupted: bool = Field(default=False, description="Chiusa prima che tutte le sue unità avessero uno stato")
     closed_at: Optional[str] = None
@@ -733,6 +736,7 @@ class StudySessionIn(BaseModel):
 
 class StudyPauseIn(BaseModel):
     minutes: Optional[int] = Field(None, ge=0, le=180, description="0 o null: toglie la pausa")
+    seconds: Optional[int] = Field(None, ge=0, le=10800, description="Durata esatta: se c'è, vale al posto di minutes")
 
 
 class SystemIdle(BaseModel):
@@ -960,6 +964,20 @@ class DailyReviewItem(BaseModel):
 class DailyReview(BaseModel):
     enabled: bool
     items: List[DailyReviewItem]
+
+
+class DailyQuestionMatch(BaseModel):
+    lesson_id: int
+    question_id: str
+    question_text: str
+    due: bool = Field(description="In scadenza oggi (rinvii compresi)")
+    seen: bool = Field(description="Già posta o già risposta almeno una volta")
+    outcome: Optional[RecallOutcome] = Field(None, description="Esito dell'ultima risposta valutata")
+
+
+class DailyQuestionSearch(BaseModel):
+    enabled: bool
+    items: List[DailyQuestionMatch] = Field(description="Prima quelle in scadenza")
 
 
 class ClassificationStatus(BaseModel):

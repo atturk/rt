@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+import { usePreference } from '@/lib/preferences'
 
 export type StudyTimerRun = {
   lessonId: number
@@ -8,21 +10,54 @@ export type StudyTimerRun = {
   endsAt: number | null
 }
 
+type StudyTimerOptions = { estimated: boolean; customSeconds: number; keep: boolean; restart: boolean }
+const DEFAULT_OPTIONS: StudyTimerOptions = { estimated: true, customSeconds: 5 * 60, keep: false, restart: true }
+
+const RUN_KEY = 'rt-study-timer'
+
+/** Il timer di questa finestra sopravvive al ricaricamento della pagina; se intanto è scaduto non torna. */
+function savedRun(lessonId: number): StudyTimerRun | null {
+  try {
+    const run = JSON.parse(sessionStorage.getItem(RUN_KEY) ?? 'null') as StudyTimerRun | null
+    return run?.lessonId === lessonId && remainingAt(run, Date.now()) > 0 ? run : null
+  } catch { return null }
+}
+
+function saveRun(run: StudyTimerRun | null) {
+  try {
+    if (run) sessionStorage.setItem(RUN_KEY, JSON.stringify(run))
+    else sessionStorage.removeItem(RUN_KEY)
+  } catch { /* Senza archivio il timer vale solo per questa pagina. */ }
+}
+
 function remainingAt(run: StudyTimerRun, now: number) {
   return run.endsAt === null ? run.remainingMs : Math.max(0, run.endsAt - now)
 }
 
 export function useStudyTimer(lessonId: number | undefined, unitId: string | undefined, estimateSeconds: number | null) {
-  const [estimated, setEstimated] = useState(true)
-  const [customSeconds, setCustomSeconds] = useState(5 * 60)
-  const [keep, setKeep] = useState(false)
-  const [restart, setRestart] = useState(true)
+  const [storedOptions, storeOptions] = usePreference<Partial<StudyTimerOptions>>('study.timer', {})
+  // Trascinando i cursori si salva solo la scelta finale.
+  const [draft, setDraft] = useState<Partial<StudyTimerOptions> | null>(null)
+  const { estimated, customSeconds, keep, restart } = { ...DEFAULT_OPTIONS, ...storedOptions, ...draft }
+  useEffect(() => {
+    if (!draft) return
+    const timeout = window.setTimeout(() => {
+      storeOptions({ estimated, customSeconds, keep, restart })
+      setDraft(null)
+    }, 400)
+    return () => window.clearTimeout(timeout)
+  }, [draft, storeOptions, estimated, customSeconds, keep, restart])
+  const change = (options: Partial<StudyTimerOptions>) => setDraft(previous => ({ ...previous, ...options }))
+  const restored = useRef(false)
   const [run, setRun] = useState<StudyTimerRun | null>(null)
   const duration = estimated ? estimateSeconds : customSeconds
 
   useEffect(() => {
+    const saved = !restored.current && lessonId != null && unitId ? savedRun(lessonId) : null
+    if (lessonId != null && unitId) restored.current = true
     // oxlint-disable-next-line react/set-state-in-effect
-    setRun(previous => {
+    setRun(current => {
+      const previous = current ?? saved
       if (!previous || previous.lessonId !== lessonId) return null
       if (!unitId || unitId === previous.unitId) return previous
       if (keep) return { ...previous, unitId }
@@ -31,6 +66,10 @@ export function useStudyTimer(lessonId: number | undefined, unitId: string | und
       return { lessonId, unitId, totalMs, remainingMs: totalMs, endsAt: previous.endsAt === null ? null : Date.now() + totalMs }
     })
   }, [lessonId, unitId, keep, restart, duration])
+
+  useEffect(() => {
+    if (restored.current) saveRun(run)
+  }, [run])
 
   const start = () => {
     if (lessonId == null || !unitId || !duration) return
@@ -59,7 +98,11 @@ export function useStudyTimer(lessonId: number | undefined, unitId: string | und
 
   return {
     run: run?.lessonId === lessonId ? run : null,
-    duration, estimated, setEstimated, customSeconds, setCustomSeconds, keep, setKeep, restart, setRestart,
+    duration, estimated, customSeconds, keep, restart,
+    setEstimated: (value: boolean) => change({ estimated: value }),
+    setCustomSeconds: (value: number) => change({ customSeconds: value }),
+    setKeep: (value: boolean) => change({ keep: value }),
+    setRestart: (value: boolean) => change({ restart: value }),
     start, pause, resume, stop, add,
   }
 }

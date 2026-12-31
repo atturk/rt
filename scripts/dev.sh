@@ -3,6 +3,8 @@
 #
 #   scripts/dev.sh                 aggiorna il branch corrente, poi avvia API + worker finto + SPA
 #   scripts/dev.sh --no-pull       avvia senza aggiornare
+#   scripts/dev.sh --demo          lezioni complete, lavorazioni in corso e stati ?demo=caricamento,
+#                                  errore, vuoto, ia-ferma, ia-errore (vedi scripts/demo_mode.py)
 #
 # Gira in una cartella isolata (dati di prova in $RT_DEV_DIR, default ~/.rt-dev) con il worker in
 # mock: non tocca ~/.rt, i servizi launchd né le lezioni vere, e non chiama LLM a pagamento.
@@ -16,7 +18,17 @@ API_PORT=8766
 VENV="$ROOT/.venv-dev"
 cd "$ROOT"
 
-if [[ "${1:-}" != "--no-pull" ]]; then
+PULL=1
+SERVER_ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    --no-pull) PULL=0 ;;
+    --demo) SERVER_ARGS+=(--demo); export RT_DEMO=1 ;;
+    *) echo "Opzione sconosciuta: $arg" >&2; exit 2 ;;
+  esac
+done
+
+if [[ "$PULL" == 1 ]]; then
   echo "▸ Aggiorno $(git rev-parse --abbrev-ref HEAD)…"
   git pull --ff-only
 fi
@@ -44,7 +56,7 @@ cleanup() { kill 0 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
 
 echo "▸ Avvio API e worker finto su :$API_PORT (dati di prova in $DEV_DIR)…"
-"$VENV/bin/python" scripts/e2e_server.py --port "$API_PORT" --dir "$DEV_DIR" &
+"$VENV/bin/python" scripts/e2e_server.py --port "$API_PORT" --dir "$DEV_DIR" ${SERVER_ARGS[@]+"${SERVER_ARGS[@]}"} &
 STATE="$ROOT/frontend/e2e/.state/server.json"
 for _ in $(seq 60); do
   curl -fs "http://127.0.0.1:$API_PORT/api/v1/health" >/dev/null 2>&1 && break
