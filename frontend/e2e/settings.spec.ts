@@ -42,6 +42,28 @@ test('undici sezioni (con Guida e Avanzate): desktop a due colonne, telefono con
   }
 })
 
+test('la ricerca trova le singole voci e porta alla riga, anche dentro un riquadro chiuso e sul telefono', async ({ page }) => {
+  await loginViaLink(page)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const [query, section, label] of [
+      ['velocita di studio', 'aspetto', 'Velocità di studio per le stime'],
+      ['condiviso', 'modelli-connessioni', 'Modello condiviso'],
+      ['grassetto', 'editor', 'Grassetto'],
+    ]) {
+      await page.goto('/impostazioni')
+      const search = page.getByRole('searchbox', { name: 'Cerca impostazioni' })
+      await search.fill(query)
+      await page.locator(`a[href^="/impostazioni/${section}"]`).getByText(label, { exact: true }).click({ timeout: 5000 })
+      await expect(page).toHaveURL(new RegExp(`/impostazioni/${section}`))
+      const row = page.locator(`[data-setting="${label}"]`).first()
+      await expect(row, `${label} a ${width}px`).toHaveAttribute('data-setting-found')
+      await expect(row).toBeInViewport()
+      if (process.env.RT_SHOT) await page.screenshot({ path: `${process.env.RT_SHOT}/${section}-${width}.png` })
+    }
+  }
+})
+
 test('i vecchi URL aprono la sezione corrispondente', async ({ page }) => {
   await loginViaLink(page)
   for (const [old, current] of [['calendario', 'materie-calendario'], ['materie', 'materie-calendario'], ['modelli', 'modelli-connessioni'], ['chiavi', 'modelli-connessioni'], ['costi', 'modelli-connessioni'],

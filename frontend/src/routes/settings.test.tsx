@@ -7,6 +7,8 @@ import userEvent from '@testing-library/user-event'
 import { areas } from './index'
 import { testSettings, enrichmentSettings } from '@/components/settings/testSettings'
 import { SETTINGS_REDIRECTS, SETTINGS_SECTIONS } from '@/lib/settings'
+import { SETTINGS_ENTRIES } from '@/lib/settingsSearch'
+import { editorCommands } from '@/components/lesson/markdownShortcuts'
 import { api } from '@/api/client'
 import { SETUP_PATH, SetupGate } from './settings'
 
@@ -89,20 +91,40 @@ describe('Le otto sezioni', () => {
     expect(await screen.findByRole('region', { name: 'Trascrizione' })).toBeVisible()
     expect(screen.queryByRole('radiogroup', { name: 'Tema' })).toBeNull()
   })
-  it('filtra l’indice per tutte le parole del titolo o della descrizione, anche senza accenti', async () => {
+  it('la ricerca trova le singole voci, porta alla riga e la evidenzia', async () => {
     realSettings('/impostazioni/aspetto', false, { feedback_bug_url: 'https://example.test/bug' })
     const nav = await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })
     const search = within(nav).getByRole('searchbox', { name: 'Cerca impostazioni' })
     await userEvent.type(search, 'DOCENTI calendàrio')
-    expect(within(nav).getAllByRole('link')).toHaveLength(1)
-    expect(within(nav).getByRole('link', { name: 'Materie e calendario' })).toBeVisible()
-    expect(await screen.findByRole('radiogroup', { name: 'Tema' })).toBeVisible()
+    expect(within(nav).getAllByRole('link').map(l => l.textContent)).toEqual(['Materie e calendario', 'Materie'])
+    await userEvent.clear(search)
+    await userEvent.type(search, 'parallelo')
+    expect(within(nav).getAllByRole('link').map(l => l.textContent)).toEqual(['Lavorazione delle lezioni', 'Lavora in parallelo'])
+    await userEvent.click(within(nav).getByRole('link', { name: 'Lavora in parallelo' }))
+    expect(screen.getByTestId('location')).toHaveTextContent('/impostazioni/lavorazione')
+    await waitFor(() => expect(document.querySelector('[data-setting="Lavora in parallelo"]')).toHaveAttribute('data-setting-found'))
+    expect(search).toHaveValue('parallelo')
     await userEvent.clear(search)
     await userEvent.type(search, 'inesistente')
     expect(within(nav).getByRole('status')).toHaveTextContent('Nessuna impostazione trovata.')
     await userEvent.click(within(nav).getByRole('button', { name: 'Cancella ricerca' }))
     expect(search).toHaveFocus()
     expect(within(nav).getByTestId('link-bug-feedback')).toBeVisible()
+  })
+  it('ogni voce mostrata nelle pagine si trova con la ricerca', async () => {
+    // Si vedono solo aprendo o modificando qualcosa, o sono dati: non sono voci da cercare.
+    const known = new Set([...SETTINGS_ENTRIES.map(e => e.label), ...editorCommands.map(c => c.etichetta), ...testSettings.phases.map(p => p.label)])
+    const groups = new Set(['Aspetto', 'Testo dello Studio', 'Sessioni e pause', 'Copia', 'PDF esportati', 'Lettura veloce', 'Audio', 'Ripasso', 'Calendario', 'Editor',
+      'Trascrizione', 'Scaletta', 'Arricchimento', 'Velocità', 'Spesa', 'Avanzate', 'Collegamento', 'Info', 'Configurazione', 'Audio e immagini', 'Forme d’onda', 'Totale', 'Dati', 'Accesso', 'Applicazione',
+      ...editorCommands.map(c => c.gruppo)])
+    for (const { path } of SETTINGS_SECTIONS) {
+      realSettings(`/impostazioni/${path}`)
+      await waitFor(() => expect(document.querySelector('[data-setting]')).not.toBeNull())
+      await new Promise(r => setTimeout(r, 30))
+      const shown = Array.from(document.querySelectorAll<HTMLElement>('[data-setting]'), el => el.dataset.setting!)
+      expect({ path, senzaVoce: shown.filter(label => !known.has(label) && !groups.has(label)) }).toEqual({ path, senzaVoce: [] })
+      cleanup(); vi.restoreAllMocks()
+    }
   })
   it('Supporta RT: bottone sotto Guida solo con un URL per le donazioni, porta alla pagina /impostazioni/supporta', async () => {
     realSettings('/impostazioni/aspetto')
@@ -195,7 +217,7 @@ describe('Le otto sezioni', () => {
     const nav = await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })
     expect(screen.queryByRole('radiogroup', { name: 'Tema' })).toBeNull()
     await userEvent.type(within(nav).getByRole('searchbox', { name: 'Cerca impostazioni' }), 'lettura veloce')
-    expect(within(nav).getAllByRole('link')).toHaveLength(1)
+    expect(within(nav).getByRole('link', { name: 'Lettera di fuoco' })).toBeVisible()
     await userEvent.click(within(nav).getByRole('link', { name: /Aspetto e lettura/ }))
     expect(await screen.findByRole('radiogroup', { name: 'Tema' })).toBeVisible()
     expect(screen.queryByRole('navigation', { name: 'Sezioni delle impostazioni' })).toBeNull()

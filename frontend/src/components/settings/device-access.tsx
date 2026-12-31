@@ -38,9 +38,9 @@ export function DeviceAccessSection() {
   )
 }
 
-function Panel({ title, testId, children }: { title: string; testId: string; children: ReactNode }) {
+function Panel({ id, title, testId, children }: { id: string; title: string; testId: string; children: ReactNode }) {
   return (
-    <SettingsGroup title={title}>
+    <SettingsGroup id={id} title={title}>
       <div className="flex min-w-0 flex-col gap-3 p-4" data-testid={testId}>
         {children}
       </div>
@@ -108,7 +108,7 @@ function LanPanel() {
   }
 
   return (
-    <Panel title="Stessa rete Wi‑Fi (senza Tailscale)" testId="device-access-lan">
+    <Panel id="accesso-lan" title="Stessa rete Wi‑Fi (senza Tailscale)" testId="device-access-lan">
       <p className="text-body text-muted-foreground">
         Collega questo computer e l'altro dispositivo alla stessa rete, poi crea il QR: ogni dispositivo di quella rete può
         entrare con il link.
@@ -236,7 +236,7 @@ function TailscalePanel() {
   }
 
   return (
-    <Panel title="Tailscale (o un'altra VPN)" testId="device-access-tailscale">
+    <Panel id="accesso-tailscale" title="Tailscale (o un'altra VPN)" testId="device-access-tailscale">
       <p className="text-body text-muted-foreground">
         Funziona ovunque, anche fuori casa e sulle reti pubbliche: la connessione è cifrata e la vedono solo i tuoi dispositivi.
       </p>

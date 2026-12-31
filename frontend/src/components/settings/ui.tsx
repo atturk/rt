@@ -87,6 +87,7 @@ export function SettingsGroup({
   return (
     <section
       id={id}
+      data-setting={typeof title === 'string' ? title : undefined}
       role={title ? 'region' : undefined}
       aria-labelledby={headingId}
       className={cn('flex min-w-0 flex-col gap-2', className)}
@@ -249,7 +250,7 @@ export function SettingsRow({
   const labelText = infoLabel ?? (typeof label === 'string' ? label : 'questa impostazione')
   return (
     <FieldLabel value={labelText}>
-      <div className={cn('@container min-w-0 px-4 py-3', className)} data-testid={testId}>
+      <div className={cn('@container min-w-0 px-4 py-3', className)} data-testid={testId} data-setting={labelText}>
         <div
           className={cn(
             'grid min-h-6 gap-x-4 gap-y-2',
@@ -470,7 +471,7 @@ export function SettingsDisclosure({
   }, [id, setOpen])
 
   return (
-    <div ref={rootRef} id={id} className={cn('min-w-0', className)}>
+    <div ref={rootRef} id={id} data-setting={typeof label === 'string' ? label : undefined} className={cn('min-w-0', className)}>
       <button
         type="button"
         aria-expanded={isOpen}

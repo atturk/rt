@@ -21,7 +21,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 
 import { api, errorMessage, unwrap } from '@/api/client'
@@ -55,7 +55,9 @@ import { openGuide } from '@/lib/guide'
 import { normalizeText } from '@/lib/lessonSearch'
 import { useIsPhone } from '@/lib/phone'
 import { cn } from '@/lib/utils'
-import { isDesktopApp } from '@/lib/zoom'
+import { isAppWindow, isDesktopApp } from '@/lib/zoom'
+import { revealSetting, searchSettings, SETTINGS_ENTRIES, type SettingsEntry } from '@/lib/settingsSearch'
+import { editorCommands } from '@/components/lesson/markdownShortcuts'
 import { SettingsDisclosure, SettingsGroup, SettingsPage, SettingsRow } from '@/components/settings/ui'
 import { SETUP_PATH } from './setupGate'
 
@@ -89,6 +91,34 @@ function WithSettings({ children }: { children: (settings: Settings) => ReactNod
   return <>{children(settings.data)}</>
 }
 
+/** Voci di questo dispositivo, più quelle che dipendono dai dati: scorciatoie e fasi dei modelli. */
+function useSettingsEntries(): SettingsEntry[] {
+  const phases = useSettings().data?.phases
+  return useMemo(() => {
+    const app = isAppWindow(), desktop = isDesktopApp()
+    const here = { app, desktop, web: !desktop, mac: app && /Mac/i.test(navigator.platform || navigator.userAgent) }
+    return [
+      ...SETTINGS_ENTRIES.filter((entry) => !entry.place || here[entry.place]),
+      ...editorCommands.filter((command) => command.personalizzabile !== false).map((command): SettingsEntry => ({
+        section: 'editor', label: command.etichetta, anchor: `scorciatoie-${command.gruppo.toLowerCase()}`, words: `scorciatoia tasti ${command.gruppo}`,
+      })),
+      ...(phases ?? []).map((phase): SettingsEntry => ({
+        section: 'modelli-connessioni', label: phase.label, anchor: 'fasi', words: 'modello fase',
+      })),
+    ]
+  }, [phases])
+}
+
+const sectionName = (path: string) => SETTINGS_SECTIONS.find((s) => s.path === path)?.label ?? ''
+
+/** Arrivando da un risultato della ricerca porta alla voce scelta. */
+function RevealFoundSetting() {
+  const { key, state, hash } = useLocation()
+  const label = (state as { voce?: string } | null)?.voce
+  useEffect(() => (label ? revealSetting(label, decodeURIComponent(hash.slice(1)) || undefined) : undefined), [key, label, hash])
+  return null
+}
+
 export function SettingsLayout() {
   const returnAddress = useReturnAddress()
   const navigate = useNavigate()
@@ -96,6 +126,7 @@ export function SettingsLayout() {
   const info = useSystemInfo().data
   const [query, setQuery] = useState('')
   const searchInput = useRef<HTMLInputElement>(null)
+  const allEntries = useSettingsEntries()
   const { pathname, hash } = useLocation()
   const index = pathname === '/impostazioni'
   const targets: Record<string, string> = { telegram: 'telegram', cartella: 'info-aggiornamenti', 'job-paralleli': 'lavorazione', trascrizione: 'lavorazione', componenti: 'lavorazione', presentazioni: 'lavorazione', preferenze: 'aspetto' }
@@ -109,7 +140,8 @@ export function SettingsLayout() {
     const text = normalizeText(`${label} ${description}`)
     return terms.every(term => text.includes(term))
   }
-  const sections = SETTINGS_SECTIONS.filter(s => matches(s.label, s.description))
+  const entries = searchSettings(query, allEntries, sectionName)
+  const sections = SETTINGS_SECTIONS.filter(s => matches(s.label, s.description) || entries.some(e => e.section === s.path))
   const showGuide = matches('Guida', 'Manuale e argomenti')
   const showFeedback = (info?.feedback_bug_url || info?.feedback_feature_url) && matches('Bug e feedback', 'Segnala un problema o un’idea')
   const showSupport = (info?.donazioni_url || info?.community_discord_url) && matches('Supporta RT', 'Donazioni e community')
@@ -118,6 +150,7 @@ export function SettingsLayout() {
     searchInput.current?.focus()
   }
   return <>
+    <RevealFoundSetting />
     <PageHeader title={phone && !index ? sectionLabel : 'Impostazioni'} back={phone && !index ? { to: '/impostazioni', label: 'Impostazioni' } : { to: returnAddress, label: 'Indietro' }} />
     <PageBody className="md:px-5">
       <SetupIncompleteNotice className="mb-5" text="Mancano ancora la chiave e i modelli: senza, RT non può elaborare le lezioni nuove." />
@@ -144,9 +177,10 @@ export function SettingsLayout() {
           {sections.map((s) => {
             const Icon = SECTION_ICONS[s.path]
             const targetTo = `/impostazioni/${s.path}`
+            const found = entries.filter((entry) => entry.section === s.path)
             return (
+              <Fragment key={s.path}>
               <NavLink
-                key={s.path}
                 to={targetTo}
                 className={({ isActive }) =>
                   cn(
@@ -162,7 +196,7 @@ export function SettingsLayout() {
                   <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="min-w-0">
                     {s.label}
-                    {phone && <span className="mt-1 block text-meta font-normal text-muted-foreground">{s.description}</span>}
+                    {phone && !terms.length && <span className="mt-1 block text-meta font-normal text-muted-foreground">{s.description}</span>}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
@@ -171,6 +205,22 @@ export function SettingsLayout() {
                   {phone && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
                 </span>
               </NavLink>
+              {found.length > 0 && (
+                <ul aria-label={`Voci in ${s.label}`} className="mb-1 flex flex-col">
+                  {found.map((entry) => (
+                    <li key={`${entry.anchor}:${entry.label}`}>
+                      <Link
+                        to={{ pathname: targetTo, hash: entry.anchor ? `#${entry.anchor}` : '' }}
+                        state={{ voce: entry.label }}
+                        className="flex min-h-9 items-center rounded-lg py-1.5 pl-9.5 pr-3 text-body text-foreground/80 transition-colors hover:bg-muted/60 hover:text-foreground max-md:min-h-11"
+                      >
+                        {entry.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              </Fragment>
             )
           })}
           {showGuide && <Link
@@ -274,7 +324,7 @@ function ScrollToHash() {
     for (let parent = target?.parentElement; parent; parent = parent.parentElement) {
       if (parent instanceof HTMLDetailsElement) parent.open = true
     }
-    target?.scrollIntoView({ block: 'start' })
+    target?.scrollIntoView?.({ block: 'start' })
   }, [hash])
   return null
 }

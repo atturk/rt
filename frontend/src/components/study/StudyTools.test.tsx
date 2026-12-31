@@ -807,8 +807,9 @@ it('Maiusc + M apre la lavagna dell’unità, cambia disposizione e funziona in 
     expect(screen.queryByTestId('study-board')).not.toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'z' })
     fireEvent.click(screen.getByRole('button', { name: /^Unità 2:/ }))
-    fireEvent.keyDown(window, { key: 'M', shiftKey: true })
-    expect(screen.queryByTestId('study-board')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('study-split-toggle'))
+    expect(study).toHaveAttribute('data-split-layout', 'vertical')
+    expect(within(screen.getByTestId('study-board')).queryByRole('img')).not.toBeInTheDocument()
   } finally {
     unitsState[0] = original
   }

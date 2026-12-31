@@ -438,7 +438,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const setZenLayout = useZenLayout()
   const [zenMode, setZenMode] = useStudyZen(entry?.zen ?? false)
   const zenActive = zenMode && !speedReading
-  const boardAvailable = !finished && !predictionsOpen && !speedReading && phase === 'lettura' && Boolean(boardLayout || boardItems.length)
+  const boardAvailable = !finished && !predictionsOpen && !speedReading && phase === 'lettura'
   const activeBoardLayout = boardAvailable ? boardLayout : null
   const [zenSettings, setZenSettings] = useState(false)
   const [rsvpPrefs, setRsvpPrefs] = useRsvpPrefs()
@@ -1234,7 +1234,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
           actions={speedReading ? rsvpActions : predictionsOpen ? (reading && timer.run && !zenActive && timerControl) : headerActions}
           headerStrip={reading && !zenActive ? timerBar : undefined}
           readingPaneRef={readingPaneRef}
-          boardAvailable={boardAvailable}
+          mediaAvailable={boardAvailable && Boolean(boardLayout || boardItems.length)}
           boardLayout={activeBoardLayout}
           board={activeBoardLayout && <StudyBoard
             lessonId={lesson!.id}
@@ -1421,7 +1421,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             textScale={textScale}
             fontFamily={studyFontStack(textFont)}
             prediction={zenActive && !predictionInZen ? undefined : unitPrediction}
-            onOpenInlineMedia={boardAvailable ? openInlineMedia : undefined}
+            onOpenInlineMedia={boardAvailable && boardItems.length ? openInlineMedia : undefined}
           />
           )}
           {!predictionsOpen && recallAfterUnit && !onlyUnits && (
@@ -1616,7 +1616,7 @@ function StudyShell({
   reader,
   sidePanel,
   readingPaneRef,
-  boardAvailable,
+  mediaAvailable,
   boardLayout,
   board,
 }: {
@@ -1628,7 +1628,7 @@ function StudyShell({
   reader?: ReactNode
   sidePanel?: ReactNode
   readingPaneRef?: RefObject<HTMLDivElement | null>
-  boardAvailable?: boolean
+  mediaAvailable?: boolean
   boardLayout?: BoardLayout | null
   board?: ReactNode
   title: ReactNode
@@ -1648,7 +1648,7 @@ function StudyShell({
   return (
     <div className={cn('relative flex min-h-[calc(100dvh-64px)] flex-1 flex-col md:min-h-dvh', boardLayout && 'rt-study-split')}
       data-testid="study" data-rsvp={rsvp || undefined} data-zen={zen || undefined}
-      data-study-media-available={boardAvailable || undefined} data-split-layout={boardLayout ?? undefined}
+      data-study-media-available={mediaAvailable || undefined} data-split-layout={boardLayout ?? undefined}
       style={zen && zenMinHeight && !boardLayout ? { minHeight: zenMinHeight } : undefined}>
       <div className="rt-study-classic-header sticky top-0 z-20 shrink-0" aria-hidden={zen || undefined} inert={zen || undefined}>
         <PageHeader title={title} muted titleAs="h1" back={back} actions={actions} className="max-md:flex-nowrap max-md:gap-1 max-md:px-2 max-md:[--control-size:32px] [&_h1]:max-md:min-w-0 [&_h1]:max-md:text-meta" />

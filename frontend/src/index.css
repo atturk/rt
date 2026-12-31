@@ -232,6 +232,17 @@ input[type="number"].no-spinner {
   appearance: textfield;
 }
 
+/* Voce delle Impostazioni appena trovata con la ricerca. */
+[data-setting-found] {
+  border-radius: var(--radius-lg);
+  animation: rt-setting-found 2s ease-out;
+}
+@keyframes rt-setting-found {
+  0%, 60% {
+    box-shadow: inset 0 0 0 2px var(--ring);
+  }
+}
+
 @keyframes rt-pulse {
   50% {
     opacity: 0.4;

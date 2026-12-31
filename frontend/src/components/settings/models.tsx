@@ -470,6 +470,7 @@ function PhaseRow({ phase, connections, showTemperature }: { phase: Phase; conne
       onSubmit={submit}
       className="px-4 pb-3 pt-2"
       data-testid="phase-row"
+      data-setting={phase.label}
       data-job={phase.job}
       aria-label={`Fase ${phase.label}`}
     >

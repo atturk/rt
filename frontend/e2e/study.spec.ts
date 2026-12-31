@@ -189,6 +189,20 @@ test('Studio di una lezione dalla pagina della lezione: lettura, domande generat
   await expect(page.getByTestId('study-unit-questions-btn')).toBeVisible()
 })
 
+test('Lavagna: il bottone c’è anche nelle unità senza media e la apre vuota', async ({ page }) => {
+  await loginViaLink(page)
+  const [lesson] = await apiGet<{ id: number }[]>(page.request, '/lessons?materia=STUDIO')
+  await page.goto(`/studio/lezione/${lesson.id}`)
+  await expect(page.getByTestId('study-text')).toBeVisible()
+  await page.getByTestId('study-split-toggle').click()
+  const board = page.getByTestId('study-board')
+  await expect(board).toBeVisible()
+  await expect(board.getByRole('img')).toHaveCount(0)
+  if (process.env.RT_SHOT) await page.screenshot({ path: `${process.env.RT_SHOT}/lavagna.png` })
+  await page.keyboard.press('Escape')
+  await expect(board).toHaveCount(0)
+})
+
 test('Studio dall\'intestazione della lezione; telefono', async ({ page }) => {
   await loginViaLink(page)
   const l = await lesson(page, 'BIOCHIMICA')

@@ -293,7 +293,7 @@ export function CacheSection() {
 
 function InfoRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-1 gap-x-6 gap-y-1 px-4 py-2.5 sm:grid-cols-[12rem_1fr]">
+    <div data-setting={label} className="grid grid-cols-1 gap-x-6 gap-y-1 px-4 py-2.5 sm:grid-cols-[12rem_1fr]">
       <dt className="text-meta font-medium text-muted-foreground sm:pt-0.5">{label}</dt>
       <dd className="min-w-0">{children}</dd>
     </div>
