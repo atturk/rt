@@ -1,0 +1,95 @@
+"""Lavagna della lezione: scena, immagini e canale live tra i dispositivi."""
+import asyncio
+import json
+import time
+from typing import Annotated, Any, AsyncIterator, Dict, List, Optional
+
+from fastapi import APIRouter, File, Path, Query, Request, Response, UploadFile
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
+
+from rt.api.deps import Actor, LessonDir
+from rt.services import board_service
+
+router = APIRouter(tags=["lavagna"])
+KEEPALIVE_SECONDS = 10.0
+STREAM_SECONDS = 3600.0
+FileId = Annotated[str, Path(min_length=1, max_length=100)]
+
+
+class BoardScene(BaseModel):
+    elements: List[Dict[str, Any]] = Field(description="Elementi di Excalidraw, compresi quelli eliminati di recente")
+    background: Optional[str] = Field(None, description="Colore di sfondo; null = predefinito")
+
+
+class BoardChanges(BaseModel):
+    elements: List[Dict[str, Any]] = Field(default_factory=list, max_length=board_service.MAX_ELEMENTS)
+    background: Optional[str] = None
+    client: str = Field("", max_length=64, description="Chi invia: non riceve indietro le sue modifiche")
+
+
+class BoardApplied(BaseModel):
+    accepted: int = Field(description="Elementi più recenti di quelli già salvati")
+
+
+@router.get("/lessons/{lesson_id}/board", response_model=BoardScene, summary="Lavagna della lezione")
+def get_board(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
+    return board_service.read_board(lesson_id, lesson_dir)
+
+
+@router.post("/lessons/{lesson_id}/board", response_model=BoardApplied,
+             summary="Unisce alla lavagna gli elementi cambiati e li invia agli altri dispositivi")
+def change_board(lesson_id: int, body: BoardChanges, lesson_dir: LessonDir, _actor: Actor):
+    return {"accepted": board_service.apply_changes(lesson_id, lesson_dir, body.elements, body.background, body.client)}
+
+
+@router.put("/lessons/{lesson_id}/board/files/{file_id}", status_code=204,
+            summary="Salva un'immagine della lavagna")
+async def put_board_file(lesson_id: int, file_id: FileId, lesson_dir: LessonDir, _actor: Actor, file: UploadFile = File(...)):
+    try:
+        content = await file.read(board_service.MAX_FILE_BYTES + 1)
+        await run_in_threadpool(board_service.save_file, lesson_dir, file_id, content)
+    finally:
+        await file.close()
+    return Response(status_code=204)
+
+
+@router.get("/lessons/{lesson_id}/board/files/{file_id}", summary="Immagine della lavagna",
+            response_class=Response, responses={200: {"content": {"image/*": {}}}})
+def get_board_file(lesson_id: int, file_id: FileId, lesson_dir: LessonDir, _actor: Actor):
+    content, media_type = board_service.read_file(lesson_dir, file_id)
+    # Un SVG aperto da solo non deve poter eseguire script con la sessione di RT.
+    return Response(content, media_type=media_type, headers={
+        "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"})
+
+
+async def board_stream(lesson_id: int, lesson_dir: str, client: str, request: Optional[Request] = None,
+                       keepalive: float = KEEPALIVE_SECONDS, lifetime: float = STREAM_SECONDS) -> AsyncIterator[str]:
+    from rt.api.routers.jobs import _server_exiting
+    queue = await run_in_threadpool(board_service.subscribe, lesson_id, lesson_dir, client, asyncio.get_running_loop())
+    start = last_sent = time.monotonic()
+    try:
+        yield "retry: 1500\n\n"
+        while time.monotonic() - start < lifetime and not _server_exiting(request):
+            try:
+                event, data = await asyncio.wait_for(queue.get(), timeout=min(0.5, keepalive))
+            except asyncio.TimeoutError:
+                if time.monotonic() - last_sent >= keepalive:
+                    yield ": keepalive\n\n"
+                    last_sent = time.monotonic()
+                continue
+            yield f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, separators=(',', ':'))}\n\n"
+            last_sent = time.monotonic()
+    finally:
+        board_service.unsubscribe(lesson_id, client, queue)
+
+
+@router.get("/lessons/{lesson_id}/board/events", response_class=StreamingResponse,
+            responses={200: {"content": {"text/event-stream": {}}}},
+            summary="Modifiche live della lavagna (Server-Sent Events: prima la scena intera, poi i cambiamenti)")
+async def stream_board(lesson_id: int, lesson_dir: LessonDir, request: Request, _actor: Actor,
+                       client: str = Query(min_length=1, max_length=64)):
+    return StreamingResponse(board_stream(lesson_id, lesson_dir, client, request), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
