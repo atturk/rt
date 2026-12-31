@@ -34,6 +34,21 @@ async function checkDialogA11y(page: Page) {
   expect(result.violations).toEqual([])
 }
 
+/** Toglie le lezioni accodate: da più recenti finirebbero in cima all'elenco usato dagli altri test. */
+async function removeLessons(page: Page) {
+  await expect.poll(async () => {
+    const lessons = await apiGet<Array<{ id: number; materia: string }>>(page.request, '/lessons')
+    const left = lessons.filter(lesson => slots.some(slot => slot.materia === lesson.materia))
+    for (const { id } of left) {
+      // La lavorazione aspetta l'approvazione della scaletta: finché è attiva la lezione non si elimina.
+      const jobs = await apiGet<Array<{ id: string; state: string }>>(page.request, `/jobs?lesson_id=${id}`)
+      for (const job of jobs.filter(job => !['succeeded', 'failed', 'cancelled'].includes(job.state))) await page.request.post(`/api/v1/jobs/${job.id}/cancel`, { headers: authHeaders() })
+      await page.request.delete(`/api/v1/lessons/${id}`, { headers: authHeaders() })
+    }
+    return left.length
+  }, { timeout: 30_000 }).toBe(0)
+}
+
 test('a 390 px corregge le ore, annulla e riprova solo l’invio rifiutato', async ({ page }) => {
   const date = '2026-11-09'
   await page.setViewportSize({ width: 390, height: 844 })
@@ -119,6 +134,7 @@ test('a 390 px corregge le ore, annulla e riprova solo l’invio rifiutato', asy
     }).toEqual(keys)
   } finally {
     await removeHours(page, keys)
+    await removeLessons(page)
   }
 })
 
