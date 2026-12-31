@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Crop, ImageMinus, Info, ScanEye, Trash2, WandSparkles } from 'lucide-react'
+import { ArrowDownToLine, Crop, ImageMinus, Info, PenLine, ScanEye, Trash2, WandSparkles } from 'lucide-react'
 
 import { IconButton } from '@/components/ui/icon-button'
 import { SelectionBar } from '@/components/ui/selection-bar'
@@ -16,6 +16,7 @@ export interface MediaSelectionBarProps {
   onRemoveFromText: () => void
   onDelete: () => void
   onInfo?: () => void
+  onBoard?: () => void
   onSelectAll?: () => void
   onClearSelection?: () => void
 }
@@ -33,6 +34,7 @@ export function MediaSelectionBar({
   onRemoveFromText,
   onDelete,
   onInfo,
+  onBoard,
 }: MediaSelectionBarProps) {
   if (selectedCount === 0) return null
 
@@ -72,6 +74,12 @@ export function MediaSelectionBar({
           onClick={canInsertAtCursor ? onInsertAtCursor : undefined}
           data-testid="insert-at-cursor-button"
         />
+        {onBoard && <IconButton
+          icon={PenLine}
+          label="Metti in lavagna"
+          onClick={onBoard}
+          data-testid="board-media-button"
+        />}
         <IconButton
           icon={Crop}
           label="Ritaglia"

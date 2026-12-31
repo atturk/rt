@@ -2,9 +2,13 @@
 
 Due pannelli della lezione. **Arricchimento** raccoglie le immagini della lezione e le idee per elementi interattivi e immagini. Si apre dall'icona immagine nella barra della lezione. Il **Classificatore** mostra come RT ha etichettato ogni unità.
 
+## Lavagna
+
+In cima c'è la [lavagna](/guida/lavagna) della lezione, con l'anteprima se ci hai già messo qualcosa. Un clic la apre a tutto schermo.
+
 ## Archivio
 
-Il pulsante in cima al pannello dice quanti file ha la lezione e quanti PDF sono da continuare. Apre l'[Archivio](/guida/archivio) già filtrato su questa lezione.
+Il pulsante sotto la lavagna dice quanti file ha la lezione e quanti PDF sono da continuare. Apre l'[Archivio](/guida/archivio) già filtrato su questa lezione.
 
 ## Media della lezione
 
@@ -61,6 +65,7 @@ Con almeno un'immagine scelta compare una barra.
 | :icona-scan-eye: **Descrivi** | Fa descrivere le immagini al modello della fase **Descrizione immagine**. |
 | :icona-wand-sparkles: **Posiziona** | RT sceglie l'unità e mette lì le immagini. |
 | :icona-arrow-down-to-line: **Inserisci al cursore** | Mette le immagini dove hai cliccato nel testo. |
+| :icona-pen-line: **Metti in lavagna** | Le copia nella lavagna della lezione. |
 | :icona-crop: **Ritaglia** | Ritaglia una pagina: **Sostituisci la pagina con il ritaglio** oppure **Salva come nuova immagine**. |
 | :icona-image-minus: **Togli dal testo** | Le toglie dal testo; restano nei media. |
 | :icona-trash-2: **Elimina dalla lezione** | Le toglie dal testo e dalla lezione, dopo conferma. |

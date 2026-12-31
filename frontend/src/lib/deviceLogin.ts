@@ -65,11 +65,12 @@ export function normalizeOrigin(value: string): string | null {
   }
 }
 
-/** Il link per l'altro dispositivo: stesso codice monouso, indirizzo scelto. */
-export function deviceLoginUrl(apiUrl: string, origin: string): string | null {
+/** Il link per l'altro dispositivo: stesso codice monouso, indirizzo scelto.
+ * `next`: pagina da aprire dopo l'accesso (l'API accetta solo quella di una lavagna). */
+export function deviceLoginUrl(apiUrl: string, origin: string, next?: string): string | null {
   try {
     const code = new URL(apiUrl).searchParams.get('code')
-    return code ? `${origin}/login?code=${encodeURIComponent(code)}` : null
+    return code ? `${origin}/login?code=${encodeURIComponent(code)}${next ? `&next=${encodeURIComponent(next)}` : ''}` : null
   } catch {
     return null
   }

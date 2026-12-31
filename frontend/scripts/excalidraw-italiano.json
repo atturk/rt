@@ -1,0 +1,73 @@
+{
+  "labels": {
+    "changeStroke": "Cambia il colore del tratto",
+    "changeBackground": "Cambia il colore dello sfondo",
+    "arrowhead_crowfoot_many": "Zampa di gallina (molti)",
+    "arrowhead_crowfoot_one": "Zampa di gallina (uno)",
+    "arrowhead_crowfoot_one_or_many": "Zampa di gallina (uno o molti)",
+    "more_options": "Altre opzioni",
+    "arrowtypes": "Tipo di freccia",
+    "arrowtype_sharp": "Freccia dritta",
+    "arrowtype_round": "Freccia curva",
+    "arrowtype_elbowed": "Freccia ad angolo",
+    "clearCanvas": "Svuota la tela",
+    "toggleGrid": "Griglia",
+    "showFonts": "Scegli il font",
+    "theme": "Tema",
+    "link": { "label": "Link", "hint": "Scrivi o incolla qui il link", "goToElement": "Vai all'elemento" },
+    "lineEditor": { "editArrow": "Modifica la freccia" },
+    "zoomToFitViewport": "Adatta alla finestra",
+    "zoomToFitSelection": "Adatta alla selezione",
+    "zoomToFit": "Mostra tutto",
+    "autoResize": "Larghezza automatica del testo",
+    "imageCropping": "Ritaglio dell'immagine",
+    "unCroppedDimension": "Dimensioni prima del ritaglio",
+    "copyElementLink": "Copia il link all'elemento",
+    "linkToElement": "Link a un elemento",
+    "wrapSelectionInFrame": "Metti la selezione in un riquadro"
+  },
+  "elementLink": {
+    "title": "Link a un elemento",
+    "desc": "Clicca un elemento sulla tela o incolla un link.",
+    "notFound": "L'elemento del link non è sulla tela."
+  },
+  "search": {
+    "title": "Cerca nella lavagna",
+    "noMatch": "Nessun risultato",
+    "singleResult": "risultato",
+    "multipleResults": "risultati",
+    "placeholder": "Cerca il testo…"
+  },
+  "buttons": { "copyLink": "Copia il link" },
+  "element": {
+    "rectangle": "Rettangolo", "diamond": "Rombo", "ellipse": "Ellisse", "arrow": "Freccia", "line": "Linea", "freedraw": "Disegno",
+    "text": "Testo", "image": "Immagine", "group": "Gruppo", "frame": "Riquadro", "magicframe": "Riquadro", "embeddable": "Video",
+    "selection": "Selezione", "iframe": "Riquadro web"
+  },
+  "hints": {
+    "dismissSearch": "Esc chiude la ricerca",
+    "arrowTool": "Clicca per più punti, trascina per una linea sola. Premi di nuovo {{arrowShortcut}} per cambiare tipo di freccia.",
+    "enterCropEditor": "Doppio clic sull'immagine o INVIO per ritagliarla",
+    "leaveCropEditor": "Clicca fuori dall'immagine, INVIO o ESC per finire il ritaglio"
+  },
+  "stats": { "shapes": "Elementi", "fullTitle": "Proprietà della tela e degli elementi", "generalStats": "Generali", "elementProperties": "Proprietà dell'elemento" },
+  "toast": {
+    "copyToClipboardAsSvg": "{{exportSelection}} negli appunti come SVG\n({{exportColorScheme}})",
+    "elementLinkCopied": "Link copiato"
+  },
+  "quickSearch": { "placeholder": "Cerca" },
+  "fontList": {
+    "badge": { "old": "vecchio" },
+    "sceneFonts": "In questa lavagna",
+    "availableFonts": "Font disponibili",
+    "empty": "Nessun font"
+  },
+  "commandPalette": {
+    "title": "Comandi",
+    "shortcuts": { "select": "Seleziona", "confirm": "Conferma", "close": "Chiudi" },
+    "recents": "Usati di recente",
+    "search": { "placeholder": "Cerca un comando", "noMatch": "Nessun comando" },
+    "itemNotAvailable": "Comando non disponibile",
+    "shortcutHint": "Per i comandi usa {{shortcut}}"
+  }
+}

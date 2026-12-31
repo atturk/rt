@@ -5,6 +5,8 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
+import { excalidrawAlias, excalidrawForRt } from './scripts/excalidraw-rt.ts'
+
 // In sviluppo 'npm run dev' inoltra /api e /login a 'rt api' (127.0.0.1:8765): stessa
 // origine come in produzione, dove FastAPI serve la build.
 const API = process.env.RT_API_URL ?? 'http://127.0.0.1:8765'
@@ -20,8 +22,11 @@ const demoStates: Plugin = {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), process.env.RT_DEMO ? demoStates : null],
-  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  plugins: [react(), tailwindcss(), excalidrawForRt(), process.env.RT_DEMO ? demoStates : null],
+  resolve: {
+    alias: [{ find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) }, ...excalidrawAlias],
+  },
+  optimizeDeps: { rolldownOptions: { plugins: [excalidrawForRt()] } },
   server: {
     fs: {
       allow: ['..'],

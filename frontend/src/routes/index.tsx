@@ -92,6 +92,7 @@ const study = () => import('./study')
 const studyArea: Area = {
   routes: [
     { path: 'studio/lezione/:lessonId', Component: page(study, (m) => m.StudyLessonPage), handle: bare },
+    { path: 'lavagna/:lessonId', Component: page(() => import('@/components/board/BoardPage'), (m) => m.BoardPage), handle: bare },
   ],
 }
 

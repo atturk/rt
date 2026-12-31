@@ -2,7 +2,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns2,
-  Layers,
   Minimize2,
   Minus,
   Plus,
@@ -49,7 +48,8 @@ type ViewerPane = {
   onSelect: (index: number) => void
   onCycleLayout: () => void
   onClose: () => void
-  scope?: { showAll: boolean; onToggle: () => void }
+  /** Pulsanti unità / lezione / lavagna e quale dei primi due è mostrato qui. */
+  scope?: { current: 'unit' | 'lesson'; control: ReactNode }
   emptyMessage?: string
   notice?: ReactNode
 }
@@ -416,7 +416,7 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
       data-study-board={embedded || undefined}
       data-testid={embedded ? 'study-board' : undefined}
       data-minimal={minimal || undefined}
-      data-slide-scope={pane?.scope ? (pane.scope.showAll ? 'lesson' : 'unit') : undefined}
+      data-slide-scope={pane?.scope?.current}
       onClick={(e) => {
         if (!embedded && e.target === e.currentTarget) close()
       }}
@@ -503,15 +503,7 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
               onClick={reset}
             />
           )}
-          {pane?.scope && <IconButton
-            data-testid="image-viewer-scope"
-            label="Tutte le slide della lezione"
-            icon={Layers}
-            aria-pressed={pane.scope.showAll}
-            side={minimal ? 'top' : 'bottom'}
-            className={cn(barBtnClass, pane.scope.showAll && 'bg-white/20')}
-            onClick={pane.scope.onToggle}
-          />}
+          {pane?.scope?.control}
           {!minimal && <span aria-hidden="true" className={cn('mx-1.5 h-5 w-px bg-white/15', embedded && '@max-xs:hidden')} />}
           {(pane || canSplit) && <IconButton
             data-testid="image-viewer-split"

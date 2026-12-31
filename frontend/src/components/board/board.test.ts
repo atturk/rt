@@ -1,0 +1,128 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { coverage, fit, freeSpot, gridLayout, overlaps } from './placement'
+import { BoardSync, readView, saveView, type BoardHost } from './sync'
+import type { ExcalidrawElement } from './types'
+import { isVideoLink } from './video'
+
+describe('posto delle immagini', () => {
+  it('le dispone in griglia senza sovrapporle e senza ingrandirle', () => {
+    expect(fit({ width: 2000, height: 1000 }, { width: 500, height: 500 })).toEqual({ width: 500, height: 250 })
+    expect(fit({ width: 80, height: 40 }, { width: 500, height: 500 })).toEqual({ width: 80, height: 40 })
+    const sizes = [[300, 200], [120, 400], [500, 100], [200, 200], [90, 90]].map(([width, height]) => ({ width, height }))
+    const { rects, size } = gridLayout(sizes)
+    for (const a of rects) for (const b of rects) if (a !== b) expect(overlaps(a, b)).toBe(false)
+    for (const r of rects) expect(r.x + r.width <= size.width && r.y + r.height <= size.height).toBe(true)
+  })
+
+  it('cerca il posto libero più vicino al centro della vista', () => {
+    const size = { width: 100, height: 100 }
+    expect(freeSpot(size, [], { x: 0, y: 0 })).toEqual({ x: -50, y: -50 })
+    const taken = [{ x: -60, y: -60, width: 120, height: 120 }]
+    const spot = freeSpot(size, taken, { x: 0, y: 0 })
+    expect(overlaps({ ...spot, ...size }, taken[0])).toBe(false)
+    expect(Math.hypot(spot.x, spot.y)).toBeLessThan(400)
+  })
+
+  it('misura quanta scritta sta sull\'immagine, anche ruotata', () => {
+    const image = { x: 0, y: 0, width: 200, height: 100, angle: 0 }
+    const ink = { x: 10, y: 10, width: 50, height: 0, angle: 0, points: [[0, 0], [50, 0], [400, 0], [500, 0]] as [number, number][] }
+    expect(coverage(ink, image)).toBe(0.5)
+    expect(coverage({ x: 90, y: -40, width: 10, height: 10, angle: 0 }, { ...image, angle: Math.PI / 2 })).toBe(1)
+    expect(coverage({ x: 90, y: -40, width: 10, height: 10, angle: 0 }, image)).toBe(0)
+  })
+})
+
+it('incorpora solo link di YouTube e Vimeo', () => {
+  for (const link of ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'https://youtu.be/dQw4w9WgXcQ?t=10', 'https://vimeo.com/76979871']) expect(isVideoLink(link), link).toBe(true)
+  for (const link of ['https://example.com', 'https://youtube.com.example.com/watch?v=x', 'https://vimeo.com/channels/x', 'javascript:alert(1)//youtu.be/x']) expect(isVideoLink(link), link).toBe(false)
+})
+
+class FakeSource {
+  static last: FakeSource
+  static CLOSED = 2
+  readyState = 1
+  onerror: (() => void) | null = null
+  private handlers = new Map<string, (event: { data: string }) => void>()
+  constructor() { FakeSource.last = this }
+  addEventListener(name: string, handler: (event: { data: string }) => void) { this.handlers.set(name, handler) }
+  emit(name: string, data: unknown) { this.handlers.get(name)?.({ data: JSON.stringify(data) }) }
+  close() { this.readyState = 2 }
+}
+
+describe('sincronizzazione', () => {
+  const element = (id: string, version: number, extra = {}) => ({ id, version, versionNonce: 1, type: 'freedraw', isDeleted: false, ...extra }) as unknown as ExcalidrawElement
+  let elements: ExcalidrawElement[]
+  let sent: { elements: { id: string; version: number }[] }[]
+  let reply: () => Response
+  const host: BoardHost = { elements: () => elements, files: () => ({}), background: () => '#ffffff', merge: vi.fn(), addFiles: vi.fn() }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.stubGlobal('EventSource', FakeSource)
+    elements = []
+    sent = []
+    reply = () => new Response('{}')
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') sent.push(JSON.parse(init.body as string) as (typeof sent)[number])
+      return Promise.resolve(reply())
+    }))
+  })
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+
+  it('invia solo ciò che manca al computer, non rimanda indietro ciò che riceve', async () => {
+    const sync = new BoardSync(1, host)
+    sync.start()
+    elements = [element('a', 1)]
+    sync.changed()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(sent).toHaveLength(0) // prima della scena intera non si invia niente
+    FakeSource.last.emit('scene', { elements: [element('b', 3)] })
+    elements = [element('a', 1), element('b', 3)]
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(sent.map((s) => s.elements.map((e) => e.id))).toEqual([['a']])
+    FakeSource.last.emit('changes', { elements: [element('a', 2)] })
+    elements = [element('a', 2), element('b', 3)]
+    sync.changed()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(sent).toHaveLength(1)
+    sync.stop()
+  })
+
+  it('se il computer non risponde ritenta con l\'ultima versione', async () => {
+    const status: string[] = []
+    const sync = new BoardSync(1, host, { status: (value) => status.push(value) })
+    sync.start()
+    FakeSource.last.emit('scene', { elements: [] })
+    reply = () => new Response('', { status: 503 })
+    elements = [element('a', 1)]
+    sync.changed()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(status.at(-1)).toBe('offline')
+    elements = [element('a', 5)]
+    reply = () => new Response('{}')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(sent.at(-1)?.elements).toMatchObject([{ id: 'a', version: 5 }])
+    expect(status.at(-1)).toBe('online')
+    sync.stop()
+  })
+
+  it('un\'immagine senza il suo file aspetta', async () => {
+    const sync = new BoardSync(1, host)
+    sync.start()
+    FakeSource.last.emit('scene', { elements: [] })
+    elements = [element('i', 1, { type: 'image', fileId: 'f' })]
+    reply = () => new Response('', { status: 404 })
+    sync.changed()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(sent).toHaveLength(0)
+    sync.stop()
+  })
+})
+
+it('ricorda la vista e ignora valori rotti', () => {
+  saveView(7, { scrollX: 1, scrollY: 2, zoom: 1.5 })
+  expect(readView(7)).toEqual({ scrollX: 1, scrollY: 2, zoom: 1.5 })
+  localStorage.setItem('rt-device:lavagna-vista:7', '{"scrollX":null}')
+  expect(readView(7)).toBeNull()
+})

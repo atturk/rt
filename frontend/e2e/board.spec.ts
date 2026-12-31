@@ -1,0 +1,245 @@
+import { expect, type Page } from '@playwright/test'
+
+import { apiGet, authHeaders, loginViaLink, serverState, test } from './support'
+
+// Lavagna della lezione: Excalidraw corretta per RT (scripts/excalidraw-rt.ts) dentro lo Studio e nella
+// pagina a tutto schermo dell'iPad. Si controlla sempre quello che arriva al computer (GET /board).
+
+type Item = { id: string; type: string; x: number; y: number; width: number; height: number; isDeleted: boolean; groupIds: string[]; crop?: { width: number } | null; strokeWidth: number; link?: string | null }
+type Scene = { elements: Item[]; background: string | null }
+
+let lessonId = 0
+let images: string[] = []
+
+const scene = async (page: Page) => (await apiGet<Scene>(page.request, `/lessons/${lessonId}/board`)).elements.filter((e) => !e.isDeleted)
+const only = async (page: Page, type: string) => (await scene(page)).filter((e) => e.type === type)
+
+/** Immagine PNG vera, colorata, creata nella pagina. */
+const png = async (page: Page, width: number, height: number, color: string) => Buffer.from(await page.evaluate(([w, h, c]) => {
+  const canvas = document.createElement('canvas')
+  canvas.width = Number(w)
+  canvas.height = Number(h)
+  const context = canvas.getContext('2d')!
+  context.fillStyle = String(c)
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/png').split(',')[1]
+}, [width, height, color] as const), 'base64')
+
+async function openStudio(page: Page) {
+  await page.goto(`/studio/lezione/${lessonId}`)
+  await expect(page.getByTestId('study-text')).toBeVisible()
+  await page.getByTestId('study-split-toggle').click()
+  await page.getByTestId('study-scope-board').click()
+  await ready(page)
+}
+async function ready(page: Page) {
+  await expect(page.locator('.excalidraw canvas.interactive')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByTestId('board-status')).toHaveAttribute('data-status', 'online')
+}
+const tool = (page: Page, name: string) => page.getByTestId('board').locator('label.ToolIcon', { has: page.getByTestId(`toolbar-${name}`) })
+
+/** Dal foglio allo schermo. */
+async function at(page: Page, x: number, y: number) {
+  const box = (await page.locator('.excalidraw canvas.interactive').boundingBox())!
+  const view = await page.evaluate((id) => JSON.parse(localStorage.getItem(`rt-device:lavagna-vista:${id}`) ?? 'null') as { scrollX: number; scrollY: number; zoom: number } | null, lessonId)
+  const { scrollX, scrollY, zoom } = view ?? { scrollX: 0, scrollY: 0, zoom: 1 }
+  return [box.x + (x + scrollX) * zoom, box.y + (y + scrollY) * zoom] as const
+}
+async function drag(page: Page, from: readonly [number, number], to: readonly [number, number]) {
+  await page.mouse.move(...(await at(page, ...from)))
+  await page.mouse.down()
+  await page.mouse.move(...(await at(page, ...to)), { steps: 8 })
+  await page.mouse.up()
+}
+async function addImages(page: Page, scope: string, count: 'tutte' | 1) {
+  await tool(page, 'image').click()
+  await page.getByTestId('board-image-menu').getByRole('menuitem', { name: scope }).click()
+  const picker = page.getByTestId('board-media-picker')
+  if (count === 'tutte') await picker.getByRole('button', { name: 'Seleziona tutte' }).click()
+  else await picker.locator('.rt-board-thumbs button').first().click()
+  await page.getByTestId('board-media-add').click()
+  await expect(picker).toHaveCount(0)
+}
+
+test.beforeEach(async ({ page }) => {
+  await loginViaLink(page)
+  if (!lessonId) {
+    const [lesson] = await apiGet<{ id: number }[]>(page.request, '/lessons?materia=STUDIO')
+    lessonId = lesson.id
+  }
+  for (const [i, color] of (['#ffd8a8', '#a5d8ff', '#b2f2bb'] as const).entries()) {
+    const response = await page.request.post(`/api/v1/lessons/${lessonId}/media/images`, {
+      headers: authHeaders(), multipart: { file: { name: `lavagna-${i}.png`, mimeType: 'image/png', buffer: await png(page, 300 + i * 40, 200, color) } },
+    })
+    expect(response.ok()).toBeTruthy()
+    images.push(((await response.json()) as { name: string }).name)
+  }
+})
+test.afterEach(async ({ page }) => {
+  await page.goto('about:blank')
+  // La lavagna torna vuota e la lezione senza immagini, per gli altri test.
+  const { elements } = await apiGet<{ elements: (Item & { version: number; versionNonce: number })[] }>(page.request, `/lessons/${lessonId}/board`)
+  await page.request.post(`/api/v1/lessons/${lessonId}/board`, { headers: authHeaders(), data: {
+    client: 'pulizia', elements: elements.map((e) => ({ ...e, isDeleted: true, version: e.version + 1 })),
+  } })
+  for (const name of images) await page.request.delete(`/api/v1/lessons/${lessonId}/media/images/${encodeURIComponent(name)}`, { headers: authHeaders() })
+  images = []
+})
+
+test('Lavagna: due schermi in sincronia, ricarica e niente richieste fuori dal computer', async ({ page, context }) => {
+  const outside: string[] = []
+  context.on('request', (request) => { if (/^https?:/.test(request.url()) && !request.url().startsWith(serverState().base_url)) outside.push(request.url()) })
+  await openStudio(page)
+  const tablet = await context.newPage()
+  await tablet.goto(`/lavagna/${lessonId}`)
+  await ready(tablet)
+  await expect(tablet.getByTestId('board-status')).toHaveAttribute('data-devices', '2')
+
+  await tool(page, 'freedraw').click()
+  await drag(page, [250, 120], [420, 200])
+  await expect.poll(async () => (await only(page, 'freedraw')).map((e) => e.strokeWidth)).toEqual([0.5])
+  // L'altro schermo ce l'ha già: lo seleziona e lo elimina.
+  await tablet.bringToFront()
+  await tablet.waitForTimeout(400)
+  await tablet.locator('.excalidraw canvas.interactive').click({ position: { x: 700, y: 500 } })
+  await tablet.keyboard.press('ControlOrMeta+a')
+  await tablet.keyboard.press('Delete')
+  await expect.poll(async () => (await scene(page)).length).toBe(0)
+
+  // E viceversa; dopo la ricarica il disegno resta.
+  await tool(tablet, 'rectangle').click()
+  await drag(tablet, [300, 200], [500, 320])
+  await expect.poll(async () => (await only(page, 'rectangle')).length).toBe(1)
+  await page.bringToFront()
+  await openStudio(page)
+  await page.locator('.excalidraw canvas.interactive').click({ position: { x: 120, y: 200 } })
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('Delete')
+  await expect.poll(async () => (await scene(page)).length).toBe(0)
+  expect(outside).toEqual([])
+})
+
+test('Lavagna: più immagini in griglia senza sovrapporsi, un solo annulla', async ({ page }) => {
+  await openStudio(page)
+  await tool(page, 'image').click()
+  const menu = page.getByTestId('board-image-menu')
+  await expect(menu.getByRole('menuitem', { name: /Media dell'unità/ })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await addImages(page, 'Media della lezione', 'tutte')
+  await expect.poll(async () => (await only(page, 'image')).length).toBe(3)
+  const placed = await only(page, 'image')
+  for (const a of placed) for (const b of placed) {
+    if (a === b) continue
+    expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBeTruthy()
+  }
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(async () => (await scene(page)).length).toBe(0)
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect.poll(async () => (await scene(page)).length).toBe(3)
+})
+
+test('Lavagna: la scritta segue l’immagine, si stacca, la gomma non tocca l’immagine, ritaglio', async ({ page }) => {
+  await openStudio(page)
+  await page.getByTestId('board-full').click()
+  await addImages(page, 'Media della lezione', 1)
+  await expect.poll(async () => (await only(page, 'image')).length).toBe(1)
+  let [image] = await only(page, 'image')
+  expect(image.groupIds).toHaveLength(1)
+  const middle = () => [image.x + image.width / 2, image.y + image.height / 2] as const
+
+  await tool(page, 'freedraw').click()
+  await drag(page, [image.x + 60, image.y + 60], [image.x + 180, image.y + 90])
+  await expect.poll(async () => (await only(page, 'freedraw'))[0]?.groupIds).toEqual(image.groupIds)
+  const ink = (await only(page, 'freedraw'))[0]
+  // Un secondo clic sullo strumento attivo torna al puntatore.
+  await tool(page, 'freedraw').click()
+  await expect(page.getByTestId('toolbar-selection')).toBeChecked()
+
+  await drag(page, [middle()[0], image.y + 150], [middle()[0] + 80, image.y + 190])
+  await expect.poll(async () => Math.round((await only(page, 'freedraw'))[0].x - ink.x)).toBeGreaterThan(60)
+  const moved = (await only(page, 'image'))[0]
+  expect(Math.abs((moved.x - image.x) - ((await only(page, 'freedraw'))[0].x - ink.x))).toBeLessThan(1)
+  image = moved
+
+  const bar = page.getByTestId('board-image-bar')
+  await bar.getByRole('button', { name: 'Stacca le scritte' }).click()
+  await expect.poll(async () => (await only(page, 'freedraw'))[0].groupIds).toEqual([])
+
+  await tool(page, 'eraser').click()
+  await drag(page, [image.x + 20, image.y + 75], [image.x + 260, image.y + 75])
+  await expect.poll(async () => (await scene(page)).map((e) => e.type)).toEqual(['image'])
+
+  await tool(page, 'selection').click()
+  await page.mouse.click(...(await at(page, ...middle())))
+  await bar.getByRole('button', { name: 'Ritaglia' }).click()
+  await expect(bar).toHaveCount(0)
+  await drag(page, [image.x + image.width, image.y + image.height], [image.x + image.width - 100, image.y + image.height - 60])
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await only(page, 'image'))[0].crop?.width ?? 0).toBeGreaterThan(0)
+  expect((await only(page, 'image'))[0].width).toBeLessThan(image.width - 50)
+})
+
+test('Lavagna: menu, guida, pannello dello strumento e tasti dello Studio', async ({ page }) => {
+  await openStudio(page)
+  const board = page.getByTestId('board')
+  await expect(board).toHaveAttribute('data-panel', 'closed')
+  await tool(page, 'rectangle').click()
+  await expect(board.locator('.App-menu__left')).toBeHidden()
+  await page.getByTestId('board-panel-toggle').click()
+  await expect(board).toHaveAttribute('data-panel', 'open')
+  await expect(board.locator('.App-menu__left')).toBeVisible()
+  await expect(board.getByText('Imprecisione')).toHaveCount(0)
+  await tool(page, 'rectangle').click()
+  await expect(board.locator('.App-menu__left')).toHaveCount(0)
+
+  await page.getByTestId('main-menu-trigger').click()
+  const items = await page.getByTestId('dropdown-menu').locator('button.dropdown-menu-item').allInnerTexts()
+  expect(items.map((text) => text.split('\n')[0].trim())).toEqual(['Esporta immagine...', 'Cerca nella lavagna', 'Svuota la tela', 'Scorciatoie'])
+  await expect(page.getByTestId('dropdown-menu').locator('a')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(board.locator('.default-sidebar-trigger')).toBeHidden()
+
+  // I tasti dello Studio non scattano mentre si usa la lavagna.
+  const before = page.url()
+  await page.locator('.excalidraw canvas.interactive').click({ position: { x: 300, y: 200 } })
+  for (const key of ['s', 'd', 'm', 'z', 'ArrowRight', '0']) await page.keyboard.press(key)
+  expect(page.url()).toBe(before)
+  await expect(page.getByTestId('study-whiteboard')).toBeVisible()
+  await expect(page.locator('.excalidraw .sidebar')).toHaveCount(0)
+
+  // A tutto schermo Esc dai pulsanti riduce, non chiude la vista divisa.
+  await page.getByTestId('board-full').click()
+  await expect(page.getByTestId('board-full')).toHaveAccessibleName('Riduci')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('board-full')).toHaveAccessibleName('Schermo intero')
+  await expect(page.getByTestId('study-whiteboard')).toBeVisible()
+})
+
+test('Lavagna: un link di YouTube incollato diventa un video', async ({ page, context }) => {
+  let referer = ''
+  await context.route(/youtube/, (route) => { referer = route.request().headers().referer ?? ''; return route.fulfill({ contentType: 'text/html', body: '<p>video</p>' }) })
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await openStudio(page)
+  await page.locator('.excalidraw canvas.interactive').click({ position: { x: 400, y: 200 } })
+  await page.evaluate(() => navigator.clipboard.writeText('https://www.youtube.com/watch?v=dQw4w9WgXcQ'))
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect.poll(async () => (await only(page, 'embeddable')).map((e) => e.link)).toEqual(['https://www.youtube.com/watch?v=dQw4w9WgXcQ'])
+  await expect.poll(() => referer).toBe(`${serverState().base_url}/`)
+  await expect(page.locator('.excalidraw iframe')).toHaveAttribute('referrerpolicy', 'strict-origin')
+})
+
+test('Lavagna: dal pannello Arricchimento, anche a lavagna chiusa, con anteprima', async ({ page }) => {
+  await page.goto(`/lezioni/${lessonId}`)
+  await page.getByTestId('lesson-actions').getByRole('button', { name: 'Arricchimento' }).click()
+  const preview = page.getByTestId('board-preview')
+  await expect(preview).toBeVisible()
+  await expect(preview.getByRole('img', { name: 'Anteprima della lavagna' })).toHaveCount(0)
+  await page.locator(`[data-media-name="${images[0]}"], [data-image-name="${images[0]}"]`).first().click()
+  await page.getByTestId('board-media-button').click()
+  await expect.poll(async () => (await only(page, 'image')).length).toBe(1)
+  await expect(preview.getByRole('img', { name: 'Anteprima della lavagna' })).toBeVisible()
+  await preview.click()
+  await expect(page).toHaveURL(new RegExp(`/lavagna/${lessonId}$`))
+  await ready(page)
+})

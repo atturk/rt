@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router'
 
 import { useArchiveSummary } from '@/api/archive'
 import { api, unwrap, type Schemas } from '@/api/client'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEnrichment, useEnrichmentActions } from '@/api/enrichment'
 import { useLesson, useLessonDocument } from '@/api/hooks'
 import {
@@ -20,6 +20,8 @@ import {
 } from '@/api/images'
 import { useSources } from '@/api/sources'
 import { formatBytes } from '@/lib/jobs'
+import { boardKey } from '@/components/board/boardMedia'
+import { BoardPreview } from '@/components/board/BoardPreview'
 import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { JobProgress } from '@/components/JobProgress'
 import {
@@ -137,6 +139,13 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const [canInsertAtCursor, setCanInsertAtCursor] = useState(false)
   const [editorEditable, setEditorEditable] = useState(false)
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [boardNotice, setBoardNotice] = useState<{ text: string; failed: boolean } | null>(null)
+  useEffect(() => {
+    if (!boardNotice) return
+    const timer = setTimeout(() => setBoardNotice(null), 5000)
+    return () => clearTimeout(timer)
+  }, [boardNotice])
   const sourcesQuery = useSources(id)
   const archiveSummary = useArchiveSummary(lessonQuery.data?.materia)
   const [onlyUndescribed, setOnlyUndescribed] = useState(false)
@@ -433,6 +442,23 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
     void refreshImages()
   }
 
+  const handleBoard = async () => {
+    const items = imageList.filter((i) => selectedNames.has(i.name) && i.url)
+      .map((i) => ({ key: i.name, url: i.url, label: i.slide_title || i.alt_text || i.name, unit: i.units?.[0] }))
+    setSelectedNames(new Set())
+    try {
+      const { addToClosedBoard } = await import('@/components/board/images')
+      const { added, failed } = await addToClosedBoard(id, items)
+      setBoardNotice({ failed: failed > 0, text: [
+        added ? (added === 1 ? 'Immagine aggiunta alla lavagna.' : `${added} immagini aggiunte alla lavagna.`) : '',
+        failed ? (failed === 1 ? 'Un\'immagine non si legge.' : `${failed} immagini non si leggono.`) : '',
+      ].filter(Boolean).join(' ') })
+    } catch {
+      setBoardNotice({ failed: true, text: 'Immagini non aggiunte alla lavagna: riprova.' })
+    }
+    void queryClient.invalidateQueries({ queryKey: boardKey(id) })
+  }
+
   const handleAutoPlace = () => {
     if (selectedNames.size === 0) return
     void restoreEnrichment()
@@ -629,7 +655,10 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
         </div>
       )}
 
-      {/* Pulsante Archivio in cima al pannello */}
+      <BoardPreview lessonId={id} />
+      {boardNotice && <Alert tone={boardNotice.failed ? 'danger' : 'neutral'}>{boardNotice.text}</Alert>}
+
+      {/* Pulsante Archivio */}
       <Button
         variant="outline"
         className="h-auto w-full min-w-0 justify-start gap-3 overflow-hidden py-3"
@@ -996,6 +1025,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
           onRemoveFromText={handleRemoveFromText}
           onDelete={() => setConfirmDelete(true)}
           onInfo={handleInfo}
+          onBoard={() => void handleBoard()}
           onSelectAll={() => setSelectedNames(new Set(imageList.map((i) => i.name)))}
           onClearSelection={() => setSelectedNames(new Set())}
         />
