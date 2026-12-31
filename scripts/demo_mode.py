@@ -215,6 +215,17 @@ def _wait(seconds: float) -> None:
         time.sleep(0.1)
 
 
+def _answer(job_id) -> None:
+    """Il tempo di una risposta dell'IA, oppure l'attesa o l'errore scelti dalla pagina."""
+    from rt.llm.errors import SchemaFailure
+    _wait(_delay())  # prima dell'attesa il segno della lavorazione può non esserci ancora
+    state = _page_state.get() or (_mark(job_id) if job_id else "")
+    if state == "ia-ferma":
+        _wait(HOLD_SECONDS)
+    if state == "ia-errore":
+        raise SchemaFailure("Errore finto della demo: il modello non ha risposto", provider="mock", model="demo")
+
+
 def _held(job_name: str, unit_id, lesson_dir) -> bool:
     folder = os.path.basename(lesson_dir or "")
     if f"{HELD} IN SCALETTA" in folder:
@@ -235,19 +246,14 @@ def patch_llm() -> None:
     """Nel server e nel worker: risposte finte a più unità, lente, ferme o in errore secondo la pagina."""
     from rt.llm.client import LLMClient
     from rt.llm.deferred import current_job_id
-    from rt.llm.errors import SchemaFailure
     original = LLMClient.call_structured
 
     def call(self, *args, **kwargs):
         if not self.force_mock:
             raise RuntimeError("La demo non chiama modelli veri.")
-        job_id = current_job_id()
-        _wait(_delay())  # prima dell'attesa il segno della lavorazione può non esserci ancora
-        state = _page_state.get() or (_mark(job_id) if job_id else "")
-        if state == "ia-ferma" or _held(kwargs.get("job_name") or "", kwargs.get("unit_id"), kwargs.get("lesson_dir")):
+        _answer(current_job_id())
+        if _held(kwargs.get("job_name") or "", kwargs.get("unit_id"), kwargs.get("lesson_dir")):
             _wait(HOLD_SECONDS)
-        if state == "ia-errore":
-            raise SchemaFailure("Errore finto della demo: il modello non ha risposto", provider="mock", model="demo")
         return original(self, *args, **kwargs)
 
     LLMClient.call_structured = call
@@ -264,6 +270,17 @@ def patch_worker() -> None:
         return original(audio_path, date_val, materia_val, argomenti_val)
 
     setup._mock_asr = transcribe
+
+    # Con le risposte finte il ripasso salta il modello: lo stato si applica alla lavorazione intera.
+    from rt.services.worker import Worker
+    run_handler = Worker._run_handler
+
+    def run(self, handler, job, ctx):
+        if job.type.startswith("recall_"):
+            _answer(job.id)
+        return run_handler(self, handler, job, ctx)
+
+    Worker._run_handler = run
 
 
 def start_jobs(base_url: str, token: str) -> None:
@@ -343,6 +360,15 @@ def patch_server() -> None:
     # I trascritti seminati non hanno un file nell'archivio: la lavorazione d'avvio fallirebbe sempre.
     archive_backfill.start_backfill = lambda *args, **kwargs: None
     patch_llm()
+    # Anche le previsioni hanno punteggi finti senza passare dal modello.
+    from rt.services import study_prediction
+    scores = study_prediction._mock_scores
+
+    def predict(*args, **kwargs):
+        _answer(None)
+        return scores(*args, **kwargs)
+
+    study_prediction._mock_scores = predict
     create = api.create_app
     api.create_app = lambda *args, **kwargs: DemoStates(create(*args, **kwargs))
 
