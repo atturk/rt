@@ -176,6 +176,34 @@ describe('StudyNotesPanel', () => {
     }
   })
 
+  it('nella risposta salvata della chat «[1.2]» porta all\'unità nell\'editor; un\'unità sparita resta testo', async () => {
+    const hooks = await import('@/api/hooks')
+    const spy = vi.spyOn(hooks, 'useLessonDocument').mockReturnValue({
+      data: { sections: [{ unit_id: '1.1' }, { unit_id: '1.2' }] },
+    } as unknown as ReturnType<typeof hooks.useLessonDocument>)
+    const note = mockNotes[0]
+    const saved = note.spiegazione_html
+    note.spiegazione_html = '<p>Vedi [1.2] e [4.4].</p>'
+    const handler = vi.fn()
+    window.addEventListener(EDITOR_SCROLL_EVENT, handler)
+    try {
+      renderPanel({ selectedNoteId: 1 })
+      const answer = screen.getByTestId('detail-answer')
+      const cite = await waitFor(() => {
+        const button = answer.querySelector<HTMLButtonElement>('button[data-unit-cite="1.2"]')
+        expect(button).not.toBeNull()
+        return button!
+      })
+      expect(answer.querySelector('[data-missing]')).toHaveTextContent('4.4')
+      fireEvent.click(cite)
+      expect((handler.mock.calls[0][0] as CustomEvent).detail).toEqual({ unitId: '1.2' })
+    } finally {
+      note.spiegazione_html = saved
+      window.removeEventListener(EDITOR_SCROLL_EVENT, handler)
+      spy.mockRestore()
+    }
+  })
+
   it('applies correction in detail view', () => {
     renderPanel({ selectedNoteId: 1 })
 

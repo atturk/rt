@@ -472,6 +472,12 @@ export function SpeedReader({
         onClose()
         return
       }
+      if (key === 'r' && !e.shiftKey) {
+        e.preventDefault()
+        e.stopPropagation()
+        cancelCountdown(); setPlaying(false); setIndex(0); setPieceIndex(0)
+        return
+      }
       if (key === 's' && !e.shiftKey) {
         e.preventDefault()
         e.stopPropagation()
@@ -628,7 +634,7 @@ export function SpeedReader({
                 strokeDasharray={RING} strokeDashoffset={RING * (1 - progress)} />
             </svg>
           } />
-          <RoundButton label="Ricomincia l'unità" icon={RotateCcw} onClick={() => { cancelCountdown(); setPlaying(false); setIndex(0); setPieceIndex(0) }} note="Ricomincia" />
+          <RoundButton label="Ricomincia l'unità · R" icon={RotateCcw} onClick={() => { cancelCountdown(); setPlaying(false); setIndex(0); setPieceIndex(0) }} note="Ricomincia" />
           {!phone && (
             <RoundButton
               label={nextLabel}

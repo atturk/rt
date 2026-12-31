@@ -109,6 +109,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const { audioRef, currentTime, seek } = useLessonAudio()
   const [shortcutPrefs] = usePreference<ShortcutPreferences>('editor.shortcuts', DEFAULT_SHORTCUTS)
   const [predictionInZen] = usePreference('study.previsione-in-zen', true)
+  const [mediaOpen] = usePreference('study.media-aperti', false)
   const [sessionFlag] = usePreference('study.bandierina-sessione', true)
   const [zenPauseCount] = usePreference('study.zen-unita-alla-pausa', true)
   const [zenPauseReady] = usePreference('study.zen-avviso-pausa', true)
@@ -170,6 +171,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const [units, setUnits] = useState<StudyUnit[] | null>(null)
   const reloadUnits = useCallback(() => setUnits(null), [])
   const loaded = study.data && study.data.id === lesson?.id ? study.data : null
+  const chatUnitIds = useMemo(() => loaded?.units.map((u) => u.id), [loaded])
   const settingsQuery = useSettings()
   const customStatuses = useMemo(() => (settingsQuery.data?.stati_studio as CustomStudyStatus[]) ?? [], [settingsQuery.data])
   // Prima unità scelta in automatico: se le impostazioni arrivano dopo, gli stati «Salta in Studio» la correggono.
@@ -354,6 +356,36 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const [hlMode, setHlMode] = useState<HighlightMode>(null)
   const [chatOpen, setChatOpen] = useState(false)
   const [textRoot, setTextRoot] = useState<HTMLElement | null>(null)
+  // Testo selezionato nell'unità mentre la chat è aperta: va con il prossimo messaggio. Resta se il
+  // focus passa alla chat; sparisce con un clic nel testo, con un'altra unità o con la sua ×.
+  const [chatSelection, setChatSelection] = useState<string | null>(null)
+  useEffect(() => {
+    setChatSelection(null)
+    if (!chatOpen || !textRoot) return
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const sel = window.getSelection()
+      if (!sel?.rangeCount) return
+      const range = sel.getRangeAt(0)
+      if (sel.isCollapsed) {
+        if (textRoot.contains(range.startContainer)) setChatSelection(null)
+        return
+      }
+      const inside = clipToRoot(range, textRoot)
+      if (!inside) return
+      const { text, start, end } = sourceOffsets(textRoot, inside)
+      const picked = text.slice(start, end).replace(/\s+/g, ' ').trim()
+      if (picked) setChatSelection(picked)
+    }
+    update()
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update) }
+    document.addEventListener('selectionchange', schedule)
+    return () => {
+      document.removeEventListener('selectionchange', schedule)
+      cancelAnimationFrame(frame)
+    }
+  }, [chatOpen, textRoot])
   const [speedReading, setSpeedReading] = useState(false)
   const [readerMounted, setReaderMounted] = useState(false)
   const [readerSettings, setReaderSettings] = useState(false)
@@ -611,6 +643,25 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     return () => window.removeEventListener('keydown', onKeyDown)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- setAudioPlayerOpen usa solo setState
   }, [phase, studyHasAudio])
+
+  // Con il player aperto, Spazio mette in pausa o fa ripartire l'audio (non nella lettura veloce, che usa Spazio).
+  useEffect(() => {
+    if (phase !== 'lettura' || !audioPlayerOpen || speedReading) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || (e.key !== ' ' && e.code !== 'Space')) return
+      const target = e.target instanceof Element ? e.target : null
+      // Su un pulsante o un campo Spazio fa già il suo lavoro.
+      if (target?.closest('[data-study-chat], input, textarea, select, button, a, [role="button"], [role="slider"], [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]')) return
+      e.preventDefault()
+      if (e.repeat) return
+      const audio = audioRef.current
+      if (!audio) return
+      if (audio.paused) void audio.play().catch(() => {})
+      else audio.pause()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [phase, audioPlayerOpen, speedReading, audioRef])
 
   // B apre le previsioni (la bussola) e, da lì, torna all'unità.
   useEffect(() => {
@@ -1154,6 +1205,15 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
                 lessonId={lesson.id}
                 unitId={unit.id}
                 zen={zenActive}
+                selection={chatSelection}
+                onClearSelection={() => setChatSelection(null)}
+                unitIds={chatUnitIds}
+                onOpenUnit={(unitId) => {
+                  const idx = units.findIndex((u) => u.id === unitId)
+                  // Con lo Studio ristretto a una parte, un'unità fuori parte si apre nello Studio di tutta la lezione.
+                  if (idx >= 0) goToUnit(idx)
+                  else navigate(`/studio/lezione/${lesson.id}?unita=${encodeURIComponent(unitId)}`)
+                }}
                 onClose={() => setChatOpen(false)}
                 onToast={(message) => setToast({ message })}
               />
@@ -1210,6 +1270,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
               onStart={(unitId) => { const at = unitId ? liveUnits.findIndex((u) => u.id === unitId) : -1; goToUnit(at >= 0 ? at : initialStudyUnit(liveUnits, customStatuses)) }} />
           ) : (
           <UnitText
+            mediaOpen={mediaOpen}
             key={`${lesson!.id}-${unit.id}`}
             lessonId={lesson!.id}
             unit={live}
@@ -1637,7 +1698,9 @@ export function ReviewReading({ lessonId, unitId, onBack }: { lessonId: number; 
 }
 
 /** Testo dell'unità: HTML sanificato dall'API, immagini della lezione e formule. */
-export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1, fontFamily, prediction, titleId = 'study-unit-title' }: {
+export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1, fontFamily, prediction, mediaOpen = false, titleId = 'study-unit-title' }: {
+  /** Impostazioni › Media dell'unità sempre aperti: la striscia delle immagini parte aperta. */
+  mediaOpen?: boolean
   /** Previsione fatta sulla prima pagina: si guarda accanto al titolo, non si rifà da qui. */
   prediction?: StudyPrediction
   titleId?: string
@@ -1663,9 +1726,9 @@ export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1
         immagini_sezione_macro: unit.immagini_sezione_macro,
         start_formatted: unit.start_formatted,
       }],
-      { metaBelow: true },
+      { metaBelow: true, open: mediaOpen },
     )
-  }, [unit.html, unit.id, unit.immagini_sezione, unit.immagini_sezione_macro, unit.start_formatted])
+  }, [unit.html, unit.id, unit.immagini_sezione, unit.immagini_sezione_macro, unit.start_formatted, mediaOpen])
   useEffect(() => {
     const root = ref.current
     if (!root) return

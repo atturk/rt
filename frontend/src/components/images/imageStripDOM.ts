@@ -195,7 +195,7 @@ type DocumentImageSection = {
 export function mountDocumentImageStrips(
   root: HTMLElement,
   sections: DocumentImageSection[],
-  options?: { metaBelow?: boolean },
+  options?: { metaBelow?: boolean; open?: boolean },
 ): () => void {
   const cleanups: (() => void)[] = []
   for (const section of sections) {
@@ -342,6 +342,7 @@ export function mountDocumentImageStrips(
     const time = meta.querySelector(':scope > .rt-timecode')
     if (time) time.after(button)
     else meta.prepend(button)
+    if (options?.open) button.click()
     cleanups.push(() => {
       unmountDomTooltip(button)
       slot.querySelectorAll<HTMLElement>('.thumb, .thumb .macro').forEach((el) => unmountDomTooltip(el))

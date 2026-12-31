@@ -1129,6 +1129,7 @@ class StudyChatMessageView(BaseModel):
     error: Optional[str] = None
     saved_note_id: Optional[int] = None
     created_at: Optional[str] = None
+    selection: str = Field("", description="Testo selezionato nella lezione e mandato con il messaggio (solo utente)")
 
 
 class StudyChatSendResponse(BaseModel):

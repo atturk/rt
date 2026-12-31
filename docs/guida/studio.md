@@ -36,7 +36,7 @@ La selezione resta nella lezione aperta. Torna a una sola unità con un clic nel
 
 ## Testo dell'unità
 
-Sotto il titolo c'è il minuto della registrazione in cui comincia l'unità. Se all'unità sono state collocate immagini dei materiali, **Mostra le immagini** (tasto **M**) le apre in una striscia. In fondo all'unità trovi le immagini generate dall'[Arricchimento](/guida/arricchimento). Tasto destro su un'immagine, qui o nel visore, › **Copia immagine** la copia a piena risoluzione. Nel visore basta **⌘C**.
+Sotto il titolo c'è il minuto della registrazione in cui comincia l'unità. Se all'unità sono state collocate immagini dei materiali, **Mostra le immagini** (tasto **M**) le apre in una striscia. Con **Media dell'unità sempre aperti** (**Impostazioni › Aspetto e lettura › Testo dello Studio**) si aprono da sole, anche in modalità zen. In fondo all'unità trovi le immagini generate dall'[Arricchimento](/guida/arricchimento). Tasto destro su un'immagine, qui o nel visore, › **Copia immagine** la copia a piena risoluzione. Nel visore basta **⌘C**.
 
 **+** e **−** cambiano la grandezza del testo, dall'80% al 200%. Font e grandezza di partenza sono in **Impostazioni › Aspetto e lettura › Testo dello Studio**.
 
@@ -66,6 +66,8 @@ Aprendo lo Studio, RT salta le unità **Appresa** e **Ignorata**. Le frecce inve
 - Allega fino a 4 immagini per messaggio: PNG, JPEG, WebP o GIF, al massimo 10 MB l'una.
 - Il microfono detta il messaggio. Lo trascrive il motore di trascrizione di RT.
 - **Invio** invia, **⇧Invio** va a capo.
+- Con la chat aperta, seleziona un pezzo dell'unità: compare sopra il campo e parte con il prossimo messaggio, così chiedi proprio di quello. La **×** o un clic nel testo lo tolgono.
+- Nelle risposte i numeri delle unità tra parentesi, come [2.1], si cliccano e aprono l'unità, anche nei messaggi salvati. Un numero grigio è un'unità che non c'è più nella lezione.
 - Il segnalibro su una risposta la salva in **Dettagli › Messaggi salvati**.
 - Il cestino in alto cancella tutta la chat della lezione.
 - Trascina il bordo sinistro della chat per allargarla o stringerla; RT ricorda la larghezza su questo dispositivo. Doppio clic sul bordo per tornare alla larghezza di partenza.
@@ -103,7 +105,7 @@ In **Impostazioni zen**:
 ## Spostarsi tra le unità
 
 - **←** e **→** passano all'unità precedente o successiva. Su telefono e tablet scorri col dito.
-- Con il player aperto, **←** e **→** spostano l'audio di 5 secondi. Per cambiare unità usa **⌥←** e **⌥→**.
+- Con il player aperto, **←** e **→** spostano l'audio di 5 secondi e **Spazio** lo mette in pausa o lo fa ripartire. Per cambiare unità usa **⌥←** e **⌥→**.
 - Oltre la prima o l'ultima unità compare una linguetta: lezione prima o dopo dello stesso giorno, della stessa materia o dello stesso docente.
 - Con **Il player segue l'unità** acceso (**Impostazioni › Aspetto e lettura › Testo dello Studio**), cambiando unità l'audio salta al suo inizio.
 

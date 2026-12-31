@@ -1,13 +1,24 @@
 # Novità di RT
 
+## 4.3.16b1 — 2026-12-31
+
+### Novità
+- Studio: con il player aperto, Spazio mette in pausa e fa ripartire l'audio.
+- Studio, chat: seleziona un pezzo dell'unità con la chat aperta e compare sopra il campo; parte con il prossimo messaggio, così chiedi proprio di quello.
+- Studio, chat: i numeri delle unità nelle risposte, come [2.1], aprono l'unità, anche nei messaggi salvati.
+- Studio: nuova opzione «Media dell'unità sempre aperti» (spenta): le immagini dell'unità si aprono da sole, anche in modalità zen.
+- Lettura veloce: R ricomincia l'unità.
+- Bussola: mentre scegli la sessione, il suggerimento del mirino dice anche quante unità hai selezionato e quante ne restano da studiare.
+
+### Modifiche
+- Bussola: il titolo dell'unità si allarga in ogni riga senza punteggi e mentre scrivi o registri la previsione; tempo studiato e stima restano su una riga.
+
 ## 4.3.15 — 2026-12-28
 
 Raccoglie le beta da 4.3.15b1 a 4.3.15b7: previsioni e sessioni di studio con pause nella bussola, tempi di studio misurati, lettura veloce rinnovata, chat in modalità zen, più intervalli di pagine per file e domande più precise.
 
 ### Novità
 
-- **Riepilogo a fine ripasso**: rileggi i paragrafi con risposte da rivedere o dubbi aperti sul testo, poi torna alla sessione. Accendilo in Impostazioni › Domande › Ripasso.
-- **Prepara lezioni dal calendario**: abbina le registrazioni alle ore, unisci le parti della stessa lezione e controlla il riepilogo prima di accodare. Se un invio viene rifiutato, riprova con i file esclusi.
 - **Previsioni prima di studiare**: nello Studio una prima pagina con i titoli delle unità, dove scrivi o dici cosa ti aspetti; RT dà copertura, correttezza e attinenza. Si apre da sola quando tutte le unità sono ancora «Da imparare» (Impostazioni › Inizia dalle previsioni). Si può dimenticare una previsione, nasconderla in modalità zen, e i suoi costi compaiono in Costi.
 - **Sessioni e pause nella bussola**: fissa la prossima sessione con due clic sui mirini o con «Sessione da ~45 min»; ogni unità ha la sua stima. A fine sessione la bussola diventa gialla e puoi metterti alla prova, avviare la pausa col conto alla rovescia o saltarla; a fine pausa RT suona e manda un messaggio su Telegram. Con la lezione tutta appresa la bussola diventa verde finché non apri il riepilogo. Una bandierina nella barra delle unità, e in alto a sinistra in modalità zen, dice quante unità mancano alla pausa.
 - **Tempi di studio misurati** nella bussola, nel pannello «i» dei gruppi e in Impostazioni: totale, per lezione e per unità, con l'intervallo di ogni sessione al passaggio del mouse. Il tempo conta anche quando passi ad Anki o a un'altra app con RT accanto. «Usa stime dinamiche» si può spegnere per usare solo la velocità di studio impostata (da 15 a 600 parole al minuto).

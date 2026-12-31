@@ -79,7 +79,8 @@ describe('Sessione nella bussola', () => {
     expect(targets[0]).toHaveAccessibleName('Inizio della sessione')
     fireEvent.click(targets[0])
     expect(screen.getByTestId('study-session-text')).toHaveTextContent('Scegli l’ultima unità della sessione')
-    expect(targets[2]).toHaveAccessibleName('Fine della sessione · ~20 min')
+    expect(targets[1]).toHaveAccessibleName(/^Fine della sessione · ~\d+ min · 2 selezionate · 1 rimanenti$/)
+    expect(targets[2]).toHaveAccessibleName('Fine della sessione · ~20 min · 3 selezionate · 0 rimanenti')
     fireEvent.click(targets[2])
     expect(plan.setSession).toHaveBeenCalledWith({ first: '1.1', last: '2.1', pauseMinutes: 10 })
   })
@@ -153,7 +154,10 @@ describe('Pagina delle previsioni', () => {
   it('scrivi la previsione e confronta manda il testo al server', () => {
     wrap(<StudyPredictions lessonId={1} title="Lezione" units={UNITS} onStart={() => {}} />)
     const row = screen.getAllByTestId('prediction-row')[1]
+    expect(within(row).getByTestId('prediction-actions')).toHaveClass('w-52')
     fireEvent.click(within(row).getByTestId('prediction-write'))
+    // Mentre scrive, la colonna destra lascia lo spazio al titolo.
+    expect(within(row).getByTestId('prediction-actions')).toHaveClass('w-auto')
     fireEvent.change(within(row).getByTestId('prediction-input'), { target: { value: 'pH, bicarbonati' } })
     fireEvent.click(within(row).getByTestId('prediction-submit'))
     expect(state.mutate).toHaveBeenCalledWith({ unitId: '1.2', text: 'pH, bicarbonati', isVoice: false }, expect.anything())
@@ -164,6 +168,9 @@ describe('Pagina delle previsioni', () => {
     wrap(<StudyPredictions lessonId={1} title="Lezione" units={UNITS} onStart={() => {}} />)
     expect(screen.getByTestId('study-predictions-summary')).toHaveTextContent('1 di 2 previste · media 75')
     const row = screen.getAllByTestId('prediction-row')[0]
+    // Gli anelli allargano solo la loro riga: quella senza previsione lascia lo spazio al titolo.
+    expect(within(row).getByTestId('prediction-actions')).toHaveClass('w-[24rem]')
+    expect(within(screen.getAllByTestId('prediction-row')[1]).getByTestId('prediction-actions')).toHaveClass('w-52')
     expect(within(row).getAllByTestId('prediction-score').map(s => s.getAttribute('aria-label'))).toEqual(['Copertura 60', 'Correttezza 90', 'Attinenza 75'])
     expect(screen.queryByTestId('prediction-text')).not.toBeInTheDocument()
     fireEvent.click(within(row).getByTestId('prediction-show'))

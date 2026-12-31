@@ -20,7 +20,7 @@ Una sessione è un tratto di unità da studiare di seguito, senza pause. In fond
 
 | Azione | Come |
 | --- | --- |
-| Fissare la sessione | Clic sul mirino :icona-target: della prima unità, poi su quello dell'ultima. Il suggerimento dice quanto dura. **Esc** annulla. |
+| Fissare la sessione | Clic sul mirino :icona-target: della prima unità, poi su quello dell'ultima. Il suggerimento dice quanto dura, quante unità hai selezionato e quante ne restano da studiare («4 selezionate · 15 rimanenti»; apprese e ignorate non contano). **Esc** annulla. |
 | Sessione veloce | Il mirino :icona-target: in alto a destra, **Sessione da ~45 min**: dalla prima unità da fare, fino a circa 45 minuti. Se ne restano meno, le prende tutte. |
 | Spostare inizio o fine | Con la sessione fissata, clic su un mirino: si sposta il bordo più vicino. |
 | Cominciare | :icona-play: **Inizia la sessione** apre la prima unità da fare. Senza sessione, **Inizia lo studio** apre le unità. |

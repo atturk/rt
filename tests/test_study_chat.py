@@ -308,3 +308,35 @@ def test_study_chat_api_endpoints_and_limits(tmp_path, monkeypatch, rt_db, api_c
     assert api_client.get(f"/api/v1/lessons/{lesson_id}/chat").json() == []
     with read_scope(rt_db) as s:
         assert s.query(StudyChatMessage).filter_by(lesson_id=lesson_id).count() == 0
+
+
+def test_study_chat_selection_goes_to_model_history_and_view(tmp_path, monkeypatch, rt_db, api_client):
+    lesson_dir, lesson_id = _setup_lesson(tmp_path, monkeypatch, api_client)
+    calls = []
+
+    def fake_call(self, **kwargs):
+        calls.append(kwargs)
+        return StudyChatReply(text="Va nel citosol.")
+
+    monkeypatch.setattr(LLMClient, "call_structured", fake_call)
+    res = study_chat_service.send_message(
+        lesson_dir=lesson_dir, lesson_id=lesson_id, text="Dove avviene?", unit_id="1.1",
+        selection="  La glicolisi\n avviene » nel citosol ",
+    )
+    user = res["user_message"]
+    assert user["content"] == "Dove avviene?"
+    assert user["selection"] == "La glicolisi avviene ” nel citosol"
+    assert "«La glicolisi avviene ” nel citosol»" in calls[-1]["prompt"]
+    assert calls[-1]["prompt"].rstrip().endswith("Dove avviene?")
+
+    # Il turno dopo: la selezione resta nella cronologia, così «questa frase» si capisce ancora.
+    study_chat_service.send_message(lesson_dir=lesson_dir, lesson_id=lesson_id, text="E poi?", unit_id="1.1")
+    assert any("La glicolisi avviene" in m["content"] for m in calls[-1]["history"] if m["role"] == "user")
+    assert "Testo selezionato" not in calls[-1]["prompt"]
+    listed = study_chat_service.list_messages(lesson_id)
+    assert [m["selection"] for m in listed if m["role"] == "user"] == ["La glicolisi avviene ” nel citosol", ""]
+
+    # Via API il campo arriva come form.
+    api = api_client.post(f"/api/v1/lessons/{lesson_id}/chat", data={"text": "Perché?", "selection": "piruvato", "mock": "true"})
+    assert api.status_code == 200, api.text
+    assert api.json()["user_message"]["selection"] == "piruvato"

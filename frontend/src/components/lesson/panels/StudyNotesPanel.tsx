@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
@@ -19,6 +19,8 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { formatDateTime } from '@/lib/format'
 import { renderDelimitedMath } from '@/lib/math'
+import { citedUnit, linkUnitCitations } from '@/lib/unitCitations'
+import { useLessonDocument } from '@/api/hooks'
 import { MathText } from '@/components/MathText'
 
 import { EDITOR_SCROLL_EVENT } from '@/lib/lessonPanel'
@@ -44,6 +46,12 @@ export function StudyNotesPanel({
   onGotoUnit,
 }: StudyNotesPanelProps) {
   const { data: notes = [], isLoading } = useStudyNotes(lessonId)
+  // Unità della lezione per le citazioni «[2.1]» delle risposte della chat salvate.
+  const lessonDocument = useLessonDocument(lessonId)
+  const unitIds = useMemo(() => {
+    const sections = lessonDocument.data?.sections
+    return sections ? new Set(sections.map((section) => section.unit_id).filter(Boolean) as string[]) : null
+  }, [lessonDocument.data])
   const applyMutation = useApplyStudyNote(lessonId)
   const deleteMutation = useDeleteStudyNote(lessonId)
 
@@ -167,7 +175,7 @@ export function StudyNotesPanel({
 
         <div>
           <span className="text-meta font-semibold uppercase tracking-wider text-muted-foreground">Risposta</span>
-          <NoteHtml html={activeNote.spiegazione_html} text={answerText} className="rt-document rt-reading rt-chat-md mt-1 text-body leading-relaxed text-foreground [overflow-wrap:anywhere]" testId="detail-answer" />
+          <NoteHtml html={activeNote.spiegazione_html} text={answerText} className="rt-document rt-reading rt-chat-md mt-1 text-body leading-relaxed text-foreground [overflow-wrap:anywhere]" testId="detail-answer" units={unitIds} onOpenUnit={handleGoto} />
         </div>
 
         {fix && (
@@ -400,13 +408,26 @@ export function StudyNotesPanel({
 }
 
 /** Risposta e correzione come nel popup dello Studio: Markdown reso dall'API e formule disegnate. */
-function NoteHtml({ html, text, className, testId }: { html?: string | null; text?: string; className: string; testId?: string }) {
+function NoteHtml({ html, text, className, testId, units, onOpenUnit }: {
+  html?: string | null; text?: string; className: string; testId?: string
+  units?: ReadonlySet<string> | null
+  onOpenUnit?: (unitId: string) => void
+}) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (ref.current) void renderDelimitedMath(ref.current)
-  }, [html, text])
+    const root = ref.current
+    if (!root) return
+    let alive = true
+    void renderDelimitedMath(root).finally(() => { if (alive && units !== undefined) linkUnitCitations(root, units) })
+    return () => { alive = false }
+  }, [html, text, units])
   if (!html) {
     return <div ref={ref} className={`${className} whitespace-pre-wrap`} data-testid={testId}>{text}</div>
   }
-  return <div ref={ref} className={className} data-testid={testId} dangerouslySetInnerHTML={{ __html: html }} />
+  const onClick = (event: MouseEvent<HTMLDivElement>) => {
+    const unitId = citedUnit(event.target)
+    if (unitId && onOpenUnit) onOpenUnit(unitId)
+  }
+  // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- i pulsanti delle citazioni dentro sono focalizzabili
+  return <div ref={ref} className={className} data-testid={testId} onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />
 }

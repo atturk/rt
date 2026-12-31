@@ -183,7 +183,7 @@ describe('lettura veloce', () => {
     expect(screen.getByTestId('speed-reader-before')).not.toBeEmptyDOMElement()
   })
 
-  it('tasti: frasi, velocità, Home, e le frecce non cambiano unità dello Studio', async () => {
+  it('tasti: frasi, velocità, Home e R, e le frecce non cambiano unità dello Studio', async () => {
     await open()
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     expect(screen.getByTestId('speed-reader-word')).toHaveTextContent('Poi,')
@@ -196,6 +196,9 @@ describe('lettura veloce', () => {
     expect(screen.getByText('275')).toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     fireEvent.keyDown(window, { key: 'Home' })
+    expect(screen.getByTestId('speed-reader-word')).toHaveTextContent('Il')
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    fireEvent.keyDown(window, { key: 'r' })
     expect(screen.getByTestId('speed-reader-word')).toHaveTextContent('Il')
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.getByRole('heading', { level: 2, name: '1.1 Primo' })).toBeInTheDocument()
@@ -398,6 +401,43 @@ it('selezione e poi E crea l’evidenziazione nel colore corrente', async () => 
   })))
   expect(text).not.toHaveAttribute('data-hl-mode')
   expect(screen.getByTestId('highlight-pen')).toHaveAttribute('aria-pressed', 'false')
+})
+
+it('con la chat aperta il testo selezionato nell\'unità diventa l\'etichetta della chat; un clic nel testo la toglie', async () => {
+  renderStudy()
+  await waitFor(() => expect(screen.getByTestId('study-text')).toBeInTheDocument())
+  fireEvent.keyDown(window, { key: 'c' })
+  await screen.findByTestId('study-chat-panel')
+  expect(screen.queryByTestId('study-chat-selection')).not.toBeInTheDocument()
+
+  const text = screen.getByTestId('study-text')
+  const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT)
+  let node = walker.nextNode()
+  while (node && (node.textContent ?? '').trim().length < 8) node = walker.nextNode()
+  expect(node).toBeTruthy()
+  const range = document.createRange()
+  range.setStart(node!, 0)
+  range.setEnd(node!, 8)
+  const sel = window.getSelection()!
+  sel.removeAllRanges()
+  sel.addRange(range)
+  document.dispatchEvent(new Event('selectionchange'))
+  const chip = await screen.findByTestId('study-chat-selection')
+  expect(chip).toHaveTextContent((node!.textContent ?? '').slice(0, 8).trim())
+
+  // Il focus nella chat non toglie l'etichetta
+  screen.getByTestId('study-chat-input').focus()
+  document.dispatchEvent(new Event('selectionchange'))
+  await new Promise(r => setTimeout(r, 50))
+  expect(screen.getByTestId('study-chat-selection')).toBeInTheDocument()
+
+  // Un clic nel testo (selezione vuota) la toglie
+  const collapsed = document.createRange()
+  collapsed.setStart(node!, 2)
+  sel.removeAllRanges()
+  sel.addRange(collapsed)
+  document.dispatchEvent(new Event('selectionchange'))
+  await waitFor(() => expect(screen.queryByTestId('study-chat-selection')).not.toBeInTheDocument())
 })
 
 it('il pulsante Chat e il tasto C aprono/chiudono il pannello, anche in zen; la lettura veloce lo nasconde e ripristina', async () => {

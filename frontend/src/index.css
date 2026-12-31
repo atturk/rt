@@ -1545,3 +1545,9 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
   font: 500 var(--size-meta) / 1.5 var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
+
+/* Citazioni delle unità nelle risposte della chat e nei messaggi salvati (lib/unitCitations.ts). */
+.rt-unit-cite { display: inline; padding: 0 0.05em; border-radius: 4px; font: inherit; color: var(--link); text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+button.rt-unit-cite:hover { background: var(--muted); text-decoration-style: solid; }
+button.rt-unit-cite:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.rt-unit-cite[data-missing] { color: var(--muted-foreground); text-decoration: none; cursor: help; opacity: 0.7; }
