@@ -46,6 +46,8 @@ test('graffetta: immagine dal testo alla sezione, persistenza e Studio', async (
     await expect(page.locator('.rt-unit-images-section .thumb')).toBeVisible()
     // Clic destro sulla miniatura: copia l'immagine intera negli appunti.
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    // Prima lo scorrimento fino alla miniatura: se arriva dopo il clic, il menu si chiude perché l'immagine si è spostata.
+    await page.locator('.rt-unit-images-section .thumb img').hover()
     await page.locator('.rt-unit-images-section .thumb img').click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Copia immagine' }).click()
     await expect(page.getByTestId('image-copied')).toHaveText('Immagine copiata')

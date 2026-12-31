@@ -1199,7 +1199,9 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   )
 
   const rsvpActions = <div className="flex items-center gap-1">
-    <IconButton label="Torna allo Studio · L" icon={BookOpen} onClick={backToText} />
+    <IconButton label="Torna allo Studio · L" icon={BookOpen} onClick={backToText}
+      // Ha il fuoco appena si apre: Esc deve uscire subito, anche se il mouse ne mostra il suggerimento.
+      onKeyDown={(e) => { if (e.key === 'Escape' && !readerSettings) { e.preventDefault(); e.stopPropagation(); backToText() } }} />
     <IconButton
       label="Domande su questa unità · D"
       icon={Brain}
