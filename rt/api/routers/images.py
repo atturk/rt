@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from rt.api import schemas
 from rt.api.deps import Actor, LessonDir
 from rt.api.errors import ApiError
+from rt.core.portable import replace_file
 from rt.storage import fs
 
 router = APIRouter(tags=["immagini"])
@@ -475,7 +476,7 @@ def get_image(lesson_id: int, name: str, lesson_dir: LessonDir, _actor: Actor, m
         try:
             with os.fdopen(fd, "wb") as cf:
                 cf.write(final_bytes)
-            os.replace(tmp_path, cache_path)
+            replace_file(tmp_path, cache_path)
         finally:
             with suppress(FileNotFoundError):
                 os.unlink(tmp_path)

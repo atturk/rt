@@ -118,8 +118,10 @@ def test_concurrent_thumbnail_cache_misses(ws, tmp_path, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from pathlib import Path
     from threading import Barrier
+    from types import SimpleNamespace
 
     from rt.api.routers.images import get_image
+    from rt.core import portable
     from rt.pipeline.add_images import get_images_dir
     from rt.storage import fs
 
@@ -130,12 +132,16 @@ def test_concurrent_thumbnail_cache_misses(ws, tmp_path, monkeypatch):
     cache = Path(fs.data_dir()) / "cache" / "pdf-images"
     ready = Barrier(2)
     replace = os.replace
+    tried = set()
 
     def publish(src, dst):
-        if Path(dst).parent == cache:
-            ready.wait(timeout=5)
+        if Path(dst).parent == cache and src not in tried:
+            tried.add(src)
+            if ready.wait(timeout=5) == 0:  # Windows: un'altra richiesta sta sostituendo lo stesso file
+                raise PermissionError(5, "Access is denied")
         replace(src, dst)
 
+    monkeypatch.setattr(portable, "sys", SimpleNamespace(platform="win32"))
     monkeypatch.setattr(os, "replace", publish)
     with ThreadPoolExecutor(max_workers=2) as pool:
         requests = [pool.submit(get_image, 1, source.name, lesson, None, 12) for _ in range(2)]
