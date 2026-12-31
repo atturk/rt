@@ -1,5 +1,18 @@
 # Novità di RT
 
+## 4.3.16b1 — 2026-12-31
+
+### Novità
+- Studio: con il player aperto, Spazio mette in pausa e fa ripartire l'audio.
+- Studio, chat: seleziona un pezzo dell'unità con la chat aperta e compare sopra il campo; parte con il prossimo messaggio, così chiedi proprio di quello.
+- Studio, chat: i numeri delle unità nelle risposte, come [2.1], aprono l'unità, anche nei messaggi salvati.
+- Studio: nuova opzione «Media dell'unità sempre aperti» (spenta): le immagini dell'unità si aprono da sole, anche in modalità zen.
+- Lettura veloce: R ricomincia l'unità.
+- Bussola: mentre scegli la sessione, il suggerimento del mirino dice anche quante unità hai selezionato e quante ne restano da studiare.
+
+### Modifiche
+- Bussola: il titolo dell'unità si allarga in ogni riga senza punteggi e mentre scrivi o registri la previsione; tempo studiato e stima restano su una riga.
+
 ## 4.3.15 — 2026-12-28
 
 Raccoglie le beta da 4.3.15b1 a 4.3.15b7: previsioni e sessioni di studio con pause nella bussola, tempi di studio misurati, lettura veloce rinnovata, chat in modalità zen, più intervalli di pagine per file e domande più precise.
