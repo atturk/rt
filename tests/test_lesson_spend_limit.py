@@ -18,6 +18,9 @@ def spend_job(api_client, rt_db, tmp_path, monkeypatch):
     lesson_dir = _seed_review_lesson(tmp_path)
     queue = DbJobQueue(rt_db)
     provider = _FakeBatchProvider()
+    # requests.post è finto e i test ne contano le chiamate: le notifiche di Telegram, che conftest
+    # tiene accese, partono se un test precedente ha già caricato i loro gestori.
+    monkeypatch.setenv("RT_TELEGRAM_ENABLED", "0")
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
     monkeypatch.setattr("rt.llm.client.get_provider", lambda _: provider)
     monkeypatch.setattr("rt.llm.providers.get_provider", lambda _: provider)
