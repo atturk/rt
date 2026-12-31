@@ -377,3 +377,26 @@ def test_rt_update_recomputes_the_vetrina(tmp_path, monkeypatch, rt_db, counted)
     monkeypatch.setattr("rt.core.version.get_current_version", lambda root: "4.3.9b3")
     lesson_service.list_lessons()
     assert len(counted) == 1
+
+
+def test_lesson_deleted_while_listing_does_not_fail(tmp_path, monkeypatch, rt_db):
+    """Il riepilogo di una lezione sparita durante il ricalcolo non si salva (vincolo di chiave esterna)."""
+    from sqlalchemy import delete, select
+    from rt.db.engine import get_database
+    from rt.db.models import Lesson, LessonSummaryCache
+    from rt.db.session import read_scope, session_scope
+
+    make_lesson(isolated_workspace(tmp_path, monkeypatch))
+    lesson_service.clear_summary_cache()
+    real = lesson_service._lesson_summary
+
+    def summary_then_delete(lesson_id, lesson_dir):
+        result = real(lesson_id, lesson_dir)
+        with session_scope(get_database()) as session:
+            session.execute(delete(Lesson).where(Lesson.id == lesson_id))
+        return result
+
+    monkeypatch.setattr(lesson_service, "_lesson_summary", summary_then_delete)
+    lesson_service.list_lessons()
+    with read_scope(get_database()) as session:
+        assert session.scalars(select(LessonSummaryCache.lesson_id)).all() == []

@@ -1,5 +1,21 @@
 # Novità di RT
 
+## 4.3.16b2 — 2026-12-31
+
+### Novità
+- Lezioni: «Ripasso di oggi» raccoglie le domande in scadenza, anche di lezioni diverse; puoi filtrare per materia o rimandare a domani. Si spegne in Impostazioni › Domande.
+- Calendario: «Prepara lezioni» abbina più registrazioni alle ore, unisce le parti della stessa lezione e mostra un riepilogo prima di accodare.
+- Verifica: «Confronta testo e fonte» mostra il passaggio accanto alla pagina citata.
+- Ripasso: riepilogo a fine sessione con le risposte da rivedere e i dubbi aperti sul testo (spento; Impostazioni › Domande › Ripasso).
+- Impostazioni: soglia di spesa per lezione. RT si ferma e chiede conferma prima di superarla.
+
+### Modifiche
+- Backup: RT controlla la copia prima di ripristinarla e, se è danneggiata, non tocca i dati attuali.
+- Verifica: se il registro delle decisioni è illeggibile RT si ferma e lo dice, senza sovrascriverlo.
+- Lavorazioni: importazioni interrotte, lotti batch e «Riprova» riprendono senza rifare o perdere il lavoro.
+- Telefono e tastiera: comandi, titoli e messaggi d'errore sistemati in Lezioni, Studio, Archivio, Calendario e Impostazioni.
+- Lezioni: eliminare una lezione mentre l'elenco si aggiorna non dà più errore.
+
 ## 4.3.16b1 — 2026-12-31
 
 ### Novità

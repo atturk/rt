@@ -616,7 +616,11 @@ def _cached_summaries(ids: Dict[str, int], *, prune: bool = True, populate_cache
         from rt.db.models import LessonSummaryCache
         from rt.db.session import session_scope
         with session_scope(_require_db()) as session:
+            # Una lezione può essere eliminata mentre l'elenco si ricalcola: la sua riga violerebbe la FK.
+            alive = set(session.scalars(select(Lesson.id).where(Lesson.id.in_([row[0] for row in to_persist]))))
             for lid, fp, sch, summ in to_persist:
+                if lid not in alive:
+                    continue
                 session.merge(LessonSummaryCache(lesson_id=lid, fingerprint=fp, schema=sch, summary=summ))
             if prune:
                 if fingerprints:
