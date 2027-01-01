@@ -48,7 +48,7 @@ Sotto il titolo c'è il minuto della registrazione in cui comincia l'unità. Se 
 
 **⇧M** divide la finestra: sopra le immagini o la lavagna, sotto il testo. Di nuovo **⇧M**, oppure **Esc**, chiude. Cosa si apre e dove, sopra o a destra, si sceglie con **Vista divisa** e **Posizione della vista divisa** nelle [impostazioni](#impostazioni-dello-studio).
 
-Nella barra nera scegli cosa mostrare: **Media dell'unità**, **Media della lezione** o **Lavagna**, il foglio dove scrivere e raccogliere le immagini. Per la lavagna leggi la sua [pagina](/guida/lavagna).
+Nella barra del riquadro scegli cosa mostrare: **Media dell'unità**, **Media della lezione** o **Lavagna**, il foglio dove scrivere e raccogliere le immagini. Per la lavagna leggi la sua [pagina](/guida/lavagna).
 
 - Con i media aperti, un clic su un'immagine del testo la mostra lì.
 - Trascina il bordo per cambiare lo spazio.

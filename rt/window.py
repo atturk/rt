@@ -405,63 +405,17 @@ def _guide_route_to_percorso(route: str) -> str:
     return clean
 
 
-def _guide_window_position(main_window, webview_mod, guide_width: int = 460) -> dict:
-    """Posiziona la guida accanto al bordo destro della finestra principale se c'è spazio sullo schermo."""
-    if main_window is None:
-        return {}
-    wx = getattr(main_window, "x", None)
-    wy = getattr(main_window, "y", None)
-    ww = getattr(main_window, "width", None)
-    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (wx, wy, ww)):
-        return {}
-    screens = getattr(webview_mod, "screens", None)
-    if not isinstance(screens, (list, tuple)) or not screens:
-        return {}
-    target_x = int(wx) + int(ww) + 12
-    target_y = int(wy)
-    mid_x = int(wx) + int(ww) / 2
-    mid_y = int(wy) + 50
-    chosen = None
-    for scr in screens:
-        sw = getattr(scr, "width", None)
-        sh = getattr(scr, "height", None)
-        if not isinstance(sw, (int, float)) or isinstance(sw, bool):
-            continue
-        sx = getattr(scr, "x", 0)
-        sy = getattr(scr, "y", 0)
-        sx = int(sx) if isinstance(sx, (int, float)) and not isinstance(sx, bool) else 0
-        sy = int(sy) if isinstance(sy, (int, float)) and not isinstance(sy, bool) else 0
-        sh_val = int(sh) if isinstance(sh, (int, float)) and not isinstance(sh, bool) else None
-        if sx <= mid_x < sx + sw and (sh_val is None or sy <= mid_y < sy + sh_val):
-            chosen = (sx, sy, int(sw))
-            break
-    if chosen is None:
-        scr = screens[0]
-        sw = getattr(scr, "width", None)
-        if not isinstance(sw, (int, float)) or isinstance(sw, bool):
-            return {}
-        sx = getattr(scr, "x", 0)
-        sy = getattr(scr, "y", 0)
-        sx = int(sx) if isinstance(sx, (int, float)) and not isinstance(sx, bool) else 0
-        sy = int(sy) if isinstance(sy, (int, float)) and not isinstance(sy, bool) else 0
-        chosen = (sx, sy, int(sw))
-    sx, sy, sw = chosen
-    if target_x + guide_width <= sx + sw:
-        return {"x": target_x, "y": max(sy, target_y)}
-    return {}
-
-
-def _show_guide_window(guide_win) -> None:
+def _show_side_window(win, title: str) -> None:
     if sys.platform == "win32":
         threading.Thread(
             target=_bring_to_front_windows,
-            args=(guide_win,),
-            kwargs={"title": "Guida di RT"},
-            name="rt-guide-front",
+            args=(win,),
+            kwargs={"title": title},
+            name="rt-window-front",
             daemon=True,
         ).start()
         return
-    fn = getattr(guide_win, "show", None)
+    fn = getattr(win, "show", None)
     if callable(fn):
         try:
             fn()
@@ -488,10 +442,142 @@ def _destroy_guide_window() -> None:
             pass
 
 
+# ---- Lavagna in una finestra separata, per un secondo monitor
+
+BOARD_TITLE = "Lavagna · RT"
+BOARD_SIZE = (1000, 720)
+BOARD_MIN_SIZE = (420, 360)
+_board_window = None
+_board_lesson = None
+_board_lock = threading.Lock()
+_MAIN_ROUTE_RE = re.compile(r"\A/(?:studio/lezione/\d+(?:\?unita=[\w.%-]+)?|lezioni/\d+)\Z", re.ASCII)
+
+
+def _board_place_path() -> str:
+    return os.path.join(paths.data_dir(), "finestra-lavagna.json")
+
+
+def _numbers(*values) -> bool:
+    return all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values)
+
+
+def _screens(webview_mod) -> list:
+    """Gli schermi di pywebview. `webview.screens` è un proxy, non una lista: un controllo con isinstance lo scarta."""
+    try:
+        return list(webview_mod.screens)
+    except Exception:  # noqa: BLE001 - senza schermi la finestra si apre comunque, al centro
+        return []
+
+
+def _screen_rects(webview_mod) -> list[tuple]:
+    """Schermi come (x, y, larghezza, altezza), con y verso il basso dallo schermo principale: su Mac l'origine è in basso."""
+    rects = [(s.x, s.y, s.width, s.height) for s in _screens(webview_mod)]
+    if sys.platform == "darwin" and rects:
+        top = rects[0][3]
+        rects = [(x, top - y - h, w, h) for x, y, w, h in rects]
+    return rects
+
+
+def _contains(rect: tuple, x: float, y: float) -> bool:
+    return rect[0] <= x < rect[0] + rect[2] and rect[1] <= y < rect[1] + rect[3]
+
+
+def _guide_window_position(main_window, webview_mod, width: int, height: int) -> dict:
+    """La guida accanto al bordo destro di RT, se su quello schermo c'è spazio; altrimenti decide il sistema."""
+    x, y, main_width = (getattr(main_window, k, None) for k in ("x", "y", "width"))
+    if not _numbers(x, y, main_width):
+        return {}
+    screen = next((r for r in _screen_rects(webview_mod) if _contains(r, x + main_width / 2, y + 50)), None)
+    left = int(x + main_width) + 12
+    if screen is None or left + width > screen[0] + screen[2]:
+        return {}
+    top = int(max(screen[1], min(y, screen[1] + screen[3] - height)))
+    return {"x": left, "y": top, "screen": _screens(webview_mod)[0]}  # su Mac x e y partono dallo schermo indicato
+
+
+def _board_place(main_window, webview_mod) -> dict:
+    """Dov'era l'ultima volta, se quello schermo c'è ancora; altrimenti sul secondo monitor, se collegato."""
+    rects = _screen_rects(webview_mod)
+    try:
+        with open(_board_place_path(), encoding="utf-8") as f:
+            saved = json.load(f)
+        x, y, width, height = (int(saved[k]) for k in ("x", "y", "width", "height"))
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    else:
+        size = {"width": max(BOARD_MIN_SIZE[0], width), "height": max(BOARD_MIN_SIZE[1], height)}
+        # Si deve poter afferrare la barra del titolo.
+        return {**size, "x": x, "y": y} if any(_contains(r, x + width / 2, y + 15) for r in rects) else size
+    size = {"width": BOARD_SIZE[0], "height": BOARD_SIZE[1]}
+    mx, my, mw = (getattr(main_window, k, None) for k in ("x", "y", "width"))
+    if len(rects) > 1 and _numbers(mx, my, mw):
+        other = next((r for r in rects if not _contains(r, mx + mw / 2, my + 50)), None)
+        if other:
+            width, height = (min(a, int(b * 0.9)) for a, b in zip(BOARD_SIZE, other[2:]))
+            return {"width": width, "height": height,
+                    "x": int(other[0] + (other[2] - width) / 2), "y": int(other[1] + (other[3] - height) / 2)}
+    return size
+
+
+def _save_board_place(win) -> None:
+    try:
+        place = {k: getattr(win, k) for k in ("x", "y", "width", "height")}
+        # Ridotta a icona su Windows: sta a -32000, non è una posizione da ricordare.
+        if not _numbers(*place.values()) or min(place["x"], place["y"]) <= -32000:
+            return
+        path = _board_place_path()
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(place, f)
+        os.replace(path + ".tmp", path)
+    except Exception as exc:
+        _log(f"Posizione della lavagna non salvata: {exc}")
+
+
+def _clear_board_window(win) -> None:
+    global _board_window, _board_lesson
+    with _board_lock:
+        if _board_window is win:
+            _board_window = _board_lesson = None
+
+
+def _destroy_side_windows() -> None:
+    """Guida e lavagna si chiudono insieme a RT."""
+    global _board_window, _board_lesson
+    _destroy_guide_window()
+    with _board_lock:
+        win = _board_window
+        _board_window = _board_lesson = None
+    if win is not None:
+        _save_board_place(win)
+        try:
+            win.destroy()
+        except Exception:
+            pass
+
+
+class BoardWindowApi:
+    """Quello che può fare la finestra della lavagna. Non è DesktopApi: notifiche, file aperti e numero
+    nel Dock restano alla finestra principale, altrimenti arriverebbero due volte."""
+    def __init__(self, desktop: "DesktopApi"):
+        self._desktop = desktop
+
+    def apri_guida(self, percorso: str = "") -> dict:
+        return self._desktop.apri_guida(percorso)
+
+    def apri_in_rt(self, percorso: str) -> dict:
+        """Apre Studio o lezione nella finestra principale e la porta davanti."""
+        main = self._desktop._window
+        if not isinstance(percorso, str) or not _MAIN_ROUTE_RE.match(percorso) or main is None:
+            return {"errore": "Pagina non valida."}
+        _navigate_to(main, self._desktop._resolved_base_url(), percorso)
+        _show_side_window(main, "RT")
+        return {"ok": True}
+
+
 def _destroy_window(window) -> None:
     global _programmatic_close
     _programmatic_close = True
-    _destroy_guide_window()
+    _destroy_side_windows()
     window.destroy()
 
 
@@ -688,7 +774,7 @@ class DesktopApi:
                     "zoomable": True,
                     "js_api": self,
                 }
-                kwargs.update(_guide_window_position(self._window, webview, guide_width=460))
+                kwargs.update(_guide_window_position(self._window, webview, kwargs["width"], kwargs["height"]))
                 if sys.platform == "win32":
                     ico_path = os.path.join(paths.project_root(), "rt.ico")
                     if os.path.isfile(ico_path):
@@ -703,8 +789,45 @@ class DesktopApi:
                 _guide_window = win
                 return {"ok": True}
         _navigate_to(existing, base, target_route)
-        _show_guide_window(existing)
+        _show_side_window(existing, "Guida di RT")
         return {"ok": True}
+
+    def apri_lavagna(self, lesson_id: int) -> dict:
+        """Apre la lavagna della lezione in una finestra separata; se c'è già, passa a quella lezione."""
+        global _board_window, _board_lesson
+        if not isinstance(lesson_id, int) or isinstance(lesson_id, bool) or lesson_id < 1:
+            return {"errore": "Lezione non valida."}
+        base = self._resolved_base_url()
+        if not base:
+            return {"errore": "Indirizzo locale non ancora disponibile."}
+        with _board_lock:
+            existing = _board_window
+            if existing is None:
+                import webview
+                kwargs = _board_place(self._window, webview)
+                if "x" in kwargs and (screens := _screens(webview)):
+                    kwargs["screen"] = screens[0]  # su Mac x e y partono dallo schermo indicato
+                win = webview.create_window(BOARD_TITLE, f"{base}/lavagna/{lesson_id}", min_size=BOARD_MIN_SIZE,
+                                            text_select=True, js_api=BoardWindowApi(self), **kwargs)
+                win.events.closing += lambda: _save_board_place(win)
+                win.events.closed += lambda: _clear_board_window(win)
+                _board_window, _board_lesson = win, lesson_id
+                return {"ok": True}
+        self.segui_lavagna(lesson_id)
+        _show_side_window(existing, BOARD_TITLE)
+        return {"ok": True}
+
+    def segui_lavagna(self, lesson_id: int) -> None:
+        """Lo Studio ha aperto un'altra lezione: la finestra della lavagna, se c'è, la segue."""
+        global _board_lesson
+        if not isinstance(lesson_id, int) or isinstance(lesson_id, bool) or lesson_id < 1:
+            return
+        with _board_lock:
+            win = _board_window
+            if win is None or _board_lesson == lesson_id:
+                return
+            _board_lesson = lesson_id
+        _navigate_to(win, self._resolved_base_url(), f"/lavagna/{lesson_id}")
 
     def badge(self, count: int) -> None:
         from rt import window_signals
@@ -2341,7 +2464,7 @@ def _run_window(
 
         def closing():
             if _programmatic_close:
-                _destroy_guide_window()
+                _destroy_side_windows()
                 return True
             if sys.platform == "win32":
                 try:
@@ -2353,7 +2476,7 @@ def _run_window(
                     pass
             allow = _allow_quit_close(window, api._base_url or (base_url or ""))
             if allow:
-                _destroy_guide_window()
+                _destroy_side_windows()
             return allow
 
         window.events.loaded += loaded
@@ -2480,7 +2603,7 @@ def _run_window(
             webbrowser.open(f"{fallback_base.rstrip('/')}/login?code={auth.create_login_code()}")
         return 0
     finally:
-        _destroy_guide_window()
+        _destroy_side_windows()
         stop_watcher.set()
         wake_watcher.set()
         if cleanup_signal is not None:

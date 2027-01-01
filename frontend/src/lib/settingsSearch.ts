@@ -152,7 +152,7 @@ export const SCREEN_ENTRIES: ScreenEntry[] = [
     ['Valutazione', 'subito alla fine'], ['Corretta da', 'soglia percentuale voto risposta'], ['Conferma prima di eliminare', 'cancella popup'],
   ]),
   ...screen('archivio', [
-    ['Vista', 'elenco griglia'], ['Miniature', 'anteprime grandi piccole'], ['Pagine e peso', 'dimensione file'], ['Raggruppa per', 'lezione tipo'], ['Ordina per', 'data nome peso'], ['Mostra «Da continuare»'],
+    ['Vista', 'elenco griglia'], ['Miniature', 'anteprime grandi piccole'], ['Pagine e peso', 'dimensione file'], ['Raggruppa per', 'lezione tipo'], ['Ordina per', 'data nome peso'], ['Mostra «Da continuare»'], ['Mostra «Lavagne»', 'lavagne disegni in primo piano'],
   ]),
   ...screen('calendario', [
     ['Inizia alle', 'orario ore'], ['Finisce alle', 'orario ore'], ['Giorni nel calendario', 'sabato domenica settimana'], ['Docente', 'professore'], ['Ore annullate'], ['Orario del calendario', 'importa esporta settimana tipo rtcal'],

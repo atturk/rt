@@ -22,6 +22,8 @@ const SHAPE_WIDTH = 1
 /** Sotto questa larghezza accanto agli strumenti non c'è posto per altri pulsanti. */
 const NARROW = 1000
 const PANEL_KEY = 'rt-device:lavagna-pannello'
+/** Un'interruzione più breve di così non merita un avviso. */
+const WARN_AFTER_MS = 2000
 const NO_PANEL = new Set(['selection', 'eraser', 'hand', 'laser', 'frame', 'image', 'embeddable'])
 
 export type BoardProps = {
@@ -34,6 +36,8 @@ export type BoardProps = {
   lessonMedia: BoardMedia[] | null
   onOpenUnit?: (unit: string) => void
   onStatus?: (status: BoardStatus, devices: number) => void
+  /** Nello Studio si è aperta un'altra unità. */
+  onUnit?: () => void
   topRight?: ReactNode
 }
 
@@ -51,13 +55,14 @@ function draggedLessonImage(data: DataTransfer | null): string | null {
   }
 }
 
-export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, onOpenUnit, onStatus, topRight }: BoardProps) {
+export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, onOpenUnit, onStatus, onUnit, topRight }: BoardProps) {
   const root = useRef<HTMLDivElement>(null)
   const [api, setApi] = useState<BoardApi | null>(null)
   const sync = useRef<BoardSync | null>(null)
   const latest = useRef<readonly ExcalidrawElement[]>([])
   const seen = useRef(new Set<string>())
   const widths = useRef({ pen: PEN_WIDTH, shape: SHAPE_WIDTH, tool: 'selection' as string })
+  const [offline, setOffline] = useState(false)
   const [menu, setMenu] = useState<{ left: number; top: number; up: boolean } | null>(null)
   const [picker, setPicker] = useState<'unit' | 'lesson' | null>(null)
   const [busy, setBusy] = useState(false)
@@ -65,7 +70,8 @@ export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, o
   const [styled, setStyled] = useState(false)
   const [panel, setPanel] = useState(() => mode === 'page' || localStorage.getItem(PANEL_KEY) === 'aperto')
   const statusRef = useRef(onStatus)
-  useEffect(() => { statusRef.current = onStatus })
+  const unitRef = useRef(onUnit)
+  useEffect(() => { statusRef.current = onStatus; unitRef.current = onUnit })
 
   const initialData = useMemo(() => {
     const view = readView(lessonId)
@@ -80,6 +86,11 @@ export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, o
     if (!api) return
     const status = { value: 'connecting' as BoardStatus, devices: 1 }
     const report = () => statusRef.current?.(status.value, status.devices)
+    let warning: ReturnType<typeof setTimeout> | undefined
+    const warn = () => {
+      if (status.value === 'offline') warning ??= setTimeout(() => setOffline(true), WARN_AFTER_MS)
+      else { clearTimeout(warning); warning = undefined; setOffline(false) }
+    }
     const current = new BoardSync(lessonId, {
       // Smontando la pagina Excalidraw svuota la scena: si salva l'ultima vista.
       elements: () => { const now = api.getSceneElementsIncludingDeleted(); return now.length ? now : latest.current },
@@ -92,7 +103,8 @@ export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, o
       },
       addFiles: (files) => api.addFiles(files),
     }, {
-      status: (value) => { status.value = value; report() },
+      status: (value) => { status.value = value; report(); warn() },
+      unit: () => unitRef.current?.(),
       devices: (count) => { status.devices = count; report() },
       scene: () => {
         const elements = api.getSceneElements()
@@ -102,7 +114,7 @@ export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, o
     })
     sync.current = current
     current.start()
-    return () => { current.stop(); sync.current = null }
+    return () => { clearTimeout(warning); current.stop(); sync.current = null }
   }, [api, lessonId])
 
   const add = useCallback(async (load: () => Promise<{ pictures: Picture[]; failed: number }>, at?: { x: number; y: number }) => {
@@ -300,6 +312,12 @@ export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, o
           <MainMenu.DefaultItems.ChangeCanvasBackground />
         </MainMenu>
       </Excalidraw>
+      {offline && (
+        <div role="alert" className="rt-board-island rt-board-offline" data-testid="board-offline">
+          <span>Computer non raggiungibile: le modifiche partono quando torna</span>
+          <button type="button" className="rt-board-text" onClick={() => sync.current?.connect()}>Riprova</button>
+        </div>
+      )}
       {styled && (
         <div className="rt-board-island rt-board-panel-toggle">
           <BoardButton label="Colori e spessore" icon={StyleIcon} aria-pressed={panel} data-testid="board-panel-toggle" onClick={togglePanel} />

@@ -1,8 +1,8 @@
 # Lavagna
 
-Un foglio senza bordi per ogni lezione: ci scrivi, disegni e metti le immagini mentre studi. Si apre dallo [Studio](/guida/studio), dal pannello [Arricchimento](/guida/arricchimento) o dall'iPad.
+Un foglio senza bordi per ogni lezione: ci scrivi, disegni e metti le immagini mentre studi. Si apre dallo [Studio](/guida/studio), dal pannello [Arricchimento](/guida/arricchimento) o da un tablet o telefono.
 
-Nello Studio premi **⇧M**, poi **Lavagna** nella barra nera. RT ricorda la scelta: la volta dopo ⇧M la apre subito. Per aprire sempre la stessa cosa scegli **Vista divisa** nelle [impostazioni dello Studio](/guida/studio#impostazioni-dello-studio).
+Nello Studio premi **⇧M**, poi **Lavagna** nella barra del riquadro. RT ricorda la scelta: la volta dopo ⇧M la apre subito. Per aprire sempre la stessa cosa scegli **Vista divisa** nelle [impostazioni dello Studio](/guida/studio#impostazioni-dello-studio).
 
 La lavagna si salva da sola. È la stessa per tutte le unità della lezione.
 
@@ -10,12 +10,23 @@ La lavagna si salva da sola. È la stessa per tutte le unità della lezione.
 
 | Pulsante | Cosa fa |
 | --- | --- |
-| **Media dell'unità**, **Media della lezione**, **Lavagna** | Cambiano cosa mostra il riquadro |
-| **Apri sull'iPad** | Mostra il QR da inquadrare |
+| **Media dell'unità**, **Media della lezione**, **Lavagna** | Cambiano cosa mostra il riquadro. Il primo è spento se l'unità non ha media |
+| **Apri su un altro dispositivo** | Mostra il QR da inquadrare |
+| **Apri in una finestra** | Sposta la lavagna in una finestra a parte, comoda su un secondo monitor |
 | **Schermo intero** | La lavagna copre tutta la finestra |
 | **Lavagna a destra** / **Lavagna sopra** | Sposta il riquadro |
 
-Il pallino è verde quando la lavagna è collegata e salva, rosso quando il computer non risponde. Quello che disegni con il pallino rosso resta nella pagina e parte appena torna verde: non chiuderla prima. Il numero accanto conta i dispositivi che la stanno guardando.
+In modalità zen gli stessi pulsanti stanno in basso, sul foglio. **Apri su un altro dispositivo** compare a schermo intero.
+
+Il pallino è verde quando la lavagna è collegata e salva, rosso quando il computer non risponde. Il numero accanto conta i dispositivi che la stanno guardando.
+
+## Finestra separata
+
+La finestra mostra la lavagna della lezione aperta nello Studio e cambia con lei. I media dell'unità seguono l'unità che stai leggendo.
+
+Con un secondo monitor si apre lì; poi RT ricorda dove la metti e quanto è grande. **Apri lo Studio** e **Apri la lezione** agiscono sulla finestra principale. Chiudendo RT si chiude anche lei.
+
+Se usi RT nel browser, si apre in una scheda.
 
 ## Strumenti
 
@@ -80,17 +91,25 @@ Quello che scrivi sopra un'immagine la segue quando la sposti o la ingrandisci. 
 
 Serve internet, e ogni dispositivo riproduce il video per conto suo.
 
-## Lavagna sull'iPad
+## Lavagna su un altro dispositivo
 
-1. Nello Studio, sulla lavagna, premi **Apri sull'iPad**.
+1. Nello Studio, sulla lavagna, premi **Apri su un altro dispositivo**.
 2. Se l'accesso dalla rete locale è spento, accendilo: RT si riavvia per qualche secondo.
-3. Inquadra il QR con la fotocamera dell'iPad.
+3. Inquadra il QR con la fotocamera del tablet o del telefono.
 
-L'iPad e il computer devono stare sulla stessa rete Wi‑Fi. Quello che fai su uno compare sull'altro.
+I due dispositivi devono stare sulla stessa rete Wi‑Fi, oppure avere entrambi [Tailscale](/guida/altri-dispositivi) acceso. Quello che fai su uno compare sull'altro.
 
 Con la Apple Pencil la penna scrive e il dito sposta il foglio; due dita fanno lo zoom. **Media dell'unità** segue l'ultima unità aperta nello Studio.
 
-Se blocchi l'iPad, alla riapertura la lavagna si ricollega e si aggiorna.
+Se blocchi il tablet o cambi app, alla riapertura la lavagna si ricollega e si aggiorna.
+
+## Se la connessione cade
+
+Dopo qualche secondo la lavagna avvisa: **Computer non raggiungibile**. Puoi continuare a scrivere.
+
+Quello che fai resta sul dispositivo e parte da solo quando il computer torna. Se nel frattempo chiudi la pagina, parte quando riapri quella lavagna sullo stesso dispositivo, con lo stesso indirizzo.
+
+Se nel frattempo lo stesso elemento è cambiato anche sul computer, resta la versione modificata più volte.
 
 ## Se qualcosa non va
 

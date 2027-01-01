@@ -2,7 +2,7 @@
 Modalità demo di scripts/e2e_server.py (--demo) e scripts/dev.sh (--demo): RT con dati finti ma
 completi, per vedere e disegnare tutte le schermate senza lezioni vere e senza chiamate a pagamento.
 
-Lezioni: una completa (testo in 8 unità, immagini, audio, domande di ogni tipo, ripasso in scadenza,
+Lezioni: una completa (testo in 8 unità, immagini, lavagna, audio, domande di ogni tipo, ripasso in scadenza,
 previsioni), una con segnalazioni da decidere, una con la scaletta da approvare, una appena trascritta, una
 fallita e quattro ferme per sempre a metà (trascrizione, scaletta, rielaborazione, verifica).
 
@@ -92,12 +92,13 @@ def _full_lesson(root: str) -> str:
     return folder
 
 
-def _add_slides(lesson: str) -> None:
+def _add_slides(lesson: str) -> list:
+    """Aggiunge le slide e restituisce quelle collocate: (unità, immagine)."""
     from rt.pipeline.add_images import compute_image_hash, load_image_descriptions, save_image_descriptions, save_raw_image
     from rt.pipeline.build import run_build
     from rt.pipeline.image_placement import save_image_placement
     from rt.pipeline.outline import load_outline
-    descriptions, placement = {}, {}
+    descriptions, placement, placed = {}, {}, []
     units = [unit for macro in load_outline(lesson).macro_sections for unit in macro.units]
     colors = ("#2f6f5e", "#3b5b92", "#8a5a2b", "#7a3e6d")
     number = 0
@@ -113,6 +114,7 @@ def _add_slides(lesson: str) -> None:
                 "summary_keywords": [unit.title],
             }
             placement.setdefault(unit.id, []).append(digest)
+            placed.append((unit.id, raw))
     # Un'immagine che nessuna unità usa.
     raw = _slide(number + 1, "Materiale non collocato", colors[0])
     digest = compute_image_hash(raw)
@@ -122,6 +124,56 @@ def _add_slides(lesson: str) -> None:
     save_image_descriptions(lesson, {**load_image_descriptions(lesson), **descriptions})
     save_image_placement(lesson, macros={}, carousel=False, units=placement)
     run_build(lesson, force=True, rename_folder=False)
+    return placed
+
+
+def _board(lesson: str, slides: list) -> None:
+    """Una lavagna già usata: tre slide, scritte a mano sopra le slide, frecce, testo e una forma."""
+    import math
+    from rt.services import board_service
+    elements = []
+
+    def add(kind, x, y, width, height, group=None, **fields):
+        number = len(elements) + 1
+        elements.append({
+            "id": f"demo-{number}", "type": kind, "x": x, "y": y, "width": width, "height": height, "angle": 0,
+            "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "fillStyle": "solid", "strokeWidth": 1,
+            "strokeStyle": "solid", "roughness": 0, "opacity": 100, "groupIds": [group] if group else [], "frameId": None,
+            "roundness": None, "seed": number, "version": 1, "versionNonce": number, "index": f"a{number:x}",
+            "isDeleted": False, "boundElements": None, "updated": int(time.time() * 1000), "link": None, "locked": False,
+            **fields})
+
+    def ink(points, group=None, **fields):
+        """Un tratto di penna, con i punti in coordinate della lavagna."""
+        xs, ys = [p[0] for p in points], [p[1] for p in points]
+        add("freedraw", points[0][0], points[0][1], max(xs) - min(xs), max(ys) - min(ys), group,
+            points=[[round(x - points[0][0], 1), round(y - points[0][1], 1)] for x, y in points],
+            pressures=[], simulatePressure=True, lastCommittedPoint=None, **fields)
+
+    def text(x, y, content, size=20, color="#1e1e1e"):
+        lines = content.split("\n")
+        add("text", x, y, max(map(len, lines)) * size * 0.55, len(lines) * size * 1.25, strokeColor=color, text=content,
+            originalText=content, fontSize=size, fontFamily=5, textAlign="left", verticalAlign="top", containerId=None,
+            autoResize=True, lineHeight=1.25)
+
+    for (x, y), (unit, raw) in zip(((0, 0), (560, 0), (280, 380)), slides):
+        file_id = f"demo-slide-{len(elements) + 1}"
+        board_service.save_file(lesson, file_id, raw)
+        add("image", x, y, 460, 259, f"g-{file_id}", fileId=file_id, status="saved", scale=[1, 1], crop=None,
+            customData={"rt": {"unit": unit, "label": f"Slide dell'unità {unit}"}})
+    first, second = elements[0]["groupIds"][0], elements[1]["groupIds"][0]
+    # Un cerchio a mano sulla prima slide, una sottolineatura ondulata sulla seconda: seguono le immagini.
+    ink([(230 + 150 * math.cos(a / 12), 150 + 62 * math.sin(a / 12 + .08)) for a in range(80)], first, strokeColor="#e03131", strokeWidth=2)
+    ink([(590 + i * 6, 62 + 3 * math.sin(i / 3)) for i in range(50)], second, strokeColor="#1971c2", strokeWidth=2)
+    for start, end in (((240, 270), (400, 370)), ((780, 270), (640, 370))):
+        dx, dy = end[0] - start[0], end[1] - start[1]
+        add("arrow", *start, abs(dx), abs(dy), points=[[0, 0], [dx, dy]], lastCommittedPoint=None, startBinding=None,
+            endBinding=None, startArrowhead=None, endArrowhead="arrow", elbowed=False)
+    text(0, -70, "Da ripassare prima dell'esame", 28, "#6965db")
+    add("rectangle", 790, 400, 270, 130, backgroundColor="#fff3bf", roundness={"type": 3})
+    text(810, 420, "Chiedere al docente:\nperché il passaggio\nviene prima del risultato?", 18)
+    with open(os.path.join(lesson, board_service.BOARD_FILE), "w", encoding="utf-8") as f:
+        json.dump({"version": 1, "elements": elements, "background": None}, f, ensure_ascii=False)
 
 
 def _questions(lesson: str) -> None:
@@ -186,7 +238,7 @@ def seed(root: str) -> None:
     run_mock_pipeline(review, with_review=True, auto_accept=False)
     script_llm()
     full = _full_lesson(root)
-    _add_slides(full)
+    _board(full, _add_slides(full))
     _questions(full)
     _plain_lesson(root, "2026-12-19", "DEMO TRASCRITTA", "Pronta da rielaborare")
     _plain_lesson(root, "2026-12-18", "DEMO ERRORE", "Rielaborazione fallita")

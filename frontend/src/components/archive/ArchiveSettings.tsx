@@ -16,6 +16,8 @@ export function ArchiveSettingsPanel({ group, onGroup, onClose }: { group: Group
       <PanelChoice label="Ordina per" testId="archive-ordine" value={view.sort} options={[['data', 'Data'], ['nome', 'Nome'], ['peso', 'Peso']]} onChange={sort => setView({ sort })} />
       <PanelSwitch id="archive-continuare" label="Mostra «Da continuare»" checked={view.continueFiles} onChange={continueFiles => setView({ continueFiles })}
         info="I file di cui hai usato solo una parte delle pagine." />
+      <PanelSwitch id="archive-lavagne" label="Mostra «Lavagne»" checked={view.boards} onChange={boards => setView({ boards })}
+        info="Le ultime lavagne delle lezioni in cima all'elenco, solo quelle con qualcosa dentro." />
     </PanelSection>
   </ScreenSettings>
 }

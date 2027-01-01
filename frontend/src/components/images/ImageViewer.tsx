@@ -384,8 +384,11 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
 
   const showStrip = !embedded && count > 1 && !state.images.some((img) => Boolean(img.interactiveUrl))
 
+  // A tutto schermo il visore è sempre scuro; accanto al testo segue il tema.
+  const floating = embedded ? 'border-border bg-background/90 text-foreground' : 'border-white/15 bg-neutral-950/85 text-white'
   const barBtnClass = cn(
-    'size-8 min-w-8 text-white hover:bg-white/15 hover:text-white focus-visible:outline-white [&_svg]:size-4',
+    'size-8 min-w-8 [&_svg]:size-4',
+    !embedded && 'text-white hover:bg-white/15 hover:text-white focus-visible:outline-white',
     embedded && '@max-xs:size-6 @max-xs:min-w-6 @max-xs:[&_svg]:size-3.5',
   )
 
@@ -432,11 +435,11 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
           {copied === 'ok' ? 'Immagine copiata' : 'Copia non riuscita'}
         </div>
       )}
-      {/* Barra superiore scura (Z2) */}
+      {/* Barra superiore (Z2) */}
       <header className={cn(
-        'flex shrink-0 items-center gap-2 text-white',
-        minimal ? 'absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] left-2 z-20 rounded-lg border border-white/15 bg-neutral-950/85 p-0.5 backdrop-blur-sm'
-          : 'h-12 w-full border-b border-white/10 bg-neutral-950/90 px-3 backdrop-blur-sm',
+        'flex shrink-0 items-center gap-2',
+        minimal ? cn('absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] left-2 z-20 rounded-lg border p-0.5 backdrop-blur-sm', floating)
+          : cn('h-12 w-full border-b px-3 backdrop-blur-sm', embedded ? 'border-border bg-background text-foreground' : 'border-white/10 bg-neutral-950/90 text-white'),
         embedded && !minimal && 'h-10 gap-1 px-2 @max-xs:justify-end @max-xs:px-1',
       )}>
         {!embedded && <IconButton
@@ -448,8 +451,8 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
           onClick={close}
         />}
         {!minimal && <div className={cn('cap flex min-w-0 flex-1 flex-col leading-tight', embedded && '@max-xs:hidden')} title={fullTitle}>
-          <span className="cap-title truncate text-[13px] font-medium text-white">{mainCaption}</span>
-          {subRef && <span className="cap-ref truncate text-[11px] text-neutral-400">{subRef}</span>}
+          <span className="cap-title truncate text-[13px] font-medium">{mainCaption}</span>
+          {subRef && <span className={cn('cap-ref truncate text-[11px]', embedded ? 'text-muted-foreground' : 'text-neutral-400')}>{subRef}</span>}
         </div>}
 
         <div className="flex shrink-0 items-center gap-0.5">
@@ -466,7 +469,7 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
                 <button
                   type="button"
                   aria-label={`Dimensione reale (${percent}%)`}
-                  className={cn('inline-flex h-8 min-w-[46px] cursor-pointer items-center justify-center rounded-md px-1.5 text-[12px] font-medium tabular-nums text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white', embedded && '@max-sm:hidden')}
+                  className={cn('inline-flex h-8 min-w-[46px] cursor-pointer items-center justify-center rounded-md px-1.5 text-[12px] font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2', embedded ? 'hover:bg-muted focus-visible:outline-ring @max-sm:hidden' : 'text-white hover:bg-white/15 focus-visible:outline-white')}
                   onClick={handleReal}
                   {...trigger}
                 >
@@ -506,14 +509,14 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
             />
           )}
           {pane?.scope?.control}
-          {!minimal && <span aria-hidden="true" className={cn('mx-1.5 h-5 w-px bg-white/15', embedded && '@max-xs:hidden')} />}
+          {!minimal && <span aria-hidden="true" className={cn('mx-1.5 h-5 w-px', embedded ? 'bg-border @max-xs:hidden' : 'bg-white/15')} />}
           {(pane || canSplit) && <IconButton
             data-testid="image-viewer-split"
             label={pane ? (pane.layout === 'vertical' ? 'Lavagna a destra' : 'Lavagna sopra') : 'Apri vista divisa'}
             shortcut={pane ? undefined : 'Shift+M'}
             icon={pane?.layout === 'vertical' ? Columns2 : Rows2}
             side={minimal ? 'top' : 'bottom'}
-            className={cn(barBtnClass, embedded && 'bg-white/10')}
+            className={cn(barBtnClass, embedded && 'bg-muted')}
             onClick={cycleLayout}
           />}
           <IconButton
@@ -567,11 +570,11 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
             )}
           />
         ) : current?.text ? (
-          <div className="max-h-full w-full max-w-prose overflow-y-auto whitespace-pre-wrap px-4 py-8 text-sm text-neutral-100">
+          <div className={cn('max-h-full w-full max-w-prose overflow-y-auto whitespace-pre-wrap px-4 py-8 text-sm', embedded ? 'text-foreground' : 'text-neutral-100')}>
             {current.text}
           </div>
         ) : (
-          <p role="status" className="px-3 text-center text-sm text-neutral-300">
+          <p role="status" className={cn('px-3 text-center text-sm', embedded ? 'text-muted-foreground' : 'text-neutral-300')}>
             {current ? 'Anteprima non disponibile.' : pane?.emptyMessage}
           </p>
         )}
@@ -642,7 +645,7 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
         )}
 
         {/* Navigazione in basso a destra: ‹ n / N › */}
-        {(!embedded || count > 1) && <div className={cn('absolute bottom-3 right-3 z-20 flex items-center gap-1 rounded-lg border border-white/15 bg-neutral-950/85 p-1 text-white shadow-lg backdrop-blur-sm',
+        {(!embedded || count > 1) && <div className={cn('absolute bottom-3 right-3 z-20 flex items-center gap-1 rounded-lg border p-1 shadow-lg backdrop-blur-sm', floating,
           embedded && 'bottom-2 right-2 gap-0 p-0.5', minimal && '@max-xs:bottom-auto @max-xs:top-2')}>
           <IconButton
             label="Precedente"
@@ -652,7 +655,7 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
             disabled={count <= 1}
             onClick={() => setIndex(state.index - 1)}
           />
-          <span className="count min-w-[44px] text-center text-[12px] font-medium tabular-nums text-white/90">
+          <span className="count min-w-[44px] text-center text-[12px] font-medium tabular-nums">
             {state.index + 1} / {count}
           </span>
           <IconButton

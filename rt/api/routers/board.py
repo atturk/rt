@@ -2,6 +2,7 @@
 import asyncio
 import json
 import time
+from datetime import datetime
 from typing import Annotated, Any, AsyncIterator, Dict, List, Optional
 
 from fastapi import APIRouter, File, Path, Query, Request, Response, UploadFile
@@ -13,7 +14,8 @@ from rt.api.deps import Actor, LessonDir
 from rt.services import board_service
 
 router = APIRouter(tags=["lavagna"])
-KEEPALIVE_SECONDS = 10.0
+# Il dispositivo si accorge che il computer non risponde quando i ping mancano (sync.ts, SILENCE_MS).
+KEEPALIVE_SECONDS = 3.0
 STREAM_SECONDS = 3600.0
 FileId = Annotated[str, Path(min_length=1, max_length=100)]
 
@@ -31,6 +33,23 @@ class BoardChanges(BaseModel):
 
 class BoardApplied(BaseModel):
     accepted: int = Field(description="Elementi più recenti di quelli già salvati")
+
+
+class BoardSummary(BaseModel):
+    lesson_id: int
+    titolo: str
+    argomenti: str
+    materia: str
+    data: str
+    is_sample: bool = False
+    updated_at: datetime = Field(description="Ultima modifica della lavagna")
+    element_count: int
+    image_count: int
+
+
+@router.get("/boards", response_model=List[BoardSummary], summary="Lavagne con qualcosa dentro, dalla più recente")
+def list_boards(_actor: Actor):
+    return board_service.list_boards()
 
 
 @router.get("/lessons/{lesson_id}/board", response_model=BoardScene, summary="Lavagna della lezione")
@@ -77,7 +96,7 @@ async def board_stream(lesson_id: int, lesson_dir: str, client: str, request: Op
                 event, data = await asyncio.wait_for(queue.get(), timeout=min(0.5, keepalive))
             except asyncio.TimeoutError:
                 if time.monotonic() - last_sent >= keepalive:
-                    yield ": keepalive\n\n"
+                    yield "event: ping\ndata: {}\n\n"
                     last_sent = time.monotonic()
                 continue
             yield f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, separators=(',', ':'))}\n\n"
