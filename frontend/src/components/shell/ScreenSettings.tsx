@@ -217,9 +217,9 @@ export function PanelSelect<T extends string>({ id, label, info, value, options,
 }) {
   const { row, changed } = usePreview(preview)
   return <PanelRow {...row} setting={label}>
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex flex-col gap-2">
       <Label label={label} info={info} />
-      <SettingsSelect id={id} value={value} disabled={disabled} className="w-40 shrink-0" aria-label={label} onChange={event => { changed(); onChange(event.target.value as T) }}>
+      <SettingsSelect id={id} value={value} disabled={disabled} className="w-full" aria-label={label} onChange={event => { changed(); onChange(event.target.value as T) }}>
         {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
       </SettingsSelect>
     </div>

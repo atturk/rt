@@ -32,7 +32,7 @@ export function LessonSettingsPanel({ onClose }: { onClose: () => void }) {
     <PanelSection title="Arricchimento">
       <PanelChoice label="Idee nel testo" value={inline} options={[['segnaposto', 'Segnaposto'], ['riga', 'Riga']]} onChange={setInline}
         info="Come compaiono le idee dell'arricchimento in fondo alle unità" />
-      <PanelChoice label="Proposte nel testo" value={shown} options={[['arricchimento', 'Con Arricchimento'], ['sempre', 'Sempre']]} onChange={setShown}
+      <PanelChoice label="Proposte nel testo" value={shown} options={[['arricchimento', 'Col pannello'], ['sempre', 'Sempre']]} onChange={setShown}
         info="Le idee non ancora generate compaiono in fondo alle unità solo col pannello Arricchimento aperto, oppure sempre" />
     </PanelSection>
     <PanelSection title="Modifica">
