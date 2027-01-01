@@ -93,6 +93,17 @@ const INDEX: Fix[] = [
   { why: 'Ritaglio e azioni richiamabili dai pulsanti di RT (API)',
     from: '        updateScene: this.updateScene,\n        updateLibrary:',
     to: `        rtCrop: this.rtCrop,
+        rtRedrawTexts: async () => {
+          await Fonts.loadElementsFonts(this.scene.getNonDeletedElements());
+          if (this.unmounted) return;
+          this.scene.getNonDeletedElements().forEach((element) => {
+            if (!isTextElement(element)) return;
+            ShapeCache.delete(element);
+            const container = element.containerId && this.scene.getNonDeletedElementsMap().get(element.containerId);
+            if (container) ShapeCache.delete(container);
+          });
+          this.scene.triggerUpdate();
+        },
         rtAction: (name) => this.actionManager.executeAction(this.actionManager.actions[name]),
         updateScene: this.updateScene,
         updateLibrary:` },
@@ -162,6 +173,22 @@ const INDEX: Fix[] = [
     to: 'referrerPolicy: "strict-origin"' },
 ]
 
+/** Il disegno sul foglio sta in un file a parte, che si riconosce dal contenuto: il nome cambia con la versione. */
+const RENDER_MARK = 'var IMAGE_INVERT_FILTER = '
+const RENDER: Fix[] = [
+  { why: 'Nel tema scuro le foto restano coi loro colori anche in Safari e nell\'app del Mac, dove manca context.filter',
+    from: `        context.drawImage(
+          img,
+          x,
+          y,
+          width,`,
+    to: `        context.drawImage(
+          !renderConfig.isExporting && shouldResetImageFilter(element, renderConfig, appState) && globalThis.__rtProtectImage?.(img) || img,
+          x,
+          y,
+          width,` },
+]
+
 const ITALIAN: Fix[] = [
   { why: 'In RT si incorporano solo video', from: 'embeddable: "Incorporamento Web"', to: 'embeddable: "Video"' },
   { why: 'In RT si incorporano solo video', from: 'embeddable: "Fare click e trascina per creare un incorporamento web"',
@@ -188,10 +215,13 @@ function apply(code: string, fixes: Fix[]): string {
   return code
 }
 
+let rendered = false
+
 export function patchExcalidraw(id: string, code: string): string | null {
   const file = id.split('?')[0].replaceAll('\\', '/')
   if (!file.includes('/@excalidraw/excalidraw/dist/dev/')) return null
   if (file.endsWith('/dist/dev/index.js')) return apply(code, INDEX)
+  if (code.includes(RENDER_MARK)) { rendered = true; return apply(code, RENDER) }
   if (/\/locales\/it-IT-[^/]+\.js$/.test(file)) return addItalian(apply(code, ITALIAN))
   return null
 }
@@ -208,7 +238,7 @@ export const excalidrawAlias = [
 ]
 
 /** Nel nome del plugin: se le correzioni cambiano, Vite rifà la copia di Excalidraw che tiene da parte in sviluppo. */
-const VERSION = createHash('sha256').update(JSON.stringify([INDEX, ITALIAN])).digest('hex').slice(0, 8)
+const VERSION = createHash('sha256').update(JSON.stringify([INDEX, RENDER, ITALIAN])).digest('hex').slice(0, 8)
 
 export function excalidrawForRt(): Plugin {
   return {
@@ -220,6 +250,7 @@ export function excalidrawForRt(): Plugin {
     },
     // I font si caricano per percorso a runtime (EXCALIDRAW_ASSET_PATH): senza copia locale andrebbero su un CDN.
     generateBundle() {
+      if (!rendered) throw new Error('Excalidraw: manca il file che disegna sul foglio')
       for (const file of fontFiles()) {
         this.emitFile({ type: 'asset', fileName: FONTS_PATH + file, source: readFileSync(join(PACKAGE, 'fonts', file)) })
       }

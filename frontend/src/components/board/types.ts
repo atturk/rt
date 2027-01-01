@@ -6,6 +6,8 @@ export type { AppState, BinaryFileData, BinaryFiles, ExcalidrawElement, Excalidr
 /** L'API di Excalidraw più i due comandi aggiunti da scripts/excalidraw-rt.ts. */
 export type BoardApi = ExcalidrawImperativeAPI & {
   rtCrop: (id: string) => void
+  /** Rifà le scritte quando i loro caratteri sono pronti. */
+  rtRedrawTexts: () => Promise<void>
   rtAction: (name: 'duplicateSelection' | 'deleteSelectedElements') => void
 }
 
@@ -42,6 +44,7 @@ export type BoardControls = {
 
 declare global {
   var __rtBoard: BoardBridge | undefined
+  var __rtProtectImage: ((image: HTMLImageElement) => HTMLCanvasElement | undefined) | undefined
   interface Window {
     EXCALIDRAW_ASSET_PATH?: string
   }

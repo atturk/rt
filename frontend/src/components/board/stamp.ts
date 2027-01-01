@@ -1,6 +1,6 @@
 import { CaptureUpdateAction, exportToCanvas, getCommonBounds } from '@excalidraw/excalidraw'
 
-import { darkenPixels, paintPixels, protectPixels } from './darken'
+import { darkenPixels, paintPixels, protectImage } from './darken'
 import { freeSpot, overlaps, type Rect } from './placement'
 import type { BoardApi, BoardSnapshot, BinaryFiles, BinaryFileData, ExcalidrawElement } from './types'
 
@@ -37,11 +37,7 @@ async function protectFiles(files: BinaryFiles, elements: readonly ExcalidrawEle
     const image = new Image()
     image.src = file.dataURL
     await image.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = image.naturalWidth
-    canvas.height = image.naturalHeight
-    canvas.getContext('2d')!.drawImage(image, 0, 0)
-    paintPixels(canvas, protectPixels)
+    const canvas = protectImage(image)!
     ready[id] = { ...file, mimeType: 'image/png', dataURL: canvas.toDataURL('image/png') as BinaryFileData['dataURL'] }
   }))
   return ready

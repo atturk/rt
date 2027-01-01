@@ -427,3 +427,35 @@ test('Lavagna: la penna lascia aperto un cerchio non finito', async ({ page }) =
   expect(gap).toBeGreaterThan(4)
   expect(gap).toBeLessThan(8)
 })
+
+test('Lavagna in tema scuro: le foto restano coi loro colori anche dove manca context.filter (Safari, app del Mac)', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.addInitScript(() => { delete (CanvasRenderingContext2D.prototype as unknown as Record<string, unknown>).filter })
+  await openStudio(page)
+  await tool(page, 'image').click()
+  await page.getByTestId('board-image-menu').getByRole('menuitem', { name: 'Media della lezione' }).click()
+  await page.getByTestId('board-media-picker').getByRole('button', { name: 'Seleziona tutte' }).click()
+  await page.getByTestId('board-media-add').click()
+  await expect.poll(async () => (await only(page, 'image')).length).toBeGreaterThan(2)
+  await page.keyboard.press('Escape')
+  // Colori come si vedono, con il filtro della pagina: cerco i tre colori delle foto, non i loro negativi.
+  const near = async () => {
+    const shot = (await page.locator('.excalidraw canvas.static').screenshot()).toString('base64')
+    return page.evaluate(async (data) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${data}`
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const context = canvas.getContext('2d')!
+      context.drawImage(image, 0, 0)
+      const { data: pixels } = context.getImageData(0, 0, canvas.width, canvas.height)
+      const wanted = [[255, 216, 168], [165, 216, 255], [178, 242, 187]]
+      const count = wanted.map(() => 0)
+      for (let i = 0; i < pixels.length; i += 4) wanted.forEach((c, k) => { if (Math.hypot(pixels[i] - c[0], pixels[i + 1] - c[1], pixels[i + 2] - c[2]) < 45) count[k]++ })
+      return count.every((n) => n > 1000) ? 'giusti' : count.join(' ')
+    }, shot)
+  }
+  await expect.poll(near).toBe('giusti')
+})

@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom'
 import { openGuide } from '@/lib/guide'
 import { BoardButton } from './BoardButton'
 import { ImageMenu, MediaPicker } from './BoardPicker'
+import { protectImage } from './darken'
 import { attachInk, detachInk, selectedImage, type SelectedImage } from './groups'
 import { CopyIcon, CropIcon, DetachIcon, GoIcon, KeysIcon, StyleIcon, TrashIcon } from './icons'
 import { fetchPictures, insertPictures, type Picture } from './images'
@@ -67,6 +68,8 @@ function draggedLessonImage(data: DataTransfer | null): string | null {
   }
 }
 
+globalThis.__rtProtectImage = protectImage
+
 export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, onOpenUnit, onStatus, onUnit, topRight, onControls, onTool }: BoardProps) {
   const root = useRef<HTMLDivElement>(null)
   const [api, setApi] = useState<BoardApi | null>(null)
@@ -115,6 +118,8 @@ export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, o
         for (const e of remote) seen.current.add(e.id)
         const elements = reconcileElements(api.getSceneElementsIncludingDeleted(), restoreElements(remote, null) as unknown as Parameters<typeof reconcileElements>[1], api.getAppState())
         api.updateScene({ elements, ...(background ? { appState: { viewBackgroundColor: background } } : {}), captureUpdate: CaptureUpdateAction.NEVER })
+        // Safari e l'app del Mac disegnano le scritte prima che il carattere sia pronto, e non le rifanno.
+        if (remote.some((e) => e.type === 'text' && !e.isDeleted)) void api.rtRedrawTexts()
       },
       addFiles: (files) => api.addFiles(files),
     }, {

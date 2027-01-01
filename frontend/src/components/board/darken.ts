@@ -35,3 +35,20 @@ export function paintPixels(canvas: HTMLCanvasElement, paint: (pixels: Uint8Clam
   paint(data.data)
   context.putImageData(data, 0, 0)
 }
+
+const photos = new WeakMap<HTMLImageElement, HTMLCanvasElement>()
+
+/** La foto da disegnare su un foglio che il tema scuro inverte. Niente dove ci pensa già `context.filter`. */
+export function protectImage(image: HTMLImageElement): HTMLCanvasElement | undefined {
+  if ('filter' in CanvasRenderingContext2D.prototype) return undefined
+  let canvas = photos.get(image)
+  if (!canvas) {
+    canvas = document.createElement('canvas')
+    canvas.width = image.naturalWidth
+    canvas.height = image.naturalHeight
+    canvas.getContext('2d')!.drawImage(image, 0, 0)
+    paintPixels(canvas, protectPixels)
+    photos.set(image, canvas)
+  }
+  return canvas
+}
