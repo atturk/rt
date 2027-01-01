@@ -24,6 +24,8 @@ const SILENCE_MS = 8000
 const SEND_TIMEOUT_MS = 10_000
 const FILE_TIMEOUT_MS = 60_000
 const KEEP_AFTER_MS = 300
+/** Un invio senza risposta da così tanto può non arrivare: si mette da parte anche se la connessione sembra viva. */
+const SLOW_MS = 1000
 
 export const boardUrl = (lessonId: number) => `/api/v1/lessons/${lessonId}/board`
 
@@ -87,6 +89,10 @@ export class BoardSync {
   private sending = false
   private ready = false
   private online = false
+  private reported: boolean | null = null
+  /** Un invio è fallito e il prossimo tentativo è già fissato. */
+  private retrying = false
+  private slow = false
   private silence: ReturnType<typeof setTimeout> | undefined
   private keeping: ReturnType<typeof setTimeout> | undefined
   /** Voci dell'outbox da togliere quando il computer ha tutto: la nostra e quelle di pagine chiuse. */
@@ -127,6 +133,9 @@ export class BoardSync {
 
   private report(online: boolean) {
     this.online = online
+    // Ogni avviso ridisegna la lavagna, che richiama changed(): solo quando cambia davvero.
+    if (this.reported === online) return
+    this.reported = online
     this.on.status?.(online ? 'online' : 'offline')
   }
 
@@ -153,8 +162,8 @@ export class BoardSync {
     source.addEventListener('scene', (event) => {
       this.heard()
       this.failures = 0
-      this.receive(JSON.parse((event as MessageEvent<string>).data) as Scene, true)
       this.report(true)
+      this.receive(JSON.parse((event as MessageEvent<string>).data) as Scene, true)
     })
     source.addEventListener('changes', (event) => { this.heard(); this.receive(JSON.parse((event as MessageEvent<string>).data) as Scene) })
     source.addEventListener('devices', (event) => this.on.devices?.((JSON.parse((event as MessageEvent<string>).data) as { count: number }).count))
@@ -190,6 +199,8 @@ export class BoardSync {
     if (first) this.on.scene?.()
     this.loadFiles(elements)
     if (full) {
+      // Il computer è tornato: si invia subito, senza aspettare il prossimo tentativo.
+      this.retrying = false
       this.changed()
       this.settle()
     }
@@ -199,8 +210,8 @@ export class BoardSync {
   changed(): void {
     if (this.closed || !this.ready) return
     this.loadFiles(this.host.elements())
-    if (!this.online) this.keepSoon()
-    if (this.sending || !this.pending().length && !this.backgroundChanged()) return
+    if (!this.online || this.slow) this.keepSoon()
+    if (this.sending || this.retrying || !this.pending().length && !this.backgroundChanged()) return
     const now = Date.now()
     this.waitingSince ||= now
     clearTimeout(this.timer)
@@ -222,7 +233,9 @@ export class BoardSync {
   private async send(): Promise<void> {
     if (this.sending || this.closed) return
     this.sending = true
+    this.retrying = false
     this.waitingSince = 0
+    const slow = setTimeout(() => { this.slow = true; this.keepSoon() }, SLOW_MS)
     try {
       const elements = this.pending()
       const background = this.backgroundChanged() ? this.host.background() : undefined
@@ -244,14 +257,18 @@ export class BoardSync {
       await sendBoardChanges(this.lessonId, { elements, background, client: this.client })
       for (const e of sent) if (newer(e, this.known.get(e.id))) this.known.set(e.id, e)
       if (background !== undefined) this.knownBackground = background
+      this.slow = false
       if (this.failures) this.report(true)
       this.failures = 0
       this.settle()
     } catch {
+      this.retrying = true
       this.lost()
+      clearTimeout(this.timer)
       this.timer = setTimeout(() => void this.send(), RETRY_MS[Math.min(this.failures++, RETRY_MS.length - 1)])
       return
     } finally {
+      clearTimeout(slow)
       this.sending = false
     }
     this.changed()
@@ -272,8 +289,8 @@ export class BoardSync {
   }
 
   private keepSoon() {
-    clearTimeout(this.keeping)
-    this.keeping = setTimeout(() => void this.keep(), KEEP_AFTER_MS)
+    // Non riparte da capo: mentre si disegna le modifiche non si fermano mai.
+    this.keeping ??= setTimeout(() => { this.keeping = undefined; void this.keep() }, KEEP_AFTER_MS)
   }
 
   /** Mette da parte su questo dispositivo quello che il computer non ha. */

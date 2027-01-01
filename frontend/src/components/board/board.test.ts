@@ -149,6 +149,37 @@ describe('sincronizzazione', () => {
     sync.stop()
   })
 
+  it('mentre si continua a disegnare a computer spento salva, e non tempesta di tentativi', async () => {
+    const sync: BoardSync = new BoardSync(1, host, { status: () => sync.changed() }) // l'avviso ridisegna la lavagna
+    sync.start()
+    FakeSource.last.emit('scene', { elements: [] })
+    reply = () => new Response('', { status: 503 })
+    for (let version = 1; version <= 50; version++) {
+      elements = [element('a', version)]
+      sync.changed()
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    expect(outbox.put.mock.calls.length).toBeGreaterThan(5)
+    expect(sent.length).toBeLessThan(8)
+    reply = () => new Response('{}')
+    FakeSource.last.emit('scene', { elements: [] })
+    await vi.advanceTimersByTimeAsync(200)
+    expect(sent.at(-1)?.elements).toMatchObject([{ id: 'a', version: 50 }])
+    sync.stop()
+  })
+
+  it('mette da parte quello che il computer non conferma, anche se la connessione sembra viva', async () => {
+    const sync = new BoardSync(1, host)
+    sync.start()
+    FakeSource.last.emit('scene', { elements: [] })
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)))
+    elements = [element('a', 1)]
+    sync.changed()
+    await vi.advanceTimersByTimeAsync(1600)
+    expect(outbox.put).toHaveBeenCalledTimes(1)
+    sync.stop()
+  })
+
   it('riprende le modifiche di una pagina chiusa e le invia', async () => {
     outbox.load.mockResolvedValue([{ client: 'vecchia', waiting: { elements: [element('a', 4)], files: [] } }])
     const merge = vi.fn((remote: ExcalidrawElement[]) => { elements = [...elements, ...remote] })

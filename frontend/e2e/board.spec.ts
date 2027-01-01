@@ -1,3 +1,5 @@
+import { connect, createServer, type Server, type Socket } from 'node:net'
+
 import { expect, type Page } from '@playwright/test'
 
 import { apiGet, authHeaders, loginViaLink, serverState, test } from './support'
@@ -272,6 +274,57 @@ test('Lavagna: senza connessione avvisa, e quello che si scrive arriva anche se 
   await expect.poll(async () => (await only(again, 'rectangle')).length).toBe(1)
   const [image] = await only(again, 'image') as (Item & { fileId: string })[]
   expect((await again.request.get(`/api/v1/lessons/${lessonId}/board/files/${image.fileId}`)).ok()).toBeTruthy()
+})
+
+/** Il computer visto attraverso una porta che si può spegnere e riaccendere: le connessioni vengono rifiutate davvero. */
+class Gate {
+  port = 0
+  private server: Server | null = null
+  private sockets = new Set<Socket>()
+  open() {
+    return new Promise<void>((resolve) => {
+      this.server = createServer((client) => {
+        const api = connect(Number(new URL(serverState().base_url).port), '127.0.0.1')
+        for (const socket of [client, api]) {
+          this.sockets.add(socket)
+          socket.on('error', () => undefined).on('close', () => { this.sockets.delete(socket); client.destroy(); api.destroy() })
+        }
+        client.pipe(api).pipe(client)
+      }).listen(this.port, '127.0.0.1', () => { this.port = (this.server!.address() as { port: number }).port; resolve() })
+    })
+  }
+  close() {
+    const closed = new Promise((resolve) => this.server!.close(resolve))
+    for (const socket of this.sockets) socket.destroy()
+    return closed
+  }
+}
+
+test('Lavagna: RT chiuso mentre si disegna, pagina chiusa, RT riaperto: arriva tutto', async ({ page: direct, context }) => {
+  const gate = new Gate()
+  await gate.open()
+  const url = `http://127.0.0.1:${gate.port}/lavagna/${lessonId}`
+  const page = await context.newPage()
+  await page.goto(url)
+  await ready(page)
+  await gate.close()
+  await expect(page.getByTestId('board-offline')).toBeVisible()
+  let posts = 0
+  page.on('request', (request) => { if (request.method() === 'POST') posts++ })
+  for (const y of [200, 300, 400]) {
+    await tool(page, 'rectangle').click()
+    await drag(page, [300, y], [420, y + 60])
+  }
+  await page.waitForTimeout(3000)
+  expect(posts).toBeLessThan(10)
+  await page.close()
+  expect(await only(direct, 'rectangle')).toHaveLength(0)
+  await gate.open()
+  const again = await context.newPage()
+  await again.goto(url)
+  await expect.poll(async () => (await only(direct, 'rectangle')).length).toBe(3)
+  await again.close()
+  await gate.close()
 })
 
 test('Lavagna: in zen niente barra sopra i comandi zen; stretta ha un\'isola piccola in basso', async ({ page }) => {
