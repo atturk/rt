@@ -5,12 +5,24 @@
 ### Novità
 - Domande: una pagina sola, dalla barra, per tutte le domande. Prende il posto di «Ripasso di oggi» e del ripasso di lezione, selezione e unità.
 - Domande: filtro per tipo e per unità, selezione una per una che resta cambiando filtro, risposte date sotto ogni domanda; modifica, segna ed elimina dall'elenco.
-- Ripasso: elimina o modifica la domanda mentre rispondi. La conferma di eliminazione si spegne in Impostazioni › Domande.
+- Ripasso: una domanda a cui rispondi bene torna dopo 7 giorni, poi 16, poi 35; se sbagli si riparte.
+- Ripasso: massimo di domande in scadenza al giorno, 20 all'inizio. Non vale per lezioni, unità e domande scelte da te.
+- Ripasso: elimina o modifica la domanda mentre rispondi.
+- Impostazioni: Lezioni, lezione, Studio, zen, lettura veloce, Domande, Archivio e Calendario hanno le proprie, in un pannello a destra. La ricerca nelle Impostazioni trova anche quelle.
+- Studio: scegli cosa apre la vista divisa. Studio e zen: il timer si personalizza, con altezza della barra e numeri nella barra, nel pulsante o nascosti.
+- Timer: «+» e «−» da 15 secondi accanto alla durata e «i» con la tua velocità di studio.
+- Lavagna: si apre in una finestra separata, per un secondo monitor.
+- Lavagna: se la connessione cade continui a disegnare; le modifiche partono quando torna.
+- Archivio: le lavagne delle lezioni, con il filtro «Lavagne».
 
 ### Modifiche
+- Installer per Mac più leggero: da 205 a 116 MB, senza download in più.
+- Timer: barra e pulsante vanno dal verde al giallo, all'arancione e al rosso; partito il conto il riquadro si chiude.
+- Zen: la barra del timer non copre più il testo, e aprire la barra in alto non lo muove.
+- Lavagna: i tratti veloci della penna non si spezzano più in segmenti.
 - Ripasso: «Salta» rimette la domanda in fondo; saltare una domanda già fatta non la riporta più «da porre».
-- Ripasso: «sbagliata» segue ovunque la soglia scelta in Impostazioni › Domande.
-- Impostazioni: «Ripasso giornaliero» spento toglie solo le scadenze, la pagina Domande resta.
+- Ripasso: «sbagliata» segue ovunque la soglia «Corretta da», nel pannello della pagina Domande.
+- Ripasso: «Ripasso giornaliero» spento toglie solo le scadenze, la pagina Domande resta.
 
 ## 4.3.16b4 — 2027-01-01
 
