@@ -12,12 +12,21 @@ La lavagna si salva da sola. È la stessa per tutte le unità della lezione.
 | --- | --- |
 | **Media dell'unità**, **Media della lezione**, **Lavagna** | Cambiano cosa mostra il riquadro. Il primo è spento se l'unità non ha media |
 | **Apri su un altro dispositivo** | Mostra il QR da inquadrare |
+| **Apri in una finestra** | Sposta la lavagna in una finestra a parte, comoda su un secondo monitor |
 | **Schermo intero** | La lavagna copre tutta la finestra |
 | **Lavagna a destra** / **Lavagna sopra** | Sposta il riquadro |
 
 In modalità zen gli stessi pulsanti stanno in basso, sul foglio. **Apri su un altro dispositivo** compare a schermo intero.
 
 Il pallino è verde quando la lavagna è collegata e salva, rosso quando il computer non risponde. Il numero accanto conta i dispositivi che la stanno guardando.
+
+## Finestra separata
+
+La finestra mostra la lavagna della lezione aperta nello Studio e cambia con lei. I media dell'unità seguono l'unità che stai leggendo.
+
+Con un secondo monitor si apre lì; poi RT ricorda dove la metti e quanto è grande. **Apri lo Studio** e **Apri la lezione** agiscono sulla finestra principale. Chiudendo RT si chiude anche lei.
+
+Se usi RT nel browser, si apre in una scheda.
 
 ## Strumenti
 

@@ -310,6 +310,12 @@ def _publish(board: _Board, event: str, data: dict, skip: str = "") -> None:
                 board.clients.pop(client, None)
 
 
+def announce_unit(lesson_id: int, unit_id: str) -> None:
+    """Lo Studio ha aperto un'unità: le lavagne aperte altrove aggiornano i media dell'unità."""
+    if board := _boards.get(lesson_id):
+        _publish(board, "unit", {"unit_id": unit_id})
+
+
 def subscribe(lesson_id: int, lesson_dir: str, client: str, loop: asyncio.AbstractEventLoop) -> asyncio.Queue:
     """La coda parte dalla scena intera: chi si ricollega non ha buchi."""
     board = _board(lesson_id)

@@ -36,6 +36,8 @@ export type BoardProps = {
   lessonMedia: BoardMedia[] | null
   onOpenUnit?: (unit: string) => void
   onStatus?: (status: BoardStatus, devices: number) => void
+  /** Nello Studio si è aperta un'altra unità. */
+  onUnit?: () => void
   topRight?: ReactNode
 }
 
@@ -53,7 +55,7 @@ function draggedLessonImage(data: DataTransfer | null): string | null {
   }
 }
 
-export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, onOpenUnit, onStatus, topRight }: BoardProps) {
+export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, onOpenUnit, onStatus, onUnit, topRight }: BoardProps) {
   const root = useRef<HTMLDivElement>(null)
   const [api, setApi] = useState<BoardApi | null>(null)
   const sync = useRef<BoardSync | null>(null)
@@ -68,7 +70,8 @@ export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, o
   const [styled, setStyled] = useState(false)
   const [panel, setPanel] = useState(() => mode === 'page' || localStorage.getItem(PANEL_KEY) === 'aperto')
   const statusRef = useRef(onStatus)
-  useEffect(() => { statusRef.current = onStatus })
+  const unitRef = useRef(onUnit)
+  useEffect(() => { statusRef.current = onStatus; unitRef.current = onUnit })
 
   const initialData = useMemo(() => {
     const view = readView(lessonId)
@@ -101,6 +104,7 @@ export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, o
       addFiles: (files) => api.addFiles(files),
     }, {
       status: (value) => { status.value = value; report(); warn() },
+      unit: () => unitRef.current?.(),
       devices: (count) => { status.devices = count; report() },
       scene: () => {
         const elements = api.getSceneElements()

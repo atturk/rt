@@ -303,6 +303,16 @@ class Gate {
   }
 }
 
+test('Lavagna: la scheda della lezione non arriva per un guasto di rete, la lavagna resta', async ({ page }) => {
+  await page.route(`**/api/v1/lessons/${lessonId}`, (route) => route.abort())
+  const failed = page.waitForEvent('requestfailed', (request) => request.url().endsWith(`/lessons/${lessonId}`))
+  await page.goto(`/lavagna/${lessonId}`)
+  await failed
+  await ready(page)
+  await page.waitForTimeout(3000)
+  await expect(page.locator('.excalidraw canvas.interactive')).toBeVisible()
+})
+
 test('Lavagna: RT chiuso mentre si disegna, pagina chiusa, RT riaperto: arriva tutto', async ({ page: direct, context }) => {
   const gate = new Gate()
   await gate.open()
@@ -351,4 +361,49 @@ test('Lavagna: in zen niente barra sopra i comandi zen; stretta ha un\'isola pic
   await expect.poll(async () => (await bar.boundingBox())!.y).toBeLessThan(5)
   await page.getByTestId('board-full').click()
   await page.keyboard.press('z')
+})
+
+test('Lavagna: un tratto veloce della penna resta intero anche con punti intermedi fuori posto', async ({ page }) => {
+  await openStudio(page)
+  await tool(page, 'freedraw').click()
+  const box = (await page.locator('.excalidraw canvas.interactive').boundingBox())!
+  await page.evaluate(async ({ x, y }) => {
+    const canvas = document.querySelector('.excalidraw canvas.interactive')!
+    let clock = performance.now()
+    const pen = (type: string, clientX: number, pressure: number, coalescedEvents: PointerEvent[] = []) => Object.defineProperty(new PointerEvent(type, {
+      pointerId: 7, pointerType: 'pen', isPrimary: true, bubbles: true, cancelable: true, buttons: type === 'pointerup' ? 0 : 1, button: type === 'pointermove' ? -1 : 0,
+      clientX, clientY: y, pressure, coalescedEvents,
+    }), 'timeStamp', { value: clock += 4 })
+    // Un puntatore simulato non si può catturare.
+    Element.prototype.setPointerCapture = () => {}
+    canvas.dispatchEvent(pen('pointerdown', x, 0.6))
+    let before: PointerEvent[] = []
+    for (let i = 0; i < 6; i++) {
+      // Come Safari su iPad: ogni evento ripete i punti di quello prima. Più uno a pressione zero.
+      const stale = i ? [...before, pen('pointermove', x + i * 48 - 12, 0)] : []
+      const good = [12, 24, 36, 48].map((step) => pen('pointermove', x + i * 48 + step, 0.6))
+      canvas.dispatchEvent(pen('pointermove', x + (i + 1) * 48, 0.6, [...stale, ...good]))
+      before = good
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    }
+    canvas.dispatchEvent(pen('pointerup', x + 288, 0))
+  }, { x: box.x + box.width - 340, y: box.y + box.height / 2 })
+  const stroke = async () => (await only(page, 'freedraw'))[0] as (Item & { points: [number, number][]; pressures: number[] }) | undefined
+  await expect.poll(async () => (await stroke())?.points.length ?? 0).toBeGreaterThan(20)
+  const ink = (await stroke())!
+  expect(ink.points.every(([x], i) => !i || x >= ink.points[i - 1][0])).toBe(true)
+  expect(ink.pressures.every((pressure) => pressure > 0)).toBe(true)
+})
+
+test('Lavagna in una scheda a parte: il riquadro si chiude e i media seguono l’unità dello Studio', async ({ page }) => {
+  await openStudio(page)
+  const [other] = await Promise.all([page.waitForEvent('popup'), page.getByTestId('board-window').click()])
+  await expect(page.getByTestId('study-whiteboard')).toHaveCount(0)
+  await expect(other.getByTestId('board-page')).toBeVisible()
+  await expect(other.locator('.excalidraw canvas.interactive')).toBeVisible()
+  const refreshed = other.waitForResponse((response) => response.url().endsWith(`/lessons/${lessonId}/study`), { timeout: 15_000 })
+  await page.getByTestId('study-text').click()
+  await page.keyboard.press('ArrowRight')
+  await refreshed
+  await other.close()
 })

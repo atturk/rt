@@ -1,4 +1,4 @@
-import { Columns2, FileImage, Images, Maximize2, Minimize2, PenLine, Rows2, TabletSmartphone, X } from 'lucide-react'
+import { AppWindow, Columns2, FileImage, Images, Maximize2, Minimize2, PenLine, Rows2, TabletSmartphone, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
 import type { Element as EnrichmentElement } from '@/api/enrichment'
@@ -6,6 +6,7 @@ import { useLessonImages } from '@/api/images'
 import { unitBoardMedia, useLessonBoardMedia } from '@/components/board/boardMedia'
 import { BoardQrDialog } from '@/components/board/BoardQr'
 import { BoardStatusDot } from '@/components/board/BoardStatus'
+import { openBoardWindow } from '@/components/board/boardWindow'
 import { LazyBoard } from '@/components/board/LazyBoard'
 import { useBoardStatus } from '@/components/board/useBoardStatus'
 import { ImageViewer } from '@/components/images/ImageViewer'
@@ -92,6 +93,8 @@ function Whiteboard({ lessonId, unitId, unitItems, elements, layout, minimal, sc
         <ScopeButtons unitEmpty={!unitItems.length} scope={scope} onScope={onScope} side={side} />
         <span aria-hidden="true" className={cn('h-5 w-px bg-border', !floating && 'mx-1.5')} />
         {!floating && <IconButton data-testid="board-qr" label="Apri su un altro dispositivo" icon={TabletSmartphone} className={BAR_BUTTON} onClick={() => setQr(true)} />}
+        <IconButton data-testid="board-window" label="Apri in una finestra" icon={AppWindow} side={side} className={BAR_BUTTON}
+          onClick={() => { openBoardWindow(lessonId); onClose() }} />
         <IconButton data-testid="board-full" label={full ? 'Riduci' : 'Schermo intero'} icon={full ? Minimize2 : Maximize2} side={side} className={BAR_BUTTON} onClick={() => setFull(!full)} />
         {!full && <IconButton data-testid="image-viewer-split" label={layout === 'vertical' ? 'Lavagna a destra' : 'Lavagna sopra'}
           icon={layout === 'vertical' ? Columns2 : Rows2} side={side} className={BAR_BUTTON} onClick={onCycleLayout} />}

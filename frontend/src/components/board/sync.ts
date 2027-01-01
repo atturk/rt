@@ -100,7 +100,7 @@ export class BoardSync {
   private closed = false
   private lessonId: number
   private host: BoardHost
-  private on: { status?: (status: BoardStatus) => void; devices?: (count: number) => void; scene?: () => void; fileError?: () => void }
+  private on: { status?: (status: BoardStatus) => void; devices?: (count: number) => void; unit?: () => void; scene?: () => void; fileError?: () => void }
 
   constructor(lessonId: number, host: BoardHost, on: BoardSync['on'] = {}) {
     this.lessonId = lessonId
@@ -167,6 +167,7 @@ export class BoardSync {
     })
     source.addEventListener('changes', (event) => { this.heard(); this.receive(JSON.parse((event as MessageEvent<string>).data) as Scene) })
     source.addEventListener('devices', (event) => this.on.devices?.((JSON.parse((event as MessageEvent<string>).data) as { count: number }).count))
+    source.addEventListener('unit', () => this.on.unit?.())
     source.onerror = () => {
       if (source !== this.source) return
       this.lost()
