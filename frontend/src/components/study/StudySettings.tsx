@@ -3,7 +3,7 @@ import { useState } from 'react'
 
 import { timeAverages, useStudyTimes } from '@/api/studySessions'
 import { commandShortcut, editorCommands, shortcutLabel, type ShortcutPreferences } from '@/components/lesson/markdownShortcuts'
-import { IrlenRow, PanelChoice, PanelRange, PanelRow, PanelSection, PanelSwitch, ScreenSettings, TextRows } from '@/components/shell/ScreenSettings'
+import { IrlenRow, PanelChoice, PanelRange, PanelRow, PanelSection, PanelSelect, PanelSwitch, ScreenSettings, TextRows } from '@/components/shell/ScreenSettings'
 import { IconButton } from '@/components/ui/icon-button'
 import { openGuide } from '@/lib/guide'
 import { usePreference, useSliderPreference } from '@/lib/preferences'
@@ -12,10 +12,15 @@ import { useScreenText } from '@/lib/studyText'
 import { IrlenWarningModal } from './IrlenWarningModal'
 
 export type BoardPosition = 'vertical' | 'horizontal'
+/** Cosa mostra la vista divisa quando si apre. */
+export type SplitContent = 'last' | 'board' | 'unit' | 'lesson'
+const SPLIT_CONTENTS = [['last', "Come l'ultima volta"], ['board', 'Lavagna'], ['unit', "Media dell'unità"], ['lesson', 'Media della lezione']] as const
 const BOARD_POSITIONS = [['vertical', 'Sopra'], ['horizontal', 'A destra']] as const
 
 export const useStudyMinute = () => usePreference('study.minuto-sotto-titolo', true)
 export const useStudyBoardPosition = () => usePreference<BoardPosition>('study.lavagna', 'vertical')
+
+export const useStudySplitContent = () => usePreference<SplitContent>('study.vista-divisa-contenuto', 'last')
 
 const minutes = (value: number) => value >= 60 ? `${Math.floor(value / 60)} h${value % 60 ? ` ${value % 60} min` : ''}` : `${value} min`
 
@@ -28,6 +33,7 @@ export function StudySettingsPanel({ onClose }: { onClose: () => void }) {
   const setMediaOpen = (on: boolean) => { setZen({ mediaOpen: zen.mediaOpen }); saveMediaOpen(on) }
   const [minute, setMinute] = useStudyMinute()
   const [board, setBoard] = useStudyBoardPosition()
+  const [split, setSplit] = useStudySplitContent()
   const [recall, setRecall] = usePreference('study.ora-dillo-tu', false)
   const [highlighter, setHighlighter] = useHighlighterPrefs()
   const [playerFollows, setPlayerFollows] = usePreference('study.player-follows-unit', true)
@@ -39,7 +45,7 @@ export function StudySettingsPanel({ onClose }: { onClose: () => void }) {
   const [dynamic, setDynamic] = usePreference('study.stime-dinamiche', true)
   const [speed, setSpeed] = useSliderPreference('study.velocita-lettura', 180)
   const reset = () => {
-    text.reset(); setMediaOpen(false); setMinute(true); setBoard('vertical'); setRecall(false)
+    text.reset(); setMediaOpen(false); setMinute(true); setBoard('vertical'); setSplit('last'); setRecall(false)
     setHighlighter({ ...highlighter, arrows: true }); setPlayerFollows(true); setSession(45); setPause(10)
     setFlag(true); setSound(true); setFromPredictions(true); setDynamic(true); setSpeed(180)
   }
@@ -48,7 +54,8 @@ export function StudySettingsPanel({ onClose }: { onClose: () => void }) {
       <PanelSwitch id="study-media-aperti" label="Media sempre aperti" checked={mediaOpen} onChange={setMediaOpen}
         info="Le immagini dell'unità si aprono da sole sotto il titolo. Spento, restano dietro la graffetta (tasto M)." />
       <PanelSwitch id="study-minuto" label="Minuto sotto il titolo" checked={minute} onChange={setMinute} />
-      <PanelChoice label="Lavagna" testId="study-board-position" value={board} options={BOARD_POSITIONS} onChange={setBoard} />
+      <PanelSelect id="study-split-content" label="Vista divisa" value={split} options={SPLIT_CONTENTS} onChange={setSplit} />
+      <PanelChoice label="Posizione della vista divisa" testId="study-board-position" value={board} options={BOARD_POSITIONS} onChange={setBoard} />
       <PanelSwitch id="study-ora-dillo-tu" label="«Ora dillo tu» a fine unità" checked={recall} onChange={setRecall}
         info="A fine unità racconti a memoria cosa ricordi. RT lo confronta con il testo e, se l’avevi fatta, con la previsione della prima pagina." />
       <PanelSwitch id="study-arrows" label="Frecce ← → tra le unità" checked={highlighter.arrows} onChange={arrows => setHighlighter({ ...highlighter, arrows })} info="Vale anche nella modalità zen." />
