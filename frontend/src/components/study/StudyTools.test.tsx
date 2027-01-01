@@ -23,15 +23,23 @@ vi.mock('@/api/studySessions', async (importOriginal) => {
 vi.mock('@/api/highlights', () => ({ highlightsApi: api }))
 // Le preferenze su RT qui stanno solo nella copia locale.
 vi.mock('@/lib/preferences', async (importOriginal) => {
-  const { useState } = await import('react')
+  const { useSyncExternalStore } = await import('react')
+  const listeners = new Set<() => void>()
+  const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
+  // Chi imposta e chi legge sono componenti diversi (pannello e Studio): il valore è uno solo.
+  function usePreference<T>(name: string, fallback: T) {
+    // Le lezioni dei test sono tutte «da imparare»: niente pagina delle previsioni all'ingresso.
+    if (name === 'study.parti-da-previsioni') fallback = false as T
+    const raw = useSyncExternalStore(subscribe, () => localStorage.getItem(`rt-pref:${name}`))
+    return [JSON.parse(raw ?? 'null') ?? fallback, (next: T) => {
+      localStorage.setItem(`rt-pref:${name}`, JSON.stringify(next))
+      listeners.forEach(listener => listener())
+    }]
+  }
   return {
     ...await importOriginal<typeof import('@/lib/preferences')>(),
-    usePreference<T>(name: string, fallback: T) {
-      // Le lezioni dei test sono tutte «da imparare»: niente pagina delle previsioni all'ingresso.
-      if (name === 'study.parti-da-previsioni') fallback = false as T
-      const [value, setValue] = useState<T>(() => JSON.parse(localStorage.getItem(`rt-pref:${name}`) ?? 'null') ?? fallback)
-      return [value, (next: T) => { localStorage.setItem(`rt-pref:${name}`, JSON.stringify(next)); setValue(next) }]
-    },
+    usePreference,
+    useSliderPreference: usePreference,
   }
 })
 
@@ -547,7 +555,7 @@ it('Z entra in zen, resta al cambio di unità; Esc chiude prima le impostazioni'
   fireEvent.click(screen.getByRole('button', { name: 'Impostazioni zen' }))
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(screen.getByTestId('study')).toHaveAttribute('data-zen', 'true')
-  expect(screen.getByTestId('zen-settings')).not.toHaveAttribute('open')
+  expect(screen.queryByTestId('zen-settings')).not.toBeInTheDocument()
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(screen.getByTestId('study')).not.toHaveAttribute('data-zen')
 })
@@ -677,10 +685,10 @@ it('slider Margini nelle impostazioni zen: salva rt-device:zen-margins, aggiorna
   expect(localStorage.getItem('rt-device:zen-margins')).toBe('20')
   expect(column).toHaveStyle({ maxWidth: 'none' })
   expect(column).toHaveClass('max-w-none')
-  expect(textWrapper.style.paddingInline).toBe('max(28px, 20vw)')
+  expect(textWrapper.style.paddingInline).toBe('max(28px, 20%)')
 
   // Torna in lettura normale: nessun effetto sui margini
-  fireEvent.click(screen.getByRole('button', { name: 'Chiudi' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Chiudi le impostazioni' }))
   fireEvent.keyDown(window, { key: 'z' })
   expect(screen.getByTestId('study')).not.toHaveAttribute('data-zen')
   expect(column.style.maxWidth).toBe('')
@@ -719,6 +727,76 @@ it('interruttore Stato dell’unità sempre visibile nelle impostazioni zen: acc
   expect(sw).toHaveAttribute('aria-checked', 'true')
   expect(JSON.parse(localStorage.getItem('rt-pref:study.rsvp')!)).toMatchObject({ zenStatusPinned: true })
   expect(bar).not.toContainElement(screen.getByTestId('zen-status'))
+  localStorage.clear()
+})
+
+it('impostazioni zen: i valori sono suoi, la tabella ha i tasti e le scorciatoie restano attive', async () => {
+  localStorage.clear()
+  localStorage.setItem('rt-pref:study.rsvp', JSON.stringify({ irlen: 'menta' }))
+  localStorage.setItem('rt-device:study-text-scale', '1.2')
+  renderStudy()
+  const text = () => screen.getByTestId('study-text')
+  fireEvent.keyDown(window, { key: 'z' })
+  // Parte da come si vedeva prima: sfondo della lettura veloce e dimensione dello Studio.
+  expect(text().style.getPropertyValue('--study-text-scale')).toBe('1.2')
+  fireEvent.click(screen.getByRole('button', { name: 'Impostazioni zen' }))
+  expect(screen.getByTestId('zen-irlen-menta')).toHaveAttribute('aria-checked', 'true')
+  fireEvent.click(screen.getByTestId('zen-irlen-pesca'))
+  expect(JSON.parse(localStorage.getItem('rt-pref:study.zen')!)).toMatchObject({ irlen: 'pesca' })
+  expect(JSON.parse(localStorage.getItem('rt-pref:study.rsvp')!)).toEqual({ irlen: 'menta' })
+  fireEvent.change(screen.getByLabelText('Interlinea'), { target: { value: '2' } })
+  expect(text().style.lineHeight).toBe('2')
+
+  const table = screen.getByTestId('zen-shortcuts')
+  for (const name of ['S', 'D', 'M', 'L', 'C', 'T', 'Z', 'Esc']) expect(within(table).getByText(name, { selector: 'kbd' })).toBeInTheDocument()
+
+  // Col pannello aperto i tasti funzionano: + cambia la dimensione della zen, non dello Studio.
+  fireEvent.keyDown(window, { key: '+' })
+  expect(text().style.getPropertyValue('--study-text-scale')).toBe('1.3')
+  expect(localStorage.getItem('rt-device:study-text-scale')).toBe('1.2')
+  fireEvent.keyDown(window, { key: 'z' })
+  expect(screen.queryByTestId('zen-settings')).not.toBeInTheDocument()
+  expect(text().style.getPropertyValue('--study-text-scale')).toBe('1.2')
+  expect(text().style.lineHeight).toBe('1.75')
+  localStorage.clear()
+})
+
+it('zen: «Nascondi la barra mentre leggi» toglie anche stato e timer, «Solo il paragrafo» segna quello che leggi', async () => {
+  localStorage.clear()
+  renderStudy()
+  fireEvent.keyDown(window, { key: 'z' })
+  fireEvent.click(screen.getByRole('button', { name: 'Impostazioni zen' }))
+  fireEvent.click(screen.getByRole('switch', { name: 'Solo il paragrafo che leggi' }))
+  await waitFor(() => expect(screen.getByTestId('study-text')).toHaveAttribute('data-focus-paragraph'))
+  fireEvent.click(screen.getByRole('switch', { name: 'Nascondi la barra mentre leggi' }))
+  expect(screen.getByTestId('zen-bar')).toContainElement(screen.getByTestId('zen-status'))
+  fireEvent.click(screen.getByRole('switch', { name: 'Solo il paragrafo che leggi' }))
+  expect(screen.getByTestId('study-text')).not.toHaveAttribute('data-focus-paragraph')
+  localStorage.clear()
+})
+
+it('impostazioni dello Studio: margini e minuto, una sola colonna laterale con la chat, ripristino in due tocchi', () => {
+  localStorage.clear()
+  renderStudy()
+  const column = screen.getByTestId('study-reading-column')
+  fireEvent.click(screen.getByTestId('study-settings-btn'))
+  expect(document.documentElement).toHaveAttribute('data-screen-panel', 'open')
+  fireEvent.change(screen.getByLabelText('Margini'), { target: { value: '12' } })
+  // Mentre si regola il testo il pannello si fa da parte.
+  expect(document.documentElement).toHaveAttribute('data-screen-panel', 'peek')
+  expect(column.parentElement!.style.paddingInline).toBe('max(28px, 12%)')
+  expect(localStorage.getItem('rt-device:zen-margins')).toBeNull()
+  fireEvent.click(screen.getByRole('switch', { name: 'Minuto sotto il titolo' }))
+  expect(screen.getByTestId('study')).toHaveAttribute('data-minute-hidden', 'true')
+  const reset = screen.getByTestId('screen-settings-reset')
+  fireEvent.click(reset)
+  expect(screen.getByTestId('study')).toHaveAttribute('data-minute-hidden')
+  fireEvent.click(reset)
+  expect(screen.getByTestId('study')).not.toHaveAttribute('data-minute-hidden')
+  expect(column.parentElement!.style.paddingInline).toBe('')
+  fireEvent.keyDown(window, { key: 'c' })
+  expect(screen.queryByTestId('study-settings')).not.toBeInTheDocument()
+  expect(document.documentElement).not.toHaveAttribute('data-screen-panel')
   localStorage.clear()
 })
 
@@ -780,7 +858,8 @@ it('M apre e chiude la sezione immagini, anche in zen', async () => {
   slot.remove()
 })
 
-it('Maiusc + M apre la lavagna dell’unità, cambia disposizione e funziona in Zen', () => {
+it('Maiusc + M apre la lavagna dell’unità, si sposta dalla sua barra e funziona in Zen', () => {
+  localStorage.clear()
   const original = unitsState[0]
   unitsState[0] = { ...original, html: '<p>Il rene</p><p><img src="assets/images/schema.png" alt="Schema"></p>' }
   try {
@@ -809,7 +888,8 @@ it('Maiusc + M apre la lavagna dell’unità, cambia disposizione e funziona in 
     fireEvent.keyDown(window, { key: 'z' })
     fireEvent.click(screen.getByRole('button', { name: /^Unità 2:/ }))
     fireEvent.click(screen.getByTestId('study-split-toggle'))
-    expect(study).toHaveAttribute('data-split-layout', 'vertical')
+    // Lo Studio si ricorda il posto scelto dalla barra della lavagna; la zen ha il suo.
+    expect(study).toHaveAttribute('data-split-layout', 'horizontal')
     expect(within(screen.getByTestId('study-board')).queryByRole('img')).not.toBeInTheDocument()
   } finally {
     unitsState[0] = original

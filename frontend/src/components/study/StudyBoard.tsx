@@ -87,7 +87,7 @@ function Whiteboard({ lessonId, unitId, unitItems, elements, layout, scope, onSc
         <span aria-hidden="true" className="mx-1.5 h-5 w-px bg-white/15" />
         <IconButton data-testid="board-qr" label="Apri sull'iPad" icon={TabletSmartphone} className={BAR_BUTTON} onClick={() => setQr(true)} />
         <IconButton data-testid="board-full" label={full ? 'Riduci' : 'Schermo intero'} icon={full ? Minimize2 : Maximize2} className={BAR_BUTTON} onClick={() => setFull(!full)} />
-        {!full && <IconButton data-testid="image-viewer-split" label={layout === 'vertical' ? 'Lavagna a destra' : 'Lavagna sopra'} shortcut="Shift+M"
+        {!full && <IconButton data-testid="image-viewer-split" label={layout === 'vertical' ? 'Lavagna a destra' : 'Lavagna sopra'}
           icon={layout === 'vertical' ? Columns2 : Rows2} className={BAR_BUTTON} onClick={onCycleLayout} />}
         <IconButton label="Chiudi vista divisa" icon={X} className={BAR_BUTTON} onClick={onClose} />
       </header>

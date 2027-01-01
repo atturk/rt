@@ -1,6 +1,6 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 
-import { usePreference } from './preferences'
+import { usePreference, useSliderPreference } from './preferences'
 
 /** Font del testo dello Studio: [valore, etichetta, stack CSS]. */
 export const STUDY_FONTS = [
@@ -51,8 +51,10 @@ export function studyFontAvailable(value: StudyFont): boolean {
   return name === undefined || fontAvailable(name)
 }
 
-// Dimensione del testo: per dispositivo, la cambiano lo Studio (+ e −) e le impostazioni.
+// Dimensione del testo: per dispositivo e per schermata; la cambiano i pannelli e i tasti + e −.
 export const STUDY_TEXT_SCALE_KEY = 'rt-device:study-text-scale'
+export const ZEN_TEXT_SCALE_KEY = 'rt-device:zen-text-scale'
+export const LESSON_TEXT_SCALE_KEY = 'rt-device:lesson-text-scale'
 export const STUDY_TEXT_SCALE_MIN = 0.8
 export const STUDY_TEXT_SCALE_MAX = 2.0
 
@@ -61,47 +63,10 @@ export function clampStudyTextScale(v: number): number {
   return Math.min(STUDY_TEXT_SCALE_MAX, Math.max(STUDY_TEXT_SCALE_MIN, Math.round(v * 10) / 10))
 }
 
-export function getSavedStudyTextScale(): number {
-  try {
-    const raw = localStorage.getItem(STUDY_TEXT_SCALE_KEY)
-    if (raw) {
-      const val = parseFloat(raw)
-      if (Number.isFinite(val) && val >= STUDY_TEXT_SCALE_MIN && val <= STUDY_TEXT_SCALE_MAX) return Math.round(val * 10) / 10
-    }
-  } catch { return 1 }
-  return 1
-}
-
-function createStorageSync(key: string) {
-  const listeners = new Set<() => void>()
-  const notify = () => listeners.forEach(l => l())
-  const subscribe = (listener: () => void) => {
-    listeners.add(listener)
-    const onStorage = (e: StorageEvent) => { if (e.key === null || e.key === key) listener() }
-    window.addEventListener('storage', onStorage)
-    return () => { listeners.delete(listener); window.removeEventListener('storage', onStorage) }
-  }
-  return { notify, subscribe }
-}
-
-const scaleSync = createStorageSync(STUDY_TEXT_SCALE_KEY)
-
-export function saveStudyTextScale(v: number): void {
-  try {
-    localStorage.setItem(STUDY_TEXT_SCALE_KEY, clampStudyTextScale(v).toFixed(1))
-  } catch { /* Continua se localStorage non è disponibile. */ }
-  scaleSync.notify()
-}
-
-/** Scala del testo dello Studio, condivisa fra Studio e impostazioni (e fra le finestre). */
-export function useStudyTextScale(): [number, (v: number) => void] {
-  const scale = useSyncExternalStore(scaleSync.subscribe, getSavedStudyTextScale, () => 1)
-  const set = useCallback((v: number) => saveStudyTextScale(v), [])
-  return [scale, set]
-}
-
-// Margini della modalità zen: per dispositivo (% per lato, null = automatici da --reading-width).
+// Margini: per dispositivo e per schermata (% per lato, null = automatici da --reading-width).
 export const ZEN_MARGINS_KEY = 'rt-device:zen-margins'
+export const STUDY_MARGINS_KEY = 'rt-device:study-margins'
+export const LESSON_MARGINS_KEY = 'rt-device:lesson-margins'
 export const ZEN_MARGINS_MIN = 0
 export const ZEN_MARGINS_MAX = 35
 export type ZenMargins = number | null
@@ -111,29 +76,102 @@ export function clampZenMargins(v: number): number {
   return Math.min(ZEN_MARGINS_MAX, Math.max(ZEN_MARGINS_MIN, Math.round(v)))
 }
 
-export function getSavedZenMargins(): ZenMargins {
-  try {
-    const raw = localStorage.getItem(ZEN_MARGINS_KEY)
-    if (raw === null || raw === '' || raw === 'auto') return null
-    const val = Number(raw)
-    if (Number.isFinite(val) && val >= ZEN_MARGINS_MIN && val <= ZEN_MARGINS_MAX) return Math.round(val)
-  } catch { return null }
-  return null
+/** Numero salvato su questo dispositivo; null se manca o non è valido. */
+function deviceNumber(key: string, min: number, max: number, format: (v: number) => string) {
+  const listeners = new Set<() => void>()
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener)
+    const onStorage = (e: StorageEvent) => { if (e.key === null || e.key === key) listener() }
+    window.addEventListener('storage', onStorage)
+    return () => { listeners.delete(listener); window.removeEventListener('storage', onStorage) }
+  }
+  const read = (): number | null => {
+    try {
+      const raw = localStorage.getItem(key)
+      const value = raw ? Number(raw) : NaN
+      return Number.isFinite(value) && value >= min && value <= max ? value : null
+    } catch { return null }
+  }
+  const save = (value: number | null) => {
+    try {
+      if (value === null) localStorage.removeItem(key)
+      else localStorage.setItem(key, format(value))
+    } catch { /* Continua se localStorage non è disponibile. */ }
+    listeners.forEach(listener => listener())
+  }
+  return { subscribe, read, save }
 }
 
-const marginsSync = createStorageSync(ZEN_MARGINS_KEY)
+const scaleStore = (key: string) => deviceNumber(key, STUDY_TEXT_SCALE_MIN, STUDY_TEXT_SCALE_MAX, v => clampStudyTextScale(v).toFixed(1))
+const marginStore = (key: string) => deviceNumber(key, ZEN_MARGINS_MIN, ZEN_MARGINS_MAX, v => String(clampZenMargins(v)))
+const studyScale = scaleStore(STUDY_TEXT_SCALE_KEY), zenScale = scaleStore(ZEN_TEXT_SCALE_KEY), lessonScale = scaleStore(LESSON_TEXT_SCALE_KEY)
+const studyMargins = marginStore(STUDY_MARGINS_KEY), zenMargins = marginStore(ZEN_MARGINS_KEY), lessonMargins = marginStore(LESSON_MARGINS_KEY)
 
-export function saveZenMargins(v: ZenMargins): void {
-  try {
-    if (v === null) localStorage.removeItem(ZEN_MARGINS_KEY)
-    else localStorage.setItem(ZEN_MARGINS_KEY, String(clampZenMargins(v)))
-  } catch { /* Continua se localStorage non è disponibile. */ }
-  marginsSync.notify()
+function useDeviceNumber(store: ReturnType<typeof deviceNumber>): number | null {
+  return useSyncExternalStore(store.subscribe, store.read, () => null)
 }
 
-/** Margini laterali in modalità zen per il dispositivo corrente (null = automatici). */
+export const getSavedStudyTextScale = () => studyScale.read() ?? 1
+export const getSavedZenMargins = (): ZenMargins => zenMargins.read()
+export const saveZenMargins = (v: ZenMargins) => zenMargins.save(v)
+
+/** La zen parte dai valori dello Studio: quando lo Studio cambia, quelli di prima restano alla zen. */
+export function saveStudyTextScale(v: number): void {
+  if (zenScale.read() === null) zenScale.save(getSavedStudyTextScale())
+  studyScale.save(v)
+}
+
+export function useStudyTextScale(): [number, (v: number) => void] {
+  return [useDeviceNumber(studyScale) ?? 1, saveStudyTextScale]
+}
+
 export function useZenMargins(): [ZenMargins, (v: ZenMargins) => void] {
-  const margins = useSyncExternalStore(marginsSync.subscribe, getSavedZenMargins, () => null)
-  const set = useCallback((v: ZenMargins) => saveZenMargins(v), [])
-  return [margins, set]
+  return [useDeviceNumber(zenMargins), saveZenMargins]
+}
+
+// Interlinea: 1,75 è quella di sempre.
+export const LINE_HEIGHT_DEFAULT = 1.75
+export const LINE_HEIGHT_MIN = 1.3
+export const LINE_HEIGHT_MAX = 2.4
+
+export type TextScreen = 'studio' | 'zen' | 'lezione'
+export type ScreenText = {
+  scale: number; setScale: (v: number) => void
+  margins: ZenMargins; setMargins: (v: ZenMargins) => void
+  line: number; setLine: (v: number) => void
+  font: StudyFont; setFont: (v: StudyFont) => void
+  reset: () => void
+}
+
+/**
+ * Testo di una schermata: dimensione e margini restano sul dispositivo, interlinea e font
+ * seguono l'utente. Finché la zen non ha un valore suo usa quello dello Studio.
+ */
+export function useScreenText(screen: TextScreen): ScreenText {
+  const studioScale = useDeviceNumber(studyScale) ?? 1
+  const ownScale = useDeviceNumber(screen === 'lezione' ? lessonScale : zenScale)
+  const margins = useDeviceNumber(screen === 'studio' ? studyMargins : screen === 'zen' ? zenMargins : lessonMargins)
+  const [studyFont, setStudyFont] = useStudyFont()
+  const [zenFont, setZenFont] = usePreference<string | null>('study.zen-font', null)
+  const [lessonFont, setLessonFont] = usePreference<string>('lessons.text-font', STUDY_FONT_DEFAULT)
+  const [line, setLine] = useSliderPreference<number>(screen === 'studio' ? 'study.text-line' : screen === 'zen' ? 'study.zen-line' : 'lessons.text-line', LINE_HEIGHT_DEFAULT)
+  const own = screen === 'zen' ? zenFont ?? studyFont : screen === 'studio' ? studyFont : lessonFont
+  const font: StudyFont = isStudyFont(own) ? own : STUDY_FONT_DEFAULT
+  const setScale = (v: number) => screen === 'studio' ? saveStudyTextScale(v) : (screen === 'zen' ? zenScale : lessonScale).save(v)
+  const setMargins = (v: ZenMargins) => (screen === 'studio' ? studyMargins : screen === 'zen' ? zenMargins : lessonMargins).save(v)
+  const setFont = (v: StudyFont) => {
+    if (screen === 'zen') setZenFont(v)
+    else if (screen === 'lezione') setLessonFont(v)
+    else {
+      if (zenFont === null) setZenFont(studyFont)
+      setStudyFont(v)
+    }
+  }
+  return {
+    scale: screen === 'studio' ? studioScale : ownScale ?? (screen === 'zen' ? studioScale : 1),
+    setScale, margins, setMargins,
+    line: typeof line === 'number' && line >= LINE_HEIGHT_MIN && line <= LINE_HEIGHT_MAX ? line : LINE_HEIGHT_DEFAULT,
+    setLine, font, setFont,
+    reset: () => { setScale(1); setMargins(null); setLine(LINE_HEIGHT_DEFAULT); setFont(STUDY_FONT_DEFAULT) },
+  }
 }

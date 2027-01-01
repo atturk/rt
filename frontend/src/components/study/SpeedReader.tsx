@@ -1,14 +1,12 @@
-import { Pause, Play, Rewind, RotateCcw, SkipBack, SkipForward, X, type LucideIcon } from 'lucide-react'
+import { Pause, Play, Rewind, RotateCcw, SkipBack, SkipForward, type LucideIcon } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 
 import { isMacKeyboard } from '@/components/lesson/markdownShortcuts'
 import { useIsPhone } from '@/lib/phone'
-import { PAUSE_SHARP_ALL, useRsvpPrefs, type RsvpPreference } from '@/lib/studyPrefs'
+import { PAUSE_SHARP_ALL, RSVP_DEFAULT, useRsvpPrefs, type RsvpPreference } from '@/lib/studyPrefs'
 import { IrlenWarningModal } from './IrlenWarningModal'
-import { Checkbox } from '@/components/settings/common'
-import { Button } from '@/components/ui/button'
+import { IrlenRow, PanelChoice, PanelRange, PanelSection, PanelSelect, PanelSwitch, ScreenSettings } from '@/components/shell/ScreenSettings'
 import { IconButton } from '@/components/ui/icon-button'
-import { SlideToggle } from '@/components/ui/slide-toggle'
 import { cn } from '@/lib/utils'
 import { createSound } from './rsvpSound'
 import {
@@ -18,7 +16,6 @@ import {
 
 const RING = 2 * Math.PI * 50
 const NOISE_KINDS = [['bianco', 'Bianco'], ['rosa', 'Rosa'], ['marrone', 'Marrone']] as const
-const TINTS = [['pesca', 'Pesca'], ['menta', 'Menta'], ['pergamena', 'Pergamena']] as const
 const ORPS = [['prima', 'Prima'], ['bilanciata', 'Bilanciata'], ['dopo', 'Dopo']] as const
 const STEPS = [1, 3, 5, 10]
 /** Ultimo passo dello slider delle righe in pausa: «fino al bordo» (pauseLines 0). */
@@ -231,11 +228,11 @@ function PauseBrowse({ words, index, prefs, onPick }: { words: Word[]; index: nu
 
 /** Lettura veloce integrata nello Studio: conserva suoni, tasti e preferenze. */
 export function SpeedReader({
-  source, active, settings, onSettingsChange, settingsButton, blocked, onTintChange, onClose,
-  onUnit, canPrevUnit, canNextUnit, autoStart, onStatus, startAt, onWord,
+  source, active, settings, onSettingsChange, blocked, onTintChange, onClose,
+  onUnit, canPrevUnit, canNextUnit, autoStart, onStatus, startAt, onWord, onIrlenEdit,
 }: {
   source: Element; active: boolean; settings: boolean; onSettingsChange: (open: boolean) => void
-  settingsButton: RefObject<HTMLElement | null>; blocked: boolean
+  blocked: boolean
   questions?: number; onReview?: () => void; onGenerate?: () => void
   onTintChange: (tint: RsvpPreference['irlen']) => void; onClose: () => void
   onUnit: (direction: -1 | 1, playing?: boolean) => void
@@ -246,6 +243,8 @@ export function SpeedReader({
   startAt?: { node: Node; offset: number }
   /** Parola mostrata ora: lo Studio ci torna quando si esce dalla lettura veloce. */
   onWord?: (word: Word | undefined) => void
+  /** Prima di cambiare lo sfondo qui: la zen ha il suo e deve restare com'era. */
+  onIrlenEdit?: () => void
 }) {
   const [saved, save] = useRsvpPrefs()
   const [prefs, setPrefs] = useState<RsvpPreference>(saved)
@@ -295,7 +294,10 @@ export function SpeedReader({
   )
 
   /** Le preferenze si vedono subito e si salvano su RT poco dopo (gli slider cambiano spesso). */
+  const irlenEdited = useRef(onIrlenEdit)
+  useLayoutEffect(() => { irlenEdited.current = onIrlenEdit })
   const update = useCallback((change: Partial<RsvpPreference>) => {
+    if ('irlen' in change) irlenEdited.current?.()
     setPrefs((old) => {
       const next = { ...old, ...change }
       clearTimeout(persist.current)
@@ -492,8 +494,7 @@ export function SpeedReader({
         ArrowDown: () => update({ wpm: Math.max(MIN_WPM, prefsRef.current.wpm - 25) }),
         Home: () => { cancelCountdown(); setPlaying(false); setIndex(0); setPieceIndex(0) },
         Escape: () => {
-          if (settings) { onSettingsChange(false); settingsButton.current?.querySelector('button')?.focus() }
-          else { cancelCountdown(); onClose() }
+          cancelCountdown(); onClose()
         },
       }
       const action = keys[e.key]
@@ -505,9 +506,9 @@ export function SpeedReader({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [active, blocked, toggle, jump, update, words, index, settings, settingsButton, onSettingsChange, onClose, onUnit, playing, onStatus, cancelCountdown])
+  }, [active, blocked, toggle, jump, update, words, index, onClose, onUnit, playing, onStatus, cancelCountdown])
 
-  const closeSettings = () => { onSettingsChange(false); settingsButton.current?.querySelector('button')?.focus() }
+  const closeSettings = useCallback(() => onSettingsChange(false), [onSettingsChange])
 
   const k = word ? focusIndex(word, prefs.orp) : 0
   const remaining = remainingSeconds(words.length, index, prefs.wpm)
@@ -525,7 +526,6 @@ export function SpeedReader({
       inert={!active || undefined}
       data-testid="speed-reader"
       data-active={active || undefined}
-      data-settings={settings && !phone || undefined}
       className="rt-rsvp absolute inset-0 flex flex-col gap-3 overflow-hidden bg-background px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-5 text-foreground max-md:px-3.5"
     >
       <div ref={readingArea}
@@ -651,8 +651,6 @@ export function SpeedReader({
       </div>
       {settings && (
         <SettingsPanel
-          anchor={settingsButton}
-          phone={phone}
           prefs={prefs}
           update={update}
           onDone={closeSettings}
@@ -765,8 +763,6 @@ function FormulaWord({
   )
 }
 
-function Pill(props: React.ComponentProps<typeof Button>) { return <Button variant="outline" size="sm" {...props} /> }
-
 function RoundButton({ label, icon, onClick, note, primary, badge, testId, small, unavailable }: {
   label: string; icon: LucideIcon; onClick: () => void; note?: string; primary?: boolean; badge?: ReactNode; testId?: string; small?: boolean; unavailable?: string | null
 }) {
@@ -778,24 +774,8 @@ function RoundButton({ label, icon, onClick, note, primary, badge, testId, small
   </div>
 }
 
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
-  return <Checkbox id={`rsvp-${label}`} label={label} checked={checked} onChange={onChange} />
-}
-
-function Segments<T extends string | number>({ label, value, options, onChange }: {
-  label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void
-}) {
-  return <SlideToggle label={label} value={String(value)} options={options.map(([v, text]) => ({ value: String(v), label: text }))}
-    onChange={next => { const choice = options.find(([v]) => String(v) === next); if (choice) onChange(choice[0]) }} />
-}
-
-function Row({ children }: { children: ReactNode }) {
-  return <div className="grid gap-[7px] border-b border-border px-3.5 py-2.5 last:border-b-0">{children}</div>
-}
-
-function SettingsPanel({ anchor, phone, prefs, update, onDone, onPreviewNoise, onPitch, hasNonYellowHighlight, onIrlenWarn }: {
-  anchor: RefObject<HTMLElement | null>
-  phone: boolean
+/** Impostazioni della lettura veloce: parola, muro di testo, ritmo, suono e sfondo. */
+function SettingsPanel({ prefs, update, onDone, onPreviewNoise, onPitch, hasNonYellowHighlight, onIrlenWarn }: {
   prefs: RsvpPreference
   update: (change: Partial<RsvpPreference>) => void
   onDone: () => void
@@ -804,104 +784,57 @@ function SettingsPanel({ anchor, phone, prefs, update, onDone, onPreviewNoise, o
   hasNonYellowHighlight?: boolean
   onIrlenWarn?: () => void
 }) {
-  const ref = useRef<HTMLElement>(null)
-  useEffect(() => {
-    if (!phone) return
-    const outside = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node) && !anchor.current?.contains(event.target as Node)) onDone()
-    }
-    window.addEventListener('mousedown', outside)
-    return () => window.removeEventListener('mousedown', outside)
-  }, [phone, anchor, onDone])
-  const section = (title: string) => <h3 className="px-3.5 pb-1 pt-4 text-meta font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
-  return (
-    <section ref={ref} role="dialog" aria-label="Impostazioni della lettura veloce" data-testid="speed-reader-settings"
-      className={cn('rt-rsvp-settings z-30 overflow-auto border bg-card py-1 text-body shadow-panel [&_input]:accent-accent-foreground',
-        phone ? 'fixed inset-x-0 bottom-0 max-h-[75dvh] rounded-t-[14px] pb-[env(safe-area-inset-bottom)]' : 'absolute inset-y-0 right-0 w-[340px] border-y-0 border-r-0')}>
-      <Row><div className="flex items-center justify-between"><b className="font-semibold">Impostazioni</b><IconButton label="Chiudi le impostazioni" icon={X} onClick={onDone} /></div></Row>
-      {section('Lettura')}
-      <Row>
-        <span>Pausa dopo la frase <b className="font-normal">{prefs.pauseMs}</b> ms</span>
-        <input type="range" min={0} max={1200} step={50} value={prefs.pauseMs} aria-label="Pausa dopo la frase" onChange={(e) => update({ pauseMs: Number(e.target.value) })} />
-      </Row>
-      <Row><Toggle label="Virgola come pausa piena" checked={prefs.comma} onChange={(comma) => update({ comma })} /></Row>
-      <Row><span>Pausa sulle formule</span>
-        <Segments label="Pausa sulle formule" value={prefs.formulaPause} options={[
-          ['adattiva', 'Adattiva'], ['standard', 'Standard'], ['personalizzata', 'Personalizzata'],
-        ]} onChange={(formulaPause) => update({ formulaPause })} />
-        {prefs.formulaPause === 'personalizzata' && <>
-          <span>Formule complesse · {(prefs.formulaMs / 1000).toFixed(1).replace('.', ',')} s</span>
-          <input type="range" min={500} max={5000} step={250} value={prefs.formulaMs} aria-label="Formule complesse"
-            onChange={e => update({ formulaMs: Number(e.target.value) })} />
-        </>}
-      </Row>
-      <Row><span>Lettera di fuoco</span><Segments label="Lettera di fuoco" value={prefs.orp} options={ORPS} onChange={(orp) => update({ orp })} /></Row>
-      <Row><span>Passo indietro: <b className="font-normal">{prefs.step}</b> parole</span>
-        <Segments label="Passo indietro" value={prefs.step} options={STEPS.map((n) => [n, `−${n}`] as const)} onChange={(step) => update({ step })} />
-      </Row>
-      {section('Muro di testo')}
-      <Row>
-        <span>Mentre leggi <b className="font-normal">{prefs.liveWall ? `${prefs.liveWall}%` : 'nascosto'}</b></span>
-        <input type="range" min={0} max={100} step={5} value={prefs.liveWall} aria-label="Muro mentre leggi"
-          aria-valuetext={prefs.liveWall ? `${prefs.liveWall}%` : 'nascosto'} onChange={(e) => update({ liveWall: Number(e.target.value) })} />
-        <div className="flex justify-between text-meta text-muted-foreground" aria-hidden><span>nascosto</span><span>pieno</span></div>
-      </Row>
-      <Row>
-        <span>Righe sopra e sotto <b className="font-normal">{prefs.pauseLines === 0 ? 'fino al bordo' : prefs.pauseLines}</b></span>
-        <input type="range" min={1} max={PAUSE_LINES_EDGE} step={1} value={prefs.pauseLines === 0 ? PAUSE_LINES_EDGE : prefs.pauseLines} aria-label="Righe sopra e sotto"
-          aria-valuetext={prefs.pauseLines === 0 ? 'fino al bordo' : String(prefs.pauseLines)}
-          onChange={(e) => { const v = Number(e.target.value); update({ pauseLines: v >= PAUSE_LINES_EDGE ? 0 : v }) }} />
-        <div className="flex justify-between text-meta text-muted-foreground" aria-hidden><span>1</span><span>al bordo</span></div>
-      </Row>
-      <Row>
-        <span>Righe nitide prima della sfumatura <b className="font-normal">{prefs.pauseSharp >= PAUSE_SHARP_ALL ? 'tutte' : prefs.pauseSharp}</b></span>
-        <input type="range" min={0} max={PAUSE_SHARP_ALL} step={1} value={prefs.pauseSharp} aria-label="Righe nitide prima della sfumatura" onChange={(e) => update({ pauseSharp: Number(e.target.value) })} />
-      </Row>
-      <Row>
-        <span>Margini delle righe <b className="font-normal">{prefs.pauseMargin ? `${prefs.pauseMargin}%` : 'automatici'}</b></span>
-        <input type="range" min={0} max={30} step={2} value={prefs.pauseMargin} aria-label="Margini delle righe" onChange={(e) => update({ pauseMargin: Number(e.target.value) })} />
-      </Row>
-      {section('Aspetto')}
-      <Row><div className="flex items-center justify-between">
-        <span>Dimensione del testo <b className="font-normal">{prefs.size}</b></span>
-        <div className="flex gap-1">
-          <Pill aria-label="Testo più piccolo" onClick={() => update({ size: Math.max(24, prefs.size - 4) })}>−</Pill>
-          <Pill aria-label="Testo più grande" onClick={() => update({ size: Math.min(96, prefs.size + 4) })}>+</Pill>
-        </div>
-      </div></Row>
-      <Row><Toggle label="Font per dislessia" checked={prefs.dyslexic} onChange={(dyslexic) => update({ dyslexic })} /></Row>
-      <Row><Toggle label="Modalità Irlen" checked={prefs.irlen !== null} onChange={(on) => {
-        if (on && prefs.irlenHighlightWarning && hasNonYellowHighlight) {
-          onIrlenWarn?.()
-        }
-        update({ irlen: on ? 'pesca' : null })
+  const reset = () => {
+    onPreviewNoise(null, 0)
+    // La velocità si regola dalla barra in basso e l'icona dello stato è della zen: restano com'erano.
+    update({ ...RSVP_DEFAULT, wpm: prefs.wpm, zenStatusPinned: prefs.zenStatusPinned, irlenHighlightWarning: prefs.irlenHighlightWarning })
+  }
+  return <ScreenSettings title="Impostazioni della lettura veloce" testId="speed-reader-settings" onClose={onDone} onReset={reset}>
+    <PanelSection title="Parola">
+      <PanelRange preview id="rsvp-size" label="Dimensione" min={24} max={96} step={4} value={prefs.size} text={String(prefs.size)} onChange={size => update({ size })} />
+      <PanelChoice preview label="Lettera di fuoco" value={prefs.orp} options={ORPS} onChange={orp => update({ orp })} />
+      <PanelSwitch preview id="rsvp-dyslexic" label="Font per dislessia" checked={prefs.dyslexic} onChange={dyslexic => update({ dyslexic })} />
+      <PanelSwitch preview id="rsvp-highlights" label="Mostra le evidenziazioni" checked={prefs.highlights} onChange={highlights => update({ highlights })} />
+    </PanelSection>
+    <PanelSection title="Muro di testo">
+      <PanelRange preview id="rsvp-wall" label="Muro mentre leggi" min={0} max={100} step={5} value={prefs.liveWall} text={prefs.liveWall ? `${prefs.liveWall}%` : 'nascosto'} onChange={liveWall => update({ liveWall })} />
+      <PanelRange preview id="rsvp-lines" label="Righe sopra e sotto" min={1} max={PAUSE_LINES_EDGE} value={prefs.pauseLines === 0 ? PAUSE_LINES_EDGE : prefs.pauseLines}
+        text={prefs.pauseLines === 0 ? 'fino al bordo' : String(prefs.pauseLines)} onChange={v => update({ pauseLines: v >= PAUSE_LINES_EDGE ? 0 : v })} />
+      <PanelRange preview id="rsvp-sharp" label="Righe nitide prima della sfumatura" min={0} max={PAUSE_SHARP_ALL} value={prefs.pauseSharp}
+        text={prefs.pauseSharp >= PAUSE_SHARP_ALL ? 'tutte' : String(prefs.pauseSharp)} onChange={pauseSharp => update({ pauseSharp })} />
+      <PanelRange preview id="rsvp-margin" label="Margini delle righe" min={0} max={30} step={2} value={prefs.pauseMargin}
+        text={prefs.pauseMargin ? `${prefs.pauseMargin}%` : 'automatici'} onChange={pauseMargin => update({ pauseMargin })} />
+    </PanelSection>
+    <PanelSection title="Ritmo">
+      <PanelSwitch id="rsvp-autostart" label="Parti dalla selezione" checked={prefs.autoStartSelection} onChange={autoStartSelection => update({ autoStartSelection })}
+        info="Aperta su una parola selezionata, la lettura parte subito." />
+      <PanelRange id="rsvp-pause" label="Pausa dopo la frase" min={0} max={1200} step={50} value={prefs.pauseMs} text={`${prefs.pauseMs} ms`} onChange={pauseMs => update({ pauseMs })} />
+      <PanelSwitch id="rsvp-comma" label="Virgola come pausa piena" checked={prefs.comma} onChange={comma => update({ comma })} />
+      <PanelSwitch id="rsvp-slow" label="Rallenta sulle evidenziate" checked={prefs.slowHighlights} onChange={slowHighlights => update({ slowHighlights })} />
+      <PanelSelect id="rsvp-formula" label="Pausa sulle formule" value={prefs.formulaPause} options={[
+        ['adattiva', 'Adattiva'], ['standard', 'Standard'], ['personalizzata', 'Personalizzata'],
+      ]} onChange={formulaPause => update({ formulaPause })} />
+      {prefs.formulaPause === 'personalizzata' && <PanelRange id="rsvp-formula-ms" label="Formule complesse" min={500} max={5000} step={250} value={prefs.formulaMs}
+        text={`${(prefs.formulaMs / 1000).toFixed(1).replace('.', ',')} s`} onChange={formulaMs => update({ formulaMs })} />}
+      <PanelRange id="rsvp-countdown" label="Conto alla rovescia" min={0} max={10} value={prefs.countdown ?? 3} text={prefs.countdown === 0 ? 'Spento' : `${prefs.countdown} s`} onChange={countdown => update({ countdown })} />
+      <PanelChoice label="Passo indietro" value={prefs.step} options={STEPS.map(n => [n, `−${n}`] as const)} onChange={step => update({ step })} />
+    </PanelSection>
+    <PanelSection title="Suono e sfondo">
+      <IrlenRow prefix="rsvp" value={prefs.irlen} onChange={irlen => {
+        if (irlen && !prefs.irlen && prefs.irlenHighlightWarning && hasNonYellowHighlight) onIrlenWarn?.()
+        update({ irlen })
       }} />
-        {prefs.irlen && <Segments label="Sfondo" value={prefs.irlen} options={TINTS} onChange={(irlen) => update({ irlen })} />}
-      </Row>
-      <Row><Toggle label="Mostra le evidenziazioni" checked={prefs.highlights} onChange={highlights => update({ highlights })} /></Row>
-      <Row><Toggle label="Rallenta sulle evidenziate" checked={prefs.slowHighlights} onChange={slowHighlights => update({ slowHighlights })} /></Row>
-      {section('Suono')}
-      <Row><Toggle label="Suono" checked={prefs.sound} onChange={(sound) => update({ sound })} />
-        {prefs.sound && <><span>Tipo di clic</span><Segments label="Tipo di clic" value={prefs.clickSound} options={[
-          ['legno', 'Legno'], ['tick', 'Tick morbido'], ['classico', 'Classico'],
-        ]} onChange={clickSound => update({ clickSound })} /></>}
-        <span>Tono <b className="font-normal">{prefs.pitch.toFixed(1)}</b>×</span>
-        <input type="range" min={0.5} max={2} step={0.1} value={prefs.pitch} aria-label="Tono"
-          onChange={(e) => { const pitch = Number(e.target.value); update({ pitch }); onPitch(pitch) }} />
-      </Row>
-      <Row><Toggle label="Rumore di fondo" checked={prefs.noise !== null}
-          onChange={(on) => { update({ noise: on ? 'rosa' : null }); onPreviewNoise(on ? 'rosa' : null, prefs.noiseVolume) }} />
-        {prefs.noise && <>
-          <Segments label="Tipo di rumore" value={prefs.noise} options={NOISE_KINDS} onChange={(noise) => { update({ noise }); onPreviewNoise(noise, prefs.noiseVolume) }} />
-          <input type="range" min={0} max={0.6} step={0.02} value={prefs.noiseVolume} aria-label="Volume del rumore"
-            onChange={(e) => update({ noiseVolume: Number(e.target.value) })} />
-        </>}
-      </Row>
-      <Row>
-        <span>Conto alla rovescia <b className="font-normal">{prefs.countdown === 0 ? 'Spento' : `${prefs.countdown} s`}</b></span>
-        <input type="range" min={0} max={10} step={1} value={prefs.countdown ?? 3} aria-label="Conto alla rovescia"
-          onChange={(e) => update({ countdown: Number(e.target.value) })} />
-      </Row>
-    </section>
-  )
+      <PanelSwitch id="rsvp-sound" label="Suono" checked={prefs.sound} onChange={sound => update({ sound })} />
+      {prefs.sound && <>
+        <PanelSelect id="rsvp-click" label="Tipo di clic" value={prefs.clickSound} options={[['legno', 'Legno'], ['tick', 'Tick morbido'], ['classico', 'Classico']]} onChange={clickSound => update({ clickSound })} />
+        <PanelRange id="rsvp-pitch" label="Tono" min={0.5} max={2} step={0.1} value={prefs.pitch} text={`${prefs.pitch.toFixed(1).replace('.', ',')}×`} onChange={pitch => { update({ pitch }); onPitch(pitch) }} />
+      </>}
+      <PanelSwitch id="rsvp-noise" label="Rumore di fondo" checked={prefs.noise !== null}
+        onChange={on => { update({ noise: on ? 'rosa' : null }); onPreviewNoise(on ? 'rosa' : null, prefs.noiseVolume) }} />
+      {prefs.noise && <>
+        <PanelChoice label="Tipo di rumore" value={prefs.noise} options={NOISE_KINDS} onChange={noise => { update({ noise }); onPreviewNoise(noise, prefs.noiseVolume) }} />
+        <PanelRange id="rsvp-noise-volume" label="Volume del rumore" min={0} max={0.6} step={0.02} value={prefs.noiseVolume} text={`${Math.round(prefs.noiseVolume / 0.6 * 100)}%`} onChange={noiseVolume => update({ noiseVolume })} />
+      </>}
+    </PanelSection>
+  </ScreenSettings>
 }

@@ -251,7 +251,9 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
       if (editing) return
       if ((embedded || canSplit) && e.key.toLowerCase() === 'm' && e.shiftKey && !e.repeat) {
         e.preventDefault()
-        cycleLayout()
+        // ⇧M apre e chiude; il posto si cambia dalla barra della lavagna o dalle impostazioni.
+        if (pane) pane.onClose()
+        else cycleLayout()
         return
       }
       if (['Escape', 'ArrowLeft', 'ArrowRight', '+', '=', '-', '0', '1'].includes(e.key)) {
@@ -261,7 +263,7 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
     }
     window.addEventListener('keydown', onKeyDown, embedded)
     return () => window.removeEventListener('keydown', onKeyDown, embedded)
-  }, [state, current, handleViewKey, embedded, canSplit, cycleLayout])
+  }, [state, current, handleViewKey, embedded, canSplit, cycleLayout, pane])
 
   useEffect(() => {
     if (!copied) return
@@ -508,7 +510,7 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
           {(pane || canSplit) && <IconButton
             data-testid="image-viewer-split"
             label={pane ? (pane.layout === 'vertical' ? 'Lavagna a destra' : 'Lavagna sopra') : 'Apri vista divisa'}
-            shortcut="Shift+M"
+            shortcut={pane ? undefined : 'Shift+M'}
             icon={pane?.layout === 'vertical' ? Columns2 : Rows2}
             side={minimal ? 'top' : 'bottom'}
             className={cn(barBtnClass, embedded && 'bg-white/10')}

@@ -1184,11 +1184,6 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
 .rt-editor-math-block math { font-size: 1.08em; }
 
 /* La barra laterale lascia la lettura al centro dello spazio disponibile. */
-.rt-rsvp[data-settings] { padding-right: 360px; }
-.rt-rsvp-settings { animation: rt-rsvp-sidebar-in 250ms ease-out; }
-@keyframes rt-rsvp-sidebar-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
-@media (max-width: 767px) { .rt-rsvp-settings { animation: none; } }
-@media (prefers-reduced-motion: reduce) { .rt-rsvp-settings { animation: none; } }
 
 .rt-rsvp-word[data-math] {
   width: 100%;
@@ -1603,3 +1598,56 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
 button.rt-unit-cite:hover { background: var(--muted); text-decoration-style: solid; }
 button.rt-unit-cite:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .rt-unit-cite[data-missing] { color: var(--muted-foreground); text-decoration: none; cursor: help; opacity: 0.7; }
+
+/* Impostazioni di una schermata (components/shell/ScreenSettings.tsx): il pannello sta sotto la
+   barra e stringe il contenuto; mentre si tocca una riga che cambia il testo (data-peek) il testo
+   torna a tutta larghezza e del pannello resta solo quella riga. */
+:root { --screen-panel: 0px; }
+@media (min-width: 768px) {
+  :root[data-screen-panel="open"] { --screen-panel: 340px; }
+}
+.rt-screen-body { margin-right: var(--screen-panel); transition: margin-right 280ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.rt-screen-settings {
+  position: fixed;
+  z-index: 38;
+  top: var(--header-height);
+  right: 0;
+  bottom: 0;
+  width: 340px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  transition: background-color 220ms, border-color 220ms, box-shadow 220ms;
+  animation: rt-screen-settings-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.rt-screen-settings[data-phone] {
+  z-index: 60;
+  top: auto;
+  left: 0;
+  width: auto;
+  max-height: 75dvh;
+  padding-bottom: env(safe-area-inset-bottom);
+  border: 1px solid var(--border);
+  border-radius: 14px 14px 0 0;
+  animation-name: rt-screen-settings-up;
+}
+.rt-screen-settings-head, .rt-screen-settings-row { transition: opacity 220ms, background-color 220ms, box-shadow 220ms; }
+.rt-screen-settings[data-peek] { background: transparent; border-color: transparent; pointer-events: none; }
+.rt-screen-settings[data-peek] :is(.rt-screen-settings-head, .rt-screen-settings-row:not([data-peeking])) { opacity: 0; }
+.rt-screen-settings-row[data-peeking] {
+  pointer-events: auto;
+  border-radius: 12px;
+  background: color-mix(in oklch, var(--card) 92%, transparent);
+  box-shadow: 0 0 0 1px var(--border), 0 8px 24px rgb(0 0 0 / 0.12);
+}
+@keyframes rt-screen-settings-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes rt-screen-settings-up { from { transform: translateY(100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .rt-screen-body, .rt-screen-settings, .rt-screen-settings-head, .rt-screen-settings-row { transition: none; animation: none; }
+}
+[data-focus-paragraph] > * { transition: opacity 200ms; }
+[data-focus-paragraph] > :not([data-reading-now]) { opacity: 0.28; }
+[data-testid="study"][data-minute-hidden] .rt-unit-meta .rt-timecode { display: none; }
+@media (prefers-reduced-motion: reduce) { [data-focus-paragraph] > * { transition: none; } }

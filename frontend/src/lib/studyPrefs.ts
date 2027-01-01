@@ -37,3 +37,24 @@ function usePartial<T extends object>(name: string, fallback: T): [T, (value: T)
 
 export const useRsvpPrefs = () => usePartial('study.rsvp', RSVP_DEFAULT)
 export const useHighlighterPrefs = () => usePartial('study.highlighter', HIGHLIGHTER_DEFAULT)
+
+/** Modalità zen: valori suoi, separati da Studio e lettura veloce (pref `study.zen`). */
+export type ZenPreference = {
+  irlen: RsvpPreference['irlen']
+  /** Attenua tutto tranne il paragrafo che si sta leggendo. */
+  focusParagraph: boolean
+  /** Con la barra chiusa spariscono anche stato, bandierina e timer. */
+  hideBar: boolean
+  mediaOpen: boolean
+  board: 'vertical' | 'horizontal'
+}
+const ZEN_DEFAULT: ZenPreference = { irlen: null, focusParagraph: false, hideBar: false, mediaOpen: false, board: 'vertical' }
+
+/** Irlen e media partono dai valori che prima erano in comune, finché la zen non ha i suoi. */
+export function useZenPrefs(): [ZenPreference, (change: Partial<ZenPreference>) => void, () => void] {
+  const [saved, set] = usePreference<Partial<ZenPreference>>('study.zen', {})
+  const [rsvp] = useRsvpPrefs()
+  const [mediaOpen] = usePreference('study.media-aperti', false)
+  const value = { ...ZEN_DEFAULT, irlen: rsvp.irlen, mediaOpen, ...saved }
+  return [value, (change) => set({ irlen: value.irlen, mediaOpen: value.mediaOpen, ...saved, ...change }), () => set(ZEN_DEFAULT)]
+}

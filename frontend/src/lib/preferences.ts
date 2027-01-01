@@ -103,3 +103,17 @@ export function usePreference<T>(name: string, fallback: T): [T, (value: T | und
     : Object.hasOwn(query.data, name) ? query.data[name] as T : fallback
   return [value, mutation.mutate]
 }
+
+const pendingSaves = new Map<string, ReturnType<typeof setTimeout>>()
+
+/** Come usePreference per i cursori: il valore si vede subito, a RT arriva quando ci si ferma. */
+export function useSliderPreference<T>(name: string, fallback: T): [T, (value: T) => void] {
+  const client = useQueryClient()
+  const [value, save] = usePreference<T>(name, fallback)
+  return [value, (next) => {
+    client.setQueryData<Preferences>(PREFERENCES_KEY, old => ({ ...old, [name]: next }))
+    cachePreference(name, next)
+    clearTimeout(pendingSaves.get(name))
+    pendingSaves.set(name, setTimeout(() => { pendingSaves.delete(name); save(next) }, 300))
+  }]
+}
