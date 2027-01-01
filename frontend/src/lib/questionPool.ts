@@ -128,15 +128,18 @@ export function buildQueue(items: readonly QuestionMatch[], options: Pick<Review
 }
 
 export function presetPool(preset: QuestionPreset, items: readonly QuestionMatch[], lessons: readonly Lesson[],
-  options: Pick<ReviewOptions, 'order' | 'limit'> = DEFAULT_REVIEW): QuestionPool {
+  options: Pick<ReviewOptions, 'order' | 'limit'> = DEFAULT_REVIEW, left = Infinity): QuestionPool {
   if (preset.kind === 'chosen') {
     const keys = new Set(preset.keys)
     return { kind: 'custom', position: 1, queue: buildQueue(items.filter(item => keys.has(matchKey(item))), { ...options, lessons, limit: 0 }) }
   }
+  const due = preset.kind === 'due'
   return {
-    kind: preset.kind === 'due' ? 'due' : 'pending',
+    kind: due ? 'due' : 'pending',
     position: 1,
-    queue: buildQueue(filterQuestions(items, lessons, presetFilters(preset.kind === 'lessons' ? { ...preset, answers: false } : preset)), { ...options, lessons }),
+    queue: buildQueue(filterQuestions(items, lessons, presetFilters(preset.kind === 'lessons' ? { ...preset, answers: false } : preset)), { ...options, lessons })
+      // Il massimo al giorno vale solo per le domande del giorno.
+      .slice(0, due ? left : undefined),
   }
 }
 

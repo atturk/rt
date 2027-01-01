@@ -4857,6 +4857,12 @@
       },
       "DailyQuestionSearch": {
         "properties": {
+          "done_today": {
+            "default": 0,
+            "description": "Domande in scadenza a cui si è già risposto oggi, in tutte le lezioni",
+            "title": "Done Today",
+            "type": "integer"
+          },
           "enabled": {
             "description": "Ripasso giornaliero acceso: da spento nessuna domanda è in scadenza",
             "title": "Enabled",

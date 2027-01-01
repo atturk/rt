@@ -16,7 +16,17 @@ Tutte le domande stanno in una pagina sola, **Domande**: rispondi una alla volta
 
 ## Domande in scadenza
 
-La scadenza parte dall'ultima risposta conclusa: 1 giorno se sbagliata, 3 se parziale, 7 se corretta. Arrivano prima le più vecchie; **Rimanda a domani** sposta la domanda al giorno dopo.
+La scadenza parte dall'ultima risposta conclusa.
+
+| Risposta | La domanda torna dopo |
+| --- | --- |
+| Sbagliata | 1 giorno |
+| Parziale | 3 giorni |
+| Corretta | 7 giorni, poi 16, poi 35 |
+
+L'intervallo cresce quando rispondi bene a una domanda scaduta. Se la ripeti prima della scadenza resta uguale e riparte da oggi; una risposta sbagliata o parziale lo riporta all'inizio.
+
+Arrivano prima le più vecchie, al massimo 20 al giorno: il numero lo scegli con **Massimo al giorno** nelle [impostazioni](#impostazioni-del-ripasso). Le altre restano in scadenza per i giorni dopo. **Rimanda a domani** sposta la domanda al giorno dopo.
 
 Se oggi non scade niente, **Scegli le domande** apre i filtri. Per spegnere le scadenze disattiva **Ripasso giornaliero** nelle [impostazioni](#impostazioni-del-ripasso): la pagina resta, con le domande che scegli tu.
 
@@ -42,6 +52,7 @@ Se oggi non scade niente, **Scegli le domande** apre i filtri. Per spegnere le s
 Sotto i filtri, nello stesso pannello.
 
 - **Ordine** e **Domande per ripasso**: valgono dal prossimo ripasso. Finito un gruppo, **Continua con…** passa alle domande rimaste.
+- **Massimo al giorno**: vale solo per le domande in scadenza. In una lezione, in un'unità o scegliendole dai filtri ripassi quanto vuoi.
 - **Mostra lezione e unità**: spento, non vedi da dove viene la domanda.
 - **Valutazione › Alla fine**: rispondi a tutte di seguito, e gli esiti arrivano insieme.
 - **Corretta da** (85%): il minimo di correttezza, completezza e attinenza perché una risposta aperta conti come corretta. Vale in tutta RT.

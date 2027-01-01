@@ -25,7 +25,7 @@ import { EmptyGeneration } from './EmptyGeneration'
 import { LightweightSession, RecallSessionContent, RecallSessionHeader } from './LightweightSession'
 import { QuestionSettings } from './QuestionSettings'
 import { ScreenSettings, ScreenSettingsButton } from '@/components/shell/ScreenSettings'
-import { useReviewOptions } from '@/lib/reviewPrefs'
+import { dailyLeft, useReviewOptions } from '@/lib/reviewPrefs'
 import { SCREEN_PANEL_PARAM, revealFoundSetting } from '@/lib/screenPanel'
 import { QuestionFiltersContent, QuestionReviewButton, QuestionSelectionBar } from './QuestionFilters'
 import { QuestionResults, QuestionsSkeleton } from './QuestionResults'
@@ -94,7 +94,7 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
   /** Filtri e selezione all'apertura: chiudendo senza cambiare niente il ripasso resta com'è. */
   const [options] = useReviewOptions()
   const [searchParams] = useSearchParams()
-  const reviewRule = `${options.order} ${options.limit}`
+  const reviewRule = `${options.order} ${options.limit} ${options.daily}`
   const [opened, setOpened] = useState<{ filters: QuestionFilters; selected: string[] | null; rule: string } | null>(
     () => (preset.kind === 'lessons' && preset.answers) || (!unit && searchParams.has(SCREEN_PANEL_PARAM)) ? { filters, selected, rule: reviewRule } : null)
   const filtersOpen = opened !== null
@@ -125,8 +125,10 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
   const lessonById = useMemo(() => new Map(lessonList.map(lesson => [lesson.id, lesson])), [lessonList])
   const items = useMemo(() => questions.data?.items ?? [], [questions.data])
 
+  const left = dailyLeft(options.daily, questions.data?.done_today ?? 0)
+
   // Le prime domande si scelgono una volta sola, sui dati appena letti: una risposta non le rimescola.
-  if (!pool && questions.data && questions.isFetchedAfterMount && lessons.data) setPool(presetPool(preset, items, lessonList, options))
+  if (!pool && questions.data && questions.isFetchedAfterMount && lessons.data) setPool(presetPool(preset, items, lessonList, options, left))
 
   const saveable = pool && pool.kind !== 'due' && pool.queue.length > 0
   useEffect(() => {
@@ -151,7 +153,9 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
   const resultKeys = results.map(matchKey)
   const target = selected ? [...selectedKeys] : pending || error ? [] : resultKeys
   // Il limite vale per le domande filtrate: quelle scelte a mano si fanno tutte.
-  const targetCount = selected || !options.limit ? target.length : Math.min(target.length, options.limit)
+  // Con i filtri di partenza sono le domande del giorno: vale anche il massimo, finché non è raggiunto.
+  const daily = preset.kind === 'due' && !selected && left > 0 && JSON.stringify(filters) === JSON.stringify(presetFilters(preset))
+  const targetCount = selected ? target.length : Math.min(target.length, options.limit || Infinity, daily ? left : Infinity)
 
   const types = settings.data?.types ?? []
   const typeName = (id: string) => BASE_RECALL_TYPES.find(type => type.id === id)?.nome ?? types.find(type => type.id === id)?.nome ?? 'Tipo eliminato'
@@ -185,7 +189,8 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
     // Gli esiti tenuti per la fine restano in coda anche cambiando domande.
     const later = pool?.queue.filter(item => item.later) ?? []
     const waiting = new Set(later.map(itemKey))
-    let queue = [...buildQueue(matches.filter(item => !waiting.has(matchKey(item))), { order: options.order, limit, lessons: lessonList }), ...later]
+    const fresh = buildQueue(matches.filter(item => !waiting.has(matchKey(item))), { order: options.order, limit, lessons: lessonList })
+    let queue = [...fresh.slice(0, kind === 'due' ? left : undefined), ...later]
     // La domanda aperta resta davanti se è fra le scelte; se ha già avuto risposta è finita.
     const open = current && queue.find(item => itemKey(item) === itemKey(current))
     if (open) {
@@ -206,7 +211,7 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
   const applyFilters = () => {
     const keys = new Set(target)
     const chosen = items.filter(item => keys.has(matchKey(item)))
-    startPool(chosen, 'custom', selected ? 0 : options.limit)
+    startPool(chosen, daily ? 'due' : 'custom', selected ? 0 : options.limit)
     closePanel()
   }
 
@@ -309,9 +314,12 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
   }
 
   // Finito un ripasso col limite: le altre domande dello stesso ripasso.
-  const more = !finished || !options.limit || questions.isFetching || pool?.kind === 'custom' || preset.kind === 'chosen' ? 0
+  const remaining = !finished || (!options.limit && preset.kind !== 'due') || questions.isFetching || pool?.kind === 'custom' || preset.kind === 'chosen' ? 0
     : filterQuestions(items, lessonList, presetFilters(preset.kind === 'lessons' ? { ...preset, answers: false } : preset))
       .filter(item => !reviewed.has(matchKey(item))).length
+  const more = Math.min(remaining, options.limit || Infinity, pool?.kind === 'due' ? left : Infinity)
+  /** Massimo del giorno raggiunto con altre domande ancora in scadenza. */
+  const capped = pool?.kind === 'due' && left === 0 && remaining > 0
 
   const wrongFilters: QuestionFilters = { ...presetFilters(preset), types: [], visibility: 'seen', schedule: 'all', outcome: 'sbagliata' }
   const wrong = !finished || questions.isFetching ? [] : presetLessons.length
@@ -322,7 +330,7 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
     const { data } = await questions.refetch()
     setReviewed(new Set())
     setTurn(previous => previous + 1)
-    if (data) setPool(presetPool(preset, data.items, lessonList, options))
+    if (data) setPool(presetPool(preset, data.items, lessonList, options, dailyLeft(options.daily, data.done_today ?? 0)))
   }
 
   const lessonLabel = filters.lessonIds.length === 1
@@ -331,7 +339,8 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
   const currentLesson = current && lessonById.get(current.lessonId)
   const preparing = !pool && !error
 
-  const emptyTitle = reviewed.size || (pool && pool.position > 1)
+  const emptyTitle = capped ? 'Hai finito le domande di oggi.'
+    : reviewed.size || (pool && pool.position > 1)
     ? 'Hai finito queste domande.'
     : pool?.kind === 'due'
       ? dailyEnabled === false ? 'Il ripasso giornaliero è disattivato.' : 'Nessuna domanda in scadenza oggi.'
@@ -436,18 +445,19 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
                 <div className="rounded-lg border bg-card p-6 text-center" data-testid="recall-empty">
                   <Brain className="mx-auto mb-3 size-8 text-muted-foreground" aria-hidden />
                   <p className="text-body font-semibold" role="status">{emptyTitle}</p>
+                  {capped && <p className="mt-2 text-meta text-muted-foreground" data-testid="daily-capped">{remaining === 1 ? 'Ne resta 1' : `Ne restano ${remaining}`} in scadenza.</p>}
                   {singleLesson !== null && !unit && <PendingReviewNote lessonId={singleLesson} />}
                   {singleLesson !== null && (
                     <EmptyGeneration lessonId={singleLesson} onGenerated={() => void rebuild()}
                       unit={unit && preset.kind === 'unit' ? { id: preset.unitId, suggestions: unit.suggestions, suggestedQtype: unit.suggestedQtype } : undefined} />
                   )}
                   <div className="mt-4 flex flex-wrap items-center justify-center gap-2 [&_button]:min-h-(--control-size)">
-                    {more > 0 && <Button size="sm" onClick={() => void rebuild()}>Continua con {options.limit ? Math.min(more, options.limit) : more}</Button>}
+                    {more > 0 && <Button size="sm" onClick={() => void rebuild()}>Continua con {more}</Button>}
                     {wrong.length > 0 && (
                       <Button variant="outline" size="sm" onClick={() => { setSelected(null); startPool(wrong) }}>Ripassa le sbagliate ({wrong.length})</Button>
                     )}
                     <Button variant={pool?.kind === 'due' && !reviewed.size ? 'default' : 'outline'} size="sm"
-                      onClick={() => openFilters({ schedule: 'all', visibility: 'all', outcome: 'all' })}>
+                      onClick={() => openFilters({ schedule: capped ? 'due' : 'all', visibility: 'all', outcome: 'all' })}>
                       <SlidersHorizontal aria-hidden />Scegli le domande
                     </Button>
                     {reviewEnabled && summaryLessons.length > 0 && (

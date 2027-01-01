@@ -6577,6 +6577,12 @@ export interface components {
         /** DailyQuestionSearch */
         DailyQuestionSearch: {
             /**
+             * Done Today
+             * @description Domande in scadenza a cui si è già risposto oggi, in tutte le lezioni
+             * @default 0
+             */
+            done_today: number;
+            /**
              * Enabled
              * @description Ripasso giornaliero acceso: da spento nessuna domanda è in scadenza
              */
