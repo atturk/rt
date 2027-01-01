@@ -6570,6 +6570,11 @@ export interface components {
         /** DailyQuestionMatch */
         DailyQuestionMatch: {
             /**
+             * Answered On
+             * @description Giorno dell'ultima risposta
+             */
+            answered_on?: string | null;
+            /**
              * Answers
              * @description Quante risposte ha
              * @default 0
@@ -6598,6 +6603,11 @@ export interface components {
              */
             open: boolean;
             /**
+             * Options
+             * @description Alternative del quiz, solo con texts=true
+             */
+            options?: string[] | null;
+            /**
              * Outcome
              * @description Esito dell'ultima risposta con la soglia delle Impostazioni
              */
@@ -6606,6 +6616,11 @@ export interface components {
             question_id: string;
             /** Question Text */
             question_text: string;
+            /**
+             * Responses
+             * @description Le tue risposte, dall'ultima, solo con texts=true
+             */
+            responses?: string[] | null;
             /**
              * Seen
              * @description Già posta: false se è ancora fra quelle da porre
@@ -26666,6 +26681,8 @@ export interface operations {
                 outcome?: "sbagliata" | "corretta" | "all";
                 /** @description Testo nella domanda, nelle alternative o nelle tue risposte */
                 q?: string;
+                /** @description Anche alternative e tue risposte, per la ricerca della pagina Domande */
+                texts?: boolean;
             };
             header?: never;
             path?: never;

@@ -89,6 +89,14 @@ def _next_schedule(previous: _Schedule | None, answer: RecallAnswer, at: datetim
     return _Schedule(answer, at, outcome, step, before_today)
 
 
+def _local_time(at: str) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat(at)
+        return moment.astimezone().replace(tzinfo=None) if moment.tzinfo is not None else moment
+    except (OverflowError, ValueError):
+        return None
+
+
 def _schedules(bank: RecallBank, today: date, *, resume: str | None = None) -> dict[str, _Schedule]:
     """Programma di ogni domanda, dalle sue risposte concluse in ordine di tempo."""
     questions = {q.id: q for q in bank.questions if q.status != RecallQuestionStatus.DISCARDED and not q.da_verificare}
@@ -102,13 +110,7 @@ def _schedules(bank: RecallBank, today: date, *, resume: str | None = None) -> d
         # Ricaricando la domanda prima di aver visto la valutazione, si riprende il giro aperto.
         if opened_at and question.id == resume and answer.answered_at >= opened_at:
             continue
-        try:
-            at = datetime.fromisoformat(answer.answered_at)
-            if at.tzinfo is not None:
-                at = at.astimezone().replace(tzinfo=None)
-        except (OverflowError, ValueError):
-            continue
-        if at.date() <= today:
+        if (at := _local_time(answer.answered_at)) is not None and at.date() <= today:
             attempts.setdefault(question.id, []).append((at, answer, outcome))
     latest: dict[str, _Schedule] = {}
     for qid, given in attempts.items():
@@ -198,7 +200,8 @@ def _given_answers(bank: RecallBank) -> dict[str, list[RecallAnswer]]:
     return answers
 
 
-def search_questions(*, visibility: str = "all", schedule: str = "all", outcome: str = "all", text: str = "") -> dict:
+def search_questions(*, visibility: str = "all", schedule: str = "all", outcome: str = "all", text: str = "",
+                     texts: bool = False) -> dict:
     """Le domande di tutte le lezioni per la pagina Domande, in una sola lettura. L'esito usa la
     soglia delle Impostazioni, come il pannello della lezione; con il ripasso giornaliero spento
     nessuna domanda è in scadenza. ``done_today`` conta quelle in scadenza a cui si è già risposto
@@ -249,18 +252,20 @@ def search_questions(*, visibility: str = "all", schedule: str = "all", outcome:
                     continue
                 if (schedule == "due" and not due) or (outcome != "all" and outcome != result):
                     continue
+                options = list(question.options or [])
+                responses = [part for a in answers for part in
+                             (a.answer_text, a.followup_answer, *(r.answer_text for r in a.rounds)) if part]
                 if words:
-                    haystack = _plain("\n".join(filter(None, [
-                        question.question_text, *(question.options or []),
-                        *(part for a in answers for part in
-                          (a.answer_text, a.followup_answer, *(r.answer_text for r in a.rounds))),
-                    ])))
+                    haystack = _plain("\n".join([question.question_text, *options, *responses]))
                     if not all(word in haystack for word in words):
                         continue
+                answered = _local_time(answers[0].answered_at) if answers else None
                 items.append({"lesson_id": lesson_id, "question_id": question.id,
                               "question_text": question.question_text, "type": question_type_key(question) or "_deleted",
                               "unit_ids": list(question.unit_ids), "due": due, "due_on": due_on if due else None,
                               "seen": seen, "open": _is_open(question), "outcome": result, "answers": len(answers),
+                              "answered_on": answered.date() if answered else None,
+                              "options": options if texts else None, "responses": responses if texts else None,
                               "excluded": bool(excluded.intersection(question.unit_ids))})
     # Prima le scadute, dalla più vecchia; il resto tiene l'ordine delle lezioni.
     items.sort(key=lambda item: (not item["due"], item["due_on"] or today))

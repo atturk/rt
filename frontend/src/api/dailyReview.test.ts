@@ -16,10 +16,10 @@ it('rilegge le scadenze anche se si torna subito dopo un quiz', async () => {
     .mockResolvedValueOnce(response([{ lesson_id: 1, question_id: 'q1' }]) as never)
     .mockResolvedValueOnce(response([]) as never)
   try {
-    const first = renderHook(() => useAllQuestions('', true), { wrapper })
+    const first = renderHook(() => useAllQuestions(false, true), { wrapper })
     await waitFor(() => expect(first.result.current.data?.items).toHaveLength(1))
     first.unmount()
-    const back = renderHook(() => useAllQuestions('', true), { wrapper })
+    const back = renderHook(() => useAllQuestions(false, true), { wrapper })
     await waitFor(() => expect(back.result.current.data?.items).toHaveLength(0))
     back.unmount()
   } finally {

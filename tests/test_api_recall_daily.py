@@ -268,6 +268,11 @@ def test_daily_question_search_and_practice(api_client, lessons, clock, monkeypa
     assert search(api_client, schedule="due") == [due]
     assert search(api_client, q="PERCHE cosi") == [recent]
     assert search(api_client, q="quattro scaduta") == [due]
+    plain, full = (api_client.get("/api/v1/recall/daily/questions", params={"texts": texts}).json()["items"] for texts in (False, True))
+    assert all(item["options"] is None and item["responses"] is None for item in plain)
+    found = {item["question_id"]: item for item in full}
+    assert found["scaduta"]["options"] and "Due" in found["scaduta"]["responses"] and found["scaduta"]["answered_on"]
+    assert found["mai"]["responses"] == [] and found["mai"]["answered_on"] is None
     assert api_client.get(f"{DAILY}/questions", params={"outcome": "boh"}).status_code == 422
 
     # Fuori scadenza si apre solo scegliendola dai filtri; aprirla non tocca esito e calendario.
@@ -312,7 +317,8 @@ def test_question_list_fields_threshold_and_excluded_units(api_client, lessons, 
     assert rows["sotto-soglia"]["outcome"] == "sbagliata" and rows["sotto-soglia"]["answers"] == 1
     assert rows["caso"] | {"question_text": ""} == {
         "lesson_id": first, "question_id": "caso", "question_text": "", "type": "caso-clinico", "unit_ids": ["1.2"],
-        "due": False, "due_on": None, "seen": False, "open": False, "outcome": None, "answers": 0, "excluded": True}
+        "due": False, "due_on": None, "seen": False, "open": False, "outcome": None, "answers": 0, "excluded": True,
+            "answered_on": None, "options": None, "responses": None}
     assert rows["aperta"]["open"] is True and rows["aperta"]["seen"] is False
     assert rows["b"]["due_on"] == "2025-03-03" and rows["b"]["excluded"] is True and rows["b"]["answers"] == 2
     assert rows["sotto-soglia"]["excluded"] is False

@@ -4816,6 +4816,19 @@
       },
       "DailyQuestionMatch": {
         "properties": {
+          "answered_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Giorno dell'ultima risposta",
+            "title": "Answered On"
+          },
           "answers": {
             "default": 0,
             "description": "Quante risposte ha",
@@ -4854,6 +4867,21 @@
             "title": "Open",
             "type": "boolean"
           },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Alternative del quiz, solo con texts=true",
+            "title": "Options"
+          },
           "outcome": {
             "anyOf": [
               {
@@ -4877,6 +4905,21 @@
           "question_text": {
             "title": "Question Text",
             "type": "string"
+          },
+          "responses": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Le tue risposte, dall'ultima, solo con texts=true",
+            "title": "Responses"
           },
           "seen": {
             "description": "Già posta: false se è ancora fra quelle da porre",
@@ -37510,6 +37553,18 @@
               "maxLength": 500,
               "title": "Q",
               "type": "string"
+            }
+          },
+          {
+            "description": "Anche alternative e tue risposte, per la ricerca della pagina Domande",
+            "in": "query",
+            "name": "texts",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Anche alternative e tue risposte, per la ricerca della pagina Domande",
+              "title": "Texts",
+              "type": "boolean"
             }
           }
         ],

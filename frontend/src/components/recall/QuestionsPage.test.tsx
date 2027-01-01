@@ -42,8 +42,8 @@ vi.mock('@/api/recall', async (importOriginal) => {
 })
 vi.mock('@/api/dailyReview', () => ({
   allQuestionsKey: ['daily-review'],
-  useAllQuestions: (q: string) => ({
-    data: { enabled: true, done_today: state.doneToday, items: q ? state.items.filter(item => String(item.question_text).includes(q)) : state.items },
+  useAllQuestions: () => ({
+    data: { enabled: true, done_today: state.doneToday, items: state.items },
     isPending: false, isFetching: false, isFetchedAfterMount: true, isError: false, error: null,
     refetch: () => Promise.resolve({ data: { enabled: true, items: state.items } }),
   }),

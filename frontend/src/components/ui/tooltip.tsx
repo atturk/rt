@@ -117,10 +117,12 @@ export function Tooltip({
     const close = () => { pinned.current = false; hide() }
     const away = (e: Event) => { if (!trigger?.contains(e.target as Node)) close() }
     document.addEventListener('pointerdown', away, true)
-    window.addEventListener('scroll', close, true)
+    // Un campo di testo che perde il focus riporta il suo testo all'inizio: non muove il trigger.
+    const scrolled = (e: Event) => { if (!(e.target instanceof Node) || e.target.contains(trigger)) close() }
+    window.addEventListener('scroll', scrolled, true)
     return () => {
       document.removeEventListener('pointerdown', away, true)
-      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('scroll', scrolled, true)
     }
   }, [openOnClick, open, trigger, hide])
   // Misura la bolla prima di disegnarla: se dal lato scelto esce dalla finestra passa al lato

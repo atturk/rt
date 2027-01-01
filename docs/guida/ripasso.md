@@ -36,14 +36,14 @@ Se oggi non scade niente, **Scegli le domande** apre i filtri. Per spegnere le s
 
 | Filtro | Cosa sceglie |
 | --- | --- |
-| **Cerca lezione** | Materia, docente o titolo |
+| **Cerca lezione** | Materia, docente, titolo, argomenti o data, con la sintassi della [ricerca](/guida/ricerca) |
 | **Data** | Il giorno della lezione |
 | **Unità** | Si accende quando resta una lezione sola |
 | **Tipo di domanda** | Uno o più tipi, anche personalizzati |
 | **Già poste**, **Da porre**, **Tutte** | Con **Da porre**, scadenza ed esito non valgono |
 | **In scadenza**, **Tutte** | Solo quelle da rivedere oggi, o anche le altre |
 | **Sbagliate**, **Corrette**, **Tutte** | L'esito dell'ultima risposta |
-| **Cerca domande** | Parole della domanda, delle alternative o della tua risposta |
+| **Cerca domande** | Parole della domanda, delle alternative o della tua risposta. Con la [ricerca](/guida/ricerca) anche `is:sbagliata` o `tipo:quiz` |
 
 **Ripassa** in fondo, con il numero di domande, avvia il ripasso su quelle trovate. Anche chiudere il pannello dopo aver cambiato un filtro le applica; senza cambi il ripasso resta com'era.
 
