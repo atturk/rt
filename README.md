@@ -124,7 +124,7 @@ scripts/dev.sh
 
 Crea l'ambiente in `.venv-dev`, avvia API e worker finto su `:8766` con dati di prova in `~/.rt-dev` e l'interfaccia con ricarica a caldo su `:5173`. Non tocca i dati veri e non chiama modelli a pagamento.
 
-`scripts/dev.sh --demo` aggiunge lezioni complete (immagini, audio, domande), lavorazioni ferme a metà e gli stati `?demo=caricamento`, `errore`, `vuoto`, `ia-ferma`, `ia-errore`, da aggiungere all'indirizzo di qualunque pagina.
+`scripts/dev.sh --demo` riempie RT di dati finti (lezioni in ogni stato, fonti, domande, orario, modelli) e non esce dal computer: tutto si può usare, con risposte finte. `http://localhost:5173/demo` elenca tutte le schermate e gli stati da aggiungere all'indirizzo, anche più di uno (`?demo=app,aggiornamento`).
 
 **Test**
 

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>RT · schermate della demo</title>
+<style>
+  :root { color-scheme: light dark }
+  body { font: 15px/1.5 system-ui; max-width: 62rem; margin: 2rem auto; padding: 0 1rem }
+  h1 { font-size: 1.5rem; margin: 0 } h2 { font-size: 1rem; margin: 1.6rem 0 .4rem }
+  label { display: inline-block; margin: 1rem 0 0 } select { font: inherit }
+  ul { list-style: none; margin: 0; padding: 0; columns: 19rem; column-gap: 2rem }
+  li { break-inside: avoid; padding: .15rem 0 } small { opacity: .65 }
+  a { color: light-dark(#1d4ed8, #93b4ff); text-decoration: none } a:hover { text-decoration: underline }
+</style>
+<h1>Schermate della demo</h1>
+<label>Stato da applicare ai link delle pagine: <select id="stato"><option value="">nessuno</option></select></label>
+<main></main>
+<script>/* stati */</script>
+<script type="module">
+  const main = document.querySelector('main'), select = document.querySelector('select')
+  const get = async (path) => { const r = await fetch(`/api/v1${path}`); if (!r.ok) throw new Error(r.status); return r.json() }
+  const lessons = await get('/lessons').catch(() => null), jobs = await get('/jobs').catch(() => [])
+  if (!lessons) main.innerHTML = '<p>Prima entra in RT dal link stampato da <code>scripts/dev.sh --demo</code>, poi ricarica questa pagina.</p>'
+  else {
+    const byId = [...lessons].sort((a, b) => a.id - b.id)
+    const find = (subject) => byId.find((lesson) => lesson.materia === subject)?.id
+    const full = `/lezioni/${find('DEMO COMPLETA')}`, studied = find('SCIENZE DELLA TERRA')
+    const study = `/studio/lezione/${find('DEMO COMPLETA')}`
+    const name = (lesson) => `${lesson.materia} · ${lesson.argomenti || 'senza titolo'}`
+    const STATES = { running: 'in corso', queued: 'in coda', failed: 'non riuscita', succeeded: 'finita', cancelled: 'annullata', waiting_for_decision: 'in attesa di una scelta' }
+    const SCREENS = {
+      'Pagine': [
+        ['Lezioni', '/'], ['Domande', '/domande'], ['Archivio', '/archivio'], ['Calendario', '/calendario'], ['Lavorazioni', '/job'],
+        ['Guida', '/guida'], ['Permessi', '/permessi'], ['Pagina che non esiste', '/pagina-che-non-esiste'],
+        ['Link di accesso scaduto', '/login?error=link'],
+      ],
+      'Lezioni, una per stato': byId.map((lesson) => [name(lesson), `/lezioni/${lesson.id}`]),
+      'Dentro la lezione completa': [
+        ['Domande', `${full}?panel=domande`], ['Arricchimento', `${full}?panel=arricchimento`], ['Verifica', `${full}?panel=verifica`],
+        ['Immagini da collocare', `${full}?panel=classificatore`], ['Dettagli', `${full}?panel=dettagli`],
+        ['Segnalazioni da decidere', `/lezioni/${find('DEMO VERIFICA')}?panel=verifica`], ['Stampa', `${full}/stampa`],
+      ],
+      'Studio': [
+        ['Studio', study], ['Lezione con previsioni, tempi e sessione aperta', `/studio/lezione/${studied}`],
+        ['Lavagna', `/lavagna/${find('DEMO COMPLETA')}`], ['Lavagna vuota', `/lavagna/${studied}`],
+      ],
+      'Pannelli delle impostazioni': [
+        ['Lezioni', '/?impostazioni=1'], ['Lezione', `${full}?impostazioni=1`], ['Studio', `${study}?impostazioni=1`], ['Zen', `${study}?impostazioni=zen`],
+        ['Lettura veloce', `${study}?impostazioni=lettura`], ['Domande', '/domande?impostazioni=1'], ['Archivio', '/archivio?impostazioni=1'],
+        ['Calendario', '/calendario?impostazioni=1'],
+      ],
+      'Impostazioni': [
+        ['Indice', ''], ['Aspetto', '/aspetto'], ['Domande', '/domande'], ['Materie', '/materie-calendario'], ['Scorciatoie', '/editor'],
+        ['Lavorazione delle lezioni', '/lavorazione'], ['Modelli e connessioni', '/modelli-connessioni'], ['Telegram', '/telegram'],
+        ['Collegamento di Telegram', '/telegram/collega'], ['Accesso da altri dispositivi', '/accesso'], ['Info e aggiornamenti', '/info-aggiornamenti'],
+        ['Avanzate', '/avanzate'], ['Bug e feedback', '/feedback'], ['Supporta RT', '/supporta'], ['Configurazione guidata', '/configurazione'],
+      ].map(([label, path]) => [label, `/impostazioni${path}`]),
+      'Lavorazioni, una per stato': jobs.map((job) => [`${STATES[job.state] ?? job.state} · ${name(lessons.find((l) => l.id === job.lesson_id) ?? {})}`, `/job/${job.id}`]),
+    }
+    const withState = (path, state) => {
+      const url = new URL(path.replace('{piena}', full).replace('{studio}', study), location.origin)
+      if (state) url.searchParams.set('demo', state)
+      return url.pathname + url.search.replaceAll('%2C', ',') + url.hash
+    }
+    const list = (title, items) => {
+      const ul = document.createElement('ul')
+      for (const [label, path, state, note] of items) {
+        const a = Object.assign(document.createElement('a'), { textContent: label, href: withState(path, state) })
+        if (!state) a.dataset.path = path
+        const li = document.createElement('li')
+        li.append(a, ...(note ? [' ', Object.assign(document.createElement('small'), { textContent: note })] : []))
+        ul.append(li)
+      }
+      main.append(Object.assign(document.createElement('h2'), { textContent: title }), ul)
+    }
+    for (const [title, items] of Object.entries(SCREENS)) list(title, items)
+    for (const [title, items] of Object.entries(window.rtDemoStates)) {
+      list(`Stati · ${title}`, items.map(([state, note, path, also]) => [`?demo=${state}`, path, [also, state].filter(Boolean).join(), note]))
+      for (const [state] of items) select.add(new Option(state, state))
+    }
+    select.onchange = () => main.querySelectorAll('[data-path]').forEach((a) => { a.href = withState(a.dataset.path, select.value) })
+  }
+</script>

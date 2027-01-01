@@ -3,8 +3,8 @@
 #
 #   scripts/dev.sh                 aggiorna il branch corrente, poi avvia API + worker finto + SPA
 #   scripts/dev.sh --no-pull       avvia senza aggiornare
-#   scripts/dev.sh --demo          lezioni complete, lavorazioni in corso e stati ?demo=caricamento,
-#                                  errore, vuoto, ia-ferma, ia-errore (vedi scripts/demo_mode.py)
+#   scripts/dev.sh --demo          RT pieno di dati finti e isolato dalla rete; http://localhost:5173/demo
+#                                  elenca tutte le schermate e gli stati ?demo=… (vedi scripts/demo_mode.py)
 #
 # Gira in una cartella isolata (dati di prova in $RT_DEV_DIR, default ~/.rt-dev) con il worker in
 # mock: non tocca ~/.rt, i servizi launchd né le lezioni vere, e non chiama LLM a pagamento.
@@ -72,6 +72,10 @@ echo "▸ Avvio la web app con ricarica a caldo…"
 sleep 2
 echo
 echo "  Apri: $LINK"
+if [[ -n "${RT_DEMO:-}" ]]; then
+  echo "  Tutte le schermate e gli stati: http://localhost:5173/demo"
+  echo "  Token, per provare l'accesso: $TOKEN"
+fi
 echo "  (Ctrl+C per fermare tutto)"
 command -v open >/dev/null && open "$LINK"
 wait

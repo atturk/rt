@@ -23,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATE_FILE = os.path.join(ROOT, "frontend", "e2e", ".state", "server.json")
 
 
-def _workspace(base: str, telegram: bool = False) -> str:
+def _workspace(base: str, telegram: bool = False, demo: bool = False) -> str:
     """cwd con config/ (da config.example) e lessons_root dentro base (chiave 3.x
     ancora rispettata, non più configurabile dalla SPA); HOME isolata."""
     import yaml
@@ -47,6 +47,9 @@ def _workspace(base: str, telegram: bool = False) -> str:
     general.setdefault("ui", {})["dismissed_notices"] = ["setup_wizard"]
     # gli e2e provano anche l'approvazione della scaletta: qui la lavorazione la aspetta sempre
     general["ui"]["outline_mode"] = "manual"
+    if demo:
+        from scripts.demo_data import config
+        config(general)
     with open(general_path, "w", encoding="utf-8") as f:
         yaml.safe_dump(general, f, sort_keys=False, allow_unicode=True)
     os.environ["HOME"] = home
@@ -324,7 +327,7 @@ def main() -> int:
 
     # realpath: su macOS la cartella temporanea è un link (/var -> /private/var) e l'API salva
     # la cartella delle lezioni risolta; i test la confrontano con quella di server.json.
-    root = _workspace(os.path.realpath(args.dir), telegram=args.telegram)
+    root = _workspace(os.path.realpath(args.dir), telegram=args.telegram, demo=args.demo)
     from rt.api import auth
     from rt.api.launcher import run_spa
     from rt.db.bootstrap import ensure_database
@@ -348,13 +351,17 @@ def main() -> int:
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump({"base_url": base_url, "token": token, "lessons_root": root}, f)
     print(f"Server e2e su {base_url} (lezioni in {root})", flush=True)
-    _mock_components()
+    if args.demo:
+        demo_mode.mock_components()
+    else:
+        _mock_components()
     # Il wrapper appartiene solo al server di prova, non al worker di produzione.
     import rt.api.launcher as launcher
     launcher.worker_command = lambda extra=None: [sys.executable, __file__, "--worker", *(extra or [])]
     worker_args = ["--mock"]
     if args.demo:
         demo_mode.patch_server()
+        demo_mode.seed_api(token)
         demo_mode.start_jobs(base_url, token)
         worker_args += ["--concurrency", "8"]  # quattro lavorazioni restano ferme apposta
     return run_spa(port=args.port, open_browser=False, worker_args=worker_args)

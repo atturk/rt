@@ -11,14 +11,22 @@ import { excalidrawAlias, excalidrawForRt } from './scripts/excalidraw-rt.ts'
 // origine come in produzione, dove FastAPI serve la build.
 const API = process.env.RT_API_URL ?? 'http://127.0.0.1:8765'
 
-// scripts/dev.sh --demo: stati ?demo=… per vedere caricamenti, errori ed elenchi vuoti. Mai nella build.
+// scripts/dev.sh --demo: gli stati ?demo=… e la pagina /demo che elenca tutte le schermate. Mai nella build.
+const demoFile = (name: string) => readFileSync(new URL(`./scripts/${name}`, import.meta.url), 'utf-8')
 const demoStates: Plugin = {
   name: 'rt-demo-states',
   apply: 'serve',
   transformIndexHtml: () => [{
     tag: 'script', injectTo: 'head-prepend',
-    children: readFileSync(new URL('./scripts/demo-states.js', import.meta.url), 'utf-8'),
+    children: demoFile('demo-states.js'),
   }],
+  configureServer: (server) => {
+    server.middlewares.use('/demo', (req, res, next) => {
+      if (!/^\/?(\?|$)/.test(req.url ?? '')) return next()
+      res.setHeader('Content-Type', 'text/html; charset=utf-8')
+      res.end(demoFile('demo-index.html').replace('/* stati */', () => demoFile('demo-states.js')))
+    })
+  },
 }
 
 export default defineConfig({

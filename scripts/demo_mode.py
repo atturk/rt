@@ -1,19 +1,17 @@
 """
 Modalità demo di scripts/e2e_server.py (--demo) e scripts/dev.sh (--demo): RT con dati finti ma
-completi, per vedere e disegnare tutte le schermate senza lezioni vere e senza chiamate a pagamento.
+completi, per vedere, usare e disegnare tutte le schermate senza lezioni vere e senza chiamate a pagamento.
 
-Lezioni: una completa (testo in 8 unità, immagini, lavagna, audio, domande di ogni tipo, ripasso in scadenza,
-previsioni), una con segnalazioni da decidere, una con la scaletta da approvare, una appena trascritta, una
-fallita e quattro ferme per sempre a metà (trascrizione, scaletta, rielaborazione, verifica).
+L'elenco di tutte le schermate e di tutti gli stati, con i link, è su http://localhost:5173/demo
+(frontend/scripts/demo-states.js). I dati sono in scripts/demo_data.py.
 
-Le risposte finte dell'IA impiegano RT_DEMO_SECONDS secondi (predefinito 4). Per tenere una pagina in uno
-stato basta aggiungere all'indirizzo:
-    ?demo=caricamento   i dati non arrivano mai: scheletri e indicatori di caricamento
-    ?demo=errore        ogni lettura fallisce
-    ?demo=vuoto         gli elenchi sono vuoti
-    ?demo=ia-ferma      ciò che si avvia da questa pagina resta «in corso»
-    ?demo=ia-errore     ciò che si avvia da questa pagina fallisce
-Lo stato resta finché la pagina non si ricarica: più riquadri affiancati, più stati.
+Lezioni: una completa e mai studiata (immagini, lavagna, audio, fonti, domande di ogni tipo), una già
+studiata a metà (stati, previsioni, sessione in corso, chat, interattivi), una con segnalazioni da decidere, una con la
+scaletta da approvare, una appena trascritta, una fallita, una con la spesa da confermare e quattro ferme per sempre a metà (trascrizione,
+scaletta, rielaborazione, verifica).
+
+Le risposte finte dell'IA impiegano RT_DEMO_SECONDS secondi (predefinito 4). Dal computer non esce nessuna
+richiesta: i collegamenti verso l'esterno sono bloccati, anche quelli di controllo degli aggiornamenti.
 """
 import contextvars
 import json
@@ -24,10 +22,12 @@ import threading
 import time
 import unicodedata
 
+from scripts import demo_data
+from scripts.demo_data import day
+
 STATES = {"ia-ferma", "ia-errore"}
 HELD = "FERMA"  # nel nome della materia: il worker finto si ferma a metà della fase
 HOLD_SECONDS = 24 * 3600
-FULL = "[2026-12-28] DEMO COMPLETA - Lezione con tutto"
 _page_state: "contextvars.ContextVar[str]" = contextvars.ContextVar("rt_demo_state", default="")
 
 
@@ -77,15 +77,14 @@ def _slide(number: int, title: str, color: str) -> bytes:
 def _full_lesson(root: str) -> str:
     """Il testo della lezione di esempio inclusa in RT, come lezione normale con audio e Verifica."""
     from scripts.make_sample_lesson import TRANSCRIPT_MD
-    from tests.api_support import add_audio, run_mock_pipeline
-    folder = os.path.join(root, FULL)
+    from tests.api_support import run_mock_pipeline
+    folder = os.path.join(root, f"[{day(-4)}] DEMO COMPLETA - Lezione con tutto")
     os.makedirs(folder)
     with open(os.path.join(folder, "info.yaml"), "w", encoding="utf-8") as f:
-        f.write("data: '2026-12-28'\nmateria: DEMO COMPLETA\nargomenti: Lezione con tutto\ntitolo: Lezione con tutto\n"
-                "docente: Docente di prova\nanno: 2026\n")
+        f.write(f"data: '{day(-4)}'\nmateria: DEMO COMPLETA\nargomenti: Lezione con tutto\ntitolo: Lezione con tutto\n"
+                f"docente: {demo_data.TEACHER}\nanno: 2026\n")
     with open(os.path.join(folder, "trascritto grezzo.md"), "w", encoding="utf-8") as f:
         f.write(TRANSCRIPT_MD.replace("materia: ESEMPIO", "materia: DEMO COMPLETA"))
-    add_audio(folder)
     result = run_mock_pipeline(folder, with_review=True, auto_accept=True)
     if result.error:
         raise RuntimeError(result.error)
@@ -232,20 +231,29 @@ def seed(root: str) -> None:
     from rt.storage.migrate import migrate_storage
     from scripts.e2e_server import _plain_lesson
     from tests.api_support import add_audio, run_mock_pipeline
-    review = _plain_lesson(root, "2026-12-21", "DEMO VERIFICA", "Dieci segnalazioni da decidere")
+    review = _plain_lesson(root, day(-11), "DEMO VERIFICA", "Dieci segnalazioni da decidere")
     add_audio(review)
-    outline = _plain_lesson(root, "2026-12-20", "DEMO SCALETTA", "Scaletta da approvare")
-    for lesson in (review, outline):
-        run_mock_pipeline(lesson, with_review=True, auto_accept=False)
+    run_mock_pipeline(review, with_review=True, auto_accept=False)
     approve_outline(review, channel="api")
     run_mock_pipeline(review, with_review=True, auto_accept=False)
     script_llm()
     full = _full_lesson(root)
-    _board(full, _add_slides(full))
+    slides = _add_slides(full)
+    _board(full, slides)
     _questions(full)
-    _plain_lesson(root, "2026-12-19", "DEMO TRASCRITTA", "Pronta da rielaborare")
-    _plain_lesson(root, "2026-12-18", "DEMO ERRORE", "Rielaborazione fallita")
-    for date, phase in (("2026-12-17", "SCALETTA"), ("2026-12-16", "RIELABORAZIONE"), ("2026-12-15", "VERIFICA")):
+    deck = [(raw, f"Slide {number}: unità {unit}") for number, (unit, raw) in enumerate(slides, start=1)]
+    demo_data.add_sources(full, deck)
+    studied = demo_data.studied_lesson(root)
+    demo_data.add_sources(studied, deck[:3], unused=True)
+    demo_data.questions(studied)
+    demo_data.enrichment(studied, generated=True)
+    demo_data.enrichment(full, generated=False)
+    demo_data.archive_only()
+    _plain_lesson(root, day(-12), "DEMO SCALETTA", "Scaletta da approvare")
+    _plain_lesson(root, day(-13), "DEMO TRASCRITTA", "Pronta da rielaborare")
+    _plain_lesson(root, day(-14), "DEMO ERRORE", "Rielaborazione fallita")
+    _plain_lesson(root, day(-18), "DEMO SPESA", "Spesa da confermare")
+    for date, phase in ((day(-15), "SCALETTA"), (day(-16), "RIELABORAZIONE"), (day(-17), "VERIFICA")):
         _plain_lesson(root, date, f"{HELD} IN {phase}", "Lavorazione in corso")
     report = migrate_storage(root)
     if report.errors:
@@ -325,8 +333,96 @@ def _exit_with_parent(parent: int) -> None:
     os._exit(0)
 
 
+VOICE = "Questa è la trascrizione finta di una risposta a voce: l'acqua evapora, condensa e torna a terra."
+
+
+def _catalog() -> dict:
+    """Il listino che darebbe il servizio di IA: modelli inventati, con e senza immagini."""
+    def row(name, price, *, sees=False, draws=False):
+        return {"id": f"demo/{name}", "name": name.replace("-", " ").capitalize(), "context_length": 200_000,
+                "architecture": {"input_modalities": ["text", "image"] if sees else ["text"],
+                                 "output_modalities": ["image", "text"] if draws else ["text"]},
+                "pricing": {"prompt": str(price / 1e6), "completion": str(price * 4 / 1e6)},
+                "supported_parameters": ["temperature", "structured_outputs", "response_format"]}
+    return {"data": [row("modello-veloce", .1, sees=True), row("modello-accurato", 1.2, sees=True),
+                     row("modello-immagini", .5, sees=True, draws=True), row("modello-economico", .04),
+                     row("modello-molto-costoso-con-un-nome-lungo", 15)]}
+
+
+def _decide(question: dict) -> dict:
+    """La risposta di un modello decisionale: sempre la prima possibilità, con una confidenza credibile."""
+    if question["type"] == "choice":
+        names = list(question["criteria"])
+        rest = .12 / max(1, len(names) - 1)
+        return {"type": "choice", "choice": names[0], "confidence": .88,
+                "probabilities": {name: .88 if index == 0 else rest for index, name in enumerate(names)}}
+    if question["type"] == "score":
+        levels = question["criteria"]
+        return {"type": "score", "score": len(levels) - 1, "confidence": .81, "legend": {str(i): v for i, v in enumerate(levels)},
+                "probabilities": {}}
+    return {"type": "noul", "noul": .84}
+
+
+def block_network() -> None:
+    """Dal computer non esce niente. Il listino dei modelli, le prove delle chiavi e il modello decisionale
+    hanno una risposta finta; tutto il resto (release di RT, download) risulta non raggiungibile."""
+    import socket
+    from urllib.parse import urlsplit
+    import requests
+    local = ("127.0.0.1", "::1", "localhost")
+
+    def answer(request):
+        reply = requests.Response()
+        reply.status_code, reply.url, reply.request, reply.encoding = 200, request.url, request, "utf-8"
+        path = urlsplit(request.url).path
+        if "sbagliata" in str(request.headers.get("Authorization")):
+            reply.status_code, body = 401, {"error": {"message": "Chiave non valida"}}
+        elif path.endswith("/models"):
+            body = _catalog()
+        elif path.endswith("/decisions"):
+            _answer(None)
+            sent = json.loads(request.body)
+            body = {"model": sent["model"], "usage": {"input_tokens": 400, "output_tokens": 20, "cost": 0},
+                    "answers": {name: _decide(q) for name, q in sent["questions"].items()}}
+        else:
+            raise requests.ConnectionError("La demo non esce dal computer.")
+        reply._content = json.dumps(body).encode()
+        return reply
+
+    send = requests.Session.send
+
+    def guarded(self, request, **kwargs):
+        parts = urlsplit(request.url)
+        # La connessione «Server locale» della demo punta a una porta chiusa: risponde anche lei qui.
+        return send(self, request, **kwargs) if parts.hostname in local and parts.port != 9 else answer(request)
+
+    requests.Session.send = guarded
+    connect = socket.socket.connect
+
+    def only_local(self, address):
+        if self.type & socket.SOCK_STREAM and self.family in (socket.AF_INET, socket.AF_INET6) and address[0] not in local:
+            raise ConnectionRefusedError("La demo non esce dal computer.")
+        return connect(self, address)
+
+    socket.socket.connect = only_local
+
+
+def _patch_both() -> None:
+    """Server e worker: niente rete e nessun motore di trascrizione."""
+    block_network()
+    from rt.core import recall_stt
+
+    def transcribe(audio_path, stt_engine="local"):
+        _wait(_delay() / 2)
+        return VOICE
+
+    from rt.services import study_chat_service
+    recall_stt.transcribe_voice_answer = study_chat_service.transcribe_voice_answer = transcribe
+
+
 def patch_worker() -> None:
     from rt.pipeline import setup
+    _patch_both()
     script_llm()
     patch_llm()
     original = setup._mock_asr
@@ -369,6 +465,8 @@ def start_jobs(base_url: str, token: str) -> None:
                 body = {"type": "run_pipeline", "mock": True, "auto_accept": True, "with_review": True}
                 if lesson["materia"] == "DEMO ERRORE":
                     body["mock_fail_once"] = "rewrite"
+                elif lesson["materia"] == "DEMO SCALETTA":
+                    body["auto_accept"] = False  # si ferma e aspetta l'approvazione
                 elif not lesson["materia"].startswith(HELD):
                     continue
                 job = client.post(f"/lessons/{lesson['id']}/jobs", json=body)
@@ -377,7 +475,7 @@ def start_jobs(base_url: str, token: str) -> None:
             with open(AUDIO_FIXTURE, "rb") as f:
                 audio = f.read() + b"\0\0\0\x08free"  # le altre lezioni hanno già lo stesso audio
             job = client.post("/lessons", files={"audio": ("lezione.m4a", audio, "audio/mp4")},
-                              data={"date": "2026-12-14", "materia": f"{HELD} IN TRASCRIZIONE", "run": "true", "mock": "true"})
+                              data={"date": day(-18), "materia": f"{HELD} IN TRASCRIZIONE", "run": "true", "mock": "true"})
             if job.status_code != 202:
                 print(f"Demo: trascrizione non avviata: {job.text}", file=sys.stderr, flush=True)
 
@@ -397,6 +495,10 @@ class DemoStates:
         return getattr(self.app, name)
 
     async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"] == "/api/v1/system/quit":
+            # «Esci da RT»: la pagina mostra RT chiuso, ma il server della demo resta acceso.
+            await send({"type": "http.response.start", "status": 204, "headers": []})
+            return await send({"type": "http.response.body", "body": b""})
         state = next((v.decode("latin-1") for k, v in scope.get("headers") or [] if k == b"x-rt-demo"), "")
         if state not in STATES:
             return await self.app(scope, receive, send)
@@ -421,11 +523,89 @@ class DemoStates:
                 f.write(state)
 
 
+def mock_components() -> None:
+    """Componenti in stati diversi, con download finti ma completi: avanzamento, pausa, ripresa, errore, eliminazione."""
+    from rt.core import components
+    lock = threading.Lock()
+    engine = components.engine_component_id() or components.TRANSCRIPTION_ID
+    other = {components.TRANSCRIPTION_ID, components.MACPARAKEET_ID} - {engine}
+    # stato, parte già scaricata, istante in cui il download è (ri)partito
+    rows = {engine: ["ready", 1.0, 0.0], components.BROWSER_ID: ["paused", .46, 0.0], components.LIBREOFFICE_ID: ["error", .2, 0.0],
+            **{name: ["not_downloaded", 0.0, 0.0] for name in other}}
+    seconds = 25
+
+    def status(component_id: str) -> dict:
+        if component_id not in components.VALID_COMPONENT_IDS:
+            raise components.ComponentNotFound("Componente sconosciuto.")
+        meta = components._component_meta(component_id)
+        with lock:
+            row = rows[component_id]
+            done = row[1]
+            if row[0] == "downloading":
+                done += (time.monotonic() - row[2]) / seconds
+                if done >= 1:
+                    row[0], row[1], done = "ready", 1.0, 1.0
+            state = row[0]
+        if component_id not in other:
+            meta.update(available=True, unavailable_reason=None)
+        if component_id in (components.BROWSER_ID, components.LIBREOFFICE_ID):
+            meta["in_use"] = "component" if state == "ready" else None
+            meta["system_browser" if component_id == components.BROWSER_ID else "system_app"] = None
+        total, left = meta["approx_bytes"], max(1, round((1 - done) * seconds))
+        return {**meta, "state": state, "downloaded_bytes": int(total * done), "total_bytes": total if done else None,
+                "percent": min(99, int(done * 100)) if state != "ready" and done else 100 if state == "ready" else None,
+                "eta_seconds": left if state == "downloading" else None,
+                "eta_label": f"circa {left} s" if state == "downloading" else None,
+                "download_bytes": total if state == "ready" else None, "disk_bytes": total * 3 if state == "ready" else None,
+                "error": "Download interrotto: la connessione è caduta." if state == "error" else None,
+                "error_detail": "ConnectionResetError: errore finto della demo" if state == "error" else None}
+
+    def change(component_id: str, state: str) -> dict:
+        before = status(component_id)
+        with lock:
+            done = 0.0 if state == "not_downloaded" else (before["downloaded_bytes"] / before["approx_bytes"])
+            rows[component_id] = [state, done, time.monotonic()]
+        return status(component_id)
+
+    components.get_component = status
+    components.start_download = lambda component_id: change(component_id, "downloading")
+    components.cancel_download = lambda component_id: change(component_id, "paused")
+    components.delete_component = lambda component_id: change(component_id, "not_downloaded")
+
+
+def seed_api(token: str) -> None:
+    """Le impostazioni, l'orario e lo studio si preparano con le chiamate della web app, prima dell'avvio."""
+    import rt.api.app as api
+    os.environ["RT_DEMO_SECONDS"], seconds = "0.01", os.environ.get("RT_DEMO_SECONDS")
+    try:
+        demo_data.seed_api(api.create_app(), token)
+    finally:
+        os.environ.pop("RT_DEMO_SECONDS")
+        if seconds:
+            os.environ["RT_DEMO_SECONDS"] = seconds
+
+
+def _harmless_system(app) -> None:
+    """Rete locale e chiusura dell'app: si vede tutto, ma il server di prova resta acceso e solo su questo computer."""
+    from rt.core import lan, tailscale
+    tailscale.tailnet_address = lambda port: None  # gli stati ?demo=tailscale hanno un indirizzo inventato
+    enable = lan.set_lan_enabled
+
+    def enabled(value: bool) -> None:
+        enable(value)
+        app.state.bind_host = lan.ALL_HOSTS if value else lan.LOCAL_HOST  # solo l'etichetta: nessun riavvio
+
+    lan.set_lan_enabled = enabled
+    lan.network_id = lambda: "rete-di-prova"
+    lan.lan_addresses = lambda port: [f"http://computer-di-prova.local:{port}", f"http://192.168.1.20:{port}"]
+
+
 def patch_server() -> None:
     import rt.api.app as api
     from rt.services import archive_backfill
     # I trascritti seminati non hanno un file nell'archivio: la lavorazione d'avvio fallirebbe sempre.
     archive_backfill.start_backfill = lambda *args, **kwargs: None
+    _patch_both()
     patch_llm()
     # Una risposta tenuta ferma non deve impedire a Ctrl+C di chiudere il server.
     import uvicorn
@@ -446,7 +626,13 @@ def patch_server() -> None:
 
     study_prediction._mock_scores = predict
     create = api.create_app
-    api.create_app = lambda *args, **kwargs: DemoStates(create(*args, **kwargs))
+
+    def create_demo(*args, **kwargs):
+        app = create(*args, **kwargs)
+        _harmless_system(app)
+        return DemoStates(app)
+
+    api.create_app = create_demo
 
 
 def prepare(base: str) -> None:
