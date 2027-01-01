@@ -15,13 +15,15 @@ import { BoardStatusDot } from './BoardStatus'
 import { LazyBoard } from './LazyBoard'
 import { useBoardStatus } from './useBoardStatus'
 
-/** Ogni quanto si guarda quale unità è aperta sul computer. */
-const UNIT_POLL_MS = 15_000
+/** Il cambio di unità arriva dalla lavagna; questo serve solo se quel messaggio si perde. */
+const UNIT_POLL_MS = 60_000
 
 /** La lavagna a tutto schermo: la pagina aperta dal QR su un altro dispositivo. */
 export function BoardPage() {
   const id = Number(useParams().lessonId)
   const navigate = useNavigate()
+  // Nella finestra separata la lavagna resta dov'è: Studio e lezione si aprono nella finestra principale.
+  const open = (path: string) => void (window.pywebview?.api?.apri_in_rt?.(path) ?? navigate(path))
   const [theme] = useTheme()
   const lesson = useLesson(id)
   const study = useStudyLesson(id, 'always')
@@ -53,14 +55,14 @@ export function BoardPage() {
   // Fuori dal layout: sul telefono la barra in basso coprirebbe gli strumenti.
   return createPortal(
     <main className="fixed inset-0 z-50 overscroll-none pb-[env(safe-area-inset-bottom)]" data-testid="board-page">
-      <LazyBoard lessonId={id} theme={theme} mode="page" unitMedia={unitMedia} lessonMedia={lessonMedia} onStatus={onStatus}
-        onOpenUnit={(unitId) => navigate(`/studio/lezione/${id}?unita=${encodeURIComponent(unitId)}`)}
+      <LazyBoard lessonId={id} theme={theme} mode="page" unitMedia={unitMedia} lessonMedia={lessonMedia} onStatus={onStatus} onUnit={() => void refetch()}
+        onOpenUnit={(unitId) => open(`/studio/lezione/${id}?unita=${encodeURIComponent(unitId)}`)}
         topRight={<>
           <BoardStatusDot {...status} large />
           {document.fullscreenEnabled && <IconButton label={full ? 'Esci da schermo intero' : 'Schermo intero'} icon={full ? Minimize : Maximize}
             onClick={() => void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen())} />}
-          <IconButton label="Apri lo Studio" icon={BookOpenText} onClick={() => navigate(`/studio/lezione/${id}`)} />
-          <IconButton label="Apri la lezione" icon={FileText} onClick={() => navigate(`/lezioni/${id}`)} />
+          <IconButton label="Apri lo Studio" icon={BookOpenText} onClick={() => open(`/studio/lezione/${id}`)} />
+          <IconButton label="Apri la lezione" icon={FileText} onClick={() => open(`/lezioni/${id}`)} />
         </>} />
     </main>,
     document.body,

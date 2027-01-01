@@ -1636,3 +1636,75 @@ def test_open_window_uses_narrow_min_size(data, monkeypatch, webview, with_splas
         assert window.open_window("http://127.0.0.1:8765") == 0
     webview.create_window.assert_called_once()
     assert webview.create_window.call_args.kwargs["min_size"] == (480, 500)
+
+
+@pytest.fixture
+def board_windows(monkeypatch, webview, data):
+    monkeypatch.setattr(window, "_board_window", None)
+    monkeypatch.setattr(window, "_board_lesson", None)
+    monkeypatch.setattr(window, "_guide_window", None)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    main = Mock(x=100, y=60, width=1280)
+    board = webview.create_window.return_value
+    board.x, board.y, board.width, board.height = 1500, 80, 900, 600
+    board.evaluate_js.return_value = main.evaluate_js.return_value = True
+    return SimpleNamespace(main=main, board=board, create=webview.create_window, webview=webview,
+                           api=window.DesktopApi(main, base_url="http://127.0.0.1:8765"))
+
+
+def test_board_window_opens_once_and_follows_the_lesson(board_windows):
+    w = board_windows
+    w.api.segui_lavagna(4)  # senza finestra non succede niente
+    assert w.api.apri_lavagna(3) == {"ok": True}
+    assert w.create.call_args.args == ("Lavagna · RT", "http://127.0.0.1:8765/lavagna/3")
+    w.api.segui_lavagna(3)
+    w.board.evaluate_js.assert_not_called()
+    w.api.segui_lavagna(4)
+    assert 'rtNavigate("/lavagna/4")' in w.board.evaluate_js.call_args.args[0]
+    assert w.api.apri_lavagna(4) == {"ok": True}
+    w.board.show.assert_called_once()
+    w.create.assert_called_once()
+    for bad in ("3", 0, True, None):
+        assert "errore" in w.api.apri_lavagna(bad)
+
+
+def test_board_window_api_only_drives_the_main_window(board_windows):
+    w = board_windows
+    w.api.apri_lavagna(3)
+    board_api = w.create.call_args.kwargs["js_api"]
+    # Con DesktopApi notifiche e file aperti arriverebbero a due finestre.
+    assert {n for n in dir(board_api) if not n.startswith("_")} == {"apri_guida", "apri_in_rt"}
+    assert board_api.apri_in_rt("/studio/lezione/3?unita=1.2") == {"ok": True}
+    assert 'rtNavigate("/studio/lezione/3?unita=1.2")' in w.main.evaluate_js.call_args.args[0]
+    w.main.show.assert_called_once()
+    for bad in ("/impostazioni", "//evil.example", "/lezioni/3/../x", "https://evil.example/lezioni/3", "/lezioni/3\n", None):
+        assert "errore" in board_api.apri_in_rt(bad)
+
+
+def test_board_window_remembers_its_place_while_that_screen_exists(board_windows, monkeypatch):
+    w = board_windows
+    first = SimpleNamespace(x=0, y=0, width=1440, height=900)
+    second = SimpleNamespace(x=1440, y=-180, width=1920, height=1080)  # Mac: y dal basso
+    w.webview.screens = [first, second]
+    w.api.apri_lavagna(3)
+    kwargs = w.create.call_args.kwargs
+    # La prima volta sul monitor dove non c'è RT, al centro.
+    assert (kwargs["x"], kwargs["y"], kwargs["screen"]) == (1440 + 460, 180, first)
+    for cb in w.board.events.closing.callbacks + w.board.events.closed.callbacks:
+        cb()
+    assert window._board_window is None
+    w.api.apri_lavagna(3)
+    kwargs = w.create.call_args.kwargs
+    assert [kwargs[k] for k in ("x", "y", "width", "height")] == [1500, 80, 900, 600]
+    window._destroy_side_windows()
+    w.board.destroy.assert_called_once()
+    w.webview.screens = [first]  # monitor scollegato: resta la misura, non la posizione
+    w.api.apri_lavagna(3)
+    kwargs = w.create.call_args.kwargs
+    assert "x" not in kwargs and (kwargs["width"], kwargs["height"]) == (900, 600)
+
+
+def test_board_window_ignores_a_broken_place_file(board_windows, data):
+    (data / "finestra-lavagna.json").write_text("[]")
+    assert board_windows.api.apri_lavagna(3) == {"ok": True}
+    assert board_windows.create.call_args.kwargs["width"] == 1000

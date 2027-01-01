@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
 
 from rt.api import schemas
 from rt.api.deps import Actor, LessonDir
-from rt.services import study_progress_service, study_sessions
+from rt.services import board_service, study_progress_service, study_sessions
 
 
 def _send_pause_notification(kind: str, text: str) -> bool:
@@ -32,6 +32,7 @@ def set_status(lesson_id: int, unit_id: UnitId, body: schemas.StudyStatusUpdate,
              summary="Segna l'ultima lettura di un'unità")
 def mark_read(lesson_id: int, unit_id: UnitId, _dir: LessonDir, _actor: Actor):
     study_progress_service.mark_read(lesson_id, _dir, unit_id)
+    board_service.announce_unit(lesson_id, unit_id)
     return Response(status_code=204)
 
 
