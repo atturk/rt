@@ -148,7 +148,7 @@ export const SCREEN_ENTRIES: ScreenEntry[] = [
     ['Rumore di fondo', 'bianco rosa marrone'], ['Sfondo Irlen', 'colore dislessia'],
   ]),
   ...screen('ripassi', [
-    ['Ordine', 'scadenza a caso'], ['Domande per ripasso', 'quante numero limite'], ['Mostra lezione e unità'], ['Riepilogo a fine ripasso', 'riassunto'], ['Ripasso giornaliero', 'ripasso di oggi scadenza'],
+    ['Ordine', 'scadenza casuale'], ['Domande per ripasso', 'quante numero limite'], ['Mostra lezione e unità'], ['Riepilogo a fine ripasso', 'riassunto'], ['Ripasso giornaliero', 'ripasso di oggi scadenza'],
     ['Valutazione', 'subito alla fine'], ['Corretta da', 'soglia percentuale voto risposta'], ['Conferma prima di eliminare', 'cancella popup'],
   ]),
   ...screen('archivio', [
