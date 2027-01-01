@@ -99,6 +99,8 @@ Serve internet, e ogni dispositivo riproduce il video per conto suo.
 
 I due dispositivi devono stare sulla stessa rete Wi‑Fi, oppure avere entrambi [Tailscale](/guida/altri-dispositivi) acceso. Quello che fai su uno compare sull'altro.
 
+La volta dopo il QR non serve. Apri RT sul tablet: se sul computer è aperta una lezione compare **Aperta sul computer**, con il suo titolo. **Apri la lavagna** porta al foglio di quella lezione. Se sul computer cambi lezione, la proposta cambia con te. **Chiudi** la nasconde finché sul computer resta quella lezione.
+
 Con la Apple Pencil la penna scrive e il dito sposta il foglio; due dita fanno lo zoom. **Media dell'unità** segue l'ultima unità aperta nello Studio.
 
 Se blocchi il tablet o cambi app, alla riapertura la lavagna si ricollega e si aggiorna.
@@ -114,6 +116,7 @@ Se nel frattempo lo stesso elemento è cambiato anche sul computer, resta la ver
 ## Se qualcosa non va
 
 - **Il pallino resta rosso.** RT è chiuso, il computer è in stop o ha cambiato rete. Riapri RT e, se serve, crea un nuovo QR.
+- **Sul tablet non compare «Aperta sul computer».** Sul computer deve essere aperta la pagina della lezione, lo Studio o la lavagna. Nello Studio e nella lavagna di quella stessa lezione la proposta non serve e resta nascosta.
 - **⌘V non incolla.** Fai prima un clic sulla lavagna.
 - **Il link non diventa un video.** Funzionano solo i link di YouTube e Vimeo. Gli altri restano testo.
 - **Il video non parte.** Alcuni autori vietano la riproduzione fuori da YouTube: aprilo dal suo link.

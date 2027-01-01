@@ -33,6 +33,7 @@ import { cn } from '@/lib/utils'
 const SupportRailButton = lazy(() => import('@/components/shell/SupportRailButton').then((m) => ({ default: m.SupportRailButton })))
 const FileStatusBar = lazy(() => import('@/components/ui/file-status').then((m) => ({ default: m.FileStatusBar })))
 const PauseAlarm = lazy(() => import('@/components/study/PauseAlarm').then((m) => ({ default: m.PauseAlarm })))
+const ComputerLesson = lazy(() => import('@/components/shell/ComputerLesson'))
 const BackupDialog = lazy(() => import('@/components/shell/BackupDialog').then((m) => ({ default: m.BackupDialog })))
 
 // Il popup si scarica quando lo si apre: non serve per mostrare la prima pagina.
@@ -289,6 +290,7 @@ export function Layout() {
       <Suspense fallback={null}><ImageViewer /></Suspense>
       <Suspense fallback={null}><ImageContextMenu /></Suspense>
       <Suspense fallback={null}><BackupDialog /></Suspense>
+      <Suspense fallback={null}><ComputerLesson /></Suspense>
       <Suspense fallback={null}><FileStatusBar /></Suspense>
       {(openedFileError || dropError) && (
         <div className="fixed bottom-4 right-4 z-50 max-w-md">

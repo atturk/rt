@@ -246,8 +246,8 @@ class UploadTimingMiddleware:
 
 
 def _domain_routers() -> list:
-    from rt.api.routers import archive, board, cloud, components, subjects, calendar, enrichment, folders, highlights, images, jobs, lessons, lesson_sources, readonly, recall, review, settings, study_chat, study_notes, study_progress
+    from rt.api.routers import archive, board, cloud, components, computer, subjects, calendar, enrichment, folders, highlights, images, jobs, lessons, lesson_sources, readonly, recall, review, settings, study_chat, study_notes, study_progress
     return [archive.router, lessons.router, review.router, jobs.router, recall.router, settings.router, images.router,
             folders.router, enrichment.router, highlights.router, study_progress.router,
             study_notes.router, study_chat.router, board.router, subjects.router, calendar.router, lesson_sources.router, cloud.router,
-            readonly.router, components.router]
+            readonly.router, components.router, computer.router]
