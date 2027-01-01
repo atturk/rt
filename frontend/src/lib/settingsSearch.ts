@@ -113,7 +113,7 @@ export type ScreenEntry = { section: ScreenId; label: string; words?: string }
 const screen = (section: ScreenId, items: [label: string, words?: string][]): ScreenEntry[] => items.map(([label, words]) => ({ section, label, words }))
 const TEXT: [string, string?][] = [['Margini', 'testo larghezza'], ['Dimensione', 'testo grande piccolo carattere'], ['Interlinea', 'testo righe spazio'], ['Font', 'testo carattere']]
 
-const TIMER: [string, string?][] = [['Altezza della barra', 'timer grande piccola nascosta'], ['Tempo rimasto in numeri', 'timer minuti secondi conto'], ['Posizione dei numeri', 'timer barra pulsante']]
+const TIMER: [string, string?][] = [['Altezza della barra', 'timer grande piccola nascosta'], ['Tempo rimasto in numeri', 'timer minuti secondi conto'], ['Posizione dei numeri', 'timer barra pulsante'], ['Icona colorata come la barra', 'timer pulsante colore']]
 
 /** Indirizzo del pannello; senza una lezione elaborata quelli dello Studio non ci sono. */
 export function screenAddress(id: ScreenId, lessonId: number | undefined): string | null {
@@ -139,7 +139,7 @@ export const SCREEN_ENTRIES: ScreenEntry[] = [
     ['Inizia dalle previsioni', 'bussola'], ['Usa stime dinamiche', 'bussola tempi'], ['Velocità di studio', 'parole al minuto bussola stime'], ['Il tuo tempo di studio', 'statistiche ritmo'],
   ]),
   ...screen('zen', [
-    ...TEXT, ...TIMER, ['Sfondo Irlen', 'colore dislessia'], ['Solo il paragrafo che leggi', 'concentrazione'], ['Nascondi la barra mentre leggi'], ["Stato dell'unità sempre visibile", 'icona'],
+    ...TEXT, ...TIMER, ['Icona del timer', 'pulsante nascondi'], ['Sfondo Irlen', 'colore dislessia'], ['Solo il paragrafo che leggi', 'concentrazione'], ['Nascondi la barra mentre leggi'], ["Stato dell'unità sempre visibile", 'icona'],
     ['Unità alla pausa', 'bandierina bussola'], ['Avviso di pausa pronta', 'bandierina bussola'], ['Media sempre aperti', "immagini dell'unità"], ['Lavagna', 'vista divisa posizione'], ['Lavagna flottante', 'pip stampa accanto al testo'],
     ['Previsione accanto al titolo', 'bussola'],
   ]),

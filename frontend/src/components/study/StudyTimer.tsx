@@ -62,10 +62,10 @@ export function StudyTimerPreview({ view }: { view: TimerView }) {
   const inButton = timerDigits(view) === 'button'
   return <div aria-hidden data-testid="study-timer-preview" className="flex h-9 items-center gap-3">
     <div className="min-w-0 flex-1 overflow-hidden rounded-sm">{timerBarHeight(view) > 0 && <TimerBar view={view} seconds={178} fraction={0.7} />}</div>
-    <span className={cn(timerButtonClass, 'text-study-pause-foreground', inButton ? 'gap-1 px-2' : 'w-9')} style={{ backgroundColor: timerColor(0.7) }}>
+    {view.icon && <span className={cn(timerButtonClass, view.tint && 'text-study-pause-foreground', inButton ? 'gap-1 px-2' : 'w-9')} style={view.tint ? { backgroundColor: timerColor(0.7) } : undefined}>
       <Timer className="size-[18px] stroke-[1.7]" />
       {inButton && <TimerDigits seconds={178} />}
-    </span>
+    </span>}
   </div>
 }
 
@@ -131,19 +131,21 @@ export function StudyTimerButton({ timer, view, wordsPerMinute, shortcutEnabled 
   }, [open, panel, style.visibility])
 
   const inButton = Boolean(run) && timerDigits(view) === 'button'
+  const tinted = Boolean(run) && view.tint
   const label = !run && open ? 'Avvia timer' : 'Timer dell’unità'
   return (
     <div ref={root} className="shrink-0">
-      <Tooltip content={`${label} · T`} disabled={open} describe={false}>{trigger => (
+      {/* Senza icona resta il punto a cui si aggancia il riquadro aperto con T. */}
+      {!view.icon ? <span data-menu-anchor="" aria-hidden className="block h-(--control-size) w-0" /> : <Tooltip content={`${label} · T`} disabled={open} describe={false}>{trigger => (
         <button {...trigger} type="button" aria-label={label} aria-keyshortcuts="T" aria-haspopup="dialog"
           aria-expanded={open} aria-controls={open ? id : undefined} aria-disabled={!run && open && !canStart || undefined}
           data-menu-anchor="" data-testid="study-timer-toggle" data-running={Boolean(run) || undefined}
-          className={cn('inline-flex h-(--control-size) min-w-(--control-size) shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-default aria-disabled:opacity-50', inButton && 'gap-1 px-2 max-md:px-0.5', run ? 'text-study-pause-foreground hover:opacity-85' : open ? 'bg-accent text-accent-foreground' : 'hover:bg-muted')}
-          style={run ? { backgroundColor: timerColor(fraction) } : undefined} onClick={activate}>
+          className={cn('inline-flex h-(--control-size) min-w-(--control-size) shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-default aria-disabled:opacity-50', inButton && 'gap-1 px-2 max-md:px-0.5', tinted ? 'text-study-pause-foreground hover:opacity-85' : open ? 'bg-accent text-accent-foreground' : 'hover:bg-muted')}
+          style={tinted ? { backgroundColor: timerColor(fraction) } : undefined} onClick={activate}>
           <Timer className={cn('size-[18px] stroke-[1.7]', inButton && 'max-md:hidden')} aria-hidden />
           {inButton && <TimerDigits seconds={seconds} />}
         </button>
-      )}</Tooltip>
+      )}</Tooltip>}
       {open && createPortal(
         <div ref={panel} id={id} role="dialog" aria-label="Timer dell’unità" tabIndex={-1} style={style}
           className={cn(pickerPanelClass, 'w-64 p-3 outline-none')} data-testid="study-timer-popup"
@@ -191,7 +193,7 @@ export function StudyTimerButton({ timer, view, wordsPerMinute, shortcutEnabled 
                 <TimerOption label="Riavvia in automatico" checked={!timer.keep && timer.restart} onChange={timer.setRestart} disabled={timer.keep} />
               </div>
               <p className="border-t pt-2 text-xs text-muted-foreground">
-                {canStart ? 'Clicca di nuovo sul bottone per avviare il timer.' : 'Scegli una durata per avviare il timer.'}
+                {canStart ? view.icon ? 'Clicca di nuovo sul bottone per avviare il timer.' : 'Premi di nuovo T per avviare il timer.' : 'Scegli una durata per avviare il timer.'}
               </p>
             </div>
           )}
