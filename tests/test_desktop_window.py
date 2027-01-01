@@ -649,17 +649,34 @@ def test_apri_guida_reuses_open_window_and_clears_on_close(monkeypatch, webview)
     assert webview.create_window.call_args.args == ("Guida di RT", "http://127.0.0.1:8765/aiuto/")
 
 
+class _ScreensProxy:
+    """Come `webview.screens` vero: si scorre come una lista, ma non lo è."""
+
+    def __init__(self, *screens):
+        self._screens = screens
+
+    def __iter__(self):
+        return iter(self._screens)
+
+
 def test_apri_guida_positions_beside_main_window_when_space_available(monkeypatch, webview):
     monkeypatch.setattr(window, "_guide_window", None)
     monkeypatch.setattr(sys, "platform", "darwin")
-    webview.screens = [SimpleNamespace(x=0, y=0, width=1920, height=1080)]
+    first = SimpleNamespace(x=0, y=0, width=1920, height=1080)
+    webview.screens = _ScreensProxy(first, SimpleNamespace(x=1920, y=200, width=1440, height=900))  # Mac: y dal basso
     main_win = SimpleNamespace(x=100, y=60, width=900)
     api = window.DesktopApi(main_win, base_url="http://127.0.0.1:8765")
 
     assert api.apri_guida("") == {"ok": True}
     kwargs = webview.create_window.call_args.kwargs
-    assert kwargs["x"] == 1012
-    assert kwargs["y"] == 60
+    assert (kwargs["x"], kwargs["y"], kwargs["screen"]) == (1012, 60, first)
+
+    # RT sul secondo schermo, in basso: la guida resta tutta dentro quello schermo
+    monkeypatch.setattr(window, "_guide_window", None)
+    second_api = window.DesktopApi(SimpleNamespace(x=1940, y=400, width=900), base_url="http://127.0.0.1:8765")
+    assert second_api.apri_guida("") == {"ok": True}
+    kwargs = webview.create_window.call_args.kwargs
+    assert (kwargs["x"], kwargs["y"], kwargs["screen"]) == (2852, 160, first)
 
     # Senza spazio sufficiente a destra lascia decidere al sistema
     monkeypatch.setattr(window, "_guide_window", None)
@@ -1679,16 +1696,6 @@ def test_board_window_api_only_drives_the_main_window(board_windows):
     w.main.show.assert_called_once()
     for bad in ("/impostazioni", "//evil.example", "/lezioni/3/../x", "https://evil.example/lezioni/3", "/lezioni/3\n", None):
         assert "errore" in board_api.apri_in_rt(bad)
-
-
-class _ScreensProxy:
-    """Come `webview.screens` vero: si scorre come una lista, ma non lo è."""
-
-    def __init__(self, *screens):
-        self._screens = screens
-
-    def __iter__(self):
-        return iter(self._screens)
 
 
 def test_board_window_remembers_its_place_while_that_screen_exists(board_windows, monkeypatch):

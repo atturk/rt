@@ -405,52 +405,6 @@ def _guide_route_to_percorso(route: str) -> str:
     return clean
 
 
-def _guide_window_position(main_window, webview_mod, guide_width: int = 460) -> dict:
-    """Posiziona la guida accanto al bordo destro della finestra principale se c'è spazio sullo schermo."""
-    if main_window is None:
-        return {}
-    wx = getattr(main_window, "x", None)
-    wy = getattr(main_window, "y", None)
-    ww = getattr(main_window, "width", None)
-    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (wx, wy, ww)):
-        return {}
-    screens = getattr(webview_mod, "screens", None)
-    if not isinstance(screens, (list, tuple)) or not screens:
-        return {}
-    target_x = int(wx) + int(ww) + 12
-    target_y = int(wy)
-    mid_x = int(wx) + int(ww) / 2
-    mid_y = int(wy) + 50
-    chosen = None
-    for scr in screens:
-        sw = getattr(scr, "width", None)
-        sh = getattr(scr, "height", None)
-        if not isinstance(sw, (int, float)) or isinstance(sw, bool):
-            continue
-        sx = getattr(scr, "x", 0)
-        sy = getattr(scr, "y", 0)
-        sx = int(sx) if isinstance(sx, (int, float)) and not isinstance(sx, bool) else 0
-        sy = int(sy) if isinstance(sy, (int, float)) and not isinstance(sy, bool) else 0
-        sh_val = int(sh) if isinstance(sh, (int, float)) and not isinstance(sh, bool) else None
-        if sx <= mid_x < sx + sw and (sh_val is None or sy <= mid_y < sy + sh_val):
-            chosen = (sx, sy, int(sw))
-            break
-    if chosen is None:
-        scr = screens[0]
-        sw = getattr(scr, "width", None)
-        if not isinstance(sw, (int, float)) or isinstance(sw, bool):
-            return {}
-        sx = getattr(scr, "x", 0)
-        sy = getattr(scr, "y", 0)
-        sx = int(sx) if isinstance(sx, (int, float)) and not isinstance(sx, bool) else 0
-        sy = int(sy) if isinstance(sy, (int, float)) and not isinstance(sy, bool) else 0
-        chosen = (sx, sy, int(sw))
-    sx, sy, sw = chosen
-    if target_x + guide_width <= sx + sw:
-        return {"x": target_x, "y": max(sy, target_y)}
-    return {}
-
-
 def _show_side_window(win, title: str) -> None:
     if sys.platform == "win32":
         threading.Thread(
@@ -526,6 +480,19 @@ def _screen_rects(webview_mod) -> list[tuple]:
 
 def _contains(rect: tuple, x: float, y: float) -> bool:
     return rect[0] <= x < rect[0] + rect[2] and rect[1] <= y < rect[1] + rect[3]
+
+
+def _guide_window_position(main_window, webview_mod, width: int, height: int) -> dict:
+    """La guida accanto al bordo destro di RT, se su quello schermo c'è spazio; altrimenti decide il sistema."""
+    x, y, main_width = (getattr(main_window, k, None) for k in ("x", "y", "width"))
+    if not _numbers(x, y, main_width):
+        return {}
+    screen = next((r for r in _screen_rects(webview_mod) if _contains(r, x + main_width / 2, y + 50)), None)
+    left = int(x + main_width) + 12
+    if screen is None or left + width > screen[0] + screen[2]:
+        return {}
+    top = int(max(screen[1], min(y, screen[1] + screen[3] - height)))
+    return {"x": left, "y": top, "screen": _screens(webview_mod)[0]}  # su Mac x e y partono dallo schermo indicato
 
 
 def _board_place(main_window, webview_mod) -> dict:
@@ -807,7 +774,7 @@ class DesktopApi:
                     "zoomable": True,
                     "js_api": self,
                 }
-                kwargs.update(_guide_window_position(self._window, webview, guide_width=460))
+                kwargs.update(_guide_window_position(self._window, webview, kwargs["width"], kwargs["height"]))
                 if sys.platform == "win32":
                     ico_path = os.path.join(paths.project_root(), "rt.ico")
                     if os.path.isfile(ico_path):
