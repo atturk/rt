@@ -1381,6 +1381,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             timerControl={reading && timerControl}
             timerStrip={reading && timerBar}
             timerHeight={timerHeight}
+            timerIcon={timerView.icon}
             timerWide={Boolean(timer.run) && timerDigits(timerView) === 'button'}
             splitControl={boardControl}
             hideBar={zenPrefs.hideBar}

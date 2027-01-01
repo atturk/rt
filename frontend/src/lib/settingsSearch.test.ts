@@ -37,12 +37,12 @@ describe('ricerca nelle Impostazioni', () => {
     const nested = new Set(['Formule complesse', 'Tipo di clic', 'Tono', 'Tipo di rumore', 'Volume del rumore'])
     const studio = studySettings.indexOf('export function ZenSettingsPanel')
     const shared = ['Margini', 'Dimensione', 'Interlinea', 'Font']
-    const timer = ['Altezza della barra', 'Tempo rimasto in numeri', 'Posizione dei numeri']
+    const timer = ['Altezza della barra', 'Tempo rimasto in numeri', 'Posizione dei numeri', 'Icona colorata come la barra']
     const sources: [ScreenId, string, string[]][] = [
       ['lezioni', lessonsSettings, []], ['lezione', lessonSettings, shared], ['archivio', archiveSettings, []], ['ripassi', questionSettings, []],
       ['calendario', calendarSettings, ['Giorni nel calendario', 'Orario del calendario']],
       ['studio', studySettings.slice(0, studio), [...shared, ...timer, 'Il tuo tempo di studio']],
-      ['zen', studySettings.slice(studio), [...shared, ...timer, 'Sfondo Irlen']],
+      ['zen', studySettings.slice(studio), [...shared, ...timer, 'Icona del timer', 'Sfondo Irlen']],
       ['lettura', speedReader, ['Sfondo Irlen']],
     ]
     for (const [id, source, extra] of sources) {
