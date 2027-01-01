@@ -47,6 +47,9 @@
       ['componenti-mancanti', 'componenti ancora da scaricare', '/impostazioni/lavorazione#componenti'],
       ['chiavi-illeggibili', 'archivio delle chiavi che non si apre', '/impostazioni/modelli-connessioni'],
     ],
+    'Altri dispositivi': [
+      ['tablet', 'RT su un tablet, con una lezione aperta sul computer', '/'],
+    ],
     'Altro': [
       ['tailscale', 'indirizzo per i dispositivi lontani', '/impostazioni/accesso'],
       ['tailscale-da-attivare', 'Tailscale c’è ma non porta ancora a RT', '/impostazioni/accesso'],
@@ -196,6 +199,11 @@
     [installed, 'GET', /^\/system\/info$/, change((info) => ({ ...info, version: NEXT }))],
     [on('chiavi-illeggibili'), 'GET', /^\/settings$/, change((settings) => ({ ...settings, secrets_encrypted: true, secrets_unreadable: true }))],
     [tailnet, 'GET', /^\/system\/tailnet$/, async () => json(tailnet)],
+    [on('tablet'), 'GET', /^\/computer\/lesson$/, async () => {
+      const lessons = await (await original(`${API}/lessons`)).json()
+      const open = lessons.find((item) => !item.is_sample) ?? lessons[0]
+      return json({ here: false, lesson: open ? { id: open.id, title: open.titolo || open.argomenti } : null })
+    }],
     [on('supporto'), 'GET', /^\/system\/support-prompt$/, change((body) => ({ ...body, visible: true }))],
     [on('pagina-rotta'), 'GET', /^\/(lessons|settings|calendar|archive)/, async () => json([null])],
     [true, 'POST', /^\/system\/quit$/, async () => { setTimeout(() => { quit = true }, 500); return new Response(null, { status: 204 }) }],

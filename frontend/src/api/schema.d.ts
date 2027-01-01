@@ -813,6 +813,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/computer/lesson": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lezione aperta adesso sul computer */
+        get: operations["get_computer_lesson_api_v1_computer_lesson_get"];
+        /** Dice quale lezione mostra una pagina aperta sul computer */
+        put: operations["put_computer_lesson_api_v1_computer_lesson_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/costs": {
         parameters: {
             query?: never;
@@ -6324,6 +6342,40 @@ export interface components {
             /** Unavailable Reason */
             unavailable_reason?: string | null;
         };
+        /** ComputerLesson */
+        ComputerLesson: {
+            /**
+             * Here
+             * @description Chi chiede è il computer su cui gira RT
+             */
+            here: boolean;
+            /** @description Lezione aperta sul computer; sul computer stesso è sempre null */
+            lesson?: components["schemas"]["OpenLesson"] | null;
+        };
+        /** ComputerLessonReport */
+        ComputerLessonReport: {
+            /**
+             * Active
+             * @description La pagina è tornata davanti: vale più delle altre
+             * @default false
+             */
+            active: boolean;
+            /**
+             * Client
+             * @description La pagina che la mostra
+             */
+            client: string;
+            /**
+             * Lesson Id
+             * @description null: nessuna lezione aperta
+             */
+            lesson_id?: number | null;
+            /**
+             * Seq
+             * @description Cresce a ogni avviso della pagina: uno arrivato in ritardo si scarta
+             */
+            seq: number;
+        };
         /** Connection */
         Connection: {
             /** Base Url */
@@ -8878,6 +8930,13 @@ export interface components {
         NotificationsClearedOut: {
             /** Cleared */
             cleared: number;
+        };
+        /** OpenLesson */
+        OpenLesson: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
         };
         /** Outline */
         Outline: {
@@ -15261,6 +15320,138 @@ export interface operations {
                 };
             };
             /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_computer_lesson_api_v1_computer_lesson_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputerLesson"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_computer_lesson_api_v1_computer_lesson_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComputerLessonReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
             409: {
                 headers: {
                     [name: string]: unknown;

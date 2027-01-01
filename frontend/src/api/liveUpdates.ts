@@ -148,8 +148,11 @@ export function useLiveUpdates(enabled: boolean) {
       source = es
       let catchUp = reconnecting && lastId === null
       reconnecting = true
+      const computerChanged = () => void client.invalidateQueries({ queryKey: ['computer'] })
+      es.addEventListener('computer', computerChanged)
       es.onopen = () => {
         retryMs = RETRY_MIN_MS
+        computerChanged()
         stopFallback()
         if (catchUp) {
           catchUp = false

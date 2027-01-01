@@ -4315,6 +4315,72 @@
         "title": "ComponentStatus",
         "type": "object"
       },
+      "ComputerLesson": {
+        "properties": {
+          "here": {
+            "description": "Chi chiede è il computer su cui gira RT",
+            "title": "Here",
+            "type": "boolean"
+          },
+          "lesson": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpenLesson"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lezione aperta sul computer; sul computer stesso è sempre null"
+          }
+        },
+        "required": [
+          "here"
+        ],
+        "title": "ComputerLesson",
+        "type": "object"
+      },
+      "ComputerLessonReport": {
+        "properties": {
+          "active": {
+            "default": false,
+            "description": "La pagina è tornata davanti: vale più delle altre",
+            "title": "Active",
+            "type": "boolean"
+          },
+          "client": {
+            "description": "La pagina che la mostra",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Client",
+            "type": "string"
+          },
+          "lesson_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: nessuna lezione aperta",
+            "title": "Lesson Id"
+          },
+          "seq": {
+            "description": "Cresce a ogni avviso della pagina: uno arrivato in ritardo si scarta",
+            "minimum": 0.0,
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "client",
+          "seq"
+        ],
+        "title": "ComputerLessonReport",
+        "type": "object"
+      },
       "Connection": {
         "properties": {
           "base_url": {
@@ -9628,6 +9694,24 @@
           "cleared"
         ],
         "title": "NotificationsClearedOut",
+        "type": "object"
+      },
+      "OpenLesson": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "OpenLesson",
         "type": "object"
       },
       "Outline": {
@@ -21567,6 +21651,159 @@
         "summary": "Avvia o riprende il download in background di un componente",
         "tags": [
           "componenti"
+        ]
+      }
+    },
+    "/api/v1/computer/lesson": {
+      "get": {
+        "operationId": "get_computer_lesson_api_v1_computer_lesson_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComputerLesson"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lezione aperta adesso sul computer",
+        "tags": [
+          "studio"
+        ]
+      },
+      "put": {
+        "operationId": "put_computer_lesson_api_v1_computer_lesson_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComputerLessonReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Dice quale lezione mostra una pagina aperta sul computer",
+        "tags": [
+          "studio"
         ]
       }
     },
