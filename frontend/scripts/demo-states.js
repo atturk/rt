@@ -259,7 +259,7 @@
     apri_cartella_dati: () => broken ? failed : { ok: true },
     mostra_registri: () => broken ? failed : { ok: true },
     backup: () => start(transfer('backup', [['database', 1], ['media', 24], ['config', 1]], {
-      percorso: file('backup'), riepilogo: SUMMARY, avviso_chiave: 'Le chiavi dei servizi non sono nel backup: dopo un ripristino vanno reinserite.',
+      percorso: file('backup'), riepilogo: SUMMARY, avviso_chiave: 'Salva questa chiave fuori dal computer: serve a ritrovare le chiavi API se ripristini il backup altrove.',
     })),
     esporta_tutto: () => start(transfer('esporta', [['copia', 480e6]], { percorso: file('rt.rtdb'), riepilogo: SUMMARY })),
     importa: () => ({ conferma: {
@@ -286,7 +286,9 @@
   window.pywebview = { api: {
     azioni_avanzate: later(() => Object.keys(actions)),
     azione_avanzata: later((name) => actions[name]?.() ?? failed),
-    conferma_azione: later(() => start(transfer('importa', [['copia', 480e6]], { percorso: file('rt.rtdb'), riepilogo: SUMMARY }))),
+    conferma_azione: later(() => start(transfer('importa', [['copia', 480e6]], { percorso: file('rt.rtdb'), riepilogo: SUMMARY, chiave_mancante: true }))),
+    chiave_backup: later((copia) => broken ? { errore: 'Chiave non disponibile.' } : copia ? { ok: true } : { chiave: 'ZGVtby1ydC1jaGlhdmUtZmludGEtbm9uLXVzYXJsYSE=' }),
+    usa_chiave_backup: later((chiave) => chiave.length < 20 ? { errore: 'Questa chiave non apre il backup. Controlla di averla copiata tutta.' } : { ok: true }),
     salva_copia_backup: later(() => start(transfer('copia', [['copia', 480e6]], { percorso: file('backup.rtdb') }))),
     importa_collezione: later(() => start(transfer('importa', [['copia', 480e6]], { percorso: file('rt.rtdb'), riepilogo: SUMMARY }))),
     mostra_esportazione: async () => {},

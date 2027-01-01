@@ -848,6 +848,34 @@ class DesktopApi:
             from rt import window_reveal
             window_reveal.reveal([os.path.realpath(_last_export_path)])
 
+    def chiave_backup(self, copia: bool = False) -> dict:
+        """La chiave che apre le chiavi API del backup; con copia=True la mette negli appunti."""
+        from rt.services import secrets_service
+        try:
+            key = secrets_service.backup_key()
+            if not key:
+                return {"errore": "Chiave non disponibile."}
+            if copia:
+                _copy_to_clipboard(key)
+                return {"ok": True}
+            return {"chiave": key}
+        except Exception as exc:
+            _log(f"Chiave del backup non disponibile: {type(exc).__name__}")
+            return {"errore": "Non riesco a copiare la chiave." if copia else "Chiave non disponibile."}
+
+    def usa_chiave_backup(self, chiave: str) -> dict:
+        """Dopo un'importazione su un altro computer: riapre le chiavi API arrivate col backup."""
+        from rt.security.secrets import SecretStoreError
+        from rt.services import secrets_service
+        try:
+            secrets_service.use_backup_key(str(chiave or ""))
+            return {"ok": True}
+        except SecretStoreError as exc:
+            return {"errore": str(exc)}
+        except Exception as exc:
+            _log(f"Chiave del backup non salvata: {type(exc).__name__}")
+            return {"errore": "Non riesco a salvare la chiave."}
+
     def salva_copia_backup(self, percorso_snapshot: str) -> dict:
         from rt.services import backup_service
         import webview

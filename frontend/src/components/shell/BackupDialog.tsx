@@ -5,6 +5,7 @@ import { IconButton } from '@/components/ui/icon-button'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { BackupKey, RestoreKey } from './BackupKey'
 import type { BackupEvent } from '@/types/backup.d.ts'
 
 function formatBytes(bytes: number): string {
@@ -30,13 +31,12 @@ type DialogState =
       kind: 'finito_backup'
       percorso: string
       riepilogo: string[]
-      avvisoChiave?: string
     }
   | {
       kind: 'finito_copia'
       percorso: string
     }
-  | { kind: 'finito_trasferimento'; tipo: 'esporta' | 'importa'; percorso: string; riepilogo: string[] }
+  | { kind: 'finito_trasferimento'; tipo: 'esporta' | 'importa'; percorso: string; riepilogo: string[]; chiaveMancante?: boolean }
   | { kind: 'avviso'; messaggio: string }
   | {
       kind: 'errore'
@@ -47,6 +47,8 @@ type DialogState =
 export function BackupDialog() {
   const [open, setOpen] = useState(false)
   const [state, setState] = useState<DialogState | null>(null)
+  // Resta anche dopo «Salva una copia…»: la chiave serve proprio con quella copia.
+  const [keyNotice, setKeyNotice] = useState<string | null>(null)
   const [savingCopy, setSavingCopy] = useState(false)
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -68,7 +70,7 @@ export function BackupDialog() {
       } else if ('fine' in evento && evento.fine) {
         setOpen(true)
         if (evento.tipo === 'esporta' || evento.tipo === 'importa') {
-          setState({ kind: 'finito_trasferimento', tipo: evento.tipo, percorso: evento.percorso, riepilogo: evento.riepilogo ?? [] })
+          setState({ kind: 'finito_trasferimento', tipo: evento.tipo, percorso: evento.percorso, riepilogo: evento.riepilogo ?? [], chiaveMancante: evento.chiave_mancante })
         } else if (evento.tipo === 'copia') {
           setState({ kind: 'finito_copia', percorso: evento.percorso })
         } else {
@@ -76,8 +78,8 @@ export function BackupDialog() {
             kind: 'finito_backup',
             percorso: evento.percorso,
             riepilogo: evento.riepilogo ?? [],
-            avvisoChiave: evento.avviso_chiave,
           })
+          setKeyNotice(evento.avviso_chiave ?? null)
         }
       } else if ('errore' in evento) {
         setOpen(true)
@@ -225,11 +227,7 @@ export function BackupDialog() {
                   </div>
                 ))}
               </div>
-              {state.avvisoChiave && (
-                <Alert tone="warning" className="text-xs">
-                  {state.avvisoChiave}
-                </Alert>
-              )}
+              {keyNotice && <BackupKey notice={keyNotice} />}
               <p className="text-xs text-muted-foreground">
                 Per sicurezza tieni anche una copia su un altro disco o nel cloud.
               </p>
@@ -257,6 +255,7 @@ export function BackupDialog() {
               <p className="text-xs text-muted-foreground">
                 Si ripristina con Impostazioni › Avanzate › Importa.
               </p>
+              {keyNotice && <BackupKey notice={keyNotice} />}
             </div>
             <div className="flex justify-end pt-2">
               <Button onClick={() => setOpen(false)}>Chiudi</Button>
@@ -267,6 +266,7 @@ export function BackupDialog() {
         {state.kind === 'finito_trasferimento' && <>
           <h2 id={titleId} className="text-[15px] font-semibold">{state.tipo === 'esporta' ? 'Collezione esportata' : 'Collezione importata'}</h2>
           <div className="space-y-1.5 text-sm">{state.riepilogo.map((line, i) => <p key={i} className="break-words">{line}</p>)}</div>
+          {state.chiaveMancante && <RestoreKey />}
           <div className="flex justify-end gap-2">
             {state.tipo === 'esporta' ? <>
               <IconButton icon={FolderOpen} label={navigator.platform.includes('Mac') ? 'Mostra nel Finder' : 'Mostra in Esplora file'} onClick={() => void window.pywebview?.api.mostra_esportazione?.()} />

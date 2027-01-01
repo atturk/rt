@@ -308,8 +308,9 @@ def test_export_error_cleans_up_part_file(data, tmp_path, monkeypatch):
     assert not os.path.exists(str(target_zip) + ".part")
 
 
-def test_cli_backup_progress_json(data, tmp_path, capsys):
+def test_cli_backup_progress_json(data, tmp_path, capsys, monkeypatch):
     from rt.cli import main
+    monkeypatch.setenv("RT_SECRETS_FILE", str(data[0] / "config" / "secrets.enc"))
     main(["backup", "--dest", str(tmp_path / "b"), "--progress-json"])
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
     phases = [l.get("fase") for l in lines if "fase" in l]
@@ -317,6 +318,7 @@ def test_cli_backup_progress_json(data, tmp_path, capsys):
     last = lines[-1]
     assert last.get("fine") is True
     assert "percorso" in last and "riepilogo" in last
+    assert "chiave" in last["avviso_chiave"] and "rt secrets" not in last["avviso_chiave"]
 
 
 def test_archive_roundtrip_and_incremental_store(data, tmp_path):
@@ -661,3 +663,54 @@ def test_api_startup_runs_backup_cleanup(data):
 
     assert not (backups_dir / "media-store" / "bb" / ("b" * 64)).exists()
     assert not mig_old.exists()
+
+
+def test_backup_key_reopens_secrets_on_another_computer(data, tmp_path, capsys, monkeypatch):
+    """La chiave mostrata dopo il backup, incollata dopo l'importazione altrove, riapre le chiavi API."""
+    from rt.cli import main
+    from rt.security import secrets as sec
+    from rt.services import secrets_service as ss
+    from rt.window import DesktopApi
+    folder, _db = data
+    vault = {"key": None}
+    monkeypatch.delenv(sec.MASTER_KEY_ENV, raising=False)
+    monkeypatch.setattr(sec, "keyring_get_master_key", lambda: vault["key"])
+
+    def save(value):
+        vault["key"] = value
+        sec.invalidate_master_key_cache()
+    monkeypatch.setattr(ss, "keyring_set_master_key", save)
+    enc = folder / "config" / "secrets.enc"
+    monkeypatch.setenv("RT_SECRETS_FILE", str(enc))
+
+    def new_computer(secret):
+        enc.unlink()
+        save(sec.generate_master_key())
+        sec.EncryptedFileSecretStore(enc, master_key=vault["key"]).set("OPENROUTER_API_KEY", secret)
+        return vault["key"]
+
+    first = new_computer("del-backup")
+    api = DesktopApi(object())
+    shown = api.chiave_backup()["chiave"]
+    assert shown == first
+    snap = bs.create_backup(str(tmp_path / "b"), say=lambda _m: None).path
+
+    def restore():
+        capsys.readouterr()
+        main(["restore", snap, "--yes", "--json"])
+        return json.loads(capsys.readouterr().out.splitlines()[-1])
+
+    assert "chiave_mancante" not in restore()  # stesso computer: niente da chiedere
+    second = new_computer("locale")
+    aside = restore()
+    assert aside["chiave_mancante"] is True
+    assert "errore" in api.chiave_backup()
+    assert "non apre" in api.usa_chiave_backup(second)["errore"]
+    assert "non apre" in api.usa_chiave_backup("sbagliata")["errore"]
+    assert vault["key"] == second
+    assert api.usa_chiave_backup(f" {shown}\n") == {"ok": True}
+    assert sec.EncryptedFileSecretStore(enc).get_all() == {"OPENROUTER_API_KEY": "del-backup"}
+    assert api.chiave_backup()["chiave"] == first
+    # Anche l'archivio messo da parte resta apribile.
+    old = sec.EncryptedFileSecretStore(os.path.join(aside["percorso"], "config", "secrets.enc"))
+    assert old.get_all() == {"OPENROUTER_API_KEY": "locale"}
