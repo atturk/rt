@@ -270,7 +270,16 @@ def _mark(job_id: str) -> str:
         return ""
 
 
-_closing = threading.Event()
+# Un semplice segno, non un Event: lo mette il gestore dei segnali, che con due segnali di fila si bloccherebbe da solo.
+_closing: list = []
+
+
+def _exit_when_closing() -> None:
+    """Se alla chiusura qualcosa resta appeso, il server si chiude lo stesso."""
+    while not _closing:
+        time.sleep(.5)
+    time.sleep(8)
+    os._exit(0)
 
 
 def _wait(seconds: float) -> None:
@@ -278,7 +287,8 @@ def _wait(seconds: float) -> None:
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         raise_if_cancelled()
-        if _closing.wait(0.1):
+        time.sleep(0.1)
+        if _closing:
             raise RuntimeError("La demo si sta chiudendo.")
 
 
@@ -612,10 +622,11 @@ def patch_server() -> None:
     handle_exit = uvicorn.Server.handle_exit
 
     def closing(self, *args):
-        _closing.set()
+        _closing.append(True)
         handle_exit(self, *args)
 
     uvicorn.Server.handle_exit = closing
+    threading.Thread(target=_exit_when_closing, daemon=True).start()
     # Anche le previsioni hanno punteggi finti senza passare dal modello.
     from rt.services import study_prediction
     scores = study_prediction._mock_scores

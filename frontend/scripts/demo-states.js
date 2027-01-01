@@ -76,7 +76,11 @@
   // --- aggiornamento dell'app: disponibile, download, pronto, installazione, riavvio
   const NEXT = '9.9.9', SIZE = 205e6
   const update = { phase: on('aggiornamento-errore') ? 'error' : 'idle', started: 0 }
+  // Dopo «Installa e riavvia» la pagina riparte già aggiornata; ricaricandola ancora si ricomincia.
+  const installed = on('aggiornamento') && sessionStorage.getItem('rt-demo-installed')
+  sessionStorage.removeItem('rt-demo-installed')
   function updateInfo(real) {
+    if (installed) return { ...real, supported: true, current: NEXT, latest: NEXT, available: false }
     let done = 0
     if (update.phase === 'downloading') {
       done = progress(update.started, 12)
@@ -184,8 +188,12 @@
       return json(updateInfo(real), 202)
     }],
     // RT che riparte: dopo qualche secondo risponde la versione nuova e la pagina si ricarica.
-    [on('aggiornamento'), 'GET', /^\/health$/, change((health) => (
-      update.phase === 'installing' && Date.now() - update.started > 6000 ? { ...health, version: NEXT } : health))],
+    [on('aggiornamento'), 'GET', /^\/health$/, change((health) => {
+      if (update.phase !== 'installing' || Date.now() - update.started < 6000) return health
+      sessionStorage.setItem('rt-demo-installed', '1')
+      return { ...health, version: NEXT }
+    })],
+    [installed, 'GET', /^\/system\/info$/, change((info) => ({ ...info, version: NEXT }))],
     [on('chiavi-illeggibili'), 'GET', /^\/settings$/, change((settings) => ({ ...settings, secrets_encrypted: true, secrets_unreadable: true }))],
     [tailnet, 'GET', /^\/system\/tailnet$/, async () => json(tailnet)],
     [on('supporto'), 'GET', /^\/system\/support-prompt$/, change((body) => ({ ...body, visible: true }))],

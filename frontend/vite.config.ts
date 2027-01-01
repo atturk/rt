@@ -21,12 +21,29 @@ const demoStates: Plugin = {
     children: demoFile('demo-states.js'),
   }],
   configureServer: (server) => {
+    server.middlewares.use((req, res, next) => {
+      if (!req.headers.accept?.includes('text/html')) return next()
+      demoSession(req.headers.cookie)
+        .then((cookies) => { if (cookies.length) res.setHeader('Set-Cookie', cookies) })
+        .catch(() => {}) // API non ancora pronta: la pagina lo dice da sé
+        .finally(() => next())
+    })
     server.middlewares.use('/demo', (req, res, next) => {
       if (!/^\/?(\?|$)/.test(req.url ?? '')) return next()
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
       res.end(demoFile('demo-index.html').replace('/* stati */', () => demoFile('demo-states.js')))
     })
   },
+}
+
+/** In demo si entra da soli, in ogni riquadro e anche dopo un riavvio: i dati sono finti e il server è solo di questo computer. */
+async function demoSession(cookie: string | undefined): Promise<string[]> {
+  const me = await fetch(`${API}/api/v1/auth/me`, { headers: cookie ? { cookie } : {} })
+  if (me.status !== 401) return []
+  const { token } = JSON.parse(readFileSync(new URL('./e2e/.state/server.json', import.meta.url), 'utf-8')) as { token: string }
+  const link = await fetch(`${API}/api/v1/auth/login-link`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+  const { pathname, search } = new URL(((await link.json()) as { url: string }).url)
+  return (await fetch(`${API}${pathname}${search}`, { redirect: 'manual' })).headers.getSetCookie()
 }
 
 export default defineConfig({

@@ -49,6 +49,13 @@ if [[ ! -d frontend/node_modules || frontend/package-lock.json -nt frontend/node
   (cd frontend && npm ci --silent)
 fi
 
+# La demo esporta davvero i PDF: le serve il browser minimo, in una cartella sua.
+if [[ -n "${RT_DEMO:-}" ]]; then
+  export PLAYWRIGHT_BROWSERS_PATH="$VENV/browsers"
+  "$VENV/bin/python" -m playwright install chromium-headless-shell \
+    || echo "⚠ Browser non scaricato: nella demo non si potranno esportare i PDF." >&2
+fi
+
 # La SPA servita dall'API serve solo come ripiego: in sviluppo si usa Vite su :5173.
 [[ -f frontend/dist/index.html ]] || (cd frontend && npm run -s build)
 
@@ -74,6 +81,7 @@ echo
 echo "  Apri: $LINK"
 if [[ -n "${RT_DEMO:-}" ]]; then
   echo "  Tutte le schermate e gli stati: http://localhost:5173/demo"
+  echo "  (in demo si entra senza link, da ogni riquadro e browser)"
   echo "  Token, per provare l'accesso: $TOKEN"
 fi
 echo "  (Ctrl+C per fermare tutto)"
