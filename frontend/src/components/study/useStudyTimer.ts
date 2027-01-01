@@ -10,6 +10,9 @@ export type StudyTimerRun = {
   endsAt: number | null
 }
 
+/** Quanto aggiungono o tolgono «+» e «−». */
+export const TIMER_STEP = 15
+
 type StudyTimerOptions = { estimated: boolean; customSeconds: number; keep: boolean; restart: boolean }
 const DEFAULT_OPTIONS: StudyTimerOptions = { estimated: true, customSeconds: 5 * 60, keep: false, restart: true }
 
@@ -50,7 +53,18 @@ export function useStudyTimer(lessonId: number | undefined, unitId: string | und
   const change = (options: Partial<StudyTimerOptions>) => setDraft(previous => ({ ...previous, ...options }))
   const restored = useRef(false)
   const [run, setRun] = useState<StudyTimerRun | null>(null)
-  const duration = estimated ? estimateSeconds : customSeconds
+  // I ritocchi alla stima valgono solo per l'unità aperta: cambiandola si riparte dalla stima.
+  const [adjustment, setAdjustment] = useState<{ unit: string; seconds: number } | null>(null)
+  const unitKey = `${lessonId}/${unitId}`
+  if (adjustment && adjustment.unit !== unitKey) setAdjustment(null)
+  const adjusted = adjustment?.unit === unitKey ? adjustment.seconds : 0
+  const duration = !estimated ? customSeconds : estimateSeconds && Math.max(1, estimateSeconds + adjusted)
+  const canAdjust = (seconds: number) => duration != null && duration + seconds >= TIMER_STEP && (estimated || duration + seconds < 3600)
+  const adjust = (seconds: number) => {
+    if (!canAdjust(seconds)) return
+    if (estimated) setAdjustment({ unit: unitKey, seconds: adjusted + seconds })
+    else change({ customSeconds: customSeconds + seconds })
+  }
 
   useEffect(() => {
     const saved = !restored.current && lessonId != null && unitId ? savedRun(lessonId) : null
@@ -86,7 +100,7 @@ export function useStudyTimer(lessonId: number | undefined, unitId: string | und
   const add = () => setRun(previous => {
     if (!previous) return previous
     const now = Date.now()
-    const extra = 15_000
+    const extra = TIMER_STEP * 1000
     const remainingMs = remainingAt(previous, now) + extra
     return {
       ...previous,
@@ -98,7 +112,7 @@ export function useStudyTimer(lessonId: number | undefined, unitId: string | und
 
   return {
     run: run?.lessonId === lessonId ? run : null,
-    duration, estimated, customSeconds, keep, restart,
+    duration, estimated, customSeconds, keep, restart, canAdjust, adjust,
     setEstimated: (value: boolean) => change({ estimated: value }),
     setCustomSeconds: (value: number) => change({ customSeconds: value }),
     setKeep: (value: boolean) => change({ keep: value }),

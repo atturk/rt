@@ -8,8 +8,10 @@ import { IconButton } from '@/components/ui/icon-button'
 import { openGuide } from '@/lib/guide'
 import { usePreference, useSliderPreference } from '@/lib/preferences'
 import { useHighlighterPrefs, useRsvpPrefs, useZenPrefs } from '@/lib/studyPrefs'
+import { useTimerView } from '@/lib/studyTimerView'
 import { useScreenText } from '@/lib/studyText'
 import { IrlenWarningModal } from './IrlenWarningModal'
+import { TimerRows } from './StudyTimerSettings'
 import { useStudyBoardPosition, useStudyMinute, useStudySplitContent } from './studyView'
 
 const SPLIT_CONTENTS = [['last', "Come l'ultima volta"], ['board', 'Lavagna'], ['unit', "Media dell'unità"], ['lesson', 'Media della lezione']] as const
@@ -37,8 +39,9 @@ export function StudySettingsPanel({ onClose }: { onClose: () => void }) {
   const [fromPredictions, setFromPredictions] = usePreference('study.parti-da-previsioni', true)
   const [dynamic, setDynamic] = usePreference('study.stime-dinamiche', true)
   const [speed, setSpeed] = useSliderPreference('study.velocita-lettura', 180)
+  const [timer, setTimer, resetTimer] = useTimerView('studio')
   const reset = () => {
-    text.reset(); setMediaOpen(false); setMinute(true); setBoard('vertical'); setSplit('last'); setRecall(false)
+    text.reset(); resetTimer(); setMediaOpen(false); setMinute(true); setBoard('vertical'); setSplit('last'); setRecall(false)
     setHighlighter({ ...highlighter, arrows: true }); setPlayerFollows(true); setSession(45); setPause(10)
     setFlag(true); setSound(true); setFromPredictions(true); setDynamic(true); setSpeed(180)
   }
@@ -54,6 +57,7 @@ export function StudySettingsPanel({ onClose }: { onClose: () => void }) {
       <PanelSwitch id="study-arrows" label="Frecce ← → tra le unità" checked={highlighter.arrows} onChange={arrows => setHighlighter({ ...highlighter, arrows })} info="Vale anche nella modalità zen." />
       <PanelSwitch id="study-player-follows" label="Il player segue l'unità" checked={playerFollows} onChange={setPlayerFollows} info="Vale anche nella modalità zen." />
     </PanelSection>
+    <TimerRows view={timer} onChange={setTimer} prefix="study" />
     <PanelSection title="Sessione">
       <PanelRange id="study-sessione" label="Sessione veloce" min={10} max={240} step={5} value={session} text={minutes(session)} onChange={setSession}
         info="L’icona del mirino nella bussola fissa una sessione di circa questi minuti, dalla prima unità da fare." />
@@ -99,8 +103,9 @@ export function ZenSettingsPanel({ onClose, hasNonYellowHighlight }: { onClose: 
   const [ready, setReady] = usePreference('study.zen-avviso-pausa', true)
   const [prediction, setPrediction] = usePreference('study.previsione-in-zen', true)
   const [warning, setWarning] = useState(false)
+  const [timer, setTimer, resetTimer] = useTimerView('zen')
   const reset = () => {
-    text.reset(); resetZen(); setRsvp({ ...rsvp, zenStatusPinned: true }); setCount(true); setReady(true); setPrediction(true)
+    text.reset(); resetTimer(); resetZen(); setRsvp({ ...rsvp, zenStatusPinned: true }); setCount(true); setReady(true); setPrediction(true)
   }
   return <>
     <ScreenSettings title="Impostazioni zen" testId="zen-settings" onClose={onClose} onReset={reset}>
@@ -124,6 +129,7 @@ export function ZenSettingsPanel({ onClose, hasNonYellowHighlight }: { onClose: 
         <PanelChoice label="Lavagna" testId="zen-board-position" value={zen.board} options={BOARD_POSITIONS} onChange={board => setZen({ board })} />
         <PanelSwitch id="zen-previsione" label="Previsione accanto al titolo" checked={prediction} onChange={setPrediction} />
       </PanelSection>
+      <TimerRows view={timer} onChange={setTimer} prefix="zen" />
       <TextRows text={text} prefix="zen" />
       <ZenShortcuts />
     </ScreenSettings>

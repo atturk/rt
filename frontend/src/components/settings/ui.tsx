@@ -197,9 +197,9 @@ export function LabelWithInfo({ label, info, infoLabel }: { label: ReactNode; in
 /**
  * Pulsante discreto (i) accanto all'etichetta che apre il Tooltip portale di RT.
  */
-export function SettingsInfoButton({ label, info, className }: { label: string; info: ReactNode; className?: string }) {
+export function SettingsInfoButton({ label, info, side, className }: { label: string; info: ReactNode; side?: 'top' | 'bottom'; className?: string }) {
   return (
-    <Tooltip content={info} openOnClick>
+    <Tooltip content={info} side={side} openOnClick>
       {(trigger) => (
         <button
           type="button"

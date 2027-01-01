@@ -1,5 +1,5 @@
 import { Focus, Slash, BookOpen, Brain, Check, ChevronDown, Columns2, Eraser, Gauge, Headphones, Highlighter as HighlighterIcon, Info, List, Rows2, SkipBack, SkipForward, Trash2, X, PencilRuler, AlertTriangle, Compass, FlagTriangleRight } from 'lucide-react'
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useLessons, useIssues } from '@/api/hooks'
 import { AudioPlayer } from '@/components/lesson/AudioPlayer'
@@ -38,6 +38,7 @@ import { ChatSparkIcon } from './ChatSparkIcon'
 import { StudyChat } from './StudyChat'
 import { RecallAfterUnit, ScoreBars, StudyPredictions } from './StudyPredictions'
 import { StudyTimerBar, StudyTimerButton } from './StudyTimer'
+import { timerBarHeight, timerDigits, useTimerView } from '@/lib/studyTimerView'
 import { useStudyTimer } from './useStudyTimer'
 import { useStudySplitSize } from './useStudySplitSize'
 import { predictionDate, useStudyPredictions, type StudyPrediction } from '@/api/studyPredictions'
@@ -240,6 +241,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     const wordCount = markdown?.trim().match(/\S+/g)?.length
     return wordCount ? Math.max(1, Math.round(wordCount * 60 / Math.max(1, wordsPerMinute))) : null
   }, [estimatedMinutes, markdown, wordsPerMinute])
+  const [studioTimer] = useTimerView('studio')
+  const [zenTimer] = useTimerView('zen')
   const timer = useStudyTimer(timerAvailable && !finished ? lesson?.id : undefined, unit?.id, estimateSeconds)
   const lessonUrl = lesson ? `/lezioni/${lesson.id}${unit ? `#unit-${encodeURIComponent(unit.id)}` : ''}` : back.to
   const studyBack = { to: lessonUrl, label: back.label, state: { fromStudy: true } }
@@ -1133,8 +1136,10 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const hasAudio = Boolean(loaded?.has_audio)
   const reading = phase === 'lettura'
   const unitPrediction = predictionsQuery.data?.units?.[unit.id]
-  const timerControl = timerAvailable && <StudyTimerButton timer={timer} shortcutEnabled={!detailsOpen && !indexOpen && !readerSettings} />
-  const timerBar = timer.run && <StudyTimerBar run={timer.run} />
+  const timerView = zenActive && reading ? zenTimer : studioTimer
+  const timerControl = timerAvailable && <StudyTimerButton timer={timer} view={timerView} wordsPerMinute={wordsPerMinute} shortcutEnabled={!detailsOpen && !indexOpen && !readerSettings} />
+  const timerHeight = timer.run ? timerBarHeight(timerView) : 0
+  const timerBar = timer.run && timerHeight > 0 && <StudyTimerBar run={timer.run} view={timerView} />
   const boardControl = boardAvailable && <IconButton
     data-testid="study-split-toggle"
     label={activeBoardLayout ? 'Chiudi vista divisa' : 'Apri vista divisa'}
@@ -1179,7 +1184,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
 
   const liveDef = resolveStudyStatus(live.status ?? 'da-imparare', customStatuses)
   const headerActions = (
-    <div className="ml-2 flex items-center gap-1.5 max-md:ml-0.5 max-md:gap-0.5" data-testid="study-header-tools">
+    <div className="ml-6 flex items-center gap-1.5 max-md:ml-0.5 max-md:gap-0.5" data-testid="study-header-tools">
       <IconButton label="Modalità zen · Z" icon={Focus} onClick={toggleZen} data-testid="study-zen-btn" />
       <HighlightTools
         mode={hlMode}
@@ -1282,6 +1287,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             <ScreenSettingsButton label="Impostazioni dello Studio" open={settingsOpen} onToggle={() => toggleSettings(!settingsOpen)} testId="study-settings-btn" />
           </div> : headerActions}
           headerStrip={reading && !zenActive ? timerBar : undefined}
+          timerHeight={reading ? timerHeight : 0}
           readingPaneRef={readingPaneRef}
           mediaAvailable={boardAvailable && Boolean(boardLayout || boardItems.length)}
           boardLayout={activeBoardLayout}
@@ -1333,6 +1339,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
           zenBar={zenActive ? <ZenHeader title={`${unit.id} ${unit.title}`} settings={settingsOpen} onSettings={toggleSettings} onExit={toggleZen}
             timerControl={reading && timerControl}
             timerStrip={reading && timerBar}
+            timerHeight={timerHeight}
+            timerWide={Boolean(timer.run) && timerDigits(timerView) === 'button'}
             splitControl={boardControl}
             hideBar={zenPrefs.hideBar}
             status={live.status ?? 'da-imparare'}
@@ -1657,6 +1665,7 @@ function StudyShell({
   back,
   actions,
   headerStrip,
+  timerHeight = 0,
   popup,
   banner,
   footer,
@@ -1697,6 +1706,8 @@ function StudyShell({
   back?: { to: string; label: string }
   actions?: ReactNode
   headerStrip?: ReactNode
+  /** Spazio preso dalla barra del timer: in zen, dove la barra è sopra il testo, lo sposta in basso. */
+  timerHeight?: number
   popup?: ReactNode
   banner?: ReactNode
   footer?: ReactNode
@@ -1711,7 +1722,10 @@ function StudyShell({
     <div className={cn('relative flex min-h-[calc(100dvh-64px)] flex-1 flex-col md:min-h-dvh', boardLayout && 'rt-study-split')}
       data-testid="study" data-rsvp={rsvp || undefined} data-zen={zen || undefined} data-minute-hidden={minuteHidden || undefined}
       data-study-media-available={mediaAvailable || undefined} data-split-layout={boardLayout ?? undefined}
-      style={zen && zenMinHeight && !boardLayout ? { minHeight: zenMinHeight } : undefined}>
+      style={{
+        ...(timerHeight > 0 && { '--study-timer': `${timerHeight}px`, paddingTop: zen ? timerHeight : undefined }),
+        ...(zen && zenMinHeight && !boardLayout && { minHeight: zenMinHeight }),
+      } as CSSProperties}>
       <div className="rt-study-classic-header sticky top-0 z-20 shrink-0" aria-hidden={zen || undefined} inert={zen || undefined}>
         <PageHeader title={title} muted titleAs="h1" back={back} actions={actions} className="max-md:flex-nowrap max-md:gap-1 max-md:px-2 max-md:[--control-size:32px] [&_h1]:max-md:min-w-0 [&_h1]:max-md:text-meta" />
         {headerStrip}
@@ -1735,7 +1749,7 @@ function StudyShell({
             {...readingProps}
           >
             <div
-              className={cn('mx-auto w-full pb-8', zen && boardLayout === 'horizontal' ? 'pt-12' : 'pt-3',
+              className={cn('mx-auto w-full pb-8', zen && boardLayout === 'horizontal' ? timerHeight > 0 ? 'pt-14' : 'pt-12' : 'pt-3',
                 customMargins ? 'max-w-none' : 'max-w-(--reading-width)', edge && `rt-study-bump-${edge.side}`)}
               style={customMargins ? { maxWidth: 'none' } : undefined}
               data-testid="study-reading-column"

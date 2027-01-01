@@ -52,3 +52,19 @@ it('le opzioni si salvano una volta sola, a scelta finita', async () => {
     params: { path: { name: 'study.timer' } }, body: { estimated: false, customSeconds: 95, keep: false, restart: true },
   })
 })
+
+it('+ e − ritoccano la stima solo per l’unità aperta', () => {
+  const { result, rerender } = mount()
+  act(() => result.current.adjust(15))
+  act(() => result.current.adjust(15))
+  expect(result.current.duration).toBe(150)
+  act(() => result.current.start())
+  expect(result.current.run!.totalMs).toBe(150_000)
+  rerender({ unit: '1.2', lesson: 7 })
+  expect(result.current.run!.totalMs).toBe(120_000)
+  rerender({ unit: '1.1', lesson: 7 })
+  expect(result.current.duration).toBe(120)
+  for (let i = 0; i < 10; i++) act(() => result.current.adjust(-15))
+  expect(result.current.duration).toBe(15)
+  expect(result.current.canAdjust(-15)).toBe(false)
+})

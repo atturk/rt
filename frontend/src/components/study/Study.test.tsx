@@ -1114,6 +1114,11 @@ describe('Previsioni prima dello studio', () => {
       fireEvent.click(timer)
       fireEvent.click(timer)
       expect(screen.getByTestId('study-timer-bar')).toBeVisible()
+      // Partito il conto il riquadro si chiude; un clic sul timer lo riapre in pausa.
+      expect(screen.queryByTestId('study-timer-popup')).not.toBeInTheDocument()
+      fireEvent.click(timer)
+      expect(screen.getByTestId('study-timer-popup')).toHaveTextContent('In pausa')
+      fireEvent.click(timer)
 
       fireEvent.click(screen.getByTestId('study-predictions-dot'))
       expect(screen.getByTestId('session-pause')).toHaveAttribute('data-state', 'ready')

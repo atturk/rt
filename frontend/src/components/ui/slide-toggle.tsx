@@ -2,7 +2,7 @@ import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
 
-export type SlideOption<T extends string> = { value: T; label: string; icon?: ReactNode }
+export type SlideOption<T extends string> = { value: T; label: string; icon?: ReactNode; disabled?: boolean }
 
 /**
  * Selettore a slitta (due o più stati): una pista arrotondata con un cursore che scorre sotto
@@ -34,6 +34,7 @@ export function SlideToggle<T extends string>({
 
   function select(i: number) {
     const next = (i + options.length) % options.length
+    if (options[next].disabled) return
     onChange(options[next].value)
     refs.current[next]?.focus()
   }
@@ -86,12 +87,13 @@ export function SlideToggle<T extends string>({
               role="radio"
               aria-checked={checked}
               tabIndex={checked ? 0 : -1}
-              disabled={disabled}
+              disabled={disabled || option.disabled}
               onClick={() => onChange(option.value)}
               onKeyDown={(e) => onKeyDown(e, i)}
               className={cn(
-                'relative z-10 inline-flex h-8 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed [&_svg]:size-4 [&_svg]:shrink-0',
-                checked ? 'text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+                'relative z-10 inline-flex h-8 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:hover:text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0',
+                option.disabled && !disabled && 'opacity-40',
+                checked ? 'text-primary-foreground disabled:hover:text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
               )}
             >
               {option.icon}

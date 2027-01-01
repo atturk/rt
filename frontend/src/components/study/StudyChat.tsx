@@ -482,8 +482,8 @@ export function StudyChat({ lessonId, unitId, onClose, onToast, zen = false, sel
         isPhone
           ? 'fixed inset-0 z-60 h-dvh w-full'
           : isNarrow
-            ? cn('fixed bottom-0 right-0 z-40 max-w-[calc(100vw-var(--rail-width))] border-l border-border/80 shadow-panel', zen ? 'top-0' : 'top-[53px]')
-            : cn('shrink-0 border-l border-border/80 md:sticky', zen ? 'md:top-0 md:-mt-[53px] md:h-dvh' : 'md:top-[53px] md:h-[calc(100dvh-53px)]'),
+            ? cn('fixed bottom-0 right-0 z-40 max-w-[calc(100vw-var(--rail-width))] border-l border-border/80 shadow-panel', zen ? 'top-(--study-timer,0px)' : 'top-[calc(53px+var(--study-timer,0px))]')
+            : cn('shrink-0 border-l border-border/80 md:sticky', zen ? 'md:top-(--study-timer,0px) md:-mt-[53px] md:h-[calc(100dvh-var(--study-timer,0px))]' : 'md:top-[calc(53px+var(--study-timer,0px))] md:h-[calc(100dvh-53px-var(--study-timer,0px))]'),
         resizing && 'select-none',
       )}
       style={shownWidth ? { width: shownWidth } : undefined}

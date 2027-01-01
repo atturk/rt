@@ -113,6 +113,8 @@ export type ScreenEntry = { section: ScreenId; label: string; words?: string }
 const screen = (section: ScreenId, items: [label: string, words?: string][]): ScreenEntry[] => items.map(([label, words]) => ({ section, label, words }))
 const TEXT: [string, string?][] = [['Margini', 'testo larghezza'], ['Dimensione', 'testo grande piccolo carattere'], ['Interlinea', 'testo righe spazio'], ['Font', 'testo carattere']]
 
+const TIMER: [string, string?][] = [['Altezza della barra', 'timer grande piccola nascosta'], ['Tempo rimasto in numeri', 'timer minuti secondi conto'], ['Posizione dei numeri', 'timer barra pulsante']]
+
 /** Indirizzo del pannello; senza una lezione elaborata quelli dello Studio non ci sono. */
 export function screenAddress(id: ScreenId, lessonId: number | undefined): string | null {
   const target: { to: string; panel?: string } = SCREENS.find(s => s.id === id)!
@@ -131,13 +133,13 @@ export const SCREEN_ENTRIES: ScreenEntry[] = [
     ['Idee nel testo', 'arricchimento segnaposto'], ['Proposte nel testo', 'arricchimento'], ['Barra di formattazione', 'editor toolbar'],
   ]),
   ...screen('studio', [
-    ...TEXT, ['Media sempre aperti', "immagini dell'unità"], ['Minuto sotto il titolo', 'registrazione audio'], ['Vista divisa', 'lavagna media riquadro split'],
+    ...TEXT, ...TIMER, ['Media sempre aperti', "immagini dell'unità"], ['Minuto sotto il titolo', 'registrazione audio'], ['Vista divisa', 'lavagna media riquadro split'],
     ['Posizione della vista divisa', 'lavagna a destra sopra'], ['«Ora dillo tu» a fine unità', 'richiamo'], ['Frecce ← → tra le unità', 'tastiera'], ["Il player segue l'unità", 'audio'],
     ['Sessione veloce', 'durata minuti bussola mirino'], ['Pausa di base', 'minuti bussola'], ['Bandierina di fine sessione', 'bussola'], ['Suono a fine pausa', 'audio notifica'],
     ['Inizia dalle previsioni', 'bussola'], ['Usa stime dinamiche', 'bussola tempi'], ['Velocità di studio', 'parole al minuto bussola stime'], ['Il tuo tempo di studio', 'statistiche ritmo'],
   ]),
   ...screen('zen', [
-    ...TEXT, ['Sfondo Irlen', 'colore dislessia'], ['Solo il paragrafo che leggi', 'concentrazione'], ['Nascondi la barra mentre leggi'], ["Stato dell'unità sempre visibile", 'icona'],
+    ...TEXT, ...TIMER, ['Sfondo Irlen', 'colore dislessia'], ['Solo il paragrafo che leggi', 'concentrazione'], ['Nascondi la barra mentre leggi'], ["Stato dell'unità sempre visibile", 'icona'],
     ['Unità alla pausa', 'bandierina bussola'], ['Avviso di pausa pronta', 'bandierina bussola'], ['Media sempre aperti', "immagini dell'unità"], ['Lavagna', 'vista divisa posizione'],
     ['Previsione accanto al titolo', 'bussola'],
   ]),

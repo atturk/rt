@@ -15,8 +15,8 @@ Qui c'è solo ciò che vale in tutta RT. Il resto si regola nella schermata a cu
 | --- | --- |
 | [Lezioni](/guida/lezioni#impostazioni-dellelenco) | Righe, ordine, lezioni finite, colore dei gruppi |
 | [Lezione](/guida/lezione#impostazioni-della-lezione) | Testo, minuti, immagini, idee, barra di formattazione |
-| [Studio](/guida/studio#impostazioni-dello-studio) | Testo, unità, vista divisa, sessioni, bussola |
-| [Modalità zen](/guida/studio#modalita-zen) | Testo, sfondo, barra, scorciatoie |
+| [Studio](/guida/studio#impostazioni-dello-studio) | Testo, unità, vista divisa, timer, sessioni, bussola |
+| [Modalità zen](/guida/studio#modalita-zen) | Testo, sfondo, barra, timer, scorciatoie |
 | [Lettura veloce](/guida/studio#lettura-veloce) | Parola, muro di testo, ritmo, suono |
 | [Domande](/guida/ripasso#impostazioni-del-ripasso) | Ordine, quante domande, valutazione, soglia |
 | [Archivio](/guida/archivio#impostazioni-dellarchivio) | Vista, miniature, gruppi, ordine |

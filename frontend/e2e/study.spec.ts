@@ -902,6 +902,30 @@ test('zen: Z, barra col mouse, posizione e ritorno dal ripasso', async ({ page }
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(position)
 })
 
+test('timer in zen: la barra non copre il titolo, anche al massimo, e aprire la barra zen non muove il testo', async ({ page }) => {
+  const headers = { ...authHeaders(), 'Content-Type': 'application/json' }
+  await page.request.put('/api/v1/preferences/study.timer-zen', { headers, data: JSON.stringify({ height: 125, digits: true, place: 'bar' }) })
+  await loginViaLink(page)
+  const l = await lesson(page, 'PATOLOGIA')
+  await page.goto(`/studio/lezione/${l.id}`)
+  await expect(page.getByTestId('study-text')).toBeVisible()
+  await page.keyboard.press('t')
+  await page.getByTestId('study-timer-popup').getByRole('button', { name: 'Aggiungi 15 secondi' }).click()
+  await page.keyboard.press('t')
+  await expect(page.getByTestId('study-timer-popup')).toHaveCount(0)
+  const bar = page.getByTestId('study-timer-bar')
+  await expect(bar).toHaveCSS('height', '20px')
+  await page.keyboard.press('z')
+  await expect(bar).toHaveCSS('height', '25px')
+  const title = page.locator('#study-unit-title')
+  const before = (await title.boundingBox())!.y
+  await page.mouse.move(300, 8)
+  await expect(page.getByTestId('zen-bar')).toHaveAttribute('data-open', 'true')
+  const box = (await bar.boundingBox())!
+  expect((await title.boundingBox())!.y).toBe(before)
+  expect(before).toBeGreaterThanOrEqual(box.y + box.height)
+})
+
 test('zen su iPhone: il bordo alto apre la barra e il testo la richiude', async ({ browser }) => {
   const context = await browser.newContext({ baseURL: serverState().base_url, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()

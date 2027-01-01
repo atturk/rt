@@ -201,13 +201,15 @@ export function PanelRange({ id, label, info, value, min, max, step = 1, text, o
   </PanelRow>
 }
 
-export function PanelChoice<T extends string | number>({ label, info, value, options, onChange, preview, testId }: {
-  label: string; info?: ReactNode; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; preview?: boolean; testId?: string
+export function PanelChoice<T extends string | number>({ label, info, value, options, onChange, preview, testId, disabled, unavailable }: {
+  label: string; info?: ReactNode; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; preview?: boolean; testId?: string; disabled?: boolean
+  /** Scelta che adesso non si può fare. */
+  unavailable?: T
 }) {
   const { row, changed } = usePreview(preview)
   return <PanelRow {...row} setting={label}>
     <Label label={label} info={info} />
-    <SlideToggle label={label} testId={testId} value={String(value)} options={options.map(([v, text]) => ({ value: String(v), label: text }))}
+    <SlideToggle label={label} testId={testId} value={String(value)} disabled={disabled} options={options.map(([v, text]) => ({ value: String(v), label: text, disabled: v === unavailable }))}
       onChange={next => { const choice = options.find(([v]) => String(v) === next); if (choice) { changed(); onChange(choice[0]) } }} />
   </PanelRow>
 }

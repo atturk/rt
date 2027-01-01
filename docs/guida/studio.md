@@ -56,12 +56,19 @@ Nella barra del riquadro scegli cosa mostrare: **Media dell'unità**, **Media de
 ## Timer
 
 1. Premi **T**: si apre il riquadro del timer.
-2. Tieni **Usa stima di lettura**, oppure spegnilo e scegli minuti e secondi.
-3. Premi di nuovo **T** per avviarlo.
+2. Tieni **Usa stima di lettura**, oppure spegnilo e scegli minuti e secondi. La :icona-info: mostra la velocità di studio da cui viene la stima.
+3. Con :icona-plus: e :icona-minus: aggiungi o togli 15 secondi. Il ritocco alla stima vale solo per l'unità aperta.
+4. Premi di nuovo **T**: il conto parte e il riquadro si chiude.
 
-Il tempo rimasto scorre in una barra in alto. **T** durante il conto lo mette in pausa e apre **Aggiungi 15 secondi** e **Ferma timer**; chiudendo il riquadro riparte. A zero la barra si svuota, senza suono.
+Il tempo rimasto scorre in una barra in alto. Barra e pulsante partono verdi e passano al giallo, all'arancione e al rosso. **T** durante il conto lo mette in pausa e apre **Aggiungi 15 secondi** e **Ferma timer**; chiudendo il riquadro riparte. A zero la barra si svuota, senza suono.
 
 Quando cambi unità il timer riparte con la durata della nuova. **Mantieni il timer** fa continuare lo stesso conto; con **Riavvia in automatico** spento si ferma.
+
+L'aspetto si sceglie nel gruppo **Timer** delle impostazioni. Studio e zen hanno valori separati; lettura veloce e domande seguono lo Studio.
+
+- **Altezza della barra**: da 0 a 125%, 100% è quella di base. A 0 la barra sparisce e resta il pulsante.
+- **Tempo rimasto in numeri**: spento, restano solo i colori.
+- **Posizione dei numeri**: nella barra o nel pulsante. Sotto il 60% passano al pulsante; se rialzi la barra ci restano finché non scegli **Barra**.
 
 ## Evidenziatore e gomma
 
@@ -122,6 +129,7 @@ Nelle impostazioni della modalità zen:
 - **Sfondo Irlen**: un tondino per colore (pesca, menta, pergamena) e uno barrato per spegnerlo. Alcuni colori dell'evidenziatore si vedono poco.
 - **Margini**, **Dimensione**, **Interlinea** e **Font** valgono solo in zen.
 - **Solo il paragrafo che leggi** attenua gli altri paragrafi.
+- **Timer** ne cambia barra e numeri solo in zen. Vedi [Timer](#timer).
 - **Nascondi la barra mentre leggi** la toglie finché non porti il mouse in cima.
 - **Stato dell'unità sempre visibile** lascia l'icona dello stato in alto anche a barra chiusa.
 
@@ -140,6 +148,7 @@ Due tasti copiano l'unità aperta: **⌥⌘C** il testo in Markdown, **⌘K** le
 
 - **Margini**: lo spazio ai lati del testo, in percentuale della finestra. **Automatici** tiene la colonna normale.
 - **Vista divisa**: cosa si apre con **⇧M**. **Come l'ultima volta** riprende l'ultima scelta.
+- **Timer**: altezza della barra e posizione dei numeri. Vedi [Timer](#timer).
 - **«Ora dillo tu» a fine unità** (spento): in fondo a ogni unità racconti a memoria cosa ricordi.
 - **Sessione veloce**, **Pausa di base**, **Inizia dalle previsioni** e le stime sono spiegate in [Bussola](/guida/bussola#impostazioni).
 
