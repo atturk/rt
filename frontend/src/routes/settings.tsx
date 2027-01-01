@@ -127,6 +127,8 @@ export function SettingsLayout() {
   const info = useSystemInfo().data
   const [query, setQuery] = useState('')
   const searchInput = useRef<HTMLInputElement>(null)
+  const terms = normalizeText(query).trim().split(/\s+/).filter(Boolean)
+  const screens = useScreenResults(query, terms)
   const allEntries = useSettingsEntries()
   const { pathname, hash } = useLocation()
   const index = pathname === '/impostazioni'
@@ -136,14 +138,12 @@ export function SettingsLayout() {
   const isFeedback = pathname === '/impostazioni/feedback'
   const current = SETTINGS_SECTIONS.find(s => pathname === `/impostazioni/${s.path}`) ?? SETTINGS_SECTIONS[0]
   const sectionLabel = isSupport ? 'Supporta RT' : isFeedback ? 'Bug e feedback' : current.label
-  const terms = normalizeText(query).trim().split(/\s+/).filter(Boolean)
   const matches = (label: string, description: string) => {
     const text = normalizeText(`${label} ${description}`)
     return terms.every(term => text.includes(term))
   }
   const entries = searchSettings(query, allEntries, sectionName)
   const sections = SETTINGS_SECTIONS.filter(s => matches(s.label, s.description) || entries.some(e => e.section === s.path))
-  const screens = useScreenResults(query, terms)
   const showGuide = matches('Guida', 'Manuale e argomenti')
   const showFeedback = (info?.feedback_bug_url || info?.feedback_feature_url) && matches('Bug e feedback', 'Segnala un problema o un’idea')
   const showSupport = (info?.donazioni_url || info?.community_discord_url) && matches('Supporta RT', 'Donazioni e community')

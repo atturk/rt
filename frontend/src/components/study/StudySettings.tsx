@@ -10,17 +10,10 @@ import { usePreference, useSliderPreference } from '@/lib/preferences'
 import { useHighlighterPrefs, useRsvpPrefs, useZenPrefs } from '@/lib/studyPrefs'
 import { useScreenText } from '@/lib/studyText'
 import { IrlenWarningModal } from './IrlenWarningModal'
+import { useStudyBoardPosition, useStudyMinute, useStudySplitContent } from './studyView'
 
-export type BoardPosition = 'vertical' | 'horizontal'
-/** Cosa mostra la vista divisa quando si apre. */
-export type SplitContent = 'last' | 'board' | 'unit' | 'lesson'
 const SPLIT_CONTENTS = [['last', "Come l'ultima volta"], ['board', 'Lavagna'], ['unit', "Media dell'unità"], ['lesson', 'Media della lezione']] as const
 const BOARD_POSITIONS = [['vertical', 'Sopra'], ['horizontal', 'A destra']] as const
-
-export const useStudyMinute = () => usePreference('study.minuto-sotto-titolo', true)
-export const useStudyBoardPosition = () => usePreference<BoardPosition>('study.lavagna', 'vertical')
-
-export const useStudySplitContent = () => usePreference<SplitContent>('study.vista-divisa-contenuto', 'last')
 
 const minutes = (value: number) => value >= 60 ? `${Math.floor(value / 60)} h${value % 60 ? ` ${value % 60} min` : ''}` : `${value} min`
 

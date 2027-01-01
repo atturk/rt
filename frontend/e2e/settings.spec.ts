@@ -5,7 +5,7 @@ const CONNECTION = 'Server locale 422'
 const KEY = 'sk-e2e-chiave-422-0123456789abcdef'
 const BASE_URL = 'http://127.0.0.1:9/v1'
 const sections = [
-  ['aspetto', 'Aspetto e lettura'], ['domande', 'Domande'], ['materie-calendario', 'Materie e calendario'], ['editor', 'Editor e scorciatoie'], ['lavorazione', 'Lavorazione delle lezioni'],
+  ['aspetto', 'Aspetto'], ['domande', 'Domande'], ['materie-calendario', 'Materie'], ['editor', 'Scorciatoie'], ['lavorazione', 'Lavorazione delle lezioni'],
   ['modelli-connessioni', 'Modelli e connessioni'], ['telegram', 'Telegram'], ['accesso', 'Accesso da altri dispositivi'], ['info-aggiornamenti', 'Info e aggiornamenti'],
 ]
 async function choose(root: Page | Locator, label: string, option: string) {
@@ -47,7 +47,7 @@ test('la ricerca trova le singole voci e porta alla riga, anche dentro un riquad
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 })
     for (const [query, section, label] of [
-      ['velocita di studio', 'aspetto', 'Velocità di studio per le stime'],
+      ['colore del testo', 'aspetto', 'Colore del testo'],
       ['condiviso', 'modelli-connessioni', 'Modello condiviso'],
       ['grassetto', 'editor', 'Grassetto'],
     ]) {
@@ -64,6 +64,20 @@ test('la ricerca trova le singole voci e porta alla riga, anche dentro un riquad
   }
 })
 
+test('la ricerca apre il pannello della schermata giusta e segna la voce', async ({ page }) => {
+  await loginViaLink(page)
+  for (const [query, label, panel] of [
+    ['miniature', 'Miniature', 'archive-settings'], ['ore annullate', 'Ore annullate', 'calendar-settings'], ['anello', 'Anello di avanzamento', 'lessons-settings'],
+    ['corretta da', 'Corretta da', 'question-filters'], ['sotto i titoli', 'Minuto sotto i titoli', 'lesson-settings'], ['bandierina di fine', 'Bandierina di fine sessione', 'study-settings'],
+    ['solo il paragrafo', 'Solo il paragrafo che leggi', 'zen-settings'], ['lettera di fuoco', 'Lettera di fuoco', 'speed-reader-settings'],
+  ]) {
+    await page.goto('/impostazioni')
+    await page.getByRole('searchbox', { name: 'Cerca impostazioni' }).fill(query)
+    await page.getByRole('navigation', { name: 'Sezioni delle impostazioni' }).getByRole('link', { name: label, exact: true }).click()
+    await expect(page.getByTestId(panel).locator(`[data-setting="${label}"]`), label).toHaveAttribute('data-setting-found')
+  }
+})
+
 test('i vecchi URL aprono la sezione corrispondente', async ({ page }) => {
   await loginViaLink(page)
   for (const [old, current] of [['calendario', 'materie-calendario'], ['materie', 'materie-calendario'], ['modelli', 'modelli-connessioni'], ['chiavi', 'modelli-connessioni'], ['costi', 'modelli-connessioni'],
@@ -77,19 +91,15 @@ test('i vecchi URL aprono la sezione corrispondente', async ({ page }) => {
   await expect(page).toHaveURL(/\/impostazioni\/telegram#telegram$/)
 })
 
-test('tema, lettura, audio e sfondo salvati su RT e riletti dopo la ricarica', async ({ page }) => {
+test('tema e audio salvati su RT e riletti dopo la ricarica', async ({ page }) => {
   await loginViaLink(page)
   await page.goto('/impostazioni/aspetto')
   await page.getByRole('radio', { name: 'Scuro', exact: true }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
-  await choose(page, 'Sfondo dei gruppi in Lezioni', 'Grigi')
-  await choose(page, 'Lettera di fuoco', 'Dopo')
   await choose(page, 'Velocità di riproduzione', '1,5×')
   await expect.poll(async () => (await apiGet<Record<string, unknown>>(page.request, '/preferences'))['audio.rate']).toBe(1.5)
   await page.reload()
   await expect(page.getByTestId('pref-audio-rate')).toHaveAttribute('data-value', '1.5')
-  await expect(page.getByTestId('rsvp-orp')).toHaveAttribute('data-value', 'dopo')
-  await expect(page.getByTestId('pref-sfondo')).toHaveAttribute('data-value', 'grigi')
   await page.getByRole('radio', { name: 'Sistema', exact: true }).click()
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect(page.locator('html')).toHaveClass(/dark/)
@@ -129,8 +139,8 @@ test('lavorazione: trascrizione, scaletta, modalità unica e job', async ({ page
   await expect(stt.getByLabel('Chiave API (facoltativa)')).toHaveValue('')
   await expect(page.getByLabel('Job in parallelo')).toHaveCount(0)
   await expect(enrichment.getByLabel('Utilità minima (0–1)', { exact: true })).toHaveValue('0.65')
-  await page.goto('/impostazioni/aspetto')
-  await choose(page, 'Sfondo dei gruppi in Lezioni', 'Colori')
+  await page.goto('/?impostazioni=1')
+  await page.getByTestId('lessons-settings').getByRole('radio', { name: 'Colori', exact: true }).click()
   await expect.poll(async () => (await apiGet<{ preferences: { sfondo_gruppi: string } }>(page.request, '/settings')).preferences.sfondo_gruppi).toBe('colori')
   expect(await apiGet(page.request, '/settings/enrichment')).toMatchObject({ utility_threshold: 0.65 })
 })

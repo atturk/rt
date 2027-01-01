@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/jobs'
 import { cn } from '@/lib/utils'
-import { DEFAULT_ARCHIVE_VIEW, type ArchiveView } from './ArchiveSettings'
+import { DEFAULT_ARCHIVE_VIEW, type ArchiveView } from './archiveView'
 import {
   audioMinutes,
   color,
