@@ -191,7 +191,9 @@ def _import_error() -> Optional[str]:
             _IMPORT_ERROR = None
         except ImportError as exc:
             _IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
-            print(f"[trascrizione] onnx-asr non caricabile: {_IMPORT_ERROR}", file=sys.stderr, flush=True)
+            from rt.core.config import is_apple_silicon
+            if not is_apple_silicon():  # l'app per Mac non lo include: lì RT usa macparakeet
+                print(f"[trascrizione] onnx-asr non caricabile: {_IMPORT_ERROR}", file=sys.stderr, flush=True)
         _IMPORT_CHECKED = True
     return _IMPORT_ERROR
 

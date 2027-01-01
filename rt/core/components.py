@@ -788,7 +788,8 @@ def _component_meta(component_id: str) -> Dict[str, Any]:
             "approx_bytes": TRANSCRIPTION_APPROX_BYTES,
             "required": is_current,
             "available": onnx_stt.available(),
-            "unavailable_reason": onnx_stt.unavailable_reason(),
+            # Sul Mac con Apple Silicon il motore ONNX non è incluso nell'app e non serve: niente avviso.
+            "unavailable_reason": None if macparakeet_available() and not is_current else onnx_stt.unavailable_reason(),
         }
     if component_id == BROWSER_ID:
         avail = browser_available()
