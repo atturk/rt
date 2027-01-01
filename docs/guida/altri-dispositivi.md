@@ -22,6 +22,10 @@ Dallo Studio, sulla lavagna, **Apri su un altro dispositivo** crea un QR che por
 
 Su un dispositivo già collegato basta aprire RT: se sul computer è aperta una lezione, propone la sua lavagna.
 
+## Il ripasso su un altro dispositivo
+
+Apri **Domande**: il ripasso cominciato sul computer riprende da dove era arrivato. Leggi [Ripasso](/guida/ripasso#su-piu-dispositivi).
+
 ## Scollegare un dispositivo
 
 - Dal dispositivo: **Impostazioni › Info e aggiornamenti › Scollega questo dispositivo**.

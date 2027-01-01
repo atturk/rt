@@ -49,6 +49,7 @@
     ],
     'Altri dispositivi': [
       ['tablet', 'RT su un tablet, con una lezione aperta sul computer', '/'],
+      ['tablet', 'sul computer hai cambiato lezione', '{lavagna}'],
     ],
     'Altro': [
       ['tailscale', 'indirizzo per i dispositivi lontani', '/impostazioni/accesso'],

@@ -4367,6 +4367,12 @@
             "description": "null: nessuna lezione aperta",
             "title": "Lesson Id"
           },
+          "open": {
+            "default": true,
+            "description": "false: la pagina si chiude",
+            "title": "Open",
+            "type": "boolean"
+          },
           "seq": {
             "description": "Cresce a ogni avviso della pagina: uno arrivato in ritardo si scarta",
             "minimum": 0.0,

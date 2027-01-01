@@ -6389,6 +6389,12 @@ export interface components {
              */
             lesson_id?: number | null;
             /**
+             * Open
+             * @description false: la pagina si chiude
+             * @default true
+             */
+            open: boolean;
+            /**
              * Seq
              * @description Cresce a ogni avviso della pagina: uno arrivato in ritardo si scarta
              */

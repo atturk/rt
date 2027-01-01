@@ -14,6 +14,12 @@ Tutte le domande stanno in una pagina sola, **Domande**: rispondi una alla volta
 | [Bussola](/guida/bussola), riga gialla della pausa | :icona-brain: **Mettimi alla prova sulla sessione** | Quelle delle unità della sessione; se non ce ne sono, scegli quali generare |
 | Bussola, lezione finita | :icona-brain: **Ripassa la lezione** | Quelle da porre della lezione |
 
+## Su più dispositivi
+
+Il ripasso è lo stesso su tutti i [dispositivi collegati](/guida/altri-dispositivi). Lo cominci sul computer, apri **Domande** sul tablet e riprendi dalla prima domanda ancora da fare, con le stesse domande scelte. Con la pagina aperta su tutti e due, quando avanzi su uno avanza anche l'altro.
+
+Se hai cominciato a rispondere, la domanda resta aperta su quel dispositivo finché non la finisci o la salti.
+
 ## Domande in scadenza
 
 La scadenza parte dall'ultima risposta conclusa.
@@ -65,7 +71,7 @@ Sotto i filtri, nello stesso pannello.
 3. Cambia filtro e continua: le domande già scelte restano, e a destra leggi quante sono.
 4. Premi **Ripassa**.
 
-Le domande scelte restano anche se cambi pagina o ricarichi. Si azzerano quando finisci, quando premi **Termina**, quando ne scegli altre o quando chiudi RT.
+Le domande scelte restano anche se cambi pagina o ricarichi. Si azzerano quando finisci, quando premi **Termina**, quando ne scegli altre, dopo un giorno o quando chiudi RT.
 
 ## Risposte e azioni su una domanda
 

@@ -59,7 +59,11 @@ it('sul tablet apre la lavagna della lezione aperta sul computer', async () => {
   expect(card()).toBeNull()
   // Una lavagna rimasta aperta da prima, di un'altra lezione.
   await page.go('/lavagna/3')
-  expect(card()).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Cambia lavagna' })).toBeInTheDocument()
+  // Sul computer si torna alla lezione di questa lavagna.
+  answer = { here: false, lesson: { id: 3, title: 'Il rene' } }
+  await page.refresh()
+  await waitFor(() => expect(card()).toBeNull())
   expect(sent).toEqual([])
 })
 

@@ -99,7 +99,9 @@ Serve internet, e ogni dispositivo riproduce il video per conto suo.
 
 I due dispositivi devono stare sulla stessa rete Wi‑Fi, oppure avere entrambi [Tailscale](/guida/altri-dispositivi) acceso. Quello che fai su uno compare sull'altro.
 
-La volta dopo il QR non serve. Apri RT sul tablet: se sul computer è aperta una lezione compare **Aperta sul computer**, con il suo titolo. **Apri la lavagna** porta al foglio di quella lezione. Se sul computer cambi lezione, la proposta cambia con te. **Chiudi** la nasconde finché sul computer resta quella lezione.
+La volta dopo il QR non serve. Apri RT sul tablet: se sul computer è aperta una lezione compare **Aperta sul computer**, con il suo titolo. **Apri la lavagna** porta al foglio di quella lezione. **Chiudi** la nasconde finché sul computer resta quella lezione.
+
+Se cambi lezione sul computer con una lavagna aperta sul tablet, compare **Ora sul computer**. **Cambia lavagna** passa alla lezione nuova. Se sul computer torni a quella di prima, l'avviso sparisce.
 
 Con la Apple Pencil la penna scrive e il dito sposta il foglio; due dita fanno lo zoom. **Media dell'unità** segue l'ultima unità aperta nello Studio.
 
