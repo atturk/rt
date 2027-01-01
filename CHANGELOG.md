@@ -1,5 +1,25 @@
 # Novità di RT
 
+## 4.3.16b6 — 2027-01-01
+
+### Novità
+- Ricerca: in Lezioni e nei filtri delle Domande si cerca per campi come nel browser di Anki, per esempio «docente:ferri materia:pat*», con or, -, parentesi, is:, prop: e rated:. Gli esempi sono sulla «i», il resto nella pagina Ricerca della Guida.
+- Backup: a fine backup RT mostra la chiave che apre le chiavi API, da vedere e copiare per salvarla altrove.
+- Importa: se il backup viene da un altro computer, RT chiede quella chiave e ritrova le chiavi API.
+- Tablet e telefono: aprendo RT, se sul computer è aperta una lezione, propone di aprirne la lavagna.
+- Lavagna sul tablet: se sul computer cambi lezione compare un avviso con «Cambia lavagna»; sparisce se torni a quella di prima.
+- Ripasso su più dispositivi: lo cominci sul computer e sul tablet riprendi dalla domanda seguente, anche con domande scelte dai filtri; aperto su entrambi, avanza insieme. Una risposta cominciata non si perde.
+- Lavagna flottante: dallo Studio si stacca e sta accanto al paragrafo, con il testo che le gira intorno. Si trascina, si ridimensiona, resta dove la lasci anche in zen; se è lontana, il suo pulsante la riporta dove si legge.
+- Stampa: mette nel testo quello che si vede nella lavagna. Da lì «Modifica» riapre la lavagna in quel punto, e «Togli» si può annullare.
+
+### Modifiche
+- Archivio: il dettaglio di una lavagna mostra tutte le sue immagini, non solo le prime 12.
+- Archivio: eliminando una presentazione si elimina anche la sua anteprima.
+- Archivio: se manca il file di una fonte, RT non riprova più a ogni avvio; aspetta che il file torni.
+- Suggerimenti «i»: aperti con un clic non si chiudono più da soli quando scorre un altro elemento.
+- Lavagna: la penna non chiude più da sola i cerchi e le lettere lasciati aperti (una «u» piccola diventava «o»).
+- Lavagna sul Mac e in Safari: foto coi colori giusti nel tema scuro e scritte col carattere giusto.
+
 ## 4.3.16b5 — 2027-01-01
 
 ### Novità
