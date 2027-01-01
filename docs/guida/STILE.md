@@ -64,6 +64,7 @@ fondamentale, assoluta, consente di, permette di, è lo strumento che, ti aiuta 
 | `index.md` | Primi passi: configurazione guidata, lezione d'esempio, prima lezione |
 | `installazione.md` | Installare e aggiornare su Mac e Windows (link dal sito: non rinominare) |
 | `lezioni.md` | Elenco delle lezioni, ricerca, filtri, selezione, importare .rt e .zip |
+| `ricerca.md` | Sintassi dei campi di ricerca di lezioni e domande |
 | `nuova-lezione.md` | Finestra Nuova lezione |
 | `lezione.md` | Pagina della lezione: scaletta, testo ed editor, audio, menu del documento, barre in alto |
 | `dettagli.md` | Pannello Dettagli e fonti |

@@ -7,13 +7,14 @@ const questionParams = (lessonId: number, questionId: string) => ({
 })
 
 /** Le domande di tutte le lezioni, o solo quelle che contengono le parole cercate. */
-export function useAllQuestions(q: string, enabled: boolean) {
+/** `texts`: anche alternative e risposte date, che servono solo a chi cerca. */
+export function useAllQuestions(texts: boolean, enabled: boolean) {
   return useQuery({
-    queryKey: [...allQuestionsKey, 'questions', q],
+    queryKey: [...allQuestionsKey, 'questions', texts],
     enabled,
     refetchOnMount: 'always',
     queryFn: ({ signal }) => unwrap(api.GET('/api/v1/recall/daily/questions', {
-      params: { query: { visibility: 'all', schedule: 'all', outcome: 'all', q } }, signal,
+      params: { query: { visibility: 'all', schedule: 'all', outcome: 'all', texts } }, signal,
     })),
   })
 }

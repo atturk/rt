@@ -52,6 +52,7 @@ import {
 import { consumeLastClosedLessonId, setLastClosedLessonId } from '@/lib/lastClosedLesson'
 import { fetchExport } from '@/lib/fileExport'
 import { trackFileExport } from '@/lib/fileStatus'
+import { UnknownFilters } from '@/components/shell/SearchHelp'
 import type { LessonListFilters } from '@/lib/lessonSearch'
 import { cn } from '@/lib/utils'
 import { Alert } from '@/components/ui/alert'
@@ -72,11 +73,11 @@ export function DashboardPage() {
   const all = useLessons()
   const jobs = useJobs({ limit: 50 })
   const openNewLesson = useOpenNewLesson()
-  const { filters, setFilter, resetFilters, applyFilters, filtered } = useFilteredLessons(all.data)
+  const statuses = useStudyStatuses()
+  const { filters, setFilter, resetFilters, applyFilters, filtered, unknown } = useFilteredLessons(all.data, statuses)
   const [prefs, setPrefs] = useLessonsPrefs()
   const [settingsOpen, setSettingsOpen] = useScreenPanel()
   const [rows, setRows] = useLessonRows()
-  const statuses = useStudyStatuses()
   const { pins, togglePin } = useCategoryPins()
   const { searchPin, pinSearch, unpinSearch } = useSearchPin()
   const [legacyPinned, setLegacyPinned] = usePreference<unknown>(LEGACY_PINNED_VIEW_PREF, undefined)
@@ -224,6 +225,7 @@ export function DashboardPage() {
           <div className="flex flex-col items-center justify-center gap-3 py-24 text-center text-muted-foreground" data-testid="lessons-empty">
             <SearchX className="size-10 opacity-60" strokeWidth={1.5} aria-hidden />
             <p className="text-body">Nessuna lezione corrisponde alla ricerca.</p>
+            <UnknownFilters names={unknown} />
           </div>
         )}
         {filters.materia && filtered.length > 0 && (

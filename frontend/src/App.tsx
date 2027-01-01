@@ -1,10 +1,12 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { RouterProvider, createBrowserRouter } from 'react-router'
 
 import { createQueryClient } from '@/api/queryClient'
-import { useCopyFormatter } from '@/lib/copyFormat'
 import { routes } from '@/routes'
+
+// Serve solo quando si copia del testo: fuori dal JavaScript iniziale. Se non arriva, la copia resta quella del browser.
+const CopyFormatter = lazy(() => import('@/lib/copyFormat').then(m => ({ default: m.CopyFormatter })).catch(() => ({ default: () => null })))
 
 export function App() {
   const [router] = useState(() => createBrowserRouter(routes))
@@ -15,13 +17,8 @@ export function App() {
   )
   return (
     <QueryClientProvider client={client}>
-      <CopyFormatter />
+      <Suspense fallback={null}><CopyFormatter /></Suspense>
       <RouterProvider router={router} />
     </QueryClientProvider>
   )
-}
-
-function CopyFormatter() {
-  useCopyFormatter()
-  return null
 }

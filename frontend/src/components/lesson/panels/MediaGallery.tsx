@@ -137,17 +137,16 @@ function UnitChip({
     </Tooltip>
   )
 
-  if (!editable) return chip
-
+  // Stesso contenitore anche quando non si può modificare: il permesso arriva dopo, e ricreando il numero si perderebbe il focus.
   return (
     <div className="inline-flex shrink-0 items-center">
       {chip}
-      <LinkMenuButton label={`Azioni per l’unità ${unitId}`} icon={Ellipsis} side="top"
+      {editable && <LinkMenuButton label={`Azioni per l’unità ${unitId}`} icon={Ellipsis} side="top"
         items={[
           { label: 'Sposta in…', onSelect: onStartMove },
           ...(onRemove ? [{ label: `Togli da ${unitId}`, icon: X, onSelect: onRemove }] : []),
         ]}
-      />
+      />}
     </div>
   )
 }

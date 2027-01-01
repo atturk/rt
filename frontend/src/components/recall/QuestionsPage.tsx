@@ -13,7 +13,8 @@ import { IconButton } from '@/components/ui/icon-button'
 import { cn } from '@/lib/utils'
 import { lessonTitle } from '@/lib/format'
 import { shortDate, subjectName } from '@/lib/lessonsPage'
-import { matchesQuery } from '@/lib/lessonSearch'
+import { compileLessonSearch } from '@/lib/lessonSearch'
+import { compileQuestionSearch } from '@/lib/questionSearch'
 import { DAILY_REVIEW_PREFERENCE, usePreference } from '@/lib/preferences'
 import {
   buildQueue, filterQuestions, itemKey, matchKey, presetFilters, presetFromParams, presetPool, questionKey, readSavedReview, saveReview,
@@ -25,6 +26,7 @@ import { EmptyGeneration } from './EmptyGeneration'
 import { LightweightSession, RecallSessionContent, RecallSessionHeader } from './LightweightSession'
 import { QuestionSettings } from './QuestionSettings'
 import { ScreenSettings, ScreenSettingsButton } from '@/components/shell/ScreenSettings'
+import { useStudyStatuses } from '@/components/lessons/useStudyStatuses'
 import { dailyLeft, useReviewOptions } from '@/lib/reviewPrefs'
 import { SCREEN_PANEL_PARAM, revealFoundSetting } from '@/lib/screenPanel'
 import { QuestionFiltersContent, QuestionReviewButton, QuestionSelectionBar } from './QuestionFilters'
@@ -108,10 +110,10 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
   const [query, setQuery] = useState(filters.question.trim())
 
   const finished = pool !== null && pool.queue.length === 0
-  const questions = useAllQuestions('', filtersOpen || !pool || finished)
+  const questions = useAllQuestions(false, filtersOpen || !pool || finished)
   const lessons = useLessons()
   const text = filters.question.trim()
-  const search = useAllQuestions(query, filtersOpen && query !== '')
+  const search = useAllQuestions(true, filtersOpen && text !== '')
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(text), SEARCH_DELAY_MS)
     return () => window.clearTimeout(timer)
@@ -138,13 +140,21 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
 
   // ---------------------------------------------------------------- filtri
 
+  const statuses = useStudyStatuses()
+  const lessonSearch = useMemo(() => compileLessonSearch(filters.lesson, statuses), [filters.lesson, statuses])
   const scopedLessons = lessonList.filter(lesson =>
-    (filters.lessonIds.length ? filters.lessonIds.includes(lesson.id) : filters.lesson.trim() !== '' && matchesQuery(lesson, filters.lesson)))
+    (filters.lessonIds.length ? filters.lessonIds.includes(lesson.id) : !lessonSearch.empty && lessonSearch.test(lesson)))
   const unitLesson = scopedLessons.length === 1 ? scopedLessons[0].id : null
   const study = useStudyLesson(filtersOpen ? unitLesson : null)
-  const textKeys = useMemo(() => text && search.data ? new Set(search.data.items.map(matchKey)) : null, [text, search.data])
-  const results = useMemo(() => filtersOpen ? filterQuestions(items, lessonList, filters, textKeys) : [],
-    [filtersOpen, items, lessonList, filters, textKeys])
+  const types = settings.data?.types ?? []
+  const typeName = (id: string) => BASE_RECALL_TYPES.find(type => type.id === id)?.nome ?? types.find(type => type.id === id)?.nome ?? 'Tipo eliminato'
+  const questionSearch = useMemo(() => compileQuestionSearch(query, lessonById, typeName, statuses),
+    [query, lessonById, settings.data, statuses]) // oxlint-disable-line react-hooks/exhaustive-deps
+  const textKeys = useMemo(() => text && search.data ? new Set(search.data.items.filter(questionSearch.test).map(matchKey)) : null,
+    [text, search.data, questionSearch])
+  const unknownFilters = [...(filters.lessonIds.length ? [] : lessonSearch.unknown), ...(text ? questionSearch.unknown : [])]
+  const results = useMemo(() => filtersOpen ? filterQuestions(items, lessonList, filters, textKeys, statuses) : [],
+    [filtersOpen, items, lessonList, filters, textKeys, statuses])
   const searching = text !== '' && (text !== query || search.isPending)
   const pending = questions.isPending || lessons.isPending || (searching && !search.isError)
   const error = questions.error || lessons.error || (text ? search.error : null)
@@ -157,13 +167,11 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
   const daily = preset.kind === 'due' && !selected && left > 0 && JSON.stringify(filters) === JSON.stringify(presetFilters(preset))
   const targetCount = selected ? target.length : Math.min(target.length, options.limit || Infinity, daily ? left : Infinity)
 
-  const types = settings.data?.types ?? []
-  const typeName = (id: string) => BASE_RECALL_TYPES.find(type => type.id === id)?.nome ?? types.find(type => type.id === id)?.nome ?? 'Tipo eliminato'
   const typeCounts = useMemo(() => {
     const counts = new Map<string, number>()
-    if (filtersOpen) for (const item of filterQuestions(items, lessonList, { ...filters, types: [] }, textKeys)) counts.set(item.type, (counts.get(item.type) ?? 0) + 1)
+    if (filtersOpen) for (const item of filterQuestions(items, lessonList, { ...filters, types: [] }, textKeys, statuses)) counts.set(item.type, (counts.get(item.type) ?? 0) + 1)
     return counts
-  }, [filtersOpen, items, lessonList, filters, textKeys])
+  }, [filtersOpen, items, lessonList, filters, textKeys, statuses])
   const typeOption = (id: string) => ({ value: id, label: typeName(id), count: typeCounts.get(id) ?? 0 })
   const deletedTypes = [...new Set(items.map(item => item.type))].filter(id => id === DELETED_TYPE || (settings.data && typeName(id) === 'Tipo eliminato'))
   const typeGroups = [BASE_RECALL_TYPES.map(type => typeOption(type.id)), [...types.map(type => typeOption(type.id)), ...deletedTypes.map(typeOption)]]
@@ -391,7 +399,7 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
             ? <QuestionsSkeleton />
             : (!error || results.length > 0) && (
               <QuestionResults key={JSON.stringify(filters)} results={results} typeName={typeName} selecting={selected !== null} selected={selectedKeys}
-                busy={actions.isPending} onEdit={setEditing}
+                busy={actions.isPending} unknownFilters={unknownFilters} onEdit={setEditing}
                 onToggle={key => setSelected([...(selectedKeys.has(key) ? [...selectedKeys].filter(item => item !== key) : [...selectedKeys, key])])}
                 onStatus={(question, action) => actions.mutate({ lessonId: question.lesson_id, questionId: question.question_id, action })}
                 onDelete={question => deleteQuestion(question.lesson_id, question.question_id)} />

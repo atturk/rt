@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
 import type { Lesson } from './format'
-import { filterLessons, type LessonListFilters } from './lessonSearch'
+import { compileLessonSearch, filterLessons, type LessonListFilters } from './lessonSearch'
+import type { StatusStyle } from './studyOverview'
 
 /**
  * Filtri nell'URL (?q=&materia=&stato=), così restano dopo la ricarica e si condividono. Il
@@ -88,7 +89,10 @@ export function useLessonFilters(): [
 }
 
 /** Elenco filtrato lato client: il filtro non chiama l'API a ogni tasto. */
-export function useFilteredLessons(lessons: Lesson[] | undefined) {
+export function useFilteredLessons(lessons: Lesson[] | undefined, statuses?: readonly StatusStyle[]) {
   const [filters, setFilter, resetFilters, applyFilters] = useLessonFilters()
-  return { filters, setFilter, resetFilters, applyFilters, filtered: filterLessons(lessons ?? [], filters) }
+  const filtered = useMemo(() => filterLessons(lessons ?? [], filters, statuses),
+    [lessons, filters.q, filters.materia, filters.state, statuses]) // oxlint-disable-line react-hooks/exhaustive-deps
+  const unknown = useMemo(() => compileLessonSearch(filters.q).unknown, [filters.q])
+  return { filters, setFilter, resetFilters, applyFilters, filtered, unknown }
 }

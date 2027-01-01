@@ -165,14 +165,8 @@ type RtImage = ExcalidrawElement & { fileId?: string; customData?: { rt?: ImageO
 
 export function ArchiveBoardDetail({ board }: { board: BoardSummary }) {
   const { picture, elements } = useBoardPicture(board.lesson_id, true)
-  const fromLesson = useMemo(() => {
-    const seen = new Set<string>()
-    return (elements as RtImage[]).filter((e) => {
-      if (e.type !== 'image' || !e.customData?.rt || !e.fileId || seen.has(e.fileId)) return false
-      seen.add(e.fileId)
-      return true
-    })
-  }, [elements])
+  // Tutte le immagini della lavagna, una per elemento: così il numero torna con «Contiene».
+  const images = useMemo(() => (elements as RtImage[]).filter((e) => e.type === 'image' && e.fileId), [elements])
   const modified = formatShortDate(board.updated_at)
   const lessonDate = formatShortDate(board.data)
   const meta = [board.materia, lessonDate && `lezione del ${lessonDate}`, modified && `modificata il ${modified}`]
@@ -210,13 +204,13 @@ export function ArchiveBoardDetail({ board }: { board: BoardSummary }) {
             .join(' · ')}
         </span>
       </div>
-      {fromLesson.length > 0 && (
+      {images.length > 0 && (
         <div className="flex flex-col gap-1.5 text-meta">
-          <span className="font-semibold text-muted-foreground">Immagini dalla lezione</span>
+          <span className="font-semibold text-muted-foreground">Immagini</span>
           <div className="flex flex-wrap gap-1.5">
-            {fromLesson.slice(0, 12).map((e) => (
+            {images.map((e) => (
               <img
-                key={e.fileId}
+                key={e.id}
                 src={`/api/v1/lessons/${board.lesson_id}/board/files/${e.fileId}`}
                 alt={e.customData?.rt?.label ?? ''}
                 loading="lazy"

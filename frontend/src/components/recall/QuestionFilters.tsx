@@ -2,6 +2,7 @@ import { Brain, CheckCheck, ListChecks, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
 import { DatePicker } from '@/components/ui/date-time-picker'
+import { SearchHelp } from '@/components/shell/SearchHelp'
 import { IconButton } from '@/components/ui/icon-button'
 import { Input } from '@/components/ui/input'
 import { MultiSelect, type MultiSelectOption } from '@/components/ui/multi-select'
@@ -68,9 +69,12 @@ export function QuestionFiltersContent({ filters, onChange, lessonLabel, units, 
               onClick={() => onChange({ ...filters, lessonIds: [], unit: '' })} />
           </div>
         ) : (
-          <Input type="search" aria-label="Cerca lezione" value={filters.lesson} placeholder="Materia, docente o titolo"
-            className="placeholder:text-muted-foreground"
-            onChange={event => onChange({ ...filters, lesson: event.target.value, unit: '' })} />
+          <div className="flex items-center gap-1">
+            <Input type="search" aria-label="Cerca lezione" value={filters.lesson} placeholder="Materia, docente o titolo"
+              className="placeholder:text-muted-foreground"
+              onChange={event => onChange({ ...filters, lesson: event.target.value, unit: '' })} />
+            <SearchHelp of="lezioni" />
+          </div>
         )}
         <div className="flex min-w-0 items-center gap-2">
           <DatePicker id="question-filter-date" label="Data" value={filters.date}
@@ -101,9 +105,12 @@ export function QuestionFiltersContent({ filters, onChange, lessonLabel, units, 
         <SlideToggle label="Esito" value={filters.outcome} disabled={unseen}
           options={[{ value: 'sbagliata', label: 'Sbagliate' }, { value: 'corretta', label: 'Corrette' }, { value: 'all', label: 'Tutte' }]}
           onChange={outcome => onChange({ ...filters, outcome })} />
-        <Input type="search" aria-label="Cerca domande" className="placeholder:text-muted-foreground"
-          value={filters.question} placeholder="Domanda, alternative o tua risposta"
-          onChange={event => onChange({ ...filters, question: event.target.value })} />
+        <div className="flex items-center gap-1">
+          <Input type="search" aria-label="Cerca domande" className="placeholder:text-muted-foreground"
+            value={filters.question} placeholder="Domanda, alternative o tua risposta"
+            onChange={event => onChange({ ...filters, question: event.target.value })} />
+          <SearchHelp of="domande" />
+        </div>
       </section>
     </>
   )
