@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { api } from './client'
+import { unsavedStatuses } from './pageClient'
 import { recallKeys, type StudyLesson } from './recall'
 import { STUDY_STATUS_SAVE_DELAY, useStudyStatus, type StudyStatus } from './studyProgress'
 
@@ -32,8 +33,10 @@ it('cambia subito lo stato e salva solo l’ultimo, quando i tasti si fermano', 
   fireEvent.click(screen.getByRole('button', { name: 'appreso' }))
   expect(status()).toBe('appreso')
   expect(put).not.toHaveBeenCalled()
+  expect(unsavedStatuses.count).toBe(1)
   await act(async () => { await vi.advanceTimersByTimeAsync(STUDY_STATUS_SAVE_DELAY) })
   expect(put).toHaveBeenCalledTimes(1)
+  expect(unsavedStatuses.count).toBe(0)
   expect(put.mock.calls[0][1]).toMatchObject({ body: { status: 'appreso' } })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['lessons'] })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: key })

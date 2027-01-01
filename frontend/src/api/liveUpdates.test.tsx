@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { vi } from 'vitest'
 
 import { lessonKeys, queryKeys, reviewKeys } from './hooks'
+import { unsavedStatuses } from './pageClient'
 import { keysForEvent, useLiveUpdates, type LiveJobEvent } from './liveUpdates'
 
 class FakeEventSource {
@@ -113,6 +114,20 @@ describe('useLiveUpdates', () => {
     // stesse chiavi una volta sola
     expect(invalidated().filter((k) => JSON.stringify(k) === '["jobs"]')).toHaveLength(1)
     expect(has(invalidated(), ['job', 'j1'])).toBe(true)
+  })
+
+  it('uno stato cambiato altrove rilegge lo Studio, ma non mentre se ne sta salvando uno qui', () => {
+    const { client, invalidated, invalidate } = setup()
+    const changed = () => act(() => FakeEventSource.all[0].listeners.study.forEach(fn => fn({} as MessageEvent<string>)))
+    client.setQueryData(['recall', 7, 'study'], {})
+    unsavedStatuses.count = 1
+    changed()
+    expect(invalidate).not.toHaveBeenCalled()
+    unsavedStatuses.count = 0
+    changed()
+    expect(has(invalidated(), ['study-plan'])).toBe(true)
+    expect(has(invalidated(), ['lessons'])).toBe(true)
+    expect(client.getQueryState(['recall', 7, 'study'])?.isInvalidated).toBe(true)
   })
 
   it('dopo un errore che chiude lo stream riapre con attesa crescente, da dopo l\'ultimo evento', () => {

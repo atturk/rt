@@ -7,6 +7,7 @@ from sqlalchemy import select
 from rt.db.engine import get_database
 from rt.db.models import StudyUnit, utcnow
 from rt.db.session import read_scope, session_scope
+from rt.services import study_changes
 from rt.services.errors import NotFound
 
 StudyStatus = str
@@ -38,7 +39,8 @@ def delete_status_and_reassign(status_id: str) -> int:
         for u in units:
             u.status = "in-apprendimento"
             u.status_at = utcnow()
-        return count
+    study_changes.announce()
+    return count
 
 
 def count_units_with_status(status_id: str) -> int:
@@ -96,6 +98,7 @@ def set_status(lesson_id: int, lesson_dir: str, unit_id: str, status: StudyStatu
     row = _touch(lesson_id, lesson_dir, unit_id, {"status": status, "status_at": utcnow()})
     from rt.services.study_sessions import on_status
     on_status(lesson_id, lesson_dir, unit_id, status)
+    study_changes.announce()
     return row
 
 

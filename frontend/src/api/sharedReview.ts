@@ -3,24 +3,9 @@ import { useEffect, useRef } from 'react'
 
 import { itemKey, type SavedReview } from '@/lib/questionPool'
 import { api, unwrap, type Schemas } from './client'
+import { pageClient } from './pageClient'
 
 export type SharedReview = Omit<Schemas['SharedReview'], 'review'> & { review?: SavedReview | null }
-
-const CLIENT_KEY = 'rt-ripasso-pagina'
-// crypto.randomUUID manca sul tablet in rete locale (http).
-const randomId = () => Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)
-export const newReviewId = randomId
-
-/** Questa finestra: resta la stessa ricaricando la pagina. */
-export function reviewClient(): string {
-  try {
-    const saved = sessionStorage.getItem(CLIENT_KEY)
-    if (saved) return saved
-    const id = randomId()
-    sessionStorage.setItem(CLIENT_KEY, id)
-    return id
-  } catch { return 'senza-memoria' }
-}
 
 /** Il ripasso salvato in RT; il canale live (liveUpdates.ts) lo fa rileggere quando un'altra pagina va avanti. */
 export function useSharedReview(scope: string) {
@@ -32,7 +17,7 @@ export function useSharedReview(scope: string) {
 }
 
 const save = (scope: string, base: number, review: SavedReview | null) =>
-  unwrap(api.PUT('/api/v1/recall/review', { params: { query: { scope } }, body: { client: reviewClient(), base, review } })) as Promise<SharedReview>
+  unwrap(api.PUT('/api/v1/recall/review', { params: { query: { scope } }, body: { client: pageClient(), base, review } })) as Promise<SharedReview>
 
 const reviewKeys = (review: SavedReview | null | undefined) => review?.pool.queue.map(itemKey) ?? []
 const content = (review: SavedReview) => JSON.stringify([review.id, review.pool, review.filters, review.selected, review.reviewed, review.rounds ?? null, review.evaluating ?? null])
@@ -110,7 +95,7 @@ export function useReviewSync({ scope, remote, review, follows, adopt }: {
 
   useEffect(() => {
     // Quello salvato da qui lo conferma la risposta all'invio.
-    if (!remote || remote.rev <= sync.rev || remote.client === reviewClient()) return
+    if (!remote || remote.rev <= sync.rev || remote.client === pageClient()) return
     sync.rev = remote.rev
     if (remote.review && joins(remote.review)) receive(remote.review)
   }, [remote]) // oxlint-disable-line react-hooks/exhaustive-deps -- solo quando RT manda una versione nuova

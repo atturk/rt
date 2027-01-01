@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { api, unwrap, type Schemas } from './client'
+import { unsavedStatuses } from './pageClient'
 import { recallKeys, type StudyLesson } from './recall'
 
 export type StudyStatus = Schemas['StudyStatusUpdate']['status']
@@ -23,6 +24,7 @@ export function useStudyStatus(lessonId: number) {
     if (!entry) return
     clearTimeout(entry.timer)
     pending.current.delete(unitId)
+    unsavedStatuses.count -= 1
     const key = recallKeys.study(entry.lessonId)
     const refresh = () => {
       if (pending.current.size || inFlight.current) return
@@ -33,6 +35,7 @@ export function useStudyStatus(lessonId: number) {
     // Tornati allo stato di partenza: non c'è niente da salvare.
     if (entry.saved?.status === entry.status) return refresh()
     inFlight.current += 1
+    unsavedStatuses.count += 1
     unwrap(api.PUT(
       '/api/v1/lessons/{lesson_id}/study/units/{unit_id}',
       // keepalive: il salvataggio arriva anche se la finestra si chiude subito dopo.
@@ -43,6 +46,7 @@ export function useStudyStatus(lessonId: number) {
       client.setQueryData<StudyLesson>(key, old => old && ({ ...old, units: old.units.map(unit => unit.id === unitId ? entry.saved! : unit) }))
     }).finally(() => {
       inFlight.current -= 1
+      unsavedStatuses.count -= 1
       refresh()
     })
   }, [client])
@@ -60,6 +64,7 @@ export function useStudyStatus(lessonId: number) {
     void client.cancelQueries({ queryKey: key })
     const previous = pending.current.get(unitId)
     if (previous) clearTimeout(previous.timer)
+    else unsavedStatuses.count += 1
     const saved = previous ? previous.saved : client.getQueryData<StudyLesson>(key)?.units.find(unit => unit.id === unitId)
     client.setQueryData<StudyLesson>(key, old => old && ({ ...old, units: old.units.map(unit =>
       unit.id === unitId ? { ...unit, status, status_at: new Date().toISOString() } : unit) }))

@@ -166,8 +166,8 @@ def summary_seen(lesson_id: int, _dir: LessonDir, _actor: Actor):
 @router.post("/lessons/{lesson_id}/study/time", status_code=204,
              summary="Tempo attivo di lettura di un'unità (a pezzi di al massimo 120 s)")
 def study_time(lesson_id: int, body: schemas.StudyTimeIn, _dir: LessonDir, _actor: Actor):
-    from rt.services import study_sessions
-    study_sessions.record_time(lesson_id, _dir, body.unit_id, body.seconds)
+    from rt.services import study_clock, study_sessions
+    study_sessions.record_time(lesson_id, _dir, body.unit_id, study_clock.new_seconds(body.client, body.seconds, body.ago))
     return Response(status_code=204)
 
 

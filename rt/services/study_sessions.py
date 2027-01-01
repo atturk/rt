@@ -28,7 +28,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from rt.core.filelock import file_lock
 from rt.core.lesson_paths import lesson_path
-from rt.services import study_files
+from rt.services import study_changes, study_files
 
 LOG = logging.getLogger(__name__)
 FILENAME = "study_sessions.json"
@@ -482,6 +482,7 @@ def set_session(lesson_id: int, lesson_dir: str, first: str, last: str, pause_mi
                                "pause_minutes": pause_minutes or None, "pause": None}
         _refresh(lesson_id, lesson_dir, data, units, progress, now)
         _save(lesson_dir, data)
+    study_changes.announce()
     return _view(lesson_id, data, units, progress, now)
 
 
@@ -494,6 +495,7 @@ def _mutate(lesson_id: int, lesson_dir: str, change) -> Dict[str, Any]:
         _refresh(lesson_id, lesson_dir, data, units, progress, now)
         change(data, now)
         _save(lesson_dir, data)
+    study_changes.announce()
     return _view(lesson_id, data, units, progress, now)
 
 
