@@ -1,0 +1,74 @@
+/* Aggiunte di RT alla lavagna: seguono lo stile di Excalidraw (isole bianche, viola #6965db). */
+.rt-board {
+  --b-bg: #fff; --b-fg: #1b1b1f; --b-soft: #f1f0ff; --b-active: #e0dfff; --b-accent: #6965db; --b-muted: #5b5b66; --b-line: #e4e4ea;
+  --b-shadow: 0 0 .93px rgb(0 0 0 / .17), 0 0 3.13px rgb(0 0 0 / .08), 0 7px 14px rgb(0 0 0 / .05);
+  --b-size: 36px;
+  position: relative; height: 100%; width: 100%; min-height: 0; overflow: hidden; background: #fff; color: var(--b-fg);
+  font-family: Assistant, system-ui, sans-serif; font-size: 14px; isolation: isolate; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.rt-board[data-theme=dark] {
+  --b-bg: #232329; --b-fg: #e3e3e8; --b-soft: #2e2d39; --b-active: #403e6a; --b-accent: #a8a5ff; --b-muted: #b8b8b8; --b-line: #3d3d45;
+  --b-shadow: 0 0 0 1px rgb(255 255 255 / .06), 0 7px 14px rgb(0 0 0 / .4);
+  background: #121212;
+}
+@media (pointer: coarse) {
+  .rt-board { --b-size: 44px; }
+  .rt-board[data-mode=page] .excalidraw:not(.excalidraw--mobile) { --default-button-size: 2.75rem; --lg-button-size: 2.75rem; --default-icon-size: 1.25rem; --lg-icon-size: 1.25rem; }
+}
+.rt-board .excalidraw textarea { user-select: text; -webkit-user-select: text; }
+
+/* Libreria: in RT non c'è. Resta il pannello di destra per la ricerca. */
+.rt-board .default-sidebar-trigger, .rt-board .sidebar-triggers, .rt-board .mobile-misc-tools-container > .sidebar-trigger { display: none !important; }
+
+/* Lavagna stretta (telefono, riquadro a destra): Excalidraw ha già la sua tavolozza in basso; i pulsanti di RT vanno sotto gli strumenti. */
+.rt-board:has(.excalidraw--mobile) .rt-board-panel-toggle { display: none; }
+.rt-board .excalidraw--mobile .rt-board-top { position: absolute; top: 64px; left: 8px; }
+
+/* iPad in verticale e riquadri medi: gli strumenti occupano la prima riga, il resto va sotto. */
+.rt-board[data-narrow] .excalidraw:not(.excalidraw--mobile) .rt-board-top { position: absolute; top: 72px; right: 16px; }
+.rt-board[data-narrow] .rt-board-panel-toggle { top: 72px; left: 16px; }
+.rt-board[data-narrow] .App-menu__left { margin-top: calc(var(--b-size) + 12px); }
+
+/* Nello Studio il pannello dello strumento parte chiuso. */
+.rt-board[data-panel=closed] .App-menu__left { display: none; }
+
+.rt-board-island { position: absolute; z-index: 5; background: var(--b-bg); color: var(--b-fg); border-radius: 8px; box-shadow: var(--b-shadow); }
+.rt-board button { font: inherit; }
+.rt-board-island button { display: inline-flex; align-items: center; cursor: pointer; border: 0; border-radius: 8px; background: none; color: inherit; }
+.rt-board-island button:hover:not(:disabled) { background: var(--b-soft); }
+.rt-board-island button:focus-visible { outline: 2px solid var(--b-accent); outline-offset: -2px; }
+.rt-board-island button:disabled { cursor: default; opacity: .4; }
+.rt-board-island svg { width: 20px; height: 20px; flex: none; }
+.rt-board-island button.rt-board-icon { width: var(--b-size); height: var(--b-size); justify-content: center; }
+.rt-board-island button[aria-pressed=true].rt-board-icon { background: var(--b-active); color: var(--b-accent); }
+
+.rt-board-panel-toggle { top: 16px; left: 60px; }
+.rt-board-image-bar { display: flex; gap: 2px; padding: 4px; transform: translateX(-50%); z-index: 4; }
+
+.rt-board-menu { display: flex; flex-direction: column; min-width: 224px; padding: 6px; z-index: 20; transform: translateX(-50%); }
+.rt-board-menu button { gap: 10px; min-height: var(--b-size); padding: 0 10px; text-align: left; }
+.rt-board-menu button span { flex: 1; }
+.rt-board-menu small { color: var(--b-muted); font-size: 12px; }
+
+.rt-board-veil { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; padding: 12px; background: rgb(18 18 18 / .2); }
+.rt-board-picker { position: static; display: flex; flex-direction: column; width: min(720px, 100%); max-height: 100%; min-height: 0; outline: none; }
+.rt-board-picker header, .rt-board-picker footer { display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
+.rt-board-picker h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 700; }
+.rt-board-picker footer { justify-content: flex-end; border-top: 1px solid var(--b-line); }
+.rt-board-island .rt-board-text { min-height: var(--b-size); padding: 0 10px; color: var(--b-accent); font-weight: 600; }
+.rt-board-island .rt-board-primary { min-height: var(--b-size); padding: 0 16px; background: #6965db; color: #fff; font-weight: 600; }
+.rt-board-island .rt-board-primary:hover:not(:disabled) { background: #5b57d1; }
+.rt-board-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; min-height: 0; padding: 4px 12px 12px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.rt-board-thumbs button { position: relative; display: block; aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid var(--b-line); background: #fff; padding: 0; }
+.rt-board-thumbs button[aria-pressed=true] { border-color: #6965db; box-shadow: 0 0 0 2px #6965db; }
+.rt-board-thumbs img { width: 100%; height: 100%; object-fit: contain; }
+.rt-board-thumbs i { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #6965db; color: #fff; }
+.rt-board-thumbs i svg { width: 14px; height: 14px; stroke-width: 2.500; }
+.rt-board-thumbs p { grid-column: 1 / -1; margin: 24px 0; text-align: center; color: var(--b-muted); }
+
+.rt-board-top { display: flex; align-items: center; gap: 4px; }
+.rt-board-top .rt-board-island { position: static; }
+.rt-board-dot { display: inline-grid; place-items: center; width: var(--b-size); height: var(--b-size); }
+.rt-board-dot::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #2f9e44; }
+.rt-board-dot[data-status=connecting]::before { background: #f08c00; }
+.rt-board-dot[data-status=offline]::before { background: #e03131; }

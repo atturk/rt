@@ -1,5 +1,14 @@
 # Novità di RT
 
+## 4.3.16b4 — 2027-01-01
+
+### Novità
+- Lavagna: ogni lezione ha un foglio dove scrivere, disegnare e raccogliere le immagini, accanto al testo nello Studio (⇧M › Lavagna) o a tutto schermo.
+- Lavagna: aggiungi più immagini insieme dall'unità, dalla lezione o dal dispositivo; le ritagli, e le scritte sopra le seguono.
+- Lavagna: apri la stessa dall'iPad con un QR, anche con Apple Pencil; le modifiche passano subito da un dispositivo all'altro.
+- Lavagna: incolla il link di un video di YouTube o Vimeo per vederlo lì.
+- Arricchimento: anteprima della lavagna in cima al pannello e «Metti in lavagna» sulle immagini.
+
 ## 4.3.16b3 — 2026-12-31
 
 ### Novità

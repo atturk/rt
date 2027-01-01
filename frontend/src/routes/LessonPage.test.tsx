@@ -43,8 +43,9 @@ vi.mock('@/components/lesson/panels/EnrichmentPanel', () => ({ EnrichmentPanel: 
 vi.mock('@/components/lesson/panels/ClassifierPanel', () => ({ ClassifierPanel: () => null }))
 vi.mock('@/components/lesson/LessonEditor', () => ({ LessonEditor: ({ document, locked, unitTasks, onSaveStatusChange }: { document: Schemas['LessonDocument']; locked: boolean; unitTasks?: Record<string, string>; onSaveStatusChange?: (status: { kind: string; message?: string; fading?: boolean }) => void }) => { workflow.onSaveStatusChange = onSaveStatusChange; return <><textarea aria-label="Editor" value={document.markdown} readOnly={locked} onChange={() => undefined} /><output aria-label="Stati unità">{JSON.stringify(unitTasks)}</output></> } }))
 
-beforeEach(() => { localStorage.clear(); workflow.outline = undefined; workflow.document = undefined; workflow.jobs = []; workflow.ready = false; workflow.notices = []; workflow.onSaveStatusChange = undefined; mockDismissNotice.mockReset() })
-afterEach(() => vi.restoreAllMocks())
+// L'anno compare nelle date solo quando non è quello corrente: l'oggi dei test è fisso.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-05T10:00:00') }); localStorage.clear(); workflow.outline = undefined; workflow.document = undefined; workflow.jobs = []; workflow.ready = false; workflow.notices = []; workflow.onSaveStatusChange = undefined; mockDismissNotice.mockReset() })
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 it('la preferenza sul server controlla lo stato di studio nell esportazione ZIP', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })

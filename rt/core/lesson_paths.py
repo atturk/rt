@@ -63,6 +63,8 @@ _STATE_ENTRIES: Set[str] = {
     "trascritto grezzo.md",
     "segments_raw.json",  # nome legacy, vedi find_raw_transcript_source
     "transcript.json",  # nome legacy, vedi find_raw_transcript_source
+    "lavagna.json",
+    "lavagna",  # sottocartella con le immagini della lavagna
     "recall_audio_clips",  # sottocartella cache clip audio, non un singolo file
 }
 

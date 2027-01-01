@@ -1,0 +1,101 @@
+# Lavagna
+
+Un foglio senza bordi per ogni lezione: ci scrivi, disegni e metti le immagini mentre studi. Si apre dallo [Studio](/guida/studio), dal pannello [Arricchimento](/guida/arricchimento) o dall'iPad.
+
+Nello Studio premi **⇧M**, poi **Lavagna** nella barra nera. RT ricorda la scelta: la volta dopo ⇧M la apre subito.
+
+La lavagna si salva da sola. È la stessa per tutte le unità della lezione.
+
+## Barra della lavagna
+
+| Pulsante | Cosa fa |
+| --- | --- |
+| **Media dell'unità**, **Media della lezione**, **Lavagna** | Cambiano cosa mostra il riquadro |
+| **Apri sull'iPad** | Mostra il QR da inquadrare |
+| **Schermo intero** | La lavagna copre tutta la finestra |
+| **Lavagna a destra** / **Lavagna sopra** | Sposta il riquadro |
+
+Il pallino è verde quando la lavagna è collegata e salva, rosso quando il computer non risponde. Quello che disegni con il pallino rosso resta nella pagina e parte appena torna verde: non chiuderla prima. Il numero accanto conta i dispositivi che la stanno guardando.
+
+## Strumenti
+
+Un clic sull'icona dello strumento attivo torna al puntatore. L'icona della tavolozza apre e chiude colori e spessore.
+
+La penna parte con il tratto **Fine**, per scrivere in piccolo. La gomma toglie scritte e forme, mai le immagini.
+
+| Tasto | Strumento |
+| --- | --- |
+| 1 oppure V | Selezione |
+| 2 / 3 / 4 | Rettangolo, rombo, ellisse |
+| 5 / 6 | Freccia, linea |
+| 7 oppure P | Penna |
+| 8 oppure T | Testo |
+| 9 | Immagini |
+| 0 oppure E | Gomma |
+| H, oppure barra spaziatrice mentre trascini | Sposta il foglio |
+| F | Riquadro: tiene insieme quello che contiene |
+| K | Puntatore laser: il segno sparisce da solo |
+| ⌘Z / ⇧⌘Z | Annulla / Ripeti. Annulla solo ciò che hai fatto su questo dispositivo |
+| ⌘D | Duplica |
+| ⌘G / ⇧⌘G | Raggruppa / Separa |
+| ⌘F | Cerca nel testo della lavagna |
+| ⌘ + rotellina | Zoom |
+| ⇧1 | Mostra tutto |
+| ? | Apre questa pagina |
+
+Questi tasti valgono dopo un clic sulla lavagna. Con un clic nel testo dell'unità tornano quelli dello Studio.
+
+## Immagini
+
+Il pulsante immagine (**9**) apre tre voci:
+
+- **Media dell'unità**: immagini nel testo, sotto la graffetta e generate. È spento se l'unità non ne ha.
+- **Media della lezione**: quelle di tutte le unità.
+- **Dal dispositivo**: file o foto.
+
+Scegline quante vuoi e premi **Aggiungi**. Arrivano in griglia nello spazio libero più vicino, già selezionate: trascinale insieme, oppure annulla con un solo **⌘Z**. Gli elementi interattivi diventano un'immagine fissa.
+
+Funzionano anche **⌘V** con un'immagine copiata e il trascinamento di un file sulla lavagna.
+
+Le immagini in lavagna sono copie: se elimini l'originale dalla lezione, qui restano.
+
+Con un'immagine scelta compare una barra:
+
+| Pulsante | Cosa fa |
+| --- | --- |
+| **Ritaglia** | Trascina i bordi; **Invio** o un clic fuori per finire. La parte tagliata si recupera riaprendo il ritaglio |
+| **Stacca le scritte** | Le scritte sull'immagine tornano libere |
+| **Vai all'unità** | Apre l'unità da cui viene |
+| **Duplica**, **Elimina** | Valgono anche per le scritte sopra |
+
+Anche il doppio clic apre il ritaglio.
+
+Quello che scrivi sopra un'immagine la segue quando la sposti o la ingrandisci. Una freccia che collega due immagini resta libera.
+
+## Video
+
+1. Copia il link di un video di YouTube o Vimeo.
+2. Incollalo sulla lavagna.
+3. Fai clic sul video per usarlo.
+
+Serve internet, e ogni dispositivo riproduce il video per conto suo.
+
+## Lavagna sull'iPad
+
+1. Nello Studio, sulla lavagna, premi **Apri sull'iPad**.
+2. Se l'accesso dalla rete locale è spento, accendilo: RT si riavvia per qualche secondo.
+3. Inquadra il QR con la fotocamera dell'iPad.
+
+L'iPad e il computer devono stare sulla stessa rete Wi‑Fi. Quello che fai su uno compare sull'altro.
+
+Con la Apple Pencil la penna scrive e il dito sposta il foglio; due dita fanno lo zoom. **Media dell'unità** segue l'ultima unità aperta nello Studio.
+
+Se blocchi l'iPad, alla riapertura la lavagna si ricollega e si aggiorna.
+
+## Se qualcosa non va
+
+- **Il pallino resta rosso.** RT è chiuso, il computer è in stop o ha cambiato rete. Riapri RT e, se serve, crea un nuovo QR.
+- **⌘V non incolla.** Fai prima un clic sulla lavagna.
+- **Il link non diventa un video.** Funzionano solo i link di YouTube e Vimeo. Gli altri restano testo.
+- **Il video non parte.** Alcuni autori vietano la riproduzione fuori da YouTube: aprilo dal suo link.
+- **Hai svuotato la tela per sbaglio.** **⌘Z** la riporta, finché non chiudi la lavagna.

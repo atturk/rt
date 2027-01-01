@@ -137,6 +137,9 @@ def collect(lesson_dir: str, scope: str = "final") -> List[Tuple[str, Source]]:
         return _collect_debug(lesson_dir)
     from rt.services.documents_service import flush_pending_documents
     flush_pending_documents(lesson_dir, only_if_final_exists=True)
+    if scope == "all":
+        from rt.services.board_service import flush_path
+        flush_path(lesson_dir)
     names = lesson_file_names(lesson_dir)
     mode = export_mode(lesson_dir, names)
     if scope == "all":

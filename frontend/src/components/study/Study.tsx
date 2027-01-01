@@ -73,6 +73,7 @@ import { useEnrichment } from '@/api/enrichment'
 import { GeneratedElement } from '@/components/lesson/Enrichment'
 import { buildEnrichmentViewerItems, openEnrichmentViewer } from '@/components/lesson/enrichmentView'
 import { studyImages } from './studyMedia'
+import { useBoardScope } from './boardScope'
 import { StudyBoard } from './StudyBoard'
 import { initialStudyUnit, nextStudyStatus, studyDate, resolveStudyStatus, resolveStatusOrder, type CustomStudyStatus } from './studyProgress'
 import { StudyStatusIcon } from './StudyStatusIcon'
@@ -168,7 +169,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   // Prima pagina dello Studio: titoli delle unità e previsioni dello studente.
   const [predictionsOpen, setPredictionsOpen] = useState(false)
   const [boardLayout, setBoardLayout] = useState<BoardLayout | null>(null)
-  const [showLessonSlides, setShowLessonSlides] = useState(false)
+  const [boardScope, setBoardScope] = useBoardScope()
   const [chosenMedia, setChosenMedia] = useState<string>()
   const lesson = lessons[lessonIndex] ?? null
   const issuesQuery = useIssues(lesson?.id ?? 0, Boolean(lesson?.id))
@@ -476,8 +477,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const closeBoard = useCallback(() => {
     savePosition()
     setBoardLayout(null)
-    setShowLessonSlides(false)
-  }, [savePosition])
+    setBoardScope(current => current === 'lesson' ? 'unit' : current)
+  }, [savePosition, setBoardScope])
   const openInlineMedia = (src: string) => {
     const index = boardItems.findIndex(item => item.src === src)
     if (index < 0) return
@@ -493,10 +494,12 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       event.preventDefault()
       savePosition()
       setChosenMedia(item?.src)
+      setBoardScope('unit')
       setBoardLayout('vertical')
     }
     const selectMedia = (event: Event) => {
-      if (!activeBoardLayout || !event.cancelable) return
+      // Con la lavagna aperta le immagini del testo si aprono nel visore, come senza riquadro.
+      if (!activeBoardLayout || boardScope === 'board' || !event.cancelable) return
       const { images, index = 0 } = (event as CustomEvent<{ images: ImageItem[]; index?: number }>).detail
       const image = images?.[index]
       if (!image || !boardItems.some(item => item.src === image.src)) return
@@ -511,7 +514,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       window.removeEventListener('rt-image-viewer-open', selectMedia, true)
       window.removeEventListener('rt-interactive-viewer-open', selectMedia, true)
     }
-  }, [activeBoardLayout, boardAvailable, boardItems, savePosition])
+  }, [activeBoardLayout, boardAvailable, boardItems, boardScope, savePosition, setBoardScope])
   const toggleZen = () => {
     if (speedReading) return
     savePosition()
@@ -1247,8 +1250,13 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             onSelect={setChosenMedia}
             layout={activeBoardLayout}
             minimal={zenActive}
-            showAll={showLessonSlides}
-            onToggleScope={() => setShowLessonSlides(current => !current)}
+            unitId={live.id}
+            scope={boardScope}
+            onScope={setBoardScope}
+            onOpenUnit={(id) => {
+              const index = units.findIndex(u => u.id === id)
+              if (index >= 0) goToUnit(index)
+            }}
             onCycleLayout={cycleBoard}
             onClose={closeBoard}
           />}

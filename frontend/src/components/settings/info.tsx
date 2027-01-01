@@ -107,6 +107,17 @@ export function RiconoscimentiSection() {
           </a>
           . NVIDIA non è affiliata a RT e non approva questo prodotto.
         </p>
+        <p className="mt-3">
+          La lavagna usa{' '}
+          <a href="https://github.com/excalidraw/excalidraw" target="_blank" rel="noopener noreferrer" className="underline hover:no-underline">
+            Excalidraw
+          </a>{' '}
+          (
+          <a href="/lavagna/LICENZA-Excalidraw.txt" target="_blank" rel="noopener noreferrer" className="underline hover:no-underline">
+            licenza MIT
+          </a>
+          ), adattata da RT.
+        </p>
       </div>
     </SettingsGroup>
   )

@@ -63,8 +63,8 @@ test('ripasso: quiz con esito, voto e salto', async ({ page }) => {
   const asked = (await history(page, lesson.id)).questions.find((q) => q.id === askedId)!
   await page.getByRole('button', { name: 'Buona domanda' }).click()
   await expect.poll(async () => (await history(page, lesson.id)).answers.find((a) => a.question_id === asked.id)?.vote).toBe('up')
-  const answer = (await history(page, lesson.id)).answers.find((a) => a.question_id === asked.id)!
-  expect(answer.answer_text).toBe(asked.options![1])
+  // Voto e risposta viaggiano in due richieste: la risposta può arrivare un attimo dopo.
+  await expect.poll(async () => (await history(page, lesson.id)).answers.find((a) => a.question_id === asked.id)?.answer_text).toBe(asked.options![1])
 
   // Salto: arriva un'altra domanda e quella saltata torna da porre
   await page.getByRole('button', { name: 'Prossima' }).click()

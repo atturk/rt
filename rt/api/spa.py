@@ -10,6 +10,7 @@ La SPA (frontend/, fase F) servita dalla stessa origine dell'API: niente CORS in
 La build si cerca in RT_SPA_DIR, poi in rt/spa (release) e in frontend/dist (sviluppo).
 """
 import os
+import re
 from typing import Optional
 
 from fastapi import FastAPI, Request
@@ -18,6 +19,7 @@ from fastapi.responses import FileResponse, RedirectResponse, Response
 from rt.api.errors import error_response
 from rt.core.paths import SPA_DIR_ENV, find_spa_dir  # noqa: F401  (riesportati)
 
+_BOARD_PAGE = re.compile(r"^/lavagna/\d{1,12}\Z", re.ASCII)
 RESERVED_PREFIXES = ("api/", "docs", "openapi.json")
 
 
@@ -34,12 +36,13 @@ def install_spa(app: FastAPI, spa_dir: Optional[str]) -> None:
         return FileResponse(os.path.join(spa_dir, "index.html"), headers={"Cache-Control": "no-cache"})
 
     @app.get("/login", include_in_schema=False)
-    def login(request: Request, code: str = "") -> Response:
+    def login(request: Request, code: str = "", next: str = "") -> Response:
         if not code:
             return _index()
         if not request.app.state.auth_disabled and not auth.consume_login_code(code):
             return RedirectResponse("/login?error=link", status_code=303)
-        response = RedirectResponse("/", status_code=303)
+        # Il QR della lavagna porta dritto lì; nessun altro indirizzo, così il link non può mandare fuori da RT.
+        response = RedirectResponse(next if _BOARD_PAGE.match(next) else "/", status_code=303)
         open_browser_session(request, response)
         return response
 

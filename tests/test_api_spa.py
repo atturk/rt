@@ -128,3 +128,14 @@ def test_home_screen_name_and_manifest(rt_db):
     assert '<meta name="apple-mobile-web-app-title" content="RT" />' in html
     res = TestClient(create_app(spa_dir=str(frontend / "public"))).get("/manifest.webmanifest")
     assert res.status_code == 200 and res.json()["short_name"] == "RT"
+
+
+@pytest.mark.parametrize("target, expected", [
+    ("/lavagna/12", "/lavagna/12"),
+    ("https://example.com", "/"), ("//example.com", "/"), ("/lavagna/12%0A", "/"), ("/lavagna/12/..", "/"), ("/impostazioni", "/"),
+])
+def test_login_link_opens_only_a_board(anon, api_token, target, expected):
+    url = anon.post("/api/v1/auth/login-link", headers={"Authorization": f"Bearer {api_token}"}).json()["url"]
+    code = url.split("code=")[1]
+    res = anon.get(f"/login?code={code}&next={target}", follow_redirects=False)
+    assert res.status_code == 303 and res.headers["location"] == expected

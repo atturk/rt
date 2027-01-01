@@ -44,14 +44,14 @@ Sotto il titolo c'è il minuto della registrazione in cui comincia l'unità. Se 
 
 **⌘A** (Ctrl+A su Windows) seleziona solo titolo e testo dell'unità. Selezionando una formula ne vedi il testo sorgente, ed è quello che viene copiato.
 
-## Lavagna
+## Lavagna e media accanto al testo
 
-**⇧M** divide la finestra: sopra la lavagna con le immagini dell'unità, sotto il testo. Di nuovo **⇧M** la sposta a destra, poi ancora sopra. **Esc** la chiude.
+**⇧M** divide la finestra: sopra le immagini o la lavagna, sotto il testo. Di nuovo **⇧M** le sposta a destra, poi ancora sopra. **Esc** chiude.
 
-- Se l'unità non ha immagini, la lavagna è vuota.
-- **Tutte le slide della lezione** mostra anche quelle delle altre unità.
-- Con la lavagna aperta, un clic su un'immagine del testo la mostra lì.
-- Trascina il bordo tra lavagna e testo per cambiare lo spazio.
+Nella barra nera scegli cosa mostrare: **Media dell'unità**, **Media della lezione** o **Lavagna**, il foglio dove scrivere e raccogliere le immagini. Per la lavagna leggi la sua [pagina](/guida/lavagna).
+
+- Con i media aperti, un clic su un'immagine del testo la mostra lì.
+- Trascina il bordo per cambiare lo spazio.
 
 ## Timer
 

@@ -152,4 +152,6 @@ Copyright (C) 2026 atturk
 
 RT è software libero: puoi ridistribuirlo e/o modificarlo secondo i termini della [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). Se modifichi RT e lo offri ad altri come servizio in rete, devi rendere disponibile il codice sorgente delle tue modifiche alle stesse condizioni.
 
+La lavagna usa [Excalidraw](https://github.com/excalidraw/excalidraw) (MIT), con alcune modifiche: [`frontend/scripts/excalidraw-rt.ts`](frontend/scripts/excalidraw-rt.ts).
+
 Il nome e il logo di RT non sono coperti dalla licenza del codice. Per usi non compatibili con la AGPL (per esempio integrare RT in un prodotto closed source) puoi chiedere una licenza commerciale scrivendo a [@atturk](https://github.com/atturk).
