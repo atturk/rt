@@ -11309,6 +11309,18 @@ export interface components {
         };
         /** StudyTimeIn */
         StudyTimeIn: {
+            /**
+             * Ago
+             * @description Secondi passati da quando questo tempo è finito
+             * @default 0
+             */
+            ago: number;
+            /**
+             * Client
+             * @description La pagina che lo manda: due dispositivi insieme contano una volta sola
+             * @default
+             */
+            client: string;
             /** Seconds */
             seconds: number;
             /** Unit Id */

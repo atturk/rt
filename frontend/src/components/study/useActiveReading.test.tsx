@@ -1,9 +1,9 @@
 import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const calls = vi.hoisted(() => ({ sent: [] as number[], idle: 5 as number | null }))
+const calls = vi.hoisted(() => ({ sent: [] as number[], ago: 0, idle: 5 as number | null }))
 vi.mock('@/api/studySessions', () => ({
-  sendStudyTime: (_l: number, _u: string, seconds: number) => { calls.sent.push(seconds); return Promise.resolve() },
+  sendStudyTime: (_l: number, _u: string, seconds: number, _k?: boolean, ago = 0) => { calls.sent.push(seconds); calls.ago = ago; return Promise.resolve() },
   getSystemIdle: () => Promise.resolve(calls.idle),
 }))
 
@@ -41,5 +41,7 @@ describe('tempo attivo con un’altra app in primo piano', () => {
     const total = calls.sent.reduce((a, b) => a + b, 0)
     expect(total).toBeGreaterThanOrEqual(85)
     expect(total).toBeLessThanOrEqual(90)
+    // L'ultimo pezzo dice quando è finito, non quando parte.
+    expect(calls.ago).toBeGreaterThanOrEqual(200)
   })
 })

@@ -15652,6 +15652,21 @@
       },
       "StudyTimeIn": {
         "properties": {
+          "ago": {
+            "default": 0,
+            "description": "Secondi passati da quando questo tempo è finito",
+            "maximum": 86400.0,
+            "minimum": 0.0,
+            "title": "Ago",
+            "type": "number"
+          },
+          "client": {
+            "default": "",
+            "description": "La pagina che lo manda: due dispositivi insieme contano una volta sola",
+            "maxLength": 64,
+            "title": "Client",
+            "type": "string"
+          },
           "seconds": {
             "exclusiveMinimum": 0.0,
             "maximum": 120.0,

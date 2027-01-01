@@ -29,8 +29,9 @@ export function useActiveReading(lessonId: number | undefined, unitId: string | 
     if (!enabled || !lessonId || !unitId) return
     lastInput.current = Date.now()
     let pending = 0
+    let activeAt = 0
     const flush = (keepalive = false) => {
-      if (pending >= 1) void sendStudyTime(lessonId, unitId, pending, keepalive)
+      if (pending >= 1) void sendStudyTime(lessonId, unitId, pending, keepalive, (Date.now() - activeAt) / 1000)
       pending = 0
     }
     const onInput = () => { lastInput.current = Date.now() }
@@ -66,7 +67,10 @@ export function useActiveReading(lessonId: number | undefined, unitId: string | 
         const fresh = systemIdle && now - systemIdle.at < 2 * SYSTEM_IDLE_EVERY_MS ? systemIdle.seconds : null
         active = fresh !== null && (fresh + (now - systemIdle!.at) / 1000) * 1000 < IDLE_MS
       }
-      if (active) pending += focused ? TICK_MS / 1000 : step
+      if (active) {
+        pending += focused ? TICK_MS / 1000 : step
+        activeAt = now
+      }
       if (pending >= SEND_EVERY_S) flush()
     }, TICK_MS)
     const onHide = () => flush(true)

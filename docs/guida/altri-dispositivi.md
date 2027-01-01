@@ -26,6 +26,10 @@ Su un dispositivo già collegato basta aprire RT: se sul computer è aperta una 
 
 Apri **Domande**: il ripasso cominciato sul computer riprende da dove era arrivato. Leggi [Ripasso](/guida/ripasso#su-piu-dispositivi).
 
+## Lo Studio su due dispositivi
+
+Lo stato di un'unità e la sessione di studio, cambiati su un dispositivo, si aggiornano anche sull'altro. Il tempo passato con lo Studio attivo su tutti e due conta una volta sola.
+
 ## Scollegare un dispositivo
 
 - Dal dispositivo: **Impostazioni › Info e aggiornamenti › Scollega questo dispositivo**.

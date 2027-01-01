@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, unwrap, type Schemas } from './client'
+import { pageClient } from './pageClient'
 
 type Raw = Schemas['StudyPlan']
 export type StudySessionDone = Required<Pick<Schemas['StudySessionDone'], 'unit_ids' | 'active_seconds' | 'pause_done'>> & Schemas['StudySessionDone']
@@ -72,10 +73,10 @@ export function useSummarySeen(lessonId: number) {
   return usePlanMutation(lessonId, () => unwrap(api.POST('/api/v1/lessons/{lesson_id}/study/summary/seen', path(lessonId))))
 }
 
-/** Tempo attivo di lettura (secondi, al massimo 120 per invio). */
-export function sendStudyTime(lessonId: number, unitId: string, seconds: number, keepalive = false) {
+/** Tempo attivo di lettura (secondi, al massimo 120 per invio), finito `ago` secondi fa. */
+export function sendStudyTime(lessonId: number, unitId: string, seconds: number, keepalive = false, ago = 0) {
   return unwrap(api.POST('/api/v1/lessons/{lesson_id}/study/time', {
-    ...path(lessonId), body: { unit_id: unitId, seconds: Math.min(120, Math.round(seconds * 10) / 10) }, keepalive,
+    ...path(lessonId), body: { unit_id: unitId, seconds: Math.min(120, Math.round(seconds * 10) / 10), ago: Math.round(ago), client: pageClient() }, keepalive,
   })).catch(() => undefined)
 }
 

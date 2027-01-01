@@ -6,7 +6,8 @@ import { useAllQuestions, usePostponeDailyReview } from '@/api/dailyReview'
 import { useIssues, useLessons } from '@/api/hooks'
 import { useQuestionSettings } from '@/api/questionSettings'
 import { BASE_RECALL_TYPES, useQuestionActions, useRecallQuestions, useRecallTypes, useStudyLesson, type RecallType } from '@/api/recall'
-import { newReviewId, reviewClient, useReviewSync, useSharedReview, type SharedReview } from '@/api/sharedReview'
+import { pageClient, randomId } from '@/api/pageClient'
+import { useReviewSync, useSharedReview, type SharedReview } from '@/api/sharedReview'
 import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { QuestionEditModal } from '@/components/lesson/panels/QuestionEditModal'
 import { Button } from '@/components/ui/button'
@@ -104,11 +105,11 @@ function QuestionsReview({ preset, scope, unit, shared }: { preset: QuestionPres
   const [reviewEnabled] = useRecallReviewPreference()
   // Aprendo un indirizzo a mano la voce è sempre «default»: conta anche da dove si parte.
   const entry = `${location.key} ${JSON.stringify(preset)}`
-  const [saved] = useState(() => resumedReview(shared, { preset, entry, client: reviewClient(), day: isoDay(new Date()), unit: Boolean(unit) }))
+  const [saved] = useState(() => resumedReview(shared, { preset, entry, client: pageClient(), day: isoDay(new Date()), unit: Boolean(unit) }))
   const [pool, setPool] = useState<QuestionPool | null>(saved?.pool ?? null)
   /** Ripasso in corso, lo stesso su tutti i dispositivi; cambia scegliendo altre domande. */
-  const [review, setReview] = useState(() => saved ? { id: saved.id, preset: saved.preset, day: saved.day } : { id: newReviewId(), preset, day: isoDay(new Date()) })
-  const startReview = () => setReview({ id: newReviewId(), preset, day: isoDay(new Date()) })
+  const [review, setReview] = useState(() => saved ? { id: saved.id, preset: saved.preset, day: saved.day } : { id: randomId(), preset, day: isoDay(new Date()) })
+  const startReview = () => setReview({ id: randomId(), preset, day: isoDay(new Date()) })
   /** Ripreso da prima: le domande fatte altrove nel frattempo si tolgono appena arrivano i dati. */
   const [stale, setStale] = useState(saved !== null && saved.pool.kind !== 'custom')
   const [progress, setProgress] = useState(IDLE)
