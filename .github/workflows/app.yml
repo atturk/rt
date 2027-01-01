@@ -15,6 +15,11 @@ on:
         type: boolean
         default: false
   workflow_dispatch:
+    inputs:
+      solo_windows:
+        description: Solo il setup per Windows (il .dmg e i test si fanno su un Mac)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -143,7 +148,7 @@ jobs:
           retention-days: 7
 
   macos:
-    if: github.event_name != 'pull_request'
+    if: ${{ github.event_name != 'pull_request' && !inputs.solo_windows }}
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -242,7 +247,7 @@ jobs:
 
   # La suite dei test su Windows: quello che funziona solo sul Mac salta fuori qui.
   test-windows:
-    if: ${{ !inputs.skip_tests }}
+    if: ${{ !inputs.skip_tests && !inputs.solo_windows }}
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
