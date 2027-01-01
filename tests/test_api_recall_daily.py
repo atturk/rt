@@ -341,3 +341,57 @@ def test_refill_only_when_asked(api_client, lessons, monkeypatch):
     assert calls == []
     assert api_client.post(action(first, "nuova", "start"), params={"practice": True, "refill": True}).status_code == 200
     assert calls == ["nuova"]
+
+
+def test_correct_answers_stretch_the_interval(api_client, lessons, clock, monkeypatch):
+    first = next(iter(lessons))
+
+    def answers(qid, *given):
+        return [RecallAnswer(question_id=qid, answered_at=f"2025-{day}T08:00:00", answer_text="x", outcome=outcome)
+                for day, outcome in given]
+
+    good, bad, half = "corretta", "sbagliata", "parziale"
+    banks = {
+        "una": (answers("una", ("01-01", good)), 7),
+        "due": (answers("due", ("01-01", good), ("01-08", good)), 16),
+        "tre": (answers("tre", ("01-01", good), ("01-08", good), ("01-24", good)), 35),
+        "quattro": (answers("quattro", ("01-01", good), ("01-08", good), ("01-24", good), ("02-28", good)), 35),
+        # Ripetuta prima della scadenza: riparte il conto dei giorni, non cresce l'intervallo.
+        "presto": (answers("presto", ("01-01", good), ("01-01", good), ("01-05", good)), 7),
+        "errore": (answers("errore", ("01-01", good), ("01-08", good), ("01-24", bad)), 1),
+        "ripresa": (answers("ripresa", ("01-01", good), ("01-08", good), ("01-24", half), ("01-27", good)), 7),
+    }
+    save_recall_bank(RecallBank(questions=[question(qid) for qid in banks],
+                                answers=[a for given, _ in banks.values() for a in reversed(given)]), lessons[first])
+    clock.current = datetime(2025, 6, 1, 12)
+    freeze_daily(monkeypatch, clock)
+    assert {row["question_id"]: row["interval_days"] for row in items(api_client)} == {
+        qid: days for qid, (_, days) in banks.items()}
+    clock.current = datetime(2025, 1, 23, 12)
+    assert "due" not in {row["question_id"] for row in items(api_client)}
+    clock.current = datetime(2025, 1, 24, 7)
+    assert "due" in {row["question_id"] for row in items(api_client)}
+
+
+def test_done_today_counts_only_due_questions(api_client, lessons, clock, monkeypatch):
+    first = next(iter(lessons))
+    save_recall_bank(RecallBank(
+        questions=[question(qid) for qid in ("scaduta", "rifatta", "nuova", "anticipata", "rinviata", "attesa")],
+        answers=[
+            attempt("scaduta", "01", "corretta"), attempt("scaduta", "10", "corretta"),
+            attempt("rifatta", "01", "sbagliata"), attempt("rifatta", "10", "sbagliata"), attempt("rifatta", "10", "corretta"),
+            attempt("nuova", "10", "corretta"),
+            attempt("anticipata", "08", "corretta"), attempt("anticipata", "10", "corretta"),
+            attempt("rinviata", "01", "corretta"), attempt("attesa", "01", "corretta"),
+        ]), lessons[first])
+    freeze_daily(monkeypatch, clock)
+
+    def done():
+        return api_client.get(f"{DAILY}/questions").json()["done_today"]
+
+    assert done() == 2
+    assert api_client.post(action(first, "rinviata", "postpone")).status_code == 204
+    assert api_client.post(f"/api/v1/lessons/{first}/recall/answer", json={"question_id": "attesa", "choice": 0}).status_code == 200
+    assert done() == 3
+    api_client.put(PREFERENCE, json=False)
+    assert done() == 0

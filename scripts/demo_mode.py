@@ -217,6 +217,9 @@ def _questions(lesson: str) -> None:
                      evaluation="Buona, ma manca un esempio concreto.")
         elif index % 4 == 1:
             answered(quiz, "La prima alternativa", "corretta", 1)
+        else:  # due corrette di fila: la seconda vale 16 giorni, di nuovo in scadenza
+            answered(quiz, "La prima alternativa", "corretta", 30)
+            answered(quiz, "La prima alternativa", "corretta", 20)
     add(Type.VASTA, [unit.id for unit in units[:2]], "Descrivi le prime due unità e collegale fra loro.",
         punti=["Che cos'è la lezione", "Come si corregge il testo", "Che cosa resta legato all'audio"])
     bank.last_question_number = number

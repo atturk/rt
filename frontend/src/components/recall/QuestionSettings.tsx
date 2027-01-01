@@ -10,6 +10,7 @@ import { useRecallReviewPreference } from '@/lib/recallReviewPreference'
 import { useReviewOptions } from '@/lib/reviewPrefs'
 
 const LIMIT_ALL = 55
+const DAILY_ALL = 105
 const THRESHOLD_DEFAULT = 85
 
 /** Soglia unica di tutta l'app: vale per ogni risposta aperta, qui, nella lezione e nello Studio. */
@@ -60,6 +61,9 @@ export function QuestionSettings() {
         info="Ritrova le risposte da rivedere e i dubbi aperti sul testo." />
       <PanelSwitch id="recall-daily" label="Ripasso giornaliero" checked={daily !== false} onChange={setDaily}
         info="Apre la pagina sulle domande in scadenza, in base alle risposte che hai già dato." />
+      {daily !== false && <PanelRange id="review-massimo" label="Massimo al giorno" min={5} max={DAILY_ALL} step={5} value={options.daily || DAILY_ALL}
+        text={options.daily ? String(options.daily) : 'Nessuno'} onChange={value => setOptions({ daily: value >= DAILY_ALL ? 0 : value })}
+        info="Solo per le domande in scadenza. In una lezione, in un'unità o scegliendole dai filtri ripassi quanto vuoi." />}
     </PanelSection>
     <PanelSection title="Risposte">
       <PanelChoice label="Valutazione" testId="review-valutazione" value={options.later ? 'fine' : 'subito'} options={[['subito', 'Subito'], ['fine', 'Alla fine']]}

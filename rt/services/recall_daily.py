@@ -24,7 +24,9 @@ from rt.storage import fs
 
 _ENABLED_KEY = PREFIX + "recall.daily"
 _POSTPONED_KEY = "recall.daily.postponed"
-_INTERVALS = {"sbagliata": 1, "parziale": 3, "corretta": 7}
+_INTERVALS = {"sbagliata": 1, "parziale": 3}
+# Giorni dopo la prima, la seconda e le successive risposte corrette alla scadenza.
+_CORRECT_INTERVALS = (7, 16, 35)
 
 
 @dataclass(frozen=True)
@@ -32,10 +34,14 @@ class _Schedule:
     answer: RecallAnswer
     at: datetime
     outcome: RecallOutcome
+    step: int = 0
+    """Passo in _CORRECT_INTERVALS: conta solo con una risposta corretta."""
+    before_today: "_Schedule | None" = None
+    """Programma lasciato dalle risposte dei giorni scorsi, se oggi si è risposto di nuovo."""
 
     @property
     def interval_days(self) -> int:
-        return _INTERVALS[self.outcome]
+        return _CORRECT_INTERVALS[self.step] if self.outcome == "corretta" else _INTERVALS[self.outcome]
 
     @property
     def due_on(self) -> date:
@@ -70,12 +76,25 @@ def _eligible(lesson: dict) -> bool:
     return not lesson.get("is_sample") and _ready(lesson)
 
 
-def _due_items(bank: RecallBank, lesson_dir: str, today: date, *,
-               resume: str | None = None) -> dict[str, tuple[RecallQuestion, _Schedule]]:
+def _next_schedule(previous: _Schedule | None, answer: RecallAnswer, at: datetime, outcome: RecallOutcome,
+                   today: date) -> _Schedule:
+    """Una corretta allunga l'intervallo solo se la domanda era scaduta: ripetere la stessa domanda
+    poco dopo non dice che la si ricorda da settimane. Una sbagliata o parziale fa ripartire."""
+    step = 0
+    if outcome == "corretta" and previous is not None and previous.outcome == "corretta":
+        step = min(previous.step + (at.date() >= previous.due_on), len(_CORRECT_INTERVALS) - 1)
+    before_today = None
+    if previous is not None and at.date() == today:
+        before_today = previous if previous.at.date() < today else previous.before_today
+    return _Schedule(answer, at, outcome, step, before_today)
+
+
+def _schedules(bank: RecallBank, today: date, *, resume: str | None = None) -> dict[str, _Schedule]:
+    """Programma di ogni domanda, dalle sue risposte concluse in ordine di tempo."""
     questions = {q.id: q for q in bank.questions if q.status != RecallQuestionStatus.DISCARDED and not q.da_verificare}
     resumed = questions.get(resume) if resume is not None else None
     opened_at = resumed.asked_at if resumed and _is_open(resumed) else None
-    latest: dict[str, _Schedule] = {}
+    attempts: dict[str, list[tuple[datetime, RecallAnswer, RecallOutcome]]] = {}
     for answer in bank.answers:
         question = questions.get(answer.question_id)
         if question is None or (outcome := _outcome(answer, question)) is None:
@@ -89,13 +108,24 @@ def _due_items(bank: RecallBank, lesson_dir: str, today: date, *,
                 at = at.astimezone().replace(tzinfo=None)
         except (OverflowError, ValueError):
             continue
-        previous = latest.get(question.id)
-        if at.date() <= today and (previous is None or at >= previous.at):
-            latest[question.id] = _Schedule(answer, at, outcome)
-    due = {qid: schedule for qid, schedule in latest.items()
+        if at.date() <= today:
+            attempts.setdefault(question.id, []).append((at, answer, outcome))
+    latest: dict[str, _Schedule] = {}
+    for qid, given in attempts.items():
+        for at, answer, outcome in sorted(given, key=lambda attempt: attempt[0]):
+            latest[qid] = _next_schedule(latest.get(qid), answer, at, outcome, today)
+    return latest
+
+
+def _due_items(bank: RecallBank, lesson_dir: str, today: date, *, resume: str | None = None,
+               schedules: dict[str, _Schedule] | None = None) -> dict[str, tuple[RecallQuestion, _Schedule]]:
+    if schedules is None:
+        schedules = _schedules(bank, today, resume=resume)
+    due = {qid: schedule for qid, schedule in schedules.items()
            if (today - schedule.at.date()).days >= schedule.interval_days}
     if not due:
         return {}
+    questions = {q.id: q for q in bank.questions}
     blocked = pending_issue_unit_ids(lesson_dir)
     return {qid: (questions[qid], schedule) for qid, schedule in due.items()
             if not blocked.intersection(questions[qid].unit_ids)}
@@ -171,7 +201,8 @@ def _given_answers(bank: RecallBank) -> dict[str, list[RecallAnswer]]:
 def search_questions(*, visibility: str = "all", schedule: str = "all", outcome: str = "all", text: str = "") -> dict:
     """Le domande di tutte le lezioni per la pagina Domande, in una sola lettura. L'esito usa la
     soglia delle Impostazioni, come il pannello della lezione; con il ripasso giornaliero spento
-    nessuna domanda è in scadenza."""
+    nessuna domanda è in scadenza. ``done_today`` conta quelle in scadenza a cui si è già risposto
+    oggi, per il massimo al giorno: le altre risposte della giornata non contano."""
     with read_scope(require_database()) as session:
         settings = SettingRepository(session)
         enabled = settings.get(_ENABLED_KEY, True) is not False
@@ -182,6 +213,7 @@ def search_questions(*, visibility: str = "all", schedule: str = "all", outcome:
     threshold = read_config().recall.correct_threshold
     ignored = ignored_units_by_path()
     items = []
+    done_today = 0
     with fs.read_snapshot():
         for lesson in list_lessons():
             if not _eligible(lesson):
@@ -191,7 +223,11 @@ def search_questions(*, visibility: str = "all", schedule: str = "all", outcome:
             if not bank.questions:
                 continue
             repair_duplicate_ids(bank)
-            due_items = _due_items(bank, path, today) if enabled else {}
+            schedules = _schedules(bank, today) if enabled else {}
+            due_items = _due_items(bank, path, today, schedules=schedules)
+            done_today += sum(
+                before.postponed_until(postponed.get(question_key(lesson_id, qid), {})) <= today
+                for qid, scheduled in schedules.items() if (before := scheduled.before_today) is not None)
             given = _given_answers(bank)
             blocked = pending_issue_unit_ids(path)
             selection = bank.unit_selection or {}
@@ -228,7 +264,7 @@ def search_questions(*, visibility: str = "all", schedule: str = "all", outcome:
                               "excluded": bool(excluded.intersection(question.unit_ids))})
     # Prima le scadute, dalla più vecchia; il resto tiene l'ordine delle lezioni.
     items.sort(key=lambda item: (not item["due"], item["due_on"] or today))
-    return {"enabled": enabled, "items": items}
+    return {"enabled": enabled, "done_today": done_today, "items": items}
 
 
 def update_daily_question(lesson_id: int, lesson_dir: str, qid: str, *, postpone: bool = False,

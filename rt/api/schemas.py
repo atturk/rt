@@ -984,6 +984,7 @@ class DailyQuestionMatch(BaseModel):
 
 class DailyQuestionSearch(BaseModel):
     enabled: bool = Field(description="Ripasso giornaliero acceso: da spento nessuna domanda è in scadenza")
+    done_today: int = Field(0, description="Domande in scadenza a cui si è già risposto oggi, in tutte le lezioni")
     items: List[DailyQuestionMatch] = Field(description="Prima quelle in scadenza")
 
 

@@ -8,7 +8,7 @@ import { QuestionsPage, UnitQuestions } from './QuestionsPage'
 
 type Item = Record<string, unknown> & { lesson_id: number; question_id: string }
 const state = vi.hoisted(() => ({
-  items: [] as Record<string, unknown>[], preferences: {} as Record<string, unknown>, action: vi.fn(), postpone: vi.fn(), saveRules: vi.fn(),
+  items: [] as Record<string, unknown>[], doneToday: 0, preferences: {} as Record<string, unknown>, action: vi.fn(), postpone: vi.fn(), saveRules: vi.fn(),
   queue: null as unknown,
 }))
 
@@ -43,7 +43,7 @@ vi.mock('@/api/recall', async (importOriginal) => {
 vi.mock('@/api/dailyReview', () => ({
   allQuestionsKey: ['daily-review'],
   useAllQuestions: (q: string) => ({
-    data: { enabled: true, items: q ? state.items.filter(item => String(item.question_text).includes(q)) : state.items },
+    data: { enabled: true, done_today: state.doneToday, items: q ? state.items.filter(item => String(item.question_text).includes(q)) : state.items },
     isPending: false, isFetching: false, isFetchedAfterMount: true, isError: false, error: null,
     refetch: () => Promise.resolve({ data: { enabled: true, items: state.items } }),
   }),
@@ -82,6 +82,7 @@ function open(path = '/domande') {
 beforeEach(() => {
   sessionStorage.clear()
   state.preferences = {}
+  state.doneToday = 0
   state.action.mockReset()
   state.items = [
     item(1, 'due1', { due: true, seen: true, outcome: 'sbagliata', answers: 2 }), item(1, 'due2', { due: true, seen: true, outcome: 'corretta', answers: 1 }),
@@ -160,6 +161,30 @@ describe('impostazioni della pagina', () => {
     act(() => queue().onAdvance())
     fireEvent.click(screen.getByRole('button', { name: 'Continua con 1' }))
     await waitFor(() => expect(screen.getByTestId('session')).toBeInTheDocument())
+  })
+
+  it('il massimo al giorno conta le domande già fatte oggi e vale solo per quelle in scadenza', () => {
+    state.preferences['recall.ripasso'] = { daily: 5 }
+    state.doneToday = 4
+    const { unmount } = open()
+    expect(session()).toBe('1:due1 1/1')
+    click('Filtri e impostazioni')
+    expect(screen.getByRole('button', { name: 'Ripassa 1' })).toBeInTheDocument()
+    unmount()
+
+    state.doneToday = 5
+    const capped = open()
+    expect(screen.getByRole('status')).toHaveTextContent('Hai finito le domande di oggi.')
+    expect(screen.getByTestId('daily-capped')).toHaveTextContent('Ne restano 2 in scadenza.')
+    // Scegliendole dai filtri si va avanti lo stesso.
+    click('Scegli le domande')
+    click('Ripassa 2')
+    expect(session()).toBe('1:due1 1/2')
+    capped.unmount()
+    sessionStorage.clear()
+
+    open('/domande?lezioni=1')
+    expect(session()).toBe('1:new 1/1')
   })
 
   it('valutazione alla fine: le risposte avanzano e gli esiti arrivano in fondo', () => {
