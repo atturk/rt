@@ -22,9 +22,10 @@ vi.mock('@/api/studySessions', async (importOriginal) => {
 })
 vi.mock('@/api/highlights', () => ({ highlightsApi: api }))
 // Le preferenze su RT qui stanno solo nella copia locale.
-vi.mock('@/lib/preferences', async () => {
+vi.mock('@/lib/preferences', async (importOriginal) => {
   const { useState } = await import('react')
   return {
+    ...await importOriginal<typeof import('@/lib/preferences')>(),
     usePreference<T>(name: string, fallback: T) {
       // Le lezioni dei test sono tutte «da imparare»: niente pagina delle previsioni all'ingresso.
       if (name === 'study.parti-da-previsioni') fallback = false as T

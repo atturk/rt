@@ -1,4 +1,4 @@
-import { heatmapWeeks, lessonRows, segmentsLabel, studySegments, studyTotals, wrongByUnit, wrongRecallPath } from './studyOverview'
+import { heatmapWeeks, lessonRows, segmentsLabel, studySegments, studyTotals, wrongByUnit } from './studyOverview'
 import type { Lesson } from './format'
 
 const lesson = (id: number, units: number | null, learned: number, ignored = 0, learning = 0) => ({
@@ -40,9 +40,6 @@ it('ripasso mirato: una lezione con ?domande, più lezioni con le chiavi nella s
     { lesson_id: 5, question_id: 'q9', unit_id: 'u2', unit_title: 'B', lesson_title: 'L5', question_text: '', answered_at: null },
   ]
   expect(wrongByUnit(wrong).map(group => [group.unitTitle, group.keys.length])).toEqual([['A', 2], ['B', 1]])
-  const path = (ids: number[]) => `/recall/selezione/${ids.join(',')}`
-  expect(wrongRecallPath(['3:q1', '3:q2'], path)).toBe('/lezioni/3/recall?domande=q1%2Cq2')
-  expect(wrongRecallPath(['3:q1', '5:q9'], path)).toBe('/recall/selezione/3,5?domande=3%3Aq1%2C5%3Aq9')
 })
 
 it('gli stati personalizzati escono da «in apprendimento», ognuno col suo colore e senza doppi conteggi', () => {

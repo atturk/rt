@@ -182,10 +182,13 @@ def test_daily_postpone_resume_and_disable(api_client, lessons, clock, monkeypat
         (second, "2025-03-09", False), (first, "2025-03-11", True),
     ]
     opened = api_client.post(action(first, "quiz", "start")).json()
-    assert opened["status"] == "asked" and opened["correct_index"] is None
+    # Già risposta: resta «posta» finché non arriva la nuova risposta.
+    assert opened["status"] == "answered" and opened["correct_index"] is None
+    assert load_recall_bank(lessons[first]).questions[0].round_open is True
     result = api_client.post(f"/api/v1/lessons/{first}/recall/answer",
                              json={"question_id": "quiz", "choice": 0})
     assert result.json()["correct"] is True
+    assert load_recall_bank(lessons[first]).questions[0].round_open is False
     assert [row["lesson_id"] for row in items(api_client)] == [second]
     clock.current = datetime(2025, 3, 18, 12)
     assert [row["due_on"] for row in items(api_client)] == ["2025-03-09", "2025-03-18"]
@@ -236,7 +239,7 @@ def test_daily_uses_answered_copy_of_legacy_duplicate(api_client, lessons, clock
     opened = api_client.post(action(first, answered.id, "start"))
     assert opened.status_code == 200 and opened.json()["question_text"] == answered.question_text
     stored, other = load_recall_bank(path).questions
-    assert stored.status == "asked" and other.status == "pending" and other.id != stored.id
+    assert stored.status == "answered" and stored.round_open and other.status == "pending" and other.id != stored.id
 
 
 def search(client, **params):
@@ -272,12 +275,69 @@ def test_daily_question_search_and_practice(api_client, lessons, clock, monkeypa
     opened = api_client.post(action(first, "recente", "start"), params={"practice": True})
     assert opened.status_code == 200 and opened.json()["id"] == "recente"
     bank = load_recall_bank(lessons[first])
-    assert next(q for q in bank.questions if q.id == "recente").status == RecallQuestionStatus.ASKED
+    assert next(q for q in bank.questions if q.id == "recente").status == RecallQuestionStatus.ANSWERED
     assert len(bank.answers) == 1
     assert recent in search(api_client)
     assert api_client.post(action(first, "via", "start"), params={"practice": True}).status_code == 404
 
     assert api_client.post(action(second, "scaduta", "postpone")).status_code == 204
     assert search(api_client, schedule="due") == []
+    # A ripasso giornaliero spento spariscono solo le scadenze: ricerca e ripasso restano.
     api_client.put(PREFERENCE, json=False)
-    assert api_client.get(f"{DAILY}/questions").json() == {"enabled": False, "items": []}
+    answer = api_client.get(f"{DAILY}/questions").json()
+    assert answer["enabled"] is False and len(answer["items"]) == 3
+    assert not any(item["due"] for item in answer["items"])
+    assert api_client.post(action(second, "scaduta", "start")).status_code == 409
+    assert api_client.post(action(second, "scaduta", "start"), params={"practice": True}).status_code == 200
+
+
+def test_question_list_fields_threshold_and_excluded_units(api_client, lessons, clock, monkeypatch):
+    first, second = lessons
+    low = question("sotto-soglia", "mirata")
+    custom = question("caso", "personalizzata", custom_type="caso-clinico").model_copy(
+        update={"status": RecallQuestionStatus.PENDING, "unit_ids": ["1.2"]})
+    opened = question("aperta").model_copy(update={"status": RecallQuestionStatus.ASKED, "unit_ids": ["1.2"]})
+    save_recall_bank(RecallBank(
+        questions=[low, custom, opened],
+        answers=[attempt("sotto-soglia", "09", "parziale", text="Quasi", evaluation="Manca un pezzo.",
+                         correttezza=90, completezza=70, attinenza=95)],
+        unit_selection={"selected": ["1.1"], "known": ["1.1", "1.2"]},
+    ), lessons[first])
+    save_recall_bank(RecallBank(questions=[question("b")], answers=[
+        attempt("b", "01", "corretta"), attempt("b", "02", "sbagliata", text="Due")]), lessons[second])
+    freeze_daily(monkeypatch, clock)
+    assert api_client.put(f"/api/v1/lessons/{second}/study/units/1.1", json={"status": "ignorata"}).status_code < 300
+    rows = {row["question_id"]: row for row in api_client.get(f"{DAILY}/questions").json()["items"]}
+    # «Parziale» sotto la soglia (85%) conta come sbagliata, come nel pannello della lezione.
+    assert rows["sotto-soglia"]["outcome"] == "sbagliata" and rows["sotto-soglia"]["answers"] == 1
+    assert rows["caso"] | {"question_text": ""} == {
+        "lesson_id": first, "question_id": "caso", "question_text": "", "type": "caso-clinico", "unit_ids": ["1.2"],
+        "due": False, "due_on": None, "seen": False, "open": False, "outcome": None, "answers": 0, "excluded": True}
+    assert rows["aperta"]["open"] is True and rows["aperta"]["seen"] is False
+    assert rows["b"]["due_on"] == "2025-03-03" and rows["b"]["excluded"] is True and rows["b"]["answers"] == 2
+    assert rows["sotto-soglia"]["excluded"] is False
+
+
+def test_skip_keeps_previous_state(api_client, lessons):
+    first = next(iter(lessons))
+    new = question("nuova").model_copy(update={"status": RecallQuestionStatus.PENDING})
+    save_recall_bank(RecallBank(questions=[question("vecchia"), new], answers=[attempt("vecchia", "08", "corretta")]),
+                     lessons[first])
+    for qid, opened, after in (("vecchia", "answered", "answered"), ("nuova", "asked", "pending")):
+        response = api_client.post(action(first, qid, "start"), params={"practice": True})
+        assert response.json()["status"] == opened
+        assert api_client.post(f"/api/v1/lessons/{first}/recall/skip", json={"question_id": qid}).status_code == 200
+        stored = next(q for q in load_recall_bank(lessons[first]).questions if q.id == qid)
+        assert stored.status == after and stored.round_open is False
+
+
+def test_refill_only_when_asked(api_client, lessons, monkeypatch):
+    first = next(iter(lessons))
+    new = question("nuova").model_copy(update={"status": RecallQuestionStatus.PENDING})
+    save_recall_bank(RecallBank(questions=[new]), lessons[first])
+    calls = []
+    monkeypatch.setattr("rt.api.routers.recall._refill_later", lambda *args, **kwargs: calls.append(args[1].id))
+    assert api_client.post(action(first, "nuova", "start"), params={"practice": True}).status_code == 200
+    assert calls == []
+    assert api_client.post(action(first, "nuova", "start"), params={"practice": True, "refill": True}).status_code == 200
+    assert calls == ["nuova"]

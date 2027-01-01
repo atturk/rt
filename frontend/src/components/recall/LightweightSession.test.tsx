@@ -3,33 +3,19 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { BrowserRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
-import { api, ApiError } from '@/api/client'
-
-import { LightweightSession } from './LightweightSession'
+import { LightweightSession, type SessionQueue } from './LightweightSession'
+import { testQueue } from './testQueue'
 
 let mockVotesEnabled = true
 vi.mock('@/api/recallRules', () => ({ useRecallRules: () => ({ data: { votes_enabled: mockVotesEnabled } }) }))
 
-let mockSuggestions = false
-const mockGenerateMutate = vi.fn()
 const mockNextMutateAsync = vi.fn()
-const mockSubjectNextMutateAsync = vi.fn()
 const mockAnswerMutateAsync = vi.fn()
 const mockVoteMutate = vi.fn()
 const mockRegenerateMutateAsync = vi.fn()
 const mockSkipMutateAsync = vi.fn()
-const mockEndMutateAsync = vi.fn()
 const mockSeenMutateAsync = vi.fn().mockResolvedValue({})
 const mockHistoryRefetch = vi.fn()
-const mockRestoreMutate = vi.fn()
-let mockRestorableData = { asked: 0, wrong: 0 }
-let mockOverviewData: { questions: Record<string, { pending: number }> } = {
-  questions: {
-    quiz: { pending: 15 },
-    mirata: { pending: 8 },
-  },
-}
-let mockRecallQuestions: { questions: any[] } = { questions: [] }
 
 vi.mock('@/components/JobProgress', () => ({
   JobProgress: ({ label, onFinished }: { label: string; onFinished: (state: string) => void }) => (
@@ -49,6 +35,11 @@ vi.mock('@/api/hooks', () => ({
   })),
 }))
 
+vi.mock('@/api/dailyReview', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/api/dailyReview')>(),
+  useStartDailyReview: () => ({ mutateAsync: mockNextMutateAsync }),
+}))
+
 vi.mock('@/api/recall', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/recall')>()
   return {
@@ -57,28 +48,9 @@ vi.mock('@/api/recall', async (importOriginal) => {
     { id: 'query-sql', nome: 'Query SQL', icona: 'Database', custom: true, available: true },
     { id: 'codice', nome: 'Codice', icona: 'Code', custom: true, available: true }] }),
   recallKeys: { all: (id: number) => ['recall', id] },
-  useStudyLesson: () => ({ data: { suggestions: mockSuggestions } }),
-  useGenerateRecall: () => ({ mutate: mockGenerateMutate, isPending: false }),
-  useRecallOverview: vi.fn(() => ({
-    data: mockOverviewData,
-  })),
-  useRecallQuestions: vi.fn(() => ({
-    data: mockRecallQuestions,
-  })),
   useRecallHistory: vi.fn(() => ({
     data: { answers: [] },
     refetch: mockHistoryRefetch,
-  })),
-  useSubjectRecall: vi.fn(() => ({
-    data: { lessons: [] },
-  })),
-  useNextQuestion: vi.fn(() => ({
-    mutateAsync: mockNextMutateAsync,
-    isPending: false,
-  })),
-  useSubjectNext: vi.fn(() => ({
-    mutateAsync: mockSubjectNextMutateAsync,
-    isPending: false,
   })),
   useAnswerSeen: () => ({ mutateAsync: mockSeenMutateAsync }),
   useAnswer: vi.fn(() => ({
@@ -97,22 +69,6 @@ vi.mock('@/api/recall', async (importOriginal) => {
     mutateAsync: mockSkipMutateAsync,
     isPending: false,
   })),
-  useEndSession: vi.fn(() => ({
-    mutateAsync: mockEndMutateAsync,
-    isPending: false,
-  })),
-  useSubjectEnd: vi.fn(() => ({
-    mutateAsync: vi.fn(),
-    isPending: false,
-  })),
-  useRestorable: vi.fn(() => ({
-    data: mockRestorableData,
-  })),
-  useRestoreQuestions: vi.fn(() => ({
-    mutate: mockRestoreMutate,
-    isPending: false,
-    isError: false,
-  })),
 } })
 
 const sampleQuestion = {
@@ -126,83 +82,65 @@ const sampleQuestion = {
   explanation: 'Sotto 22 mEq/L.',
 }
 
-/** La sessione nel modo "unità" dello Studio (4.2.2b3). */
-function renderUnitSession(onBack = vi.fn(), onDone = vi.fn(), pending: Record<string, number> = { quiz: 2, mirata: 1 }) {
+function renderSession(overrides: Partial<SessionQueue> = {}, questionId = sampleQuestion.id) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const tree = (pending: Record<string, number>) => (
+  const queue = testQueue(overrides)
+  const view = render(
     <QueryClientProvider client={client}>
       <BrowserRouter>
-        <LightweightSession
-          lessonId={1}
-          unit={{ id: '1.2', title: 'Acidosi metabolica', pending, onBack, onDone, doneLabel: 'Unità successiva' }}
-        />
-      </BrowserRouter>
-    </QueryClientProvider>
-  )
-  const view = render(tree(pending))
-  return { onBack, onDone, updatePending: (next: Record<string, number>) => view.rerender(tree(next)) }
-}
-
-function renderSession(lessonId: number | undefined = 1, selectionIds?: number[], dailyQuestionId?: string) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return render(
-    <QueryClientProvider client={client}>
-      <BrowserRouter>
-        <LightweightSession lessonId={lessonId} selectionIds={selectionIds} dailyQuestionId={dailyQuestionId} />
+        <LightweightSession lessonId={1} questionId={questionId} queue={queue} />
       </BrowserRouter>
     </QueryClientProvider>,
   )
+  return { ...view, queue }
 }
 
 describe('LightweightSession', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockSuggestions = false
     mockVotesEnabled = true
-    mockRestorableData = { asked: 0, wrong: 0 }
-    mockOverviewData = {
-      questions: {
-        quiz: { pending: 15 },
-        mirata: { pending: 8 },
-      },
-    }
     mockNextMutateAsync.mockResolvedValue(sampleQuestion)
   })
 
-  it('mostra intestazione, chips del tipo e carica la prima domanda', async () => {
-    renderSession()
+  it('apre proprio quella domanda, con tipo, unità e posto nel ripasso e senza scelta del tipo', async () => {
+    renderSession({ practice: false, refill: true, position: 2, total: 5 })
 
-    expect(screen.getByText(/Esci/i)).toBeInTheDocument()
-    expect(screen.getByText(/23 da porre/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Mista' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Quiz' })).toBeInTheDocument()
-
-    // Domanda caricata
-    expect(await screen.findByText("Quale valore di bicarbonato definisce l'acidosi metabolica?")).toBeInTheDocument()
+    expect(await screen.findByText(sampleQuestion.question_text)).toBeInTheDocument()
+    expect(mockNextMutateAsync).toHaveBeenCalledExactlyOnceWith({ questionId: 'q100', practice: false, refill: true })
+    expect(screen.getByTestId('recall-question-meta')).toHaveTextContent(/Quiz · unità 1\.2.*2 di 5/)
+    expect(screen.queryByRole('group', { name: 'Tipo di domanda' })).toBeNull()
     expect(screen.getByText('A.')).toBeInTheDocument()
-    expect(screen.getByText('Sotto 22 mEq/L')).toBeInTheDocument()
   })
 
-  it('apre solo la domanda del calendario e torna alla lista giornaliera', async () => {
-    const post = vi.spyOn(api, 'POST').mockResolvedValue({
-      data: { ...sampleQuestion, status: 'asked', correct_index: null, explanation: null },
-      response: new Response(null, { status: 200 }),
-    } as never)
-    try {
-      renderSession(1, undefined, sampleQuestion.id)
-      expect(await screen.findByText(sampleQuestion.question_text)).toBeVisible()
-      expect(post).toHaveBeenCalledWith('/api/v1/lessons/{lesson_id}/recall/daily/{question_id}/start', {
-        params: { path: { lesson_id: 1, question_id: sampleQuestion.id } },
-      })
-      expect(mockNextMutateAsync).not.toHaveBeenCalled()
-      expect(screen.queryByRole('group', { name: 'Tipo di domanda' })).toBeNull()
-      expect(screen.getByRole('link', { name: 'Esci' })).toHaveAttribute('href', '/recall/oggi')
-      expect(screen.getByRole('button', { name: 'Torna al ripasso di oggi' })).toBeVisible()
-    } finally {
-      post.mockRestore()
-    }
+  it('«Salta» chiude la domanda sul server e la rimanda in fondo; sull’ultima è spento', async () => {
+    mockSkipMutateAsync.mockResolvedValue({ message: 'ok' })
+    const { queue, unmount } = renderSession()
+    fireEvent.click(await screen.findByRole('button', { name: 'Salta la domanda' }))
+    expect(mockSkipMutateAsync).toHaveBeenCalledWith('q100')
+    await waitFor(() => expect(queue.onSkip).toHaveBeenCalledOnce())
+    unmount()
+
+    renderSession({ hasMore: false })
+    fireEvent.click(await screen.findByRole('button', { name: /Salta la domanda/ }))
+    expect(mockSkipMutateAsync).toHaveBeenCalledOnce()
+  })
+
+  it('eliminazione e fine del ripasso le decide la pagina', async () => {
+    const { queue } = renderSession()
+    fireEvent.click(await screen.findByRole('button', { name: 'Elimina la domanda' }))
+    expect(queue.onDelete).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'Termina' }))
+    expect(queue.onEnd).toHaveBeenCalledOnce()
+  })
+
+  it('dopo la risposta si passa alla prossima, all’ultima si legge Fine', async () => {
+    mockAnswerMutateAsync.mockResolvedValue({ quiz: { correct: true, question: sampleQuestion } })
+    const { queue } = renderSession({ hasMore: false })
+    fireEvent.click((await screen.findByText('Sotto 22 mEq/L')).closest('button')!)
+    fireEvent.click(await screen.findByRole('button', { name: 'Fine' }))
+    expect(queue.onAdvance).toHaveBeenCalledOnce()
+    expect(queue.onReviewed).toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Salta la domanda' })).not.toBeInTheDocument()
   })
 
   it('risposta aperta: aspetta la valutazione e mostra l’esito del valutatore', async () => {
@@ -390,191 +328,11 @@ describe('LightweightSession', () => {
     expect(await screen.findByRole('button', { name: 'Rigenerazione della domanda' })).toBeInTheDocument()
   })
 
-  it('salta la domanda al clic su Salta', async () => {
-    mockSkipMutateAsync.mockResolvedValue({ message: 'ok' })
-    renderSession()
-
-    await screen.findByText("Quale valore di bicarbonato definisce l'acidosi metabolica?")
-
-    const saltaBtn = screen.getByRole('button', { name: 'Salta la domanda' })
-    fireEvent.click(saltaBtn)
-
-    expect(mockSkipMutateAsync).toHaveBeenCalledWith('q100')
-    // la prossima esclude quella appena saltata
-    await waitFor(() => expect(mockNextMutateAsync).toHaveBeenLastCalledWith({ qtype: 'quiz', excludeId: 'q100' }))
-  })
-
-  it('modo unità: chip coi conteggi, le vaste non ci sono e "Termina" torna allo studio', async () => {
-    const { onBack } = renderUnitSession()
-    await screen.findByText("Quale valore di bicarbonato definisce l'acidosi metabolica?")
-
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Acidosi metabolica')
-    const types = screen.getByRole('group', { name: 'Tipo di domanda' })
-    expect(types).not.toHaveTextContent('Vasta')
-    expect(types.querySelector('[aria-pressed=true]')).toHaveTextContent('Mista 3')
-    expect(screen.getByRole('button', { name: 'Quiz 2' })).toBeEnabled()
-    // I tipi senza domande da porre restano spenti.
-    expect(screen.getByRole('button', { name: 'Query SQL' })).toBeDisabled()
-
-    // Prima della risposta si salta, "Prossima" non c'è ancora.
-    expect(screen.getByRole('button', { name: 'Salta la domanda' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Prossima' })).not.toBeInTheDocument()
-
-    // Termina conserva la domanda posta per riprenderla al rientro.
-    fireEvent.click(screen.getByRole('button', { name: 'Termina' }))
-    await waitFor(() => expect(onBack).toHaveBeenCalled())
-    expect(mockSkipMutateAsync).not.toHaveBeenCalled()
-  })
-
-  it('modo unità: finite le domande si va avanti nello Studio', async () => {
-    mockNextMutateAsync.mockRejectedValue(new ApiError(404, 'no_questions', 'Non ci sono domande da porre.'))
-    const { onDone } = renderUnitSession()
-    const done = await screen.findByTestId('recall-unit-done')
-    expect(done).toHaveTextContent('Unità successiva')
-    fireEvent.click(done)
-    expect(onDone).toHaveBeenCalled()
-  })
-
-  it('pool vuoto: tipo già mista non mostra "Prova mista" (4.2.2b4 F3)', async () => {
-    localStorage.setItem('rt-recall-last-type', 'mista')
-    mockNextMutateAsync.mockRejectedValue(new ApiError(404, 'no_questions', 'Non ci sono domande da porre.'))
-    renderSession(1)
-
-    expect(await screen.findByTestId('recall-empty')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Prova mista' })).not.toBeInTheDocument()
-    localStorage.clear()
-  })
-
-  it('pool vuoto: tipo diverso da mista e domande da porre > 0 mostra "Prova mista" (4.2.2b4 F3)', async () => {
-    localStorage.setItem('rt-recall-last-type', 'quiz')
-    mockNextMutateAsync.mockRejectedValue(new ApiError(404, 'no_questions', 'Non ci sono domande da porre.'))
-    renderSession(1)
-
-    expect(await screen.findByTestId('recall-empty')).toBeInTheDocument()
-    const provalink = screen.getByRole('button', { name: 'Prova mista' })
-    expect(provalink).toBeInTheDocument()
-    fireEvent.click(provalink)
-    expect(mockNextMutateAsync).toHaveBeenCalledWith({ qtype: 'mista', excludeId: undefined, unitId: undefined })
-    localStorage.clear()
-  })
-
-  it('pool vuoto con una lezione e zero da porre: Genera domande e ripescaggio che riparte (4.2.2b4 F3)', async () => {
-    mockOverviewData = { questions: {} }
-    mockRestorableData = { asked: 4, wrong: 2 }
-    mockNextMutateAsync.mockRejectedValue(new ApiError(404, 'no_questions', 'Non ci sono domande da porre.'))
-    renderSession(1)
-
-    expect(await screen.findByTestId('recall-empty')).toBeInTheDocument()
-    // Nessun "Prova mista" perché zero da porre
-    expect(screen.queryByRole('button', { name: 'Prova mista' })).not.toBeInTheDocument()
-
-    // Nessun link/pulsante Genera domande
-    expect(screen.queryByRole('link', { name: 'Genera domande' })).not.toBeInTheDocument()
-
-    // Pulsanti ripescaggio con conteggio
-    const wrongBtn = screen.getByRole('button', { name: 'Riproponi le sbagliate (2)' })
-    const askedBtn = screen.getByRole('button', { name: 'Riproponi le risposte (4)' })
-    expect(wrongBtn).toBeInTheDocument()
-    expect(askedBtn).toBeInTheDocument()
-
-    // Clic sul ripescaggio: chiama restore.mutate e riparte la sessione
-    fireEvent.click(wrongBtn)
-    expect(mockRestoreMutate).toHaveBeenCalledWith('wrong', expect.objectContaining({ onSuccess: expect.any(Function) }))
-
-    // Callback onSuccess chiama askNext
-    const { onSuccess } = mockRestoreMutate.mock.calls[0][1]
-    mockNextMutateAsync.mockResolvedValueOnce(sampleQuestion)
-    onSuccess()
-    expect(mockNextMutateAsync).toHaveBeenCalled()
-  })
-
-  it('pool vuoto con domande in attesa di verifica: mostra avviso con link ad Apri Verifica', async () => {
-    const hooksApi = await import('@/api/hooks')
-    vi.mocked(hooksApi.useIssues).mockReturnValue({
-      data: {
-        items: [{ issue: { unit_id: '1.2' }, decision: null }],
-        pending: 1,
-      },
-    } as never)
-    mockRecallQuestions = {
-      questions: [
-        { id: 'q1', type: 'quiz', status: 'pending', unit_ids: ['1.2'], question_text: 'Test question' },
-      ],
-    }
-    mockNextMutateAsync.mockRejectedValue(new ApiError(404, 'no_questions', 'Non ci sono domande da porre.'))
-    renderSession(1)
-
-    expect(await screen.findByTestId('recall-empty')).toBeInTheDocument()
-    const note = await screen.findByTestId('pending-review-note')
-    expect(note).toHaveTextContent('1 domanda in attesa della Verifica')
-    const link = screen.getByRole('link', { name: 'Apri Verifica' })
-    expect(link).toHaveAttribute('href', '/lezioni/1?panel=verifica')
-  })
-
-  it('selezione su più lezioni con pool vuoto: nessun pulsante genera né ripescaggio, solo testo (4.2.2b4 F3)', async () => {
-    mockSubjectNextMutateAsync.mockRejectedValue(new ApiError(404, 'no_questions', 'Non ci sono domande da porre.'))
-    renderSession(undefined, [1, 2])
-
-    expect(await screen.findByTestId('recall-empty')).toBeInTheDocument()
-    // Nessun link/pulsante Genera domande
-    expect(screen.queryByRole('link', { name: 'Genera domande' })).not.toBeInTheDocument()
-    // Nessun ripescaggio
-    expect(screen.queryByRole('button', { name: /Riproponi/ })).not.toBeInTheDocument()
-    // Testo che dice di generare dai rispettivi pannelli
-    expect(screen.getByText(/Non ci sono domande da porre\. Puoi generare nuove domande dai pannelli delle rispettive lezioni\./)).toBeInTheDocument()
-  })
-})
-
-it.each([false, true])('all’ultima domanda Fine mostra il finale senza next (unità: %s)', async (unit) => {
-  vi.clearAllMocks()
-  mockRestorableData = { asked: 1, wrong: 0 }
-  mockNextMutateAsync.mockResolvedValue({ ...sampleQuestion, remaining: 0 })
-  mockAnswerMutateAsync.mockResolvedValue({ quiz: { correct: true, question: sampleQuestion } })
-  if (unit) renderUnitSession()
-  else renderSession()
-  fireEvent.click((await screen.findByText('Sotto 22 mEq/L')).closest('button')!)
-  const finish = await screen.findByRole('button', { name: 'Fine' })
-  expect(screen.queryByRole('button', { name: 'Prossima' })).not.toBeInTheDocument()
-  fireEvent.click(finish)
-  expect(await screen.findByTestId('recall-empty')).toBeVisible()
-  if (unit) expect(screen.getByText('Hai finito le domande di questa unità')).toBeVisible()
-  expect(screen.getByRole('button', { name: 'Riproponi le risposte (1)' })).toBeVisible()
-  expect(mockNextMutateAsync).toHaveBeenCalledTimes(1)
-})
-
-it('il cambio tipo usa remaining della nuova domanda', async () => {
-  vi.clearAllMocks()
-  mockNextMutateAsync.mockResolvedValueOnce({ ...sampleQuestion, remaining: 0 })
-    .mockResolvedValueOnce({ ...sampleQuestion, id: 'q101', remaining: 2 })
-  mockAnswerMutateAsync.mockResolvedValue({ quiz: { correct: true, question: sampleQuestion } })
-  renderUnitSession()
-  await screen.findByText('Sotto 22 mEq/L')
-  fireEvent.click(screen.getByRole('button', { name: /^Quiz/  }))
-  await waitFor(() => expect(screen.getByTestId('recall-question')).toHaveAttribute('data-question-id', 'q101'))
-  fireEvent.click(screen.getByText('Sotto 22 mEq/L').closest('button')!)
-  expect(await screen.findByRole('button', { name: 'Prossima' })).toBeVisible()
-})
-
-it('finite le domande dell’unità: Genera consigliato riprende da solo', async () => {
-  mockSuggestions = true
-  mockNextMutateAsync.mockRejectedValueOnce(new ApiError(404, 'no_questions', 'Finite'))
-  mockNextMutateAsync.mockResolvedValue(sampleQuestion)
-  mockGenerateMutate.mockImplementation((_payload, options) => options.onSuccess({ job_id: 'new-job' }))
-  const { updatePending } = renderUnitSession(undefined, undefined, {})
-  expect(await screen.findByTestId('recall-empty-generation')).toBeVisible()
-  expect(screen.queryByLabelText('Fino a')).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Genera' }))
-  expect(mockGenerateMutate).toHaveBeenCalledWith({ qtype: 'quiz', unit_ids: ['1.2'] }, expect.anything())
-  // Gli eventi live aggiornano le domande prima dell’effetto di completamento del job.
-  updatePending({ quiz: 2 })
-  fireEvent.click(screen.getByRole('button', { name: 'Genero le domande…' }))
-  expect(await screen.findByTestId('recall-question')).toHaveAttribute('data-question-id', 'q100')
-  expect(mockNextMutateAsync).toHaveBeenLastCalledWith(expect.objectContaining({ qtype: 'mista', unitId: '1.2' }))
 })
 
 it('mostra icona precedente con tooltip se la domanda è precedente', async () => {
   mockNextMutateAsync.mockResolvedValueOnce({ ...sampleQuestion, precedente: true })
-  renderUnitSession()
+  renderSession()
   expect(await screen.findByTestId('question-precedente-icon')).toBeInTheDocument()
 })
 
@@ -685,40 +443,6 @@ describe('scorciatoia di invio tastiera (⌘/Ctrl + Invio)', () => {
   })
 })
 
-it('mostra subito il box di caricamento al clic su Prossima e nasconde la domanda precedente', async () => {
-  vi.clearAllMocks()
-  let resolveSecond!: (value: typeof sampleQuestion) => void
-  const secondPromise = new Promise<typeof sampleQuestion>((resolve) => {
-    resolveSecond = resolve
-  })
-  mockNextMutateAsync
-    .mockResolvedValueOnce({ ...sampleQuestion, id: 'q100', question_text: 'Domanda iniziale di test' })
-    .mockReturnValueOnce(secondPromise)
-  mockAnswerMutateAsync.mockResolvedValue({
-    quiz: { correct: true, question: { ...sampleQuestion, correct_index: 0, explanation: 'OK.' } },
-  })
-
-  renderSession()
-
-  expect(await screen.findByText('Domanda iniziale di test')).toBeInTheDocument()
-  fireEvent.click(screen.getByText('Sotto 22 mEq/L').closest('button')!)
-
-  const nextBtn = await screen.findByRole('button', { name: 'Prossima' })
-  fireEvent.click(nextBtn)
-
-  await waitFor(() => {
-    expect(screen.getByLabelText('Caricamento della prossima domanda')).toHaveAttribute('aria-busy', 'true')
-  })
-  expect(screen.queryByText('Domanda iniziale di test')).not.toBeInTheDocument()
-  expect(screen.getByTestId('recall-loading').querySelectorAll('.rt-unit-pending > div')).toHaveLength(3)
-  expect(screen.getByRole('button', { name: 'Termina' })).toBeDisabled()
-
-  resolveSecond({ ...sampleQuestion, id: 'q101', question_text: 'Nuova domanda caricata' })
-
-  expect(await screen.findByText('Nuova domanda caricata')).toBeInTheDocument()
-  expect(screen.queryByLabelText('Caricamento della prossima domanda')).not.toBeInTheDocument()
-})
-
 it('in caso di errore di next toglie il caricamento e mostra errore con Riprova', async () => {
   vi.clearAllMocks()
   mockNextMutateAsync
@@ -734,50 +458,4 @@ it('in caso di errore di next toglie il caricamento e mostra errore con Riprova'
   fireEvent.click(screen.getByRole('button', { name: 'Riprova' }))
   expect(await screen.findByText('Domanda recuperata')).toBeInTheDocument()
   expect(screen.queryByTestId('recall-next-error')).not.toBeInTheDocument()
-})
-
-it('passa questionIds a /next quando arriva ?domande=q1,q2 e parte da mista', async () => {
-  vi.clearAllMocks()
-  window.history.replaceState({}, '', '/lezioni/1/sessione?domande=q10,q20')
-  mockNextMutateAsync
-    .mockResolvedValueOnce({ ...sampleQuestion, id: 'q10', question_text: 'Prima selezionata' })
-    .mockRejectedValueOnce(new ApiError(404, 'no_questions', 'Finite'))
-  mockAnswerMutateAsync.mockResolvedValue({ quiz: { correct: true, question: { ...sampleQuestion, id: 'q10' } } })
-
-  try {
-    renderSession()
-    expect(await screen.findByText('Prima selezionata')).toBeInTheDocument()
-    expect(mockNextMutateAsync).toHaveBeenCalledWith({
-      qtype: 'mista',
-      excludeId: undefined,
-      unitId: undefined,
-      questionIds: ['q10', 'q20'],
-    })
-
-    expect(screen.getByText('2 da porre')).toBeInTheDocument()
-    fireEvent.click(screen.getByText('Sotto 22 mEq/L').closest('button')!)
-    expect(await screen.findByText('1 da porre')).toBeInTheDocument()
-    fireEvent.click(await screen.findByRole('button', { name: 'Prossima' }))
-    expect(await screen.findByTestId('recall-empty')).toBeVisible()
-    expect(screen.getByText('Hai ripassato tutte le sbagliate')).toBeVisible()
-    expect(screen.queryByTestId('recall-empty-generation')).not.toBeInTheDocument()
-  } finally {
-    window.history.replaceState({}, '', '/')
-  }
-})
-
-it('in mista con 404 no_questions mostra lo stato vuoto con genera invece dell’errore anche se overview ha da porre', async () => {
-  vi.clearAllMocks()
-  localStorage.setItem('rt-recall-last-type', 'mista')
-  mockOverviewData = { questions: { quiz: { pending: 2 } } }
-  mockNextMutateAsync.mockRejectedValue(new ApiError(404, 'no_questions', 'Nessuna domanda pendente di questo tipo: generane altre.'))
-  try {
-    renderSession(1)
-    expect(await screen.findByTestId('recall-empty')).toBeVisible()
-    expect(screen.queryByTestId('recall-next-error')).not.toBeInTheDocument()
-    expect(screen.getByTestId('recall-empty-generation')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Genera' })).toBeVisible()
-  } finally {
-    localStorage.clear()
-  }
 })

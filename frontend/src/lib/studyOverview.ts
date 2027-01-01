@@ -166,16 +166,6 @@ export function wrongByUnit(wrong: readonly WrongQuestion[]): WrongGroup[] {
   return [...groups.values()].sort((a, b) => b.keys.length - a.keys.length || a.unitTitle.localeCompare(b.unitTitle, 'it'))
 }
 
-/** Dove va il ripasso mirato: la lezione con ?domande=id, o la selezione con le chiavi lezione:domanda. */
-export function wrongRecallPath(keys: readonly string[], selectionPath: (ids: number[]) => string): string {
-  const lessonIds = [...new Set(keys.map(key => Number(key.split(':')[0])))]
-  if (lessonIds.length === 1) {
-    const ids = keys.map(key => key.slice(key.indexOf(':') + 1))
-    return `/lezioni/${lessonIds[0]}/recall?domande=${encodeURIComponent(ids.join(','))}`
-  }
-  return `${selectionPath(lessonIds)}?domande=${encodeURIComponent(keys.join(','))}`
-}
-
 export function dayLabel(value: string): string {
   return parseDay(value).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 }

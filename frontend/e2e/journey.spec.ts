@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { expect, type Page } from '@playwright/test'
 
-import { test, apiGet, authHeaders, disableOutlineTimer, loginViaLink, openLessonDetails, scrollDocumentTo, tinyPdf, startNewLesson, uniqueAudio } from './support'
+import { test, apiGet, authHeaders, disableOutlineTimer, loginViaLink, openLessonDetails, scrollDocumentTo, tinyPdf, startNewLesson, uniqueAudio, filterReview } from './support'
 
 // RT4-F7 (aggiornato in FA9): il percorso completo di una lezione nuova solo dalla SPA, come
 // 'rt run' da terminale: accesso con il link, Nuova lezione, scaletta nella pagina della lezione,
@@ -97,8 +97,7 @@ test('percorso completo: dall\'audio al documento con le immagini, con ricarica 
   await expect.poll(async () => (await apiGet<History>(page.request, `/lessons/${lessonId}/recall/history`)).questions.length, { timeout: LONG }).toBeGreaterThan(0)
   await page.reload()
   await page.getByTestId('questions-panel').getByRole('link', { name: 'Ripassa' }).click()
-  await page.getByRole('group', { name: 'Tipo di domanda' }).getByRole('button', { name: 'Quiz', exact: true }).click()
-  await expect(page.getByTestId('recall-question')).toHaveAttribute('data-type', 'quiz')
+  await filterReview(page, 'Quiz')
   await page.getByRole('button', { name: /^A\./ }).click()
   await expect(page.getByTestId('recall-result-card')).toBeVisible()
   const askedId = (await page.getByTestId('recall-question').getAttribute('data-question-id'))!

@@ -343,6 +343,7 @@ def record_recall_answer(
         question = next((q for q in bank.questions if q.id == question_id), None)
         if question and mark_answered and question.status != RecallQuestionStatus.DISCARDED:
             question.status = RecallQuestionStatus.ANSWERED
+            question.round_open = False
 
         if answer_text.strip() == '[Non lo so]' and not is_followup:
             outcome = 'sbagliata'
@@ -382,6 +383,7 @@ def record_recall_answer(
                 target.domanda_followup = None
                 if question and mark_answered:
                     question.status = RecallQuestionStatus.ANSWERED
+                    question.round_open = False
                 save_recall_bank(bank, lesson_dir)
                 return target
 
@@ -436,6 +438,7 @@ def skip_recall_followup(lesson_dir: str, question_id: str) -> Optional[str]:
         question = next((q for q in bank.questions if q.id == question_id), None)
         if question and question.status != RecallQuestionStatus.DISCARDED:
             question.status = RecallQuestionStatus.ANSWERED
+            question.round_open = False
         for a in reversed(bank.answers):
             if a.question_id == question_id:
                 a.domanda_followup = None
@@ -448,7 +451,8 @@ def skip_recall_followup(lesson_dir: str, question_id: str) -> Optional[str]:
 def skip_recall_question(lesson_dir: str, question_id: str) -> None:
     """Riporta una domanda ASKED → PENDING dopo uno skip, così non viene persa definitivamente.
 
-    No-op se la domanda è in stato diverso da ASKED (es. già ANSWERED — non toccarla)
+    Una domanda già risposta e riaperta resta risposta: si chiude solo il giro aperto.
+    No-op se la domanda non è aperta (es. già ANSWERED — non toccarla)
     o se non esiste nel bank. Centralizzata qui così sia il daemon che il terminale
     riusano la stessa logica senza duplicarla.
     """
@@ -458,7 +462,11 @@ def skip_recall_question(lesson_dir: str, question_id: str) -> None:
             if q.id == question_id:
                 if q.status == RecallQuestionStatus.ASKED:
                     q.status = RecallQuestionStatus.PENDING
-                    save_recall_bank(bank, lesson_dir)
+                elif q.round_open:
+                    q.round_open = False
+                else:
+                    return
+                save_recall_bank(bank, lesson_dir)
                 return
 
 
@@ -1464,6 +1472,7 @@ def record_vasta_round(
             target.parte_mancante = None
             if question and mark_answered and question.status != RecallQuestionStatus.DISCARDED:
                 question.status = RecallQuestionStatus.ANSWERED
+                question.round_open = False
 
         save_recall_bank(bank, lesson_dir)
         return target

@@ -1,5 +1,17 @@
 # Novità di RT
 
+## 4.3.16b5 — 2027-01-01
+
+### Novità
+- Domande: una pagina sola, dalla barra, per tutte le domande. Prende il posto di «Ripasso di oggi» e del ripasso di lezione, selezione e unità.
+- Domande: filtro per tipo e per unità, selezione una per una che resta cambiando filtro, risposte date sotto ogni domanda; modifica, segna ed elimina dall'elenco.
+- Ripasso: elimina o modifica la domanda mentre rispondi. La conferma di eliminazione si spegne in Impostazioni › Domande.
+
+### Modifiche
+- Ripasso: «Salta» rimette la domanda in fondo; saltare una domanda già fatta non la riporta più «da porre».
+- Ripasso: «sbagliata» segue ovunque la soglia scelta in Impostazioni › Domande.
+- Impostazioni: «Ripasso giornaliero» spento toglie solo le scadenze, la pagina Domande resta.
+
 ## 4.3.16b4 — 2027-01-01
 
 ### Novità

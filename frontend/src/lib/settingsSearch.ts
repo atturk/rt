@@ -54,7 +54,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   ...group('aspetto', 'avvio-accesso', [["Avvia RT all'accesso", 'avvio automatico login', 'mac']]),
   ...group('aspetto', 'chiusura-finestra', [['Chiudendo la finestra con la X', 'background esci chiusura', 'app']]),
 
-  ...group('domande', 'ripasso', [['Ripasso giornaliero', 'ripasso di oggi scadenza'], ['Riepilogo a fine ripasso', 'riassunto']]),
+  ...group('domande', 'ripasso', [['Ripasso giornaliero', 'ripasso di oggi scadenza'], ['Riepilogo a fine ripasso', 'riassunto'], ['Conferma prima di eliminare una domanda', 'cancella popup']]),
   ...group('domande', 'vote-rules', [
     ['Usa i voti per migliorare le domande', 'pollice regole'], ['Rifornisci il pool automaticamente', 'genera'],
     ['Controlla le domande prima di salvarle', 'verifica'], ['Soglia risposta corretta', 'percentuale voto'],

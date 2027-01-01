@@ -17,13 +17,20 @@ test('riepilogo facoltativo con quiz, risposta a voce, vasta e rilettura di un p
   await expect.poll(async () => (await apiGet<Record<string, unknown>>(page.request, '/preferences'))['recall.riepilogo-finale']).toBe(true)
   expect((await page.request.put('/api/v1/preferences/study.rsvp', { headers, data: { irlen: 'menta' } })).ok()).toBe(true)
 
-  const sessionUrl = `/lezioni/${lesson.id}/sessione?domande=recall_000001,recall_000002,recall_000003`
-  await page.goto(sessionUrl)
-  const types = page.getByRole('group', { name: 'Tipo di domanda' })
+  const keys = ['recall_000001', 'recall_000002', 'recall_000003'].map(id => `${lesson.id}:${id}`)
+  await page.goto(`/domande?domande=${keys.join(',')}`)
   const question = page.getByTestId('recall-question')
   await expect(question).toBeVisible()
-  await types.getByRole('button', { name: 'Mirata', exact: true }).click()
-  await expect(question).toHaveAttribute('data-question-id', 'recall_000002')
+  // L'ordine è mescolato: «Salta» rimanda in fondo finché non tocca alla domanda voluta.
+  const reach = async (id: string) => {
+    for (let i = 0; i < 3 && await question.getAttribute('data-question-id') !== id; i++) {
+      const current = (await question.getAttribute('data-question-id'))!
+      await page.getByRole('button', { name: 'Salta la domanda' }).click()
+      await expect(question).not.toHaveAttribute('data-question-id', current)
+    }
+    await expect(question).toHaveAttribute('data-question-id', id)
+  }
+  await reach('recall_000002')
   // Il worker mock salva una risposta vocale con lo stesso percorso usato per gli allegati del bot.
   const voice = await page.request.post(`/api/v1${path}/recall/answer-voice`, {
     headers,
@@ -37,18 +44,17 @@ test('riepilogo facoltativo con quiz, risposta a voce, vasta e rilettura di un p
   const { job_id: voiceJob } = await voice.json()
   await expect.poll(async () => (await apiGet<Job>(page.request, `/jobs/${voiceJob}`)).state).toBe('succeeded')
   await page.reload()
-  await expect(question).toBeVisible()
-  await types.getByRole('button', { name: 'Mirata', exact: true }).click()
   await expect(question.getByTestId('recall-result-card')).toContainText('Risposta parziale.')
   await page.getByTestId('recall-followup-skip').click()
   await expect(page.getByTestId('recall-followup-box')).toBeHidden()
 
-  await types.getByRole('button', { name: 'Vasta', exact: true }).click()
-  await expect(question).toHaveAttribute('data-question-id', 'recall_000003')
+  await page.getByRole('button', { name: 'Prossima', exact: true }).click()
+  await expect(question).not.toHaveAttribute('data-question-id', 'recall_000002')
+  await reach('recall_000003')
   await question.getByRole('button', { name: 'Non lo so' }).click()
   await expect(question.getByTestId('vasta-final-grade')).toHaveText('Insufficiente')
 
-  await types.getByRole('button', { name: 'Quiz', exact: true }).click()
+  await page.getByRole('button', { name: 'Prossima', exact: true }).click()
   await expect(question).toHaveAttribute('data-question-id', 'recall_000001')
   await question.getByRole('button', { name: /^B\./ }).click()
   await expect(question.getByTestId('recall-result-card')).toBeVisible()
@@ -110,8 +116,5 @@ test('riepilogo facoltativo con quiz, risposta a voce, vasta e rilettura di un p
 
   await page.getByRole('button', { name: 'Termina', exact: true }).click()
   await page.getByRole('button', { name: 'Chiudi ripasso', exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`/lezioni/${lesson.id}$`))
-  const session = await apiGet<{ web: unknown; last: { state: string } }>(page.request, `${path}/recall/session`)
-  expect(session.web).toBeNull()
-  expect(session.last.state).toBe('ended')
+  await expect(page).toHaveURL('/')
 })

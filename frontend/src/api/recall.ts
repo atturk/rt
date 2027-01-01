@@ -3,6 +3,7 @@ import { useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, CSRF_COOKIE, CSRF_HEADER, readCookie, toApiError, unwrap, type Schemas } from './client'
+import { allQuestionsKey } from './dailyReview'
 import { formData } from './jobStatus'
 
 export type RecallType = string
@@ -66,6 +67,7 @@ function useRecallMutation<TVars, TData>(id: number, fn: (vars: TVars) => Promis
     mutationFn: fn,
     onSettled: () => {
       void client.invalidateQueries({ queryKey: recallKeys.all(id) })
+      void client.invalidateQueries({ queryKey: allQuestionsKey })
     },
   })
 }
@@ -158,25 +160,19 @@ export function useDeleteQuestions(id: number) {
   )
 }
 
-export function useNextQuestion(id: number) {
+/** Azioni dalla pagina Domande, dove ogni riga può essere di una lezione diversa. */
+export function useQuestionActions() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (vars: { qtype: RecallType | 'mista'; excludeId?: string; unitId?: string; questionIds?: string[] }) =>
-      unwrap(
-        api.POST('/api/v1/lessons/{lesson_id}/recall/next', {
-          params: {
-            ...path(id),
-            query: {
-              qtype: vars.qtype,
-              exclude_id: vars.excludeId,
-              unit_id: vars.unitId,
-              question_ids: vars.questionIds?.length ? vars.questionIds.join(',') : undefined,
-            },
-          },
-        }),
-      ),
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: recallKeys.overview(id) })
+    mutationFn: ({ lessonId, questionId, action }: { lessonId: number; questionId: string; action: 'delete' | 'pending' | 'asked' }): Promise<unknown> =>
+      action === 'delete'
+        ? unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/questions/delete', { params: path(lessonId), body: { question_ids: [questionId] } }))
+        : unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/questions/status', {
+          params: path(lessonId), body: { question_ids: [questionId], status: action },
+        })),
+    onSettled: (_data, _error, { lessonId }) => {
+      void client.invalidateQueries({ queryKey: recallKeys.all(lessonId) })
+      return client.invalidateQueries({ queryKey: allQuestionsKey })
     },
   })
 }
@@ -293,6 +289,7 @@ export function useVote(id: number) {
     onSettled: () => {
       void client.invalidateQueries({ queryKey: recallKeys.history(id) })
       void client.invalidateQueries({ queryKey: ['recall', id, 'questions'] })
+      void client.invalidateQueries({ queryKey: allQuestionsKey })
     },
   })
 }
@@ -340,128 +337,10 @@ export function useRegenerateComment(id: number) {
   )
 }
 
-/** Quante domande poste (e quante sbagliate) si possono riproporre. */
-export function useRestorable(id: number, enabled = true) {
-  return useQuery({
-    queryKey: [...recallKeys.all(id), 'restorable'] as const,
-    enabled,
-    queryFn: () => unwrap(api.GET('/api/v1/lessons/{lesson_id}/recall/questions/restorable', { params: path(id) })),
-  })
-}
-
-/** Rimette fra quelle da porre le domande già poste (tutte o solo quelle sbagliate). */
-export function useRestoreQuestions(id: number) {
-  return useRecallMutation(id, (scope: 'asked' | 'wrong') =>
-    unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/questions/restore', { params: path(id), body: { scope } })),
-  )
-}
-
 export function useSkip(id: number) {
   return useRecallMutation(id, (questionId: string) =>
     unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/skip', { params: path(id), body: { question_id: questionId } })),
   )
-}
-
-export type RecallSessionInfo = Schemas['RecallSessionInfo']
-export type RecallSessionState = Schemas['RecallSessionState']
-export const sessionKeys = {
-  lesson: (id: number) => ['recall', id, 'session'] as const,
-}
-
-/** Sessione in corso sulla lezione e ultima chiusa. */
-export function useRecallSession(id: number) {
-  return useQuery({
-    queryKey: sessionKeys.lesson(id),
-    queryFn: () => unwrap(api.GET('/api/v1/lessons/{lesson_id}/recall/session', { params: path(id) })),
-  })
-}
-
-export function useEndSession(id: number) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: () => unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/session/end', { params: path(id) })),
-    onSettled: () => client.invalidateQueries({ queryKey: ['recall'] }),
-  })
-}
-
-// ---------------------------------------------------------------- recall per materia
-
-export type SubjectRecall = Schemas['SubjectRecall']
-export type LessonRecallStats = Schemas['LessonRecallStats']
-export type SubjectQuestion = Schemas['SubjectQuestion']
-
-export const subjectKeys = {
-  all: ['recall-subject'] as const,
-  list: ['recall-subject', 'list'] as const,
-  one: (materia: string) => ['recall-subject', 'one', materia] as const,
-}
-
-/** Pool di ogni lezione, per materia, e sessioni per materia in corso. */
-export function useSubjectsRecall() {
-  return useQuery({
-    queryKey: subjectKeys.list,
-    queryFn: () => unwrap(api.GET('/api/v1/recall/subjects')),
-    // La classificazione (job unit_relevance) la aggiorna il canale live (liveUpdates.ts).
-  })
-}
-
-/**
- * Accoda per più lezioni il classificatore (solo unità nuove o modificate, come "Classifica")
- * o la rigenerazione del pool (come "Rigenera pool"). Il worker esegue i job di una lezione in
- * ordine: classificando e poi rigenerando, il pool usa le etichette nuove.
- */
-export function useQueueForLessons(kind: 'classify' | 'pool') {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: async (ids: number[]) => {
-      const results = await Promise.allSettled(ids.map((id) => unwrap(kind === 'classify'
-        ? api.POST('/api/v1/lessons/{lesson_id}/relevance/run', { params: path(id), body: { force: false, mock: false } })
-        : api.POST('/api/v1/lessons/{lesson_id}/recall/generate', { params: path(id), body: { mock: false, whole_set: false } }))))
-      const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
-      if (failed.length === ids.length && failed.length > 0) throw failed[0].reason
-      return { queued: ids.length - failed.length, failed: failed.length }
-    },
-    onSettled: () => void client.invalidateQueries({ queryKey: subjectKeys.all }),
-  })
-}
-
-export function useSubjectRecall(materia: string) {
-  return useQuery({
-    queryKey: subjectKeys.one(materia),
-    queryFn: () => unwrap(api.GET('/api/v1/recall/subject', { params: { query: { materia } } })),
-    enabled: !!materia,
-  })
-}
-
-/** Dopo ogni scrittura si rileggono pool e sessioni della materia (e quelle delle lezioni). */
-function useSubjectMutation<TVars, TData>(fn: (vars: TVars) => Promise<TData>) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: fn,
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: subjectKeys.all })
-      void client.invalidateQueries({ queryKey: ['recall'] })
-    },
-  })
-}
-
-export function useSubjectNext(materia: string) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (vars: { qtype: RecallType | 'mista'; exclude?: string; questions?: string }) =>
-      unwrap(api.POST('/api/v1/recall/subject/next', { params: { query: { materia, qtype: vars.qtype, exclude: vars.exclude, questions: vars.questions || undefined } } })),
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: subjectKeys.all })
-    },
-  })
-}
-
-export function useSubjectEnd(materia: string) {
-  return useSubjectMutation(() => unwrap(api.POST('/api/v1/recall/subject/end', { params: { query: { materia } } })))
-}
-
-export function useSubjectGenerate(materia: string) {
-  return useSubjectMutation(() => unwrap(api.POST('/api/v1/recall/subject/generate', { params: { query: { materia } } })))
 }
 
 export function useAnswerSeen(id: number, dailyReview = false) {

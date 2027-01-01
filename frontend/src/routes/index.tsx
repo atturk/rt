@@ -1,10 +1,11 @@
 import { lazy, Suspense, type ComponentType } from 'react'
-import { Navigate, Outlet, useLocation, useParams, type RouteObject } from 'react-router'
+import { Navigate, Outlet, useLocation, useParams, useSearchParams, type RouteObject } from 'react-router'
 
 import { Layout } from '@/components/Layout'
 import { RouteError } from '@/components/shell/RouteError'
 import { trackChunk } from '@/lib/chunkLoading'
 import { SETTINGS_REDIRECTS } from '@/lib/settings'
+import { chosenReviewPath, lessonAnswersPath, lessonsReviewPath } from '@/lib/questionPool'
 import { useTheme } from '@/lib/theme'
 import { SetupGate } from './setupGate'
 import type { Area } from './types'
@@ -48,6 +49,15 @@ function PersonalPreferences() {
 function RedirectSubjectRecall() {
   const { materia } = useParams()
   return <Navigate to={materia ? `/?materia=${encodeURIComponent(materia)}` : '/'} replace />
+}
+
+function RedirectQuestions({ answers = false }: { answers?: boolean }) {
+  const { lessonId, questionId, ids } = useParams()
+  const [params] = useSearchParams()
+  const chosen = questionId ? [questionId] : (params.get('domande') ?? '').split(',').filter(Boolean)
+  const to = lessonId && chosen.length ? chosenReviewPath(chosen.map(id => `${lessonId}:${id}`))
+    : answers ? lessonAnswersPath(Number(lessonId)) : lessonsReviewPath((ids ?? lessonId ?? '').split(',').map(Number))
+  return <Navigate to={to} replace />
 }
 
 /** Le pagine tolte della lezione aprono il pannello corrispondente; restano gli altri parametri (es. ?issue=). */
@@ -111,12 +121,14 @@ const recallArea: Area = {
     { path: 'recall/materie/:materia', element: <RedirectSubjectRecall /> },
     { path: 'recall/giorno', element: <Navigate to="/" replace /> },
     { path: 'recall/giorno/:day', element: <Navigate to="/" replace /> },
-    { path: 'recall/oggi', Component: page(recall, (m) => m.DailyReviewPage), handle: bare },
-    { path: 'recall/oggi/:lessonId/:questionId', Component: page(recall, (m) => m.DailyReviewSession), handle: bare },
-    { path: 'recall/selezione/:ids', Component: page(recall, (m) => m.LightweightSession), handle: bare },
-    { path: 'lezioni/:lessonId/recall', Component: page(recall, (m) => m.LightweightSession), handle: bare },
-    { path: 'lezioni/:lessonId/sessione', Component: page(recall, (m) => m.LightweightSession), handle: bare },
-    { path: 'lezioni/:lessonId/risposte', Component: page(recall, (m) => m.RecallAnswersPage), handle: bare },
+    { path: 'domande', Component: page(recall, (m) => m.QuestionsPage), handle: bare },
+    // Indirizzi di prima della pagina unica: segnalibri e link già salvati.
+    { path: 'recall/oggi', element: <Navigate to="/domande" replace /> },
+    { path: 'recall/oggi/:lessonId/:questionId', element: <RedirectQuestions /> },
+    { path: 'recall/selezione/:ids', element: <RedirectQuestions /> },
+    { path: 'lezioni/:lessonId/recall', element: <RedirectQuestions /> },
+    { path: 'lezioni/:lessonId/sessione', element: <RedirectQuestions /> },
+    { path: 'lezioni/:lessonId/risposte', element: <RedirectQuestions answers /> },
     { path: 'lezioni/:lessonId/recall/domande', element: <RedirectLessonPanel panel="domande" /> },
   ],
 }

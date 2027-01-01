@@ -1,15 +1,11 @@
 import { expect, type Page } from '@playwright/test'
 
-import { test, apiGet, authHeaders, loginViaLink, answerAndSee } from './support'
+import { test, apiGet, authHeaders, loginViaLink, answerAndSee, filterReview, reviewLesson } from './support'
 
-// Sessioni di ripasso (G4): il tipo resta l'ultimo usato, "Termina" chiude la sessione sul backend
-// con il riepilogo. Il recall su Telegram dall'app non c'è più (Telegram spento di predefinito):
-// restano le API, provate dai test del backend.
+// Pagina Domande: filtri, selezione che si accumula, ripasso che resta dopo la ricarica, registro
+// delle risposte ed eliminazione.
 
 type Lesson = { id: number; materia: string; phases: Record<string, string> }
-type Summary = { questions: number; answered: number }
-type SessionInfo = { id: number; state: string; summary?: Summary | null }
-type SessionState = { web: SessionInfo | null; last: SessionInfo | null }
 type Overview = { questions: Record<string, Record<string, number>> }
 
 async function openSession(page: Page) {
@@ -17,43 +13,68 @@ async function openSession(page: Page) {
   const lessons = await apiGet<Lesson[]>(page.request, '/lessons')
   const lesson = lessons.find((l) => l.materia === 'BIOCHIMICA' && l.phases.rewrite === 'VALID')!
   const overview = await apiGet<Overview>(page.request, `/lessons/${lesson.id}/recall`)
-  if (!(overview.questions.quiz?.pending ?? 0)) {
+  if ((overview.questions.quiz?.pending ?? 0) < 3) {
     const res = await page.request.post(`/api/v1/lessons/${lesson.id}/recall/generate`, { headers: authHeaders(), data: { qtype: 'quiz', mock: true } })
     expect(res.ok(), await res.text()).toBeTruthy()
-    await expect.poll(async () => (await apiGet<Overview>(page.request, `/lessons/${lesson.id}/recall`)).questions.quiz?.pending ?? 0, { timeout: 30_000 }).toBeGreaterThan(0)
+    await expect.poll(async () => (await apiGet<Overview>(page.request, `/lessons/${lesson.id}/recall`)).questions.quiz?.pending ?? 0, { timeout: 30_000 }).toBeGreaterThan(overview.questions.quiz?.pending ?? 0)
   }
-  await page.goto(`/lezioni/${lesson.id}/sessione`)
+  await reviewLesson(page, lesson.id)
   return lesson
 }
 
-async function sessionState(page: Page, lessonId: number) {
-  return apiGet<SessionState>(page.request, `/lessons/${lessonId}/recall/session`)
-}
-
-test('tipo di domanda: resta l\'ultimo usato dopo la ricarica', async ({ page }) => {
-  await openSession(page)
-  const types = page.getByRole('group', { name: 'Tipo di domanda' })
-  await types.getByRole('button', { name: 'Vasta', exact: true }).click()
-  await expect(types.getByRole('button', { name: 'Vasta', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await page.reload()
-  await expect(page.getByRole('group', { name: 'Tipo di domanda' }).getByRole('button', { name: 'Vasta', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('group', { name: 'Tipo di domanda' }).getByRole('button', { name: 'Quiz', exact: true }).click()
-})
-
-test('termina: la sessione si chiude sul backend con il riepilogo e si torna alla lezione', async ({ page }) => {
+test('ripasso scelto dai filtri: resta dopo la ricarica, Termina torna alla lezione', async ({ page }) => {
   const lesson = await openSession(page)
-  await page.getByRole('group', { name: 'Tipo di domanda' }).getByRole('button', { name: 'Quiz', exact: true }).click()
-  // Il clic sull'alternativa è già la risposta (4.2.2b3): non c'è più "Rispondi" nel quiz.
+  await filterReview(page, 'Quiz')
+  const question = page.getByTestId('recall-question')
+  const id = (await question.getAttribute('data-question-id'))!
+  await page.reload()
+  await expect(question).toHaveAttribute('data-question-id', id)
+  // Anche cambiando pagina e tornando dalla barra.
+  await page.getByRole('navigation', { name: 'Navigazione' }).getByRole('link', { name: 'Calendario' }).click()
+  await page.getByRole('navigation', { name: 'Navigazione' }).getByRole('link', { name: 'Domande' }).click()
+  await expect(question).toHaveAttribute('data-question-id', id)
+
+  await reviewLesson(page, lesson.id, 'Quiz')
   await page.getByRole('button', { name: /^A\./ }).click()
   await expect(page.getByTestId('recall-result-card')).toBeVisible()
-  await expect.poll(async () => (await sessionState(page, lesson.id)).web?.state).toBe('active')
-
   await page.getByRole('button', { name: 'Termina' }).click()
   await expect(page).toHaveURL(new RegExp(`/lezioni/${lesson.id}$`))
-  const state = await sessionState(page, lesson.id)
-  expect(state.web).toBeNull()
-  expect(state.last?.state).toBe('ended')
-  expect(state.last?.summary?.answered).toBeGreaterThanOrEqual(1)
+})
+
+test('selezione fra filtri diversi, registro delle risposte ed eliminazione con conferma', async ({ page }) => {
+  const lesson = await openSession(page)
+  const questions = (await bank(page, lesson.id)).questions
+  await answerAndSee(page.request, lesson.id, questions[0].id)
+  await page.goto(`/domande?lezioni=${lesson.id}&mostra=risposte`)
+  const results = page.getByTestId('question-results')
+  const seen = results.locator(`[data-question="${lesson.id}:${questions[0].id}"]`)
+  await seen.getByRole('button', { name: /^Risposte date/ }).click()
+  await expect(seen.getByTestId('answer-row').first()).toContainText('Non lo so')
+
+  const search = page.getByLabel('Cerca domande')
+  const top = (await search.boundingBox())!.y
+  await page.getByRole('button', { name: 'Seleziona domande' }).click()
+  expect((await search.boundingBox())!.y).toBe(top)
+  await seen.getByRole('checkbox').click()
+  await page.getByRole('radio', { name: 'Da porre', exact: true }).click()
+  await expect(seen).toHaveCount(0)
+  const other = results.getByRole('listitem').first()
+  const otherKey = (await other.getAttribute('data-question'))!
+  await other.getByRole('checkbox').click()
+  await expect(page.getByTestId('question-pool-count')).toHaveText('2 scelte')
+  await page.getByTestId('question-review-start').click()
+  await expect(page.getByTestId('recall-question-meta')).toContainText('1 di 2')
+
+  // Dal ripasso si elimina la domanda aperta: la conferma può chiudersi senza fare niente.
+  const open = (await page.getByTestId('recall-question').getAttribute('data-question-id'))!
+  await page.getByRole('button', { name: 'Elimina la domanda' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Annulla' }).click()
+  await expect(page.getByTestId('recall-question')).toHaveAttribute('data-question-id', open)
+  await page.getByRole('button', { name: 'Elimina la domanda' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Elimina', exact: true }).click()
+  await expect(page.getByTestId('recall-question')).not.toHaveAttribute('data-question-id', open)
+  await expect.poll(async () => (await bank(page, lesson.id)).questions.some((q) => q.id === open)).toBe(false)
+  expect([`${lesson.id}:${questions[0].id}`, otherKey]).toContain(`${lesson.id}:${open}`)
 })
 
 type Bank = { questions: { id: string; status: string; question_text: string; type: string }[] }

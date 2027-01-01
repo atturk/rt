@@ -34,7 +34,9 @@ Qui configuri come nascono le domande. Come si usano lo trovi in [Domande](/guid
 
 ### Ripasso
 
+- **Ripasso giornaliero**: la pagina Domande parte da quelle in scadenza. Spento, le scadenze spariscono e le domande le scegli tu.
 - **Riepilogo a fine ripasso**: accendilo per ritrovare le risposte da rivedere e i dubbi sul testo. È spento all'inizio.
+- **Conferma prima di eliminare una domanda**: spegnila per eliminare con un clic.
 
 ### Regole imparate dai tuoi voti
 

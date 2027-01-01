@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -15,7 +15,6 @@ const mockDeleteMutate = vi.fn()
 const mockSelectUnitsMutate = vi.fn()
 const mockStatusMutate = vi.fn()
 const mockBatchStatusMutate = vi.fn()
-const mockBatchStatusMutateAsync = vi.fn().mockResolvedValue({ updated: 2 })
 const mockEditMutate = vi.fn()
 
 vi.mock('@/api/recall', async (importOriginal) => {
@@ -175,7 +174,6 @@ vi.mock('@/api/recall', async (importOriginal) => {
     useQuestionStatus: vi.fn(() => ({ mutate: mockStatusMutate, isPending: false, isError: false })),
     useBatchQuestionStatus: vi.fn(() => ({
       mutate: mockBatchStatusMutate,
-      mutateAsync: mockBatchStatusMutateAsync,
       isPending: false,
       isError: false,
     })),
@@ -215,7 +213,7 @@ function renderPanel(props: React.ComponentProps<typeof QuestionsPanel> = { less
       <MemoryRouter initialEntries={['/lezioni/1?panel=domande']}>
         <Routes>
           <Route path="/lezioni/:lessonId" element={<QuestionsPanel {...props} />} />
-          <Route path="/lezioni/:lessonId/sessione" element={<div data-testid="session-route">Sessione</div>} />
+          <Route path="/domande" element={<div data-testid="session-route">Sessione</div>} />
           <Route path="/lezioni/:lessonId/risposte" element={<div data-testid="answers-route">Risposte</div>} />
         </Routes>
       </MemoryRouter>
@@ -264,7 +262,7 @@ describe('QuestionsPanel', () => {
 
     expect(screen.getByText(/2 domande da porre/i)).toBeInTheDocument()
     expect(screen.getByText(/Ultimo ripasso/i)).toHaveTextContent(/Ultimo ripasso: .+ · Mirata/)
-    expect(screen.getByRole('link', { name: /Ripassa/i })).toHaveAttribute('href', '/lezioni/1/sessione')
+    expect(screen.getByRole('link', { name: /Ripassa/i })).toHaveAttribute('href', '/domande?lezioni=1')
 
     expect(screen.queryByRole('button', { name: /Mostra solo quiz/i })).not.toBeInTheDocument()
     expect(screen.queryByTestId('questions-restore')).not.toBeInTheDocument()
@@ -446,11 +444,8 @@ describe('QuestionsPanel', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Elimina' }))
     expect(mockDeleteMutate).toHaveBeenCalledWith(['q1', 'q3'], expect.any(Object))
 
-    // Ripassa solo queste: segna da porre e naviga con ?domande=
+    // Ripassa solo queste: apre la pagina Domande senza cambiare lo stato.
     fireEvent.click(screen.getByTestId('batch-review-selected'))
-    await waitFor(() =>
-      expect(mockBatchStatusMutateAsync).toHaveBeenCalledWith({ questionIds: ['q1', 'q3'], status: 'pending' }),
-    )
     expect(await screen.findByTestId('session-route')).toBeInTheDocument()
   })
 
@@ -495,6 +490,8 @@ describe('QuestionsPanel', () => {
 
     const deleteBtn = screen.getByRole('menuitem', { name: /Elimina/i })
     fireEvent.click(deleteBtn)
+    expect(mockDeleteMutate).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Eliminare la domanda?' })).getByRole('button', { name: 'Elimina' }))
 
     expect(mockDeleteMutate).toHaveBeenCalledWith(['q1'])
   })

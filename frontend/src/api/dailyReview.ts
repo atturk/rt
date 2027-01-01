@@ -1,33 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from './client'
 
-const dailyKey = ['daily-review'] as const
+export const allQuestionsKey = ['daily-review'] as const
 const questionParams = (lessonId: number, questionId: string) => ({
   path: { lesson_id: lessonId, question_id: questionId },
 })
 
-export function useDailyReview(materia: string) {
+/** Le domande di tutte le lezioni, o solo quelle che contengono le parole cercate. */
+export function useAllQuestions(q: string, enabled: boolean) {
   return useQuery({
-    queryKey: [...dailyKey, materia],
-    refetchOnMount: 'always',
-    queryFn: () => unwrap(api.GET('/api/v1/recall/daily', { params: { query: { materia: materia || undefined } } })),
-  })
-}
-
-export type DailyQuestionFilters = {
-  visibility: 'seen' | 'unseen' | 'all'
-  schedule: 'due' | 'all'
-  outcome: 'sbagliata' | 'corretta' | 'all'
-  q: string
-}
-
-/** Domande di tutte le lezioni che corrispondono ai filtri, in una sola richiesta. */
-export function useDailyQuestions(filters: DailyQuestionFilters, enabled: boolean) {
-  return useQuery({
-    queryKey: [...dailyKey, 'questions', filters],
+    queryKey: [...allQuestionsKey, 'questions', q],
     enabled,
     refetchOnMount: 'always',
-    queryFn: ({ signal }) => unwrap(api.GET('/api/v1/recall/daily/questions', { params: { query: filters }, signal })),
+    queryFn: ({ signal }) => unwrap(api.GET('/api/v1/recall/daily/questions', {
+      params: { query: { visibility: 'all', schedule: 'all', outcome: 'all', q } }, signal,
+    })),
   })
 }
 
@@ -38,15 +25,18 @@ export function usePostponeDailyReview() {
       unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/daily/{question_id}/postpone', {
         params: questionParams(lessonId, questionId),
       })),
-    onSettled: () => client.invalidateQueries({ queryKey: dailyKey }),
+    onSettled: () => client.invalidateQueries({ queryKey: allQuestionsKey }),
   })
 }
 
 export function useStartDailyReview(lessonId: number) {
   return useMutation({
-    mutationFn: ({ questionId, practice }: { questionId: string; practice?: boolean }) =>
+    mutationFn: ({ questionId, practice, refill }: { questionId: string; practice?: boolean; refill?: boolean }) =>
       unwrap(api.POST('/api/v1/lessons/{lesson_id}/recall/daily/{question_id}/start', {
-        params: { ...questionParams(lessonId, questionId), ...(practice ? { query: { practice } } : {}) },
+        params: {
+          ...questionParams(lessonId, questionId),
+          query: { ...(practice ? { practice } : {}), ...(refill ? { refill } : {}) },
+        },
       })),
   })
 }

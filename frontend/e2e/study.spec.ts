@@ -160,9 +160,9 @@ test('Studio di una lezione dalla pagina della lezione: lettura, domande generat
   const quiz = page.getByTestId('study-unit-questions-btn')
   await expect(quiz).toBeVisible()
   await quiz.click()
-  // La sessione dell'unità: chip per tipo, ritorno al testo dall'icona in alto a destra.
+  // Le domande dell'unità: senza vaste, ritorno al testo dalla freccia in alto.
   await expect(page.getByTestId('recall-session-page')).toBeVisible()
-  await expect(page.getByRole('group', { name: 'Tipo di domanda' }).getByRole('button', { name: 'Vasta', exact: true })).toHaveCount(0)
+  await expect(page.getByTestId('recall-question')).not.toHaveAttribute('data-type', 'vasta')
   await page.getByRole('button', { name: 'Torna allo studio' }).first().click()
   await expect(page.getByTestId('study-text')).toBeVisible()
   await page.getByTestId('study-unit-questions-btn').click()
@@ -262,8 +262,8 @@ test('A2: altezza intestazione su Lezioni, Studio e Ripasso (desktop e 390px) e 
       return box ? Math.abs(box.height - viewport.expected) : Number.POSITIVE_INFINITY
     }).toBeLessThanOrEqual(2)
 
-    // 3. Pagina Ripasso (/lezioni/:id/sessione)
-    await page.goto(`/lezioni/${l.id}/sessione`)
+    // 3. Pagina Domande
+    await page.goto(`/domande?lezioni=${l.id}`)
     const recallHeader = page.locator('header').first()
     await expect(recallHeader).toBeVisible()
     const rBox = (await recallHeader.boundingBox())!

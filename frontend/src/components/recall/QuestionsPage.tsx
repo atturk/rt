@@ -1,0 +1,487 @@
+import { Brain, SlidersHorizontal } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+
+import { useAllQuestions, usePostponeDailyReview } from '@/api/dailyReview'
+import { useIssues, useLessons } from '@/api/hooks'
+import { useQuestionSettings } from '@/api/questionSettings'
+import { BASE_RECALL_TYPES, useQuestionActions, useRecallQuestions, useRecallTypes, useStudyLesson, type RecallType } from '@/api/recall'
+import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
+import { QuestionEditModal } from '@/components/lesson/panels/QuestionEditModal'
+import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
+import { lessonTitle } from '@/lib/format'
+import { shortDate, subjectName } from '@/lib/lessonsPage'
+import { matchesQuery } from '@/lib/lessonSearch'
+import { DAILY_REVIEW_PREFERENCE, usePreference } from '@/lib/preferences'
+import {
+  buildQueue, filterQuestions, itemKey, matchKey, presetFilters, presetFromParams, presetPool, questionKey, readSavedReview, saveReview,
+  type QuestionFilters, type QuestionPool, type QuestionPreset, type QuestionResult, type QueueItem,
+} from '@/lib/questionPool'
+import { useRecallReviewPreference } from '@/lib/recallReviewPreference'
+import { useConfirmQuestionDelete } from './DeleteQuestion'
+import { EmptyGeneration } from './EmptyGeneration'
+import { LightweightSession, RecallSessionContent, RecallSessionHeader } from './LightweightSession'
+import { QUESTION_FILTERS_ID, QuestionFiltersContent, QuestionFiltersPanel, QuestionReviewButton, QuestionSelectionBar } from './QuestionFilters'
+import { QuestionResults, QuestionsSkeleton } from './QuestionResults'
+
+const RecallReview = lazy(() => import('./RecallReview'))
+
+const SEARCH_DELAY_MS = 180
+const DELETED_TYPE = '_deleted'
+
+type UnitReview = {
+  title: string
+  headerAction?: ReactNode
+  headerStrip?: ReactNode
+  suggestions?: boolean
+  suggestedQtype?: RecallType | null
+  onBack: () => void
+  /** Finite le domande dell'unità: avanti nello Studio (unità o lezione successiva). */
+  onDone?: () => void
+  doneLabel?: string
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/** Domande da porre della lezione ferme finché la Verifica della loro unità non è chiusa. */
+function PendingReviewNote({ lessonId }: { lessonId: number }) {
+  const issues = useIssues(lessonId)
+  const units = new Set((issues.data?.items ?? [])
+    // Come il server e il pannello Domande: le segnalazioni ASR non bloccano le domande.
+    .filter(item => (!item.decision || item.needs_reconfirmation) && !String((item.issue as { type?: string })?.type ?? '').startsWith('ERR_ASR'))
+    .map(item => String((item.issue as { unit_id?: string })?.unit_id || ''))
+    .filter(Boolean))
+  const questions = useRecallQuestions(lessonId, false, units.size > 0)
+  const count = (questions.data?.questions ?? [])
+    .filter(question => (question.status === 'pending' || question.status === 'asked') && question.unit_ids.some(unit => units.has(unit))).length
+  if (!units.size || !count) return null
+  return (
+    <p className="mt-2 text-meta text-muted-foreground" data-testid="pending-review-note">
+      {plural(count, 'domanda', 'domande')} in attesa della Verifica{' · '}
+      <Link to={`/lezioni/${lessonId}?panel=verifica`} className="font-semibold text-link hover:underline">Apri Verifica</Link>
+    </p>
+  )
+}
+
+/**
+ * La pagina di tutte le domande: ripasso una domanda alla volta, filtri, selezione e registro.
+ * La usano la barra, la lezione, le selezioni e lo Studio (con `unit`).
+ */
+function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scope: string; unit?: UnitReview }) {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [dailyEnabled] = usePreference(DAILY_REVIEW_PREFERENCE, true)
+  const [reviewEnabled] = useRecallReviewPreference()
+  // Aprendo un indirizzo a mano la voce è sempre «default»: conta anche da dove si parte.
+  const entry = `${location.key} ${JSON.stringify(preset)}`
+  const [saved] = useState(() => {
+    const review = readSavedReview(scope)
+    if (!review) return null
+    // La barra e lo Studio riprendono le domande scelte; una lezione riparte, salvo ricaricando la pagina.
+    const resumes = preset.kind === 'due' || unit ? review.pool.kind === 'custom' : review.entry === entry
+    return resumes ? review : null
+  })
+  const [pool, setPool] = useState<QuestionPool | null>(saved?.pool ?? null)
+  const [filters, setFilters] = useState<QuestionFilters>(saved?.filters ?? (() => presetFilters(preset)))
+  const [selected, setSelected] = useState<string[] | null>(saved ? saved.selected : preset.kind === 'chosen' ? preset.keys : null)
+  const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set(saved?.reviewed))
+  /** Filtri e selezione all'apertura: chiudendo senza cambiare niente il ripasso resta com'è. */
+  const [opened, setOpened] = useState<{ filters: QuestionFilters; selected: string[] | null } | null>(
+    () => preset.kind === 'lessons' && preset.answers ? { filters, selected } : null)
+  const filtersOpen = opened !== null
+  const [turn, setTurn] = useState(0)
+  const [evaluationLocked, setEvaluationLocked] = useState(false)
+  const [answerComplete, setAnswerComplete] = useState(false)
+  const [summaryOpen, setSummaryOpen] = useState(false)
+  const [summarySeen, setSummarySeen] = useState(false)
+  const [editing, setEditing] = useState<QuestionResult | null>(null)
+  const [query, setQuery] = useState(filters.question.trim())
+  const trigger = useRef<HTMLButtonElement>(null)
+
+  const finished = pool !== null && pool.queue.length === 0
+  const questions = useAllQuestions('', filtersOpen || !pool || finished)
+  const lessons = useLessons()
+  const text = filters.question.trim()
+  const search = useAllQuestions(query, filtersOpen && query !== '')
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(text), SEARCH_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [text])
+  const postpone = usePostponeDailyReview()
+  const actions = useQuestionActions()
+  const { confirmDelete, deleteDialog } = useConfirmQuestionDelete()
+  const settings = useQuestionSettings()
+
+  const lessonList = useMemo(() => lessons.data ?? [], [lessons.data])
+  const lessonById = useMemo(() => new Map(lessonList.map(lesson => [lesson.id, lesson])), [lessonList])
+  const items = useMemo(() => questions.data?.items ?? [], [questions.data])
+
+  // Le prime domande si scelgono una volta sola, sui dati appena letti: una risposta non le rimescola.
+  if (!pool && questions.data && questions.isFetchedAfterMount && lessons.data) setPool(presetPool(preset, items, lessonList))
+
+  const saveable = pool && pool.kind !== 'due' && pool.queue.length > 0
+  useEffect(() => {
+    if (!pool || filtersOpen) return
+    saveReview(scope, saveable ? { entry, pool, filters, selected, reviewed: [...reviewed] } : null)
+  }, [scope, pool, saveable, filters, selected, reviewed, filtersOpen, entry])
+
+  // ---------------------------------------------------------------- filtri
+
+  const scopedLessons = lessonList.filter(lesson =>
+    (filters.lessonIds.length ? filters.lessonIds.includes(lesson.id) : filters.lesson.trim() !== '' && matchesQuery(lesson, filters.lesson)))
+  const unitLesson = scopedLessons.length === 1 ? scopedLessons[0].id : null
+  const study = useStudyLesson(filtersOpen ? unitLesson : null)
+  const textKeys = useMemo(() => text && search.data ? new Set(search.data.items.map(matchKey)) : null, [text, search.data])
+  const results = useMemo(() => filtersOpen ? filterQuestions(items, lessonList, filters, textKeys) : [],
+    [filtersOpen, items, lessonList, filters, textKeys])
+  const searching = text !== '' && (text !== query || search.isPending)
+  const pending = questions.isPending || lessons.isPending || (searching && !search.isError)
+  const error = questions.error || lessons.error || (text ? search.error : null)
+  const known = useMemo(() => new Set(items.map(matchKey)), [items])
+  const selectedKeys = useMemo(() => new Set((selected ?? []).filter(key => known.has(key))), [selected, known])
+  const resultKeys = results.map(matchKey)
+  const target = selected ? [...selectedKeys] : pending || error ? [] : resultKeys
+
+  const types = settings.data?.types ?? []
+  const typeName = (id: string) => BASE_RECALL_TYPES.find(type => type.id === id)?.nome ?? types.find(type => type.id === id)?.nome ?? 'Tipo eliminato'
+  const typeCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    if (filtersOpen) for (const item of filterQuestions(items, lessonList, { ...filters, types: [] }, textKeys)) counts.set(item.type, (counts.get(item.type) ?? 0) + 1)
+    return counts
+  }, [filtersOpen, items, lessonList, filters, textKeys])
+  const typeOption = (id: string) => ({ value: id, label: typeName(id), count: typeCounts.get(id) ?? 0 })
+  const deletedTypes = [...new Set(items.map(item => item.type))].filter(id => id === DELETED_TYPE || (settings.data && typeName(id) === 'Tipo eliminato'))
+  const typeGroups = [BASE_RECALL_TYPES.map(type => typeOption(type.id)), [...types.map(type => typeOption(type.id)), ...deletedTypes.map(typeOption)]]
+    .filter(group => group.length > 0)
+
+  const openFilters = (change: Partial<QuestionFilters> = {}) => {
+    const next = {
+      filters: { ...filters, ...change },
+      // Di un ripasso scelto a mano restano spuntate le domande ancora da fare.
+      selected: selected && pool?.queue.length ? pool.queue.map(itemKey) : null,
+    }
+    setFilters(next.filters)
+    setSelected(next.selected)
+    setOpened(next)
+  }
+
+  const closePanel = () => {
+    setOpened(null)
+    trigger.current?.focus()
+  }
+
+  const startPool = (matches: Parameters<typeof buildQueue>[0]) => {
+    const current = pool?.queue[0]
+    let queue = buildQueue(matches)
+    // La domanda aperta resta davanti se è fra le scelte; se ha già avuto risposta è finita.
+    const open = current && queue.find(item => itemKey(item) === itemKey(current))
+    if (open) {
+      const rest = queue.filter(item => item !== open)
+      queue = answerComplete ? rest : [{ ...current }, ...rest]
+    }
+    if (!open || answerComplete) {
+      setTurn(previous => previous + 1)
+      setAnswerComplete(false)
+      setEvaluationLocked(false)
+    }
+    setPool({ kind: 'custom', position: 1, queue })
+    setReviewed(new Set())
+    setSummarySeen(false)
+    postpone.reset()
+  }
+
+  const applyFilters = () => {
+    const keys = new Set(target)
+    startPool(items.filter(item => keys.has(matchKey(item))))
+    closePanel()
+  }
+
+  const closeFilters = () => {
+    if (!opened) return
+    const changed = JSON.stringify({ filters, selected }) !== JSON.stringify(opened)
+    if (changed && target.length > 0) return applyFilters()
+    setFilters(opened.filters)
+    setSelected(opened.selected)
+    closePanel()
+  }
+
+  const changeFilters = (next: QuestionFilters) => {
+    // I numeri delle unità valgono dentro una lezione sola.
+    const scoped = next.lessonIds.length === 1 || (!next.lessonIds.length && next.lesson === filters.lesson && unitLesson !== null)
+    setFilters(scoped ? next : { ...next, unit: '' })
+  }
+
+  const allSelected = resultKeys.length > 0 && resultKeys.every(key => selectedKeys.has(key))
+  const toggleAll = () => {
+    const shown = new Set(resultKeys)
+    setSelected(allSelected
+      ? [...selectedKeys].filter(key => !shown.has(key))
+      : [...new Set([...selectedKeys, ...resultKeys])])
+  }
+
+  const retry = () => {
+    if (lessons.isError) void lessons.refetch()
+    if (questions.isError) void questions.refetch()
+    if (search.isError) void search.refetch()
+  }
+
+  // ---------------------------------------------------------------- ripasso
+
+  const current: QueueItem | undefined = pool?.queue[0]
+  const updateQueue = (change: (queue: QueueItem[]) => QueueItem[], step = 0) => {
+    setPool(previous => previous && { ...previous, queue: change(previous.queue), position: previous.position + step })
+    setTurn(previous => previous + 1)
+    setAnswerComplete(false)
+    setEvaluationLocked(false)
+  }
+  const without = (key: string) => (queue: QueueItem[]) => queue.filter(item => itemKey(item) !== key)
+
+  const deleteQuestion = (lessonId: number, questionId: string) => confirmDelete(1, () => {
+    actions.mutate({ lessonId, questionId, action: 'delete' }, {
+      onSuccess: () => {
+        const key = questionKey(lessonId, questionId)
+        setSelected(previous => previous && previous.filter(item => item !== key))
+        if (current && itemKey(current) === key) updateQueue(without(key))
+        else setPool(previous => previous && { ...previous, queue: without(key)(previous.queue) })
+      },
+    })
+  })
+
+  const reviewedByLesson = useMemo(() => {
+    const map = new Map<number, Set<string>>()
+    for (const key of reviewed) {
+      const split = key.indexOf(':')
+      const lessonId = Number(key.slice(0, split))
+      map.set(lessonId, (map.get(lessonId) ?? new Set()).add(key.slice(split + 1)))
+    }
+    return map
+  }, [reviewed])
+  const presetLessons = preset.kind === 'lessons' ? preset.lessonIds : preset.kind === 'unit' ? [preset.lessonId] : []
+  const singleLesson = presetLessons.length === 1 ? presetLessons[0] : null
+  const summaryLessons = [...new Set([...presetLessons, ...reviewedByLesson.keys()])]
+  const exitPath = preset.kind === 'lessons' && singleLesson ? `/lezioni/${singleLesson}` : '/'
+
+  const leave = () => {
+    saveReview(scope, null)
+    if (unit) unit.onBack()
+    else void navigate(exitPath)
+  }
+  const openSummary = () => {
+    setSummarySeen(true)
+    setSummaryOpen(true)
+  }
+  const end = () => {
+    if (reviewEnabled && summaryLessons.length) openSummary()
+    else leave()
+  }
+  const advance = (item: QueueItem) => {
+    // «Fine» apre il riepilogo; tornando al ripasso, la volta dopo chiude davvero.
+    if (pool?.queue.length === 1 && reviewEnabled && !summarySeen) openSummary()
+    else updateQueue(without(itemKey(item)), 1)
+  }
+
+  const wrongFilters: QuestionFilters = { ...presetFilters(preset), types: [], visibility: 'seen', schedule: 'all', outcome: 'sbagliata' }
+  const wrong = !finished || questions.isFetching ? [] : presetLessons.length
+    ? filterQuestions(items, lessonList, wrongFilters)
+    : items.filter(item => item.outcome === 'sbagliata' && reviewed.has(matchKey(item)))
+
+  const rebuild = async () => {
+    const { data } = await questions.refetch()
+    setReviewed(new Set())
+    setTurn(previous => previous + 1)
+    if (data) setPool(presetPool(preset, data.items, lessonList))
+  }
+
+  const lessonLabel = filters.lessonIds.length === 1
+    ? (lessonById.get(filters.lessonIds[0]) ? lessonTitle(lessonById.get(filters.lessonIds[0])!) : 'Lezione')
+    : plural(filters.lessonIds.length, 'lezione', 'lezioni')
+  const currentLesson = current && lessonById.get(current.lessonId)
+  const preparing = !pool && !error
+
+  const emptyTitle = reviewed.size || (pool && pool.position > 1)
+    ? 'Hai finito queste domande.'
+    : pool?.kind === 'due'
+      ? dailyEnabled === false ? 'Il ripasso giornaliero è disattivato.' : 'Nessuna domanda in scadenza oggi.'
+      : pool?.kind === 'pending' ? 'Nessuna domanda da porre.' : 'Nessuna domanda da ripassare.'
+
+  const screen = (
+    <div className="flex flex-1 flex-col bg-background" data-testid="recall-session-page" hidden={summaryOpen}
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || !filtersOpen || event.defaultPrevented) return
+        event.preventDefault()
+        closeFilters()
+      }}>
+      <RecallSessionHeader
+        title={unit ? unit.title : 'Domande'}
+        back={unit ? { onClick: unit.onBack, label: 'Torna allo studio' } : { to: exitPath, label: 'Esci' }}
+        strip={unit?.headerStrip}
+        actions={<>
+          {(filtersOpen ? !pending : current) && (
+            <span className="shrink-0 text-meta text-muted-foreground" data-testid="questions-count">
+              {filtersOpen ? plural(results.length, 'domanda', 'domande') : `${pool!.queue.length} da fare`}
+            </span>
+          )}
+          {unit?.headerAction}
+          <IconButton
+            ref={trigger}
+            label={filtersOpen ? 'Chiudi filtri' : 'Apri filtri'}
+            icon={SlidersHorizontal}
+            active={filtersOpen || pool?.kind === 'custom'}
+            aria-expanded={filtersOpen}
+            aria-controls={filtersOpen ? QUESTION_FILTERS_ID : undefined}
+            disabled={!filtersOpen && (evaluationLocked || postpone.isPending)}
+            onClick={filtersOpen ? closeFilters : () => openFilters()}
+          />
+        </>}
+      />
+      <div className="flex flex-1 flex-col md:flex-row">
+        {filtersOpen && (
+          <QuestionFiltersPanel onClose={closeFilters}
+            onReset={() => { setFilters(presetFilters({ kind: 'chosen', keys: [] })); setSelected(null) }}
+            toolbar={<QuestionSelectionBar active={selected !== null} count={selectedKeys.size} allSelected={allSelected} hasResults={results.length > 0}
+              onToggle={() => setSelected(selected ? null : [])} onSelectAll={toggleAll} />}
+            footer={<QuestionReviewButton count={target.length} onClick={applyFilters} />}>
+            <QuestionFiltersContent filters={filters} onChange={changeFilters} lessonLabel={lessonLabel} types={typeGroups}
+              units={(unitLesson !== null && study.data?.units || []).map(item => ({ id: item.id, label: `${item.id} ${item.title}` }))} />
+          </QuestionFiltersPanel>
+        )}
+        <RecallSessionContent>
+          <ActionErrorAlert error={error} onDismiss={retry} dismissLabel="Riprova" />
+          <ActionErrorAlert error={actions.error} onDismiss={actions.reset} />
+          {filtersOpen && (pending && !error
+            ? <QuestionsSkeleton />
+            : (!error || results.length > 0) && (
+              <QuestionResults key={JSON.stringify(filters)} results={results} typeName={typeName} selecting={selected !== null} selected={selectedKeys}
+                busy={actions.isPending} onEdit={setEditing}
+                onToggle={key => setSelected([...(selectedKeys.has(key) ? [...selectedKeys].filter(item => item !== key) : [...selectedKeys, key])])}
+                onStatus={(question, action) => actions.mutate({ lessonId: question.lesson_id, questionId: question.question_id, action })}
+                onDelete={question => deleteQuestion(question.lesson_id, question.question_id)} />
+            ))}
+
+          <div hidden={filtersOpen}>
+            <div className="flex flex-col gap-5">
+              <ActionErrorAlert error={postpone.error} onDismiss={postpone.reset} />
+              {preparing && <QuestionsSkeleton />}
+              {current ? (
+                <LightweightSession
+                  key={`${itemKey(current)}:${turn}`}
+                  lessonId={current.lessonId}
+                  questionId={current.questionId}
+                  queue={{
+                    lessonTitle: currentLesson ? lessonTitle(currentLesson) : 'Lezione',
+                    lessonDetails: currentLesson && [subjectName(currentLesson.materia), shortDate(currentLesson.data)].filter(Boolean).join(' · '),
+                    position: pool!.position,
+                    total: pool!.position - 1 + pool!.queue.length,
+                    hasMore: pool!.queue.length > 1,
+                    postponing: postpone.isPending,
+                    deleting: actions.isPending,
+                    practice: !current.due,
+                    seen: current.seen,
+                    refill: pool!.kind === 'pending' && !unit,
+                    onAdvance: () => advance(current),
+                    onSkip: () => updateQueue(queue => [...without(itemKey(current))(queue), current]),
+                    onRemove: () => updateQueue(without(itemKey(current))),
+                    onDelete: () => deleteQuestion(current.lessonId, current.questionId),
+                    onReplace: questionId => updateQueue(queue => queue.map(item =>
+                      itemKey(item) === itemKey(current) ? { ...item, questionId, due: false, seen: false } : item)),
+                    onPostpone: current.due ? () => postpone.mutate(
+                      { lessonId: current.lessonId, questionId: current.questionId },
+                      { onSuccess: () => updateQueue(without(itemKey(current)), 1) },
+                    ) : undefined,
+                    onReviewed: () => setReviewed(previous => previous.has(itemKey(current)) ? previous : new Set(previous).add(itemKey(current))),
+                    onEnd: end,
+                    onEvaluationLock: setEvaluationLocked,
+                    onAnswerComplete: setAnswerComplete,
+                  }}
+                />
+              ) : finished && (
+                <div className="rounded-lg border bg-card p-6 text-center" data-testid="recall-empty">
+                  <Brain className="mx-auto mb-3 size-8 text-muted-foreground" aria-hidden />
+                  <p className="text-body font-semibold" role="status">{emptyTitle}</p>
+                  {singleLesson !== null && !unit && <PendingReviewNote lessonId={singleLesson} />}
+                  {singleLesson !== null && (
+                    <EmptyGeneration lessonId={singleLesson} onGenerated={() => void rebuild()}
+                      unit={unit && preset.kind === 'unit' ? { id: preset.unitId, suggestions: unit.suggestions, suggestedQtype: unit.suggestedQtype } : undefined} />
+                  )}
+                  <div className="mt-4 flex flex-wrap items-center justify-center gap-2 [&_button]:min-h-(--control-size)">
+                    {wrong.length > 0 && (
+                      <Button variant="outline" size="sm" onClick={() => { setSelected(null); startPool(wrong) }}>Ripassa le sbagliate ({wrong.length})</Button>
+                    )}
+                    <Button variant={pool?.kind === 'due' && !reviewed.size ? 'default' : 'outline'} size="sm"
+                      onClick={() => openFilters({ schedule: 'all', visibility: 'all', outcome: 'all' })}>
+                      <SlidersHorizontal aria-hidden />Scegli le domande
+                    </Button>
+                    {reviewEnabled && summaryLessons.length > 0 && (
+                      <Button variant="outline" size="sm" onClick={openSummary}>Apri il riepilogo</Button>
+                    )}
+                    {unit && <Button variant="outline" size="sm" onClick={unit.onBack}>Torna allo studio</Button>}
+                    {unit?.onDone && <Button size="sm" onClick={unit.onDone} data-testid="recall-unit-done">{unit.doneLabel ?? 'Avanti'}</Button>}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </RecallSessionContent>
+      </div>
+      {editing && (
+        <QuestionEditModal lessonId={editing.lesson_id} open onClose={() => setEditing(null)}
+          question={{ id: editing.question_id, ...questionType(editing.type) }}
+          onSaved={() => { if (current && itemKey(current) === matchKey(editing)) setTurn(previous => previous + 1) }} />
+      )}
+      {deleteDialog}
+    </div>
+  )
+
+  return (
+    <>
+      {summaryOpen && (
+        <Suspense fallback={<p role="status" className="p-4 text-body text-muted-foreground">Carico il riepilogo…</p>}>
+          <RecallReview
+            lessonIds={summaryLessons}
+            unitId={preset.kind === 'unit' ? preset.unitId : undefined}
+            questionIds={reviewedByLesson}
+            onBack={() => setSummaryOpen(false)}
+            onFinish={async () => leave()}
+            onAdvance={unit?.onDone}
+            advanceLabel={unit?.doneLabel}
+            closing={false}
+            error={null}
+            onDismissError={() => {}}
+          />
+        </Suspense>
+      )}
+      {screen}
+    </>
+  )
+}
+
+function questionType(type: string) {
+  return BASE_RECALL_TYPES.some(base => base.id === type)
+    ? { type: type as 'quiz' | 'mirata' | 'vasta', custom_type: null }
+    : { type: 'personalizzata' as const, custom_type: type === DELETED_TYPE ? null : type }
+}
+
+export function QuestionsPage() {
+  const [params] = useSearchParams()
+  const preset = presetFromParams(params)
+  return <QuestionsScreen key={JSON.stringify(preset)} preset={preset} scope="pagina" />
+}
+
+/** Ripasso di un'unità dentro lo Studio: le vaste, che prendono più unità, si aggiungono dai filtri. */
+export function UnitQuestions({ lessonId, unitId, ...unit }: UnitReview & { lessonId: number; unitId: string }) {
+  const types = useRecallTypes(lessonId)
+  if (types.isPending) {
+    return (
+      <div className="flex flex-1 flex-col bg-background" data-testid="recall-session-page">
+        <RecallSessionHeader title={unit.title} back={{ onClick: unit.onBack, label: 'Torna allo studio' }} strip={unit.headerStrip} actions={unit.headerAction} />
+        <RecallSessionContent><QuestionsSkeleton /></RecallSessionContent>
+      </div>
+    )
+  }
+  const preset: QuestionPreset = {
+    kind: 'unit', lessonId, unitId,
+    types: (types.data ?? BASE_RECALL_TYPES).map(type => type.id).filter(id => id !== 'vasta'),
+  }
+  return <QuestionsScreen key={`${lessonId}:${unitId}`} preset={preset} scope={`${lessonId}:${unitId}`} unit={unit} />
+}

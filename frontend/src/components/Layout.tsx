@@ -27,7 +27,6 @@ import { useSettings } from '@/api/settings'
 import { isSetupIncomplete } from '@/lib/setup'
 import { useUpdateNotice } from '@/components/settings/useAppUpdate'
 import { cn } from '@/lib/utils'
-import { DAILY_REVIEW_PREFERENCE, usePreference } from '@/lib/preferences'
 import { PauseAlarm } from '@/components/study/PauseAlarm'
 
 // Il riquadro di Salva/Condividi serve solo dopo un'esportazione: fuori dal JavaScript iniziale.
@@ -43,17 +42,17 @@ const ImageContextMenu = lazy(() => import('@/components/images/ImageContextMenu
 
 type Section = { to: string; label: string; icon: LucideIcon; match: (path: string) => boolean; badge?: 'jobs' | 'settings' }
 
-const DAILY_REVIEW: Section = {
-  to: '/recall/oggi',
-  label: 'Ripasso di oggi',
+const QUESTIONS: Section = {
+  to: '/domande',
+  label: 'Domande',
   icon: Brain,
-  match: (path) => /^\/recall\/oggi(\/|$)/.test(path),
+  match: (path) => /^\/domande(\/|$)/.test(path),
 }
 const LESSONS: Section = {
   to: '/',
   label: 'Lezioni',
   icon: List,
-  match: (path) => path === '/' || (!DAILY_REVIEW.match(path) && /^\/(lezioni|studio|recall|review|immagini|arricchimento)(\/|$)/.test(path)),
+  match: (path) => path === '/' || /^\/(lezioni|studio|recall|review|immagini|arricchimento)(\/|$)/.test(path),
 }
 const CALENDAR: Section = {
   to: '/calendario',
@@ -109,7 +108,6 @@ function NavItem({ section, path, side, variant }: { section: Section; path: str
 
 export function Layout() {
   useUploadGuard()
-  const [dailyReview] = usePreference(DAILY_REVIEW_PREFERENCE, true)
   // Chiede subito se c'è un convertitore di slide: il controllo dei .pptx trascinati (nella
   // finestra Nuova lezione, caricata a parte) trova già la risposta.
   useConverters()
@@ -254,7 +252,7 @@ export function Layout() {
           <div className="h-2" aria-hidden />
           <NavItem section={LESSONS} path={path} side="right" variant="rail" />
           <NavItem section={CALENDAR} path={path} side="right" variant="rail" />
-          {dailyReview !== false && <NavItem section={DAILY_REVIEW} path={path} side="right" variant="rail" />}
+          <NavItem section={QUESTIONS} path={path} side="right" variant="rail" />
           <NavItem section={ARCHIVE} path={path} side="right" variant="rail" />
           <div className="flex-1" aria-hidden />
           <Suspense fallback={null}><SupportRailButton /></Suspense>
@@ -278,7 +276,7 @@ export function Layout() {
           aria-label="Navigazione" aria-hidden={layout.active || undefined} inert={layout.active || undefined}
           className="fixed inset-x-0 bottom-0 z-50 flex min-h-16 items-center justify-around border-t bg-background pb-[max(8px,env(safe-area-inset-bottom))] pt-2 md:hidden"
         >
-          {[LESSONS, CALENDAR, DAILY_REVIEW, ARCHIVE, JOBS, SETTINGS].filter(section => section !== DAILY_REVIEW || dailyReview !== false).map((section) => (
+          {[LESSONS, CALENDAR, QUESTIONS, ARCHIVE, JOBS, SETTINGS].map((section) => (
             <NavItem key={section.to} section={section} path={path} side="top" variant="ghost" />
           ))}
         </nav>}

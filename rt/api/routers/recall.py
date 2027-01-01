@@ -452,9 +452,9 @@ def daily(_actor: Actor, materia: Optional[str] = Query(None)):
 
 
 @router.get("/recall/daily/questions", response_model=schemas.DailyQuestionSearch,
-            summary="Domande di tutte le lezioni per i filtri del ripasso di oggi")
+            summary="Domande di tutte le lezioni, con i filtri della pagina Domande")
 def daily_questions(_actor: Actor,
-                    visibility: Literal["seen", "unseen", "all"] = Query("all", description="Già viste, mai viste o tutte"),
+                    visibility: Literal["seen", "unseen", "all"] = Query("all", description="Già poste, da porre o tutte"),
                     schedule: Literal["due", "all"] = Query("all", description="Solo in scadenza o tutte"),
                     outcome: Literal["sbagliata", "corretta", "all"] = Query("all", description="Esito dell'ultima risposta"),
                     q: str = Query("", max_length=500, description="Testo nella domanda, nelle alternative o nelle tue risposte")):
@@ -465,10 +465,16 @@ def daily_questions(_actor: Actor,
 @router.post("/lessons/{lesson_id}/recall/daily/{question_id}/start", response_model=schemas.RecallQuestion,
              summary="Apri una domanda del ripasso giornaliero")
 def daily_start(lesson_id: int, question_id: str, lesson_dir: LessonDir, actor: Actor,
-                practice: bool = Query(False, description="Domanda scelta dai filtri: si apre anche se non è in scadenza")):
+                practice: bool = Query(False, description="Domanda scelta dai filtri: si apre anche se non è in scadenza"),
+                refill: bool = Query(False, description="Ripasso delle domande da porre della lezione: alla soglia accoda "
+                                                        "recall_refill, e converte le vaste di vecchio formato")):
     from rt.services.recall_daily import update_daily_question
     from rt.services.recall_service import question_resume_view
     question = update_daily_question(lesson_id, lesson_dir, question_id, practice=practice)
+    if refill:
+        from rt.services.recall_vasta_split import maybe_enqueue_vasta_split
+        maybe_enqueue_vasta_split(lesson_dir, actor=actor)
+        _refill_later(lesson_dir, question, False, actor)
     return question_resume_view(lesson_dir, question, actor)
 
 

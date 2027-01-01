@@ -970,13 +970,20 @@ class DailyQuestionMatch(BaseModel):
     lesson_id: int
     question_id: str
     question_text: str
+    type: str = Field(description="quiz, mirata, vasta o l'id del tipo personalizzato")
+    unit_ids: List[str]
     due: bool = Field(description="In scadenza oggi (rinvii compresi)")
-    seen: bool = Field(description="Già posta o già risposta almeno una volta")
-    outcome: Optional[RecallOutcome] = Field(None, description="Esito dell'ultima risposta valutata")
+    due_on: Optional[date] = Field(None, description="Giorno della scadenza, solo se in scadenza")
+    seen: bool = Field(description="Già posta: false se è ancora fra quelle da porre")
+    open: bool = Field(description="Mostrata e ancora senza risposta: il ripasso la riprende per prima")
+    outcome: Optional[Literal["corretta", "sbagliata"]] = Field(
+        None, description="Esito dell'ultima risposta con la soglia delle Impostazioni")
+    answers: int = Field(0, description="Quante risposte ha")
+    excluded: bool = Field(description="Su un'unità ignorata nello Studio o tolta dalle unità per le domande")
 
 
 class DailyQuestionSearch(BaseModel):
-    enabled: bool
+    enabled: bool = Field(description="Ripasso giornaliero acceso: da spento nessuna domanda è in scadenza")
     items: List[DailyQuestionMatch] = Field(description="Prima quelle in scadenza")
 
 

@@ -56,11 +56,15 @@ test('le pagine tolte portano a Lezioni o al pannello della lezione', async ({ p
     await expect(page).toHaveURL(new RegExp(`/lezioni/${lesson.id}\\?panel=${view}$`))
     await expect(page.locator(`[data-testid=lesson-panel][data-view=${view}]`)).toBeVisible()
   }
+  for (const [old, query] of [['sessione', `lezioni=${lesson.id}`], ['recall', `lezioni=${lesson.id}`], ['risposte', `lezioni=${lesson.id}&mostra=risposte`]]) {
+    await page.goto(`/lezioni/${lesson.id}/${old}`)
+    await expect(page).toHaveURL(`/domande?${query}`)
+  }
   await page.goto(`/lezioni/${lesson.id}/outline`)
   await expect(page).toHaveURL(new RegExp(`/lezioni/${lesson.id}$`))
 })
 
-test('barra a icone: Nuova lezione, Lezioni, Calendario, Ripasso di oggi, Archivio, Lavorazioni con il badge, Impostazioni', async ({ page }) => {
+test('barra a icone: Nuova lezione, Lezioni, Calendario, Domande, Archivio, Lavorazioni con il badge, Impostazioni', async ({ page }) => {
   await loginViaLink(page)
   const nav = page.getByRole('navigation', { name: 'Navigazione' })
   await expect(nav.getByRole('button', { name: 'Nuova lezione' })).toBeVisible()
@@ -75,9 +79,9 @@ test('barra a icone: Nuova lezione, Lezioni, Calendario, Ripasso di oggi, Archiv
   await calendar.hover()
   await expect(page.getByRole('tooltip', { name: 'Calendario' })).toBeVisible()
 
-  const review = nav.getByRole('link', { name: 'Ripasso di oggi' })
+  const review = nav.getByRole('link', { name: 'Domande' })
   await review.click()
-  await expect(page).toHaveURL(/\/recall\/oggi$/)
+  await expect(page).toHaveURL(/\/domande$/)
   await expect(review).toHaveAttribute('aria-current', 'page')
 
   const job = nav.getByRole('link', { name: 'Lavorazioni' })

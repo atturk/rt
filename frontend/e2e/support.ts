@@ -256,3 +256,18 @@ export async function answerAndSee(request: APIRequestContext, lessonId: number,
     })).ok()).toBeTruthy()
   }
 }
+
+/** Pagina Domande su una lezione, ristretta a un tipo dai filtri. */
+export async function reviewLesson(page: Page, lessonId: number, type?: 'Quiz' | 'Mirata' | 'Vasta') {
+  await page.goto(`/domande?lezioni=${lessonId}`)
+  if (type) await filterReview(page, type)
+}
+
+export async function filterReview(page: Page, type: 'Quiz' | 'Mirata' | 'Vasta') {
+  await page.getByRole('button', { name: 'Apri filtri' }).click()
+  await page.getByTestId('question-filter-types').click()
+  await page.getByRole('listbox', { name: 'Tipo di domanda' }).getByRole('option', { name: new RegExp(`^${type}`) }).click()
+  await page.keyboard.press('Escape')
+  await page.getByTestId('question-review-start').click()
+  await expect(page.getByTestId('recall-question')).toHaveAttribute('data-type', type.toLowerCase())
+}

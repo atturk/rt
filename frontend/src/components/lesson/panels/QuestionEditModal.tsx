@@ -28,11 +28,12 @@ const COMMENT_LABEL: Record<string, string> = {
  * risposta giusta nei quiz, il commento dell'IA dove il tipo lo prevede (anche riscritto dall'IA).
  * Salvata, la domanda torna fra quelle da porre.
  */
-export function QuestionEditModal({ lessonId, question, open, onClose }: {
+export function QuestionEditModal({ lessonId, question, open, onClose, onSaved }: {
   lessonId: number
-  question: RecallQuestionDetail
+  question: Pick<RecallQuestionDetail, 'id' | 'type' | 'custom_type'>
   open: boolean
   onClose: () => void
+  onSaved?: () => void
 }) {
   // Il testo delle domande da porre arriva senza soluzione: per modificarle serve reveal.
   const revealed = useRecallQuestions(lessonId, true)
@@ -49,16 +50,17 @@ export function QuestionEditModal({ lessonId, question, open, onClose }: {
           <div className="h-8 rounded bg-muted" />
         </div>
       ) : (
-        <EditForm key={full.id} lessonId={lessonId} question={full} onClose={onClose} />
+        <EditForm key={full.id} lessonId={lessonId} question={full} onClose={onClose} onSaved={onSaved} />
       )}
     </Modal>
   )
 }
 
-function EditForm({ lessonId, question, onClose }: {
+function EditForm({ lessonId, question, onClose, onSaved }: {
   lessonId: number
   question: RecallQuestionDetail
   onClose: () => void
+  onSaved?: () => void
 }) {
   const edit = useEditQuestion(lessonId)
   const regenerate = useRegenerateComment(lessonId)
@@ -106,7 +108,7 @@ function EditForm({ lessonId, question, onClose }: {
         explanation: hasComment ? commentValue.trim() : null,
         ...(isVasta && cleanedPunti !== null ? { punti: cleanedPunti } : {}),
       },
-    }, { onSuccess: onClose })
+    }, { onSuccess: () => { onClose(); onSaved?.() } })
   }
 
   return (

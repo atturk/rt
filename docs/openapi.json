@@ -4761,21 +4761,49 @@
       },
       "DailyQuestionMatch": {
         "properties": {
+          "answers": {
+            "default": 0,
+            "description": "Quante risposte ha",
+            "title": "Answers",
+            "type": "integer"
+          },
           "due": {
             "description": "In scadenza oggi (rinvii compresi)",
             "title": "Due",
+            "type": "boolean"
+          },
+          "due_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Giorno della scadenza, solo se in scadenza",
+            "title": "Due On"
+          },
+          "excluded": {
+            "description": "Su un'unità ignorata nello Studio o tolta dalle unità per le domande",
+            "title": "Excluded",
             "type": "boolean"
           },
           "lesson_id": {
             "title": "Lesson Id",
             "type": "integer"
           },
+          "open": {
+            "description": "Mostrata e ancora senza risposta: il ripasso la riprende per prima",
+            "title": "Open",
+            "type": "boolean"
+          },
           "outcome": {
             "anyOf": [
               {
                 "enum": [
                   "corretta",
-                  "parziale",
                   "sbagliata"
                 ],
                 "type": "string"
@@ -4784,7 +4812,7 @@
                 "type": "null"
               }
             ],
-            "description": "Esito dell'ultima risposta valutata",
+            "description": "Esito dell'ultima risposta con la soglia delle Impostazioni",
             "title": "Outcome"
           },
           "question_id": {
@@ -4796,17 +4824,33 @@
             "type": "string"
           },
           "seen": {
-            "description": "Già posta o già risposta almeno una volta",
+            "description": "Già posta: false se è ancora fra quelle da porre",
             "title": "Seen",
             "type": "boolean"
+          },
+          "type": {
+            "description": "quiz, mirata, vasta o l'id del tipo personalizzato",
+            "title": "Type",
+            "type": "string"
+          },
+          "unit_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unit Ids",
+            "type": "array"
           }
         },
         "required": [
           "lesson_id",
           "question_id",
           "question_text",
+          "type",
+          "unit_ids",
           "due",
-          "seen"
+          "seen",
+          "open",
+          "excluded"
         ],
         "title": "DailyQuestionMatch",
         "type": "object"
@@ -4814,6 +4858,7 @@
       "DailyQuestionSearch": {
         "properties": {
           "enabled": {
+            "description": "Ripasso giornaliero acceso: da spento nessuna domanda è in scadenza",
             "title": "Enabled",
             "type": "boolean"
           },
@@ -30511,6 +30556,18 @@
               "title": "Practice",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Ripasso delle domande da porre della lezione: alla soglia accoda recall_refill, e converte le vaste di vecchio formato",
+            "in": "query",
+            "name": "refill",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Ripasso delle domande da porre della lezione: alla soglia accoda recall_refill, e converte le vaste di vecchio formato",
+              "title": "Refill",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -37252,13 +37309,13 @@
         "operationId": "daily_questions_api_v1_recall_daily_questions_get",
         "parameters": [
           {
-            "description": "Già viste, mai viste o tutte",
+            "description": "Già poste, da porre o tutte",
             "in": "query",
             "name": "visibility",
             "required": false,
             "schema": {
               "default": "all",
-              "description": "Già viste, mai viste o tutte",
+              "description": "Già poste, da porre o tutte",
               "enum": [
                 "seen",
                 "unseen",
@@ -37382,7 +37439,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Domande di tutte le lezioni per i filtri del ripasso di oggi",
+        "summary": "Domande di tutte le lezioni, con i filtri della pagina Domande",
         "tags": [
           "recall"
         ]

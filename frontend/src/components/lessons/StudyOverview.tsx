@@ -3,15 +3,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
 import { errorMessage } from '@/api/client'
-import { useRestoreWrong, useStudySummary } from '@/api/studySummary'
+import { useStudySummary } from '@/api/studySummary'
 import { timeAverages } from '@/api/studySessions'
 import { studyDate, type CustomStudyStatus } from '@/components/study/studyProgress'
 import { Alert } from '@/components/ui/alert'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
 import type { Lesson } from '@/lib/format'
-import { selectionRecallPath } from '@/lib/recallView'
+import { chosenReviewPath, lessonsReviewPath } from '@/lib/questionPool'
 import {
-  dayLabel, etaLabel, heatmapWeeks, lessonRows, segmentsLabel, studySegments, studyTotals, wrongByUnit, wrongRecallPath,
+  dayLabel, etaLabel, heatmapWeeks, lessonRows, segmentsLabel, studySegments, studyTotals, wrongByUnit,
   type HeatCell, type StudySegment, type StudySummary,
 } from '@/lib/studyOverview'
 import { cn } from '@/lib/utils'
@@ -122,7 +122,7 @@ export function StudyActions({ lessons, summary }: { lessons: readonly Lesson[];
   return (
     <>
       <IconLink label={lessons.length === 1 ? 'Ripasso della lezione' : `Ripasso delle ${ready.length} lezioni`} icon={Brain}
-        to={ready.length ? selectionRecallPath(ready.map(lesson => lesson.id)) : '/'}
+        to={ready.length ? lessonsReviewPath(ready.map(lesson => lesson.id)) : '/'}
         unavailable={ready.length === 0 ? 'nessuna lezione ha la rielaborazione' : null} />
       <IconLink label={next ? `Studia: ${next.unit_title}` : 'Studia la prossima unità'} icon={BookOpen}
         to={next ? `/studio/lezione/${next.lesson_id}?unita=${encodeURIComponent(next.unit_id)}` : '/'}
@@ -216,19 +216,16 @@ const wrongLabel = (n: number) => (n === 1 ? 'Ripassa la domanda sbagliata' : `R
 
 function RecallCard({ summary, lessons }: { summary: StudySummary; lessons: readonly Lesson[] }) {
   const navigate = useNavigate()
-  const restore = useRestoreWrong()
   const groups = useMemo(() => wrongByUnit(summary.wrong), [summary.wrong])
   const { answered_questions: answered, correct, wrong } = summary.recall
   const pending = lessons.reduce((n, lesson) => n + (lesson.recall_pending ?? 0), 0)
-  const review = (keys: string[]) => restore.mutate({ lessonIds: lessons.map(lesson => lesson.id), keys }, {
-    onSuccess: ({ keys: restored }) => { if (restored.length) void navigate(wrongRecallPath(restored, selectionRecallPath)) },
-  })
+  const review = (keys: string[]) => void navigate(chosenReviewPath(keys))
   const correctShare = answered ? correct / answered * 100 : 0
   return (
     <section className="flex min-w-0 flex-col rounded-lg border p-4" data-testid="study-recall">
       <div className="flex items-center gap-2">
         <h3 className="flex-1 text-body font-semibold">Ripassi</h3>
-        {summary.wrong.length > 0 && <IconButton label={wrongLabel(summary.wrong.length)} icon={Brain} unavailable={restore.isPending ? 'preparazione in corso' : null}
+        {summary.wrong.length > 0 && <IconButton label={wrongLabel(summary.wrong.length)} icon={Brain}
           onClick={() => review(summary.wrong.map(item => `${item.lesson_id}:${item.question_id}`))} data-testid="review-all-wrong" />}
         {/* Sbagliate contate ma non ripassabili (unità in attesa della Verifica): il pulsante c'è, spento, e dice perché. */}
         {summary.wrong.length === 0 && wrong > 0 && <IconButton label={wrongLabel(wrong)} icon={Brain} unavailable="in attesa della Verifica" data-testid="review-all-wrong" />}
@@ -244,7 +241,6 @@ function RecallCard({ summary, lessons }: { summary: StudySummary; lessons: read
         </div>
         <div className="mt-1 text-meta text-muted-foreground">{correct} {correct === 1 ? 'corretta' : 'corrette'} · {wrong} {wrong === 1 ? 'sbagliata' : 'sbagliate'} su {answered} {answered === 1 ? 'domanda' : 'domande'}</div>
       </>}
-      {restore.isError && <Alert tone="danger" className="mt-2">{errorMessage(restore.error)}</Alert>}
       {groups.length > 0 && <>
         <h4 className="mt-3 text-meta font-semibold">Da riprendere</h4>
         <ul className="mt-1 flex flex-col">
@@ -256,7 +252,7 @@ function RecallCard({ summary, lessons }: { summary: StudySummary; lessons: read
               </span>
               <span className="text-meta tabular-nums text-danger">{group.keys.length}</span>
               <IconButton label={`${wrongLabel(group.keys.length)} di questa unità`} icon={Brain}
-                className="size-8 min-h-8 min-w-8 [&_svg]:size-4" unavailable={restore.isPending ? 'preparazione in corso' : null}
+                className="size-8 min-h-8 min-w-8 [&_svg]:size-4"
                 onClick={() => review(group.keys)} />
             </li>
           ))}

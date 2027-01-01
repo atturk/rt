@@ -5,7 +5,8 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 import { cleanComment } from '@/lib/recall'
 import { LightweightSession } from './LightweightSession'
-import { RecallAnswersPage } from './RecallAnswersPage'
+import { AnswerLog } from './AnswerLog'
+import { testQueue } from './testQueue'
 
 const mockNextMutateAsync = vi.fn()
 const mockAnswerMutateAsync = vi.fn()
@@ -33,26 +34,22 @@ vi.mock('@/api/hooks', () => ({
   useIssues: vi.fn(() => ({ data: { items: [], pending: 0 } })),
 }))
 
+vi.mock('@/api/dailyReview', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/api/dailyReview')>(),
+  useStartDailyReview: () => ({ mutateAsync: mockNextMutateAsync }),
+}))
+
 vi.mock('@/api/recall', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/recall')>()
   return {
     ...actual,
     useRecallTypes: () => ({ data: actual.BASE_RECALL_TYPES }),
-    useRecallOverview: () => ({ data: { questions: { mirata: { pending: 5 } } } }),
-    useSubjectRecall: () => ({ data: null }),
     useRecallQuestions: () => ({ data: { questions: [] } }),
-    useNextQuestion: () => ({ mutateAsync: mockNextMutateAsync, isPending: false }),
-    useSubjectNext: () => ({ mutateAsync: vi.fn(), isPending: false }),
     useAnswerSeen: () => ({ mutateAsync: mockSeenMutateAsync, isPending: false }),
     useAnswer: () => ({ mutateAsync: mockAnswerMutateAsync, isPending: false }),
-    useAnswerVoice: () => ({ mutateAsync: vi.fn(), isPending: false }),
     useVote: () => ({ mutate: vi.fn(), isPending: false }),
     useRegenerateQuestion: () => ({ mutateAsync: vi.fn(), isPending: false }),
     useSkip: () => ({ mutateAsync: vi.fn(), isPending: false }),
-    useEndSession: () => ({ mutateAsync: vi.fn(), isPending: false }),
-    useSubjectEnd: () => ({ mutateAsync: vi.fn(), isPending: false }),
-    useRestorable: () => ({ data: { asked: 0, wrong: 0 } }),
-    useRestoreQuestions: () => ({ mutate: vi.fn(), isPending: false }),
     useRecallHistory: () => ({
       data: {
         questions: [{ id: 'q1', question_text: 'Qual è il ruolo del surfactante?', type: 'mirata' }],
@@ -113,7 +110,7 @@ describe('Recall Evaluation and Follow-up Flow in LightweightSession', () => {
     render(
       <QueryClientProvider client={client}>
         <BrowserRouter>
-          <LightweightSession lessonId={1} />
+          <LightweightSession lessonId={1} questionId="q1" queue={testQueue()} />
         </BrowserRouter>
       </QueryClientProvider>,
     )
@@ -199,7 +196,7 @@ describe('Recall Evaluation and Follow-up Flow in LightweightSession', () => {
     render(
       <QueryClientProvider client={client}>
         <BrowserRouter>
-          <LightweightSession lessonId={1} />
+          <LightweightSession lessonId={1} questionId="q1" queue={testQueue()} />
         </BrowserRouter>
       </QueryClientProvider>,
     )
@@ -278,7 +275,7 @@ describe('Recall Evaluation and Follow-up Flow in LightweightSession', () => {
     render(
       <QueryClientProvider client={client}>
         <BrowserRouter>
-          <LightweightSession lessonId={1} />
+          <LightweightSession lessonId={1} questionId="q1" queue={testQueue()} />
         </BrowserRouter>
       </QueryClientProvider>,
     )
@@ -318,7 +315,7 @@ describe('Recall Evaluation and Follow-up Flow in LightweightSession', () => {
     expect(recap.contains(screen.getByText('Commento iniziale.'))).toBe(true)
   })
 
-  it('renders scores and followup recap in RecallAnswersPage', async () => {
+  it('renders scores and followup recap in AnswerLog', async () => {
     mockHistoryAnswers = [
       {
         attempt_id: 'att-1',
@@ -339,7 +336,7 @@ describe('Recall Evaluation and Follow-up Flow in LightweightSession', () => {
     render(
       <QueryClientProvider client={client}>
         <BrowserRouter>
-          <RecallAnswersPage />
+          <AnswerLog lessonId={1} questionId="q1" />
         </BrowserRouter>
       </QueryClientProvider>,
     )
@@ -393,7 +390,7 @@ describe('Recall Evaluation and Follow-up Flow in LightweightSession', () => {
     render(
       <QueryClientProvider client={client}>
         <BrowserRouter>
-          <LightweightSession lessonId={1} />
+          <LightweightSession lessonId={1} questionId="q1" queue={testQueue()} />
         </BrowserRouter>
       </QueryClientProvider>,
     )

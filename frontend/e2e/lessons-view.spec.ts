@@ -184,8 +184,8 @@ test('selezione per gruppo: recall sulle lezioni scelte e scaricamento zip', asy
   const ready = bio.filter((l) => l.phases.rewrite === 'VALID').map((l) => l.id).sort((a, b) => a - b)
   if (ready.length) {
     await bar.getByRole('link', { name: 'Ripasso sulle lezioni selezionate' }).click()
-    await expect(page).toHaveURL(new RegExp(`/recall/selezione/${ready.join(',')}$`))
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(`Selezione (${ready.length} lezioni)`)
+    await expect(page).toHaveURL(`/domande?lezioni=${ready.join(',')}`)
+    await expect(page.getByRole('heading', { level: 1, name: 'Domande' })).toBeVisible()
   }
   await page.goto('/')
   await page.getByRole('button', { name: 'Per data' }).click()

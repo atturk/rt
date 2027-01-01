@@ -294,6 +294,8 @@ class RecallQuestion(BaseModel):
     variant: Optional[int] = None
     status: RecallQuestionStatus = RecallQuestionStatus.PENDING
     asked_at: Optional[str] = None
+    # Domanda già risposta e riaperta nel ripasso: resta 'answered' finché non arriva la nuova risposta.
+    round_open: bool = False
     discard_reasons: List[str] = Field(default_factory=list)
     comment: Optional[str] = None
     discarded_from: Optional[RecallQuestionStatus] = None

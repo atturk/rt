@@ -27,6 +27,8 @@ import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
 import { mostSuggested } from '@/lib/questionTypes'
 import { isActive } from '@/lib/jobs'
+import { useConfirmQuestionDelete } from '@/components/recall/DeleteQuestion'
+import { chosenReviewPath, lessonAnswersPath, questionKey } from '@/lib/questionPool'
 import { questionTypeId, typeLabel } from '@/lib/recall'
 import { cn } from '@/lib/utils'
 import { QuestionEditModal } from './QuestionEditModal'
@@ -102,6 +104,7 @@ export function QuestionsPanel({
   const deleteQuestions = useDeleteQuestions(id)
   const questionStatus = useQuestionStatus(id)
   const batchQuestionStatus = useBatchQuestionStatus(id)
+  const { confirmDelete, deleteDialog } = useConfirmQuestionDelete()
   const jobs = useJobs({ lesson_id: id, limit: 10 })
   const outlineQuery = useOutline(id, { enabled: Boolean(id) })
   const relevance = useRelevance(id)
@@ -434,13 +437,12 @@ export function QuestionsPanel({
 
   const handleBatchDelete = () => {
     if (selectedArray.length === 0) return
-    deleteQuestions.mutate(selectedArray, { onSuccess: clearSelection })
+    confirmDelete(selectedArray.length, () => deleteQuestions.mutate(selectedArray, { onSuccess: clearSelection }))
   }
 
-  const handleReviewSelected = async () => {
+  const handleReviewSelected = () => {
     if (selectedArray.length === 0) return
-    await batchQuestionStatus.mutateAsync({ questionIds: selectedArray, status: 'pending' })
-    navigate(`/lezioni/${id}/sessione?domande=${encodeURIComponent(selectedArray.join(','))}`)
+    void navigate(chosenReviewPath(selectedArray.map((questionId) => questionKey(id, questionId))))
   }
 
   const clearAllFilters = () => {
@@ -503,7 +505,7 @@ export function QuestionsPanel({
             if (next.size > 0 && !selectionMode) setSelectionMode(true)
           }}
           onEdit={setEditing}
-          onDelete={(qid) => deleteQuestions.mutate([qid])}
+          onDelete={(qid) => confirmDelete(1, () => deleteQuestions.mutate([qid]))}
           onStatus={(qid, status) => questionStatus.mutate({ questionId: qid, status })}
         />
       )}
@@ -530,7 +532,7 @@ export function QuestionsPanel({
           byType={byType}
           types={types}
           answersCount={answersCount}
-          onOpenAnswers={() => navigate(`/lezioni/${id}/risposte`)}
+          onOpenAnswers={() => navigate(lessonAnswersPath(id))}
           wide={isWide}
         />
       )}
@@ -622,7 +624,7 @@ export function QuestionsPanel({
                 onMarkPending={() => handleBatchStatus('pending')}
                 onMarkAsked={() => handleBatchStatus('asked')}
                 onReviewSelected={() => {
-                  void handleReviewSelected()
+                  handleReviewSelected()
                 }}
                 onDeleteSelected={handleBatchDelete}
                 onClearSelection={clearSelection}
@@ -654,7 +656,7 @@ export function QuestionsPanel({
               onMarkPending={() => handleBatchStatus('pending')}
               onMarkAsked={() => handleBatchStatus('asked')}
               onReviewSelected={() => {
-                void handleReviewSelected()
+                handleReviewSelected()
               }}
               onDeleteSelected={handleBatchDelete}
               onClearSelection={clearSelection}
@@ -663,6 +665,7 @@ export function QuestionsPanel({
         )}
       </div>
 
+      {deleteDialog}
       {editing && (
         <QuestionEditModal lessonId={id} question={editing} open onClose={() => setEditing(null)} />
       )}

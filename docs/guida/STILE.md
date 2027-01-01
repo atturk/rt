@@ -73,7 +73,7 @@ fondamentale, assoluta, consente di, permette di, è lo strumento che, ti aiuta 
 | `studio.md` | Studio (link dall'app: non rinominare) |
 | `lavagna.md` | Lavagna della lezione e pagina per iPad (link dall'app: non rinominare) |
 | `bussola.md` | Bussola dello Studio: pretesting e sessioni (link dal tooltip della bussola: non rinominare) |
-| `ripasso.md` | Sessione di ripasso, tipi di domanda, risposte, Telegram |
+| `ripasso.md` | Pagina Domande: filtri, selezione, ripasso, risposte |
 | `calendario.md` | Calendario e orario |
 | `archivio.md` | Archivio dei materiali |
 | `lavorazioni.md` | Pagina dei job |

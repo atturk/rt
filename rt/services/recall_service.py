@@ -445,7 +445,7 @@ def _normalize_answer_scores(record: dict) -> dict:
 def question_resume_view(lesson_dir, question, actor=None):
     """Riprende una valutazione salvata o un job ancora in corso, senza consumare la domanda."""
     result = question_view(question, lesson_dir=lesson_dir)
-    if question.type == RecallQuestionType.QUIZ or question.status != RecallQuestionStatus.ASKED:
+    if question.type == RecallQuestionType.QUIZ or not (question.status == RecallQuestionStatus.ASKED or question.round_open):
         return result
     from rt.pipeline.recall import load_recall_bank, current_answers
     bank = load_recall_bank(lesson_dir)

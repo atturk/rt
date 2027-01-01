@@ -173,6 +173,20 @@ def restore_units(session, lesson_id: int, entries) -> None:
                                 status_at=status_at, last_read_at=last_read_at))
 
 
+def ignored_units_by_path() -> dict[str, set[str]]:
+    """Le unità ignorate di tutte le lezioni, in una sola lettura."""
+    from rt.db.models import Lesson
+    db = get_database()
+    if db is None:
+        return {}
+    result: dict[str, set[str]] = {}
+    with read_scope(db) as session:
+        for path, unit_id in session.execute(select(Lesson.path, StudyUnit.unit_id).join(
+                StudyUnit, StudyUnit.lesson_id == Lesson.id).where(StudyUnit.status == "ignorata")):
+            result.setdefault(path, set()).add(unit_id)
+    return result
+
+
 def ignored_unit_ids(lesson_dir: str) -> set[str]:
     """Stati espliciti anche per i canali senza API; senza database non ci sono ignorate."""
     import os

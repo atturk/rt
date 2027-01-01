@@ -1,8 +1,10 @@
 """Calendario locale del ripasso, calcolato dagli esiti del banco."""
+import os
 import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
+from rt.core.config import read_config
 from rt.core.lesson_lock import lesson_lock
 from rt.core.models import RecallAnswer, RecallBank, RecallOutcome, RecallQuestion, RecallQuestionStatus, RecallQuestionType
 from rt.db.engine import require_database
@@ -11,10 +13,13 @@ from rt.db.session import read_scope, session_scope
 from rt.pipeline.recall import (
     load_recall_bank, pending_issue_unit_ids, recall_bank_lock, repair_duplicate_ids, save_recall_bank,
 )
+from rt.services.custom_question_types import question_key as question_type_key
 from rt.services.errors import Conflict, NotFound
 from rt.services.lesson_service import lesson_summary, list_lessons
 from rt.services.preferences_service import PREFIX
+from rt.services.recall_editing import question_outcome_and_scores
 from rt.services.recall_subject import _ready, question_key
+from rt.services.study_progress_service import ignored_units_by_path
 from rt.storage import fs
 
 _ENABLED_KEY = PREFIX + "recall.daily"
@@ -56,6 +61,11 @@ def _outcome(answer: RecallAnswer, question: RecallQuestion) -> RecallOutcome | 
     return None
 
 
+def _is_open(question: RecallQuestion) -> bool:
+    """Mostrata e ancora senza risposta: al rientro si riprende da lì."""
+    return question.status == RecallQuestionStatus.ASKED or question.round_open
+
+
 def _eligible(lesson: dict) -> bool:
     return not lesson.get("is_sample") and _ready(lesson)
 
@@ -64,7 +74,7 @@ def _due_items(bank: RecallBank, lesson_dir: str, today: date, *,
                resume: str | None = None) -> dict[str, tuple[RecallQuestion, _Schedule]]:
     questions = {q.id: q for q in bank.questions if q.status != RecallQuestionStatus.DISCARDED and not q.da_verificare}
     resumed = questions.get(resume) if resume is not None else None
-    opened_at = resumed.asked_at if resumed and resumed.status == RecallQuestionStatus.ASKED else None
+    opened_at = resumed.asked_at if resumed and _is_open(resumed) else None
     latest: dict[str, _Schedule] = {}
     for answer in bank.answers:
         question = questions.get(answer.question_id)
@@ -92,9 +102,13 @@ def _due_items(bank: RecallBank, lesson_dir: str, today: date, *,
 
 
 def _open(question: RecallQuestion, now: datetime, bank: RecallBank, lesson_dir: str, repaired: bool) -> None:
-    opening = question.status != RecallQuestionStatus.ASKED or not question.asked_at
+    opening = not _is_open(question) or not question.asked_at
     if opening:
-        question.status = RecallQuestionStatus.ASKED
+        # Una domanda già risposta resta tale finché non si risponde di nuovo.
+        if question.status == RecallQuestionStatus.ANSWERED:
+            question.round_open = True
+        else:
+            question.status = RecallQuestionStatus.ASKED
         question.asked_at = now.isoformat()
     if opening or repaired:
         save_recall_bank(bank, lesson_dir)
@@ -155,15 +169,18 @@ def _given_answers(bank: RecallBank) -> dict[str, list[RecallAnswer]]:
 
 
 def search_questions(*, visibility: str = "all", schedule: str = "all", outcome: str = "all", text: str = "") -> dict:
-    """Le domande di tutte le lezioni per i filtri del ripasso di oggi, in una sola lettura."""
+    """Le domande di tutte le lezioni per la pagina Domande, in una sola lettura. L'esito usa la
+    soglia delle Impostazioni, come il pannello della lezione; con il ripasso giornaliero spento
+    nessuna domanda è in scadenza."""
     with read_scope(require_database()) as session:
         settings = SettingRepository(session)
-        if settings.get(_ENABLED_KEY, True) is False:
-            return {"enabled": False, "items": []}
-        postponed = settings.get(_POSTPONED_KEY, {})
+        enabled = settings.get(_ENABLED_KEY, True) is not False
+        postponed = settings.get(_POSTPONED_KEY, {}) if enabled else {}
 
     today = datetime.now().date()
     words = _plain(text).split()
+    threshold = read_config().recall.correct_threshold
+    ignored = ignored_units_by_path()
     items = []
     with fs.read_snapshot():
         for lesson in list_lessons():
@@ -174,20 +191,24 @@ def search_questions(*, visibility: str = "all", schedule: str = "all", outcome:
             if not bank.questions:
                 continue
             repair_duplicate_ids(bank)
-            due_items = _due_items(bank, path, today)
+            due_items = _due_items(bank, path, today) if enabled else {}
             given = _given_answers(bank)
             blocked = pending_issue_unit_ids(path)
+            selection = bank.unit_selection or {}
+            excluded = ignored.get(os.path.realpath(path), set()) | (
+                set(selection.get("known") or []) - set(selection.get("selected") or []))
             for question in bank.questions:
                 # Le stesse domande che il ripasso può aprire: niente scartate, da verificare o su unità bloccate.
                 if (question.status == RecallQuestionStatus.DISCARDED or question.da_verificare
                         or blocked.intersection(question.unit_ids)):
                     continue
                 answers = given.get(question.id, [])
-                scheduled = due_items.get(question.id)
-                due = scheduled is not None and scheduled[1].postponed_until(
-                    postponed.get(question_key(lesson_id, question.id), {})) <= today
-                seen = question.status != RecallQuestionStatus.PENDING or bool(answers)
-                result = next((o for a in answers if (o := _outcome(a, question)) is not None), None)
+                due_on = None
+                if (scheduled := due_items.get(question.id)) is not None:
+                    due_on = scheduled[1].postponed_until(postponed.get(question_key(lesson_id, question.id), {}))
+                due = due_on is not None and due_on <= today
+                seen = question.status == RecallQuestionStatus.ANSWERED
+                result = question_outcome_and_scores(bank, question, threshold)[0] if answers else None
                 if (visibility == "seen" and not seen) or (visibility == "unseen" and seen):
                     continue
                 if (schedule == "due" and not due) or (outcome != "all" and outcome != result):
@@ -201,19 +222,24 @@ def search_questions(*, visibility: str = "all", schedule: str = "all", outcome:
                     if not all(word in haystack for word in words):
                         continue
                 items.append({"lesson_id": lesson_id, "question_id": question.id,
-                              "question_text": question.question_text, "due": due, "seen": seen, "outcome": result})
-    items.sort(key=lambda item: not item["due"])  # stabile: dentro i gruppi resta l'ordine delle lezioni
-    return {"enabled": True, "items": items}
+                              "question_text": question.question_text, "type": question_type_key(question) or "_deleted",
+                              "unit_ids": list(question.unit_ids), "due": due, "due_on": due_on if due else None,
+                              "seen": seen, "open": _is_open(question), "outcome": result, "answers": len(answers),
+                              "excluded": bool(excluded.intersection(question.unit_ids))})
+    # Prima le scadute, dalla più vecchia; il resto tiene l'ordine delle lezioni.
+    items.sort(key=lambda item: (not item["due"], item["due_on"] or today))
+    return {"enabled": enabled, "items": items}
 
 
 def update_daily_question(lesson_id: int, lesson_dir: str, qid: str, *, postpone: bool = False,
                           practice: bool = False) -> RecallQuestion:
     """Ricontrolla la scadenza sotto il lock del banco prima di aprire o rinviare la domanda.
     Con practice (domanda scelta dai filtri) la apre anche se non è in scadenza: esito e calendario
-    cambiano solo quando si risponde."""
+    cambiano solo quando si risponde, e il ripasso giornaliero può essere spento."""
     db = require_database()
-    with read_scope(db) as session:
-        _require_enabled(SettingRepository(session))
+    if not practice:
+        with read_scope(db) as session:
+            _require_enabled(SettingRepository(session))
     unavailable = NotFound("daily_question_unavailable", "La domanda non è più in programma per oggi.")
     if not _eligible(lesson_summary(lesson_id, lesson_dir)):
         raise unavailable

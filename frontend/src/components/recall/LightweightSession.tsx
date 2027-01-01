@@ -1,52 +1,43 @@
 import { useRecallRules } from '@/api/recallRules'
 import { isMacKeyboard } from '@/components/lesson/markdownShortcuts'
 import { cleanComment, questionTypeId, typeLabel } from '@/lib/recall'
-import { EmptyGeneration } from './EmptyGeneration'
 import {
-  BookOpen,
-  Brain,
+  CalendarClock,
   Clock,
   MessageSquare,
+  Pencil,
   SkipForward,
   Sparkles,
   ThumbsDown,
   ThumbsUp,
+  Trash2,
 } from 'lucide-react'
-import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { Link } from 'react-router'
 
-import { ApiError, errorMessage, type Schemas } from '@/api/client'
+import { errorMessage, type Schemas } from '@/api/client'
 import { useStartDailyReview } from '@/api/dailyReview'
-import { useIssues, useLesson } from '@/api/hooks'
 import type { Job } from '@/api/jobStatus'
 import {
   BASE_RECALL_TYPES,
   useRecallTypes,
   useAnswer,
   useAnswerSeen,
-  useEndSession,
-  useNextQuestion,
   usePointsOpened,
   usePrefetchRecallStatic,
   useRecallHistory,
-  useRecallOverview,
-  useRecallQuestions,
   useRegenerateQuestion,
-  useRestorable,
-  useRestoreQuestions,
   useSkip,
-  useSubjectEnd,
-  useSubjectNext,
-  useSubjectRecall,
   useVote,
   type RecallQuestion,
   type RecallRoundRecord,
-  type RecallType,
 } from '@/api/recall'
 import { AnswerComposer } from './AnswerComposer'
 import { PointsBox } from './PointsBox'
+import { QuestionLessonInfo } from './QuestionLessonInfo'
 import { VastaFinalCard, VastaIntermediateThread, type VastaFinalState } from './VastaColloquium'
 import { JobProgress } from '@/components/JobProgress'
+import { QuestionEditModal } from '@/components/lesson/panels/QuestionEditModal'
 import { MathText } from '@/components/MathText'
 import { PageHeader } from '@/components/shell/PageHeader'
 import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
@@ -55,14 +46,7 @@ import { Chip } from '@/components/ui/chip'
 import { IconButton } from '@/components/ui/icon-button'
 import { Modal } from '@/components/ui/modal'
 import { Tooltip } from '@/components/ui/tooltip'
-import { lessonTitle } from '@/lib/format'
-import { useRecallReviewPreference } from '@/lib/recallReviewPreference'
-import { selectionSubject } from '@/lib/recallView'
 import { cn } from '@/lib/utils'
-
-const RecallReview = lazy(() => import('./RecallReview'))
-
-type SessionType = RecallType | 'mista'
 
 type EvaluationRecovery =
   | { step: 'history'; result: Job['result']; error?: string }
@@ -79,8 +63,6 @@ const DISCARD_REASONS: { id: DiscardReason; label: string }[] = [
   { id: 'gia_vista', label: 'Già vista' },
 ]
 
-const LAST_TYPE_KEY = 'rt-recall-last-type'
-
 export function RecallSessionHeader({ strip, ...props }: Pick<ComponentProps<typeof PageHeader>, 'title' | 'back' | 'actions'> & { strip?: ReactNode }) {
   const header = <PageHeader {...props} muted className="max-md:[&>h1]:line-clamp-2 max-md:[&>h1]:whitespace-normal max-md:[&>h1]:wrap-anywhere" />
   return strip ? <div className="sticky top-0 z-20">{header}{strip}</div> : header
@@ -94,106 +76,48 @@ export function RecallSessionContent({ children }: { children: ReactNode }) {
   )
 }
 
-export function LightweightSession({
-  lessonId: propLessonId,
-  selectionIds: propSelectionIds,
-  materia: propMateria,
-  dailyQuestionId,
-  dailyQueue,
-  unit,
-}: {
-  lessonId?: number
-  selectionIds?: number[]
-  materia?: string
-  dailyQuestionId?: string
-  dailyQueue?: {
-    lessonTitle: string
-    position: number
-    hasMore: boolean
-    postponing: boolean
-    /** Domanda scelta dai filtri: si apre anche se non è in scadenza. */
-    practice: boolean
-    onAdvance: () => void
-    onPostpone?: () => void
-    onEvaluationLock: (locked: boolean) => void
-    onAnswerComplete: (complete: boolean) => void
-  }
-  /** Ripasso di una sola unità (dallo Studio): domande filtrate e ritorno alla lettura. */
-  unit?: {
-    id: string
-    title: string
-    headerAction?: ReactNode
-    headerStrip?: ReactNode
-    /** Domande da porre per tipo: i tipi vuoti restano spenti. */
-    suggestions?: boolean
-    suggestedQtype?: RecallType | null
-    pending: Record<string, number>
-    onBack: () => void
-    /** Finite le domande dell'unità: avanti nello Studio (unità o lezione successiva). */
-    onDone?: () => void
-    /** Etichetta del pulsante di `onDone` ("Unità successiva", "Fine"…). */
-    doneLabel?: string
-  }
+/** Posto della domanda nel ripasso: la pagina Domande decide l'ordine, qui si pone una domanda. */
+export type SessionQueue = {
+  lessonTitle: string
+  lessonDetails?: string
+  position: number
+  total: number
+  hasMore: boolean
+  postponing: boolean
+  deleting: boolean
+  /** Domanda scelta dai filtri: si apre anche se non è in scadenza. */
+  practice: boolean
+  /** Già risposta in passato: la nuova risposta non genera varianti. */
+  seen: boolean
+  /** Ripasso delle domande da porre della lezione: il server può rifornire il pool. */
+  refill: boolean
+  onAdvance: () => void
+  /** Saltata: torna in fondo alle domande del ripasso. */
+  onSkip: () => void
+  /** Scartata: esce dal ripasso. */
+  onRemove: () => void
+  onDelete: () => void
+  /** Rigenerata dal commento: al suo posto arriva la domanda nuova. */
+  onReplace: (questionId: string) => void
+  onPostpone?: () => void
+  onReviewed: () => void
+  onEnd: () => void
+  onEvaluationLock: (locked: boolean) => void
+  onAnswerComplete: (complete: boolean) => void
+}
+
+/** Una domanda del ripasso: risposta, esito, voto, commento, salta ed elimina. */
+export function LightweightSession({ lessonId, questionId, queue }: {
+  lessonId: number
+  questionId: string
+  queue: SessionQueue
 }) {
-  const params = useParams()
-  const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const location = useLocation()
-  const dailyReview = Boolean(dailyQuestionId)
-  const practice = dailyQueue?.practice
-  const dailyUrl = `/recall/oggi${location.search}`
-  const [reviewEnabled] = useRecallReviewPreference()
-  const [reviewOpen, setReviewOpen] = useState(false)
-  const [reviewError, setReviewError] = useState<unknown>(null)
-  const [reviewedQuestions, setReviewedQuestions] = useState<ReadonlyMap<number, ReadonlySet<string>>>(() => new Map())
-  const sessionRoot = useRef<HTMLDivElement>(null)
-  const reviewTrigger = useRef<HTMLElement | null>(null)
-  const openReview = useCallback(() => {
-    reviewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    setReviewError(null)
-    setReviewOpen(true)
-  }, [])
-
-  const selectedQuestionIds = useMemo(() => {
-    const raw = searchParams.get('domande')
-    if (raw) {
-      const parsed = raw.split(',').map((s) => s.trim()).filter(Boolean)
-      return parsed.length > 0 ? parsed : undefined
-    }
-    const stateIds = (location.state as { questionIds?: string[] } | null)?.questionIds
-    return stateIds && stateIds.length > 0 ? stateIds : undefined
-  }, [searchParams, location.state])
-
-  const lessonId = propLessonId ?? (params.lessonId ? Number(params.lessonId) : undefined)
-  const isSelection = Boolean(propSelectionIds?.length || params.ids)
+  const { practice, refill, onReviewed } = queue
+  const savedAnswerReviewed = useEffectEvent(onReviewed)
   const mac = typeof navigator !== 'undefined' && isMacKeyboard()
   const submitShortcut = mac ? '⌘ Invio' : 'Ctrl Invio'
-  const selectionIds = useMemo(() => {
-    if (propSelectionIds?.length) return propSelectionIds
-    if (params.ids) return params.ids.split(',').map(Number).filter(Boolean)
-    return []
-  }, [propSelectionIds, params.ids])
+  const types = useRecallTypes(lessonId).data ?? BASE_RECALL_TYPES
 
-  // Dati lezione o selezione
-  const lessonQuery = useLesson(lessonId ?? 0)
-  const subjectKey = isSelection ? selectionSubject(selectionIds.join(',')) : (propMateria || lessonQuery.data?.materia || '')
-  const types = useRecallTypes(lessonId, subjectKey || undefined).data ?? BASE_RECALL_TYPES
-  const sessionTypes = [{ id: 'mista', label: 'Mista' }, ...types.filter(t => !unit || t.id !== 'vasta').map(t => ({ id: t.id, label: t.nome }))]
-
-  const overviewQuery = useRecallOverview(unit || dailyReview ? 0 : (lessonId ?? 0))
-  const subjectRecallQuery = useSubjectRecall(unit || dailyReview ? '' : subjectKey)
-
-  // Lezione della domanda corrente: nella selezione arriva insieme alla domanda
-  const [questionLessonId, setQuestionLessonId] = useState<number | null>(null)
-  const activeLessonId = questionLessonId ?? lessonId ?? 0
-  const recordReviewed = useCallback((questionId: string) => {
-    if (!activeLessonId) return
-    setReviewedQuestions(previous => {
-      const ids = previous.get(activeLessonId)
-      if (ids?.has(questionId)) return previous
-      return new Map(previous).set(activeLessonId, new Set(ids).add(questionId))
-    })
-  }, [activeLessonId])
   // Valutazione delle risposte aperte: job in corso, poi esito letto dallo storico
   const [evaluationJob, setEvaluationJob] = useState<string | null>(null)
   const [evaluationRecovery, setEvaluationRecovery] = useState<EvaluationRecovery | null>(null)
@@ -201,83 +125,27 @@ export function LightweightSession({
   const [failedEvaluationJob, setFailedEvaluationJob] = useState<string | null>(null)
   // Rigenerazione della domanda: job in corso
   const [regenerationJob, setRegenerationJob] = useState<string | null>(null)
-  const history = useRecallHistory(activeLessonId, false)
+  const [failedRegenerationJob, setFailedRegenerationJob] = useState<string | null>(null)
+  const history = useRecallHistory(lessonId, false)
 
   // Hooks mutazioni
-  const nextLesson = useNextQuestion(lessonId ?? 0)
-  const nextSubject = useSubjectNext(subjectKey)
-  const startDaily = useStartDailyReview(lessonId ?? 0).mutateAsync
+  const startQuestion = useStartDailyReview(lessonId).mutateAsync
   const prefetchStatic = usePrefetchRecallStatic()
-  const answerSeen = useAnswerSeen(activeLessonId, dailyReview)
+  const answerSeen = useAnswerSeen(lessonId, queue.seen)
   const markSeen = answerSeen.mutateAsync
-  const pointsOpenedMutation = usePointsOpened(activeLessonId)
-  const answerMutation = useAnswer(activeLessonId, dailyReview)
-  const voteMutation = useVote(activeLessonId)
-  // Ripasso mirato: domande scelte a cui si è già risposto (per il conteggio «da porre»).
-  const [answeredTargeted, setAnsweredTargeted] = useState<ReadonlySet<string>>(() => new Set())
-  const answerMutate = answerMutation.mutateAsync
-  const submitAnswer = useCallback(async (vars: Parameters<typeof answerMutate>[0]) => {
-    const result = await answerMutate(vars)
-    const key = isSelection ? `${activeLessonId}:${vars.questionId}` : vars.questionId
-    if (selectedQuestionIds?.includes(key)) {
-      setAnsweredTargeted((prev) => (prev.has(key) ? prev : new Set(prev).add(key)))
-    }
-    return result
-  }, [answerMutate, activeLessonId, isSelection, selectedQuestionIds])
+  const pointsOpenedMutation = usePointsOpened(lessonId)
+  const answerMutation = useAnswer(lessonId, queue.seen)
+  const voteMutation = useVote(lessonId)
+  const submitAnswer = answerMutation.mutateAsync
   const votesEnabled = useRecallRules().data?.votes_enabled ?? true
-  const regenerateMutation = useRegenerateQuestion(activeLessonId)
-  const skipMutation = useSkip(activeLessonId)
-  const endLessonSession = useEndSession(lessonId ?? 0)
-  const endSubjectSession = useSubjectEnd(subjectKey)
-  const restorable = useRestorable(lessonId ?? 0, Boolean(lessonId && !isSelection && !unit && !dailyReview))
-  const restore = useRestoreQuestions(lessonId ?? 0)
-  const askedCount = restorable.data?.asked ?? 0
-  const wrongCount = restorable.data?.wrong ?? 0
-
-  const issuesQuery = useIssues(lessonId ?? 0, Boolean(lessonId && !isSelection && !unit && !dailyReview))
-  const pendingUnitIds = useMemo(() => new Set(
-    (issuesQuery.data?.items ?? [])
-      // Come il server e il pannello Domande: le segnalazioni ASR non bloccano le domande.
-      .filter(item => (!item.decision || item.needs_reconfirmation) && !String((item.issue as { type?: string })?.type ?? '').startsWith('ERR_ASR'))
-      .map(item => String((item.issue as { unit_id?: string })?.unit_id || ''))
-      .filter(Boolean)
-  ), [issuesQuery.data])
-  const recallQuestionsQuery = useRecallQuestions(
-    lessonId ?? 0,
-    Boolean(lessonId && !isSelection),
-    Boolean(lessonId && !isSelection && !unit && pendingUnitIds.size > 0),
-  )
-
-  const questionsInPendingUnits = useMemo(() => {
-    if (!lessonId || pendingUnitIds.size === 0) return 0
-    const questions = recallQuestionsQuery.data?.questions ?? []
-    return questions.filter(
-      q => (q.status === 'pending' || q.status === 'asked') && q.unit_ids.some(u => pendingUnitIds.has(u))
-    ).length
-  }, [lessonId, pendingUnitIds, recallQuestionsQuery.data])
-
-  // Tipo di recall (persiste l'ultimo usato)
-  const [qtype, setQtype] = useState<SessionType>(() => {
-    // Ripasso di un'unità o di domande scelte: si parte sempre da tutti i tipi, l'ultimo usato altrove non c'entra.
-    if (unit || selectedQuestionIds || dailyReview) return 'mista'
-    try {
-      const saved = localStorage.getItem(LAST_TYPE_KEY)
-      if (saved && /^[a-z][a-z0-9-]{0,63}$/.test(saved)) {
-        return saved as SessionType
-      }
-    } catch {
-      // Ignora errori di accesso a localStorage
-    }
-    return 'quiz'
-  })
+  const regenerateMutation = useRegenerateQuestion(lessonId)
+  const skipMutation = useSkip(lessonId)
 
   // Stato domanda corrente e risposta
   const [currentQuestion, setCurrentQuestion] = useState<RecallQuestion | null>(null)
-  const [loadingNext, setLoadingNext] = useState<boolean>(false)
-  const [questionCount, setQuestionCount] = useState<number>(0)
+  const [loadingNext, setLoadingNext] = useState<boolean>(true)
   const [selectedChoice, setSelectedChoice] = useState<number | null>(null)
   const [writtenAnswer, setWrittenAnswer] = useState<string>('')
-  const [emptyPoolError, setEmptyPoolError] = useState<boolean>(false)
   const [generalError, setGeneralError] = useState<unknown>(null)
   const [nextError, setNextError] = useState<string | null>(null)
 
@@ -317,6 +185,7 @@ export function LightweightSession({
   const [selectedReasons, setSelectedReasons] = useState<Set<DiscardReason>>(() => new Set())
   const [commentModalOpen, setCommentModalOpen] = useState<boolean>(false)
   const [commentText, setCommentText] = useState<string>('')
+  const [editOpen, setEditOpen] = useState(false)
 
   // Richiesta prossima domanda: vale solo la risposta dell'ultima richiesta (es. tipo cambiato al volo)
   const requestSeq = useRef(0)
@@ -377,16 +246,15 @@ export function LightweightSession({
     void Promise.resolve().then(() => {
       if (seq !== requestSeq.current) return
       showEvaluation(saved, hasPointsVasta)
-      recordReviewed(currentQuestion.id)
+      savedAnswerReviewed()
       void confirmEvaluation(currentQuestion.id, seq)
     })
-  }, [currentQuestion, confirmEvaluation, recordReviewed, showEvaluation])
+  }, [currentQuestion, confirmEvaluation, showEvaluation])
 
-  const askNext = useCallback(
-    async (typeToAsk: SessionType = qtype, excludeId?: string, reviewOnEmpty = false) => {
+  const load = useCallback(
+    async () => {
       const seq = ++requestSeq.current
       setLoadingNext(true)
-      setEmptyPoolError(false)
       setGeneralError(null)
       setNextError(null)
       setSelectedChoice(null)
@@ -400,6 +268,7 @@ export function LightweightSession({
       setEvaluationRecovery(null)
       setFailedEvaluationJob(null)
       setRegenerationJob(null)
+      setFailedRegenerationJob(null)
       setCurrentVote(null)
       setDiscardModalOpen(false)
       setSelectedReasons(new Set())
@@ -407,29 +276,8 @@ export function LightweightSession({
       setCommentText('')
 
       try {
-        let q: RecallQuestion
-        if (dailyQuestionId) {
-          q = await startDaily({ questionId: dailyQuestionId, practice })
-          if (seq !== requestSeq.current) return
-        } else if (isSelection) {
-          const res = await nextSubject.mutateAsync({ qtype: typeToAsk, exclude: excludeId, questions: selectedQuestionIds?.join(',') })
-          if (seq !== requestSeq.current) return
-          q = res.lesson_title && !res.question.lesson_title
-            ? { ...res.question, lesson_title: res.lesson_title }
-            : res.question
-          setQuestionLessonId(res.lesson_id)
-        } else if (lessonId) {
-          q = await nextLesson.mutateAsync({
-            qtype: typeToAsk,
-            excludeId,
-            unitId: unit?.id,
-            ...(selectedQuestionIds ? { questionIds: selectedQuestionIds } : {}),
-          })
-          if (seq !== requestSeq.current) return
-          setQuestionLessonId(lessonId)
-        } else {
-          return
-        }
+        const q: RecallQuestion = await startQuestion({ questionId, practice, refill })
+        if (seq !== requestSeq.current) return
         setCurrentQuestion(q)
         if (q.type === 'vasta' && (q.punti?.length ?? 0) > 0 && q.saved_evaluation) {
           if (q.saved_evaluation.points_opened_before_answer) {
@@ -442,68 +290,36 @@ export function LightweightSession({
           }
         }
         setEvaluationJob(q.evaluation_job_id ?? null)
-        setQuestionCount((c) => c + 1)
       } catch (err: unknown) {
         if (seq !== requestSeq.current) return
-        if (err instanceof ApiError && err.code === 'no_questions') {
-          setEmptyPoolError(true)
-          setCurrentQuestion(null)
-          if (reviewOnEmpty) openReview()
-        } else {
-          setCurrentQuestion(null)
-          setNextError(errorMessage(err))
-        }
+        setCurrentQuestion(null)
+        setNextError(errorMessage(err))
       } finally {
         if (seq === requestSeq.current) {
           setLoadingNext(false)
         }
       }
     },
-    [dailyQuestionId, startDaily, isSelection, lessonId, nextLesson, nextSubject, openReview, practice, qtype, unit, selectedQuestionIds],
+    [questionId, practice, refill, startQuestion],
   )
 
-  // Caricamento iniziale
+  // Caricamento iniziale: la pagina monta una sessione nuova per ogni domanda.
   useEffect(() => {
     let active = true
-    if (!currentQuestion && !emptyPoolError && (lessonId || isSelection)) {
-      Promise.resolve().then(() => {
-        if (active) void askNext(qtype)
-      })
-    }
+    void Promise.resolve().then(() => {
+      if (active) void load()
+    })
     return () => {
       active = false
       // oxlint-disable-next-line react-hooks/exhaustive-deps -- invalida le richieste ancora in corso all'uscita
       requestSeq.current++
     }
-  }, [lessonId, isSelection]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Cambio tipo
-  const handleTypeChange = (nextType: SessionType) => {
-    // lo stesso tipo non scarta la domanda che c'è già
-    if (nextType === qtype && currentQuestion) return
-    setQtype(nextType)
-    if (!unit && !selectedQuestionIds) {
-      try {
-        localStorage.setItem(LAST_TYPE_KEY, nextType)
-      } catch {
-        // Ignora errori localStorage
-      }
-    }
-    void askNext(nextType)
-  }
-
-  const handleRestore = (scope: 'asked' | 'wrong') => {
-    restore.mutate(scope, {
-      onSuccess: () => {
-        void askNext(qtype)
-      },
-    })
-  }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Risposta a quiz: il clic sull'alternativa è già la risposta (come nello Studio).
   // L'esito, la risposta giusta e la spiegazione li dice il server: /recall/next non li manda.
   const handleQuizAnswer = async (choice: number) => {
-    if (!currentQuestion || !activeLessonId || isAnswered || busy) return
+    if (!currentQuestion || isAnswered || busy) return
     setSelectedChoice(choice)
     try {
       const res = await submitAnswer({ questionId: currentQuestion.id, choice })
@@ -514,8 +330,8 @@ export function LightweightSession({
         explanation: quiz?.question.explanation ?? undefined,
         correctIndex: quiz?.question.correct_index ?? undefined,
       })
-      recordReviewed(currentQuestion.id)
-      prefetchStatic(activeLessonId)
+      onReviewed()
+      prefetchStatic(lessonId)
     } catch (err) {
       setSelectedChoice(null)
       setGeneralError(err)
@@ -523,7 +339,7 @@ export function LightweightSession({
   }
 
   const handlePointsOpened = () => {
-    if (!currentQuestion || !activeLessonId) return
+    if (!currentQuestion) return
     if (pointsOpenedSentRef.current.has(currentQuestion.id)) return
     pointsOpenedSentRef.current.add(currentQuestion.id)
     pointsOpenedMutation.mutate(currentQuestion.id)
@@ -531,7 +347,7 @@ export function LightweightSession({
 
   // Risposta aperta scritta
   const handleWrittenAnswer = async () => {
-    if (busy || !writtenAnswer.trim() || !currentQuestion || !activeLessonId) return
+    if (busy || !writtenAnswer.trim() || !currentQuestion) return
     const hasPointsVasta = currentQuestion.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
     try {
       const result = await submitAnswer({
@@ -574,9 +390,9 @@ export function LightweightSession({
       if (isVastaWithPoints && !saved.evaluation) {
         setEvaluationRecovery(null)
       } else {
-        recordReviewed(id)
+        onReviewed()
         void confirmEvaluation(id, seq)
-        if (activeLessonId) prefetchStatic(activeLessonId)
+        prefetchStatic(lessonId)
       }
     } catch (error) {
       if (seq === requestSeq.current) {
@@ -593,7 +409,7 @@ export function LightweightSession({
 
   // Risposta di approfondimento scritta
   const handleFollowupAnswer = async () => {
-    if (busy || !followupAnswer.trim() || !currentQuestion || !activeLessonId) return
+    if (busy || !followupAnswer.trim() || !currentQuestion) return
     try {
       const result = await submitAnswer({
         questionId: currentQuestion.id,
@@ -609,7 +425,7 @@ export function LightweightSession({
 
   // Non lo so sull'approfondimento
   const handleFollowupDontKnow = async () => {
-    if (busy || !currentQuestion || !activeLessonId) return
+    if (busy || !currentQuestion) return
     try {
       const res = await submitAnswer({
         questionId: currentQuestion.id,
@@ -624,7 +440,7 @@ export function LightweightSession({
 
   // Salta approfondimento
   const handleSkipFollowup = async () => {
-    if (busy || !currentQuestion || !activeLessonId) return
+    if (busy || !currentQuestion) return
     try {
       const res = await submitAnswer({
         questionId: currentQuestion.id,
@@ -646,7 +462,7 @@ export function LightweightSession({
 
   // Non lo so
   const handleDontKnow = async () => {
-    if (busy || !currentQuestion || !activeLessonId) return
+    if (busy || !currentQuestion) return
     const hasPointsVasta = currentQuestion.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
     try {
       const res = await submitAnswer({
@@ -665,8 +481,8 @@ export function LightweightSession({
         explanation: quiz?.question.explanation ?? currentQuestion.explanation ?? undefined,
         correctIndex: quiz?.question.correct_index ?? undefined,
       })
-      recordReviewed(currentQuestion.id)
-      prefetchStatic(activeLessonId)
+      onReviewed()
+      prefetchStatic(lessonId)
     } catch (err) {
       setGeneralError(err)
     }
@@ -674,11 +490,10 @@ export function LightweightSession({
 
   // Salta domanda
   const handleSkip = async () => {
-    if (!currentQuestion || !activeLessonId) return
+    if (!currentQuestion) return
     try {
       await skipMutation.mutateAsync(currentQuestion.id)
-      // la saltata torna in coda: non deve essere subito la prossima
-      void askNext(qtype, currentQuestion.id)
+      queue.onSkip()
     } catch (err) {
       setGeneralError(err)
     }
@@ -686,7 +501,7 @@ export function LightweightSession({
 
   // Voto
   const handleVote = (voteType: 'up' | 'down') => {
-    if (!currentQuestion || !activeLessonId) return
+    if (!currentQuestion) return
     if (voteType === 'up') {
       voteMutation.mutate({ questionId: currentQuestion.id, vote: 'up' })
       setCurrentVote('up')
@@ -698,7 +513,7 @@ export function LightweightSession({
 
   // Conferma scarto con motivi
   const handleConfirmDiscard = () => {
-    if (!currentQuestion || !activeLessonId) return
+    if (!currentQuestion) return
     const reasons = Array.from(selectedReasons)
     voteMutation.mutate({
       questionId: currentQuestion.id,
@@ -706,12 +521,12 @@ export function LightweightSession({
       reasons,
     })
     setDiscardModalOpen(false)
-    void askNext()
+    queue.onRemove()
   }
 
   // Commenta e rigenera
   const handleCommentRegenerate = async () => {
-    if (!currentQuestion || !activeLessonId || !commentText.trim()) return
+    if (!currentQuestion || !commentText.trim()) return
     try {
       const res = await regenerateMutation.mutateAsync({
         questionId: currentQuestion.id,
@@ -720,116 +535,32 @@ export function LightweightSession({
       setCommentModalOpen(false)
       if (res && typeof res === 'object' && 'job_id' in res && (res as { job_id?: string }).job_id) {
         setRegenerationJob((res as { job_id: string }).job_id)
-      } else {
-        void askNext()
       }
     } catch (err) {
       setGeneralError(err)
     }
   }
 
-  const regenerationFinished = () => {
+  const regenerationFinished = (state: string, job: Job) => {
+    const replacement = (job?.result as { question?: { id?: string } } | null)?.question?.id
+    // Se non riesce, l'errore del lavoro resta sotto la domanda.
+    if (state === 'succeeded' && replacement) queue.onReplace(replacement)
+    else setFailedRegenerationJob(regenerationJob)
     setRegenerationJob(null)
-    void askNext()
   }
 
-  // Una domanda lasciata senza risposta resta posta e si riprende al rientro.
-  const finishSession = async () => {
-    if (dailyReview) {
-      navigate(dailyQueue ? '/' : dailyUrl)
-      return
-    }
-    if (unit) {
-      if (lessonId) {
-        try {
-          await endLessonSession.mutateAsync()
-        } catch {
-          // la sessione dell'unità finisce comunque: si torna allo studio
-        }
-      }
-      unit.onBack()
-      return
-    }
-    if (isSelection) {
-      await endSubjectSession.mutateAsync()
-      navigate('/')
-    } else if (lessonId) {
-      await endLessonSession.mutateAsync()
-      navigate(`/lezioni/${lessonId}`)
-    }
-  }
-
-  const handleEnd = () => {
-    if (!dailyReview && reviewEnabled) openReview()
-    else void finishSession()
-  }
-
-  const returnToSession = () => {
-    setReviewOpen(false)
-    requestAnimationFrame(() => (reviewTrigger.current?.isConnected ? reviewTrigger.current : sessionRoot.current)?.focus())
-  }
-
-  const closeFromReview = async () => {
-    setReviewError(null)
-    try {
-      await finishSession()
-    } catch (error) {
-      if (error instanceof ApiError && error.code === 'no_active_session') navigate(backUrl)
-      else setReviewError(error)
-    }
-  }
-
-  // Titolo della lezione / selezione
-  const title = useMemo(() => {
-    if (isSelection) {
-      return `Selezione (${selectionIds.length} lezioni)`
-    }
-    if (lessonQuery.data) {
-      return lessonTitle(lessonQuery.data)
-    }
-    return 'Lezione'
-  }, [isSelection, selectionIds.length, lessonQuery.data])
-
-  const backUrl = dailyReview ? dailyUrl : isSelection ? '/' : `/lezioni/${lessonId ?? ''}`
-
-  // Calcolo domande da porre
-  const daPorreCount = useMemo(() => {
-    // Ripassa solo queste: il conteggio è quello delle domande scelte.
-    if (selectedQuestionIds) return selectedQuestionIds.filter((id) => !answeredTargeted.has(id)).length
-    if (isSelection) {
-      const stats = subjectRecallQuery.data?.lessons ?? []
-      return stats.reduce((acc, l) => {
-        const byType = (l.questions ?? {}) as Record<string, Record<string, number>>
-        let lessonPending = 0
-        for (const s of Object.values(byType)) {
-          lessonPending += (s?.pending ?? 0) + (s?.asked ?? 0)
-        }
-        return acc + lessonPending
-      }, 0)
-    }
-    const counts = overviewQuery.data?.questions ?? {}
-    let total = 0
-    for (const qtypeObj of Object.values(counts)) {
-      total += ((qtypeObj as Record<string, number>)?.pending ?? 0) + ((qtypeObj as Record<string, number>)?.asked ?? 0)
-    }
-    return total
-  }, [selectedQuestionIds, answeredTargeted, isSelection, subjectRecallQuery.data, overviewQuery.data])
-
-  const unitPending = unit ? Object.values(unit.pending).reduce((a, b) => a + b, 0) : 0
-  // Le domande vaste non si attaccano a una singola unità: nel ripasso dell'unità non ci sono.
   const isQuiz = currentQuestion?.type === 'quiz'
   const isVastaWithPoints = currentQuestion?.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
   const isAnswered = evaluatedResult !== null || vastaFinal !== null
   const evaluationLocked = answerMutation.isPending || evaluationJob !== null || evaluationRecovery !== null
-  const onDailyEvaluationLock = dailyQueue?.onEvaluationLock
-  const onDailyAnswerComplete = dailyQueue?.onAnswerComplete
-  const dailyAnswerComplete = isAnswered && !evaluatedResult?.domandaFollowup
+  const { onEvaluationLock, onAnswerComplete } = queue
+  const answerComplete = isAnswered && !evaluatedResult?.domandaFollowup
   useEffect(() => {
-    onDailyEvaluationLock?.(evaluationLocked)
-  }, [onDailyEvaluationLock, evaluationLocked])
+    onEvaluationLock(evaluationLocked)
+  }, [onEvaluationLock, evaluationLocked])
   useEffect(() => {
-    onDailyAnswerComplete?.(dailyAnswerComplete)
-  }, [onDailyAnswerComplete, dailyAnswerComplete])
+    onAnswerComplete(answerComplete)
+  }, [onAnswerComplete, answerComplete])
   const hasFollowupEval = Boolean(evaluatedResult?.followupEvaluation)
   const displayCorrettezza = hasFollowupEval
     ? (evaluatedResult?.followupCorrettezza ?? evaluatedResult?.correttezza)
@@ -852,181 +583,29 @@ export function LightweightSession({
     voteMutation.isPending ||
     regenerateMutation.isPending ||
     regenerationJob !== null ||
-    nextLesson.isPending ||
-    nextSubject.isPending ||
-    Boolean(dailyQueue?.postponing)
+    skipMutation.isPending ||
+    queue.postponing ||
+    queue.deleting
   const busy = sessionBusy || evaluationLocked
+  const canLeave = !isAnswered && !evaluationLocked && vastaRounds.length === 0
 
   const optionLetters = ['A', 'B', 'C', 'D']
-  const Content = dailyQueue ? Fragment : RecallSessionContent
-  const questionLessonTitle = currentQuestion?.lesson_title || dailyQueue?.lessonTitle
-  const questionNumber = dailyQueue?.position ?? questionCount
 
-  const session = (
-    <div
-      hidden={reviewOpen}
-      ref={sessionRoot}
-      tabIndex={-1}
-      className={cn('flex flex-col outline-none', dailyQueue ? 'gap-5' : 'min-h-screen bg-background')}
-      data-testid={dailyQueue ? undefined : 'recall-session-page'}
-    >
-      {!dailyQueue && <RecallSessionHeader
-        strip={unit?.headerStrip}
-        back={unit ? { onClick: unit.onBack, label: 'Torna allo studio' } : { to: backUrl, label: 'Esci' }}
-        title={
-          unit ? (
-            <>
-              Ripasso · <strong className="font-semibold text-foreground">{unit.title}</strong>
-            </>
-          ) : (
-            <>
-              {dailyReview ? 'Ripasso di oggi' : 'Ripasso'} · <strong className="font-semibold text-foreground">{title}</strong>
-            </>
-          )
-        }
-        actions={
-          unit ? (
-            <div className="flex items-center gap-1">
-              <IconButton label="Torna allo studio" icon={BookOpen} onClick={unit.onBack} />
-              {unit.headerAction}
-            </div>
-          ) : !dailyReview ? (
-            <span className="text-meta text-muted-foreground">{daPorreCount} da porre</span>
-          ) : undefined
-        }
-      />}
-
-      <Content>
-          {/* Selettore tipi (chips) */}
-          {!dailyReview && <div
-            role="group"
-            aria-label="Tipo di domanda"
-            className="flex flex-wrap justify-center gap-1.5"
-          >
-            {sessionTypes.map(({ id: typeId, label }) => {
-              const active = qtype === typeId
-              const count = unit ? (typeId === 'mista' ? unitPending : unit.pending[typeId] ?? 0) : null
-              return (
-                <Chip
-                  key={typeId}
-                  className="min-h-(--control-size) max-w-full wrap-anywhere"
-                  active={active}
-                  aria-pressed={active}
-                  disabled={count === 0 || evaluationLocked}
-                  onClick={() => handleTypeChange(typeId)}
-                >
-                  {label}{count ? ` ${count}` : ''}
-                </Chip>
-              )
-            })}
-          </div>}
-
+  return (
+    <div className="flex flex-col gap-5">
           <ActionErrorAlert error={generalError} onDismiss={() => setGeneralError(null)} />
 
           {nextError && (
             <div className="rounded-lg border border-danger/30 bg-danger-soft p-4" data-testid="recall-next-error">
               <p className="text-body text-danger">{nextError}</p>
               <div className="mt-3 flex items-center gap-2">
-                <Button variant="outline" size="sm" onClick={() => void askNext()}>
+                <Button variant="outline" size="sm" onClick={() => void load()}>
                   Riprova
                 </Button>
-                {dailyQueue && (
-                  <Button variant="outline" size="sm" onClick={dailyQueue.onAdvance}>Salta</Button>
-                )}
-                <Button variant="ghost" size="sm" onClick={handleEnd}>
+                <Button variant="outline" size="sm" onClick={queue.onRemove}>Salta</Button>
+                <Button variant="ghost" size="sm" onClick={queue.onEnd}>
                   Termina
                 </Button>
-              </div>
-            </div>
-          )}
-
-          {emptyPoolError && (
-            <div className="rounded-lg border bg-card p-6 text-center" data-testid="recall-empty">
-              <Brain className="mx-auto mb-3 size-8 text-muted-foreground" aria-hidden />
-              <p className="text-body font-semibold">
-                {unit
-                  ? qtype === 'mista'
-                    ? 'Hai finito le domande di questa unità'
-                    : 'Nessuna domanda di questo tipo'
-                  : selectedQuestionIds
-                    ? 'Hai ripassato tutte le sbagliate'
-                    : 'Nessuna domanda disponibile'}
-              </p>
-              <p className="mt-1 text-meta text-muted-foreground">
-                {unit
-                  ? qtype === 'mista'
-                    ? 'Puoi tornare al testo dell’unità o andare avanti.'
-                    : 'Scegli un altro tipo o prova mista.'
-                  : selectedQuestionIds
-                    ? 'Le domande che sbagli di nuovo restano nel pannello dei ripassi.'
-                  : isSelection
-                    ? (qtype === 'mista' || daPorreCount === 0)
-                      ? 'Non ci sono domande da porre. Puoi generare nuove domande dai pannelli delle rispettive lezioni.'
-                      : 'Non ci sono domande da porre per il tipo selezionato. Scegli un altro tipo o prova mista.'
-                    : (qtype === 'mista' || daPorreCount === 0)
-                      ? 'Non ci sono domande da porre in questa lezione. Puoi generarne di nuove o riproporre quelle già poste.'
-                      : 'Non ci sono domande da porre per il tipo selezionato. Scegli un altro tipo o prova mista.'}
-              </p>
-              {questionsInPendingUnits > 0 && lessonId && (
-                <p className="mt-2 text-meta text-muted-foreground" data-testid="pending-review-note">
-                  {questionsInPendingUnits === 1 ? '1 domanda in attesa della Verifica' : `${questionsInPendingUnits} domande in attesa della Verifica`}
-                  {' · '}
-                  <Link to={`/lezioni/${lessonId}?panel=verifica`} className="font-semibold text-link hover:underline">
-                    Apri Verifica
-                  </Link>
-                </p>
-              )}
-              {!isSelection && !selectedQuestionIds && lessonId && <EmptyGeneration lessonId={lessonId} unit={unit} available={qtype === 'mista' || (unit ? unitPending === 0 : daPorreCount === 0)} onGenerated={() => {
-                setQtype('mista')
-                void askNext('mista')
-              }} />}
-              {restore.isError && <ActionErrorAlert error={restore.error} onDismiss={restore.reset} className="mt-3" />}
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2 empty:hidden [&_button]:min-h-(--control-size)">
-                {/* Prova mista: solo quando serve davvero (tipo diverso da mista e domande da porre > 0) */}
-                {qtype !== 'mista' && (unit ? unitPending > 0 : daPorreCount > 0) && (
-                  <Button variant="outline" size="sm" onClick={() => handleTypeChange('mista')}>
-                    Prova mista
-                  </Button>
-                )}
-
-                {/* Ripescaggio: solo se una lezione sola o modo unità, e conteggio > 0 */}
-                {!isSelection && !selectedQuestionIds && lessonId && wrongCount > 0 && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={restore.isPending}
-                    onClick={() => handleRestore('wrong')}
-                  >
-                    Riproponi le sbagliate ({wrongCount})
-                  </Button>
-                )}
-                {!isSelection && !selectedQuestionIds && lessonId && askedCount > 0 && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={restore.isPending}
-                    onClick={() => handleRestore('asked')}
-                  >
-                    Riproponi le risposte ({askedCount})
-                  </Button>
-                )}
-
-                {!dailyReview && reviewEnabled && (
-                  <Button variant="outline" size="sm" onClick={openReview}>
-                    Apri il riepilogo
-                  </Button>
-                )}
-                {/* Modo unità: Torna allo studio e Unità successiva */}
-                {unit && (
-                  <Button variant="outline" size="sm" onClick={unit.onBack}>
-                    Torna allo studio
-                  </Button>
-                )}
-                {unit?.onDone && (
-                  <Button size="sm" onClick={unit.onDone} data-testid="recall-unit-done">
-                    {unit.doneLabel ?? 'Avanti'}
-                  </Button>
-                )}
               </div>
             </div>
           )}
@@ -1048,17 +627,9 @@ export function LightweightSession({
                     <div />
                   </div>
                 </div>
-                {(qtype === 'quiz' || (qtype === 'mista' && isQuiz)) && (
-                  <div className="flex flex-col gap-2">
-                    <div className="rt-skeleton h-12 w-full rounded-md" />
-                    <div className="rt-skeleton h-12 w-full rounded-md" />
-                    <div className="rt-skeleton h-12 w-full rounded-md" />
-                    <div className="rt-skeleton h-12 w-full rounded-md" />
-                  </div>
-                )}
               </div>
               <div className="mt-2 flex flex-wrap items-center justify-end gap-3 border-t pt-3">
-                <Button variant="outline" onClick={handleEnd} disabled={busy}>
+                <Button variant="outline" onClick={queue.onEnd} disabled={busy}>
                   Termina
                 </Button>
               </div>
@@ -1069,27 +640,11 @@ export function LightweightSession({
           {!loadingNext && currentQuestion && (
             <div className="flex flex-col gap-4" data-testid="recall-question" data-question-id={currentQuestion.id} data-type={questionTypeId(currentQuestion)}>
               <div className="flex flex-col gap-1">
-                <p className="flex flex-wrap items-center gap-x-1 text-meta text-muted-foreground" data-testid="recall-question-meta">
-                  {questionLessonTitle ? (
-                    <>
-                      <span>{typeLabel(questionTypeId(currentQuestion), types).toUpperCase()} ·</span>
-                      <Tooltip content={questionLessonTitle}>
-                        {(trigger) => (
-                          <span
-                            {...trigger}
-                            className="inline-block max-w-[200px] truncate align-bottom"
-                            data-testid="question-lesson-title"
-                          >
-                            {questionLessonTitle}
-                          </span>
-                        )}
-                      </Tooltip>
-                      <span>· unità {currentQuestion.unit_ids.join(', ')} · domanda {questionNumber}</span>
-                    </>
-                  ) : (
-                    `${typeLabel(questionTypeId(currentQuestion), types).toUpperCase()} · unità ${currentQuestion.unit_ids.join(', ')} · domanda ${questionNumber}`
-                  )}
-                </p>
+                <div className="flex flex-wrap items-center gap-x-1 text-meta text-muted-foreground" data-testid="recall-question-meta">
+                  <span>{typeLabel(questionTypeId(currentQuestion), types)} · unità {currentQuestion.unit_ids.join(', ')}</span>
+                  <QuestionLessonInfo title={queue.lessonTitle} details={queue.lessonDetails} />
+                  <span>· {queue.position} di {queue.total}</span>
+                </div>
                 <h2 className="flex items-start gap-2 text-heading font-semibold leading-relaxed">
                   <span className="min-w-0 flex-1" data-testid="recall-question-text">
                     <MathText text={currentQuestion.question_text} />
@@ -1175,7 +730,7 @@ export function LightweightSession({
                       onSubmitWritten={() => void handleWrittenAnswer()}
                       onDontKnow={() => void handleDontKnow()}
                       submitShortcut={submitShortcut}
-                      lessonId={activeLessonId}
+                      lessonId={lessonId}
                       resetKey={`${currentQuestion.id}:vasta:${vastaRounds.length}`}
                     />
                   )}
@@ -1190,7 +745,7 @@ export function LightweightSession({
                       ariaLabel="Risposta scritta"
                       rows={4}
                       submitShortcut={submitShortcut}
-                      lessonId={activeLessonId}
+                      lessonId={lessonId}
                       resetKey={`${currentQuestion.id}:main:${vastaRounds.length}`}
                     />
                   )}
@@ -1223,6 +778,9 @@ export function LightweightSession({
               {regenerationJob && (
                 <JobProgress jobId={regenerationJob} label="Rigenerazione della domanda" onFinished={regenerationFinished} />
               )}
+              {failedRegenerationJob && !regenerationJob && (
+                <JobProgress jobId={failedRegenerationJob} label="Rigenerazione della domanda" />
+              )}
 
               {/* Scheda Esito */}
               {isAnswered && isVastaWithPoints && vastaFinal && (
@@ -1232,7 +790,7 @@ export function LightweightSession({
                   covered={vastaCovered}
                   finalState={vastaFinal}
                   unitIds={currentQuestion.unit_ids}
-                  activeLessonId={activeLessonId}
+                  activeLessonId={lessonId}
                 />
               )}
               {isAnswered && !isVastaWithPoints && evaluatedResult && (
@@ -1301,10 +859,10 @@ export function LightweightSession({
                       <p className="mt-0.5 leading-relaxed"><MathText text={evaluatedResult.parteMancante} /></p>
                     </div>
                   )}
-                  {currentQuestion.unit_ids.length > 0 && activeLessonId > 0 && (
+                  {currentQuestion.unit_ids.length > 0 && (
                     <p className="mt-2 text-meta">
                       <Link
-                        to={`/studio/lezione/${activeLessonId}?unita=${encodeURIComponent(currentQuestion.unit_ids[0])}`}
+                        to={`/studio/lezione/${lessonId}?unita=${encodeURIComponent(currentQuestion.unit_ids[0])}`}
                         className="font-medium text-link underline underline-offset-2 hover:opacity-80"
                       >
                         Rileggi l'unità {currentQuestion.unit_ids.join(', ')}
@@ -1367,7 +925,7 @@ export function LightweightSession({
                           ariaLabel="Risposta di approfondimento"
                           rows={3}
                           submitShortcut={submitShortcut}
-                          lessonId={activeLessonId}
+                          lessonId={lessonId}
                           resetKey={`${currentQuestion.id}:followup`}
                           textareaTestId="recall-followup-input"
                           textareaClassName="bg-background p-2 text-sm"
@@ -1392,12 +950,7 @@ export function LightweightSession({
 
               {/* Barra azioni inferiori */}
               <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-                {dailyQueue?.onPostpone && !isAnswered && vastaRounds.length === 0 && (
-                  <Button variant="ghost" onClick={dailyQueue.onPostpone} disabled={busy}>
-                    Rimanda a domani
-                  </Button>
-                )}
-                {!dailyReview && <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {votesEnabled && <>
                   <IconButton
                     label="Buona domanda"
@@ -1420,49 +973,38 @@ export function LightweightSession({
                     disabled={evaluationLocked}
                     onClick={() => setCommentModalOpen(true)}
                   />
-                  {/* Prima di rispondere si salta (la domanda torna fra quelle da porre); "Prossima"
+                  {/* Prima di rispondere si salta (la domanda torna in fondo al ripasso); "Prossima"
                       compare dopo la risposta, quando non lascia niente a metà. */}
-                  {!isAnswered && !evaluationLocked && vastaRounds.length === 0 && (
+                  {canLeave && (
                     <IconButton
                       label="Salta la domanda"
                       icon={SkipForward}
                       disabled={busy}
+                      unavailable={queue.hasMore ? null : 'è l’ultima'}
                       onClick={handleSkip}
                     />
                   )}
-                </div>}
+                  {queue.onPostpone && canLeave && (
+                    <IconButton label="Rimanda a domani" icon={CalendarClock} disabled={busy} onClick={queue.onPostpone} />
+                  )}
+                  <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+                  <IconButton label="Modifica la domanda" icon={Pencil} disabled={busy} onClick={() => setEditOpen(true)} />
+                  <IconButton label="Elimina la domanda" icon={Trash2} disabled={busy} onClick={queue.onDelete} />
+                </div>
 
                 <div className="ml-auto flex items-center gap-2">
-                  <Button variant="outline" onClick={handleEnd} disabled={sessionBusy}>
-                    {dailyReview && !dailyQueue ? 'Torna al ripasso di oggi' : 'Termina'}
-                  </Button>
-                  {dailyQueue && dailyAnswerComplete && (
-                    <Button disabled={busy} onClick={dailyQueue.onAdvance}>
-                      {dailyQueue.hasMore ? 'Prossima' : 'Fine'}
-                    </Button>
-                  )}
-                  {!dailyReview && evaluatedResult && !evaluatedResult.domandaFollowup && (
-                    <Button
-                      variant="default"
-                      disabled={busy}
-                      onClick={() => {
-                        if (!isSelection && currentQuestion.remaining === 0) {
-                          if (reviewEnabled) openReview()
-                          else {
-                            setCurrentQuestion(null)
-                            setEmptyPoolError(true)
-                          }
-                        } else void askNext(qtype, undefined, reviewEnabled)
-                      }}
-                    >
-                      {!isSelection && currentQuestion.remaining === 0 ? 'Fine' : 'Prossima'}
-                    </Button>
+                  <Button variant="outline" onClick={queue.onEnd} disabled={sessionBusy}>Termina</Button>
+                  {answerComplete && (
+                    <Button disabled={busy} onClick={queue.onAdvance}>{queue.hasMore ? 'Prossima' : 'Fine'}</Button>
                   )}
                 </div>
               </div>
             </div>
           )}
-      </Content>
+      {editOpen && currentQuestion && (
+        <QuestionEditModal lessonId={lessonId} question={currentQuestion} open onClose={() => setEditOpen(false)}
+          onSaved={() => void load()} />
+      )}
 
       {/* Modal Domanda Scartata (Telefono-Pollice-Giu.dc.html) */}
       <Modal
@@ -1594,27 +1136,5 @@ export function LightweightSession({
         )}
       </Modal>
     </div>
-  )
-
-  return (
-    <>
-      {reviewOpen && (
-        <Suspense fallback={<p role="status" className="p-4 text-body text-muted-foreground">Carico il riepilogo…</p>}>
-          <RecallReview
-            lessonIds={lessonId ? [lessonId] : selectionIds}
-            unitId={unit?.id}
-            questionIds={reviewedQuestions}
-            onBack={returnToSession}
-            onFinish={closeFromReview}
-            onAdvance={unit?.onDone}
-            advanceLabel={unit?.doneLabel}
-            closing={endLessonSession.isPending || endSubjectSession.isPending}
-            error={reviewError}
-            onDismissError={() => setReviewError(null)}
-          />
-        </Suspense>
-      )}
-      {session}
-    </>
   )
 }

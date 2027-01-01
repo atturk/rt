@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router'
 
 import { errorMessage } from '@/api/client'
 import { jobFinished, useJobStatus } from '@/api/jobStatus'
-import { recallKeys, useBatchQuestionStatus, useGenerateForUnits, useRecallQuestions, useRecallTypes, type RecallGenerateType, type StudyUnit } from '@/api/recall'
+import { recallKeys, useGenerateForUnits, useRecallQuestions, useRecallTypes, type RecallGenerateType, type StudyUnit } from '@/api/recall'
 import { predictionAverage, predictionDate, useForgetPrediction, useSavePrediction, useStudyPredictions, type StudyPrediction } from '@/api/studyPredictions'
 import {
   formatDuration, formatEstimate, formatPause, planKeys, quickSession, RATE_SOURCE, useClearSession, useSetPause, useSetSession, useSkipPause, useStartPause,
@@ -17,6 +17,7 @@ import { Modal } from '@/components/ui/modal'
 import { rememberPause } from '@/lib/pauseAlarm'
 import { usePreference } from '@/lib/preferences'
 import { AnswerComposer } from '@/components/recall/AnswerComposer'
+import { chosenReviewPath, lessonsReviewPath, questionKey } from '@/lib/questionPool'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { DurationSliders } from '@/components/ui/duration-sliders'
@@ -597,7 +598,7 @@ function LessonSummary({ lessonId, plan, average, predicted, rangeLabel }: {
       <div className="flex items-center gap-2.5">
         <Check className="size-5 text-success" aria-hidden />
         <b className="flex-1 text-body font-semibold">Lezione finita</b>
-        <IconButton label="Ripassa la lezione" icon={Brain} onClick={() => navigate(`/lezioni/${lessonId}/sessione`)} data-testid="study-summary-review" />
+        <IconButton label="Ripassa la lezione" icon={Brain} onClick={() => navigate(lessonsReviewPath([lessonId]))} data-testid="study-summary-review" />
       </div>
       {plan.history.length > 0 ? (
         <table className="w-full text-meta">
@@ -628,7 +629,6 @@ function TestSession({ lessonId, materia, unitIds, onClose }: { lessonId: number
   const client = useQueryClient()
   const questions = useRecallQuestions(lessonId, false)
   const types = useRecallTypes(lessonId, materia)
-  const batch = useBatchQuestionStatus(lessonId)
   const generate = useGenerateForUnits(lessonId)
   const [choice, setChoice] = useState<string>(MIXED)
   const [jobId, setJobId] = useState<string | null>(null)
@@ -636,15 +636,14 @@ function TestSession({ lessonId, materia, unitIds, onClose }: { lessonId: number
   const inside = useMemo(() => new Set(unitIds), [unitIds])
   const matching = useMemo(() => (questions.data?.questions ?? []).filter((q) => q.unit_ids.length > 0 && q.unit_ids.every((u) => inside.has(u))), [questions.data, inside])
   const started = useRef(false)
-  const review = useCallback(async (list: string[]) => {
+  const review = useCallback((list: string[]) => {
     if (started.current || !list.length) return
     started.current = true
-    await batch.mutateAsync({ questionIds: list, status: 'pending' })
-    navigate(`/lezioni/${lessonId}/sessione?domande=${encodeURIComponent(list.join(','))}`)
-  }, [batch, lessonId, navigate])
+    void navigate(chosenReviewPath(list.map((id) => questionKey(lessonId, id))))
+  }, [lessonId, navigate])
   // Ci sono già domande sulla sessione: si parte subito.
   useEffect(() => {
-    if ((!jobId || jobFinished(job.data)) && matching.length) void review(matching.map((q) => q.id))
+    if ((!jobId || jobFinished(job.data)) && matching.length) review(matching.map((q) => q.id))
   }, [jobId, job.data, matching, review])
   const done = jobFinished(job.data)
   useEffect(() => {
@@ -684,7 +683,7 @@ function TestSession({ lessonId, materia, unitIds, onClose }: { lessonId: number
         {generating && <p role="status" className="inline-flex items-center gap-2 text-meta text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden />Genero le domande…</p>}
         {failed && <Alert tone="danger">{job.data?.error_message || job.data?.error || 'Generazione non riuscita.'}</Alert>}
         {empty && <Alert tone="warning">Il modello non ha proposto domande su queste unità.</Alert>}
-        {(generate.error ?? batch.error) && <Alert tone="danger">{errorMessage(generate.error ?? batch.error)}</Alert>}
+        {generate.error && <Alert tone="danger">{errorMessage(generate.error)}</Alert>}
       </div>
     </Modal>
   )

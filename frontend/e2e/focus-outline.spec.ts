@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { test, apiGet, authHeaders, loginViaLink } from './support'
+import { test, apiGet, authHeaders, loginViaLink, reviewLesson } from './support'
 
 type Lesson = { id: number; materia: string; phases: Record<string, string> }
 type Overview = { questions: Record<string, Record<string, number>> }
@@ -26,9 +26,7 @@ test('campi di testo senza bordo nero di focus ed outline presente sui pulsanti 
   }
 
   // 2. Apri la sessione di ripasso e passa a Mirata
-  await page.goto(`/lezioni/${lesson.id}/sessione`)
-  const types = page.getByRole('group', { name: 'Tipo di domanda' })
-  await types.getByRole('button', { name: 'Mirata', exact: true }).click()
+  await reviewLesson(page, lesson.id, 'Mirata')
 
   const writtenAnswer = page.getByLabel('Risposta scritta')
   await expect(writtenAnswer).toBeVisible()

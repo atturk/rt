@@ -10,7 +10,7 @@ import { exportQuestionType, useQuestionSettings, useSaveQuestionType, useDelete
 import { TypeIcon } from '@/components/recall/TypeIcon'
 import { TYPE_ICON_NAMES } from '@/lib/typeIcons'
 import { QUESTION_TYPE_LABELS } from '@/lib/questionTypes'
-import { DAILY_REVIEW_PREFERENCE, usePreference } from '@/lib/preferences'
+import { CONFIRM_DELETE_PREFERENCE, DAILY_REVIEW_PREFERENCE, usePreference } from '@/lib/preferences'
 import { useRecallReviewPreference } from '@/lib/recallReviewPreference'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -33,6 +33,7 @@ export function QuestionsSettingsSection() {
   const query = useQuestionSettings()
   const [dailyReview, setDailyReview] = usePreference(DAILY_REVIEW_PREFERENCE, true)
   const [recallReview, setRecallReview] = useRecallReviewPreference()
+  const [confirmDelete, setConfirmDelete] = usePreference(CONFIRM_DELETE_PREFERENCE, true)
   return (
     <SettingsPage
       title="Domande"
@@ -42,7 +43,7 @@ export function QuestionsSettingsSection() {
         <SettingsSwitch
           id="recall-daily"
           label="Ripasso giornaliero"
-          description="Mostra nella barra le domande in scadenza, in base alle risposte che hai già dato."
+          description="Apri la pagina Domande su quelle in scadenza, in base alle risposte che hai già dato."
           checked={dailyReview !== false}
           onChange={setDailyReview}
         />
@@ -52,6 +53,12 @@ export function QuestionsSettingsSection() {
           info="Ritrova le risposte da rivedere e i dubbi aperti sul testo."
           checked={recallReview}
           onChange={setRecallReview}
+        />
+        <SettingsSwitch
+          id="pref-recall-confirm-delete"
+          label="Conferma prima di eliminare una domanda"
+          checked={confirmDelete !== false}
+          onChange={setConfirmDelete}
         />
       </SettingsGroup>
       {query.isError ? <Alert tone="danger">{errorMessage(query.error)}</Alert>

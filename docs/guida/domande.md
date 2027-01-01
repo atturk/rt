@@ -14,8 +14,8 @@ In alto leggi quante domande restano da porre e quando hai fatto l'ultimo ripass
 
 Il conto «da porre» non include le domande delle unità con correzioni ancora da decidere nel pannello [Verifica](/guida/verifica): il Ripasso non le pone finché non decidi.
 
-- **Ripassa** apre la sessione su questa lezione.
-- **Risposte** (icona orologio) apre lo storico delle tue risposte. Compare dopo la prima risposta.
+- **Ripassa** apre la pagina [Domande](/guida/ripasso) su questa lezione.
+- **Risposte** (icona orologio) apre la pagina [Domande](/guida/ripasso) sulle domande già poste, con le risposte date. Compare dopo la prima risposta.
 
 ## Genera altre domande
 
@@ -69,7 +69,7 @@ L'icona di selezione in alto a destra dell'elenco apre **Seleziona**: Tutte le d
 
 Con delle domande scelte compare una barra con **Segna da porre**, **Segna come poste**, **Ripassa solo queste**, **Elimina** e **Annulla selezione**.
 
-- **Ripassa solo queste** le rimette fra quelle da porre e apre una sessione solo con loro.
+- **Ripassa solo queste** apre il ripasso solo con loro, anche se già poste.
 - **Elimina** chiede conferma.
 
 ## Correggere una domanda

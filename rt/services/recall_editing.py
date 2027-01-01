@@ -323,11 +323,12 @@ def mark_answer_seen(lesson_dir: str, question_id: str, *, force_mock: bool = Fa
     with recall_bank_lock(lesson_dir):
         bank = load_recall_bank(lesson_dir)
         question = _find(bank, question_id)
-        if question.status == RecallQuestionStatus.ASKED and any(
-                a.evaluation for a in current_answers(bank, question)):
+        asked = question.status == RecallQuestionStatus.ASKED
+        if (asked or question.round_open) and any(a.evaluation for a in current_answers(bank, question)):
             question.status = RecallQuestionStatus.ANSWERED
+            question.round_open = False
             save_recall_bank(bank, lesson_dir)
-            transitioned = True
+            transitioned = asked
     if generate_variants and transitioned:
         from rt.services.recall_service import maybe_enqueue_dopo_variants
         maybe_enqueue_dopo_variants(lesson_dir, question_id, force_mock=force_mock, actor=actor)

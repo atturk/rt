@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 
-import { test, apiGet, loginViaLink, twoPagePdf } from './support'
+import { test, apiGet, loginViaLink, twoPagePdf, filterReview } from './support'
 
 // Sessione di ripasso leggera e pannello Arricchimento contro l'API vera. Il worker gira con
 // --mock (LLM finto), vedi scripts/e2e_server.py.
@@ -43,9 +43,8 @@ async function ensureQuestions(page: Page, lessonId: number, type: 'quiz' | 'mir
 async function openSession(page: Page, lessonId: number, chip: 'Quiz' | 'Mirata') {
   await page.goto(`/lezioni/${lessonId}?panel=domande`)
   await page.getByTestId('questions-panel').getByRole('link', { name: 'Ripassa' }).click()
-  await expect(page).toHaveURL(new RegExp(`/lezioni/${lessonId}/sessione$`))
-  await page.getByRole('group', { name: 'Tipo di domanda' }).getByRole('button', { name: chip, exact: true }).click()
-  await expect(page.getByTestId('recall-question')).toHaveAttribute('data-type', chip.toLowerCase())
+  await expect(page).toHaveURL(`/domande?lezioni=${lessonId}`)
+  await filterReview(page, chip)
 }
 
 const questionId = async (page: Page) => (await page.getByTestId('recall-question').getAttribute('data-question-id'))!

@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/api/client'
-import { recallKeys, useNextQuestion, useRecallOverview, useRecallQuestions, type StudyLesson } from '@/api/recall'
+import { recallKeys, useRecallOverview, useRecallQuestions, type StudyLesson } from '@/api/recall'
 import { useStudyRead } from '@/api/studyProgress'
 import { SETUP_PATH, SetupGate } from './setupGate'
 
@@ -66,7 +66,7 @@ describe('A6: Query Ripasso e Studio evitano chiamate ripetute o su id=0', () =>
     expect(getSpy).not.toHaveBeenCalled()
   })
 
-  it('useStudyRead aggiorna read_at in cache senza invalidare study; useNextQuestion non invalida study', async () => {
+  it('useStudyRead aggiorna read_at in cache senza invalidare study', async () => {
     vi.spyOn(api, 'POST').mockResolvedValue({ data: {}, error: undefined, response: new Response('{}', { status: 200 }) } as never)
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     const studyKey = recallKeys.study(5)
@@ -80,12 +80,8 @@ describe('A6: Query Ripasso e Studio evitano chiamate ripetute o su id=0', () =>
 
     function Probe() {
       const read = useStudyRead(5)
-      const next = useNextQuestion(5)
       return (
-        <>
-          <button type="button" onClick={() => read.mutate('1.1')}>read</button>
-          <button type="button" onClick={() => next.mutate({ qtype: 'quiz' })}>next</button>
-        </>
+        <button type="button" onClick={() => read.mutate('1.1')}>read</button>
       )
     }
 
@@ -101,11 +97,5 @@ describe('A6: Query Ripasso e Studio evitano chiamate ripetute o su id=0', () =>
       expect(updated?.units[0].last_read_at).toBeTruthy()
     })
     expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: studyKey })
-
-    invalidateSpy.mockClear()
-    act(() => screen.getByRole('button', { name: 'next' }).click())
-    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: recallKeys.overview(5) }))
-    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: studyKey })
-    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: recallKeys.all(5) })
   })
 })

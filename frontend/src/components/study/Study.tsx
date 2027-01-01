@@ -44,7 +44,7 @@ import { predictionDate, useStudyPredictions, type StudyPrediction } from '@/api
 import { formatPause, useStudyPlan, type StudyPlan } from '@/api/studySessions'
 import { useActiveReading } from './useActiveReading'
 import { PageHeader } from '@/components/shell/PageHeader'
-import { LightweightSession } from '@/components/recall/LightweightSession'
+import { UnitQuestions } from '@/components/recall/QuestionsPage'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
@@ -1458,24 +1458,20 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
               )}
       {phase === 'domande' && (
         <div>
-          {/* Ripasso dell'unità appena letta: la sessione di ripasso vera e propria, con
-              "non lo so", voto, commento, chip per tipo e ritorno allo studio (4.2.2b3). */}
-          <LightweightSession
+          {/* Ripasso dell'unità appena letta: la pagina Domande ferma su questa unità, qui dentro
+              così timer e audio vanno avanti. */}
+          <UnitQuestions
             key={`${lesson!.id}-${unit.id}`}
             lessonId={lesson!.id}
-            materia={lesson!.materia}
-            unit={{
-              id: unit.id,
-              title: unit.title,
-              headerAction: timerControl,
-              headerStrip: timerBar,
-              suggestions: loaded.suggestions,
-              suggestedQtype: live.suggested_qtype,
-              pending: (live.pending ?? {}) as Record<string, number>,
-              onBack: () => setPhase('lettura'),
-              onDone: onlyUnits || unitIndex + 1 < units.length || lessonIndex + 1 < lessons.length ? advance : undefined,
-              doneLabel: unitIndex + 1 < units.length ? 'Unità successiva' : lessonIndex + 1 < lessons.length ? 'Lezione successiva' : 'Fine',
-            }}
+            unitId={unit.id}
+            title={unit.title}
+            headerAction={timerControl}
+            headerStrip={timerBar}
+            suggestions={loaded.suggestions}
+            suggestedQtype={live.suggested_qtype}
+            onBack={() => setPhase('lettura')}
+            onDone={onlyUnits || unitIndex + 1 < units.length || lessonIndex + 1 < lessons.length ? advance : undefined}
+            doneLabel={unitIndex + 1 < units.length ? 'Unità successiva' : lessonIndex + 1 < lessons.length ? 'Lezione successiva' : 'Fine'}
           />
         </div>
       )}

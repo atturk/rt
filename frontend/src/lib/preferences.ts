@@ -6,6 +6,7 @@ import { clampRate } from './playbackRate'
 
 export const PREFERENCES_KEY = ['preferences'] as const
 export const DAILY_REVIEW_PREFERENCE = 'recall.daily'
+export const CONFIRM_DELETE_PREFERENCE = 'recall.conferma-eliminazione'
 const PREFIX = 'rt-pref:'
 const MIGRATIONS = 'rt-pref:migrations'
 type Preferences = Record<string, unknown>

@@ -3264,7 +3264,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Domande di tutte le lezioni per i filtri del ripasso di oggi */
+        /** Domande di tutte le lezioni, con i filtri della pagina Domande */
         get: operations["daily_questions_api_v1_recall_daily_questions_get"];
         put?: never;
         post?: never;
@@ -6525,30 +6525,61 @@ export interface components {
         /** DailyQuestionMatch */
         DailyQuestionMatch: {
             /**
+             * Answers
+             * @description Quante risposte ha
+             * @default 0
+             */
+            answers: number;
+            /**
              * Due
              * @description In scadenza oggi (rinvii compresi)
              */
             due: boolean;
+            /**
+             * Due On
+             * @description Giorno della scadenza, solo se in scadenza
+             */
+            due_on?: string | null;
+            /**
+             * Excluded
+             * @description Su un'unità ignorata nello Studio o tolta dalle unità per le domande
+             */
+            excluded: boolean;
             /** Lesson Id */
             lesson_id: number;
             /**
-             * Outcome
-             * @description Esito dell'ultima risposta valutata
+             * Open
+             * @description Mostrata e ancora senza risposta: il ripasso la riprende per prima
              */
-            outcome?: ("corretta" | "parziale" | "sbagliata") | null;
+            open: boolean;
+            /**
+             * Outcome
+             * @description Esito dell'ultima risposta con la soglia delle Impostazioni
+             */
+            outcome?: ("corretta" | "sbagliata") | null;
             /** Question Id */
             question_id: string;
             /** Question Text */
             question_text: string;
             /**
              * Seen
-             * @description Già posta o già risposta almeno una volta
+             * @description Già posta: false se è ancora fra quelle da porre
              */
             seen: boolean;
+            /**
+             * Type
+             * @description quiz, mirata, vasta o l'id del tipo personalizzato
+             */
+            type: string;
+            /** Unit Ids */
+            unit_ids: string[];
         };
         /** DailyQuestionSearch */
         DailyQuestionSearch: {
-            /** Enabled */
+            /**
+             * Enabled
+             * @description Ripasso giornaliero acceso: da spento nessuna domanda è in scadenza
+             */
             enabled: boolean;
             /**
              * Items
@@ -21734,6 +21765,8 @@ export interface operations {
             query?: {
                 /** @description Domanda scelta dai filtri: si apre anche se non è in scadenza */
                 practice?: boolean;
+                /** @description Ripasso delle domande da porre della lezione: alla soglia accoda recall_refill, e converte le vaste di vecchio formato */
+                refill?: boolean;
             };
             header?: never;
             path: {
@@ -26509,7 +26542,7 @@ export interface operations {
     daily_questions_api_v1_recall_daily_questions_get: {
         parameters: {
             query?: {
-                /** @description Già viste, mai viste o tutte */
+                /** @description Già poste, da porre o tutte */
                 visibility?: "seen" | "unseen" | "all";
                 /** @description Solo in scadenza o tutte */
                 schedule?: "due" | "all";

@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { IconButton } from '@/components/ui/icon-button'
 import { Tooltip } from '@/components/ui/tooltip'
+import { lessonsReviewPath } from '@/lib/questionPool'
 import { cn } from '@/lib/utils'
 import { pluralTypeLabel, typeColorClass } from './questionsPanelUtils'
 
@@ -83,7 +84,7 @@ export function QuestionsOverview({
       {answersCount > 0 && (
         <IconButton label="Risposte" icon={History} onClick={onOpenAnswers} />
       )}
-      <Link to={`/lezioni/${lessonId}/sessione`} className={cn(buttonVariants({ size: 'sm' }), 'shrink-0')}>
+      <Link to={lessonsReviewPath([lessonId])} className={cn(buttonVariants({ size: 'sm' }), 'shrink-0')}>
         <Brain aria-hidden />
         Ripassa
       </Link>

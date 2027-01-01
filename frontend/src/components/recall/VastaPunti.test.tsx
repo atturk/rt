@@ -4,13 +4,13 @@ import { BrowserRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { LightweightSession } from './LightweightSession'
+import { testQueue } from './testQueue'
 import { PointsBox } from './PointsBox'
 import { VastaFinalCard, VastaIntermediateThread } from './VastaColloquium'
 
 vi.mock('@/api/recallRules', () => ({ useRecallRules: () => ({ data: { votes_enabled: true } }) }))
 
 const mockNextMutateAsync = vi.fn()
-const mockSubjectNextMutateAsync = vi.fn()
 const mockAnswerMutateAsync = vi.fn()
 const mockPointsOpenedMutate = vi.fn()
 const mockSeenMutateAsync = vi.fn().mockResolvedValue({})
@@ -30,6 +30,11 @@ vi.mock('@/api/hooks', () => ({
   useIssues: vi.fn(() => ({ data: { items: [], pending: 0 } })),
 }))
 
+vi.mock('@/api/dailyReview', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/api/dailyReview')>(),
+  useStartDailyReview: () => ({ mutateAsync: mockNextMutateAsync }),
+}))
+
 vi.mock('@/api/recall', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/recall')>()
   return {
@@ -38,22 +43,14 @@ vi.mock('@/api/recall', async (importOriginal) => {
     recallKeys: { all: (id: number) => ['recall', id] },
     useStudyLesson: () => ({ data: { suggestions: false } }),
     useGenerateRecall: () => ({ mutate: vi.fn(), isPending: false }),
-    useRecallOverview: () => ({ data: { questions: { vasta: { pending: 3 } } } }),
     useRecallQuestions: () => ({ data: { questions: [] } }),
     useRecallHistory: () => ({ data: { answers: [] }, refetch: mockHistoryRefetch }),
-    useSubjectRecall: () => ({ data: { lessons: [] } }),
-    useNextQuestion: () => ({ mutateAsync: mockNextMutateAsync, isPending: false }),
-    useSubjectNext: () => ({ mutateAsync: mockSubjectNextMutateAsync, isPending: false }),
     useAnswerSeen: () => ({ mutateAsync: mockSeenMutateAsync }),
     usePointsOpened: () => ({ mutate: mockPointsOpenedMutate }),
     useAnswer: () => ({ mutateAsync: mockAnswerMutateAsync, isPending: false }),
     useVote: () => ({ mutate: vi.fn(), isPending: false }),
     useRegenerateQuestion: () => ({ mutateAsync: vi.fn(), isPending: false }),
     useSkip: () => ({ mutateAsync: vi.fn(), isPending: false }),
-    useEndSession: () => ({ mutateAsync: vi.fn(), isPending: false }),
-    useSubjectEnd: () => ({ mutateAsync: vi.fn(), isPending: false }),
-    useRestorable: () => ({ data: { asked: 0, wrong: 0 } }),
-    useRestoreQuestions: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
   }
 })
 
@@ -66,12 +63,12 @@ const VASTA_Q = {
   punti: ['Ipertrofia', 'Iperplasia', 'Atrofia', 'Metaplasia'],
 }
 
-function renderSession(lessonId: number | undefined = 1, selectionIds?: number[]) {
+function renderSession() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <BrowserRouter>
-        <LightweightSession lessonId={lessonId} selectionIds={selectionIds} />
+        <LightweightSession lessonId={1} questionId="v1" queue={testQueue({ lessonTitle: 'Danno cellulare' })} />
       </BrowserRouter>
     </QueryClientProvider>,
   )
@@ -107,25 +104,14 @@ describe('Vasta con punti da toccare', () => {
     expect(onFirstOpen).toHaveBeenCalledTimes(1)
   })
 
-  it('testo domanda non giustificato e riga meta con titolo lezione solo in multi-lezione', async () => {
-    renderSession(1)
+  it('testo domanda non giustificato e riga meta con la lezione dietro la (i)', async () => {
+    renderSession()
     const qText = await screen.findByTestId('recall-question-text')
     expect(qText).not.toHaveClass('text-justify')
     expect(qText).not.toHaveClass('hyphens-auto')
     const metaSingle = screen.getByTestId('recall-question-meta')
-    expect(metaSingle.textContent).toBe('VASTA · unità 1.1, 1.2 · domanda 1')
-    expect(screen.queryByTestId('question-lesson-title')).toBeNull()
-
-    cleanup()
-    mockSubjectNextMutateAsync.mockResolvedValue({
-      lesson_id: 2,
-      lesson_title: 'Infiammazione acuta e cronica molto lunga',
-      question: { ...VASTA_Q, lesson_title: 'Infiammazione acuta e cronica molto lunga' },
-    })
-    renderSession(undefined, [1, 2])
-    const titleEl = await screen.findByTestId('question-lesson-title')
-    expect(titleEl).toHaveClass('truncate')
-    expect(titleEl).toHaveTextContent('Infiammazione acuta e cronica molto lunga')
+    expect(metaSingle.textContent).toBe('Vasta · unità 1.1, 1.2· 1 di 3')
+    expect(screen.getByRole('button', { name: 'Lezione: Danno cellulare' })).toBeInTheDocument()
   })
 
   it('scheda intermedia mostra stati covered/missing, errori, e scompare PointsBox dopo giro 1', async () => {
@@ -148,7 +134,7 @@ describe('Vasta con punti da toccare', () => {
         }],
       },
     })
-    renderSession(1)
+    renderSession()
     await screen.findByTestId('points-box-toggle')
     fireEvent.click(screen.getByTestId('points-box-toggle'))
     expect(mockPointsOpenedMutate).toHaveBeenCalledTimes(1)

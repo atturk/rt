@@ -1,7 +1,5 @@
 import { Brain, CircleCheck, CircleDashed, Trash2, X } from 'lucide-react'
-import { useState } from 'react'
 
-import { ConfirmDialog } from '@/components/ui/dialog'
 import { IconButton } from '@/components/ui/icon-button'
 import { SelectionBar } from '@/components/ui/selection-bar'
 
@@ -24,12 +22,9 @@ export function QuestionsBatchBar({
   onDeleteSelected: () => void
   onClearSelection: () => void
 }) {
-  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
-
   if (selectedCount === 0) return null
 
   const countLabel = selectedCount === 1 ? '1 selezionata' : `${selectedCount} selezionate`
-  const deleteTitle = selectedCount === 1 ? 'Eliminare 1 domanda?' : `Eliminare ${selectedCount} domande?`
 
   const bar = (
     <SelectionBar count={countLabel}>
@@ -59,7 +54,7 @@ export function QuestionsBatchBar({
         label="Elimina"
         disabled={busy}
         className="text-danger hover:text-danger"
-        onClick={() => setConfirmDeleteOpen(true)}
+        onClick={onDeleteSelected}
         data-testid="batch-delete"
       />
       <IconButton
@@ -71,9 +66,7 @@ export function QuestionsBatchBar({
     </SelectionBar>
   )
 
-  return (
-    <>
-      {wide ? (
+  return wide ? (
         <div className="flex items-center" data-testid="questions-batch-bar">
           {bar}
         </div>
@@ -84,21 +77,5 @@ export function QuestionsBatchBar({
         >
           {bar}
         </div>
-      )}
-
-      <ConfirmDialog
-        open={confirmDeleteOpen}
-        title={deleteTitle}
-        confirmLabel="Elimina"
-        confirmDisabled={busy}
-        onCancel={() => setConfirmDeleteOpen(false)}
-        onConfirm={() => {
-          setConfirmDeleteOpen(false)
-          onDeleteSelected()
-        }}
-      >
-        L’operazione rimuove le domande selezionate dal pool.
-      </ConfirmDialog>
-    </>
-  )
+      )
 }

@@ -22,7 +22,7 @@ import {
 } from '@/lib/lessonsPage'
 import type { LessonGroup } from '@/lib/lessonView'
 import { useIsPhone } from '@/lib/phone'
-import { selectionRecallPath } from '@/lib/recallView'
+import { lessonsReviewPath } from '@/lib/questionPool'
 import { cn } from '@/lib/utils'
 import { usePreference } from '@/lib/preferences'
 import { segmentsLabel, studySegments } from '@/lib/studyOverview'
@@ -531,7 +531,7 @@ export function SelectionBar({ lessons, visibleLessons, onSelectAll, onCancel, o
           label="Ripasso sulle lezioni selezionate"
           icon={Brain}
           side="top"
-          to={ready.length ? selectionRecallPath(ready.map((l) => l.id)) : '/'}
+          to={ready.length ? lessonsReviewPath(ready.map((l) => l.id)) : '/'}
           unavailable={lessons.length === 0 ? 'nessuna lezione selezionata' : ready.length === 0 ? 'nessuna lezione selezionata ha la rielaborazione' : null}
         />
         <IconButton
