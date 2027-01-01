@@ -507,12 +507,17 @@ def _numbers(*values) -> bool:
     return all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values)
 
 
+def _screens(webview_mod) -> list:
+    """Gli schermi di pywebview. `webview.screens` è un proxy, non una lista: un controllo con isinstance lo scarta."""
+    try:
+        return list(webview_mod.screens)
+    except Exception:  # noqa: BLE001 - senza schermi la finestra si apre comunque, al centro
+        return []
+
+
 def _screen_rects(webview_mod) -> list[tuple]:
     """Schermi come (x, y, larghezza, altezza), con y verso il basso dallo schermo principale: su Mac l'origine è in basso."""
-    screens = getattr(webview_mod, "screens", None)
-    if not isinstance(screens, (list, tuple)):
-        return []
-    rects = [(s.x, s.y, s.width, s.height) for s in screens]
+    rects = [(s.x, s.y, s.width, s.height) for s in _screens(webview_mod)]
     if sys.platform == "darwin" and rects:
         top = rects[0][3]
         rects = [(x, top - y - h, w, h) for x, y, w, h in rects]
@@ -833,8 +838,7 @@ class DesktopApi:
             if existing is None:
                 import webview
                 kwargs = _board_place(self._window, webview)
-                screens = getattr(webview, "screens", None)
-                if "x" in kwargs and isinstance(screens, (list, tuple)) and screens:
+                if "x" in kwargs and (screens := _screens(webview)):
                     kwargs["screen"] = screens[0]  # su Mac x e y partono dallo schermo indicato
                 win = webview.create_window(BOARD_TITLE, f"{base}/lavagna/{lesson_id}", min_size=BOARD_MIN_SIZE,
                                             text_select=True, js_api=BoardWindowApi(self), **kwargs)

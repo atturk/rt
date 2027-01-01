@@ -303,6 +303,16 @@ class Gate {
   }
 }
 
+test('Lavagna: la scheda della lezione non arriva per un guasto di rete, la lavagna resta', async ({ page }) => {
+  await page.route(`**/api/v1/lessons/${lessonId}`, (route) => route.abort())
+  const failed = page.waitForEvent('requestfailed', (request) => request.url().endsWith(`/lessons/${lessonId}`))
+  await page.goto(`/lavagna/${lessonId}`)
+  await failed
+  await ready(page)
+  await page.waitForTimeout(3000)
+  await expect(page.locator('.excalidraw canvas.interactive')).toBeVisible()
+})
+
 test('Lavagna: RT chiuso mentre si disegna, pagina chiusa, RT riaperto: arriva tutto', async ({ page: direct, context }) => {
   const gate = new Gate()
   await gate.open()

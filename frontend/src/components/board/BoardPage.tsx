@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useParams } from 'react-router'
 
+import { ApiError } from '@/api/client'
 import { useEnrichment } from '@/api/enrichment'
 import { useLesson } from '@/api/hooks'
 import { useStudyLesson } from '@/api/recall'
@@ -50,8 +51,8 @@ export function BoardPage() {
     return () => document.removeEventListener('fullscreenchange', changed)
   }, [])
 
-  // Solo se la lezione non si è mai caricata: con il computer spento la lavagna aperta resta, con le sue modifiche.
-  if (lesson.isError && !lesson.data) return <main className="p-8 text-body">Lezione non trovata. <a className="underline" href="/">Torna alle lezioni</a></main>
+  // Solo se RT risponde che non c'è: con il computer spento la lavagna aperta resta, con le sue modifiche.
+  if (lesson.error instanceof ApiError && lesson.error.status === 404) return <main className="p-8 text-body">Lezione non trovata. <a className="underline" href="/">Torna alle lezioni</a></main>
   // Fuori dal layout: sul telefono la barra in basso coprirebbe gli strumenti.
   return createPortal(
     <main className="fixed inset-0 z-50 overscroll-none pb-[env(safe-area-inset-bottom)]" data-testid="board-page">

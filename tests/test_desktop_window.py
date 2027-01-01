@@ -1681,11 +1681,21 @@ def test_board_window_api_only_drives_the_main_window(board_windows):
         assert "errore" in board_api.apri_in_rt(bad)
 
 
+class _ScreensProxy:
+    """Come `webview.screens` vero: si scorre come una lista, ma non lo è."""
+
+    def __init__(self, *screens):
+        self._screens = screens
+
+    def __iter__(self):
+        return iter(self._screens)
+
+
 def test_board_window_remembers_its_place_while_that_screen_exists(board_windows, monkeypatch):
     w = board_windows
     first = SimpleNamespace(x=0, y=0, width=1440, height=900)
     second = SimpleNamespace(x=1440, y=-180, width=1920, height=1080)  # Mac: y dal basso
-    w.webview.screens = [first, second]
+    w.webview.screens = _ScreensProxy(first, second)
     w.api.apri_lavagna(3)
     kwargs = w.create.call_args.kwargs
     # La prima volta sul monitor dove non c'è RT, al centro.
@@ -1698,7 +1708,7 @@ def test_board_window_remembers_its_place_while_that_screen_exists(board_windows
     assert [kwargs[k] for k in ("x", "y", "width", "height")] == [1500, 80, 900, 600]
     window._destroy_side_windows()
     w.board.destroy.assert_called_once()
-    w.webview.screens = [first]  # monitor scollegato: resta la misura, non la posizione
+    w.webview.screens = _ScreensProxy(first)  # monitor scollegato: resta la misura, non la posizione
     w.api.apri_lavagna(3)
     kwargs = w.create.call_args.kwargs
     assert "x" not in kwargs and (kwargs["width"], kwargs["height"]) == (900, 600)
