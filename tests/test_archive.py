@@ -443,3 +443,29 @@ def test_backfill_retries_missing_registered_source(tmp_path):
     (tmp_path / "voce.m4a").rename(audio)
     assert archive_backfill([directory]) == 0
     assert archive.find(source.impronta)
+
+
+def test_backfill_waits_for_missing_files_to_come_back(tmp_path, monkeypatch, rt_db):
+    from rt.core.sources import load_sources
+    from rt.services.archive_backfill import start_backfill
+    from rt.services.jobs import DbJobQueue
+    from rt.services.worker import Worker
+
+    directory = lesson(tmp_path, "audio")
+    (Path(directory) / "info.yaml").write_text("materia: Test\nfile_audio: voce.m4a\n")
+    audio = Path(directory) / "voce.m4a"
+    audio.write_bytes(b"voce")
+    source, = load_sources(directory)
+    audio.rename(tmp_path / "voce.m4a")
+    monkeypatch.setattr("rt.services.archive_backfill.lesson_directories", lambda: [directory])
+    worker = Worker(DbJobQueue(rt_db))
+
+    start_backfill()
+    assert worker.run_once().state == "failed"
+    start_backfill()
+    assert worker.run_once() is None  # il file manca ancora: niente nuovo tentativo a ogni avvio
+
+    (tmp_path / "voce.m4a").rename(audio)
+    start_backfill()
+    assert worker.run_once().state == "succeeded"
+    assert archive.find(source.impronta)

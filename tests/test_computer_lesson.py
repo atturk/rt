@@ -70,15 +70,20 @@ def test_last_used_page_wins_and_repeating_changes_nothing(monkeypatch):
     assert (computer_lesson.current(), computer_lesson.version()) == (2, version)
     report("a", 1, active=True)
     assert (computer_lesson.current(), computer_lesson.version()) == (1, version + 1)
-    report("a", None)
+    report("a", None)  # torna all'elenco: conta la pagina usata per ultima
+    assert computer_lesson.current() is None
+    report("a", None, open=False)
     assert computer_lesson.current() == 2
+    report("c", None)  # "b" può essere morta senza salutare
+    assert computer_lesson.current() is None
+    report("b", 2, active=True)
     clock[0] += computer_lesson.MAX_AGE + 1
     assert computer_lesson.current() is None
 
 
 def test_late_report_of_a_closed_page_is_ignored():
     computer_lesson.report("a", 1, 1)
-    computer_lesson.report("a", None, 3)
+    computer_lesson.report("a", None, 3, open=False)
     computer_lesson.report("a", 1, 2)
     assert computer_lesson.current() is None
     computer_lesson.report("a", 1, 4)  # pagina ripresa dalla cronologia

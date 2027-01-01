@@ -204,6 +204,8 @@ test('sposta un riferimento della galleria da tastiera, anche tra le unità espa
     const picker = (unit: string) => page.getByRole('combobox', { name: `Sposta da ${unit}` })
     const move = page.getByRole('menuitem', { name: 'Sposta in…' })
 
+    // Le azioni compaiono quando la pagina può modificare la lezione: prima, Tab andrebbe oltre.
+    await expect(action(units[0])).toBeVisible()
     await first.focus()
     await page.keyboard.press('Tab')
     await expect(action(units[0])).toBeFocused()

@@ -26,6 +26,7 @@ class ComputerLessonReport(BaseModel):
     lesson_id: Optional[int] = Field(None, description="null: nessuna lezione aperta")
     seq: int = Field(ge=0, description="Cresce a ogni avviso della pagina: uno arrivato in ritardo si scarta")
     active: bool = Field(False, description="La pagina è tornata davanti: vale più delle altre")
+    open: bool = Field(True, description="false: la pagina si chiude")
 
 
 @router.get("/computer/lesson", response_model=ComputerLesson, summary="Lezione aperta adesso sul computer")
@@ -46,5 +47,5 @@ def get_computer_lesson(request: Request, _actor: Actor):
 @router.put("/computer/lesson", status_code=204, summary="Dice quale lezione mostra una pagina aperta sul computer")
 def put_computer_lesson(body: ComputerLessonReport, request: Request, _actor: Actor):
     if is_local_request(request):  # un altro dispositivo non parla per il computer
-        computer_lesson.report(body.client, body.lesson_id, body.seq, body.active)
+        computer_lesson.report(body.client, body.lesson_id, body.seq, body.active, body.open)
     return Response(status_code=204)

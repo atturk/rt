@@ -69,7 +69,6 @@ describe('BackupDialog', () => {
     expect(screen.getByText('Backup completo')).toBeInTheDocument()
     expect(screen.getByText('Database salvato.')).toBeInTheDocument()
     expect(screen.getByText('Media salvati.')).toBeInTheDocument()
-    expect(screen.getByText('Chiave master non presente nel backup.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Chiudi' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Salva una copia…' })).toBeInTheDocument()
   })
@@ -161,5 +160,37 @@ it.each(['esporta', 'importa'] as const)('mostra avanzamento e riepilogo di %s s
     await userEvent.click(screen.getByRole('button', { name: /Mostra/ }))
     expect(reveal).toHaveBeenCalledOnce()
   }
+  delete window.pywebview
+})
+
+const finish = { fine: true as const, percorso: '/b/rt-backup-1', riepilogo: ['Fatto.'], avviso_chiave: 'Salva questa chiave.' }
+
+it('mostra e copia la chiave, anche dopo «Salva una copia…»', async () => {
+  const keyApi = vi.fn(async (copia?: boolean) => copia ? { ok: true } : { chiave: 'chiave-finta' })
+  window.pywebview = { api: { salva_copia_backup: vi.fn(), chiave_backup: keyApi } }
+  render(<BackupDialog />)
+  act(() => window.__rtBackup?.(finish))
+  expect(await screen.findByLabelText('Chiave del backup')).toHaveAttribute('type', 'password')
+  await userEvent.click(screen.getByRole('button', { name: 'Mostra chiave' }))
+  expect(screen.getByLabelText('Chiave del backup')).toHaveAttribute('type', 'text')
+  await userEvent.click(screen.getByRole('button', { name: 'Copia chiave' }))
+  expect(keyApi).toHaveBeenLastCalledWith(true)
+  expect(await screen.findByRole('button', { name: 'Copiata' })).toBeInTheDocument()
+  act(() => window.__rtBackup?.({ fine: true, tipo: 'copia', percorso: '/usb/b.rtdb' }))
+  expect(await screen.findByLabelText('Chiave del backup')).toHaveValue('chiave-finta')
+  delete window.pywebview
+})
+
+it('dopo l’importazione su un altro computer chiede la chiave', async () => {
+  const use = vi.fn().mockResolvedValueOnce({ errore: 'Questa chiave non apre il backup.' }).mockResolvedValue({ ok: true })
+  window.pywebview = { api: { salva_copia_backup: vi.fn(), usa_chiave_backup: use } }
+  render(<BackupDialog />)
+  act(() => window.__rtBackup?.({ fine: true, tipo: 'importa', percorso: '/x', riepilogo: [], chiave_mancante: true }))
+  await userEvent.type(screen.getByLabelText('Chiave del backup'), 'abc')
+  await userEvent.click(screen.getByRole('button', { name: 'Usa chiave' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('non apre il backup')
+  await userEvent.click(screen.getByRole('button', { name: 'Usa chiave' }))
+  expect(await screen.findByText('Chiavi API ritrovate.')).toBeInTheDocument()
+  expect(use).toHaveBeenCalledWith('abc')
   delete window.pywebview
 })

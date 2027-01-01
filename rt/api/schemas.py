@@ -979,6 +979,9 @@ class DailyQuestionMatch(BaseModel):
     outcome: Optional[Literal["corretta", "sbagliata"]] = Field(
         None, description="Esito dell'ultima risposta con la soglia delle Impostazioni")
     answers: int = Field(0, description="Quante risposte ha")
+    answered_on: Optional[date] = Field(None, description="Giorno dell'ultima risposta")
+    options: Optional[List[str]] = Field(None, description="Alternative del quiz, solo con texts=true")
+    responses: Optional[List[str]] = Field(None, description="Le tue risposte, dall'ultima, solo con texts=true")
     excluded: bool = Field(description="Su un'unità ignorata nello Studio o tolta dalle unità per le domande")
 
 

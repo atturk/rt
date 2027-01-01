@@ -457,9 +457,10 @@ def daily_questions(_actor: Actor,
                     visibility: Literal["seen", "unseen", "all"] = Query("all", description="Già poste, da porre o tutte"),
                     schedule: Literal["due", "all"] = Query("all", description="Solo in scadenza o tutte"),
                     outcome: Literal["sbagliata", "corretta", "all"] = Query("all", description="Esito dell'ultima risposta"),
-                    q: str = Query("", max_length=500, description="Testo nella domanda, nelle alternative o nelle tue risposte")):
+                    q: str = Query("", max_length=500, description="Testo nella domanda, nelle alternative o nelle tue risposte"),
+                    texts: bool = Query(False, description="Anche alternative e tue risposte, per la ricerca della pagina Domande")):
     from rt.services.recall_daily import search_questions
-    return search_questions(visibility=visibility, schedule=schedule, outcome=outcome, text=q)
+    return search_questions(visibility=visibility, schedule=schedule, outcome=outcome, text=q, texts=texts)
 
 
 @router.post("/lessons/{lesson_id}/recall/daily/{question_id}/start", response_model=schemas.RecallQuestion,

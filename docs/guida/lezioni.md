@@ -14,7 +14,7 @@ L'elenco di tutte le tue lezioni. È la prima pagina di RT; ci torni con l'icona
 
 Sul telefono **Raggruppa** è un'icona: ogni tocco passa alla scelta successiva. La ricerca si apre con la lente.
 
-**Cerca** guarda titolo, argomenti, materia, docente e data. Ogni parola scritta deve comparire, in qualunque ordine. Accenti e maiuscole non contano. La data si scrive come preferisci: «26/09/2026», «26 settembre 2026», «2026-09-26».
+**Cerca** guarda titolo, argomenti, materia, docente e data. Ogni parola scritta deve comparire, in qualunque ordine. Si può anche cercare per campo, per esempio `docente:ferri materia:pat*`: vedi [Ricerca](/guida/ricerca). La data si scrive come preferisci: «26/09/2026», «26 settembre 2026», «2026-09-26».
 
 ## Gruppi
 

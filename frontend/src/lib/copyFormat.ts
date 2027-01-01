@@ -124,7 +124,7 @@ function editable(node: Node | null): boolean {
  * Copia in tutta l'app con la formattazione scelta. Se un componente ha già scritto il testo
  * semplice (lo Studio con le formule), si aggiunge solo l'HTML.
  */
-export function useCopyFormatter(): void {
+function useCopyFormatter(): void {
   const [format] = useCopyFormat()
   const current = useRef(format)
   useEffect(() => { current.current = format }, [format])
@@ -143,4 +143,9 @@ export function useCopyFormatter(): void {
     document.addEventListener('copy', onCopy)
     return () => document.removeEventListener('copy', onCopy)
   }, [])
+}
+
+export function CopyFormatter() {
+  useCopyFormatter()
+  return null
 }

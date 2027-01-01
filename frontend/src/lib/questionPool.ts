@@ -1,13 +1,14 @@
 import type { Schemas } from '@/api/client'
 import type { Lesson } from './format'
-import { matchesQuery } from './lessonSearch'
+import { compileLessonSearch } from './lessonSearch'
+import type { StatusStyle } from './studyOverview'
 import { DEFAULT_REVIEW, type ReviewOptions } from './reviewPrefs'
 
 export type QuestionMatch = Schemas['DailyQuestionMatch']
 export type QuestionResult = QuestionMatch & { lesson: Lesson }
 
 export type QuestionFilters = {
-  /** Testo su materia, docente e titolo; vale solo senza lezioni precise. */
+  /** Ricerca sulle lezioni (lessonSearch.ts); vale solo senza lezioni precise. */
   lesson: string
   /** Lezioni precise (arrivando da una lezione o da una selezione). */
   lessonIds: number[]
@@ -18,6 +19,7 @@ export type QuestionFilters = {
   visibility: 'seen' | 'unseen' | 'all'
   schedule: 'due' | 'all'
   outcome: 'sbagliata' | 'corretta' | 'all'
+  /** Ricerca sulle domande (questionSearch.ts). */
   question: string
 }
 
@@ -64,9 +66,7 @@ export function presetFromParams(params: URLSearchParams): QuestionPreset {
   return lessonIds.length ? { kind: 'lessons', lessonIds: [...new Set(lessonIds)], answers: params.get('mostra') === 'risposte' } : { kind: 'due' }
 }
 
-export const lessonsReviewPath = (ids: readonly number[]) => `/domande?lezioni=${[...new Set(ids)].sort((a, b) => a - b).join(',')}`
-export const lessonAnswersPath = (id: number) => `${lessonsReviewPath([id])}&mostra=risposte`
-export const chosenReviewPath = (keys: readonly string[]) => `/domande?domande=${encodeURIComponent(keys.join(','))}`
+export { chosenReviewPath, lessonAnswersPath, lessonsReviewPath } from './reviewPaths'
 
 export function presetFilters(preset: QuestionPreset): QuestionFilters {
   switch (preset.kind) {
@@ -77,11 +77,12 @@ export function presetFilters(preset: QuestionPreset): QuestionFilters {
   }
 }
 
-/** `textKeys`: le domande che contengono le parole cercate, dette dal server (null senza ricerca). */
+/** `textKeys`: le domande trovate da `filters.question` (null senza ricerca). */
 export function filterQuestions(items: readonly QuestionMatch[], lessons: readonly Lesson[], filters: QuestionFilters,
-  textKeys: ReadonlySet<string> | null = null): QuestionResult[] {
+  textKeys: ReadonlySet<string> | null = null, statuses?: readonly StatusStyle[]): QuestionResult[] {
+  const search = compileLessonSearch(filters.lesson, statuses)
   const scoped = new Map(lessons
-    .filter(lesson => (filters.lessonIds.length ? filters.lessonIds.includes(lesson.id) : matchesQuery(lesson, filters.lesson))
+    .filter(lesson => (filters.lessonIds.length ? filters.lessonIds.includes(lesson.id) : search.test(lesson))
       && (!filters.date || lesson.data.slice(0, 10) === filters.date))
     .map(lesson => [lesson.id, lesson]))
   return items.flatMap(item => {

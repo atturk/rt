@@ -13,6 +13,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
 import { LinkMenuButton } from '@/components/ui/menu'
 import { Modal } from '@/components/ui/modal'
+import { SearchHelp } from '@/components/shell/SearchHelp'
 import { ScreenSettingsButton } from '@/components/shell/ScreenSettings'
 import { useOpenNewLesson } from '@/components/shell/newLesson'
 import { lessonTitle, type Lesson } from '@/lib/format'
@@ -173,8 +174,10 @@ export function LessonsHeaderActions({
         role="search"
         onSubmit={(event) => event.preventDefault()}
         className={cn(
-          'flex h-(--control-size) w-[220px] items-center gap-2 rounded-md border px-2.5 text-muted-foreground focus-within:border-foreground',
+          'flex h-(--control-size) w-[240px] items-center gap-2 rounded-md border px-2.5 text-muted-foreground focus-within:border-foreground',
           'max-md:order-last max-md:w-full max-md:basis-full',
+          // Una ricerca per campi è lunga. Non dipende dal focus: un clic sulla «i» sposterebbe il pulsante.
+          query.length > 18 && 'xl:w-[360px]',
           !searchOpen && !query && 'max-md:hidden',
         )}
       >
@@ -189,6 +192,7 @@ export function LessonsHeaderActions({
           onChange={(event) => onQuery(event.target.value)}
           className="w-full min-w-0 bg-transparent text-meta text-foreground outline-none max-md:text-body"
         />
+        <SearchHelp of="lezioni" className={cn(!onTogglePin && '-mr-1')} />
         {onTogglePin && (
           <IconButton
             label={pinned ? 'Togli la ricerca fissata' : 'Fissa la ricerca'}

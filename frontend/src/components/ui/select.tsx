@@ -2,7 +2,7 @@ import { Check, ChevronDown } from 'lucide-react'
 import { Children, isValidElement, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
-import { normalizeText } from '@/lib/lessonSearch'
+import { normalizeText } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { pickerPanelClass, usePickerPopover } from './usePickerPopover'
 

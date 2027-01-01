@@ -1,6 +1,6 @@
 /** Indice delle singole voci delle Impostazioni per la ricerca. Le sezioni non aperte non sono nella
  * pagina, quindi l'elenco è scritto qui; settingsSearch.test.tsx controlla che segua le pagine vere. */
-import { normalizeText } from './lessonSearch'
+import { normalizeText } from './text'
 import type { SETTINGS_SECTIONS } from './settings'
 
 export type SettingsPath = (typeof SETTINGS_SECTIONS)[number]['path']

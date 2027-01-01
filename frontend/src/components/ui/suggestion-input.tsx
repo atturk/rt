@@ -2,7 +2,7 @@ import { Check } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 
-import { normalizeText } from '@/lib/lessonSearch'
+import { normalizeText } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { Input } from './input'
 import { pickerPanelClass, usePickerPopover } from './usePickerPopover'

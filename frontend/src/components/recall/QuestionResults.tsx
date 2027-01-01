@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { LinkMenuButton } from '@/components/ui/menu'
+import { UnknownFilters } from '@/components/shell/SearchHelp'
 import { Tooltip } from '@/components/ui/tooltip'
 import { lessonTitle } from '@/lib/format'
 import { shortDate, subjectName } from '@/lib/lessonsPage'
@@ -31,7 +32,7 @@ const RESULTS_STEP = 100
 
 const lessonDetails = (lesson: QuestionResult['lesson']) => [subjectName(lesson.materia), shortDate(lesson.data)].filter(Boolean).join(' · ')
 
-export function QuestionResults({ results, typeName, selecting, selected, onToggle, onEdit, onStatus, onDelete, busy }: {
+export function QuestionResults({ results, typeName, selecting, selected, onToggle, onEdit, onStatus, onDelete, busy, unknownFilters = [] }: {
   results: QuestionResult[]
   typeName: (type: string) => string
   selecting: boolean
@@ -41,10 +42,17 @@ export function QuestionResults({ results, typeName, selecting, selected, onTogg
   onStatus: (question: QuestionResult, status: 'pending' | 'asked') => void
   onDelete: (question: QuestionResult) => void
   busy: boolean
+  /** Filtri scritti nelle ricerche che non esistono, da dire se non si trova niente. */
+  unknownFilters?: readonly string[]
 }) {
   const [limit, setLimit] = useState(RESULTS_STEP)
   const [logOpen, setLogOpen] = useState<string | null>(null)
-  if (!results.length) return <p role="status" className="text-body text-muted-foreground">Nessuna domanda corrisponde ai filtri.</p>
+  if (!results.length) return (
+    <div role="status" className="grid gap-1">
+      <p className="text-body text-muted-foreground">Nessuna domanda corrisponde ai filtri.</p>
+      <UnknownFilters names={unknownFilters} />
+    </div>
+  )
   return (
     <ul aria-label="Domande filtrate" className="divide-y rounded-lg border bg-card" data-testid="question-results">
       {results.slice(0, limit).map(question => {

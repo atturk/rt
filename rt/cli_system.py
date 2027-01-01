@@ -221,7 +221,9 @@ def cmd_backup(args: argparse.Namespace) -> None:
             "riepilogo": riepilogo,
         }
         if res.master_key_warning:
-            payload["avviso_chiave"] = res.master_key_warning
+            # Nell'app la chiave si mostra e si copia dal popup: niente comandi da Terminale.
+            payload["avviso_chiave"] = ("Salva questa chiave fuori dal computer: serve a ritrovare "
+                                        "le chiavi API se ripristini il backup altrove.")
         print(json.dumps(payload, ensure_ascii=False), flush=True)
         return
 
@@ -319,7 +321,11 @@ def cmd_restore(args: argparse.Namespace) -> None:
             print(json.dumps({'fase': fase, 'fatto': fatto, 'totale': totale}, ensure_ascii=False), flush=True)
         try:
             aside = bs.restore_backup(snap, say=lines.append, progress=progress)
-            print(json.dumps({'fine': True, 'percorso': aside, 'riepilogo': lines}, ensure_ascii=False), flush=True)
+            payload = {'fine': True, 'percorso': aside, 'riepilogo': lines}
+            from rt.security.secrets import MASTER_KEY_ENV, store_unreadable
+            if store_unreadable() and not os.environ.get(MASTER_KEY_ENV, '').strip():
+                payload['chiave_mancante'] = True
+            print(json.dumps(payload, ensure_ascii=False), flush=True)
         except Exception as exc:
             print(json.dumps({'errore': str(exc)}, ensure_ascii=False), flush=True)
             sys.exit(1)

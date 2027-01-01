@@ -27,13 +27,13 @@ import { useSettings } from '@/api/settings'
 import { isSetupIncomplete } from '@/lib/setup'
 import { useUpdateNotice } from '@/components/settings/useAppUpdate'
 import { cn } from '@/lib/utils'
-import { PauseAlarm } from '@/components/study/PauseAlarm'
 
 // Il riquadro di Salva/Condividi serve solo dopo un'esportazione: fuori dal JavaScript iniziale.
 // Il promemoria Supporta RT compare di rado: caricato a parte, fuori dal JavaScript iniziale.
 const SupportRailButton = lazy(() => import('@/components/shell/SupportRailButton').then((m) => ({ default: m.SupportRailButton })))
 const FileStatusBar = lazy(() => import('@/components/ui/file-status').then((m) => ({ default: m.FileStatusBar })))
 const ComputerLesson = lazy(() => import('@/components/shell/ComputerLesson'))
+const PauseAlarm = lazy(() => import('@/components/study/PauseAlarm').then((m) => ({ default: m.PauseAlarm })))
 const BackupDialog = lazy(() => import('@/components/shell/BackupDialog').then((m) => ({ default: m.BackupDialog })))
 
 // Il popup si scarica quando lo si apre: non serve per mostrare la prima pagina.
@@ -243,7 +243,7 @@ export function Layout() {
   }
   return (
     <ReturnAddressContext value={returnAddress}><GuideReturnContext value={guideReturn}><StudyZenContext value={studyZen}><RsvpLayoutContext value={setRsvp}><ZenContext value={setZen}><NewLessonContext value={openNewLesson}>
-      <PauseAlarm />
+      <Suspense fallback={null}><PauseAlarm /></Suspense>
       <div className="rt-layout flex min-h-dvh bg-background" data-rsvp={rsvp.active || undefined} data-zen={zen.active || undefined} data-tint={layout.active ? layout.tint ?? undefined : undefined}>
         {!phone && <nav
           aria-label="Navigazione" aria-hidden={layout.active || undefined} inert={layout.active || undefined}
