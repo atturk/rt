@@ -100,6 +100,10 @@ async function answer(page: Page) {
     await question.getByRole('button', { name: 'Rispondi', exact: true }).click()
   }
   await expect(page.getByTestId('recall-result-card')).toBeVisible({ timeout: 45_000 })
+  // L'ordine delle domande è mescolato: una mirata può lasciare aperto l'approfondimento, e «Prossima»
+  // arriva solo dopo averlo chiuso.
+  const followup = page.getByTestId('recall-followup-skip')
+  if (await followup.isVisible()) await followup.click()
 }
 
 test('Studio di una lezione dalla pagina della lezione: lettura, domande generate per la parte, ripasso dell’unità', async ({ page }) => {
@@ -552,8 +556,8 @@ test('impostazioni zen laterali: X, Esc e icona chiudono salvando subito; su iPh
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await toggle.click()
-  const box = await panel.boundingBox()
-  expect(box!.y + box!.height).toBeCloseTo(844)
+  // Il foglio sale con un'animazione: si guarda dove si ferma.
+  await expect.poll(async () => { const box = await panel.boundingBox(); return Math.round(box!.y + box!.height) }).toBe(844)
   await page.mouse.click(12, 100)
   await expect(panel).toHaveCount(0)
 })

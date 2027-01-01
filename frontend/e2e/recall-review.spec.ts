@@ -10,7 +10,7 @@ test('riepilogo facoltativo con quiz, risposta a voce, vasta e rilettura di un p
   const path = `/lessons/${lesson.id}`
   const headers = authHeaders()
   await loginViaLink(page)
-  await page.goto('/impostazioni/domande')
+  await page.goto('/domande?impostazioni=1')
   const preference = page.getByRole('switch', { name: 'Riepilogo a fine ripasso' })
   await expect(preference).not.toBeChecked()
   await preference.click()
