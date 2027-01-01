@@ -171,3 +171,17 @@ def test_board_survives_redo_and_full_export_import(tmp_path, monkeypatch, rt_db
     url = f"/api/v1/lessons/{new}/board"
     assert [e["id"] for e in api_client.get(url).json()["elements"]] == ["i"]
     assert api_client.get(f"{url}/files/img1").content == mock_png("k")
+
+
+def test_list_only_boards_with_content(api_client, lesson):
+    path, lid = lesson
+    url = f"/api/v1/lessons/{lid}/board"
+    assert api_client.get("/api/v1/boards").json() == []
+    api_client.post(url, json={"elements": [el("a"), el("i", type="image")]})
+    [board] = api_client.get("/api/v1/boards").json()  # anche prima che arrivi su disco
+    assert (board["lesson_id"], board["element_count"], board["image_count"]) == (lid, 2, 1)
+    restart()
+    assert api_client.get("/api/v1/boards").json()[0]["element_count"] == 2
+    api_client.post(url, json={"elements": [el("a", 2, isDeleted=True), el("i", 2, type="image", isDeleted=True)]})
+    restart()
+    assert api_client.get("/api/v1/boards").json() == []  # svuotata

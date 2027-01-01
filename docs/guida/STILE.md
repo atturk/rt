@@ -71,7 +71,7 @@ fondamentale, assoluta, consente di, permette di, è lo strumento che, ti aiuta 
 | `domande.md` | Pannello Domande |
 | `arricchimento.md` | Pannelli Arricchimento e Classificatore |
 | `studio.md` | Studio (link dall'app: non rinominare) |
-| `lavagna.md` | Lavagna della lezione e pagina per iPad (link dall'app: non rinominare) |
+| `lavagna.md` | Lavagna della lezione e pagina per gli altri dispositivi (link dall'app: non rinominare) |
 | `bussola.md` | Bussola dello Studio: pretesting e sessioni (link dal tooltip della bussola: non rinominare) |
 | `ripasso.md` | Pagina Domande: filtri, selezione, ripasso, risposte |
 | `calendario.md` | Calendario e orario |

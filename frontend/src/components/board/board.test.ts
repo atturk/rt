@@ -50,6 +50,9 @@ class FakeSource {
   close() { this.readyState = 2 }
 }
 
+const outbox = vi.hoisted(() => ({ put: vi.fn(), remove: vi.fn(), load: vi.fn() }))
+vi.mock('./outbox', () => ({ outbox }))
+
 describe('sincronizzazione', () => {
   const element = (id: string, version: number, extra = {}) => ({ id, version, versionNonce: 1, type: 'freedraw', isDeleted: false, ...extra }) as unknown as ExcalidrawElement
   let elements: ExcalidrawElement[]
@@ -58,6 +61,10 @@ describe('sincronizzazione', () => {
   const host: BoardHost = { elements: () => elements, files: () => ({}), background: () => '#ffffff', merge: vi.fn(), addFiles: vi.fn() }
 
   beforeEach(() => {
+    vi.clearAllMocks()
+    outbox.put.mockResolvedValue(undefined)
+    outbox.remove.mockResolvedValue(undefined)
+    outbox.load.mockResolvedValue([])
     vi.useFakeTimers()
     vi.stubGlobal('EventSource', FakeSource)
     elements = []
@@ -104,6 +111,86 @@ describe('sincronizzazione', () => {
     await vi.advanceTimersByTimeAsync(3000)
     expect(sent.at(-1)?.elements).toMatchObject([{ id: 'a', version: 5 }])
     expect(status.at(-1)).toBe('online')
+    sync.stop()
+  })
+
+  it('si accorge del silenzio del computer, finché non arriva un ping', async () => {
+    const status: string[] = []
+    const sync = new BoardSync(1, host, { status: (value) => status.push(value) })
+    sync.start()
+    const first = FakeSource.last
+    first.emit('scene', { elements: [] })
+    for (let i = 0; i < 5; i++) {
+      await vi.advanceTimersByTimeAsync(3000)
+      first.emit('ping', {})
+    }
+    expect(status.at(-1)).toBe('online')
+    await vi.advanceTimersByTimeAsync(8500)
+    expect(status.at(-1)).toBe('offline')
+    expect(FakeSource.last).not.toBe(first) // si ricollega da sé
+    FakeSource.last.emit('scene', { elements: [] })
+    expect(status.at(-1)).toBe('online')
+    sync.stop()
+  })
+
+  it('senza connessione tiene da parte le modifiche e le toglie quando sono arrivate', async () => {
+    const sync = new BoardSync(1, host)
+    sync.start()
+    FakeSource.last.emit('scene', { elements: [] })
+    reply = () => new Response('', { status: 503 })
+    elements = [element('a', 1)]
+    sync.changed()
+    await vi.advanceTimersByTimeAsync(600)
+    expect(outbox.put).toHaveBeenCalledWith(1, sync.client, { elements: [element('a', 1)], files: [] })
+    expect(outbox.remove).not.toHaveBeenCalled()
+    reply = () => new Response('{}')
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(outbox.remove).toHaveBeenCalledWith(1, sync.client)
+    sync.stop()
+  })
+
+  it('mentre si continua a disegnare a computer spento salva, e non tempesta di tentativi', async () => {
+    const sync: BoardSync = new BoardSync(1, host, { status: () => sync.changed() }) // l'avviso ridisegna la lavagna
+    sync.start()
+    FakeSource.last.emit('scene', { elements: [] })
+    reply = () => new Response('', { status: 503 })
+    for (let version = 1; version <= 50; version++) {
+      elements = [element('a', version)]
+      sync.changed()
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    expect(outbox.put.mock.calls.length).toBeGreaterThan(5)
+    expect(sent.length).toBeLessThan(8)
+    reply = () => new Response('{}')
+    FakeSource.last.emit('scene', { elements: [] })
+    await vi.advanceTimersByTimeAsync(200)
+    expect(sent.at(-1)?.elements).toMatchObject([{ id: 'a', version: 50 }])
+    sync.stop()
+  })
+
+  it('mette da parte quello che il computer non conferma, anche se la connessione sembra viva', async () => {
+    const sync = new BoardSync(1, host)
+    sync.start()
+    FakeSource.last.emit('scene', { elements: [] })
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)))
+    elements = [element('a', 1)]
+    sync.changed()
+    await vi.advanceTimersByTimeAsync(1600)
+    expect(outbox.put).toHaveBeenCalledTimes(1)
+    sync.stop()
+  })
+
+  it('riprende le modifiche di una pagina chiusa e le invia', async () => {
+    outbox.load.mockResolvedValue([{ client: 'vecchia', waiting: { elements: [element('a', 4)], files: [] } }])
+    const merge = vi.fn((remote: ExcalidrawElement[]) => { elements = [...elements, ...remote] })
+    const sync = new BoardSync(1, { ...host, merge })
+    sync.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sent).toHaveLength(0)
+    FakeSource.last.emit('scene', { elements: [element('b', 1)] })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(sent.at(-1)?.elements).toMatchObject([{ id: 'a', version: 4 }])
+    expect(outbox.remove).toHaveBeenCalledWith(1, 'vecchia')
     sync.stop()
   })
 
