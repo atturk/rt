@@ -116,7 +116,6 @@ export function FloatingBoard({ ref, lessonId, unitId, root, stamps, editing, on
     const { x, y, w, h } = box.current
     if (!frame.current) return
     Object.assign(frame.current.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` })
-    frame.current.toggleAttribute('data-tight', w < 346)
   }, [])
   const columnTop = useCallback(() => frame.current!.parentElement!.getBoundingClientRect().top, [])
   /** La lavagna resta nella finestra, anche quando si stringe. */
@@ -156,6 +155,11 @@ export function FloatingBoard({ ref, lessonId, unitId, root, stamps, editing, on
       anchor()
     })
     settle()
+    // Unità corta o altre stampe sopra: si scorre quanto basta a vederla intera.
+    const { top: y, bottom } = frame.current!.getBoundingClientRect()
+    // Oltre la fine del testo (elementi generati): si torna all'ultimo paragrafo.
+    if (y < from) window.scrollBy?.(0, y - from - EDGE)
+    else if (bottom > window.innerHeight - EDGE) window.scrollBy?.(0, Math.min(bottom - window.innerHeight + EDGE, y - from - EDGE))
   }, [root, top, anchor, settle, columnTop])
   useImperativeHandle(ref, () => ({ recall }), [recall])
   const remember = () => {
@@ -330,7 +334,7 @@ export function FloatingBoard({ ref, lessonId, unitId, root, stamps, editing, on
   }
 
   return (
-    <section ref={frame} aria-label="Lavagna" data-testid="floating-board" data-editing={editingId} data-full={full || undefined} className="rt-floating-board">
+    <section ref={frame} aria-label="Lavagna" data-testid="floating-board" data-editing={editingId} data-full={full || undefined} data-lost={lost ? '' : undefined} className="rt-floating-board">
       <header className="rt-floating-bar">
         {full ? <>
           <span className="flex-1 px-2 text-[13px] font-medium">Lavagna</span>
@@ -342,9 +346,8 @@ export function FloatingBoard({ ref, lessonId, unitId, root, stamps, editing, on
           <IconButton label="Annulla" icon={Undo2} side="top" className={BUTTON} data-testid="float-undo" onClick={() => controls.current?.undo()} />
           <Tooltip content="Trascina la lavagna" side="top" describe={false}>{(tip) => <button type="button" {...tip} aria-label="Sposta la lavagna" aria-description="Anche con le frecce" className="rt-floating-grip" data-testid="float-grip"
             onPointerDown={(event) => drag(event, moveTo)} onKeyDown={(event) => { tip.onKeyDown(event); onGripKey(event) }}><GripVertical className="size-4 rotate-90" aria-hidden /></button>}</Tooltip>
-          <Tooltip content={editing ? 'Aggiorna la stampa' : 'Lascia nel testo un\'immagine di quello che vedi'} side="top" describe={false}>{(tip) => <button type="button" {...tip}
-            className="rt-floating-stamp" data-testid="float-stamp" aria-busy={busy} disabled={busy} onClick={() => void stamp()}>
-            <StampIcon className="size-4" aria-hidden /><span>{editing ? 'Aggiorna' : 'Stampa'}</span></button>}</Tooltip>
+          <IconButton label={editing ? 'Aggiorna la stampa' : 'Stampa nel testo'} icon={StampIcon} side="top" variant="solid" className={BUTTON} data-testid="float-stamp"
+            aria-busy={busy} disabled={busy} onClick={() => void stamp()} />
           <span data-board-more="" className="relative flex">
             <IconButton label="Altro" icon={Ellipsis} side="top" className={BUTTON} aria-haspopup="menu" aria-expanded={menu} data-testid="float-more" onClick={() => setMenu(!menu)} />
             {menu && <span role="menu" aria-label="Altro" className="rt-floating-menu">

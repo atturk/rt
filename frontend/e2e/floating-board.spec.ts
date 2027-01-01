@@ -39,8 +39,12 @@ const covered = (page: Page, selector: string) => page.evaluate((target) => {
   const boxes = Array.from(document.querySelectorAll(target)).map((e) => e.getBoundingClientRect()).filter((r) => r.width)
   const walker = document.createTreeWalker(document.querySelector('[data-testid=study-text]')!, NodeFilter.SHOW_TEXT)
   const hit: string[] = []
+  for (const block of Array.from(document.querySelectorAll('[data-testid=study-text] :is(math[display=block], table, pre)'))) {
+    const r = block.getBoundingClientRect()
+    if (boxes.some((b) => r.left < b.right - 1 && r.right > b.left + 1 && r.top + 6 < b.bottom && r.bottom - 6 > b.top)) hit.push(block.tagName)
+  }
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!node.textContent!.trim() || node.parentElement!.closest('.rt-stamp, .rt-math-src, .rt-image-strip-slot')) continue
+    if (!node.textContent!.trim() || node.parentElement!.closest('.rt-stamp, .rt-math-src, math, .rt-image-strip-slot')) continue
     const range = document.createRange()
     range.selectNodeContents(node)
     for (const r of Array.from(range.getClientRects())) {
@@ -85,6 +89,64 @@ test('la lavagna sta accanto al testo, si trascina e si richiama', async ({ page
   await page.keyboard.press('Shift+M')
   await ready(page)
   expect(Math.abs((await pip(page).boundingBox())!.x - after.x)).toBeLessThan(3)
+})
+
+test('in zen la lavagna resta; lontana, il pulsante la riporta dove si legge', async ({ page }) => {
+  await openFloating(page)
+  await page.getByTestId('study-zen-btn').click()
+  await expect(page.getByTestId('study')).toHaveAttribute('data-zen', 'true')
+  await expect(pip(page)).toBeVisible()
+  expect(await covered(page, '.rt-floating-board')).toEqual([])
+  await page.keyboard.press('z')
+  await page.evaluate(() => { document.querySelector<HTMLElement>('[data-testid=study]')!.style.minHeight = '400vh' })
+  await page.evaluate(() => window.scrollTo(0, 1500))
+  const toggle = page.getByTestId('study-split-toggle')
+  await expect(toggle).toHaveAttribute('data-far', 'true')
+  await toggle.click()
+  await expect(pip(page)).toBeInViewport({ ratio: 0.3 })
+  await expect(toggle).not.toHaveAttribute('data-far', /.+/)
+  await page.keyboard.press('Escape')
+  await expect(pip(page)).toHaveCount(0)
+})
+
+test('elenchi, tabelle, codice e formule lunghe: niente finisce sotto la lavagna o viene tagliato', async ({ page }) => {
+  const words = 'La valvola aortica separa il ventricolo sinistro dall\'aorta e si apre in sistole, quando la pressione supera quella del vaso. '
+  const html = `<p>${words.repeat(3)}</p><ul><li>${words}</li><li>${words.repeat(2)}</li></ul>
+<p>$$\\int_0^T \\Delta P(t)\\,dt = \\sum_{i=1}^{n} \\frac{\\rho v_i^2}{2} + \\frac{8 \\mu L Q}{\\pi r^4} + \\frac{1}{2}\\rho (v_2^2 - v_1^2) + \\rho g (h_2 - h_1)$$</p><p>${words.repeat(2)}</p><p>$$A = \\frac{Q}{v}$$</p>
+<table><tbody><tr><td>Mitrale</td><td>due cuspidi</td><td>area da 4 a 6 centimetri quadrati</td><td>stenosi grave sotto 1,5</td></tr></tbody></table>
+<blockquote><p>${words}</p></blockquote><pre><code>for valvola in cuore.valvole: print(valvola.nome, valvola.area_normale, valvola.stenosi)</code></pre>${`<p>${words.repeat(4)}</p>`.repeat(4)}`
+  await page.route(/\/lessons\/\d+\/study$/, async (route) => {
+    const response = await route.fetch()
+    const body = await response.json() as { units: { html: string }[] }
+    for (const unit of body.units) unit.html = html
+    await route.fulfill({ response, json: body })
+  })
+  await openFloating(page)
+  await expect(page.locator('[data-testid=study-text] math[display=block]')).toHaveCount(2)
+  const squeezed = () => page.evaluate(() => {
+    const root = document.querySelector('[data-testid=study-text]')!
+    return Array.from(root.querySelectorAll('math[display=block], pre')).filter((e) => {
+      const width = e.getBoundingClientRect().width
+      return width < 60 || (e.scrollWidth - e.clientWidth > 2 && width < root.clientWidth - 2)
+    }).map((e) => e.tagName)
+  })
+  for (const x of [620, 300, 90]) {
+    for (let y = 140; y < 1500; y += 190) {
+      await page.evaluate((top) => window.scrollTo(0, Math.max(0, top - 300)), y)
+      const board = (await pip(page).boundingBox())!
+      const scrolled = await page.evaluate(() => window.scrollY)
+      // Il puntatore è finto: la lavagna può essere fuori dallo schermo.
+      await page.getByTestId('float-grip').evaluate((handle, [dx, dy]) => {
+        handle.setPointerCapture = () => undefined
+        for (const [type, px, py] of [['pointerdown', 0, 0], ['pointermove', dx, dy], ['pointerup', dx, dy]] as const) {
+          handle.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: px, clientY: py }))
+        }
+      }, [x - board.x, y - scrolled - board.y] as const)
+      await page.waitForTimeout(220)
+      expect(await covered(page, '.rt-floating-board'), `lavagna in ${x}, ${y}`).toEqual([])
+      expect(await squeezed()).toEqual([])
+    }
+  }
 })
 
 test('stampa, modifica con disegni eliminati, togli e annulla', async ({ page }) => {

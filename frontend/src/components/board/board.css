@@ -100,6 +100,9 @@
 .rt-board[data-mode=float] .rt-board-panel-toggle { display: none; }
 .rt-board[data-mode=float] .excalidraw .App-bottom-bar { padding: 0 8px 8px; }
 .rt-board[data-mode=float] .rt-board-offline { bottom: 8px; width: calc(100% - 16px); }
+/* Anche le scritte di Excalidraw in italiano stanno su una riga. */
+.rt-board[data-mode=float] .excalidraw .scroll-back-to-content { left: 50%; bottom: 8px; width: max-content; padding: 6px 12px; transform: translateX(-50%); white-space: nowrap; }
+[data-lost] .rt-board .excalidraw .scroll-back-to-content { display: none; }
 /* La scelta delle immagini sta stretta nel riquadro: si apre sopra la pagina. */
 .rt-board-over { position: fixed; inset: 0; z-index: 60; color: var(--b-fg); font: 14px Assistant, system-ui, sans-serif; }
 .rt-board-over button { font: inherit; }

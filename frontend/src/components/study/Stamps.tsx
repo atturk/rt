@@ -45,7 +45,7 @@ export function Stamps({ root, lessonId, stamps, onOpen, onEdit, onRemove }: { r
     setHosts(new Map([...known].map(([id, { host }]) => [id, host])))
     const layout = () => {
       const free = freeMargins(root)
-      for (const stamp of stamps) {
+      for (const stamp of [...stamps].sort((a, b) => a.offset - b.offset)) {
         const host = known.get(stamp.id)?.host
         if (host) sizeStamp(root, host, stamp, free)
       }

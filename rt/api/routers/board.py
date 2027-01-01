@@ -13,7 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from rt.api.deps import Actor, LessonDir
 from rt.api.errors import ApiError
 from rt.api.schemas import Stamp, StampPlace
-from rt.services import board_service, stamp_service
+from rt.services import board_service
 
 router = APIRouter(tags=["lavagna"])
 # Il dispositivo si accorge che il computer non risponde quando i ping mancano (sync.ts, SILENCE_MS).
@@ -138,6 +138,7 @@ async def _save_stamp(lesson_id: int, lesson_dir: str, data: str, light: UploadF
     finally:
         await light.close()
         await dark.close()
+    from rt.services import stamp_service  # al primo uso: porta con sé il client dell'IA, lento da caricare
     return await run_in_threadpool(stamp_service.save, lesson_id, lesson_dir, place.model_dump(), *images, stamp_id)
 
 
@@ -156,10 +157,12 @@ async def replace_stamp(lesson_id: int, stamp_id: FileId, lesson_dir: LessonDir,
 
 @router.get("/lessons/{lesson_id}/stamps/{stamp_id}", response_model=StampDrawings, summary="Disegni di una stampa, com'erano")
 def get_stamp(lesson_id: int, stamp_id: FileId, lesson_dir: LessonDir, _actor: Actor):
+    from rt.services import stamp_service
     return stamp_service.read(lesson_dir, stamp_id)
 
 
 @router.delete("/lessons/{lesson_id}/stamps/{stamp_id}", status_code=204, summary="Toglie una stampa dal testo e dai media")
 def delete_stamp(lesson_id: int, stamp_id: FileId, lesson_dir: LessonDir, _actor: Actor):
+    from rt.services import stamp_service
     stamp_service.delete(lesson_id, lesson_dir, stamp_id)
     return Response(status_code=204)

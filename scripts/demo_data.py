@@ -6,6 +6,7 @@ Per aggiungere uno stato nuovo dell'app: se vive nei dati, si aggiunge qui; se d
 dalla rete (aggiornamenti, permessi, RT spento…), in frontend/scripts/demo-states.js.
 """
 import io
+import json
 import math
 import os
 import tempfile
@@ -394,6 +395,75 @@ def _study(call, lesson: dict) -> None:
     call("PUT", f"{base}/study/predictions/1.1", {"text": "Quasi tutta l'acqua è salata, quella dolce è nei ghiacci.", "kind": "richiamo"})
 
 
+# La lavagna della lezione studiata: lo stesso disegno in Excalidraw e, per le stampe, in immagine.
+SUN, SEA = (60, 50, 90), (30, 230, 340, 60)  # centro e diametro; rettangolo
+
+
+def _drawing() -> list:
+    def element(kind: str, number: int, x: float, y: float, width: float, height: float, **extra) -> dict:
+        return {"id": f"demo-{number}", "type": kind, "x": x, "y": y, "width": width, "height": height, "angle": 0,
+                "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "fillStyle": "solid", "strokeWidth": 2,
+                "strokeStyle": "solid", "roughness": 0, "opacity": 100, "groupIds": [], "frameId": None, "roundness": None,
+                "seed": number, "version": 1, "versionNonce": number, "isDeleted": False, "boundElements": None,
+                "updated": 1, "link": None, "locked": False, **extra}
+
+    def label(number: int, x: float, y: float, text: str) -> dict:
+        return element("text", number, x, y, len(text) * 10, 25, text=text, originalText=text, fontSize=20, fontFamily=5,
+                       textAlign="left", verticalAlign="top", containerId=None, lineHeight=1.25, autoResize=True)
+
+    def arrow(number: int, x: float, y: float, dx: float, dy: float) -> dict:
+        return element("arrow", number, x, y, abs(dx), abs(dy), points=[[0, 0], [dx, dy]], lastCommittedPoint=None,
+                       startBinding=None, endBinding=None, startArrowhead=None, endArrowhead="arrow", elbowed=False)
+    x, y, size = SUN
+    return [
+        element("ellipse", 1, x - size / 2 + 20, y - size / 2 + 20, size, size, backgroundColor="#ffec99", strokeColor="#f08c00"),
+        element("rectangle", 2, *SEA, backgroundColor="#a5d8ff", strokeColor="#1971c2"),
+        arrow(3, 130, 110, 60, 100), arrow(4, 260, 220, 0, -130),
+        label(5, 275, 140, "vapore"), label(6, 165, 247, "mare"), label(7, 150, 60, "calore"),
+    ]
+
+
+def _print(dark: bool) -> bytes:
+    """Il disegno come lo lascia «Stampa», chiaro o scuro."""
+    from PIL import Image, ImageDraw, ImageFont
+    ink, paper = ("#e3e3e8", "#121212") if dark else ("#1e1e1e", "#ffffff")
+    image = Image.new("RGB", (800, 620), paper)
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.load_default(36)
+    for item in _drawing():
+        x, y, w, h = (round(2 * item[k]) for k in ("x", "y", "width", "height"))
+        if item["type"] == "ellipse":
+            draw.ellipse((x, y, x + w, y + h), fill="#5c4a12" if dark else "#ffec99", outline="#f08c00", width=4)
+        elif item["type"] == "rectangle":
+            draw.rectangle((x, y, x + w, y + h), fill="#163a5c" if dark else "#a5d8ff", outline="#1971c2", width=4)
+        elif item["type"] == "text":
+            draw.text((x, y), item["text"], fill=ink, font=font)
+        else:
+            dx, dy = (2 * v for v in item["points"][1])
+            draw.line((x, y, x + dx, y + dy), fill=ink, width=4)
+            draw.ellipse((x + dx - 7, y + dy - 7, x + dx + 7, y + dy + 7), fill=ink)
+    stream = io.BytesIO()
+    image.save(stream, "PNG")
+    return stream.getvalue()
+
+
+def _board(client, lesson: dict) -> None:
+    """Lavagna con un disegno e due stampe: una con i suoi disegni, una di disegni poi eliminati."""
+    base = f"/api/v1/lessons/{lesson['id']}"
+    drawing = _drawing()
+    gone = [{**e, "id": f"{e['id']}-tolto", "y": e["y"] + 600, "isDeleted": True, "version": 2} for e in drawing]
+    replies = [client.post(f"{base}/board", json={"client": "demo", "elements": drawing + gone, "background": "#ffffff"})]
+    for unit, offset, side, out, elements in (("1.2", 30, "right", 120, drawing), ("2.2", 60, "left", 0, gone)):
+        data = {"unit_id": unit, "offset": offset, "side": side, "width": 400, "height": 310, "out": out,
+                "view": {"x": 0, "y": 600 if elements is gone else 0, "width": 400, "height": 310},
+                "elements": [{**e, "isDeleted": False, "version": 1} for e in elements]}
+        replies.append(client.post(f"{base}/stamps", data={"data": json.dumps(data)},
+                                   files={"light": ("stampa.png", _print(False), "image/png"), "dark": ("scura.png", _print(True), "image/png")}))
+    for reply in replies:
+        if reply.status_code >= 400:
+            raise RuntimeError(f"Dati della demo: lavagna -> {reply.status_code} {reply.text}")
+
+
 def seed_api(app, token: str) -> None:
     """Quello che farebbe una persona dall'interfaccia, con le stesse chiamate, prima che il server parta."""
     from fastapi.testclient import TestClient
@@ -406,6 +476,7 @@ def seed_api(app, token: str) -> None:
         return reply.json() if reply.content else None
 
     lessons = {lesson["materia"]: lesson for lesson in call("GET", "/lessons")}
+    _board(client, lessons[STUDIED_SUBJECT])  # prima dei lavori in coda, che occupano la lezione
     _settings(call)
     _calendar(call, lessons)
     _study(call, lessons[STUDIED_SUBJECT])

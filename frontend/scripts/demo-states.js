@@ -26,6 +26,10 @@
     ],
     'Studio': [
       ['zen', 'modalità zen già aperta', '{studio}'],
+      ['lavagna-flottante', 'lavagna accanto al paragrafo', '{studio}?unita=1.2'],
+      ['lavagna-lontana', 'rimasta indietro scorrendo: il pulsante in alto la richiama', '{studio}?unita=1.2', 'lavagna-flottante'],
+      ['stampa-modifica', '«Modifica» su una stampa', '{studio}?unita=1.2'],
+      ['stampa-disegni-eliminati', '«Modifica» quando i disegni non ci sono più', '{studio}?unita=2.2', 'stampa-modifica'],
       ['timer-verde', 'timer appena partito', '{studio}'],
       ['timer-giallo', 'a poco più di metà', '{studio}'],
       ['timer-arancione', 'resta circa un terzo', '{studio}'],
@@ -136,6 +140,21 @@
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', bubbles: true }))
     }, 200)
   }
+  // --- Studio: lavagna flottante già aperta, rimasta indietro o su una stampa
+  if (on('lavagna-flottante', 'stampa-modifica')) {
+    localStorage.setItem('rt-device:studio-riquadro', 'board')
+    const timer = setInterval(() => {
+      const edit = document.querySelector('[data-testid="stamp-edit"]')
+      if (!document.querySelector('[data-testid="study-text"]') || (on('stampa-modifica') && !edit)) return
+      clearInterval(timer)
+      if (edit && on('stampa-modifica')) { edit.click(); return }
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'M', code: 'KeyM', shiftKey: true, bubbles: true }))
+      if (on('lavagna-lontana')) setTimeout(() => {
+        document.querySelector('[data-testid="study"]').style.minHeight = '260vh' // l'unità della demo è corta
+        window.scrollTo({ top: 1200 })
+      }, 2500)
+    }, 300)
+  }
   const lesson = Number(/^\/studio\/lezione\/(\d+)/.exec(location.pathname)?.[1])
   const left = Object.entries({ verde: 1, giallo: .6, arancione: .3, rosso: .07, scaduto: 5 / 3600 }).find(([name]) => on(`timer-${name}`))?.[1]
   const preferences = {}
@@ -144,7 +163,8 @@
     sessionStorage.setItem('rt-study-timer', JSON.stringify({ lessonId: lesson, unitId: '1.1', totalMs, remainingMs, endsAt: Date.now() + remainingMs }))
     preferences['study.timer'] = { keep: true }
   }
-  if (left || on('zen')) preferences['study.parti-da-previsioni'] = false // si apre sul testo, non sulla bussola
+  if (left || on('zen', 'lavagna-flottante', 'stampa-modifica')) preferences['study.parti-da-previsioni'] = false // si apre sul testo, non sulla bussola
+  if (on('lavagna-flottante')) preferences['study.lavagna-flottante'] = true
   const view = Object.entries({
     'barra-alta': [125, true, 'bar'], 'barra-sottile': [40, true, 'button'], 'senza-barra': [0, true, 'button'], 'senza-numeri': [100, false, 'bar'],
   }).find(([name]) => on(`timer-${name}`))?.[1]

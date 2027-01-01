@@ -138,12 +138,25 @@ function insets(root: HTMLElement, marker: HTMLElement): Insets {
   }
 }
 
+/** Riquadri sui due lati alla stessa altezza: se in mezzo non resta posto per le righe, il secondo scende sotto il primo. */
+function clearCrowded(root: HTMLElement, marker: HTMLElement): void {
+  const box = marker.getBoundingClientRect()
+  if (!box.width || !box.height) return
+  for (const other of Array.from(root.querySelectorAll<HTMLElement>(MARKERS))) {
+    if (other === marker) return // solo quelli che vengono prima
+    const rect = other.getBoundingClientRect()
+    if (!rect.height || rect.bottom <= box.top || rect.top >= box.bottom) continue
+    if (Math.max(box.left - rect.right, rect.left - box.right) < MIN_TEXT) { marker.style.clear = 'both'; return }
+  }
+}
+
 export function sizeSlot(root: HTMLElement, slot: HTMLElement, x: number, width: number, height: number): void {
   const { side, size, below } = room(x, width, root.clientWidth)
   const inset = insets(root, slot)
   Object.assign(slot.style, size
     ? { float: side, clear: below ? 'both' : side, width: below ? '100%' : `${Math.max(0, size - inset[side])}px`, height: `${height}px` }
     : { float: 'none', clear: 'none', width: '0', height: '0' })
+  clearCrowded(root, slot)
 }
 
 /** Una stampa: larga com'era ma mai più della colonna; sporge solo nel margine che c'è. */
@@ -163,6 +176,7 @@ export function sizeStamp(root: HTMLElement, host: HTMLElement, stamp: { side: S
     ? { float: 'left', clear: 'both', width: '100%', marginLeft: '0', marginRight: '0' }
     : { float: stamp.side, clear: stamp.side, width: `${width}px`, marginLeft: left ? near : other, marginRight: left ? other : near })
   host.style.setProperty('--stamp-width', `${width}px`)
+  clearCrowded(root, host)
 }
 
 /** Margine libero ai lati del testo. */

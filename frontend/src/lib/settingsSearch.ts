@@ -134,13 +134,13 @@ export const SCREEN_ENTRIES: ScreenEntry[] = [
   ]),
   ...screen('studio', [
     ...TEXT, ...TIMER, ['Media sempre aperti', "immagini dell'unità"], ['Minuto sotto il titolo', 'registrazione audio'], ['Vista divisa', 'lavagna media riquadro split'],
-    ['Posizione della vista divisa', 'lavagna a destra sopra'], ['«Ora dillo tu» a fine unità', 'richiamo'], ['Frecce ← → tra le unità', 'tastiera'], ["Il player segue l'unità", 'audio'],
+    ['Posizione della vista divisa', 'lavagna a destra sopra'], ['Lavagna flottante', 'pip stampa accanto al testo'], ['«Ora dillo tu» a fine unità', 'richiamo'], ['Frecce ← → tra le unità', 'tastiera'], ["Il player segue l'unità", 'audio'],
     ['Sessione veloce', 'durata minuti bussola mirino'], ['Pausa di base', 'minuti bussola'], ['Bandierina di fine sessione', 'bussola'], ['Suono a fine pausa', 'audio notifica'],
     ['Inizia dalle previsioni', 'bussola'], ['Usa stime dinamiche', 'bussola tempi'], ['Velocità di studio', 'parole al minuto bussola stime'], ['Il tuo tempo di studio', 'statistiche ritmo'],
   ]),
   ...screen('zen', [
     ...TEXT, ...TIMER, ['Sfondo Irlen', 'colore dislessia'], ['Solo il paragrafo che leggi', 'concentrazione'], ['Nascondi la barra mentre leggi'], ["Stato dell'unità sempre visibile", 'icona'],
-    ['Unità alla pausa', 'bandierina bussola'], ['Avviso di pausa pronta', 'bandierina bussola'], ['Media sempre aperti', "immagini dell'unità"], ['Lavagna', 'vista divisa posizione'],
+    ['Unità alla pausa', 'bandierina bussola'], ['Avviso di pausa pronta', 'bandierina bussola'], ['Media sempre aperti', "immagini dell'unità"], ['Lavagna', 'vista divisa posizione'], ['Lavagna flottante', 'pip stampa accanto al testo'],
     ['Previsione accanto al titolo', 'bussola'],
   ]),
   ...screen('lettura', [

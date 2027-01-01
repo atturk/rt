@@ -12,6 +12,7 @@ La lavagna si salva da sola. È la stessa per tutte le unità della lezione.
 | --- | --- |
 | **Media dell'unità**, **Media della lezione**, **Lavagna** | Cambiano cosa mostra il riquadro. Il primo è spento se l'unità non ha media |
 | **Apri su un altro dispositivo** | Mostra il QR da inquadrare |
+| **Lavagna flottante** | Stacca la lavagna e la mette accanto al paragrafo che leggi |
 | **Apri in una finestra** | Sposta la lavagna in una finestra a parte, comoda su un secondo monitor |
 | **Schermo intero** | La lavagna copre tutta la finestra |
 | **Lavagna a destra** / **Lavagna sopra** | Sposta il riquadro |
@@ -19,6 +20,36 @@ La lavagna si salva da sola. È la stessa per tutte le unità della lezione.
 In modalità zen gli stessi pulsanti stanno in basso, sul foglio. **Apri su un altro dispositivo** compare a schermo intero.
 
 Il pallino è verde quando la lavagna è collegata e salva, rosso quando il computer non risponde. Il numero accanto conta i dispositivi che la stanno guardando.
+
+## Lavagna flottante
+
+La lavagna sta accanto al paragrafo e il testo le gira intorno. RT ricorda la scelta: la volta dopo **⇧M** la apre così, anche in modalità zen. Si attiva anche da **Lavagna flottante** nelle impostazioni dello Studio.
+
+Scorrendo resta al suo paragrafo. Quando esce dallo schermo il pulsante in alto cambia icona: premilo, o premi **⇧M**, e la lavagna torna dove stai leggendo.
+
+| Pulsante | Cosa fa |
+| --- | --- |
+| **Selezione**, **Penna**, **Gomma**, **Immagine**, **Annulla** | Gli strumenti di sempre. Gli altri hanno i loro [tasti](#strumenti) |
+| I sei puntini | Trascinali per spostare la lavagna, anche sul margine. Con la tastiera usa le frecce |
+| **Stampa nel testo** | Lascia nel testo un'immagine di quello che vedi |
+| **Altro** | Colori e spessore, vista divisa, finestra separata, schermo intero |
+
+Trascina gli angoli in basso per cambiare la dimensione. Se accanto non restano abbastanza parole per riga, il testo passa sotto.
+
+Sul telefono c'è solo la vista divisa.
+
+## Stampe nel testo
+
+La stampa resta nel punto in cui l'hai lasciata, nello Studio e in zen. Nella lezione e nel PDF compare tra i media dell'unità. Un clic la ingrandisce.
+
+Passaci sopra per trovare due pulsanti:
+
+- **Modifica** riapre la lavagna al posto della stampa, su quei disegni. Cambia quello che vuoi e premi **Aggiorna la stampa**. Con **Chiudi senza aggiornare** la stampa resta com'era.
+- **Togli** la elimina. Per qualche secondo puoi premere **Annulla**. I disegni in lavagna restano.
+
+La stampa è un'immagine ferma: se dopo cambi la lavagna, lei non cambia. Se hai spostato i disegni, **Modifica** li segue. Se li hai eliminati, **Rimetti i disegni della stampa** li riporta, in uno spazio libero se al loro posto c'è altro.
+
+Se il testo dell'unità viene riscritto e quel punto non c'è più, la stampa passa in fondo all'unità.
 
 ## Finestra separata
 
