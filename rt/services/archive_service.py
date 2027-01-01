@@ -528,6 +528,10 @@ def delete_entry(sha, index=None):
             entry_p = archive.entry_dir(sha)
             if os.path.exists(entry_p):
                 shutil.rmtree(entry_p)
+            from rt.core.materials import slide_preview_path
+            preview = slide_preview_path(sha)
+            if os.path.isfile(preview):
+                os.unlink(preview)
         with archive.archive_lock():
             index_path = os.path.join(archive.archive_dir(), 'alias.json')
             aliases = archive.read_json(index_path, {})

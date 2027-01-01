@@ -103,6 +103,7 @@ def archive_backfill(directories=None, progress=None) -> int:
         directories = lesson_directories() if directories is None else list(directories)
         failed_lessons = set()
         failed_audio = set()
+        missing = {}  # file della fonte -> lezione
         for index, directory in enumerate(directories):
             if progress:
                 progress(index, len(directories), os.path.basename(directory))
@@ -115,7 +116,7 @@ def archive_backfill(directories=None, progress=None) -> int:
                     if not fs.isfile(path):
                         if not find(source.impronta) or not os.path.isfile(original_path(source.impronta)):
                             logging.getLogger(__name__).warning('Fonte mancante: %s', path)
-                            failed_lessons.add(directory)
+                            missing[path] = directory
                         continue
                     if source.tipo == 'audio' and not path.lower().endswith('.m4a'):
                         meta = find(source.impronta)
@@ -178,11 +179,15 @@ def archive_backfill(directories=None, progress=None) -> int:
             except Exception:
                 failed_lessons.add(directory)
                 logging.getLogger(__name__).exception('Popolamento archivio: %s', directory)
-        if not failed_lessons:
-            data = read_json(marker, {})
+        data = read_json(marker, {})
+        # Se mancano solo dei file, riprovare a ogni avvio non serve: si aspetta che ricompaiano.
+        data.pop('backfill_mancanti', None)
+        if missing and not failed_lessons:
+            data['backfill_mancanti'] = sorted(missing)
+        elif not failed_lessons:
             data['backfill_done'] = True
-            write_json(marker, data)
-        return len(failed_lessons)
+        write_json(marker, data)
+        return len(failed_lessons | set(missing.values()))
 
 
 def start_backfill():
@@ -190,7 +195,9 @@ def start_backfill():
     from rt.services.jobs import get_job_queue as queue
     index_data = read_json(os.path.join(archive_dir(), 'indice.json'), {})
     marker_file = os.path.join(archive_dir(), 'prune_page_images_done')
-    if index_data.get('backfill_done') and (index_data.get('prune_page_images_done') or fs.isfile(marker_file)):
+    missing = index_data.get('backfill_mancanti')
+    settled = index_data.get('backfill_done') or missing and not any(fs.isfile(path) for path in missing)
+    if settled and (index_data.get('prune_page_images_done') or fs.isfile(marker_file)):
         return
     with archive_lock('enqueue'):
         pending = queue().list(state=['queued', 'running'], job_type='archive_backfill')

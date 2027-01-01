@@ -89,8 +89,13 @@ def test_crop_both_modes_and_delete_unused(api_client, archive_lesson):
     assert replaced.status_code == 200
     with Image.open(archive.page_image_path(source.impronta, 'page-1-1.png')) as image:
         assert image.size == (100, 120)
+    from rt.core.materials import slide_preview_path
+    preview = Path(slide_preview_path(new_sha))
+    preview.parent.mkdir(parents=True, exist_ok=True)
+    preview.write_bytes(b'%PDF')
     assert api_client.delete(f'/api/v1/archive/{new_sha}').status_code == 204
     assert archive.find(new_sha) is None
+    assert not preview.exists()
     assert api_client.post(url + '/pages/1/crop', json={'rect': [0, 0, 0, .5]}).status_code == 422
 
 
