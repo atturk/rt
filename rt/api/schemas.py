@@ -4,7 +4,7 @@ Schemi Pydantic delle risposte e delle richieste dell'API (compaiono nell'OpenAP
 client generato della SPA).
 """
 from datetime import date, datetime
-from typing import Union, Any, Dict, List, Literal, Optional
+from typing import Annotated, Union, Any, Dict, List, Literal, Optional
 from rt.services.study_progress_service import StudyStatus
 from rt.core.models import Anchor, ASRRiskSegment, RecallOutcome
 
@@ -20,6 +20,79 @@ class LessonExportRequest(BaseModel):
     format: Literal["markdown", "zip", "sources", "pdf"] = "markdown"
     name: str = Field("lezioni", max_length=120, description="Nome del file scaricato (senza estensione)")
     study: bool = Field(False, description="Include lo stato di studio negli archivi completi")
+
+
+PdfMargin = Annotated[int, Field(ge=5, le=60)]
+
+
+class PdfOptions(BaseModel):
+    """Aspetto dei PDF esportati (preferenza pdf.opzioni). I predefiniti sono l'impaginazione di sempre."""
+    format: Literal["A4", "A5", "Letter"] = "A4"
+    margin_top: PdfMargin = 20
+    margin_right: PdfMargin = 18
+    margin_bottom: PdfMargin = 18
+    margin_left: PdfMargin = 18
+    font: str = Field("predefinito", max_length=40)
+    size: float = Field(10.5, ge=7, le=20, description="Dimensione del testo, in punti")
+    line: float = Field(1.5, ge=1, le=2.4)
+    justify: bool = True
+    section_break: bool = Field(False, description="Ogni sezione comincia su una pagina nuova")
+    images: bool = True
+    captions: bool = True
+    timecodes: bool = True
+    page_numbers: bool = True
+
+
+class PdfAnchor(BaseModel):
+    i: int = Field(ge=0, description="Posizione del blocco nel documento; il numero dei blocchi = in fondo")
+    t: str = Field("", max_length=60, description="Inizio del testo del blocco: lo ritrova se il documento cambia")
+
+
+class PdfImagePlace(BaseModel):
+    side: Literal["left", "center", "right"] = "center"
+    width: int = Field(50, ge=15, le=100, description="Larghezza in % del testo")
+    before: Optional[PdfAnchor] = Field(None, description="Blocco davanti a cui sta; assente = al suo posto")
+    off: bool = Field(False, description="Tolta dal PDF")
+
+
+class PdfPreviewRequest(BaseModel):
+    session: str = Field(pattern=r"^[A-Za-z0-9-]{8,64}$", description="Una per ogni apertura dell'anteprima: una nuova rilegge il documento")
+    options: PdfOptions = Field(default_factory=PdfOptions)
+    images: Dict[str, PdfImagePlace] = Field(default_factory=dict, max_length=2000)
+
+
+class PdfPageSize(BaseModel):
+    width: float
+    height: float
+
+
+class PdfRect(BaseModel):
+    """Riquadro sul foglio, in punti dall'angolo in alto a sinistra."""
+    page: int
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+class PdfPreviewBlock(PdfRect):
+    i: int
+    t: str
+
+
+class PdfPreviewImage(BaseModel):
+    key: str
+    label: str
+    rect: Optional[PdfRect] = Field(None, description="Assente se l'immagine non è nel PDF")
+
+
+class PdfPreview(BaseModel):
+    id: str
+    pages: List[PdfPageSize]
+    blocks: List[PdfPreviewBlock]
+    images: List[PdfPreviewImage]
+    block_count: int
+    fonts: List[str] = Field(description="Caratteri disponibili sul computer che crea i PDF")
 
 
 class LessonExportFileItem(BaseModel):

@@ -107,6 +107,8 @@ def create_app(auth_disabled: bool = False, cors_origins: Optional[Iterable[str]
         yield
         from rt.services.board_service import flush_all
         flush_all()
+        from rt.api.pdf_preview import previewer
+        previewer.close()
     app.router.lifespan_context = lifespan
     if serve_spa:
         from rt.api.spa import find_spa_dir, install_spa

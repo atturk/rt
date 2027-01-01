@@ -10019,6 +10019,367 @@
         "title": "PagesRequest",
         "type": "object"
       },
+      "PdfAnchor": {
+        "properties": {
+          "i": {
+            "description": "Posizione del blocco nel documento; il numero dei blocchi = in fondo",
+            "minimum": 0.0,
+            "title": "I",
+            "type": "integer"
+          },
+          "t": {
+            "default": "",
+            "description": "Inizio del testo del blocco: lo ritrova se il documento cambia",
+            "maxLength": 60,
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "required": [
+          "i"
+        ],
+        "title": "PdfAnchor",
+        "type": "object"
+      },
+      "PdfImagePlace": {
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PdfAnchor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Blocco davanti a cui sta; assente = al suo posto"
+          },
+          "off": {
+            "default": false,
+            "description": "Tolta dal PDF",
+            "title": "Off",
+            "type": "boolean"
+          },
+          "side": {
+            "default": "center",
+            "enum": [
+              "left",
+              "center",
+              "right"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "width": {
+            "default": 50,
+            "description": "Larghezza in % del testo",
+            "maximum": 100.0,
+            "minimum": 15.0,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "title": "PdfImagePlace",
+        "type": "object"
+      },
+      "PdfOptions": {
+        "description": "Aspetto dei PDF esportati (preferenza pdf.opzioni). I predefiniti sono l'impaginazione di sempre.",
+        "properties": {
+          "captions": {
+            "default": true,
+            "title": "Captions",
+            "type": "boolean"
+          },
+          "font": {
+            "default": "predefinito",
+            "maxLength": 40,
+            "title": "Font",
+            "type": "string"
+          },
+          "format": {
+            "default": "A4",
+            "enum": [
+              "A4",
+              "A5",
+              "Letter"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "images": {
+            "default": true,
+            "title": "Images",
+            "type": "boolean"
+          },
+          "justify": {
+            "default": true,
+            "title": "Justify",
+            "type": "boolean"
+          },
+          "line": {
+            "default": 1.5,
+            "maximum": 2.4,
+            "minimum": 1.0,
+            "title": "Line",
+            "type": "number"
+          },
+          "margin_bottom": {
+            "default": 18,
+            "maximum": 60.0,
+            "minimum": 5.0,
+            "title": "Margin Bottom",
+            "type": "integer"
+          },
+          "margin_left": {
+            "default": 18,
+            "maximum": 60.0,
+            "minimum": 5.0,
+            "title": "Margin Left",
+            "type": "integer"
+          },
+          "margin_right": {
+            "default": 18,
+            "maximum": 60.0,
+            "minimum": 5.0,
+            "title": "Margin Right",
+            "type": "integer"
+          },
+          "margin_top": {
+            "default": 20,
+            "maximum": 60.0,
+            "minimum": 5.0,
+            "title": "Margin Top",
+            "type": "integer"
+          },
+          "page_numbers": {
+            "default": true,
+            "title": "Page Numbers",
+            "type": "boolean"
+          },
+          "section_break": {
+            "default": false,
+            "description": "Ogni sezione comincia su una pagina nuova",
+            "title": "Section Break",
+            "type": "boolean"
+          },
+          "size": {
+            "default": 10.5,
+            "description": "Dimensione del testo, in punti",
+            "maximum": 20.0,
+            "minimum": 7.0,
+            "title": "Size",
+            "type": "number"
+          },
+          "timecodes": {
+            "default": true,
+            "title": "Timecodes",
+            "type": "boolean"
+          }
+        },
+        "title": "PdfOptions",
+        "type": "object"
+      },
+      "PdfPageSize": {
+        "properties": {
+          "height": {
+            "title": "Height",
+            "type": "number"
+          },
+          "width": {
+            "title": "Width",
+            "type": "number"
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "title": "PdfPageSize",
+        "type": "object"
+      },
+      "PdfPreview": {
+        "properties": {
+          "block_count": {
+            "title": "Block Count",
+            "type": "integer"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/PdfPreviewBlock"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "fonts": {
+            "description": "Caratteri disponibili sul computer che crea i PDF",
+            "items": {
+              "type": "string"
+            },
+            "title": "Fonts",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/PdfPreviewImage"
+            },
+            "title": "Images",
+            "type": "array"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PdfPageSize"
+            },
+            "title": "Pages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "pages",
+          "blocks",
+          "images",
+          "block_count",
+          "fonts"
+        ],
+        "title": "PdfPreview",
+        "type": "object"
+      },
+      "PdfPreviewBlock": {
+        "properties": {
+          "height": {
+            "title": "Height",
+            "type": "number"
+          },
+          "i": {
+            "title": "I",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "t": {
+            "title": "T",
+            "type": "string"
+          },
+          "width": {
+            "title": "Width",
+            "type": "number"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "page",
+          "x",
+          "y",
+          "width",
+          "height",
+          "i",
+          "t"
+        ],
+        "title": "PdfPreviewBlock",
+        "type": "object"
+      },
+      "PdfPreviewImage": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "rect": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PdfRect"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Assente se l'immagine non è nel PDF"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "PdfPreviewImage",
+        "type": "object"
+      },
+      "PdfPreviewRequest": {
+        "properties": {
+          "images": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PdfImagePlace"
+            },
+            "maxProperties": 2000,
+            "title": "Images",
+            "type": "object"
+          },
+          "options": {
+            "$ref": "#/components/schemas/PdfOptions"
+          },
+          "session": {
+            "description": "Una per ogni apertura dell'anteprima: una nuova rilegge il documento",
+            "pattern": "^[A-Za-z0-9-]{8,64}$",
+            "title": "Session",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "title": "PdfPreviewRequest",
+        "type": "object"
+      },
+      "PdfRect": {
+        "description": "Riquadro sul foglio, in punti dall'angolo in alto a sinistra.",
+        "properties": {
+          "height": {
+            "title": "Height",
+            "type": "number"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "width": {
+            "title": "Width",
+            "type": "number"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "page",
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "title": "PdfRect",
+        "type": "object"
+      },
       "PhaseAssignment": {
         "properties": {
           "batch": {
@@ -30853,6 +31214,218 @@
         "summary": "Sospende il conto alla rovescia per l'approvazione automatica della scaletta",
         "tags": [
           "decisioni"
+        ]
+      }
+    },
+    "/api/v1/lessons/{lesson_id}/pdf-preview": {
+      "post": {
+        "operationId": "preview_pdf_api_v1_lessons__lesson_id__pdf_preview_post",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PdfPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PdfPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Impagina il PDF con le opzioni indicate e dice dove sono immagini e paragrafi",
+        "tags": [
+          "lezioni"
+        ]
+      }
+    },
+    "/api/v1/lessons/{lesson_id}/pdf-preview/{preview_id}/{page}.png": {
+      "get": {
+        "operationId": "preview_pdf_page_api_v1_lessons__lesson_id__pdf_preview__preview_id___page__png_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "preview_id",
+            "required": true,
+            "schema": {
+              "title": "Preview Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page",
+            "required": true,
+            "schema": {
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "width",
+            "required": false,
+            "schema": {
+              "default": 1200,
+              "maximum": 2400,
+              "minimum": 100,
+              "title": "Width",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Una pagina dell'anteprima del PDF",
+        "tags": [
+          "lezioni"
         ]
       }
     },

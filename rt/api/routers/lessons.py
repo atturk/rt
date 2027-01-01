@@ -339,6 +339,9 @@ def _local_port(request: Request) -> int:
 RT_SITE_URL = "https://atturk.github.io/rt/"
 # Preferenza personale (Impostazioni › Aspetto): false toglie il QR di RT dai PDF.
 PDF_QR_PREFERENCE = "pdf.qr-sito"
+# Scelte dell'anteprima: l'aspetto vale per tutti i PDF, le immagini per la lezione (+ id).
+PDF_OPTIONS_PREFERENCE = "pdf.opzioni"
+PDF_IMAGES_PREFERENCE = "pdf.immagini."
 
 
 def _stamp_first_page(pdf: bytes, stamp: bytes) -> bytes:
@@ -415,6 +418,102 @@ def _apply_pdf_metadata(pdf: bytes, lesson_id: int) -> bytes:
         return pdf
 
 
+def pdf_options(value) -> schemas.PdfOptions:
+    """Opzioni del PDF salvate; una preferenza rovinata o vecchia vale come quella predefinita."""
+    try:
+        return schemas.PdfOptions.model_validate(value or {})
+    except ValueError:
+        return schemas.PdfOptions()
+
+
+def launch_pdf_browser(p):
+    from rt.core import components
+    from rt.llm.enrichment_media import launch_capture_browser, BrowserMissingError
+    try:
+        return launch_capture_browser(p)
+    except BrowserMissingError as exc:
+        # Nel registro il motivo vero: nessun browser disponibile.
+        logging.getLogger(__name__).warning("PDF: browser non disponibile: %s", exc)
+        status = components.ensure_browser_fallback_download()
+        raise ApiError(409, "pdf_browser_missing", components.pdf_browser_missing_message(status)) from exc
+    except Exception as exc:
+        # Un browser presente che non parte non si risolve aspettando: i dettagli vanno nel log.
+        logging.getLogger(__name__).exception("PDF: avvio del browser non riuscito")
+        raise ApiError(
+            500,
+            "pdf_browser_failed",
+            "Il browser per il PDF non si avvia. Scarica il browser minimo da Impostazioni › Lavorazione delle lezioni › Componenti, oppure controlla api.log.",
+        ) from exc
+
+
+def open_print_page(browser, session_id: str, lesson_id: int, port: int):
+    """Apre la pagina di stampa della lezione e aspetta che testo, formule e immagini siano pronti."""
+    from rt.api import auth
+    context = browser.new_context(
+        viewport={"width": 1200, "height": 900}, device_scale_factor=1, color_scheme="light",
+    )
+    context.add_cookies([{
+        "name": auth.SESSION_COOKIE,
+        "value": session_id,
+        "url": f"http://127.0.0.1:{port}",
+    }])
+    page = context.new_page()
+    page.goto(f"http://127.0.0.1:{port}/lezioni/{lesson_id}/stampa", wait_until="commit")
+    try:
+        page.wait_for_selector('body[data-ready="1"]', timeout=60000)
+    except Exception as exc:
+        logging.getLogger(__name__).exception("PDF: pagina di stampa non pronta")
+        raise ApiError(504, "pdf_timeout", "La pagina di stampa non si è caricata entro un minuto: "
+                       "riprova, e se si ripete controlla api.log.") from exc
+    return page
+
+
+def apply_print_layout(page, options: schemas.PdfOptions, images, *, mark: bool = False) -> dict:
+    """Impagina con margini, testo e posizione delle immagini scelti nell'anteprima."""
+    return page.evaluate("(config) => window.rtPrint.apply(config)", {
+        "options": options.model_dump(), "images": images if isinstance(images, dict) else {}, "mark": mark,
+    })
+
+
+def print_pdf(page, options: schemas.PdfOptions) -> bytes:
+    footer = ('<div style="font-size: 8px; color: #888888; width: 100%; text-align: center;">'
+              '<span class="pageNumber"></span></div>')
+    return page.pdf(format=options.format, prefer_css_page_size=True, print_background=True,
+                    display_header_footer=options.page_numbers, footer_template=footer,
+                    header_template="<span></span>")
+
+
+def print_stamp(page, options: schemas.PdfOptions) -> Optional[bytes]:
+    """Il QR di RT su una pagina sola, da sovrapporre alla prima. None se non riesce."""
+    stamp_page = None
+    try:
+        stamp_data = page.evaluate("""() => {
+            const el = document.querySelector('[data-rt-stamp]');
+            if (!el) return null;
+            const style = document.querySelector('article.print-page style') || document.querySelector('style');
+            return { html: el.innerHTML, css: style ? (style.textContent || '') : '' };
+        }""")
+        if not isinstance(stamp_data, dict) or not stamp_data.get("html"):
+            return None
+        stamp_page = page.context.new_page()
+        stamp_page.set_content(
+            "<!doctype html><html><head><meta charset='utf-8'><style>"
+            f"{stamp_data.get('css', '')}\n"
+            f"@page {{ size: {options.format}; margin: 0; }}\n"
+            "html, body { margin: 0; padding: 0; background: transparent; }\n"
+            ".stamp { position: absolute; top: 1mm; right: 1.5mm; }\n"
+            "</style></head>"
+            f"<body><div class='stamp'>{stamp_data['html']}</div></body></html>"
+        )
+        return stamp_page.pdf(format=options.format, prefer_css_page_size=True, print_background=False)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("PDF: errore nella creazione del timbro QR: %s", exc)
+        return None
+    finally:
+        if stamp_page is not None:
+            stamp_page.close()
+
+
 def _render_pdf(lesson_id: int, port: int) -> bytes:
     return _apply_pdf_metadata(_render_pdf_pages(lesson_id, port), lesson_id)
 
@@ -423,7 +522,6 @@ def _render_pdf_pages(lesson_id: int, port: int) -> bytes:
     from playwright.sync_api import sync_playwright
     from rt.api import auth
     from rt.core import components
-    from rt.llm.enrichment_media import launch_capture_browser, BrowserMissingError
 
     if not os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "").strip():
         os.environ["PLAYWRIGHT_BROWSERS_PATH"] = components.browsers_dir()
@@ -438,79 +536,18 @@ def _render_pdf_pages(lesson_id: int, port: int) -> bytes:
             raise ApiError(409, "pdf_browser_missing", components.pdf_browser_missing_message(status)) from exc
 
         try:
+            browser = launch_pdf_browser(p)
             try:
-                browser = launch_capture_browser(p)
-            except BrowserMissingError as exc:
-                # Nel registro il motivo vero: nessun browser disponibile.
-                logging.getLogger(__name__).warning("PDF: browser non disponibile: %s", exc)
-                status = components.ensure_browser_fallback_download()
-                raise ApiError(409, "pdf_browser_missing", components.pdf_browser_missing_message(status)) from exc
-            except Exception as exc:
-                # Un browser presente che non parte non si risolve aspettando: i dettagli vanno nel log.
-                logging.getLogger(__name__).exception("PDF: avvio del browser non riuscito")
-                raise ApiError(
-                    500,
-                    "pdf_browser_failed",
-                    "Il browser per il PDF non si avvia. Scarica il browser minimo da Impostazioni › Lavorazione delle lezioni › Componenti, oppure controlla api.log.",
-                ) from exc
-
-            try:
-                context = browser.new_context(
-                    viewport={"width": 1200, "height": 900}, device_scale_factor=1, color_scheme="light",
-                )
-                context.add_cookies([{
-                    "name": auth.SESSION_COOKIE,
-                    "value": session_id,
-                    "url": f"http://127.0.0.1:{port}",
-                }])
-                page = context.new_page()
-                page.goto(f"http://127.0.0.1:{port}/lezioni/{lesson_id}/stampa", wait_until="commit")
-                try:
-                    page.wait_for_selector('body[data-ready="1"]', timeout=60000)
-                except Exception as exc:
-                    logging.getLogger(__name__).exception("PDF: pagina di stampa non pronta")
-                    raise ApiError(504, "pdf_timeout", "La pagina di stampa non si è caricata entro un minuto: "
-                                   "riprova, e se si ripete controlla api.log.") from exc
-
-                footer_html = '<div style="font-size: 8px; color: #888888; width: 100%; text-align: center;"><span class="pageNumber"></span></div>'
-                pdf_main = page.pdf(
-                    format="A4",
-                    prefer_css_page_size=True,
-                    print_background=True,
-                    display_header_footer=True,
-                    footer_template=footer_html,
-                    header_template="<span></span>",
-                )
+                page = open_print_page(browser, session_id, lesson_id, port)
                 from rt.services.preferences_service import list_preferences
-                if list_preferences().get(PDF_QR_PREFERENCE, True) is False:
+                preferences = list_preferences()
+                options = pdf_options(preferences.get(PDF_OPTIONS_PREFERENCE))
+                apply_print_layout(page, options, preferences.get(f"{PDF_IMAGES_PREFERENCE}{lesson_id}"))
+                pdf_main = print_pdf(page, options)
+                if preferences.get(PDF_QR_PREFERENCE, True) is False:
                     return pdf_main
-                try:
-                    stamp_data = page.evaluate("""() => {
-                        const el = document.querySelector('[data-rt-stamp]');
-                        if (!el) return null;
-                        const style = document.querySelector('article.print-page style') || document.querySelector('style');
-                        return { html: el.innerHTML, css: style ? (style.textContent || '') : '' };
-                    }""")
-                    if isinstance(stamp_data, dict) and stamp_data.get("html"):
-                        stamp_html = (
-                            "<!doctype html><html><head><meta charset='utf-8'><style>"
-                            f"{stamp_data.get('css', '')}\n"
-                            "@page { size: A4; margin: 0; }\n"
-                            "html, body { margin: 0; padding: 0; background: transparent; }\n"
-                            ".stamp { position: absolute; top: 1mm; right: 1.5mm; }\n"
-                            "</style></head>"
-                            f"<body><div class='stamp'>{stamp_data['html']}</div></body></html>"
-                        )
-                        page.set_content(stamp_html)
-                        stamp_pdf = page.pdf(
-                            format="A4",
-                            prefer_css_page_size=True,
-                            print_background=False,
-                        )
-                        return _stamp_first_page(pdf_main, stamp_pdf)
-                except Exception as exc:
-                    logging.getLogger(__name__).warning("PDF: errore nella creazione del timbro QR: %s", exc)
-                return pdf_main
+                stamp_pdf = print_stamp(page, options)
+                return _stamp_first_page(pdf_main, stamp_pdf) if stamp_pdf else pdf_main
             finally:
                 browser.close()
         finally:
@@ -519,13 +556,36 @@ def _render_pdf_pages(lesson_id: int, port: int) -> bytes:
         auth.drop_session(session_id)
 
 
-
 def _register_pdf_renderer() -> None:
     from rt.services import api_jobs
     api_jobs.set_pdf_renderer(_render_pdf)
 
 
 _register_pdf_renderer()
+
+@router.post("/lessons/{lesson_id}/pdf-preview", response_model=schemas.PdfPreview,
+             summary="Impagina il PDF con le opzioni indicate e dice dove sono immagini e paragrafi")
+def preview_pdf(lesson_id: int, lesson_dir: LessonDir, body: schemas.PdfPreviewRequest, request: Request, _actor: Actor):
+    from rt.api.pdf_preview import previewer
+    from rt.services.documents_service import flush_pending_documents
+    from rt.services.preferences_service import list_preferences
+    from rt.storage.export import ExportError, final_markdown
+    try:
+        flush_pending_documents(lesson_dir, only_if_final_exists=True)
+        final_markdown(lesson_dir)
+    except ExportError as exc:
+        raise ApiError(404, "export_not_available", str(exc))
+    qr = list_preferences().get(PDF_QR_PREFERENCE, True) is not False
+    return previewer.render(lesson_id, _local_port(request), body, qr=qr)
+
+
+@router.get("/lessons/{lesson_id}/pdf-preview/{preview_id}/{page}.png", response_class=Response,
+            summary="Una pagina dell'anteprima del PDF", responses={200: {"content": {"image/png": {}}}})
+def preview_pdf_page(lesson_id: int, preview_id: str, page: int, _actor: Actor, width: int = Query(1200, ge=100, le=2400)):
+    from rt.api.pdf_preview import previewer
+    return Response(previewer.page_png(lesson_id, preview_id, page, width), media_type="image/png",
+                    headers={"Cache-Control": "private, max-age=600"})
+
 
 # Id con cui ritrovare per 24 ore il file appena preparato (GET /lesson-exports/recent).
 EXPORT_ID_HEADER = "X-RT-Export-Id"

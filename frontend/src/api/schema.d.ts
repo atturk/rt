@@ -2197,6 +2197,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lessons/{lesson_id}/pdf-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Impagina il PDF con le opzioni indicate e dice dove sono immagini e paragrafi */
+        post: operations["preview_pdf_api_v1_lessons__lesson_id__pdf_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lessons/{lesson_id}/pdf-preview/{preview_id}/{page}.png": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Una pagina dell'anteprima del PDF */
+        get: operations["preview_pdf_page_api_v1_lessons__lesson_id__pdf_preview__preview_id___page__png_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lessons/{lesson_id}/phases": {
         parameters: {
             query?: never;
@@ -9154,6 +9188,202 @@ export interface components {
         PagesRequest: {
             /** Pagine */
             pagine: number[];
+        };
+        /** PdfAnchor */
+        PdfAnchor: {
+            /**
+             * I
+             * @description Posizione del blocco nel documento; il numero dei blocchi = in fondo
+             */
+            i: number;
+            /**
+             * T
+             * @description Inizio del testo del blocco: lo ritrova se il documento cambia
+             * @default
+             */
+            t: string;
+        };
+        /** PdfImagePlace */
+        PdfImagePlace: {
+            /** @description Blocco davanti a cui sta; assente = al suo posto */
+            before?: components["schemas"]["PdfAnchor"] | null;
+            /**
+             * Off
+             * @description Tolta dal PDF
+             * @default false
+             */
+            off: boolean;
+            /**
+             * Side
+             * @default center
+             * @enum {string}
+             */
+            side: "left" | "center" | "right";
+            /**
+             * Width
+             * @description Larghezza in % del testo
+             * @default 50
+             */
+            width: number;
+        };
+        /**
+         * PdfOptions
+         * @description Aspetto dei PDF esportati (preferenza pdf.opzioni). I predefiniti sono l'impaginazione di sempre.
+         */
+        PdfOptions: {
+            /**
+             * Captions
+             * @default true
+             */
+            captions: boolean;
+            /**
+             * Font
+             * @default predefinito
+             */
+            font: string;
+            /**
+             * Format
+             * @default A4
+             * @enum {string}
+             */
+            format: "A4" | "A5" | "Letter";
+            /**
+             * Images
+             * @default true
+             */
+            images: boolean;
+            /**
+             * Justify
+             * @default true
+             */
+            justify: boolean;
+            /**
+             * Line
+             * @default 1.5
+             */
+            line: number;
+            /**
+             * Margin Bottom
+             * @default 18
+             */
+            margin_bottom: number;
+            /**
+             * Margin Left
+             * @default 18
+             */
+            margin_left: number;
+            /**
+             * Margin Right
+             * @default 18
+             */
+            margin_right: number;
+            /**
+             * Margin Top
+             * @default 20
+             */
+            margin_top: number;
+            /**
+             * Page Numbers
+             * @default true
+             */
+            page_numbers: boolean;
+            /**
+             * Section Break
+             * @description Ogni sezione comincia su una pagina nuova
+             * @default false
+             */
+            section_break: boolean;
+            /**
+             * Size
+             * @description Dimensione del testo, in punti
+             * @default 10.5
+             */
+            size: number;
+            /**
+             * Timecodes
+             * @default true
+             */
+            timecodes: boolean;
+        };
+        /** PdfPageSize */
+        PdfPageSize: {
+            /** Height */
+            height: number;
+            /** Width */
+            width: number;
+        };
+        /** PdfPreview */
+        PdfPreview: {
+            /** Block Count */
+            block_count: number;
+            /** Blocks */
+            blocks: components["schemas"]["PdfPreviewBlock"][];
+            /**
+             * Fonts
+             * @description Caratteri disponibili sul computer che crea i PDF
+             */
+            fonts: string[];
+            /** Id */
+            id: string;
+            /** Images */
+            images: components["schemas"]["PdfPreviewImage"][];
+            /** Pages */
+            pages: components["schemas"]["PdfPageSize"][];
+        };
+        /** PdfPreviewBlock */
+        PdfPreviewBlock: {
+            /** Height */
+            height: number;
+            /** I */
+            i: number;
+            /** Page */
+            page: number;
+            /** T */
+            t: string;
+            /** Width */
+            width: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** PdfPreviewImage */
+        PdfPreviewImage: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** @description Assente se l'immagine non è nel PDF */
+            rect?: components["schemas"]["PdfRect"] | null;
+        };
+        /** PdfPreviewRequest */
+        PdfPreviewRequest: {
+            /** Images */
+            images?: {
+                [key: string]: components["schemas"]["PdfImagePlace"];
+            };
+            options?: components["schemas"]["PdfOptions"];
+            /**
+             * Session
+             * @description Una per ogni apertura dell'anteprima: una nuova rilegge il documento
+             */
+            session: string;
+        };
+        /**
+         * PdfRect
+         * @description Riquadro sul foglio, in punti dall'angolo in alto a sinistra.
+         */
+        PdfRect: {
+            /** Height */
+            height: number;
+            /** Page */
+            page: number;
+            /** Width */
+            width: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /** PhaseAssignment */
         PhaseAssignment: {
@@ -22013,6 +22243,149 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Outline"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_pdf_api_v1_lessons__lesson_id__pdf_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PdfPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PdfPreview"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_pdf_page_api_v1_lessons__lesson_id__pdf_preview__preview_id___page__png_get: {
+        parameters: {
+            query?: {
+                width?: number;
+            };
+            header?: never;
+            path: {
+                lesson_id: number;
+                preview_id: string;
+                page: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
                 };
             };
             /** @description Autenticazione mancante o non valida */
