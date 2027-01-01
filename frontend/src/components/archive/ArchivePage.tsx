@@ -12,6 +12,8 @@ import { Select } from '@/components/ui/select'
 import { useIsPhone } from '@/lib/phone'
 import { useScreenPanel } from '@/lib/screenPanel'
 import { ScreenSettingsButton } from '@/components/shell/ScreenSettings'
+import { ArchiveBoardDetail, ArchiveBoardsGrid, ArchiveBoardsSection } from './ArchiveBoards'
+import { useArchiveBoards } from './boards'
 import { ArchiveSettingsPanel, useArchiveView } from './ArchiveSettings'
 import { usePreference } from '@/lib/preferences'
 import { cn } from '@/lib/utils'
@@ -23,8 +25,10 @@ import {
   type GroupMode,
 } from './grouping'
 
+const BOARDS = 'lavagna'
 const TYPE_CHIPS = [
   ['', 'Tutti'],
+  [BOARDS, 'Lavagne'],
   ['slide', 'PDF e slide'],
   ['immagine', 'Foto'],
   ['audio', 'Audio'],
@@ -63,6 +67,9 @@ export function ArchivePage() {
   const [selectedClusterId, setSelectedClusterId] = useState<string | null>(null)
   const [fromClusterId, setFromClusterId] = useState<string | null>(null)
   const [continueTarget, setContinueTarget] = useState<{ sha: string; seq: number } | null>(null)
+  const [chosenBoard, setChosenBoard] = useState<number | null>(null)
+  const { boards } = useArchiveBoards(materia, debouncedQuery)
+  const showBoards = kind === BOARDS
 
   const files = useQuery({
     queryKey: ['archive', 'list', materia, debouncedQuery],
@@ -93,13 +100,14 @@ export function ArchivePage() {
       audio: 0,
       testo: 0,
       unused: 0,
+      [BOARDS]: boards.length,
     }
     for (const f of allFiles) {
       if (f.tipo in map) map[f.tipo] += 1
       if (f.lezioni.length === 0) map.unused += 1
     }
     return map
-  }, [allFiles])
+  }, [allFiles, boards.length])
 
   const filteredFiles = useMemo(() => {
     return allFiles.filter((f) => {
@@ -142,7 +150,19 @@ export function ArchivePage() {
     activeCluster ??
     (!chosen && firstItem?.kind === 'photos' ? firstItem : null)
 
+  const board = showBoards
+    ? (boards.find((b) => b.lesson_id === chosenBoard) ?? boards[0] ?? null)
+    : (boards.find((b) => b.lesson_id === chosenBoard) ?? null)
+  const selectBoard = (lessonId: number) => {
+    setChosen(null)
+    setSelectedClusterId(null)
+    setFromClusterId(null)
+    setContinueTarget(null)
+    setChosenBoard(lessonId)
+  }
+
   const resetSelection = () => {
+    setChosenBoard(null)
     setChosen(null)
     setSelectedClusterId(null)
     setFromClusterId(null)
@@ -176,7 +196,7 @@ export function ArchivePage() {
     localStorage.setItem(DETAIL_WIDTH_KEY, String(value))
   }
 
-  const showDetailPane = Boolean(sha || effectiveCluster)
+  const showDetailPane = board ? true : !showBoards && Boolean(sha || effectiveCluster)
 
   return (
     // Quando sono affiancati, elenco e dettaglio scorrono ciascuno per conto suo.
@@ -266,34 +286,52 @@ export function ArchivePage() {
           className="flex-1 overflow-auto pr-3"
           aria-label="File dell'archivio"
         >
-          {files.isPending ? (
+          {showBoards ? (
+            <ArchiveBoardsGrid boards={boards} selected={board?.lesson_id ?? null} onSelect={selectBoard} />
+          ) : files.isPending ? (
             <ArchiveListSkeleton />
           ) : (files.isSuccess || groups.length > 0) && (
+            <>
+            {view.boards && !onlyUnused && (
+              <ArchiveBoardsSection
+                boards={boards}
+                selected={board?.lesson_id ?? null}
+                onSelect={selectBoard}
+                onShowAll={() => {
+                  setKind(BOARDS)
+                  setChosenBoard(board?.lesson_id ?? null)
+                }}
+              />
+            )}
             <ArchiveList
               view={view}
               groups={groups}
               continueFiles={continueFiles}
-              selectedFileSha={sha}
-              selectedClusterId={effectiveCluster?.id ?? null}
+              selectedFileSha={board ? undefined : sha}
+              selectedClusterId={board ? null : effectiveCluster?.id ?? null}
               onSelectFile={(fileSha) => {
+                setChosenBoard(null)
                 setSelectedClusterId(null)
                 setFromClusterId(null)
                 setContinueTarget(null)
                 setChosen(fileSha)
               }}
               onSelectCluster={(clusterId) => {
+                setChosenBoard(null)
                 setChosen(null)
                 setFromClusterId(null)
                 setContinueTarget(null)
                 setSelectedClusterId(clusterId)
               }}
               onContinue={(fileSha) => {
+                setChosenBoard(null)
                 setSelectedClusterId(null)
                 setFromClusterId(null)
                 setChosen(fileSha)
                 setContinueTarget((prev) => ({ sha: fileSha, seq: (prev?.seq ?? 0) + 1 }))
               }}
             />
+            </>
           )}
         </div>
 
@@ -334,7 +372,9 @@ export function ArchivePage() {
               style={{ width: sideBySide ? width : undefined }}
               className={cn('min-w-0 shrink-0 rounded-xl border bg-card p-4', sideBySide && 'overflow-y-auto overscroll-contain')}
             >
-              {effectiveCluster ? (
+              {board ? (
+                <ArchiveBoardDetail key={board.lesson_id} board={board} />
+              ) : effectiveCluster ? (
                 <PhotoClusterView
                   key={effectiveCluster.id}
                   cluster={effectiveCluster}
