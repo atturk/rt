@@ -100,6 +100,10 @@ async function answer(page: Page) {
     await question.getByRole('button', { name: 'Rispondi', exact: true }).click()
   }
   await expect(page.getByTestId('recall-result-card')).toBeVisible({ timeout: 45_000 })
+  // L'ordine delle domande è mescolato: una mirata può lasciare aperto l'approfondimento, e «Prossima»
+  // arriva solo dopo averlo chiuso.
+  const followup = page.getByTestId('recall-followup-skip')
+  if (await followup.isVisible()) await followup.click()
 }
 
 test('Studio di una lezione dalla pagina della lezione: lettura, domande generate per la parte, ripasso dell’unità', async ({ page }) => {
