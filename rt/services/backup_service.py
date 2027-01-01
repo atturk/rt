@@ -491,7 +491,7 @@ def master_key_warning() -> Optional[str]:
     from rt.security.secrets import MASTER_KEY_ENV, default_store_path
     if not default_store_path().is_file():
         return None
-    where = "nella variabile RT_MASTER_KEY" if os.environ.get(MASTER_KEY_ENV) else "nel portachiavi di macOS"
+    where = "nella variabile RT_MASTER_KEY" if os.environ.get(MASTER_KEY_ENV) else "nel portachiavi del sistema"
     return (f"🔑 La chiave master che decifra i segreti sta {where} e NON è nel backup. "
             "Salvala a parte (per esempio in un password manager): senza, dopo un ripristino "
             "chiavi API e token andranno reinseriti. Per vederla: 'rt secrets show-key'.")

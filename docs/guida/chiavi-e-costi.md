@@ -33,7 +33,7 @@ Il **?** accanto a **Chiave API** spiega, passo per passo, come prendere la chia
 - La chiave va solo al servizio a cui appartiene, insieme al testo da elaborare. Cosa esce dal computer è in [Privacy](/guida/privacy).
 
 > [!WARNING]
-> Il backup di RT non contiene la chiave che decifra le chiavi. Se ripristini un backup su un altro computer, reinserisci le chiavi.
+> Il backup di RT non contiene la chiave che decifra le chiavi. RT la mostra a backup finito: salvala, serve per ripristinare su un altro computer. Senza, reinserisci le chiavi API.
 
 ## Gestire le chiavi
 

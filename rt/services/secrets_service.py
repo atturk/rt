@@ -2,8 +2,8 @@
 rt.services.secrets_service
 Gestione dell'archivio segreti cifrato (RT4-C2), condivisa da 'rt secrets' e dalle
 impostazioni web. Nessun input(): le conferme le chiede l'adattatore
-(rt/cli.py). Nessuna funzione restituisce o stampa valori di segreti, salvo la chiave master
-appena generata, che init_store restituisce una sola volta perché l'utente la conservi.
+(rt/cli.py). Nessuna funzione restituisce o stampa valori di segreti, salvo la chiave master:
+appena generata (init_store) o chiesta dall'utente dopo un backup (backup_key).
 """
 import os
 import shutil
@@ -17,6 +17,8 @@ from rt.security.secrets import (
     MASTER_KEY_ENV,
     EncryptedFileSecretStore,
     SecretStoreError,
+    _invalidate_cache,
+    _split_keys,
     default_store_path,
     generate_master_key,
     invalidate_master_key_cache,
@@ -123,6 +125,45 @@ def rotate_key(path: Optional[PathLike] = None, use_keyring: Optional[bool] = No
         return InitResult(path=s.path, key_in_keyring=True)
     invalidate_master_key_cache()
     return InitResult(path=s.path, key_in_keyring=False, master_key_to_show=new)
+
+
+def backup_key(path: Optional[PathLike] = None) -> Optional[str]:
+    """La chiave che apre l'archivio, da mostrare dopo un backup. None se non c'è o non lo apre.
+
+    Il portachiavi può averne più d'una (dopo un ripristino o una rotazione): si dà solo quella giusta."""
+    s = store(path)
+    if not s.exists():
+        return None
+    for key in _split_keys(resolve_master_key() or ""):
+        if _opens(s.path, key):
+            return key
+    return None
+
+
+def use_backup_key(key: str, path: Optional[PathLike] = None) -> None:
+    """Dopo un ripristino su un altro computer: salva nel portachiavi la chiave del backup.
+
+    Quella di prima resta in coda, così si apre ancora l'archivio messo da parte dal ripristino."""
+    s = store(path)
+    clean = "".join((key or "").split())
+    if not _opens(s.path, clean):
+        raise SecretStoreError("Questa chiave non apre il backup. Controlla di averla copiata tutta.")
+    if os.environ.get(MASTER_KEY_ENV, "").strip():
+        raise SecretStoreError(f"La chiave è impostata nella variabile {MASTER_KEY_ENV}: cambiala lì.")
+    new = _split_keys(clean)
+    old = [k for k in _split_keys(resolve_master_key() or "") if k not in new]
+    keyring_set_master_key(",".join(new + old))
+    _invalidate_cache()
+
+
+def _opens(path: Path, key: str) -> bool:
+    if not key or not path.is_file():
+        return False
+    try:
+        EncryptedFileSecretStore(path, master_key=key).get_all()
+    except SecretStoreError:
+        return False
+    return True
 
 
 def list_secrets(path: Optional[PathLike] = None) -> Dict[str, Dict[str, str]]:
