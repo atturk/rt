@@ -18,7 +18,10 @@ import { MissingModelAction } from '@/components/jobs/LessonConflictAction'
 import { LessonWaiting } from '@/components/jobs/JobsIndicator'
 import { LessonsHeaderActions, LessonsList, SelectionBar } from '@/components/lessons/LessonsView'
 import { WelcomeBox } from '@/components/lessons/WelcomeBox'
+import { LessonSettingsPanel, useLessonTextProps } from '@/components/lesson/LessonSettings'
 import { PageHeader } from '@/components/shell/PageHeader'
+import { ScreenSettingsButton } from '@/components/shell/ScreenSettings'
+import { useScreenPanel } from '@/lib/screenPanel'
 import { LESSON_SOURCES_DROP_EVENT } from '@/components/shell/globalFileDropUtils'
 import { useOpenNewLesson } from '@/components/shell/newLesson'
 import { useDismissJob, useJob, useJobs, useOutline } from '@/api/jobs'
@@ -368,13 +371,18 @@ export function LessonPage() {
   const [params, setParams] = useSearchParams()
   // ?panel=… (link da altre pagine e redirect delle pagine tolte) apre quel pannello
   const requestedPanel = params.get('panel')
-  const panel = isPanelView(requestedPanel) ? requestedPanel : storedPanel
+  const openPanel = isPanelView(requestedPanel) ? requestedPanel : storedPanel
   // Domande su una parte: unità (dal link ?unita= o dal menu contestuale) e testo selezionato
   const [selectionContext, setSelectionContext] = useState<{ units: string[]; text: string } | null>(() => {
     const units = params.get('unita')?.split(',').filter(Boolean)
     return units?.length ? { units, text: '' } : null
   })
+  // Un pannello laterale alla volta: le impostazioni e gli altri si danno il cambio.
+  const [settingsOpen, setSettingsOpen] = useScreenPanel()
+  const textProps = useLessonTextProps()
+  const panel = settingsOpen ? null : openPanel
   const setPanel = (next: PanelView | null, revealMetadata = false) => {
+    if (next) setSettingsOpen(false)
     storePanel(next)
     setMetadataHighlight(previous => revealMetadata ? { lessonId: id, sequence: (previous?.sequence ?? 0) + 1 } : undefined)
     if (next !== 'domande') setSelectionContext(null)
@@ -464,10 +472,11 @@ export function LessonPage() {
         muted
         titleAs="p"
         back={back}
-        actions={<LessonHeaderActions lesson={l} panel={panel} onToggle={toggle} saveStatus={saveStatus} />}
+        actions={<LessonHeaderActions lesson={l} panel={panel} onToggle={toggle} saveStatus={saveStatus} settingsOpen={settingsOpen} onSettings={() => setSettingsOpen(!settingsOpen)} />}
       />
-      <div data-lesson-drop-zone className={cn('flex-1 px-7 max-md:px-4 md:[@media(hover:hover)]:px-[76px]', panel && 'min-[900px]:pr-[calc(var(--rt-panel-width)+28px)]! max-xl:min-[900px]:[@media(hover:hover)]:pl-7! xl:[@media(hover:hover)]:pr-[calc(var(--rt-panel-width)+76px)]!')}>
-        <LessonPageNavigation id={id} panel={panel} onEditMetadata={() => setPanel('dettagli', true)} title={<>
+      {settingsOpen && <LessonSettingsPanel onClose={() => setSettingsOpen(false)} />}
+      <div data-lesson-drop-zone style={textProps.margins} className={cn('rt-screen-body flex-1 px-7 max-md:px-4 md:[@media(hover:hover)]:px-[76px]', textProps.wide && 'rt-lesson-margins', panel && 'min-[900px]:pr-[calc(var(--rt-panel-width)+28px)]! max-xl:min-[900px]:[@media(hover:hover)]:pl-7! xl:[@media(hover:hover)]:pr-[calc(var(--rt-panel-width)+76px)]!')}>
+        <LessonPageNavigation id={id} panel={panel} wide={textProps.wide} onEditMetadata={() => setPanel('dettagli', true)} title={<>
           <h1 className="mb-2 text-heading font-semibold leading-tight">{lessonTitle(l)}</h1>
           {path && <p className="text-meta text-muted-foreground" data-testid="lesson-path">{path}</p>}
           {meta && <p className="text-meta text-muted-foreground" data-testid="lesson-meta">{meta}</p>}
@@ -559,7 +568,7 @@ export function LessonPage() {
           {outline.isError && !(outline.error instanceof ApiError && outline.error.code === 'outline_not_found') && <Alert tone="danger" className="mt-5">{errorMessage(outline.error)}<Button size="sm" variant="outline" onClick={() => void outline.refetch()}>Riprova</Button></Alert>}
           {outline.data && pendingOutline
             ? <LessonOutline key={outline.data.expires_at ?? JSON.stringify(outline.data.macro_sections)} lessonId={id} outline={outline.data} busy={!!job && isActive(job.state)} mock={job?.payload.mock === true || (typeof job?.payload.options === 'object' && job.payload.options != null && 'mock' in job.payload.options && job.payload.options.mock === true)} refresh={outline.refetch} />
-            : <DocumentCard lesson={l} outline={outline.data} job={job} failed={!!failedJob} actionsRef={editorActions} reviewOpen={panel === 'verifica'} classifierOpen={panel === 'classificatore'} onEditingChange={setEditingDocument} onSaveStatusChange={setSaveStatus} />}
+            : <div {...textProps.document}><DocumentCard lesson={l} outline={outline.data} job={job} failed={!!failedJob} actionsRef={editorActions} reviewOpen={panel === 'verifica'} classifierOpen={panel === 'classificatore'} onEditingChange={setEditingDocument} onSaveStatusChange={setSaveStatus} /></div>}
         </LessonPageNavigation>
       </div>
       {l.has_audio && <AudioPlayer lessonId={id} panelOpen={!!panel} />}
@@ -695,7 +704,7 @@ function useLessonKeys(lessonId: number, studyAvailable: boolean, onToggle: (vie
   }, [lessonId, navigate])
 }
 
-function LessonHeaderActions({ lesson: l, panel, onToggle, saveStatus }: { lesson: Schemas['LessonDetail']; panel: PanelView | null; onToggle: (view: PanelView) => void; saveStatus: EditorSaveStatus }) {
+function LessonHeaderActions({ lesson: l, panel, onToggle, saveStatus, settingsOpen, onSettings }: { settingsOpen: boolean; onSettings: () => void; lesson: Schemas['LessonDetail']; panel: PanelView | null; onToggle: (view: PanelView) => void; saveStatus: EditorSaveStatus }) {
   const [exportStudy, setExportStudy] = usePreference('export.study', true)
   const sourcesQuery = useSources(l.id)
   const { dismissed: unusedDismissed } = useUnusedSourcesDismissed(l.id, sourcesQuery.data)
@@ -750,6 +759,7 @@ function LessonHeaderActions({ lesson: l, panel, onToggle, saveStatus }: { lesso
           { label: 'Debug (senza media)', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=zip&scope=debug`, 'Preparo il pacchetto di debug…', 'Debug pronto', 'application/zip') },
         ]}
       />
+      <ScreenSettingsButton label="Impostazioni della lezione" open={settingsOpen} onToggle={onSettings} testId="lesson-settings-btn" />
     </div>
   )
 }

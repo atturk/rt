@@ -129,8 +129,9 @@ export function useZenMargins(): [ZenMargins, (v: ZenMargins) => void] {
   return [useDeviceNumber(zenMargins), saveZenMargins]
 }
 
-// Interlinea: 1,75 è quella di sempre.
+// Interlinea di sempre: 1,75 nello Studio e in zen, 1,7 nella pagina della lezione.
 export const LINE_HEIGHT_DEFAULT = 1.75
+export const LESSON_LINE_HEIGHT_DEFAULT = 1.7
 export const LINE_HEIGHT_MIN = 1.3
 export const LINE_HEIGHT_MAX = 2.4
 
@@ -154,7 +155,8 @@ export function useScreenText(screen: TextScreen): ScreenText {
   const [studyFont, setStudyFont] = useStudyFont()
   const [zenFont, setZenFont] = usePreference<string | null>('study.zen-font', null)
   const [lessonFont, setLessonFont] = usePreference<string>('lessons.text-font', STUDY_FONT_DEFAULT)
-  const [line, setLine] = useSliderPreference<number>(screen === 'studio' ? 'study.text-line' : screen === 'zen' ? 'study.zen-line' : 'lessons.text-line', LINE_HEIGHT_DEFAULT)
+  const lineDefault = screen === 'lezione' ? LESSON_LINE_HEIGHT_DEFAULT : LINE_HEIGHT_DEFAULT
+  const [line, setLine] = useSliderPreference<number>(screen === 'studio' ? 'study.text-line' : screen === 'zen' ? 'study.zen-line' : 'lessons.text-line', lineDefault)
   const own = screen === 'zen' ? zenFont ?? studyFont : screen === 'studio' ? studyFont : lessonFont
   const font: StudyFont = isStudyFont(own) ? own : STUDY_FONT_DEFAULT
   const setScale = (v: number) => screen === 'studio' ? saveStudyTextScale(v) : (screen === 'zen' ? zenScale : lessonScale).save(v)
@@ -170,8 +172,8 @@ export function useScreenText(screen: TextScreen): ScreenText {
   return {
     scale: screen === 'studio' ? studioScale : ownScale ?? (screen === 'zen' ? studioScale : 1),
     setScale, margins, setMargins,
-    line: typeof line === 'number' && line >= LINE_HEIGHT_MIN && line <= LINE_HEIGHT_MAX ? line : LINE_HEIGHT_DEFAULT,
+    line: typeof line === 'number' && line >= LINE_HEIGHT_MIN && line <= LINE_HEIGHT_MAX ? line : lineDefault,
     setLine, font, setFont,
-    reset: () => { setScale(1); setMargins(null); setLine(LINE_HEIGHT_DEFAULT); setFont(STUDY_FONT_DEFAULT) },
+    reset: () => { setScale(1); setMargins(null); setLine(lineDefault); setFont(STUDY_FONT_DEFAULT) },
   }
 }

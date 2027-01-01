@@ -28,6 +28,7 @@ import { reviewSelection } from './reviewSelection'
 import { EnrichmentPortals } from './Enrichment'
 import { lessonEnrichmentBlocks } from './lessonEnrichmentBlocks'
 import { lessonMath } from './lessonMath'
+import { UnitStatusPortals } from './LessonSettings'
 import { lessonImages, lessonUnits, setLinkedUnit, setSlots, setUnitTasks, unitRanges } from './lessonUnits'
 import { lessonImageStrips } from './lessonImageStrips'
 import type { UnitTask } from './lessonWorkflow'
@@ -730,6 +731,7 @@ export function LessonEditor({
           {hasAudio && <EditorAudioLines view={editor?.view ?? null} sections={doc.sections} />}
         </div>
       </DocumentMenu>
+      <UnitStatusPortals lessonId={lessonId} view={editor?.view ?? null} unitIds={unitIds} sourceKey={source.key} />
       <EnrichmentPortals slots={slots} lessonId={lessonId} enabled={ready} />
       {Object.entries(taskSlots).map(([id, task]) => {
         const Icon = task.state === 'done' ? Check : task.state === 'working' ? LoaderCircle : Circle

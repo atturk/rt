@@ -10,7 +10,9 @@ import { LessonJumpButtons, LessonJumpTab } from './LessonJump'
 import { lessonArrowAllowed } from '@/lib/lessonNavigationKeys'
 import { cn } from '@/lib/utils'
 
-export function LessonPageNavigation({ id, panel, title, onEditMetadata, children }: {
+export function LessonPageNavigation({ id, panel, title, onEditMetadata, wide = false, children }: {
+  /** Margini scelti dall'utente al posto della colonna di lettura. */
+  wide?: boolean
   id: number
   panel: string | null
   title: ReactNode
@@ -67,7 +69,7 @@ export function LessonPageNavigation({ id, panel, title, onEditMetadata, childre
   }
   // La linguetta galleggiante e' solo per il tocco (swipe); sul computer si usa il passaggio del mouse vicino al titolo.
   const floating = touch
-  return <article className="mx-auto w-full max-w-(--reading-width) pb-28 pt-7 max-md:pt-3" data-testid="lesson-page"
+  return <article className={cn('mx-auto w-full pb-28 pt-7 max-md:pt-3', !wide && 'max-w-(--reading-width)')} data-testid="lesson-page"
     onTouchStart={event => {
       swipe.current = null
       const point = event.touches[0]

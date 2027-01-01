@@ -291,13 +291,13 @@ export function AudioPlayer({ lessonId, inline = false, panelOpen = false, class
             : effectivePosition === 'bottom'
               ? [
                   'fixed bottom-4 left-1/2 z-20 -translate-x-1/2 flex items-center gap-3 py-2 pl-2 pr-3',
-                  'md:left-[calc(50%+var(--rail-width)/2)] md:max-w-[calc(100vw-88px)]',
+                  'md:left-[calc(50%+var(--rail-width)/2-var(--screen-panel)/2)] md:max-w-[calc(100vw-88px-var(--screen-panel))]',
                   panelOpen && 'min-[900px]:left-[calc(50%+var(--rail-width)/2-var(--rt-panel-width)/2)]! min-[900px]:max-w-[calc(100vw-var(--rail-width)-var(--rt-panel-width)-32px)]!',
                   'max-md:bottom-[calc(76px+env(safe-area-inset-bottom))] max-md:w-[calc(100vw-24px)] max-md:gap-2 max-md:p-2',
                 ]
               : [
                   'fixed top-1/2 z-20 -translate-y-1/2 flex flex-col items-center gap-2 p-2 w-auto',
-                  effectivePosition === 'left' ? 'left-4' : 'right-4',
+                  effectivePosition === 'left' ? 'left-4' : 'right-[calc(1rem+var(--screen-panel))]',
                 ],
           className,
         )}

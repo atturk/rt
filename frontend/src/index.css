@@ -619,10 +619,10 @@ input[type="number"].no-spinner {
 /* Documento della lezione nell'editor (atomic-editor, come Obsidian): stesso aspetto della
    lettura (.rt-document), senza cornice; la pagina scorre, non l'editor. */
 .rt-lesson-editor .atomic-cm-editor {
-  --atomic-editor-font: var(--font-sans);
+  --atomic-editor-font: var(--lesson-font, var(--font-sans));
   --atomic-editor-font-mono: var(--font-mono);
-  --atomic-editor-body-size: var(--size-body);
-  --atomic-editor-body-leading: 1.7;
+  --atomic-editor-body-size: calc(var(--size-body) * var(--lesson-scale, 1));
+  --atomic-editor-body-leading: var(--lesson-line, 1.7);
   --atomic-editor-measure: none;
   --atomic-editor-fg: var(--fg);
   --atomic-editor-fg-muted: var(--mute);
@@ -670,14 +670,14 @@ input[type="number"].no-spinner {
 /* Unità (##) più grandi delle subunità (###), spazi stretti come nella lettura. */
 .rt-lesson-editor .cm-line.cm-atomic-h2 {
   /* fra il titolo della lezione (--size-heading) e il testo */
-  font-size: 18px;
+  font-size: calc(18px * var(--lesson-scale, 1));
   padding-top: 20px;
 }
 .rt-lesson-editor .cm-line.cm-atomic-h2:first-child {
   padding-top: 0;
 }
 .rt-lesson-editor .cm-line.cm-atomic-h3 {
-  font-size: calc(var(--size-body) + 1px);
+  font-size: calc((var(--size-body) + 1px) * var(--lesson-scale, 1));
   padding-top: 8px;
 }
 /* Righe vuote fra titoli, timecode e paragrafi: mezza riga, non una intera (quella del cursore resta piena). */
@@ -1651,3 +1651,11 @@ button.rt-unit-cite:focus-visible { outline: 2px solid var(--ring); outline-offs
 [data-focus-paragraph] > :not([data-reading-now]) { opacity: 0.28; }
 [data-testid="study"][data-minute-hidden] .rt-unit-meta .rt-timecode { display: none; }
 @media (prefers-reduced-motion: reduce) { [data-focus-paragraph] > * { transition: none; } }
+
+/* Impostazioni della pagina della lezione (components/lesson/LessonSettings.tsx). */
+.rt-lesson-margins { padding-inline: max(16px, var(--lesson-margin)) !important; }
+@media (hover: hover) and (min-width: 768px) { .rt-lesson-margins { padding-inline: max(76px, var(--lesson-margin)) !important; } }
+.rt-lesson-text[data-minutes="nascosti"] :is(.rt-timecode-locked, .rt-timecode) { display: none; }
+.rt-lesson-text[data-images="nascoste"] :is(.cm-atomic-image, .rt-editor-image, .rt-strip) { display: none; }
+.rt-lesson-text[data-images="ridotte"] :is(.cm-atomic-image, .rt-editor-image) img { width: auto !important; max-width: 100%; max-height: 140px; }
+.rt-unit-status { display: inline-flex; margin-left: 8px; vertical-align: -2px; }

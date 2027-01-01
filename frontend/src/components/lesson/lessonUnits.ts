@@ -77,9 +77,12 @@ class PendingUnit extends WidgetType {
   }
 }
 
-type UnitsState = { slots: Record<string, HTMLElement>; tasks: Record<string, { state: UnitTask; element: HTMLElement }>; linked: string | null; decorations: DecorationSet }
+/** Icona dello stato di studio in fondo al titolo dell'unità: React ci disegna dentro. */
+export const setUnitStatuses = StateEffect.define<Record<string, HTMLElement>>()
 
-function build(state: EditorState, slots: UnitsState['slots'], tasks: UnitsState['tasks'], linked: string | null): UnitsState {
+type UnitsState = { statuses: Record<string, HTMLElement>; slots: Record<string, HTMLElement>; tasks: Record<string, { state: UnitTask; element: HTMLElement }>; linked: string | null; decorations: DecorationSet }
+
+function build(state: EditorState, slots: UnitsState['slots'], tasks: UnitsState['tasks'], linked: string | null, statuses: UnitsState['statuses']): UnitsState {
   const ranges: Range<Decoration>[] = []
   const generated = generatedRanges(state)
   for (const unit of unitRanges(state)) {
@@ -91,26 +94,29 @@ function build(state: EditorState, slots: UnitsState['slots'], tasks: UnitsState
       ranges.push(Decoration.widget({ widget: new SlotWidget(task.element), side: -1 }).range(unit.from))
       if (task.state === 'working') ranges.push(Decoration.widget({ widget: new PendingUnit(), block: true, side: 1 }).range(unit.to))
     }
+    const status = statuses[unit.id]
+    if (status) ranges.push(Decoration.widget({ widget: new SlotWidget(status), side: 1 }).range(state.doc.lineAt(unit.from).to))
     const slot = slots[unit.id]
     // Se l'unità finisce con un blocco generato (nascosto), il riquadro va prima del blocco:
     // dentro un intervallo sostituito CodeMirror non disegna i widget e la scheda sparirebbe.
     const hidden = generated.find((r) => r.from <= unit.to && unit.to < r.to)
     if (slot) ranges.push(Decoration.widget({ widget: new SlotWidget(slot), block: true, side: hidden ? -1 : 1 }).range(hidden ? hidden.from : unit.to))
   }
-  return { slots, tasks, linked, decorations: Decoration.set(ranges, true) }
+  return { slots, tasks, linked, statuses, decorations: Decoration.set(ranges, true) }
 }
 
 const unitsField = StateField.define<UnitsState>({
-  create: (state) => build(state, {}, {}, null),
+  create: (state) => build(state, {}, {}, null, {}),
   update(value, tr) {
-    let { slots, tasks, linked } = value
+    let { slots, tasks, linked, statuses } = value
     for (const effect of tr.effects) {
       if (effect.is(setSlots)) slots = effect.value
       if (effect.is(setUnitTasks)) tasks = effect.value
       if (effect.is(setLinkedUnit)) linked = effect.value
+      if (effect.is(setUnitStatuses)) statuses = effect.value
     }
-    if (!tr.docChanged && slots === value.slots && tasks === value.tasks && linked === value.linked) return value
-    return build(tr.state, slots, tasks, linked)
+    if (!tr.docChanged && slots === value.slots && tasks === value.tasks && linked === value.linked && statuses === value.statuses) return value
+    return build(tr.state, slots, tasks, linked, statuses)
   },
   provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
 })
