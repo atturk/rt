@@ -12,6 +12,7 @@ import { copyFromRequest } from '@/lib/copyText'
 import { isLoopback } from '@/lib/deviceLogin'
 import { fetchExport } from '@/lib/fileExport'
 import { exportLessonsMultiple, trackFileExport } from '@/lib/fileStatus'
+import { RecentExportsButton } from '@/components/lessons/RecentExportsButton'
 import { formatBytes } from '@/lib/jobs'
 import type { DesktopActionConfirmation, DesktopActionResult, DiagnosticsReport } from '@/types/backup'
 
@@ -618,18 +619,21 @@ function BrowserAdvancedActions({
           }
           compactControl
           control={
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={readyIds.length === 0}
-              data-testid="advanced-action-esporta_tutto"
-              onClick={() => {
-                onError(null)
-                void exportLessonsMultiple({ ids: readyIds, format: 'zip', name: 'Tutte le lezioni' })
-              }}
-            >
-              Esporta tutto
-            </Button>
+            <>
+              <RecentExportsButton />
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={readyIds.length === 0}
+                data-testid="advanced-action-esporta_tutto"
+                onClick={() => {
+                  onError(null)
+                  void exportLessonsMultiple({ ids: readyIds, format: 'zip', name: 'Tutte le lezioni' })
+                }}
+              >
+                Esporta tutto
+              </Button>
+            </>
           }
         />
         <SettingsRow

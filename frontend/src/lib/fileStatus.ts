@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { api, CSRF_COOKIE, CSRF_HEADER, readCookie } from '@/api/client'
-import { canShareFiles, fetchExport, saveFile, shareFile } from '@/lib/fileExport'
+import { canShareFiles, exportIdOf, fetchExport, recentExportUrl, saveFile, shareFile } from '@/lib/fileExport'
+import type { RecentExport } from '@/api/exports'
 
 /** Toglie dal server i file di un'esportazione multipla (con il token CSRF come le altre scritture). */
 async function deleteExport(jobId: string): Promise<void> {
@@ -38,10 +39,14 @@ export type FileStatusState =
       shareTitle?: string
       onSave: () => Promise<void> | void
       onShare?: ((file: File) => Promise<void>) | (() => Promise<void>)
-      onCancel?: () => Promise<void> | void
+      onClose?: () => void
     }
+  /** Popup chiuso con il file pronto: per qualche secondo si può riaprire. */
+  | { kind: 'closed'; onReopen: () => void }
   | { kind: 'done'; label: string; filename: string }
-  | { kind: 'error'; message: string }
+  | { kind: 'error'; message: string; onReopen?: () => void }
+
+type ReadyState = Extract<FileStatusState, { kind: 'ready' }>
 
 type Listener = () => void
 let listeners: Listener[] = []
@@ -70,12 +75,23 @@ export function setFileStatus(state: FileStatusState): void {
   }
   currentState = state
   emit()
-  if (state.kind === 'done') {
+  if (state.kind === 'done' || state.kind === 'closed') {
     autoCloseTimer = setTimeout(() => {
       currentState = { kind: 'idle' }
       emit()
-    }, 4000)
+    }, state.kind === 'done' ? 4000 : 8000)
   }
+}
+
+/** Ultimo popup pronto non ancora usato: riaprirlo non richiede di riscaricare il file. */
+let lastReady: { id: string; show: () => void } | null = null
+
+/** Mostra il popup «Salva / Condividi». Chiuderlo non butta il file: resta «Riapri», poi il menu Esporta. */
+function showReady(state: ReadyState, exportId?: string): () => void {
+  const show = () => setFileStatus({ ...state, onClose: () => setFileStatus({ kind: 'closed', onReopen: show }) })
+  lastReady = exportId ? { id: exportId, show } : null
+  show()
+  return show
 }
 
 export function clearFileStatus(): void {
@@ -129,8 +145,13 @@ export async function trackFileExport(
     const canShare = Boolean(options.isShare || options.onShare || canShareFiles(options.fileType || file.type || 'application/pdf'))
     const pywebview = (window as unknown as { pywebview?: { api?: { condividi?: (path: string) => Promise<{ ok?: boolean; errore?: string }>; pulisci_condivisione?: () => void } } }).pywebview
 
+    const exportId = exportIdOf(file)
+    // Il file già pronto sul computer, se c'è: il menu del Mac lo prende da lì senza rifarlo.
+    const url = exportId ? recentExportUrl(exportId) : options.url
+
     const onSave = () => {
       saveFile(file)
+      lastReady = null
       pywebview?.api?.pulisci_condivisione?.()
       setFileStatus({ kind: 'done', label: options.doneLabel, filename: file.name })
     }
@@ -140,15 +161,16 @@ export async function trackFileExport(
           try {
             if (options.onShare) {
               await options.onShare(file)
-            } else if (pywebview?.api?.condividi && options.url) {
-              const res = await pywebview.api.condividi(options.url)
+            } else if (pywebview?.api?.condividi && url) {
+              const res = await pywebview.api.condividi(url)
               if (res?.errore) {
-                setFileStatus({ kind: 'error', message: res.errore })
+                setFileStatus({ kind: 'error', message: res.errore, onReopen: show })
                 return
               }
-            } else {
-              await shareFile(file, { title: options.shareTitle })
+            } else if (!(await shareFile(file, { title: options.shareTitle }))) {
+              return // menu chiuso senza scegliere: il popup resta
             }
+            lastReady = null
             // Niente pulizia qui: il menu di condivisione del Mac legge il file dopo; la cartella temporanea
             // si toglie alla condivisione successiva o all'uscita.
             setFileStatus({ kind: 'done', label: options.doneLabel, filename: file.name })
@@ -157,12 +179,12 @@ export async function trackFileExport(
             if (error?.name === 'AbortError') {
               return
             }
-            setFileStatus({ kind: 'error', message: error?.message ?? 'Condivisione non riuscita' })
+            setFileStatus({ kind: 'error', message: error?.message ?? 'Condivisione non riuscita', onReopen: show })
           }
         }
       : undefined
 
-    setFileStatus({
+    const show = showReady({
       kind: 'ready',
       label: options.doneLabel,
       filename: file.name,
@@ -172,8 +194,7 @@ export async function trackFileExport(
       shareTitle: options.shareTitle,
       onSave,
       onShare,
-      onCancel: cancel,
-    })
+    }, exportId)
     return file
   } catch (error) {
     if (controller.signal.aborted || (error as { name?: string })?.name === 'AbortError') {
@@ -271,91 +292,139 @@ export async function exportLessonsMultiple(params: {
       files = res.files.map((f) => ({ name: f }))
     }
 
-    const label = format === 'pdf'
-      ? (files.length === 1 ? '1 PDF pronto' : `${files.length} PDF pronti`)
-      : (files.length === 1 ? '1 lezione pronta (.rt)' : `${files.length} lezioni pronte (.rt)`)
-
-    const skippedMessage = skipped > 0
-      ? (skipped === 1 ? '(1 senza documento finale saltata)' : `(${skipped} senza documento finale saltate)`)
-      : undefined
-
-    const pywebview = (window as unknown as { pywebview?: { api?: { salva_esportazione?: (id: string) => Promise<{ ok?: boolean; annullato?: boolean; errore?: string }>; condividi_esportazione?: (id: string) => Promise<{ ok?: boolean; errore?: string }>; pulisci_condivisione?: () => void } } }).pywebview
-
-    const isWindowsApp = typeof window !== 'undefined' && 'pywebview' in window && typeof navigator !== 'undefined' && /Win/i.test(navigator.platform || navigator.userAgent)
-    let canShare = false
-    if (!isWindowsApp) {
-      if (pywebview?.api?.condividi_esportazione) {
-        canShare = true
-      } else if (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function') {
-        try {
-          const dummies = files.map((f) => new File([''], f.name, { type: format === 'pdf' ? 'application/pdf' : 'application/zip' }))
-          canShare = navigator.canShare({ files: dummies })
-        } catch {
-          canShare = false
-        }
-      }
-    }
-
-    const onSave = async () => {
-      if (pywebview?.api?.salva_esportazione) {
-        const result = await pywebview.api.salva_esportazione(currentJobId)
-        if (result?.annullato) return
-        if (result?.errore) {
-          setFileStatus({ kind: 'error', message: result.errore })
-          return
-        }
-        clearFileStatus()
-      } else {
-        const file = await fetchExport(`/api/v1/lesson-exports/${currentJobId}/file`)
-        saveFile(file)
-        clearFileStatus()
-        void deleteExport(currentJobId)
-      }
-    }
-
-    const onShare = canShare
-      ? async () => {
-          if (pywebview?.api?.condividi_esportazione) {
-            const result = await pywebview.api.condividi_esportazione(currentJobId)
-            if (result?.errore) {
-              setFileStatus({ kind: 'error', message: result.errore })
-              return
-            }
-            // I file sono già copiati nella cartella temporanea della condivisione: quelli del job si tolgono.
-            void deleteExport(currentJobId)
-            clearFileStatus()
-          } else {
-            try {
-              const fileObjects = await Promise.all(
-                files.map((f) => fetchExport(`/api/v1/lesson-exports/${currentJobId}/files/${encodeURIComponent(f.name)}`))
-              )
-              await navigator.share({ files: fileObjects })
-              clearFileStatus()
-              void deleteExport(currentJobId)
-            } catch (err: unknown) {
-              const error = err as { name?: string; message?: string }
-              if (error?.name === 'AbortError') return
-              setFileStatus({ kind: 'error', message: error?.message ?? 'Condivisione non riuscita' })
-            }
-          }
-        }
-      : undefined
-
-    setFileStatus({
-      kind: 'ready',
-      label,
-      files,
-      skippedMessage,
-      canShare,
-      isShare: canShare,
-      onSave,
-      onShare,
-      onCancel: async () => {
-        await cancelJob()
-      },
-    })
+    showGroup(currentJobId, format, files, skipped)
   } catch (err: unknown) {
     const error = err as { message?: string }
     setFileStatus({ kind: 'error', message: error?.message || 'Esportazione non riuscita' })
   }
+}
+
+type GroupBridge = {
+  salva_esportazione?: (id: string) => Promise<{ ok?: boolean; annullato?: boolean; errore?: string }>
+  condividi_esportazione?: (id: string) => Promise<{ ok?: boolean; errore?: string }>
+}
+
+/** Popup di un'esportazione di più lezioni già pronta sul computer: i file si scaricano premendo Salva o Condividi. */
+function showGroup(jobId: string, format: 'pdf' | 'zip', files: ExportFileInfo[], skipped: number): void {
+  const label = format === 'pdf'
+    ? (files.length === 1 ? '1 PDF pronto' : `${files.length} PDF pronti`)
+    : (files.length === 1 ? '1 lezione pronta (.rt)' : `${files.length} lezioni pronte (.rt)`)
+
+  const skippedMessage = skipped > 0
+    ? (skipped === 1 ? '(1 senza documento finale saltata)' : `(${skipped} senza documento finale saltate)`)
+    : undefined
+
+  const bridge = (window as unknown as { pywebview?: { api?: GroupBridge } }).pywebview?.api
+  const isWindowsApp = 'pywebview' in window && /Win/i.test(navigator.platform || navigator.userAgent)
+  let canShare = false
+  if (!isWindowsApp) {
+    if (bridge?.condividi_esportazione) {
+      canShare = true
+    } else if (typeof navigator.canShare === 'function') {
+      try {
+        const dummies = files.map((f) => new File([''], f.name, { type: format === 'pdf' ? 'application/pdf' : 'application/zip' }))
+        canShare = navigator.canShare({ files: dummies })
+      } catch {
+        canShare = false
+      }
+    }
+  }
+
+  /** Scarica con «Annulla», che riporta al popup; null se annullato. */
+  const download = async <T,>(run: (signal: AbortSignal) => Promise<T>): Promise<T | null> => {
+    const controller = new AbortController()
+    setFileStatus({
+      kind: 'busy',
+      message: 'Scarico dal computer…',
+      onCancel: () => {
+        controller.abort()
+        show()
+      },
+    })
+    try {
+      const result = await run(controller.signal)
+      return controller.signal.aborted ? null : result
+    } catch (error) {
+      if (controller.signal.aborted) return null
+      throw error
+    }
+  }
+  const fail = (error: unknown, fallback: string) => {
+    setFileStatus({ kind: 'error', message: (error as { message?: string })?.message || fallback, onReopen: show })
+  }
+
+  const onSave = async () => {
+    try {
+      if (bridge?.salva_esportazione) {
+        const result = await bridge.salva_esportazione(jobId)
+        if (result?.annullato) return
+        if (result?.errore) throw new Error(result.errore)
+      } else {
+        // I file restano sul computer fino alla scadenza: il browser non dice se il salvataggio è andato a buon fine.
+        const file = await download((signal) => fetchExport(`/api/v1/lesson-exports/${jobId}/file`, { signal }))
+        if (!file) return
+        saveFile(file)
+      }
+      lastReady = null
+      clearFileStatus()
+    } catch (error) {
+      fail(error, 'Salvataggio non riuscito')
+    }
+  }
+
+  let downloaded: File[] | null = null
+  const onShare = async () => {
+    try {
+      if (bridge?.condividi_esportazione) {
+        const result = await bridge.condividi_esportazione(jobId)
+        if (result?.errore) throw new Error(result.errore)
+        // I file sono già copiati nella cartella temporanea della condivisione: quelli del job si tolgono.
+        await deleteExport(jobId)
+      } else {
+        downloaded ??= await download((signal) => Promise.all(
+          files.map((f) => fetchExport(`/api/v1/lesson-exports/${jobId}/files/${encodeURIComponent(f.name)}`, { signal })),
+        ))
+        if (!downloaded) return
+        show()
+        await navigator.share({ files: downloaded })
+      }
+      lastReady = null
+      clearFileStatus()
+    } catch (error) {
+      const name = (error as { name?: string })?.name
+      // Menu chiuso senza scegliere, o scaricamento così lungo che il browser vuole un nuovo tocco
+      // (i file ci sono già, e il menu si apre subito): il popup resta.
+      if (name === 'AbortError' || (name === 'NotAllowedError' && downloaded)) return
+      fail(error, 'Condivisione non riuscita')
+    }
+  }
+
+  const show = showReady({
+    kind: 'ready', label, files, skippedMessage, canShare, isShare: canShare, onSave, onShare: canShare ? onShare : undefined,
+  }, jobId)
+}
+
+const READY_LABELS = { pdf: 'PDF pronto', zip: 'Lezione pronta (.rt)', sources: 'Fonti pronte' }
+
+/** Riapre il popup di un'esportazione recente: subito se il file è ancora qui, altrimenti riscaricandolo dal computer. */
+export async function reopenExport(item: RecentExport): Promise<void> {
+  if (lastReady?.id === item.id) {
+    lastReady.show()
+    return
+  }
+  if (item.lesson_id == null) {
+    try {
+      const response = await fetch(`/api/v1/lesson-exports/${item.id}/files`)
+      if (!response.ok) throw new Error('I file non sono più disponibili: esporta di nuovo le lezioni.')
+      showGroup(item.id, item.format === 'pdf' ? 'pdf' : 'zip', (await response.json()) as ExportFileInfo[], item.skipped ?? 0)
+    } catch (error) {
+      setFileStatus({ kind: 'error', message: (error as Error).message })
+    }
+    return
+  }
+  await trackFileExport((signal) => fetchExport(recentExportUrl(item.id), { signal }), {
+    busyMessage: 'Scarico dal computer…',
+    doneLabel: READY_LABELS[item.format],
+    fileType: item.format === 'pdf' ? 'application/pdf' : 'application/zip',
+  })
 }

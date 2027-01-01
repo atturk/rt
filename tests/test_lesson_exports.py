@@ -184,3 +184,86 @@ def test_cancellation_between_lessons_cleans_temporary_exports(workspace, rt_db,
     assert not list(exports_tmp.glob("rt-export-*.zip"))
     assert not list(exports_tmp.glob("rt-export-many-*.zip"))
     assert not os.path.exists(os.path.dirname(job_export_path(job.id, "lezioni.zip")))
+
+
+def _single(api_client, lesson_id, query):
+    resp = api_client.get(f"/api/v1/lessons/{lesson_id}/export?{query}")
+    assert resp.status_code == 200, resp.text
+    return resp
+
+
+def test_single_export_can_be_recovered(api_client, workspace, rt_db, monkeypatch):
+    from rt.api.routers import lessons as router
+    renders = []
+    monkeypatch.setattr(router, "_render_pdf", lambda lid, port: renders.append(lid) or b"%PDF-1.4 prova")
+    run_mock_pipeline(make_lesson(workspace), with_review=False)
+    [lesson] = api_client.get("/api/v1/lessons").json()
+    assert api_client.get("/api/v1/lesson-exports/recent").json() == []
+
+    pdf = _single(api_client, lesson["id"], "format=pdf")
+    full = _single(api_client, lesson["id"], "format=zip&scope=all")
+    for other in ("format=markdown", "format=zip&scope=debug"):
+        assert "x-rt-export-id" not in _single(api_client, lesson["id"], other).headers
+    recent = api_client.get("/api/v1/lesson-exports/recent").json()
+    assert [(r["format"], r["lesson_id"], r["files"]) for r in recent] == [("zip", lesson["id"], 1), ("pdf", lesson["id"], 1)]
+    assert recent[0]["size"] == len(full.content)
+    for original in (pdf, full):
+        again = api_client.get(f"/api/v1/lesson-exports/recent/{original.headers['x-rt-export-id']}/file")
+        assert again.content == original.content
+        assert again.headers["content-type"] == original.headers["content-type"]
+        assert again.headers["content-disposition"] == original.headers["content-disposition"]
+    assert renders == [lesson["id"]]  # il PDF non si ridisegna
+
+    # Rifatta, prende il posto della precedente
+    newer = _single(api_client, lesson["id"], "format=pdf").headers["x-rt-export-id"]
+    ids = [r["id"] for r in api_client.get("/api/v1/lesson-exports/recent").json()]
+    assert newer in ids and pdf.headers["x-rt-export-id"] not in ids and len(ids) == 2
+
+    assert api_client.delete(f"/api/v1/lesson-exports/{newer}").status_code == 204
+    assert api_client.get(f"/api/v1/lesson-exports/recent/{newer}/file").status_code == 404
+
+
+def test_single_exports_are_limited_and_expire(workspace):
+    from rt.services.api_jobs import exports_root
+    from rt.services.recent_exports import MAX_SINGLE_EXPORTS, keep_export, recent_exports
+    ids = [keep_export(b"x", f"{n}.pdf", lesson_id=n, fmt="pdf") for n in range(MAX_SINGLE_EXPORTS + 2)]
+    assert [r["id"] for r in recent_exports()] == ids[:1:-1]
+    old = os.path.join(exports_root(), ids[-1])
+    os.utime(old, (0, 0))
+    assert ids[-1] not in [r["id"] for r in recent_exports()]
+    assert not os.path.exists(old)
+
+
+def test_export_continues_when_it_cannot_be_kept(api_client, workspace, rt_db, monkeypatch):
+    import shutil
+    run_mock_pipeline(make_lesson(workspace), with_review=False)
+    [lesson] = api_client.get("/api/v1/lessons").json()
+
+    def full_disk(*_args):
+        raise OSError("disco pieno")
+    monkeypatch.setattr(shutil, "move", full_disk)
+    resp = _single(api_client, lesson["id"], "format=zip&scope=all")
+    assert "x-rt-export-id" not in resp.headers
+    assert zipfile.is_zipfile(io.BytesIO(resp.content))
+    assert api_client.get("/api/v1/lesson-exports/recent").json() == []
+
+
+def test_group_export_is_listed_until_deleted(api_client, workspace, rt_db):
+    run_mock_pipeline(make_lesson(workspace), with_review=False)
+    [lesson] = api_client.get("/api/v1/lessons").json()
+    job_id = api_client.post("/api/v1/lesson-exports", json={"ids": [lesson["id"]], "format": "zip"}).json()["job_id"]
+    Worker(DbJobQueue(rt_db)).run_once()
+    [item] = api_client.get("/api/v1/lesson-exports/recent").json()
+    assert (item["id"], item["lesson_id"], item["format"], item["files"], item["skipped"]) == (job_id, None, "zip", 1, 0)
+    assert api_client.get(f"/api/v1/lesson-exports/recent/{job_id}/file").status_code == 404  # ha i suoi percorsi
+    api_client.delete(f"/api/v1/lesson-exports/{job_id}")
+    assert api_client.get("/api/v1/lesson-exports/recent").json() == []
+
+
+def test_delete_export_stays_inside_its_folder(api_client, workspace, rt_db):
+    from rt.services.api_jobs import exports_root
+    from rt.services.recent_exports import keep_export
+    keep_export(b"x", "a.pdf", lesson_id=1, fmt="pdf")
+    for bad in ("%2E%2E", "%2E"):
+        api_client.delete(f"/api/v1/lesson-exports/{bad}")
+    assert len(os.listdir(exports_root())) == 1

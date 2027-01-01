@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, unwrap, type Schemas } from './client'
 import { jobKeys } from './jobs'
@@ -14,4 +14,16 @@ export function useExportLessons() {
 
 export function lessonExportUrl(jobId: string): string {
   return `/api/v1/lesson-exports/${encodeURIComponent(jobId)}/file`
+}
+
+export type RecentExport = Schemas['RecentExport']
+
+/** Esportazioni già pronte delle ultime 24 ore, di una lezione o di gruppo (lessonId null). Si caricano con refetch. */
+export function useRecentExports(lessonId: number | null) {
+  return useQuery({
+    queryKey: ['recent-exports'],
+    queryFn: () => unwrap(api.GET('/api/v1/lesson-exports/recent')),
+    enabled: false,
+    select: (items) => items.filter((item) => (item.lesson_id ?? null) === lessonId),
+  })
 }

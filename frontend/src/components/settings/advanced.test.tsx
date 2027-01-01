@@ -21,6 +21,8 @@ vi.mock('@/lib/fileStatus', () => ({
   trackFileExport: (...args: unknown[]) => mockTrackFileExport(...args),
 }))
 
+vi.mock('@/components/lessons/RecentExportsButton', () => ({ RecentExportsButton: () => null }))
+
 vi.mock('@/api/jobs', () => ({
   sendLessonZips: (...args: unknown[]) => mockSendLessonZips(...args),
 }))

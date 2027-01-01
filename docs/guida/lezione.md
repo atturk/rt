@@ -30,6 +30,8 @@ Un pallino arancione su **Dettagli** vuol dire che ci sono fonti non ancora usat
 | **Includi lo stato di studio** | Spunta, accesa di default: mette nel .rt anche il tuo stato di studio |
 | **Debug (senza media)** | Un pacchetto per segnalare un problema, senza audio e immagini |
 
+Hai chiuso il riquadro con **Salva** e **Condividi**? Premi subito **Riapri**. Più tardi, per 24 ore, trovi PDF, .rt e fonti in fondo a questo menu: per esempio «Riapri PDF delle 22:14». Funziona anche da un altro dispositivo, senza rifare il file.
+
 Se il documento finale non è ancora pronto, Markdown, PDF e .rt escono dalla bozza: il suggerimento sulla voce lo dice.
 
 Per il PDF RT usa un browser: quello del computer o quello che scarica da sé. Vedi [Componenti](/guida/impostazioni).

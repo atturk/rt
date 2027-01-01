@@ -4,6 +4,12 @@ import { Button } from './button'
 import { clearFileStatus, useFileStatus } from '@/lib/fileStatus'
 import { cn } from '@/lib/utils'
 
+/** Chi chiude decide cosa resta (per esempio «Riapri»); senza azione il popup sparisce. */
+function close(action?: () => void) {
+  clearFileStatus()
+  action?.()
+}
+
 /** Componente montato una volta sola nel Layout principale per mostrare lo stato del salvataggio. */
 export function FileStatusBar() {
   const status = useFileStatus()
@@ -17,11 +23,9 @@ export function FileStatusBar() {
       if (e.key === 'Escape') {
         e.preventDefault()
         if (status.kind === 'busy') {
-          status.onCancel?.()
-          clearFileStatus()
+          close(status.onCancel)
         } else if (status.kind === 'ready') {
-          void status.onCancel?.()
-          clearFileStatus()
+          close(status.onClose)
         }
       }
     }
@@ -49,10 +53,7 @@ export function FileStatusBar() {
           <button
             type="button"
             aria-label="Annulla"
-            onClick={() => {
-              status.onCancel?.()
-              clearFileStatus()
-            }}
+            onClick={() => close(status.onCancel)}
             className="rounded p-1 text-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
           >
             <X className="size-4" aria-hidden />
@@ -123,16 +124,20 @@ export function FileStatusBar() {
             )}
             <button
               type="button"
-              aria-label="Annulla"
-              onClick={() => {
-                void status.onCancel?.()
-                clearFileStatus()
-              }}
+              aria-label="Chiudi"
+              onClick={() => close(status.onClose)}
               className="rounded p-1 text-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
             >
               <X className="size-4" aria-hidden />
             </button>
           </div>
+        </>
+      )}
+
+      {status.kind === 'closed' && (
+        <>
+          <span className="whitespace-nowrap text-sm font-medium">Esportazione chiusa</span>
+          <Button size="sm" variant="outline" onClick={status.onReopen}>Riapri</Button>
         </>
       )}
 
@@ -145,6 +150,7 @@ export function FileStatusBar() {
       {status.kind === 'error' && (
         <>
           <span className="text-sm font-medium">{status.message}</span>
+          {status.onReopen && <Button size="sm" variant="outline" onClick={status.onReopen}>Riapri</Button>}
           <button
             type="button"
             aria-label="Chiudi"

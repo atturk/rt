@@ -785,6 +785,8 @@ def export_lessons_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
             for fname in separate_files:
                 zf.write(os.path.join(job_dir, fname), fname)
 
+        from rt.services.recent_exports import write_card
+        write_card(job_dir, lesson_id=None, format=fmt, name=zip_filename, files=separate_files, skipped=total - included)
         ctx.progress(EXPORT_LESSONS, total, total, message=f"Archivio pronto: {included} lezioni")
         return _done({
             "file": zip_filename,

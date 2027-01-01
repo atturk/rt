@@ -527,6 +527,10 @@ def _register_pdf_renderer() -> None:
 
 _register_pdf_renderer()
 
+# Id con cui ritrovare per 24 ore il file appena preparato (GET /lesson-exports/recent).
+EXPORT_ID_HEADER = "X-RT-Export-Id"
+
+
 @router.get("/lessons/{lesson_id}/export",
             summary="Scarica il Markdown finale (o l'anteprima dalla bozza), un archivio con i dati della lezione o il PDF",
             description="Usa il documento finale se esiste ed è aggiornato; altrimenti, con la bozza pronta, "
@@ -549,7 +553,9 @@ async def export_lesson(
     from urllib.parse import quote
     from starlette.concurrency import run_in_threadpool
     from rt.services.documents_service import flush_pending_documents
+    from rt.services.recent_exports import keep_export, kept_file
     from rt.storage.export import ExportError, export_zip_to_tempfile, final_markdown, zip_name
+    export_id = None
     try:
         if format in ("markdown", "pdf") or (format == "zip" and scope in ("final", "all")):
             await run_in_threadpool(lambda: flush_pending_documents(lesson_dir, only_if_final_exists=True))
@@ -562,6 +568,13 @@ async def export_lesson(
             path = await run_in_threadpool(export_zip_to_tempfile, lesson_dir, scope, study=study)
             filename = await run_in_threadpool(zip_name, lesson_dir, scope)
             disposition = f"attachment; filename*=UTF-8''{quote(filename)}"
+            if scope in ("all", "sources"):
+                export_id = await run_in_threadpool(keep_export, path, filename, lesson_id=lesson_id,
+                                                    fmt="zip" if scope == "all" else "sources")
+                kept = kept_file(export_id) if export_id else None
+                if kept:
+                    return FileResponse(kept, media_type="application/zip", filename=filename,
+                                        headers={"Content-Disposition": disposition, EXPORT_ID_HEADER: export_id})
             return FileResponse(path, media_type="application/zip", filename=filename,
                                 headers={"Content-Disposition": disposition},
                                 background=BackgroundTask(os.unlink, path))
@@ -571,10 +584,13 @@ async def export_lesson(
             port = _local_port(request)
             content = await run_in_threadpool(_render_pdf, lesson_id, port)
             media_type = "application/pdf"
+            export_id = await run_in_threadpool(keep_export, content, filename, lesson_id=lesson_id, fmt="pdf")
     except ExportError as exc:
         raise ApiError(404, "export_not_available", str(exc))
-    disposition = f"attachment; filename*=UTF-8''{quote(filename)}"
-    return Response(content=content, media_type=media_type, headers={"Content-Disposition": disposition})
+    headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"}
+    if export_id:
+        headers[EXPORT_ID_HEADER] = export_id
+    return Response(content=content, media_type=media_type, headers=headers)
 
 
 @router.get("/lesson-exports", summary="Scarica più lezioni in un solo ZIP (es. un gruppo dell'elenco)",
@@ -618,6 +634,28 @@ def start_lesson_export(body: schemas.LessonExportRequest, actor: Actor, request
         raise ApiError(404, "lesson_not_found", str(exc))
     port = _local_port(request)
     return enqueue_job(EXPORT_LESSONS, None, {**body.model_dump(), "ids": ids, "port": port}, actor)
+
+
+@router.get("/lesson-exports/recent", response_model=List[schemas.RecentExport],
+            summary="Esportazioni già pronte delle ultime 24 ore")
+def list_recent_exports(_actor: Actor):
+    from rt.services.recent_exports import recent_exports
+    return recent_exports()
+
+
+@router.get("/lesson-exports/recent/{export_id}/file", response_class=Response,
+            summary="Scarica di nuovo l'esportazione di una lezione senza rifarla",
+            responses={200: {"content": {"application/zip": {}, "application/pdf": {}}}})
+def download_recent_export(export_id: str, _actor: Actor):
+    from urllib.parse import quote
+    from rt.services.recent_exports import kept_file
+    path = kept_file(export_id)
+    if path is None:
+        raise ApiError(404, "export_not_available", "Il file non è più disponibile: esporta di nuovo la lezione.")
+    filename = os.path.basename(path)
+    return FileResponse(path, media_type="application/pdf" if filename.endswith(".pdf") else "application/zip", filename=filename,
+                        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}",
+                                 EXPORT_ID_HEADER: export_id})
 
 
 @router.get("/lesson-exports/{job_id}/file", response_class=Response,
@@ -683,9 +721,9 @@ def download_single_lesson_export_file(job_id: str, filename: str, _actor: Actor
                summary="Cancella i file generati dall'esportazione sul server")
 def delete_lesson_export(job_id: str, _actor: Actor):
     import shutil
-    from rt.services.api_jobs import exports_root
-    job_dir = os.path.join(exports_root(), os.path.basename(job_id))
-    if os.path.isdir(job_dir):
+    from rt.services.recent_exports import export_dir
+    job_dir = export_dir(job_id)
+    if job_dir:
         shutil.rmtree(job_dir, ignore_errors=True)
     return Response(status_code=204)
 

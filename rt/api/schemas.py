@@ -27,6 +27,17 @@ class LessonExportFileItem(BaseModel):
     size: int
 
 
+class RecentExport(BaseModel):
+    id: str
+    lesson_id: Optional[int] = Field(None, description="Assente se l'esportazione riguarda più lezioni")
+    format: Literal["pdf", "zip", "sources"]
+    name: str
+    files: int
+    skipped: int = Field(0, description="Lezioni saltate perché senza documento finale")
+    size: int
+    created_at: datetime
+
+
 class LessonMetadataUpdate(BaseModel):
     titolo: Optional[str] = Field(None, max_length=180)
     materia: Optional[str] = Field(None, max_length=80)
