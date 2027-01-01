@@ -2,6 +2,7 @@
 tests/test_api_read.py
 RT4-E2: endpoint di lettura (lezioni, fasi, documento, audio, outline, issue, costi).
 """
+from pathlib import Path
 import os
 
 import pytest
@@ -105,6 +106,14 @@ def test_document_issues_and_costs_after_full_run(api_client, lesson):
 
     costs = api_client.get("/api/v1/costs").json()
     assert costs["total_calls"] >= 1 and costs["lessons"][0]["id"] == lesson_id
+
+
+def test_issues_are_empty_before_transcription(api_client, lesson):
+    lesson_id = _only_lesson(api_client)["id"]
+    (Path(lesson) / "segments.json").unlink(missing_ok=True)
+    response = api_client.get(f"/api/v1/lessons/{lesson_id}/issues")
+    assert response.status_code == 200
+    assert response.json() == {"pending": 0, "total": 0, "review_complete": True, "items": []}
 
 
 def test_document_html_escapes_raw_html(api_client, lesson):
