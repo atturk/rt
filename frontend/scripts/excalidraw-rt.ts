@@ -3,6 +3,7 @@
  * build «dev», leggibile, che poi minifica Vite. Ogni correzione deve trovare il suo punto una
  * volta sola: se una versione nuova cambia quel codice la build si ferma, invece di perderla.
  */
+import { createHash } from 'node:crypto'
 import { createReadStream, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,6 +18,9 @@ const SKIPPED_FONTS = new Set(['Xiaolai'])
 type Fix = { why: string; from: string; to: string }
 
 const INDEX: Fix[] = [
+  { why: 'Il riquadro basso ma largo tiene i comandi da schermo grande: conta solo la larghezza',
+    from: 'width < MQ_MAX_WIDTH_PORTRAIT || height < MQ_MAX_HEIGHT_LANDSCAPE && width < MQ_MAX_WIDTH_LANDSCAPE',
+    to: 'width < MQ_MAX_WIDTH_PORTRAIT' },
   { why: 'Pinch con due dita anche con la penna attiva',
     from: 'this.state.activeTool.type === "freedraw" && this.state.penMode ? 1 : distance2',
     to: 'distance2' },
@@ -198,9 +202,12 @@ export const excalidrawAlias = [
   { find: /^@excalidraw\/excalidraw\/index\.css$/, replacement: join(PACKAGE, 'index.css') },
 ]
 
+/** Nel nome del plugin: se le correzioni cambiano, Vite rifà la copia di Excalidraw che tiene da parte in sviluppo. */
+const VERSION = createHash('sha256').update(JSON.stringify([INDEX, ITALIAN])).digest('hex').slice(0, 8)
+
 export function excalidrawForRt(): Plugin {
   return {
-    name: 'rt-excalidraw',
+    name: `rt-excalidraw-${VERSION}`,
     enforce: 'pre',
     transform(code, id) {
       const patched = patchExcalidraw(id, code)

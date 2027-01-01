@@ -18,7 +18,7 @@ import { useBoardStatus } from './useBoardStatus'
 /** Ogni quanto si guarda quale unità è aperta sul computer. */
 const UNIT_POLL_MS = 15_000
 
-/** La lavagna a tutto schermo: la pagina aperta sull'iPad dal QR. */
+/** La lavagna a tutto schermo: la pagina aperta dal QR su un altro dispositivo. */
 export function BoardPage() {
   const id = Number(useParams().lessonId)
   const navigate = useNavigate()
@@ -48,7 +48,8 @@ export function BoardPage() {
     return () => document.removeEventListener('fullscreenchange', changed)
   }, [])
 
-  if (lesson.isError) return <main className="p-8 text-body">Lezione non trovata. <a className="underline" href="/">Torna alle lezioni</a></main>
+  // Solo se la lezione non si è mai caricata: con il computer spento la lavagna aperta resta, con le sue modifiche.
+  if (lesson.isError && !lesson.data) return <main className="p-8 text-body">Lezione non trovata. <a className="underline" href="/">Torna alle lezioni</a></main>
   // Fuori dal layout: sul telefono la barra in basso coprirebbe gli strumenti.
   return createPortal(
     <main className="fixed inset-0 z-50 overscroll-none pb-[env(safe-area-inset-bottom)]" data-testid="board-page">

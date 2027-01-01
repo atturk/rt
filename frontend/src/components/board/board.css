@@ -24,6 +24,13 @@
 .rt-board:has(.excalidraw--mobile) .rt-board-panel-toggle { display: none; }
 .rt-board .excalidraw--mobile .rt-board-top { position: absolute; top: 64px; left: 8px; }
 
+/* Al posto della barra intera in basso: ☰, annulla e ripeti in un'isola piccola a sinistra. */
+.rt-board .excalidraw .App-bottom-bar { margin: 0 !important; padding: 0 12px calc(12px + var(--sab, 0px)); }
+.rt-board .excalidraw .App-bottom-bar > .Island { width: max-content; min-width: 0; }
+.rt-board .excalidraw .App-bottom-bar .App-toolbar-content { justify-content: flex-start; gap: 4px; padding: 4px; }
+.rt-board .excalidraw .App-bottom-bar .App-toolbar-content > div:last-child { display: flex; }
+.rt-board .excalidraw .App-bottom-bar .dropdown-menu--mobile { left: 0; width: max-content; min-width: 240px; max-width: calc(100vw - 24px); }
+
 /* iPad in verticale e riquadri medi: gli strumenti occupano la prima riga, il resto va sotto. */
 .rt-board[data-narrow] .excalidraw:not(.excalidraw--mobile) .rt-board-top { position: absolute; top: 72px; right: 16px; }
 .rt-board[data-narrow] .rt-board-panel-toggle { top: 72px; left: 16px; }
@@ -72,3 +79,15 @@
 .rt-board-dot::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #2f9e44; }
 .rt-board-dot[data-status=connecting]::before { background: #f08c00; }
 .rt-board-dot[data-status=offline]::before { background: #e03131; }
+
+/* Zen: in alto restano liberi lo stato dell'unità e il timer, i pulsanti del riquadro stanno in basso. */
+.rt-board-zen-bar { right: 60px; bottom: max(14px, env(safe-area-inset-bottom)); }
+/* Stretta: sopra l'isola di Excalidraw, che si allarga quando c'è qualcosa di selezionato. */
+[data-floating]:has(.excalidraw--mobile) .rt-board-zen-bar { right: auto; left: 12px; bottom: 68px; }
+/* ☰, strumenti e pannelli scendono sotto lo stato dell'unità e il timer. */
+[data-floating] .rt-board .FixedSideContainer_side_top { top: 56px; }
+[data-floating] .rt-board .rt-board-panel-toggle { margin-top: 40px; }
+
+/* Computer non raggiungibile: avviso sopra il foglio, che non ferma chi sta scrivendo. */
+.rt-board-offline { display: flex; align-items: center; gap: 4px; bottom: 124px; left: 50%; z-index: 6; width: max-content; max-width: calc(100% - 24px); padding: 4px 4px 4px 14px; transform: translateX(-50%); border: 1px solid #e03131; }
+.rt-board-offline::before { content: ''; flex: none; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: #e03131; }

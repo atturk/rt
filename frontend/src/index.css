@@ -1449,6 +1449,11 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
   background-image: radial-gradient(rgb(255 255 255 / 0.12) 1px, transparent 1px);
   background-size: 20px 20px;
 }
+html:not(.dark) .rt-viewer-pane.rt-viewer-dots {
+  background-color: var(--muted);
+  background-image: radial-gradient(rgb(0 0 0 / 0.1) 1px, transparent 1px);
+}
+html:not(.dark) .rt-viewer-pane .rt-viewer-slide { box-shadow: 0 2px 12px rgb(0 0 0 / 0.16); }
 .rt-vmain {
   position: relative;
   display: flex;

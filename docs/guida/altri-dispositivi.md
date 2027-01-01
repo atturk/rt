@@ -16,9 +16,9 @@ Entrambe le strade finiscono con un QR da inquadrare con la fotocamera del telef
 Il link del QR funziona una volta sola e scade dopo 5 minuti: se scade, premi **Crea un nuovo QR**.
 Dopo l'accesso il dispositivo resta collegato per 30 giorni.
 
-## La lavagna sull'iPad
+## La lavagna su un altro dispositivo
 
-Dallo Studio, sulla lavagna, **Apri sull'iPad** crea un QR che porta direttamente lì. Leggi [Lavagna](/guida/lavagna#lavagna-sull-ipad).
+Dallo Studio, sulla lavagna, **Apri su un altro dispositivo** crea un QR che porta direttamente lì. Leggi [Lavagna](/guida/lavagna#lavagna-su-un-altro-dispositivo).
 
 ## Scollegare un dispositivo
 

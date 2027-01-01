@@ -13,7 +13,8 @@ from rt.api.deps import Actor, LessonDir
 from rt.services import board_service
 
 router = APIRouter(tags=["lavagna"])
-KEEPALIVE_SECONDS = 10.0
+# Il dispositivo si accorge che il computer non risponde quando i ping mancano (sync.ts, SILENCE_MS).
+KEEPALIVE_SECONDS = 3.0
 STREAM_SECONDS = 3600.0
 FileId = Annotated[str, Path(min_length=1, max_length=100)]
 
@@ -77,7 +78,7 @@ async def board_stream(lesson_id: int, lesson_dir: str, client: str, request: Op
                 event, data = await asyncio.wait_for(queue.get(), timeout=min(0.5, keepalive))
             except asyncio.TimeoutError:
                 if time.monotonic() - last_sent >= keepalive:
-                    yield ": keepalive\n\n"
+                    yield "event: ping\ndata: {}\n\n"
                     last_sent = time.monotonic()
                 continue
             yield f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, separators=(',', ':'))}\n\n"

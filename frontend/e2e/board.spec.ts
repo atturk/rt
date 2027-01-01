@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test'
 import { apiGet, authHeaders, loginViaLink, serverState, test } from './support'
 
 // Lavagna della lezione: Excalidraw corretta per RT (scripts/excalidraw-rt.ts) dentro lo Studio e nella
-// pagina a tutto schermo dell'iPad. Si controlla sempre quello che arriva al computer (GET /board).
+// pagina a tutto schermo per gli altri dispositivi. Si controlla sempre quello che arriva al computer (GET /board).
 
 type Item = { id: string; type: string; x: number; y: number; width: number; height: number; isDeleted: boolean; groupIds: string[]; crop?: { width: number } | null; strokeWidth: number; link?: string | null }
 type Scene = { elements: Item[]; background: string | null }
@@ -246,4 +246,53 @@ test('Lavagna: dal pannello Arricchimento, anche a lavagna chiusa, con anteprima
   await preview.click()
   await expect(page).toHaveURL(new RegExp(`/lavagna/${lessonId}$`))
   await ready(page)
+})
+
+test('Lavagna: senza connessione avvisa, e quello che si scrive arriva anche se la pagina si chiude', async ({ page: again, context }) => {
+  const page = await context.newPage()
+  await page.goto(`/lavagna/${lessonId}`)
+  await ready(page)
+  await context.setOffline(true)
+  await expect(page.getByTestId('board-offline')).toBeVisible()
+  await tool(page, 'rectangle').click()
+  await drag(page, [300, 300], [420, 380])
+  const picture = await png(page, 200, 120, '#ffc9c9')
+  await tool(page, 'image').click()
+  await page.getByTestId('board-image-menu').locator('input[type=file]').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: picture })
+  // Tornare sull'app con il computer irraggiungibile non deve chiudere la lavagna.
+  await page.evaluate(() => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')) })
+  await page.waitForTimeout(1500)
+  await expect(page.getByTestId('board')).toBeVisible()
+  await page.close()
+  await context.setOffline(false)
+  expect(await only(again, 'rectangle')).toHaveLength(0)
+  await again.goto(`/lavagna/${lessonId}`)
+  await ready(again)
+  await expect(again.getByTestId('board-offline')).toHaveCount(0)
+  await expect.poll(async () => (await only(again, 'rectangle')).length).toBe(1)
+  const [image] = await only(again, 'image') as (Item & { fileId: string })[]
+  expect((await again.request.get(`/api/v1/lessons/${lessonId}/board/files/${image.fileId}`)).ok()).toBeTruthy()
+})
+
+test('Lavagna: in zen niente barra sopra i comandi zen; stretta ha un\'isola piccola in basso', async ({ page }) => {
+  await openStudio(page)
+  const bar = page.getByTestId('study-whiteboard-bar')
+  const pane = async () => (await page.getByTestId('study-whiteboard').boundingBox())!
+  // Largo ma basso: il menu resta in alto a sinistra.
+  await expect(page.locator('.App-bottom-bar')).toHaveCount(0)
+  await page.getByTestId('study-text').click()
+  await page.keyboard.press('z')
+  await expect(page.getByTestId('zen-bar')).toBeAttached()
+  await expect.poll(async () => (await bar.boundingBox())!.y - (await pane()).y).toBeGreaterThan(60)
+  await page.getByTestId('image-viewer-split').click()
+  const island = page.locator('.App-bottom-bar > .Island')
+  await expect(island).toBeVisible()
+  const [small, whole, buttons] = [(await island.boundingBox())!, await pane(), (await bar.boundingBox())!]
+  expect(small.width).toBeLessThan(whole.width / 2)
+  expect(small.x - whole.x).toBeLessThan(30)
+  expect(buttons.y + buttons.height).toBeLessThanOrEqual(small.y)
+  await page.getByTestId('board-full').click()
+  await expect.poll(async () => (await bar.boundingBox())!.y).toBeLessThan(5)
+  await page.getByTestId('board-full').click()
+  await page.keyboard.press('z')
 })

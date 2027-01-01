@@ -1,4 +1,5 @@
 import { CSRF_COOKIE, CSRF_HEADER, readCookie } from '@/api/client'
+import { outbox } from './outbox'
 import type { AppState, BinaryFileData, BinaryFiles, ExcalidrawElement, FileId } from './types'
 
 export type BoardStatus = 'connecting' | 'online' | 'offline'
@@ -18,6 +19,11 @@ const SEND_AFTER_MS = 100
 const MAX_WAIT_MS = 400
 const RETRY_MS = [500, 1000, 2000, 5000]
 const FILE_RETRIES = 6
+/** Il computer si fa sentire ogni 3 s: dopo questo silenzio la connessione è persa, anche se il browser non lo dice. */
+const SILENCE_MS = 8000
+const SEND_TIMEOUT_MS = 10_000
+const FILE_TIMEOUT_MS = 60_000
+const KEEP_AFTER_MS = 300
 
 export const boardUrl = (lessonId: number) => `/api/v1/lessons/${lessonId}/board`
 
@@ -46,13 +52,13 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
 export async function uploadBoardFile(lessonId: number, id: string, blob: Blob): Promise<void> {
   const body = new FormData()
   body.append('file', blob, id)
-  const response = await fetch(`${boardUrl(lessonId)}/files/${id}`, { method: 'PUT', body, headers: csrf() })
+  const response = await fetch(`${boardUrl(lessonId)}/files/${id}`, { method: 'PUT', body, headers: csrf(), signal: AbortSignal.timeout(FILE_TIMEOUT_MS) })
   if (!response.ok) throw Object.assign(new Error('Immagine non salvata'), { status: response.status })
 }
 
 export async function sendBoardChanges(lessonId: number, body: Scene & { client: string }, keepalive = false): Promise<void> {
   const response = await fetch(boardUrl(lessonId), {
-    method: 'POST', body: JSON.stringify(body), keepalive, headers: { 'Content-Type': 'application/json', ...csrf() },
+    method: 'POST', body: JSON.stringify(body), keepalive, signal: AbortSignal.timeout(SEND_TIMEOUT_MS), headers: { 'Content-Type': 'application/json', ...csrf() },
   })
   if (!response.ok) throw Object.assign(new Error('Lavagna non salvata'), { status: response.status })
 }
@@ -64,7 +70,8 @@ const newer = (a: { version: number; versionNonce: number }, b?: { version: numb
 /**
  * Tiene uguali la lavagna aperta qui e quella salvata sul computer: riceve la scena intera
  * all'apertura (e a ogni ricollegamento), poi solo i cambiamenti; invia gli elementi che il
- * computer non ha ancora. Quello che non parte resta in coda e si ritenta.
+ * computer non ha ancora. Quello che non parte si ritenta e intanto resta su questo dispositivo
+ * (outbox.ts), anche se la pagina si chiude.
  */
 export class BoardSync {
   readonly client = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)
@@ -79,6 +86,11 @@ export class BoardSync {
   private failures = 0
   private sending = false
   private ready = false
+  private online = false
+  private silence: ReturnType<typeof setTimeout> | undefined
+  private keeping: ReturnType<typeof setTimeout> | undefined
+  /** Voci dell'outbox da togliere quando il computer ha tutto: la nostra e quelle di pagine chiuse. */
+  private kept = new Set<string>()
   private closed = false
   private lessonId: number
   private host: BoardHost
@@ -92,6 +104,8 @@ export class BoardSync {
 
   start(): void {
     this.connect()
+    void this.restore()
+    window.addEventListener('offline', this.lost)
     window.addEventListener('pagehide', this.flushNow)
     document.addEventListener('visibilitychange', this.onVisibility)
     window.addEventListener('online', this.connect)
@@ -102,29 +116,53 @@ export class BoardSync {
     this.closed = true
     clearTimeout(this.timer)
     clearTimeout(this.reconnect)
+    clearTimeout(this.silence)
+    clearTimeout(this.keeping)
     this.source?.close()
+    window.removeEventListener('offline', this.lost)
     window.removeEventListener('pagehide', this.flushNow)
     document.removeEventListener('visibilitychange', this.onVisibility)
     window.removeEventListener('online', this.connect)
   }
 
-  private connect = () => {
+  private report(online: boolean) {
+    this.online = online
+    this.on.status?.(online ? 'online' : 'offline')
+  }
+
+  private heard() {
+    clearTimeout(this.silence)
+    this.silence = setTimeout(() => { this.lost(); this.connect() }, SILENCE_MS)
+  }
+
+  private lost = () => {
+    if (this.closed) return
+    this.report(false)
+    this.keepSoon()
+  }
+
+  /** Anche dal pulsante «Riprova» dell'avviso. */
+  connect = () => {
     if (this.closed) return
     clearTimeout(this.reconnect)
     this.source?.close()
     const source = new EventSource(`${boardUrl(this.lessonId)}/events?client=${this.client}`, { withCredentials: true })
     this.source = source
+    this.heard()
+    source.addEventListener('ping', () => this.heard())
     source.addEventListener('scene', (event) => {
+      this.heard()
       this.failures = 0
       this.receive(JSON.parse((event as MessageEvent<string>).data) as Scene, true)
-      this.on.status?.('online')
+      this.report(true)
     })
-    source.addEventListener('changes', (event) => this.receive(JSON.parse((event as MessageEvent<string>).data) as Scene))
+    source.addEventListener('changes', (event) => { this.heard(); this.receive(JSON.parse((event as MessageEvent<string>).data) as Scene) })
     source.addEventListener('devices', (event) => this.on.devices?.((JSON.parse((event as MessageEvent<string>).data) as { count: number }).count))
     source.onerror = () => {
-      this.on.status?.('offline')
+      if (source !== this.source) return
+      this.lost()
       // CLOSED: il browser non riprova da solo (API ferma, 401…).
-      if (source.readyState === EventSource.CLOSED && source === this.source) {
+      if (source.readyState === EventSource.CLOSED) {
         this.reconnect = setTimeout(this.connect, RETRY_MS[Math.min(this.failures++, RETRY_MS.length - 1)])
       }
     }
@@ -132,12 +170,14 @@ export class BoardSync {
 
   private onVisibility = () => {
     if (document.visibilityState === 'hidden') this.flushNow()
-    // iPad sbloccato: la connessione può essere morta senza che il browser lo sappia.
+    // Tablet sbloccato: la connessione può essere morta senza che il browser lo sappia.
     else this.connect()
   }
 
   private receive(scene: Scene, full = false) {
     const elements = scene.elements ?? []
+    // Sfondo cambiato qui senza connessione: vale questo, e riparte sotto.
+    const keepBackground = full && this.ready && this.backgroundChanged()
     if (full) {
       this.known.clear()
       this.loading.clear()
@@ -146,16 +186,20 @@ export class BoardSync {
     if (scene.background) this.knownBackground = scene.background
     const first = full && !this.ready
     this.ready = true
-    this.host.merge(elements, scene.background ?? undefined)
+    this.host.merge(elements, keepBackground ? undefined : scene.background ?? undefined)
     if (first) this.on.scene?.()
     this.loadFiles(elements)
-    if (full) this.changed()
+    if (full) {
+      this.changed()
+      this.settle()
+    }
   }
 
   /** Da chiamare a ogni modifica della lavagna. */
   changed(): void {
     if (this.closed || !this.ready) return
     this.loadFiles(this.host.elements())
+    if (!this.online) this.keepSoon()
     if (this.sending || !this.pending().length && !this.backgroundChanged()) return
     const now = Date.now()
     this.waitingSince ||= now
@@ -200,10 +244,11 @@ export class BoardSync {
       await sendBoardChanges(this.lessonId, { elements, background, client: this.client })
       for (const e of sent) if (newer(e, this.known.get(e.id))) this.known.set(e.id, e)
       if (background !== undefined) this.knownBackground = background
-      if (this.failures) this.on.status?.('online')
+      if (this.failures) this.report(true)
       this.failures = 0
+      this.settle()
     } catch {
-      this.on.status?.('offline')
+      this.lost()
       this.timer = setTimeout(() => void this.send(), RETRY_MS[Math.min(this.failures++, RETRY_MS.length - 1)])
       return
     } finally {
@@ -216,12 +261,59 @@ export class BoardSync {
   private flushNow = () => {
     if (this.closed || !this.ready) return
     clearTimeout(this.timer)
+    void this.keep()
     const elements = this.pending().filter((e) => e.type !== 'image' || e.isDeleted || (e.fileId && this.uploaded.has(e.fileId)))
     if (!elements.length) return
     const small = JSON.stringify(elements).length < 50_000
     void sendBoardChanges(this.lessonId, { elements, client: this.client }, small).then(() => {
       for (const e of elements) this.known.set(e.id, { version: e.version, versionNonce: e.versionNonce })
+      this.settle()
     }, () => undefined)
+  }
+
+  private keepSoon() {
+    clearTimeout(this.keeping)
+    this.keeping = setTimeout(() => void this.keep(), KEEP_AFTER_MS)
+  }
+
+  /** Mette da parte su questo dispositivo quello che il computer non ha. */
+  private async keep(): Promise<void> {
+    const elements = this.ready ? this.pending() : []
+    if (!elements.length) return
+    const files = this.host.files()
+    const ids = new Set(elements.flatMap((e) => e.type === 'image' && e.fileId && !this.uploaded.has(e.fileId) ? [e.fileId] : []))
+    this.kept.add(this.client)
+    try {
+      await outbox.put(this.lessonId, this.client, { elements, files: [...ids].flatMap((id) => files[id] ?? []) })
+      // Nel frattempo può essere arrivato tutto.
+      this.settle()
+    } catch {
+      // Memoria del browser piena o assente: le modifiche restano nella pagina aperta.
+    }
+  }
+
+  /** Riprende le modifiche di una pagina chiusa prima di riuscire a inviarle. */
+  private async restore(): Promise<void> {
+    try {
+      const entries = await outbox.load(this.lessonId)
+      if (this.closed) return
+      for (const { client, waiting } of entries) {
+        this.kept.add(client)
+        this.host.addFiles(waiting.files)
+        this.host.merge(waiting.elements)
+      }
+      if (!entries.length) return
+      this.changed()
+      this.settle()
+    } catch {
+      // Senza IndexedDB non c'è niente da riprendere.
+    }
+  }
+
+  private settle() {
+    if (!this.ready || !this.kept.size || this.pending().length) return
+    for (const client of this.kept) void outbox.remove(this.lessonId, client).catch(() => undefined)
+    this.kept.clear()
   }
 
   private loadFiles(elements: readonly ExcalidrawElement[]) {
