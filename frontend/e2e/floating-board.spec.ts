@@ -225,3 +225,30 @@ test('senza più la versione scura né una foto, la stampa si vede, si modifica 
   await page.getByRole('button', { name: 'Annulla' }).click()
   await expect(stamp).toHaveCount(1)
 })
+
+test('lasciata sopra una pila di stampe la lavagna scende sotto e resta in vista', async ({ page }) => {
+  await openFloating(page)
+  await scribble(page)
+  for (let n = 1; n <= 3; n++) {
+    await page.getByTestId('float-stamp').click()
+    await expect(page.locator('.rt-stamp')).toHaveCount(n)
+    await page.waitForTimeout(300)
+  }
+  const first = (await page.locator('.rt-stamp-frame').first().boundingBox())!
+  await page.evaluate((y) => window.scrollBy(0, y - 300), first.y)
+  await page.waitForTimeout(200)
+  const target = (await page.locator('.rt-stamp-frame').first().boundingBox())!
+  // Richiamata dal pulsante se è lontana, poi lasciata sulla prima stampa.
+  const toggle = page.getByTestId('study-split-toggle')
+  if (await toggle.getAttribute('data-far')) await toggle.click()
+  await page.waitForTimeout(300)
+  const grip = (await page.getByTestId('float-grip').boundingBox())!
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(target.x + 60, target.y + 20, { steps: 10 })
+  await page.mouse.up()
+  await expect(pip(page)).toBeInViewport({ ratio: 0.9 })
+  await page.waitForTimeout(500)
+  await expect(pip(page)).toBeInViewport({ ratio: 0.9 })
+  expect(await covered(page, '.rt-floating-board, .rt-stamp-frame')).toEqual([])
+})

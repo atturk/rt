@@ -147,6 +147,11 @@ export function FloatingBoard({ ref, lessonId, unitId, root, stamps, editing, on
     pip.style.pointerEvents = ''
     sizeSlot(root, mark, box.current.x, box.current.w, box.current.h + BELOW)
   }, [root, columnTop])
+  const intoView = useCallback((behavior?: ScrollBehavior) => {
+    const from = top(), { top: y, bottom } = frame.current!.getBoundingClientRect()
+    const by = y < from ? y - from - EDGE : bottom > window.innerHeight - EDGE ? Math.min(bottom - window.innerHeight + EDGE, y - from - EDGE) : 0
+    if (by) window.scrollBy?.({ top: by, behavior })
+  }, [top])
   const recall = useCallback(() => {
     const from = top()
     keepReading(root, from, () => {
@@ -156,11 +161,8 @@ export function FloatingBoard({ ref, lessonId, unitId, root, stamps, editing, on
     })
     settle()
     // Unità corta o altre stampe sopra: si scorre quanto basta a vederla intera.
-    const { top: y, bottom } = frame.current!.getBoundingClientRect()
-    // Oltre la fine del testo (elementi generati): si torna all'ultimo paragrafo.
-    if (y < from) window.scrollBy?.(0, y - from - EDGE)
-    else if (bottom > window.innerHeight - EDGE) window.scrollBy?.(0, Math.min(bottom - window.innerHeight + EDGE, y - from - EDGE))
-  }, [root, top, anchor, settle, columnTop])
+    intoView()
+  }, [root, top, anchor, settle, columnTop, intoView])
   useImperativeHandle(ref, () => ({ recall }), [recall])
   const remember = () => {
     const { x, w, h } = box.current
@@ -285,7 +287,10 @@ export function FloatingBoard({ ref, lessonId, unitId, root, stamps, editing, on
       handle.removeEventListener('pointermove', onMove)
       if (frameId) { cancelAnimationFrame(frameId); step() }
       dragging.current = false
+      const dropped = box.current.y
       settle(true)
+      // Spinta giù da una stampa che occupava il posto: la si segue, invece di perderla di vista.
+      if (box.current.y - dropped > 60) intoView('smooth')
       remember()
     }
     handle.addEventListener('pointermove', onMove)
