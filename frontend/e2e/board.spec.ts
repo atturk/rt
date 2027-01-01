@@ -82,7 +82,8 @@ test.afterEach(async ({ page }) => {
   await page.request.post(`/api/v1/lessons/${lessonId}/board`, { headers: authHeaders(), data: {
     client: 'pulizia', elements: elements.map((e) => ({ ...e, isDeleted: true, version: e.version + 1 })),
   } })
-  for (const name of images) await page.request.delete(`/api/v1/lessons/${lessonId}/media/images/${encodeURIComponent(name)}`, { headers: authHeaders() })
+  const removed = await page.request.post(`/api/v1/lessons/${lessonId}/media/delete`, { headers: authHeaders(), data: { names: images } })
+  expect(removed.ok()).toBeTruthy()
   images = []
 })
 
@@ -142,6 +143,9 @@ test('Lavagna: più immagini in griglia senza sovrapporsi, un solo annulla', asy
 test('Lavagna: la scritta segue l’immagine, si stacca, la gomma non tocca l’immagine, ritaglio', async ({ page }) => {
   await openStudio(page)
   await page.getByTestId('board-full').click()
+  // La vista si salva con un attimo di ritardo: at() deve leggere quella a tutto schermo.
+  const canvas = (await page.locator('.excalidraw canvas.interactive').boundingBox())!
+  await expect.poll(() => page.evaluate((id) => (JSON.parse(localStorage.getItem(`rt-device:lavagna-vista:${id}`) ?? 'null') as { height?: number } | null)?.height, lessonId)).toBe(canvas.height)
   await addImages(page, 'Media della lezione', 1)
   await expect.poll(async () => (await only(page, 'image')).length).toBe(1)
   let [image] = await only(page, 'image')

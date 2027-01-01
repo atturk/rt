@@ -52,7 +52,10 @@ function renderDashboard(initialEntries: string[] = ['/']) {
 const row = (id: number) => document.querySelector<HTMLElement>(`[data-testid=lesson-row][data-lesson-id="${id}"]`)!
 const groups = () => screen.getAllByTestId('lesson-group').map((g) => within(g).getByRole('heading').textContent)
 
+// L'anno compare nelle date solo quando non è quello corrente: l'oggi dei test è fisso.
+afterEach(() => vi.useRealTimers())
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-05T10:00:00') })
   localStorage.clear()
   sessionStorage.clear()
   vi.restoreAllMocks()
