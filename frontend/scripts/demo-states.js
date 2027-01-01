@@ -80,7 +80,7 @@
   const installed = on('aggiornamento') && sessionStorage.getItem('rt-demo-installed')
   sessionStorage.removeItem('rt-demo-installed')
   function updateInfo(real) {
-    if (installed) return { ...real, supported: true, current: NEXT, latest: NEXT, available: false }
+    if (installed) return { ...real, supported: true, current: NEXT, latest: NEXT, available: false, error: null }
     let done = 0
     if (update.phase === 'downloading') {
       done = progress(update.started, 12)

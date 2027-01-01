@@ -9,7 +9,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { CheckCheck, Clock, TriangleAlert, Check, Eye, Headphones, MoreHorizontal, RotateCcw, ShieldCheck, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { ApiError, errorMessage, type Schemas } from '@/api/client'
 import { useDecideIssue, useIssues, useRunJob, useUndoDecision, useReviewUnits } from '@/api/hooks'
 import { useCancelJob, useJobs } from '@/api/jobs'
@@ -35,6 +35,10 @@ export function ReviewPanel({ lesson: l, beforeAction = async () => undefined }:
   const decide = useDecideIssue(l.id)
   const undo = useUndoDecision(l.id)
   const [params, setParams] = useSearchParams()
+  const { hash } = useLocation()
+  const navigate = useNavigate()
+  // Come setParams, ma senza perdere l'unità indicata nell'indirizzo (#unit-1.1).
+  const replaceParams = useCallback((next: URLSearchParams) => void navigate({ search: `?${next}`, hash }, { replace: true }), [navigate, hash])
   const initialIssue = useRef(params.get('issue'))
   const [savedOrder, setSavedOrder] = usePreference('review.order', 'cronologico')
   const [showDecided, setShowDecided] = useState(false)
@@ -76,8 +80,8 @@ export function ReviewPanel({ lesson: l, beforeAction = async () => undefined }:
     if (params.get('issue') === initialIssue.current && hiddenInitialIssue) return
     const next = new URLSearchParams(params)
     next.set('issue', selectedId)
-    setParams(next, { replace: true })
-  }, [selectedId, params, setParams, hiddenInitialIssue, showDecided])
+    replaceParams(next)
+  }, [selectedId, params, replaceParams, hiddenInitialIssue, showDecided])
   const active = jobs.data?.find(job => job.type !== 'documents' && isActive(job.state))
   const verifying = !!active && (['review_unit', 'review_part'].includes(active.type) || active.type === 'run_phase' && (active.payload as { phase?: string })?.phase === 'review' || active.type === 'run_pipeline' && active.progress?.phase === 'review')
   const payload = active?.payload as { units?: string[]; unit?: string } | undefined
@@ -90,7 +94,7 @@ export function ReviewPanel({ lesson: l, beforeAction = async () => undefined }:
   const status = pending.length ? `${pending.length} da decidere` : complete ? 'Tutte decise' : reviewedCount > 0 ? `${needsReview.length} unità da verificare` : 'Mai verificata'
   const busy = saving || decide.isPending || undo.isPending || run.isPending || !!active
   const decisionBusy = (unit?: string | null) => saving || decide.isPending || undo.isPending || run.isPending || !!active && (!verifying || pendingUnits.includes(unit ?? ''))
-  const select = (id: string) => { setEditing(false); const next = new URLSearchParams(params); next.set('issue', id); next.delete('review_unit'); setParams(next, { replace: true }) }
+  const select = (id: string) => { setEditing(false); const next = new URLSearchParams(params); next.set('issue', id); next.delete('review_unit'); replaceParams(next) }
   const action = async (fn: () => Promise<unknown>) => {
     setSaving(true); setFailure(null)
     try { await beforeAction(); await fn() } catch (error) { setFailure(error) } finally { setSaving(false) }
@@ -122,7 +126,7 @@ export function ReviewPanel({ lesson: l, beforeAction = async () => undefined }:
       const query = new URLSearchParams(params)
       query.delete('review_unit')
       if (next) query.set('issue', issueOf(next).id); else query.delete('issue')
-      setParams(query, { replace: true })
+      replaceParams(query)
     })
   }
   const verify = (unit?: string, force = false, skipPrefilter = false, includeExcluded = false) => {
@@ -169,7 +173,7 @@ export function ReviewPanel({ lesson: l, beforeAction = async () => undefined }:
           const query = new URLSearchParams(params)
           query.delete('review_unit')
           if (next) query.set('issue', issueOf(next).id); else query.delete('issue')
-          setParams(query, { replace: true })
+          replaceParams(query)
         }
       }
     })
@@ -184,7 +188,7 @@ export function ReviewPanel({ lesson: l, beforeAction = async () => undefined }:
       </div>
       <div className="flex items-center gap-1">
         <IconButton label="Verifica" icon={ShieldCheck} variant="solid" unavailable={verifyUnavailable} hint={`${needsReview.length} unità da verificare`} badge={needsReview.length ? <span className="absolute -right-1 -top-1 rounded-full bg-foreground px-1 text-meta text-background">{needsReview.length}</span> : undefined} onClick={() => verify()} />
-        <IconButton label="Ordine delle segnalazioni" icon={order === 'cronologico' ? Clock : TriangleAlert} hint={order === 'cronologico' ? 'Cronologico' : 'Gravità'} onClick={() => { const nextOrder = order === 'cronologico' ? 'gravita' : 'cronologico'; setSavedOrder(nextOrder); const next = new URLSearchParams(params); next.set('ordine', nextOrder); setParams(next, { replace: true }) }} />
+        <IconButton label="Ordine delle segnalazioni" icon={order === 'cronologico' ? Clock : TriangleAlert} hint={order === 'cronologico' ? 'Cronologico' : 'Gravità'} onClick={() => { const nextOrder = order === 'cronologico' ? 'gravita' : 'cronologico'; setSavedOrder(nextOrder); const next = new URLSearchParams(params); next.set('ordine', nextOrder); replaceParams(next) }} />
         <IconButton label="Mostra decise" icon={Eye} active={showDecided} aria-pressed={showDecided} onClick={() => setShowDecided(!showDecided)} />
         <IconButton label={`Accetta tutte le correzioni da decidere (${acceptable.length})`} icon={CheckCheck} unavailable={busy ? 'Lavorazione in corso' : acceptable.length === 0 ? 'Nessuna correzione da accettare' : null} onClick={() => setConfirmAll(true)} />
         <IconButton label="Annulla l'ultima decisione" icon={Undo2} unavailable={!message ? 'Nessuna decisione da annullare' : undoBusy ? 'Lavorazione in corso' : null} hint={message?.label} onClick={undoLast} />

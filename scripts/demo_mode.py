@@ -617,6 +617,18 @@ def patch_server() -> None:
     archive_backfill.start_backfill = lambda *args, **kwargs: None
     _patch_both()
     patch_llm()
+    # Il controllo degli aggiornamenti trova la versione che c'è già: quelle nuove sono in ?demo=aggiornamento.
+    from rt.core import app_update
+    from rt.core.config import _default_project_root
+    from rt.core.version import get_current_version
+    current = get_current_version(_default_project_root())
+
+    def releases(url, _timeout):
+        latest = {"tag_name": f"v{current}", "html_url": app_update.RELEASES_PAGE, "assets": [],
+                  "draft": False, "prerelease": True}
+        return latest if url.endswith("/latest") else [latest]
+
+    app_update._fetch_json = releases
     # Una risposta tenuta ferma non deve impedire a Ctrl+C di chiudere il server.
     import uvicorn
     handle_exit = uvicorn.Server.handle_exit
