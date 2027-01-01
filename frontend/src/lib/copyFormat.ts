@@ -23,7 +23,7 @@ const KEEP = new Set(['P', 'BR', 'UL', 'OL', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5',
   'SUB', 'SUP', 'U', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'A', 'IMG', 'HR'])
 const BOLD = new Set(['B', 'STRONG'])
 const ITALIC = new Set(['I', 'EM'])
-const SKIP = 'script, style, button, [aria-hidden="true"], .rt-math-src, .rt-unit-meta, .rt-timecode, .rt-image-strip-slot, .rt-unit-images-section'
+const SKIP = '.rt-stamp, .rt-board-slot, script, style, button, [aria-hidden="true"], .rt-math-src, .rt-unit-meta, .rt-timecode, .rt-image-strip-slot, .rt-unit-images-section'
 
 function highlight(el: Element): string | null {
   if (!el.classList.contains('rt-hl')) return null

@@ -1,4 +1,4 @@
-import { AppWindow, Columns2, FileImage, Images, Maximize2, Minimize2, PenLine, Rows2, TabletSmartphone, X } from 'lucide-react'
+import { AppWindow, Columns2, FileImage, Images, Maximize2, Minimize2, PenLine, PictureInPicture2, Rows2, TabletSmartphone, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
 import type { Element as EnrichmentElement } from '@/api/enrichment'
@@ -51,6 +51,8 @@ type Props = {
   onScope: (scope: BoardScope) => void
   onOpenUnit: (unitId: string) => void
   onCycleLayout: () => void
+  /** Stacca la lavagna e la mette accanto al testo; assente dove non c'è posto. */
+  onFloat?: () => void
   onClose: () => void
 }
 
@@ -59,7 +61,7 @@ export function StudyBoard(props: Props) {
 }
 
 /** La lavagna della lezione accanto al testo. */
-function Whiteboard({ lessonId, unitId, unitItems, elements, layout, minimal, scope, onScope, onOpenUnit, onCycleLayout, onClose }: Props) {
+function Whiteboard({ lessonId, unitId, unitItems, elements, layout, minimal, scope, onScope, onOpenUnit, onCycleLayout, onFloat, onClose }: Props) {
   const [theme] = useTheme()
   const [full, setFull] = useState(false)
   const [qr, setQr] = useState(false)
@@ -93,6 +95,7 @@ function Whiteboard({ lessonId, unitId, unitItems, elements, layout, minimal, sc
         <ScopeButtons unitEmpty={!unitItems.length} scope={scope} onScope={onScope} side={side} />
         <span aria-hidden="true" className={cn('h-5 w-px bg-border', !floating && 'mx-1.5')} />
         {!floating && <IconButton data-testid="board-qr" label="Apri su un altro dispositivo" icon={TabletSmartphone} className={BAR_BUTTON} onClick={() => setQr(true)} />}
+        {onFloat && !full && <IconButton data-testid="board-float" label="Lavagna flottante" icon={PictureInPicture2} side={side} className={BAR_BUTTON} onClick={onFloat} />}
         <IconButton data-testid="board-window" label="Apri in una finestra" icon={AppWindow} side={side} className={BAR_BUTTON}
           onClick={() => { openBoardWindow(lessonId); onClose() }} />
         <IconButton data-testid="board-full" label={full ? 'Riduci' : 'Schermo intero'} icon={full ? Minimize2 : Maximize2} side={side} className={BAR_BUTTON} onClick={() => setFull(!full)} />

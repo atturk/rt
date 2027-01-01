@@ -1,18 +1,20 @@
 /* Aggiunte di RT alla lavagna: seguono lo stile di Excalidraw (isole bianche, viola #6965db). */
-.rt-board {
+.rt-board, .rt-board-over {
   --b-bg: #fff; --b-fg: #1b1b1f; --b-soft: #f1f0ff; --b-active: #e0dfff; --b-accent: #6965db; --b-muted: #5b5b66; --b-line: #e4e4ea;
   --b-shadow: 0 0 .93px rgb(0 0 0 / .17), 0 0 3.13px rgb(0 0 0 / .08), 0 7px 14px rgb(0 0 0 / .05);
   --b-size: 36px;
+}
+.rt-board {
   position: relative; height: 100%; width: 100%; min-height: 0; overflow: hidden; background: #fff; color: var(--b-fg);
   font-family: Assistant, system-ui, sans-serif; font-size: 14px; isolation: isolate; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
-.rt-board[data-theme=dark] {
+.rt-board[data-theme=dark], .rt-board-over[data-theme=dark] {
   --b-bg: #232329; --b-fg: #e3e3e8; --b-soft: #2e2d39; --b-active: #403e6a; --b-accent: #a8a5ff; --b-muted: #b8b8b8; --b-line: #3d3d45;
   --b-shadow: 0 0 0 1px rgb(255 255 255 / .06), 0 7px 14px rgb(0 0 0 / .4);
-  background: #121212;
 }
+.rt-board[data-theme=dark] { background: #121212; }
 @media (pointer: coarse) {
-  .rt-board { --b-size: 44px; }
+  .rt-board, .rt-board-over { --b-size: 44px; }
   .rt-board[data-mode=page] .excalidraw:not(.excalidraw--mobile) { --default-button-size: 2.75rem; --lg-button-size: 2.75rem; --default-icon-size: 1.25rem; --lg-icon-size: 1.25rem; }
 }
 .rt-board .excalidraw textarea { user-select: text; -webkit-user-select: text; }
@@ -91,3 +93,13 @@
 /* Computer non raggiungibile: avviso sopra il foglio, che non ferma chi sta scrivendo. */
 .rt-board-offline { display: flex; align-items: center; gap: 4px; bottom: 124px; left: 50%; z-index: 6; width: max-content; max-width: calc(100% - 24px); padding: 4px 4px 4px 14px; transform: translateX(-50%); border: 1px solid #e03131; }
 .rt-board-offline::before { content: ''; flex: none; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: #e03131; }
+
+/* Lavagna flottante: gli strumenti stanno nella barra di RT, qui resta solo il foglio. */
+.rt-board[data-mode=float] .excalidraw .App-bottom-bar .App-toolbar-content,
+.rt-board[data-mode=float] .excalidraw .FixedSideContainer,
+.rt-board[data-mode=float] .rt-board-panel-toggle { display: none; }
+.rt-board[data-mode=float] .excalidraw .App-bottom-bar { padding: 0 8px 8px; }
+.rt-board[data-mode=float] .rt-board-offline { bottom: 8px; width: calc(100% - 16px); }
+/* La scelta delle immagini sta stretta nel riquadro: si apre sopra la pagina. */
+.rt-board-over { position: fixed; inset: 0; z-index: 60; color: var(--b-fg); font: 14px Assistant, system-ui, sans-serif; }
+.rt-board-over button { font: inherit; }

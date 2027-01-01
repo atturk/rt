@@ -37,7 +37,7 @@ export function useStudyHighlighter({ root, lessonId, unitId, mode, color }: {
   useEffect(() => {
     if (!root) return
     // La libreria confronta i tag in maiuscolo; nel namespace MathML tagName resta minuscolo.
-    const h = new Highlighter({ $root: root, wrapTag: 'span', exceptSelectors: ['math', '.rt-math', '.rt-math-src', '.rt-image-strip-slot', 'img', 'table'], style: { className: 'rt-hl' } })
+    const h = new Highlighter({ $root: root, wrapTag: 'span', exceptSelectors: ['math', '.rt-math', '.rt-math-src', '.rt-image-strip-slot', '.rt-stamp', '.rt-board-slot', 'img', 'table'], style: { className: 'rt-hl' } })
     const ids = new Map<string, number>()
     highlighter.current = h
     saved.current = ids

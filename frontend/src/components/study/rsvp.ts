@@ -204,7 +204,7 @@ export function formatRemaining(seconds: number): string {
   return m ? `${m} min ${seconds % 60} s` : `${seconds} s`
 }
 
-const SKIP = '.rt-math-src, .katex, .katex-display, math, img, picture, figure, table, svg, video, audio, pre, .rt-image-strip-slot'
+const SKIP = '.rt-math-src, .katex, .katex-display, math, img, picture, figure, table, svg, video, audio, pre, .rt-image-strip-slot, .rt-stamp, .rt-board-slot'
 const BLOCK = 'p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, td, th, figcaption, div'
 
 function skipLabel(el: Element): string {
@@ -249,7 +249,7 @@ export function readUnitWords(root: Element): { words: Word[]; paragraphs: Conte
   }
   // Gli elementi saltati non si visitano: restano nel Contesto come segnaposto, al loro posto.
   const marks: { node: Node; label: string }[] = []
-  root.querySelectorAll(SKIP).forEach((el) => { if (!el.matches('.rt-math-src') && !el.parentElement?.closest(SKIP)) marks.push({ node: el, label: skipLabel(el) }) })
+  root.querySelectorAll(SKIP).forEach((el) => { if (!el.matches('.rt-math-src, .rt-stamp, .rt-board-slot') && !el.parentElement?.closest(SKIP)) marks.push({ node: el, label: skipLabel(el) }) })
   const emitMark = (mark: { node: Node; label: string }) => {
     const para = paraOf(mark.node)
     const el = mark.node as Element

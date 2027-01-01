@@ -1,4 +1,4 @@
-import { Focus, Slash, BookOpen, Brain, Check, ChevronDown, Columns2, Eraser, Gauge, Headphones, Highlighter as HighlighterIcon, Info, List, Rows2, SkipBack, SkipForward, Trash2, X, PencilRuler, AlertTriangle, Compass, FlagTriangleRight } from 'lucide-react'
+import { Focus, Locate, PictureInPicture2, Slash, BookOpen, Brain, Check, ChevronDown, Columns2, Eraser, Gauge, Headphones, Highlighter as HighlighterIcon, Info, List, Rows2, SkipBack, SkipForward, Trash2, X, PencilRuler, AlertTriangle, Compass, FlagTriangleRight } from 'lucide-react'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useLessons, useIssues } from '@/api/hooks'
@@ -62,7 +62,7 @@ import { useIsPhone } from '@/lib/phone'
 import { useHighlighterPrefs, useRsvpPrefs, useZenPrefs, type RsvpPreference } from '@/lib/studyPrefs'
 import { studyFontStack, useScreenText, type ScreenText } from '@/lib/studyText'
 import { StudySettingsPanel, ZenSettingsPanel } from './StudySettings'
-import { useStudyBoardPosition, useStudyMinute, useStudySplitContent } from './studyView'
+import { useFloatingBoard, useStudyBoardPosition, useStudyMinute, useStudySplitContent } from './studyView'
 import { ScreenSettingsButton } from '@/components/shell/ScreenSettings'
 import { SCREEN_PANEL_PARAM, revealFoundSetting } from '@/lib/screenPanel'
 import { useFocusParagraph } from './useFocusParagraph'
@@ -79,6 +79,10 @@ import { useEnrichment } from '@/api/enrichment'
 import { GeneratedElement } from '@/components/lesson/Enrichment'
 import { buildEnrichmentViewerItems, openEnrichmentViewer } from '@/components/lesson/enrichmentView'
 import { studyImages } from './studyMedia'
+import { FloatingBoard, type FloatingBoardHandle } from './FloatingBoard'
+import { Stamps, type StampActions } from './Stamps'
+import { unitBoardMedia, useLessonBoardMedia } from '@/components/board/boardMedia'
+import { useRemoveStamp, useSaveStamp, type Stamp } from '@/api/stamps'
 import { useBoardScope } from './boardScope'
 import { StudyBoard } from './StudyBoard'
 import { initialStudyUnit, nextStudyStatus, studyDate, resolveStudyStatus, resolveStatusOrder, type CustomStudyStatus } from './studyProgress'
@@ -90,6 +94,8 @@ function findTopParagraph(root: HTMLElement | null): HTMLElement | null {
   const top = root.closest('[data-study-reading-scroll]')?.getBoundingClientRect().top ?? 60
   return paragraphs.find(el => el.getBoundingClientRect().bottom > top) ?? paragraphs[0] ?? null
 }
+
+const NO_STAMPS: Stamp[] = []
 
 /**
  * Studio (schermate 05, 05b, 06, wireframe Studio-Indice.dc.html):
@@ -252,13 +258,14 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const unitId = live?.id
   const unitHtml = live?.html
   const attachments = live?.immagini_sezione
+  const stamps = live?.stamps ?? NO_STAMPS
   const generated = enrichment.data?.elements
   const boardItems = useMemo(() => {
     if (!lessonId || !unitId) return []
-    const images = studyImages(lessonId, unitHtml ?? '', attachments)
+    const images = studyImages(lessonId, unitHtml ?? '', attachments, stamps)
     const enriched = buildEnrichmentViewerItems(lessonId, (generated ?? []).filter(el => el.unit_id === unitId))
     return [...images, ...enriched.items]
-  }, [lessonId, unitId, unitHtml, attachments, generated])
+  }, [lessonId, unitId, unitHtml, attachments, stamps, generated])
   const liveUnits = units?.map(u => loaded?.units.find(current => current.id === u.id) ?? u) ?? []
   useEffect(() => {
     if (!units || !loaded || onlyUnits) return
@@ -455,7 +462,17 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const [studyBoard, setStudyBoard] = useStudyBoardPosition()
   const [splitContent] = useStudySplitContent()
   const boardLayout: BoardLayout | null = boardOpen ? zenActive ? zenPrefs.board : studyBoard : null
-  const activeBoardLayout = boardAvailable ? boardLayout : null
+  // Accanto al testo, se c'è posto: sul telefono resta la vista divisa.
+  const [floatPref, setFloatPref] = useFloatingBoard()
+  const roomy = !useIsPhone()
+  const [editingStamp, setEditingStamp] = useState<Stamp | null>(null)
+  const editing = editingStamp && roomy && stamps.some(stamp => stamp.id === editingStamp.id) ? editingStamp : null
+  const floating = boardAvailable && roomy && Boolean(editing || (boardOpen && boardScope === 'board' && floatPref))
+  const floatingRef = useRef<FloatingBoardHandle>(null)
+  const [boardFar, setBoardFar] = useState(false)
+  const lessonMedia = useLessonBoardMedia(lesson?.id ?? 0, generated, floating)
+  const unitMedia = useMemo(() => unitBoardMedia(boardItems, unitId), [boardItems, unitId])
+  const activeBoardLayout = boardAvailable && !floating ? boardLayout : null
   const mediaOpen = zenActive ? zenPrefs.mediaOpen : studyMediaOpen
   // Un pannello laterale alla volta: aprendo le impostazioni si chiude la chat, e viceversa.
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -501,12 +518,20 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     if (zenActive) setZenPrefs({ board: zenPrefs.board === 'vertical' ? 'horizontal' : 'vertical' })
     else setStudyBoard(studyBoard === 'vertical' ? 'horizontal' : 'vertical')
   }
+  const closeFloating = useCallback(() => {
+    if (editing) setEditingStamp(null)
+    else closeBoard()
+  }, [editing, closeBoard])
+  const setFloating = (on: boolean) => { savePosition(); setFloatPref(on) }
   const toggleBoard = useCallback(() => {
+    // Rimasta indietro scorrendo: prima torna dove si legge.
+    if (floating && boardFar) { floatingRef.current?.recall(); return }
+    if (floating) { closeFloating(); return }
     if (boardOpen) { closeBoard(); return }
     savePosition()
     if (splitContent !== 'last') setBoardScope(splitContent)
     setBoardOpen(true)
-  }, [boardOpen, closeBoard, savePosition, splitContent, setBoardScope])
+  }, [floating, boardFar, closeFloating, boardOpen, closeBoard, savePosition, splitContent, setBoardScope])
   const openInlineMedia = (src: string) => {
     const index = boardItems.findIndex(item => item.src === src)
     if (index < 0) return
@@ -579,7 +604,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       if (zenActive) setZenMinHeight(0)
     })
     return () => cancelAnimationFrame(frame)
-  }, [zenActive, phase, activeBoardLayout, readingViewport])
+  }, [zenActive, phase, activeBoardLayout, floating, readingViewport])
   const [notice, setNotice] = useState<{
     kind: 'status' | 'pen' | 'eraser' | 'unit'
     label: string
@@ -641,6 +666,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   })
   const arrows = highlighterPrefs.arrows
 
+  const saveStamp = useSaveStamp(lesson?.id ?? 0)
+  const removeStamp = useRemoveStamp(lesson?.id ?? 0)
   const [toast, setToast] = useState<{ message: ReactNode; actionLabel?: string; onAction?: () => void } | null>(null)
   useEffect(() => {
     if (!toast) return
@@ -1022,6 +1049,9 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
         if (selRange) {
           e.preventDefault()
           setSelection(null)
+        } else if (floating) {
+          e.preventDefault()
+          closeFloating()
         } else if (activeBoardLayout) {
           e.preventDefault()
           closeBoard()
@@ -1044,14 +1074,14 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [phase, unitIndex, units, selection, selRange, liveUnits, lessonIndex, lessons.length, speedReading, arrows, live?.status, hlMode, highlighterPrefs, zenActive, indexOpen, detailsOpen, textRoot, openReader, textScale, showScaleNotice, audioPlayerOpen, audioRef, currentTime, seek, shortcutPrefs, predictionsOpen, boardAvailable, activeBoardLayout, toggleBoard, toggleChat, closeBoard]) // oxlint-disable-line react-hooks/exhaustive-deps
+  }, [phase, unitIndex, units, selection, selRange, liveUnits, lessonIndex, lessons.length, speedReading, arrows, live?.status, hlMode, highlighterPrefs, zenActive, indexOpen, detailsOpen, textRoot, openReader, textScale, showScaleNotice, audioPlayerOpen, audioRef, currentTime, seek, shortcutPrefs, predictionsOpen, boardAvailable, activeBoardLayout, floating, closeFloating, toggleBoard, toggleChat, closeBoard]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   // Gestione swipe touch fra le unità nella fase di lettura (F1)
   const swipeStartRef = useRef<{ x: number; y: number; time: number; id: number } | null>(null)
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (phase !== 'lettura' || speedReading || !arrows) return
-    if (e.pointerType !== 'touch') return
+    if (e.pointerType !== 'touch' || (e.target instanceof Element && e.target.closest('.rt-floating-board'))) return
     if (e.clientX <= 25) return
     if (window.getSelection()?.toString()) return
     if (isElementScrollableX(e.target as Element, e.currentTarget)) return
@@ -1133,6 +1163,17 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       </StudyShell>
     )
   }
+  const openUnit = (id: string) => {
+    const index = units.findIndex(u => u.id === id)
+    if (index >= 0) goToUnit(index)
+  }
+  const takeStampAway = (stamp: Stamp) => {
+    if (editing?.id === stamp.id) setEditingStamp(null)
+    removeStamp.mutate(stamp, {
+      onSuccess: (files) => setToast({ message: 'Stampa tolta', actionLabel: 'Annulla', onAction: () => saveStamp.mutate({ files }, { onError: (error) => setToast({ message: errorMessage(error) }) }) }),
+      onError: (error) => setToast({ message: errorMessage(error) }),
+    })
+  }
   const hasAudio = Boolean(loaded?.has_audio)
   const reading = phase === 'lettura'
   const unitPrediction = predictionsQuery.data?.units?.[unit.id]
@@ -1142,10 +1183,12 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const timerBar = timer.run && timerHeight > 0 && <StudyTimerBar run={timer.run} view={timerView} />
   const boardControl = boardAvailable && <IconButton
     data-testid="study-split-toggle"
-    label={activeBoardLayout ? 'Chiudi vista divisa' : 'Apri vista divisa'}
+    label={floating ? boardFar ? 'Porta qui la lavagna' : 'Chiudi la lavagna' : activeBoardLayout ? 'Chiudi vista divisa' : 'Apri vista divisa'}
     shortcut="Shift+M"
-    icon={(zenActive ? zenPrefs.board : studyBoard) === 'horizontal' ? Columns2 : Rows2}
-    active={Boolean(activeBoardLayout)}
+    data-far={floating && boardFar || undefined}
+    icon={floating ? boardFar ? Locate : PictureInPicture2 : (zenActive ? zenPrefs.board : studyBoard) === 'horizontal' ? Columns2 : Rows2}
+    active={Boolean(activeBoardLayout) || floating}
+    className={floating && boardFar ? 'ring-2 ring-(--acc)' : undefined}
     onClick={toggleBoard}
   />
 
@@ -1303,11 +1346,9 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             unitId={live.id}
             scope={boardScope}
             onScope={setBoardScope}
-            onOpenUnit={(id) => {
-              const index = units.findIndex(u => u.id === id)
-              if (index >= 0) goToUnit(index)
-            }}
+            onOpenUnit={openUnit}
             onCycleLayout={flipBoard}
+            onFloat={roomy ? () => setFloating(true) : undefined}
             onClose={closeBoard}
           />}
           rsvp={speedReading}
@@ -1489,8 +1530,27 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             fontFamily={studyFontStack(text.font)}
             prediction={zenActive && !predictionInZen ? undefined : unitPrediction}
             onOpenInlineMedia={boardAvailable && boardItems.length ? openInlineMedia : undefined}
+            stampActions={{ onEdit: boardAvailable && roomy ? setEditingStamp : undefined, onRemove: takeStampAway }}
           />
           )}
+          {floating && textRoot && textRoot.dataset.unitId === unit.id && <FloatingBoard
+            key={lesson!.id}
+            ref={floatingRef}
+            lessonId={lesson!.id}
+            unitId={unit.id}
+            root={textRoot}
+            stamps={stamps}
+            editing={editing}
+            onEdited={() => setEditingStamp(null)}
+            unitMedia={unitMedia}
+            lessonMedia={lessonMedia}
+            zen={zenActive}
+            onFar={setBoardFar}
+            onSplit={() => { setFloating(false); setBoardScope('board'); setBoardOpen(true) }}
+            onClose={closeFloating}
+            onOpenUnit={openUnit}
+            onToast={(message) => setToast({ message })}
+          />}
           {!predictionsOpen && recallAfterUnit && !onlyUnits && (
             <RecallAfterUnit key={`${lesson!.id}-${unit.id}-dillo`} lessonId={lesson!.id} unitId={unit.id} prediction={unitPrediction} recall={predictionsQuery.data?.recalls?.[unit.id]} />
           )}
@@ -1749,7 +1809,7 @@ function StudyShell({
             {...readingProps}
           >
             <div
-              className={cn('mx-auto w-full pb-8', zen && boardLayout === 'horizontal' ? timerHeight > 0 ? 'pt-14' : 'pt-12' : 'pt-3',
+              className={cn('relative mx-auto w-full pb-8', zen && boardLayout === 'horizontal' ? timerHeight > 0 ? 'pt-14' : 'pt-12' : 'pt-3',
                 customMargins ? 'max-w-none' : 'max-w-(--reading-width)', edge && `rt-study-bump-${edge.side}`)}
               style={customMargins ? { maxWidth: 'none' } : undefined}
               data-testid="study-reading-column"
@@ -1949,7 +2009,7 @@ export function ReviewReading({ lessonId, unitId, onBack }: { lessonId: number; 
 }
 
 /** Testo dell'unità: HTML sanificato dall'API, immagini della lezione e formule. */
-export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1, lineHeight, fontFamily, prediction, mediaOpen = false, titleId = 'study-unit-title', onOpenInlineMedia }: {
+export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1, lineHeight, fontFamily, prediction, mediaOpen = false, titleId = 'study-unit-title', onOpenInlineMedia, stampActions }: {
   /** «Media sempre aperti»: la striscia delle immagini parte aperta. */
   mediaOpen?: boolean
   /** Previsione fatta sulla prima pagina: si guarda accanto al titolo, non si rifà da qui. */
@@ -1965,7 +2025,10 @@ export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1
   /** Stack CSS del font scelto per la schermata (titolo e testo). */
   fontFamily?: string
   onOpenInlineMedia?: (src: string) => void
+  /** Assente: le stampe della lavagna si guardano soltanto. */
+  stampActions?: Omit<StampActions, 'onOpen'>
 }) {
+  const [ready, setReady] = useState<HTMLElement | null>(null)
   const ref = useRef<HTMLDivElement>(null)
   // Strisce di immagini consecutive, rimontate a ogni unità (prima di formule e lettura veloce).
   useEffect(() => {
@@ -1999,10 +2062,12 @@ export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1
     }, () => undefined).finally(() => {
       // Anche se il motore delle formule non si carica, il testo resta usabile.
       if (!alive) return
+      setReady(root)
       onReady?.(root)
     })
     return () => {
       alive = false
+      setReady(null)
       onReady?.(null)
     }
   }, [unit.html, onReady])
@@ -2091,6 +2156,7 @@ export function UnitText({ lessonId, unit, highlightMode, onReady, textScale = 1
         } as React.CSSProperties}
         dangerouslySetInnerHTML={{ __html: withImageUrls(unit.html, lessonId) }}
       />
+      {ready && <Stamps root={ready} lessonId={lessonId} stamps={unit.stamps ?? NO_STAMPS} onOpen={onOpenInlineMedia} {...stampActions} />}
       <UnitEnrichmentElements lessonId={lessonId} unitId={unit.id} />
     </section>
   )

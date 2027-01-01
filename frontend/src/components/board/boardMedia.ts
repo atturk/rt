@@ -17,8 +17,8 @@ export function unitBoardMedia(items: ImageItem[], unit?: string): BoardMedia[] 
 }
 
 /** Tutti i media della lezione; null finché non si caricano. */
-export function useLessonBoardMedia(lessonId: number, elements?: EnrichmentElement[]): BoardMedia[] | null {
-  const { data } = useLessonImages(lessonId)
+export function useLessonBoardMedia(lessonId: number, elements?: EnrichmentElement[], enabled = true): BoardMedia[] | null {
+  const { data } = useLessonImages(lessonId, enabled)
   return useMemo(() => data ? lessonMediaLibrary(lessonId, data.images, elements ?? []).images
     .filter((image) => image.url)
     .map((image) => ({ key: image.name, url: image.url, label: image.slide_title || image.alt_text || image.name, unit: image.units?.[0] })) : null,

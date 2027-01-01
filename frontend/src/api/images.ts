@@ -14,8 +14,9 @@ export const imageKeys = { list: (id: number) => ['images', id] as const }
 
 const path = (id: number) => ({ path: { lesson_id: id } })
 
-export function useLessonImages(id: number) {
+export function useLessonImages(id: number, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: imageKeys.list(id),
     queryFn: () => unwrap(api.GET('/api/v1/lessons/{lesson_id}/images', { params: path(id) })),
   })

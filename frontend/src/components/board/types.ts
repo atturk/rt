@@ -20,6 +20,26 @@ export type PenPoint = { clientX: number; clientY: number; pressure: number }
 /** Agganci letti dal codice di Excalidraw corretto (scripts/excalidraw-rt.ts). */
 export type BoardBridge = { penPoints: PenPoint[]; onImage?: () => void; onHelp?: () => void }
 
+type Area = { x: number; y: number; width: number; height: number }
+/** Quello che si vede in un momento: immagini per il testo e copia dei disegni. */
+export type BoardSnapshot = { light: Blob; dark: Blob; view: Area; width: number; height: number; elements: ExcalidrawElement[] }
+
+/** Comandi per la barra della lavagna flottante, che sta fuori da Excalidraw. */
+export type BoardControls = {
+  /** Si risolve quando i disegni salvati sono arrivati. */
+  loaded: Promise<void>
+  tool: (name: 'selection' | 'freedraw' | 'eraser') => void
+  image: () => void
+  undo: () => void
+  style: () => void
+  /** La lavagna si è spostata nella pagina. */
+  moved: () => void
+  snapshot: () => Promise<BoardSnapshot>
+  /** Inquadra i disegni di una stampa, anche se sono stati spostati; restituisce quanti non ci sono più. */
+  open: (copies: unknown[], view: Area) => number
+  putBack: (copies: unknown[], view: Area) => void
+}
+
 declare global {
   var __rtBoard: BoardBridge | undefined
   interface Window {

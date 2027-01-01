@@ -12,7 +12,7 @@ import { useTimerView } from '@/lib/studyTimerView'
 import { useScreenText } from '@/lib/studyText'
 import { IrlenWarningModal } from './IrlenWarningModal'
 import { TimerRows } from './StudyTimerSettings'
-import { useStudyBoardPosition, useStudyMinute, useStudySplitContent } from './studyView'
+import { useFloatingBoard, useStudyBoardPosition, useStudyMinute, useStudySplitContent } from './studyView'
 
 const SPLIT_CONTENTS = [['last', "Come l'ultima volta"], ['board', 'Lavagna'], ['unit', "Media dell'unità"], ['lesson', 'Media della lezione']] as const
 const BOARD_POSITIONS = [['vertical', 'Sopra'], ['horizontal', 'A destra']] as const
@@ -29,6 +29,7 @@ export function StudySettingsPanel({ onClose }: { onClose: () => void }) {
   const [minute, setMinute] = useStudyMinute()
   const [board, setBoard] = useStudyBoardPosition()
   const [split, setSplit] = useStudySplitContent()
+  const [floating, setFloating] = useFloatingBoard()
   const [recall, setRecall] = usePreference('study.ora-dillo-tu', false)
   const [highlighter, setHighlighter] = useHighlighterPrefs()
   const [playerFollows, setPlayerFollows] = usePreference('study.player-follows-unit', true)
@@ -41,7 +42,7 @@ export function StudySettingsPanel({ onClose }: { onClose: () => void }) {
   const [speed, setSpeed] = useSliderPreference('study.velocita-lettura', 180)
   const [timer, setTimer, resetTimer] = useTimerView('studio')
   const reset = () => {
-    text.reset(); resetTimer(); setMediaOpen(false); setMinute(true); setBoard('vertical'); setSplit('last'); setRecall(false)
+    text.reset(); resetTimer(); setMediaOpen(false); setMinute(true); setBoard('vertical'); setSplit('last'); setFloating(false); setRecall(false)
     setHighlighter({ ...highlighter, arrows: true }); setPlayerFollows(true); setSession(45); setPause(10)
     setFlag(true); setSound(true); setFromPredictions(true); setDynamic(true); setSpeed(180)
   }
@@ -52,6 +53,8 @@ export function StudySettingsPanel({ onClose }: { onClose: () => void }) {
       <PanelSwitch id="study-minuto" label="Minuto sotto il titolo" checked={minute} onChange={setMinute} />
       <PanelSelect id="study-split-content" label="Vista divisa" value={split} options={SPLIT_CONTENTS} onChange={setSplit} />
       <PanelChoice label="Posizione della vista divisa" testId="study-board-position" value={board} options={BOARD_POSITIONS} onChange={setBoard} />
+      <PanelSwitch id="study-lavagna-flottante" label="Lavagna flottante" checked={floating} onChange={setFloating}
+          info="La lavagna sta accanto al paragrafo, e il testo le gira intorno. Vale anche nella modalità zen." />
       <PanelSwitch id="study-ora-dillo-tu" label="«Ora dillo tu» a fine unità" checked={recall} onChange={setRecall}
         info="A fine unità racconti a memoria cosa ricordi. RT lo confronta con il testo e, se l’avevi fatta, con la previsione della prima pagina." />
       <PanelSwitch id="study-arrows" label="Frecce ← → tra le unità" checked={highlighter.arrows} onChange={arrows => setHighlighter({ ...highlighter, arrows })} info="Vale anche nella modalità zen." />
@@ -99,13 +102,14 @@ export function ZenSettingsPanel({ onClose, hasNonYellowHighlight }: { onClose: 
   const text = useScreenText('zen')
   const [zen, setZen, resetZen] = useZenPrefs()
   const [rsvp, setRsvp] = useRsvpPrefs()
+  const [floating, setFloating] = useFloatingBoard()
   const [count, setCount] = usePreference('study.zen-unita-alla-pausa', true)
   const [ready, setReady] = usePreference('study.zen-avviso-pausa', true)
   const [prediction, setPrediction] = usePreference('study.previsione-in-zen', true)
   const [warning, setWarning] = useState(false)
   const [timer, setTimer, resetTimer] = useTimerView('zen')
   const reset = () => {
-    text.reset(); resetTimer(); resetZen(); setRsvp({ ...rsvp, zenStatusPinned: true }); setCount(true); setReady(true); setPrediction(true)
+    text.reset(); resetTimer(); resetZen(); setRsvp({ ...rsvp, zenStatusPinned: true }); setCount(true); setReady(true); setPrediction(true); setFloating(false)
   }
   return <>
     <ScreenSettings title="Impostazioni zen" testId="zen-settings" onClose={onClose} onReset={reset}>
@@ -127,6 +131,8 @@ export function ZenSettingsPanel({ onClose, hasNonYellowHighlight }: { onClose: 
       <PanelSection title="Unità">
         <PanelSwitch id="zen-media-aperti" label="Media sempre aperti" checked={zen.mediaOpen} onChange={mediaOpen => setZen({ mediaOpen })} />
         <PanelChoice label="Lavagna" testId="zen-board-position" value={zen.board} options={BOARD_POSITIONS} onChange={board => setZen({ board })} />
+        <PanelSwitch id="zen-lavagna-flottante" label="Lavagna flottante" checked={floating} onChange={setFloating}
+          info="La lavagna sta accanto al paragrafo, e il testo le gira intorno. Vale anche nello Studio." />
         <PanelSwitch id="zen-previsione" label="Previsione accanto al titolo" checked={prediction} onChange={setPrediction} />
       </PanelSection>
       <TimerRows view={timer} onChange={setTimer} prefix="zen" />

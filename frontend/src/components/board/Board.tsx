@@ -1,6 +1,7 @@
 import { CaptureUpdateAction, Excalidraw, MainMenu, reconcileElements, restoreElements, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 import { openGuide } from '@/lib/guide'
 import { BoardButton } from './BoardButton'
@@ -10,7 +11,8 @@ import { CopyIcon, CropIcon, DetachIcon, GoIcon, KeysIcon, StyleIcon, TrashIcon 
 import { fetchPictures, insertPictures, type Picture } from './images'
 import { watchPen } from './penInput'
 import { BoardSync, readView, saveView, type BoardStatus } from './sync'
-import type { AppState, BoardApi, BoardBridge, BoardMedia, ExcalidrawElement } from './types'
+import { locate, putBack, show, snapshot } from './stamp'
+import type { AppState, BoardApi, BoardBridge, BoardControls, BoardMedia, ExcalidrawElement } from './types'
 import { isVideoLink } from './video'
 import './board.css'
 
@@ -29,8 +31,11 @@ const NO_PANEL = new Set(['selection', 'eraser', 'hand', 'laser', 'frame', 'imag
 export type BoardProps = {
   lessonId: number
   theme: 'light' | 'dark'
-  /** pane: riquadro dello Studio (pannello dello strumento chiuso); page: a tutto schermo. */
-  mode: 'pane' | 'page'
+  /** pane: riquadro dello Studio (pannello dello strumento chiuso); page: a tutto schermo; float: accanto al testo, con la barra di RT. */
+  mode: 'pane' | 'page' | 'float'
+  /** Comandi per una barra fuori dalla lavagna; null quando si chiude. */
+  onControls?: (controls: BoardControls | null) => void
+  onTool?: (tool: string) => void
   unitMedia: BoardMedia[]
   /** null finché non si caricano. */
   lessonMedia: BoardMedia[] | null
@@ -39,6 +44,13 @@ export type BoardProps = {
   /** Nello Studio si è aperta un'altra unità. */
   onUnit?: () => void
   topRight?: ReactNode
+}
+
+type Deferred = { promise: Promise<void>; resolve: () => void }
+function deferred(): Deferred {
+  let resolve!: () => void
+  const promise = new Promise<void>((done) => { resolve = done })
+  return { promise, resolve }
 }
 
 const imageFiles = (data: DataTransfer | null) => Array.from(data?.files ?? []).filter((file) => file.type.startsWith('image/'))
@@ -55,7 +67,7 @@ function draggedLessonImage(data: DataTransfer | null): string | null {
   }
 }
 
-export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, onOpenUnit, onStatus, onUnit, topRight }: BoardProps) {
+export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, onOpenUnit, onStatus, onUnit, topRight, onControls, onTool }: BoardProps) {
   const root = useRef<HTMLDivElement>(null)
   const [api, setApi] = useState<BoardApi | null>(null)
   const sync = useRef<BoardSync | null>(null)
@@ -71,7 +83,10 @@ export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, o
   const [panel, setPanel] = useState(() => mode === 'page' || localStorage.getItem(PANEL_KEY) === 'aperto')
   const statusRef = useRef(onStatus)
   const unitRef = useRef(onUnit)
-  useEffect(() => { statusRef.current = onStatus; unitRef.current = onUnit })
+  const toolRef = useRef(onTool)
+  const loaded = useRef<Deferred>(null)
+  loaded.current ??= deferred()
+  useEffect(() => { statusRef.current = onStatus; unitRef.current = onUnit; toolRef.current = onTool })
 
   const initialData = useMemo(() => {
     const view = readView(lessonId)
@@ -109,6 +124,7 @@ export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, o
       scene: () => {
         const elements = api.getSceneElements()
         if (elements.length && !readView(lessonId)) api.scrollToContent(elements, { fitToViewport: true, viewportZoomFactor: 0.9, maxZoom: 1 })
+        loaded.current?.resolve()
       },
       fileError: () => api.setToast({ message: 'Un\'immagine non si può salvare: è troppo grande o non valida.', duration: 5000 }),
     })
@@ -142,11 +158,12 @@ export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, o
       penPoints: [],
       onHelp: () => openGuide('lavagna'),
       onImage: () => {
-        const button = board.querySelector('[data-testid="toolbar-image"]')?.closest('.ToolIcon')?.getBoundingClientRect()
+        const icon = board.querySelector('[data-testid="toolbar-image"]')?.closest('.ToolIcon')?.getBoundingClientRect()
+        const button = icon?.width ? icon : null // nella lavagna flottante gli strumenti di Excalidraw non ci sono
         const box = board.getBoundingClientRect()
         const left = Math.min(Math.max((button ? button.left + button.width / 2 : box.left + box.width / 2) - box.left, 124), Math.max(124, box.width - 124))
         const up = Boolean(button && button.top - box.top > box.height / 2)
-        setMenu({ left, up, top: button ? (up ? box.bottom - button.top : button.bottom - box.top) + 8 : 60 })
+        setMenu({ left, up, top: button ? (up ? box.bottom - button.top : button.bottom - box.top) + 8 : 8 })
       },
     }
     globalThis.__rtBoard = bridge
@@ -182,7 +199,7 @@ export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, o
     }
     // Le scorciatoie della pagina (window) non devono scattare mentre si usa la lavagna; ⇧M sì, sposta il riquadro.
     const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof Node && board.contains(event.target) && !(event.shiftKey && event.key.toLowerCase() === 'm')) event.stopPropagation()
+      if (event.target instanceof Element && (board.contains(event.target) || event.target.closest('.rt-board-over')) && !(event.shiftKey && event.key.toLowerCase() === 'm')) event.stopPropagation()
     }
     // «0» aprirebbe la Libreria.
     const noLibrary = (event: KeyboardEvent) => {
@@ -260,6 +277,7 @@ export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, o
       widths.current[tool === 'freedraw' ? 'shape' : 'pen'] = state.currentItemStrokeWidth
       api.updateScene({ appState: { currentItemStrokeWidth: widths.current[tool === 'freedraw' ? 'pen' : 'shape'] }, captureUpdate: CaptureUpdateAction.NEVER })
     }
+    if (tool !== widths.current.tool) toolRef.current?.(tool)
     widths.current.tool = tool
 
     const still = state.cursorButton !== 'down' && !state.newElement && !state.editingTextElement && !state.multiElement
@@ -276,16 +294,42 @@ export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, o
     const next = selected && element ? {
       ...selected,
       left: Math.round(Math.min(Math.max((element.x + element.width / 2 + state.scrollX) * state.zoom.value, 120), state.width - 120)),
-      top: Math.round(Math.min(Math.max((element.y + state.scrollY) * state.zoom.value - 64, 72), state.height - 120)),
+      top: Math.round(Math.min(Math.max((element.y + state.scrollY) * state.zoom.value - 64, mode === 'float' ? 8 : 72), state.height - (mode === 'float' ? 52 : 120))),
     } : null
     setImage((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next))
-  }, [api])
+  }, [api, mode])
+
+  useEffect(() => {
+    if (!api || !onControls) return
+    onControls({
+      loaded: loaded.current!.promise,
+      tool: (name) => {
+        api.setActiveTool({ type: name })
+        root.current?.querySelector<HTMLElement>('.excalidraw')?.focus({ preventScroll: true })
+      },
+      image: () => globalThis.__rtBoard?.onImage?.(),
+      undo: () => root.current?.querySelector<HTMLButtonElement>('[data-testid="button-undo"]')?.click(),
+      style: () => api.updateScene({ appState: { openMenu: api.getAppState().openMenu === 'shape' ? null : 'shape' }, captureUpdate: CaptureUpdateAction.NEVER }),
+      moved: () => api.refresh(),
+      snapshot: () => snapshot(api),
+      open: (copies, view) => {
+        const found = locate(api.getSceneElementsIncludingDeleted(), copies as ExcalidrawElement[], view)
+        show(api, found.view)
+        return found.missing.length
+      },
+      putBack: (copies, view) => putBack(api, copies as ExcalidrawElement[], view),
+    })
+    return () => onControls(null)
+  }, [api, onControls])
 
   const togglePanel = () => {
     setPanel(!panel)
     if (mode === 'pane') localStorage.setItem(PANEL_KEY, panel ? 'chiuso' : 'aperto')
   }
   const closeMenu = useCallback(() => setMenu(null), [])
+  const pickerDialog = picker && <MediaPicker title={picker === 'unit' ? 'Media dell\'unità' : 'Media della lezione'} busy={busy}
+    items={picker === 'unit' ? unitMedia : lessonMedia ?? []} loading={picker === 'lesson' && !lessonMedia}
+    onClose={() => setPicker(null)} onAdd={(items) => void add(() => fetchPictures(items))} />
   const selected = () => api?.getSceneElements().find((e) => e.id === image?.id)
 
   return (
@@ -334,9 +378,7 @@ export default function Board({ lessonId, theme, mode, unitMedia, lessonMedia, o
       )}
       {menu && <ImageMenu anchor={menu} unitCount={unitMedia.length} lessonCount={lessonMedia?.length ?? null} onClose={closeMenu}
         onPick={(scope) => { setMenu(null); setPicker(scope) }} onFiles={(files) => addFiles(files)} />}
-      {picker && <MediaPicker title={picker === 'unit' ? 'Media dell\'unità' : 'Media della lezione'} busy={busy}
-        items={picker === 'unit' ? unitMedia : lessonMedia ?? []} loading={picker === 'lesson' && !lessonMedia}
-        onClose={() => setPicker(null)} onAdd={(items) => void add(() => fetchPictures(items))} />}
+      {mode === 'float' ? pickerDialog && createPortal(<div className="rt-board-over" data-theme={theme}>{pickerDialog}</div>, document.body) : pickerDialog}
     </div>
   )
 }
