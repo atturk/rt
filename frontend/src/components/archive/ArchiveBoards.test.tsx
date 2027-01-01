@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { archiveFilesApi } from '@/api/archive'
+import { api } from '@/api/client'
 import { ArchivePage } from './ArchivePage'
 import type { BoardSummary } from './boards'
 
@@ -16,6 +17,7 @@ vi.mock('@/api/client', async (original) => ({
   api: { GET: vi.fn(async () => ({ data: { elements: [], background: null } })) },
   unwrap: async (p: Promise<{ data: unknown }>) => (await p).data,
 }))
+vi.mock('@/components/board/preview', () => ({ drawPreview: async () => 'data:image/png;base64,' }))
 vi.mock('@/api/archive', async (original) => ({
   ...(await original<typeof import('@/api/archive')>()),
   archiveFilesApi: { list: vi.fn(), detail: vi.fn() },
@@ -76,4 +78,18 @@ it('senza lavagne non c’è la sezione', async () => {
   renderArchive()
   await screen.findByRole('button', { name: 'Lavagne 0' })
   expect(screen.queryByRole('region', { name: 'Lavagne' })).not.toBeInTheDocument()
+})
+
+it('mostra tutte le immagini della lavagna, anche oltre 12', async () => {
+  const images = Array.from({ length: 13 }, (_, i) => ({
+    id: `img${i}`, type: 'image', fileId: `f${i % 12}`, version: 1, isDeleted: false,
+    customData: i === 12 ? undefined : { rt: { label: `Slide ${i}` } },
+  }))
+  vi.mocked(api.GET).mockResolvedValue({ data: { elements: images, background: null } } as never)
+  boards.mockReturnValue([{ ...board(1, 'Ipertensione'), image_count: 13, element_count: 14 }])
+  renderArchive()
+  fireEvent.click(await screen.findByRole('button', { name: 'Lavagne 1' }))
+  const detail = await screen.findByTestId('archive-board-detail')
+  expect(within(detail).getByText('13 immagini · 14 elementi')).toBeInTheDocument()
+  await waitFor(() => expect(detail.querySelectorAll('img[src*="/board/files/"]')).toHaveLength(13))
 })
