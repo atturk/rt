@@ -1,9 +1,76 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { cleanPenPoints, watchPen } from './penInput'
 import { coverage, fit, freeSpot, gridLayout, overlaps } from './placement'
 import { BoardSync, readView, saveView, type BoardHost } from './sync'
 import type { ExcalidrawElement } from './types'
 import { isVideoLink } from './video'
+
+describe('punti della penna', () => {
+  const at = (clientX: number, pressure = 0.6, timeStamp = 0) => ({ clientX, clientY: 0, pressure, timeStamp })
+  const clean = (...args: Parameters<typeof cleanPenPoints>) => {
+    const { points, held } = cleanPenPoints(...args)
+    return [points.map((p) => p.clientX), held.map((p) => p.clientX)]
+  }
+
+  it('toglie il punto vecchio in mezzo ai buoni, a pressione zero o no', () => {
+    const drawn = [at(0), at(20)]
+    expect(clean([at(10, 0), at(40), at(60)], drawn)).toEqual([[40, 60], []])
+    expect(clean([at(10), at(40), at(60)], drawn)).toEqual([[40, 60], []])
+    expect(clean([at(10, 0)], drawn)).toEqual([[], []])
+  })
+
+  it('un punto indietro in fondo al gruppo aspetta il successivo', () => {
+    const drawn = [at(0), at(20)]
+    expect(clean([at(10)], drawn)).toEqual([[], [10]])
+    expect(clean([at(10), at(40)], drawn)).toEqual([[40], []])
+    expect(clean([at(10), at(0)], drawn)).toEqual([[10, 0], []])
+  })
+
+  it('rimette in ordine di tempo i punti dello stesso evento', () => {
+    expect(clean([at(60, 0.6, 3), at(40, 0.6, 2), at(30, 0.6, 1)], [at(0), at(20)])).toEqual([[30, 40, 60], []])
+  })
+
+  it('lascia stare i cambi di direzione veri e le penne senza pressione', () => {
+    expect(clean([at(10), at(0), at(-10)], [at(0), at(20)])).toEqual([[10, 0, -10], []])
+    expect(clean([at(40, 0), at(60, 0)], [at(0, 0), at(20, 0)])).toEqual([[40, 60], []])
+  })
+
+  // Il tratto com'è dopo tutti gli eventi, con e senza i punti intermedi.
+  const draw = (events: { samples: ReturnType<typeof at>[] }[], secure: boolean) => {
+    const board = document.createElement('div')
+    const bridge = { penPoints: [] } as unknown as Parameters<typeof watchPen>[1]
+    document.body.append(board)
+    const stop = watchPen(board, bridge)
+    const send = (type: string, sample: ReturnType<typeof at>, merged?: ReturnType<typeof at>[]) => {
+      const event = new Event(type, { bubbles: true })
+      for (const [key, value] of Object.entries({ ...sample, pointerType: 'pen', pointerId: 1, getCoalescedEvents: merged && (() => merged) })) Object.defineProperty(event, key, { value })
+      board.dispatchEvent(event)
+    }
+    send('pointerdown', at(0, 0.6, 0))
+    for (const { samples } of events) {
+      if (secure) send('pointermove', samples.at(-1)!, samples)
+      else for (const sample of samples) send('pointermove', sample)
+    }
+    stop()
+    board.remove()
+    return bridge.penPoints.map((p) => p.clientX)
+  }
+
+  it.each([true, false])('Safari ripete i punti dell\'evento prima: il tratto va solo avanti (punti intermedi: %s)', (secure) => {
+    const good = (i: number) => [1, 2, 3, 4].map((k) => at(i * 40 + k * 10, 0.6, i * 16 + k * 4))
+    const events = [0, 1, 2, 3].map((i) => ({ samples: [...(i ? good(i - 1) : []), ...good(i)] }))
+    const xs = draw(events, secure)
+    expect(xs.at(-1)).toBe(160)
+    expect(new Set(xs).size).toBe(16)
+    expect(xs.every((x, i) => !i || x >= xs[i - 1])).toBe(true)
+  })
+
+  it('senza punti intermedi, un evento vecchio fra due buoni non spezza il tratto', () => {
+    const samples = [at(20, 0.6, 1), at(40, 0.6, 2), at(30, 0.6, 3), at(60, 0.6, 4), at(50, 0, 5), at(80, 0.6, 6)]
+    expect(draw([{ samples }], false)).toEqual([20, 40, 60, 80])
+  })
+})
 
 describe('posto delle immagini', () => {
   it('le dispone in griglia senza sovrapporle e senza ingrandirle', () => {

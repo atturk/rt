@@ -38,6 +38,8 @@ const INDEX: Fix[] = [
                 pressures
               },`,
     to: `            const rtExtra = (globalThis.__rtBoard?.penPoints?.splice(0) || []).map((c) => { const k = viewportCoordsToSceneCoords(c, this.state); return [k.x - newElement2.x, k.y - newElement2.y, c.pressure]; });
+            // I punti della penna arrivano solo da penInput.ts: quello dell'evento può essere vecchio o già scartato.
+            if (!rtExtra.length && event.pointerType === "pen" && globalThis.__rtBoard) return;
             mutateElement(
               newElement2,
               {
