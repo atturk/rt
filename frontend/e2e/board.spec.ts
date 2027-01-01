@@ -352,3 +352,16 @@ test('Lavagna: in zen niente barra sopra i comandi zen; stretta ha un\'isola pic
   await page.getByTestId('board-full').click()
   await page.keyboard.press('z')
 })
+
+test('Lavagna in una scheda a parte: il riquadro si chiude e i media seguono l’unità dello Studio', async ({ page }) => {
+  await openStudio(page)
+  const [other] = await Promise.all([page.waitForEvent('popup'), page.getByTestId('board-window').click()])
+  await expect(page.getByTestId('study-whiteboard')).toHaveCount(0)
+  await expect(other.getByTestId('board-page')).toBeVisible()
+  await expect(other.locator('.excalidraw canvas.interactive')).toBeVisible()
+  const refreshed = other.waitForResponse((response) => response.url().endsWith(`/lessons/${lessonId}/study`), { timeout: 15_000 })
+  await page.getByTestId('study-text').click()
+  await page.keyboard.press('ArrowRight')
+  await refreshed
+  await other.close()
+})

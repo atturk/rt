@@ -184,6 +184,8 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       .filter(Boolean)
   ), [pendingItems])
   const study = useStudyLesson(lesson?.id ?? null)
+  // La lavagna nella finestra separata, se è aperta, passa alla lezione che si studia.
+  useEffect(() => { if (lesson) void window.pywebview?.api?.segui_lavagna?.(lesson.id) }, [lesson?.id]) // oxlint-disable-line react-hooks/exhaustive-deps
   const predictionsQuery = useStudyPredictions(onlyUnits ? null : lesson?.id)
   const planQuery = useStudyPlan(onlyUnits ? null : lesson?.id)
   const plan = planQuery.data
