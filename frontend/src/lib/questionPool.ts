@@ -145,6 +145,11 @@ export function presetPool(preset: QuestionPreset, items: readonly QuestionMatch
 }
 
 export type SavedReview = {
+  /** Lo stesso su tutti i dispositivi, finché non si scelgono altre domande. */
+  id: string
+  preset: QuestionPreset
+  /** Giorno in cui è cominciato: le domande in scadenza valgono per quello. */
+  day: string
   /** Voce della cronologia del browser: ricaricando la pagina si riprende, da un nuovo clic si riparte. */
   entry: string
   pool: QuestionPool
@@ -152,21 +157,26 @@ export type SavedReview = {
   /** Chiavi scelte a mano, null se vale l'elenco filtrato. */
   selected: string[] | null
   reviewed: string[]
+  /** Vasta lasciata a metà: quante risposte ha già la domanda aperta. */
+  rounds?: { key: string; count: number } | null
+  /** Risposta in valutazione: già tolta dalla coda, ma ricaricando la pagina che l'ha inviata si aspetta l'esito. */
+  evaluating?: QueueItem | null
 }
 
-const STORAGE_PREFIX = 'rt-domande:'
+export const samePreset = (a: QuestionPreset, b: QuestionPreset) => JSON.stringify(a) === JSON.stringify(b)
 
-/** Le domande scelte restano fra pagine e ricarichi; chiudendo RT spariscono (sessionStorage). */
-export function readSavedReview(scope: string): SavedReview | null {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(STORAGE_PREFIX + scope) ?? 'null') as SavedReview | null
-    return saved && Array.isArray(saved.pool?.queue) && saved.pool.queue.length > 0 && saved.filters ? saved : null
-  } catch { return null }
-}
-
-export function saveReview(scope: string, review: SavedReview | null) {
-  try {
-    if (review) sessionStorage.setItem(STORAGE_PREFIX + scope, JSON.stringify(review))
-    else sessionStorage.removeItem(STORAGE_PREFIX + scope)
-  } catch { /* Senza sessionStorage il ripasso vale finché la pagina resta aperta. */ }
+/** Il ripasso salvato da riprendere aprendo la pagina, null se si riparte dalle domande di adesso. */
+export function resumedReview(saved: { client: string; review?: SavedReview | null } | undefined,
+  page: { preset: QuestionPreset; entry: string; client: string; day: string; unit: boolean }): SavedReview | null {
+  if (!saved?.review?.pool?.queue || !saved.review.filters) return null
+  let review = saved.review
+  if (review.evaluating && saved.client === page.client) {
+    review = { ...review, pool: { ...review.pool, queue: [review.evaluating, ...review.pool.queue], position: Math.max(1, review.pool.position - 1) } }
+  }
+  if (!review.pool.queue.length) return null
+  // La barra e lo Studio riprendono le domande scelte.
+  if (review.pool.kind === 'custom' && (page.preset.kind === 'due' || page.unit)) return review
+  if (!samePreset(review.preset, page.preset) || (review.pool.kind === 'due' && review.day !== page.day)) return null
+  // Da un altro dispositivo si continua; da questo un nuovo clic riparte, salvo ricaricando la pagina.
+  return saved.client !== page.client || review.entry === page.entry ? review : null
 }

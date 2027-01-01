@@ -6,24 +6,27 @@ import { useAllQuestions, usePostponeDailyReview } from '@/api/dailyReview'
 import { useIssues, useLessons } from '@/api/hooks'
 import { useQuestionSettings } from '@/api/questionSettings'
 import { BASE_RECALL_TYPES, useQuestionActions, useRecallQuestions, useRecallTypes, useStudyLesson, type RecallType } from '@/api/recall'
+import { newReviewId, reviewClient, useReviewSync, useSharedReview, type SharedReview } from '@/api/sharedReview'
 import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { QuestionEditModal } from '@/components/lesson/panels/QuestionEditModal'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
 import { cn } from '@/lib/utils'
 import { lessonTitle } from '@/lib/format'
+import { isoDay } from '@/lib/lessonView'
 import { shortDate, subjectName } from '@/lib/lessonsPage'
 import { compileLessonSearch } from '@/lib/lessonSearch'
 import { compileQuestionSearch } from '@/lib/questionSearch'
 import { DAILY_REVIEW_PREFERENCE, usePreference } from '@/lib/preferences'
 import {
-  buildQueue, filterQuestions, itemKey, matchKey, presetFilters, presetFromParams, presetPool, questionKey, readSavedReview, saveReview,
+  buildQueue, filterQuestions, itemKey, matchKey, presetFilters, presetFromParams, presetPool, questionKey, resumedReview, samePreset,
   type HeldAnswer, type QuestionFilters, type QuestionPool, type QuestionPreset, type QuestionResult, type QueueItem,
+  type SavedReview,
 } from '@/lib/questionPool'
 import { useRecallReviewPreference } from '@/lib/recallReviewPreference'
 import { useConfirmQuestionDelete } from './DeleteQuestion'
 import { EmptyGeneration } from './EmptyGeneration'
-import { LightweightSession, RecallSessionContent, RecallSessionHeader } from './LightweightSession'
+import { LightweightSession, RecallSessionContent, RecallSessionHeader, type SessionProgress } from './LightweightSession'
 import { QuestionSettings } from './QuestionSettings'
 import { ScreenSettings, ScreenSettingsButton } from '@/components/shell/ScreenSettings'
 import { useStudyStatuses } from '@/components/lessons/useStudyStatuses'
@@ -71,25 +74,48 @@ function PendingReviewNote({ lessonId }: { lessonId: number }) {
   )
 }
 
+const IDLE: SessionProgress = { taken: false, evaluating: false, engaged: false, rounds: 0 }
+
+function QuestionsLoading({ unit }: { unit?: UnitReview }) {
+  return (
+    <div className="flex flex-1 flex-col bg-background" data-testid="recall-session-page">
+      <RecallSessionHeader title={unit ? unit.title : 'Domande'} back={unit ? { onClick: unit.onBack, label: 'Torna allo studio' } : { to: '/', label: 'Esci' }}
+        strip={unit?.headerStrip} actions={unit?.headerAction} />
+      <RecallSessionContent><QuestionsSkeleton /></RecallSessionContent>
+    </div>
+  )
+}
+
+/** Prima si legge il ripasso aperto, anche su un altro dispositivo: decide da quale domanda si parte. */
+function QuestionsScreen(props: { preset: QuestionPreset; scope: string; unit?: UnitReview }) {
+  const shared = useSharedReview(props.scope)
+  if (!shared.isFetchedAfterMount) return <QuestionsLoading unit={props.unit} />
+  return <QuestionsReview {...props} shared={shared.data} />
+}
+
 /**
  * La pagina di tutte le domande: ripasso una domanda alla volta, filtri, selezione e registro.
  * La usano la barra, la lezione, le selezioni e lo Studio (con `unit`).
  */
-function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scope: string; unit?: UnitReview }) {
+function QuestionsReview({ preset, scope, unit, shared }: { preset: QuestionPreset; scope: string; unit?: UnitReview; shared: SharedReview | undefined }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [dailyEnabled] = usePreference(DAILY_REVIEW_PREFERENCE, true)
   const [reviewEnabled] = useRecallReviewPreference()
   // Aprendo un indirizzo a mano la voce è sempre «default»: conta anche da dove si parte.
   const entry = `${location.key} ${JSON.stringify(preset)}`
-  const [saved] = useState(() => {
-    const review = readSavedReview(scope)
-    if (!review) return null
-    // La barra e lo Studio riprendono le domande scelte; una lezione riparte, salvo ricaricando la pagina.
-    const resumes = preset.kind === 'due' || unit ? review.pool.kind === 'custom' : review.entry === entry
-    return resumes ? review : null
-  })
+  const [saved] = useState(() => resumedReview(shared, { preset, entry, client: reviewClient(), day: isoDay(new Date()), unit: Boolean(unit) }))
   const [pool, setPool] = useState<QuestionPool | null>(saved?.pool ?? null)
+  /** Ripasso in corso, lo stesso su tutti i dispositivi; cambia scegliendo altre domande. */
+  const [review, setReview] = useState(() => saved ? { id: saved.id, preset: saved.preset, day: saved.day } : { id: newReviewId(), preset, day: isoDay(new Date()) })
+  const startReview = () => setReview({ id: newReviewId(), preset, day: isoDay(new Date()) })
+  /** Ripreso da prima: le domande fatte altrove nel frattempo si tolgono appena arrivano i dati. */
+  const [stale, setStale] = useState(saved !== null && saved.pool.kind !== 'custom')
+  const [progress, setProgress] = useState(IDLE)
+  /** Domanda rimasta aperta solo qui, perché c'era una risposta cominciata. */
+  const [held, setHeld] = useState<string | null>(() => saved?.evaluating && itemKey(saved.evaluating) === itemKey(saved.pool.queue[0]) ? itemKey(saved.evaluating) : null)
+  /** Risposte già date alla domanda aperta, viste da un altro dispositivo. */
+  const [sharedRounds, setSharedRounds] = useState(saved?.rounds ?? null)
   const [filters, setFilters] = useState<QuestionFilters>(saved?.filters ?? (() => presetFilters(preset)))
   const [selected, setSelected] = useState<string[] | null>(saved ? saved.selected : preset.kind === 'chosen' ? preset.keys : null)
   const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set(saved?.reviewed))
@@ -110,7 +136,7 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
   const [query, setQuery] = useState(filters.question.trim())
 
   const finished = pool !== null && pool.queue.length === 0
-  const questions = useAllQuestions(false, filtersOpen || !pool || finished)
+  const questions = useAllQuestions(false, filtersOpen || !pool || finished || stale)
   const lessons = useLessons()
   const text = filters.question.trim()
   const search = useAllQuestions(true, filtersOpen && text !== '')
@@ -132,11 +158,58 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
   // Le prime domande si scelgono una volta sola, sui dati appena letti: una risposta non le rimescola.
   if (!pool && questions.data && questions.isFetchedAfterMount && lessons.data) setPool(presetPool(preset, items, lessonList, options, left))
 
-  const saveable = pool && pool.kind !== 'due' && pool.queue.length > 0
-  useEffect(() => {
-    if (!pool || filtersOpen) return
-    saveReview(scope, saveable ? { entry, pool, filters, selected, reviewed: [...reviewed] } : null)
-  }, [scope, pool, saveable, filters, selected, reviewed, filtersOpen, entry])
+  if (stale && pool && questions.data && questions.isFetchedAfterMount && lessons.data) {
+    setStale(false)
+    const kept = presetPool(preset, items, lessonList, { ...options, limit: 0 }).queue
+    const open = new Map(kept.map(item => [itemKey(item), item]))
+    const queue = pool.queue.filter((item, index) => index === 0 || item.later || open.has(itemKey(item)))
+    if (queue.length < pool.queue.length) setPool({ ...pool, queue })
+  }
+
+  // ---------------------------------------------------------------- altri dispositivi
+
+  const front = pool?.queue[0]
+  const frontKey = front && itemKey(front)
+  // Appena risposta, per gli altri la domanda è finita: qui resta aperto l'esito.
+  const passed = frontKey !== undefined && ((progress.taken && !front?.later) || held === frontKey)
+  const rounds = Math.max(progress.rounds, sharedRounds && sharedRounds.key === frontKey ? sharedRounds.count : 0)
+  const outgoing: SavedReview | null = !pool || filtersOpen ? null : {
+    ...review, entry, filters, selected, reviewed: [...reviewed],
+    pool: passed ? { ...pool, queue: pool.queue.slice(1), position: pool.position + 1 } : pool,
+    rounds: !passed && frontKey && rounds ? { key: frontKey, count: rounds } : null,
+    evaluating: passed && progress.evaluating ? front : null,
+  }
+  const { close } = useReviewSync({
+    scope, remote: shared, review: outgoing,
+    follows: other => other.id === review.id || (samePreset(other.preset, preset) && (other.pool.kind !== 'due' || other.day === isoDay(new Date()))),
+    adopt: (other, done) => {
+      const next = other.pool.queue.filter(item => !done.includes(itemKey(item)))
+      const first = next[0]
+      const same = front && first && itemKey(first) === frontKey && Boolean(first.later) === Boolean(front.later)
+      if (front && progress.engaged && !front.later && !same) {
+        const rest = next.filter(item => itemKey(item) !== frontKey)
+        setPool({ ...other.pool, queue: [front, ...rest], position: Math.max(1, other.pool.position - 1) })
+        setHeld(frontKey!)
+      } else {
+        setPool({ ...other.pool, queue: next })
+        setHeld(null)
+        const moreRounds = other.rounds?.key === frontKey && (other.rounds?.count ?? 0) > rounds
+        if (!same || (moreRounds && !progress.engaged)) {
+          setTurn(previous => previous + 1)
+          setAnswerComplete(false)
+          setEvaluationLocked(false)
+          setProgress(IDLE)
+        }
+      }
+      setSharedRounds(other.rounds ?? null)
+      setReview({ id: other.id, preset: other.preset, day: other.day })
+      setReviewed(previous => new Set(other.id === review.id ? [...other.reviewed, ...previous] : other.reviewed))
+      if (!filtersOpen) {
+        setFilters(other.filters)
+        setSelected(other.selected)
+      }
+    },
+  })
 
   // ---------------------------------------------------------------- filtri
 
@@ -209,7 +282,11 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
       setTurn(previous => previous + 1)
       setAnswerComplete(false)
       setEvaluationLocked(false)
+      setProgress(IDLE)
     }
+    setHeld(null)
+    setStale(false)
+    startReview()
     setPool({ kind, position: 1, queue })
     setReviewed(new Set())
     setSummarySeen(false)
@@ -267,6 +344,8 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
     setTurn(previous => previous + 1)
     setAnswerComplete(false)
     setEvaluationLocked(false)
+    setProgress(IDLE)
+    setHeld(null)
   }
   /** Domande ancora da fare; dietro, gli esiti da vedere alla fine. */
   const waiting = pool?.queue.filter(item => item.later).length ?? 0
@@ -303,7 +382,7 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
   const exitPath = preset.kind === 'lessons' && singleLesson ? `/lezioni/${singleLesson}` : '/'
 
   const leave = () => {
-    saveReview(scope, null)
+    close()
     if (unit) unit.onBack()
     else void navigate(exitPath)
   }
@@ -338,6 +417,7 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
     const { data } = await questions.refetch()
     setReviewed(new Set())
     setTurn(previous => previous + 1)
+    startReview()
     if (data) setPool(presetPool(preset, data.items, lessonList, options, dailyLeft(options.daily, data.done_today ?? 0)))
   }
 
@@ -447,6 +527,7 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
                     onEnd: end,
                     onEvaluationLock: setEvaluationLocked,
                     onAnswerComplete: setAnswerComplete,
+                    onProgress: setProgress,
                   }}
                 />
               ) : finished && (
@@ -527,14 +608,7 @@ export function QuestionsPage() {
 /** Ripasso di un'unità dentro lo Studio: le vaste, che prendono più unità, si aggiungono dai filtri. */
 export function UnitQuestions({ lessonId, unitId, ...unit }: UnitReview & { lessonId: number; unitId: string }) {
   const types = useRecallTypes(lessonId)
-  if (types.isPending) {
-    return (
-      <div className="flex flex-1 flex-col bg-background" data-testid="recall-session-page">
-        <RecallSessionHeader title={unit.title} back={{ onClick: unit.onBack, label: 'Torna allo studio' }} strip={unit.headerStrip} actions={unit.headerAction} />
-        <RecallSessionContent><QuestionsSkeleton /></RecallSessionContent>
-      </div>
-    )
-  }
+  if (types.isPending) return <QuestionsLoading unit={unit} />
   const preset: QuestionPreset = {
     kind: 'unit', lessonId, unitId,
     types: (types.data ?? BASE_RECALL_TYPES).map(type => type.id).filter(id => id !== 'vasta'),

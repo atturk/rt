@@ -58,7 +58,15 @@ export async function loginLink(request: APIRequestContext): Promise<string> {
   return ((await res.json()) as { url: string }).url
 }
 
+/** Il ripasso è condiviso fra i dispositivi: ogni test riparte senza quello lasciato a metà da un altro. */
+async function closeReview(request: APIRequestContext) {
+  const url = '/api/v1/recall/review?scope=pagina'
+  const { rev } = await (await request.get(url, { headers: authHeaders() })).json() as { rev: number }
+  expect((await request.put(url, { headers: authHeaders(), data: { client: 'test', base: rev, review: null } })).ok()).toBe(true)
+}
+
 export async function loginViaLink(page: Page) {
+  await closeReview(page.request)
   await page.goto(await loginLink(page.request))
   await expect(page).toHaveURL(/\/$/)
 }

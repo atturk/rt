@@ -463,6 +463,21 @@ def daily_questions(_actor: Actor,
     return search_questions(visibility=visibility, schedule=schedule, outcome=outcome, text=q, texts=texts)
 
 
+_ReviewScope = Query(min_length=1, max_length=100, description="«pagina», o lezione:unità per il ripasso dello Studio")
+
+
+@router.get("/recall/review", response_model=schemas.SharedReview, summary="Ripasso aperto, da riprendere su un altro dispositivo")
+def get_shared_review(_actor: Actor, scope: str = _ReviewScope):
+    from rt.services import shared_review
+    return shared_review.read(scope)
+
+
+@router.put("/recall/review", response_model=schemas.SharedReview, summary="Salva il ripasso aperto per gli altri dispositivi")
+def put_shared_review(body: schemas.SharedReviewSave, _actor: Actor, scope: str = _ReviewScope):
+    from rt.services import shared_review
+    return shared_review.save(scope, body.client, body.base, body.review)
+
+
 @router.post("/lessons/{lesson_id}/recall/daily/{question_id}/start", response_model=schemas.RecallQuestion,
              summary="Apri una domanda del ripasso giornaliero")
 def daily_start(lesson_id: int, question_id: str, lesson_dir: LessonDir, actor: Actor,

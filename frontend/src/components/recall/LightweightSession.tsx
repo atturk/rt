@@ -16,7 +16,7 @@ import {
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link } from 'react-router'
 
-import { errorMessage, type Schemas } from '@/api/client'
+import { ApiError, errorMessage, type Schemas } from '@/api/client'
 import { useStartDailyReview } from '@/api/dailyReview'
 import type { Job } from '@/api/jobStatus'
 import {
@@ -115,6 +115,19 @@ export type SessionQueue = {
   onEnd: () => void
   onEvaluationLock: (locked: boolean) => void
   onAnswerComplete: (complete: boolean) => void
+  onProgress: (progress: SessionProgress) => void
+}
+
+/** A che punto è la domanda aperta, per gli altri dispositivi con lo stesso ripasso. */
+export type SessionProgress = {
+  /** Risposta inviata: altrove si passa alla prossima. */
+  taken: boolean
+  /** Inviata, esito non ancora arrivato. */
+  evaluating: boolean
+  /** Risposta o testo in corso qui: la domanda resta anche se altrove si va avanti. */
+  engaged: boolean
+  /** Risposte già date a una vasta ancora aperta. */
+  rounds: number
 }
 
 /** Una domanda del ripasso: risposta, esito, voto, commento, salta ed elimina. */
@@ -198,6 +211,8 @@ export function LightweightSession({ lessonId, questionId, queue }: {
   const [commentModalOpen, setCommentModalOpen] = useState<boolean>(false)
   const [commentText, setCommentText] = useState<string>('')
   const [editOpen, setEditOpen] = useState(false)
+  const [recording, setRecording] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
 
   // Richiesta prossima domanda: vale solo la risposta dell'ultima richiesta (es. tipo cambiato al volo)
   const requestSeq = useRef(0)
@@ -312,7 +327,9 @@ export function LightweightSession({ lessonId, questionId, queue }: {
       } catch (err: unknown) {
         if (seq !== requestSeq.current) return
         setCurrentQuestion(null)
-        setNextError(errorMessage(err))
+        // Già fatta su un altro dispositivo, o eliminata: si passa oltre.
+        if (err instanceof ApiError && err.code === 'daily_question_unavailable') setUnavailable(true)
+        else setNextError(errorMessage(err))
       } finally {
         if (seq === requestSeq.current) {
           setLoadingNext(false)
@@ -583,7 +600,7 @@ export function LightweightSession({ lessonId, questionId, queue }: {
   const isVastaWithPoints = currentQuestion?.type === 'vasta' && (currentQuestion.punti?.length ?? 0) > 0
   const isAnswered = evaluatedResult !== null || vastaFinal !== null
   const evaluationLocked = answerMutation.isPending || evaluationJob !== null || evaluationRecovery !== null
-  const { onEvaluationLock, onAnswerComplete } = queue
+  const { onEvaluationLock, onAnswerComplete, onProgress } = queue
   const answerComplete = isAnswered && !evaluatedResult?.domandaFollowup
   useEffect(() => {
     onEvaluationLock(evaluationLocked)
@@ -591,6 +608,17 @@ export function LightweightSession({ lessonId, questionId, queue }: {
   useEffect(() => {
     onAnswerComplete(answerComplete)
   }, [onAnswerComplete, answerComplete])
+  const rounds = vastaFinal ? 0 : vastaRounds.length
+  const taken = isAnswered || (evaluationLocked && !isVastaWithPoints)
+  const engaged = isAnswered || evaluationLocked || recording || regenerationJob !== null || Boolean(writtenAnswer.trim() || followupAnswer.trim())
+    || editOpen || commentModalOpen || discardModalOpen
+  useEffect(() => {
+    onProgress({ taken, evaluating: evaluationLocked, engaged, rounds })
+  }, [onProgress, taken, evaluationLocked, engaged, rounds])
+  const remove = useEffectEvent(queue.onRemove)
+  useEffect(() => {
+    if (unavailable) remove()
+  }, [unavailable])
   const hasFollowupEval = Boolean(evaluatedResult?.followupEvaluation)
   const displayCorrettezza = hasFollowupEval
     ? (evaluatedResult?.followupCorrettezza ?? evaluatedResult?.correttezza)
@@ -758,6 +786,7 @@ export function LightweightSession({ lessonId, questionId, queue }: {
                       writtenAnswer={writtenAnswer}
                       onWrittenAnswerChange={setWrittenAnswer}
                       onSubmitWritten={() => void handleWrittenAnswer()}
+                      onRecording={setRecording}
                       onDontKnow={() => void handleDontKnow()}
                       submitShortcut={submitShortcut}
                       lessonId={lessonId}
@@ -770,6 +799,7 @@ export function LightweightSession({ lessonId, questionId, queue }: {
                       onChange={setWrittenAnswer}
                       onSubmit={() => void handleWrittenAnswer()}
                       onDontKnow={() => void handleDontKnow()}
+                      onRecording={setRecording}
                       busy={busy}
                       placeholder="Scrivi qui la tua risposta…"
                       ariaLabel="Risposta scritta"
@@ -950,6 +980,7 @@ export function LightweightSession({ lessonId, questionId, queue }: {
                           onChange={setFollowupAnswer}
                           onSubmit={() => void handleFollowupAnswer()}
                           onDontKnow={() => void handleFollowupDontKnow()}
+                          onRecording={setRecording}
                           busy={busy}
                           placeholder="Scrivi qui la tua risposta di approfondimento..."
                           ariaLabel="Risposta di approfondimento"

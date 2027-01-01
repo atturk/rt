@@ -213,6 +213,8 @@ export interface AnswerComposerProps {
   extraRight?: ReactNode
   /** Chiamata quando una trascrizione (microfono o file) entra nel campo. */
   onTranscribed?: () => void
+  /** Registrazione o trascrizione in corso. */
+  onRecording?: (active: boolean) => void
 }
 
 export function AnswerComposer({
@@ -236,6 +238,7 @@ export function AnswerComposer({
   autoRecord = false,
   extraRight,
   onTranscribed,
+  onRecording,
 }: AnswerComposerProps) {
   const transcribeMutation = useTranscribeRecallAudio(lessonId)
   const [recording, setRecording] = useState(false)
@@ -244,6 +247,12 @@ export function AnswerComposer({
   const [micTranscribing, setMicTranscribing] = useState(false)
   const [uploadTranscribing, setUploadTranscribing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const active = recording || micTranscribing || uploadTranscribing
+  useEffect(() => {
+    if (!active) return
+    onRecording?.(true)
+    return () => onRecording?.(false)
+  }, [active, onRecording])
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)

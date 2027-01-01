@@ -1,9 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
+import { useSyncExternalStore } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { SessionQueue } from './LightweightSession'
+import type { SharedReview } from '@/api/sharedReview'
+import type { SavedReview } from '@/lib/questionPool'
+import type { SessionProgress, SessionQueue } from './LightweightSession'
 import { QuestionsPage, UnitQuestions } from './QuestionsPage'
 
 type Item = Record<string, unknown> & { lesson_id: number; question_id: string }
@@ -53,6 +56,27 @@ vi.mock('@/api/recallRules', () => ({
   useRecallRules: () => ({ data: { votes_enabled: true, presave_check: true, auto_refill: false, correct_threshold: 85, groups: [] } }),
   useSaveRecallVotes: () => ({ mutate: state.saveRules, reset: vi.fn(), error: null }),
 }))
+// Il ripasso salvato in RT (rt/services/shared_review.py), senza rete.
+const shared = vi.hoisted(() => ({
+  rev: 0, value: { rev: 0, client: '', age_seconds: 0, review: null, accepted: true } as Record<string, unknown>, listeners: new Set<() => void>(),
+  save(client: string, base: number, review: unknown) {
+    const { value } = shared
+    if (value.review && value.client !== client && value.rev !== base) return { ...value, accepted: false }
+    shared.value = { rev: ++shared.rev, client, age_seconds: 0, review: JSON.parse(JSON.stringify(review)), accepted: true }
+    return shared.value
+  },
+}))
+vi.mock('@/api/client', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/api/client')>(),
+  api: { PUT: async (_path: string, { body }: { body: { client: string; base: number; review: unknown } }) => ({ data: shared.save(body.client, body.base, body.review), response: new Response() }) },
+}))
+vi.mock('@/api/sharedReview', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/api/sharedReview')>(),
+  useSharedReview: () => ({
+    data: useSyncExternalStore(listener => { shared.listeners.add(listener); return () => shared.listeners.delete(listener) }, () => shared.value) as unknown as SharedReview,
+    isFetchedAfterMount: true,
+  }),
+}))
 vi.mock('./EmptyGeneration', () => ({ EmptyGeneration: () => <div data-testid="generation" /> }))
 vi.mock('./LightweightSession', async (importOriginal) => ({
   ...await importOriginal<typeof import('./LightweightSession')>(),
@@ -79,8 +103,19 @@ function open(path = '/domande') {
   return { ...view, router }
 }
 
+/** Quello che fa il tablet: parte dall'ultimo ripasso salvato e lo manda avanti. */
+const tablet = (change: (review: SavedReview) => Partial<SavedReview>, announce = true) => act(async () => {
+  const review = shared.value.review as SavedReview
+  shared.save('tablet', shared.value.rev as number, { ...review, ...change(review) })
+  if (announce) shared.listeners.forEach(listener => listener())
+})
+const savedKeys = () => (shared.value.review as SavedReview).pool.queue.map(entry => entry.questionId)
+const progress = (change: Partial<SessionProgress>) => act(async () => queue().onProgress({ taken: false, evaluating: false, engaged: false, rounds: 0, ...change }))
+const resetShared = () => { shared.value = { rev: 0, client: '', age_seconds: 0, review: null, accepted: true } }
+
 beforeEach(() => {
   sessionStorage.clear()
+  resetShared()
   state.preferences = {}
   state.doneToday = 0
   state.action.mockReset()
@@ -171,6 +206,7 @@ describe('impostazioni della pagina', () => {
     click('Filtri e impostazioni')
     expect(screen.getByRole('button', { name: 'Ripassa 1' })).toBeInTheDocument()
     unmount()
+    resetShared()
 
     state.doneToday = 5
     const capped = open()
@@ -181,7 +217,7 @@ describe('impostazioni della pagina', () => {
     click('Ripassa 2')
     expect(session()).toBe('1:due1 1/2')
     capped.unmount()
-    sessionStorage.clear()
+    resetShared()
 
     open('/domande?lezioni=1')
     expect(session()).toBe('1:new 1/1')
@@ -283,18 +319,101 @@ describe('filtri e selezione', () => {
     expect(rows()).toEqual(['1:due1', '1:due2', '1:seen'])
   })
 
-  it('le domande scelte restano uscendo e tornando dalla barra, quelle della lezione no', () => {
+  it('le domande scelte restano uscendo e tornando dalla barra, quelle della lezione no', async () => {
     const first = open('/domande?domande=1:new,2:other')
-    act(() => queue().onAdvance())
+    await act(async () => queue().onAdvance())
     const left = session()
     first.unmount()
     const second = open()
     expect(session()).toBe(left)
-    act(() => queue().onAdvance())
+    await act(async () => queue().onAdvance())
     second.unmount()
     const third = open('/domande?lezioni=1')
     third.unmount()
     open()
     expect(session()).toBe('1:due1 1/2')
+  })
+})
+
+describe('su due dispositivi', () => {
+  const chosen = '/domande?domande=1:new,1:seen,2:other'
+  const advanceOne = (review: SavedReview) => ({ pool: { ...review.pool, queue: review.pool.queue.slice(1), position: review.pool.position + 1 } })
+
+  it('il tablet va avanti e questa pagina lo segue', async () => {
+    open(chosen)
+    await act(async () => {})
+    const keys = savedKeys()
+    await tablet(advanceOne)
+    expect(session()).toBe(`${keys[1] === 'other' ? 2 : 1}:${keys[1]} 2/3`)
+    await tablet(review => ({ pool: { ...review.pool, queue: [], position: 4 } }))
+    expect(screen.getByRole('status')).toHaveTextContent('Hai finito queste domande.')
+  })
+
+  it('appena risposta, per gli altri la domanda è finita; qui resta l’esito', async () => {
+    open(chosen)
+    await act(async () => {})
+    const [first, second, third] = savedKeys()
+    await progress({ taken: true, engaged: true, evaluating: true })
+    expect(savedKeys()).toEqual([second, third])
+    expect((shared.value.review as SavedReview).evaluating?.questionId).toBe(first)
+    await progress({ taken: true, engaged: true })
+    await tablet(advanceOne)
+    expect(session()).toContain(`:${first} `)
+    await act(async () => queue().onAdvance())
+    expect(session()).toContain(`:${third} 3/3`)
+    expect(savedKeys()).toEqual([third])
+  })
+
+  it('una risposta cominciata qui non si perde e la domanda non torna in coda', async () => {
+    open(chosen)
+    await act(async () => {})
+    const [first, , third] = savedKeys()
+    await progress({ engaged: true })
+    await tablet(review => ({ pool: { ...review.pool, queue: review.pool.queue.slice(2), position: 3 } }))
+    expect(session()).toContain(`:${first} `)
+    expect(savedKeys()).toEqual([third])
+    await act(async () => queue().onAdvance())
+    expect(session()).toContain(`:${third} 3/3`)
+  })
+
+  it('avanti tutti e due nello stesso momento: nessuna domanda fatta si ripete', async () => {
+    open(chosen)
+    await act(async () => {})
+    const [, second, third] = savedKeys()
+    // Il tablet salta la prima mentre qui le si risponde, e l'avviso non è ancora arrivato.
+    await tablet(review => ({ pool: { ...review.pool, queue: [...review.pool.queue.slice(1), review.pool.queue[0]] } }), false)
+    await act(async () => queue().onAdvance())
+    expect(session()).toContain(`:${second} `)
+    await waitFor(() => expect(savedKeys()).toEqual([second, third]))
+  })
+
+  it('le domande scelte qui prendono il posto di quelle del tablet', async () => {
+    open()
+    await act(async () => {})
+    await tablet(advanceOne, false)
+    click('Filtri e impostazioni')
+    fireEvent.click(screen.getByRole('button', { name: 'Azzera i filtri' }))
+    await act(async () => click('Ripassa 5'))
+    await waitFor(() => expect(savedKeys()).toHaveLength(5))
+  })
+
+  it('una vasta a metà si ricarica quando altrove arriva una risposta', async () => {
+    open(chosen)
+    await act(async () => {})
+    const before = session()
+    const mounted = screen.getByTestId('session')
+    await tablet(review => ({ rounds: { key: `${review.pool.queue[0].lessonId}:${review.pool.queue[0].questionId}`, count: 1 } }))
+    expect(session()).toBe(before)
+    expect(screen.getByTestId('session')).not.toBe(mounted)
+    expect((shared.value.review as SavedReview).rounds?.count).toBe(1)
+    expect(shared.value.client).toBe('tablet')
+  })
+
+  it('«Termina» sul tablet non chiude il ripasso aperto qui', async () => {
+    open(chosen)
+    await act(async () => {})
+    const before = session()
+    await act(async () => { shared.save('tablet', shared.value.rev as number, null); shared.listeners.forEach(listener => listener()) })
+    expect(session()).toBe(before)
   })
 })

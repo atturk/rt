@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import type { Lesson } from './format'
 import {
   ALL_QUESTIONS, buildQueue, chosenReviewPath, filterQuestions, itemKey, lessonAnswersPath, lessonsReviewPath, matchKey, presetFilters,
-  presetFromParams, presetPool, readSavedReview, saveReview, type QuestionMatch, type QuestionPreset,
+  presetFromParams, presetPool, resumedReview, type QuestionMatch, type QuestionPreset, type SavedReview,
 } from './questionPool'
 
 const lesson = (id: number, titolo: string, data = '2026-12-01') => ({ id, titolo, materia: 'FISICA', docente: 'Rossi', data }) as Lesson
@@ -75,21 +75,35 @@ describe('prime domande', () => {
   })
 })
 
-describe('ripasso conservato', () => {
-  beforeEach(() => sessionStorage.clear())
-  const review = {
-    entry: 'k', filters: ALL_QUESTIONS, selected: null, reviewed: [],
-    pool: { kind: 'custom' as const, position: 1, queue: [{ lessonId: 1, questionId: 'a', due: false, seen: false }] },
-  }
-  it('si rilegge per ambito, si toglie e ignora dati rotti o finiti', () => {
-    saveReview('pagina', review)
-    expect(readSavedReview('pagina')).toEqual(review)
-    expect(readSavedReview('1:1.1')).toBeNull()
-    saveReview('pagina', { ...review, pool: { ...review.pool, queue: [] } })
-    expect(readSavedReview('pagina')).toBeNull()
-    sessionStorage.setItem('rt-domande:pagina', '{')
-    expect(readSavedReview('pagina')).toBeNull()
-    saveReview('pagina', null)
-    expect(sessionStorage.length).toBe(0)
+describe('ripasso ripreso', () => {
+  const question = (questionId: string) => ({ lessonId: 1, questionId, due: false, seen: false })
+  const review = (change: Partial<SavedReview> = {}, kind: SavedReview['pool']['kind'] = 'custom'): SavedReview => ({
+    id: 'r', preset: { kind: 'due' }, day: '2027-01-01', entry: 'k', filters: ALL_QUESTIONS, selected: null, reviewed: [],
+    pool: { kind, position: 9, queue: [question('a')] }, ...change,
+  })
+  const page = (change: object = {}) => ({ preset: { kind: 'due' } as QuestionPreset, entry: 'k', client: 'pc', day: '2027-01-01', unit: false, ...change })
+  const lesson: QuestionPreset = { kind: 'lessons', lessonIds: [1], answers: false }
+
+  it('le domande scelte si riprendono dalla barra, da ogni dispositivo', () => {
+    expect(resumedReview({ client: 'pc', review: review() }, page({ entry: 'altro' }))?.pool.position).toBe(9)
+    expect(resumedReview({ client: 'tablet', review: review({ preset: lesson }) }, page())).not.toBeNull()
+    expect(resumedReview({ client: 'tablet', review: review() }, page({ preset: lesson }))).toBeNull()
+    expect(resumedReview(undefined, page())).toBeNull()
+    expect(resumedReview({ client: 'pc', review: review({ pool: { kind: 'custom', position: 1, queue: [] } }) }, page())).toBeNull()
+  })
+
+  it('quelle del giorno e della lezione continuano altrove; qui un nuovo clic riparte, ricaricando no', () => {
+    const due = review({}, 'due')
+    expect(resumedReview({ client: 'tablet', review: due }, page({ entry: 'altro' }))).toBe(due)
+    expect(resumedReview({ client: 'pc', review: due }, page())).toBe(due)
+    expect(resumedReview({ client: 'pc', review: due }, page({ entry: 'altro' }))).toBeNull()
+    expect(resumedReview({ client: 'tablet', review: due }, page({ day: '2027-01-02' }))).toBeNull()
+    expect(resumedReview({ client: 'tablet', review: review({ preset: lesson }, 'pending') }, page({ preset: lesson }))).not.toBeNull()
+  })
+
+  it('una risposta in valutazione torna davanti solo dove è stata inviata', () => {
+    const sent = review({ evaluating: question('b') })
+    expect(resumedReview({ client: 'pc', review: sent }, page())?.pool).toMatchObject({ position: 8, queue: [{ questionId: 'b' }, { questionId: 'a' }] })
+    expect(resumedReview({ client: 'tablet', review: sent }, page())?.pool).toMatchObject({ position: 9, queue: [{ questionId: 'a' }] })
   })
 })

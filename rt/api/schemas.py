@@ -1012,6 +1012,20 @@ class DailyQuestionMatch(BaseModel):
     excluded: bool = Field(description="Su un'unità ignorata nello Studio o tolta dalle unità per le domande")
 
 
+class SharedReview(BaseModel):
+    rev: int = Field(description="Cresce a ogni salvataggio; 0: nessun ripasso salvato")
+    client: str = Field(description="La pagina che l'ha salvato")
+    age_seconds: float
+    review: Optional[Dict[str, Any]] = Field(None, description="Domande rimaste, filtri e posto: li decide la web app")
+    accepted: bool = Field(True, description="false: un'altra pagina era più avanti, qui c'è la sua versione")
+
+
+class SharedReviewSave(BaseModel):
+    client: str = Field(min_length=1, max_length=64)
+    base: int = Field(ge=0, description="La versione da cui parte la pagina")
+    review: Optional[Dict[str, Any]] = Field(None, description="null: ripasso chiuso")
+
+
 class DailyQuestionSearch(BaseModel):
     enabled: bool = Field(description="Ripasso giornaliero acceso: da spento nessuna domanda è in scadenza")
     done_today: int = Field(0, description="Domande in scadenza a cui si è già risposto oggi, in tutte le lezioni")
