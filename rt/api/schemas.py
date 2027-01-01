@@ -761,7 +761,34 @@ class StudyProgress(StudyStatusUpdate):
 SuggestedQuestionType = str
 
 
+class BoardView(BaseModel):
+    """Riquadro della lavagna, in coordinate del foglio."""
+    x: float
+    y: float
+    width: float = Field(gt=0)
+    height: float = Field(gt=0)
+
+
+class StampPlace(BaseModel):
+    unit_id: str = Field(max_length=100)
+    offset: int = Field(ge=0, description="Punto del testo dell'unità, in caratteri del sorgente")
+    before: str = Field("", max_length=400, description="Testo subito prima del punto: lo ritrova se l'unità cambia")
+    after: str = Field("", max_length=400, description="Testo subito dopo il punto")
+    side: Literal["left", "right"]
+    width: int = Field(ge=40, le=4000, description="Larghezza nel testo, in pixel")
+    height: int = Field(ge=40, le=4000)
+    out: int = Field(0, ge=0, le=4000, description="Quanto sporge nel margine, in pixel")
+    view: BoardView
+
+
+class Stamp(StampPlace):
+    id: str
+    image: str = Field(description="Nome in assets/images (versione chiara)")
+    dark: str = Field(description="Versione scura, da GET /board/files/{dark}")
+
+
 class StudyUnit(BaseModel):
+    stamps: List[Stamp] = Field(default_factory=list, description="Stampe della lavagna lasciate nel testo; non sono in immagini_sezione")
     immagini_sezione: List[str] = Field(default_factory=list)
     immagini_sezione_macro: List[str] = Field(default_factory=list)
     start_formatted: Optional[str] = None

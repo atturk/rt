@@ -2797,6 +2797,42 @@ export interface paths {
         patch: operations["patch_source_api_v1_lessons__lesson_id__sources__sid__patch"];
         trace?: never;
     };
+    "/api/v1/lessons/{lesson_id}/stamps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lascia nel testo dell'unità un'immagine di quello che si vede della lavagna */
+        post: operations["add_stamp_api_v1_lessons__lesson_id__stamps_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lessons/{lesson_id}/stamps/{stamp_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Disegni di una stampa, com'erano */
+        get: operations["get_stamp_api_v1_lessons__lesson_id__stamps__stamp_id__get"];
+        /** Sostituisce una stampa */
+        put: operations["replace_stamp_api_v1_lessons__lesson_id__stamps__stamp_id__put"];
+        post?: never;
+        /** Toglie una stampa dal testo e dai media */
+        delete: operations["delete_stamp_api_v1_lessons__lesson_id__stamps__stamp_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lessons/{lesson_id}/study": {
         parameters: {
             query?: never;
@@ -5136,6 +5172,20 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * BoardView
+         * @description Riquadro della lavagna, in coordinate del foglio.
+         */
+        BoardView: {
+            /** Height */
+            height: number;
+            /** Width */
+            width: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
         /** Body_add_images_api_v1_lessons__lesson_id__images_post */
         Body_add_images_api_v1_lessons__lesson_id__images_post: {
             /**
@@ -5159,6 +5209,18 @@ export interface components {
              * @description Nomi o hash delle immagini selezionate da collocare
              */
             selected_images?: string[] | null;
+        };
+        /** Body_add_stamp_api_v1_lessons__lesson_id__stamps_post */
+        Body_add_stamp_api_v1_lessons__lesson_id__stamps_post: {
+            /** Dark */
+            dark: string;
+            /**
+             * Data
+             * @description StampInput in JSON
+             */
+            data: string;
+            /** Light */
+            light: string;
         };
         /** Body_answer_voice_api_v1_lessons__lesson_id__recall_answer_voice_post */
         Body_answer_voice_api_v1_lessons__lesson_id__recall_answer_voice_post: {
@@ -5342,6 +5404,18 @@ export interface components {
         Body_put_board_file_api_v1_lessons__lesson_id__board_files__file_id__put: {
             /** File */
             file: string;
+        };
+        /** Body_replace_stamp_api_v1_lessons__lesson_id__stamps__stamp_id__put */
+        Body_replace_stamp_api_v1_lessons__lesson_id__stamps__stamp_id__put: {
+            /** Dark */
+            dark: string;
+            /**
+             * Data
+             * @description StampInput in JSON
+             */
+            data: string;
+            /** Light */
+            light: string;
         };
         /** Body_slides_preview_api_v1_archive_slides_preview_post */
         Body_slides_preview_api_v1_archive_slides_preview_post: {
@@ -10549,6 +10623,66 @@ export interface components {
              */
             unplaced: components["schemas"]["UnplacedMaterial"][];
         };
+        /** Stamp */
+        Stamp: {
+            /**
+             * After
+             * @description Testo subito dopo il punto
+             * @default
+             */
+            after: string;
+            /**
+             * Before
+             * @description Testo subito prima del punto: lo ritrova se l'unità cambia
+             * @default
+             */
+            before: string;
+            /**
+             * Dark
+             * @description Versione scura, da GET /board/files/{dark}
+             */
+            dark: string;
+            /** Height */
+            height: number;
+            /** Id */
+            id: string;
+            /**
+             * Image
+             * @description Nome in assets/images (versione chiara)
+             */
+            image: string;
+            /**
+             * Offset
+             * @description Punto del testo dell'unità, in caratteri del sorgente
+             */
+            offset: number;
+            /**
+             * Out
+             * @description Quanto sporge nel margine, in pixel
+             * @default 0
+             */
+            out: number;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "left" | "right";
+            /** Unit Id */
+            unit_id: string;
+            view: components["schemas"]["BoardView"];
+            /**
+             * Width
+             * @description Larghezza nel testo, in pixel
+             */
+            width: number;
+        };
+        /** StampDrawings */
+        StampDrawings: {
+            /** Elements */
+            elements: {
+                [key: string]: unknown;
+            }[];
+        };
         /** StatusUsage */
         StatusUsage: {
             /** Count */
@@ -11234,6 +11368,11 @@ export interface components {
              * @description Totale delle domande da porre sull'unità
              */
             questions: number;
+            /**
+             * Stamps
+             * @description Stampe della lavagna lasciate nel testo; non sono in immagini_sezione
+             */
+            stamps?: components["schemas"]["Stamp"][];
             /**
              * Start
              * @description Inizio dell'unità nell'audio della lezione (secondi)
@@ -24318,6 +24457,287 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Source"];
                 };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_stamp_api_v1_lessons__lesson_id__stamps_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_add_stamp_api_v1_lessons__lesson_id__stamps_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Stamp"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_stamp_api_v1_lessons__lesson_id__stamps__stamp_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+                stamp_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StampDrawings"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    replace_stamp_api_v1_lessons__lesson_id__stamps__stamp_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+                stamp_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_replace_stamp_api_v1_lessons__lesson_id__stamps__stamp_id__put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Stamp"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_stamp_api_v1_lessons__lesson_id__stamps__stamp_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+                stamp_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Autenticazione mancante o non valida */
             401: {

@@ -26,7 +26,7 @@ from rt.storage import fs
 
 LOG = logging.getLogger(__name__)
 STATE_FILE = "assets/images/user_media.json"
-_TEXT_KEYS = ("slide_title", "ocr_text", "visual_elements", "summary_keywords")
+_TEXT_KEYS = ("slide_title", "ocr_text", "visual_elements", "summary_keywords", "contesto")
 _PDF_LABEL = re.compile(r"^pdf:(?P<name>.+)#(?P<page>\d+)$")
 
 _disabled: set = set()
@@ -111,7 +111,8 @@ def media_context_for_unit(lesson_dir: str, unit_id: str, macro_id: str) -> str:
     for h in hashes:
         description = descriptions.get(h) or {}
         text = description_text(description)
-        if not text:
+        # Le stampe della lavagna hanno solo il testo che hanno accanto: c'è già.
+        if not text or str(description.get("source") or "").startswith("lavagna:"):
             continue
         name = description.get("alt_text") or os.path.basename(str(description.get("filename") or h[:12]))
         parts.append(f"[Immagine messa dallo studente in questa parte: {name}]\n{text}")

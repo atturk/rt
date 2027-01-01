@@ -319,6 +319,8 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
         page_num = None
         if s_tag.startswith("editor:"):
             group_name = "Dall'editor"
+        elif s_tag.startswith("lavagna:"):
+            group_name = "Lavagna"
         elif s_tag.startswith("websearch:") or s_tag.startswith("web:"):
             group_name = "Dal web"
         elif s_tag.startswith("pdf:"):

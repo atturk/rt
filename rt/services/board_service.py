@@ -98,7 +98,11 @@ def _drop_unused_files(board: _Board, lesson_dir: str) -> None:
     folder = lesson_path(lesson_dir, BOARD_DIR) if board.elements else None
     if folder is None or not fs.isdir(folder):
         return
-    used = {e.get("fileId") for e in board.elements.values()}
+    from rt.services.stamp_service import used_files
+    stamps = used_files(lesson_dir)
+    if stamps is None:
+        return
+    used = {e.get("fileId") for e in board.elements.values()} | stamps
     for name in fs.listdir(folder):
         path = os.path.join(folder, name)
         try:

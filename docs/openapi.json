@@ -1092,6 +1092,37 @@
         "title": "BoardSummary",
         "type": "object"
       },
+      "BoardView": {
+        "description": "Riquadro della lavagna, in coordinate del foglio.",
+        "properties": {
+          "height": {
+            "exclusiveMinimum": 0.0,
+            "title": "Height",
+            "type": "number"
+          },
+          "width": {
+            "exclusiveMinimum": 0.0,
+            "title": "Width",
+            "type": "number"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "title": "BoardView",
+        "type": "object"
+      },
       "Body_add_images_api_v1_lessons__lesson_id__images_post": {
         "properties": {
           "files": {
@@ -1138,6 +1169,32 @@
           }
         },
         "title": "Body_add_images_api_v1_lessons__lesson_id__images_post",
+        "type": "object"
+      },
+      "Body_add_stamp_api_v1_lessons__lesson_id__stamps_post": {
+        "properties": {
+          "dark": {
+            "contentMediaType": "application/octet-stream",
+            "title": "Dark",
+            "type": "string"
+          },
+          "data": {
+            "description": "StampInput in JSON",
+            "title": "Data",
+            "type": "string"
+          },
+          "light": {
+            "contentMediaType": "application/octet-stream",
+            "title": "Light",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "light",
+          "dark"
+        ],
+        "title": "Body_add_stamp_api_v1_lessons__lesson_id__stamps_post",
         "type": "object"
       },
       "Body_answer_voice_api_v1_lessons__lesson_id__recall_answer_voice_post": {
@@ -1553,6 +1610,32 @@
           "file"
         ],
         "title": "Body_put_board_file_api_v1_lessons__lesson_id__board_files__file_id__put",
+        "type": "object"
+      },
+      "Body_replace_stamp_api_v1_lessons__lesson_id__stamps__stamp_id__put": {
+        "properties": {
+          "dark": {
+            "contentMediaType": "application/octet-stream",
+            "title": "Dark",
+            "type": "string"
+          },
+          "data": {
+            "description": "StampInput in JSON",
+            "title": "Data",
+            "type": "string"
+          },
+          "light": {
+            "contentMediaType": "application/octet-stream",
+            "title": "Light",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "light",
+          "dark"
+        ],
+        "title": "Body_replace_stamp_api_v1_lessons__lesson_id__stamps__stamp_id__put",
         "type": "object"
       },
       "Body_slides_preview_api_v1_archive_slides_preview_post": {
@@ -13969,6 +14052,111 @@
         "title": "SourcesView",
         "type": "object"
       },
+      "Stamp": {
+        "properties": {
+          "after": {
+            "default": "",
+            "description": "Testo subito dopo il punto",
+            "maxLength": 400,
+            "title": "After",
+            "type": "string"
+          },
+          "before": {
+            "default": "",
+            "description": "Testo subito prima del punto: lo ritrova se l'unità cambia",
+            "maxLength": 400,
+            "title": "Before",
+            "type": "string"
+          },
+          "dark": {
+            "description": "Versione scura, da GET /board/files/{dark}",
+            "title": "Dark",
+            "type": "string"
+          },
+          "height": {
+            "maximum": 4000.0,
+            "minimum": 40.0,
+            "title": "Height",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "image": {
+            "description": "Nome in assets/images (versione chiara)",
+            "title": "Image",
+            "type": "string"
+          },
+          "offset": {
+            "description": "Punto del testo dell'unità, in caratteri del sorgente",
+            "minimum": 0.0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "out": {
+            "default": 0,
+            "description": "Quanto sporge nel margine, in pixel",
+            "maximum": 4000.0,
+            "minimum": 0.0,
+            "title": "Out",
+            "type": "integer"
+          },
+          "side": {
+            "enum": [
+              "left",
+              "right"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "unit_id": {
+            "maxLength": 100,
+            "title": "Unit Id",
+            "type": "string"
+          },
+          "view": {
+            "$ref": "#/components/schemas/BoardView"
+          },
+          "width": {
+            "description": "Larghezza nel testo, in pixel",
+            "maximum": 4000.0,
+            "minimum": 40.0,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unit_id",
+          "offset",
+          "side",
+          "width",
+          "height",
+          "view",
+          "id",
+          "image",
+          "dark"
+        ],
+        "title": "Stamp",
+        "type": "object"
+      },
+      "StampDrawings": {
+        "properties": {
+          "elements": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Elements",
+            "type": "array"
+          }
+        },
+        "required": [
+          "elements"
+        ],
+        "title": "StampDrawings",
+        "type": "object"
+      },
       "StatusUsage": {
         "properties": {
           "count": {
@@ -15565,6 +15753,14 @@
             "description": "Totale delle domande da porre sull'unità",
             "title": "Questions",
             "type": "integer"
+          },
+          "stamps": {
+            "description": "Stampe della lavagna lasciate nel testo; non sono in immagini_sezione",
+            "items": {
+              "$ref": "#/components/schemas/Stamp"
+            },
+            "title": "Stamps",
+            "type": "array"
           },
           "start": {
             "anyOf": [
@@ -34213,6 +34409,404 @@
         "summary": "Patch Source",
         "tags": [
           "lezioni"
+        ]
+      }
+    },
+    "/api/v1/lessons/{lesson_id}/stamps": {
+      "post": {
+        "operationId": "add_stamp_api_v1_lessons__lesson_id__stamps_post",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_add_stamp_api_v1_lessons__lesson_id__stamps_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stamp"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lascia nel testo dell'unità un'immagine di quello che si vede della lavagna",
+        "tags": [
+          "lavagna"
+        ]
+      }
+    },
+    "/api/v1/lessons/{lesson_id}/stamps/{stamp_id}": {
+      "delete": {
+        "operationId": "delete_stamp_api_v1_lessons__lesson_id__stamps__stamp_id__delete",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "stamp_id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Stamp Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Toglie una stampa dal testo e dai media",
+        "tags": [
+          "lavagna"
+        ]
+      },
+      "get": {
+        "operationId": "get_stamp_api_v1_lessons__lesson_id__stamps__stamp_id__get",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "stamp_id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Stamp Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StampDrawings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Disegni di una stampa, com'erano",
+        "tags": [
+          "lavagna"
+        ]
+      },
+      "put": {
+        "operationId": "replace_stamp_api_v1_lessons__lesson_id__stamps__stamp_id__put",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "stamp_id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Stamp Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_replace_stamp_api_v1_lessons__lesson_id__stamps__stamp_id__put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stamp"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sostituisce una stampa",
+        "tags": [
+          "lavagna"
         ]
       }
     },

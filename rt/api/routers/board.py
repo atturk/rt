@@ -5,13 +5,15 @@ import time
 from datetime import datetime
 from typing import Annotated, Any, AsyncIterator, Dict, List, Optional
 
-from fastapi import APIRouter, File, Path, Query, Request, Response, UploadFile
+from fastapi import APIRouter, File, Form, Path, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from rt.api.deps import Actor, LessonDir
-from rt.services import board_service
+from rt.api.errors import ApiError
+from rt.api.schemas import Stamp, StampPlace
+from rt.services import board_service, stamp_service
 
 router = APIRouter(tags=["lavagna"])
 # Il dispositivo si accorge che il computer non risponde quando i ping mancano (sync.ts, SILENCE_MS).
@@ -112,3 +114,52 @@ async def stream_board(lesson_id: int, lesson_dir: LessonDir, request: Request, 
                        client: str = Query(min_length=1, max_length=64)):
     return StreamingResponse(board_stream(lesson_id, lesson_dir, client, request), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---- Stampe: una vista della lavagna lasciata nel testo dell'unità
+
+class StampInput(StampPlace):
+    elements: List[Dict[str, Any]] = Field(default_factory=list, max_length=board_service.MAX_ELEMENTS,
+                                           description="Copia dei disegni inquadrati")
+
+
+class StampDrawings(BaseModel):
+    elements: List[Dict[str, Any]]
+
+
+async def _save_stamp(lesson_id: int, lesson_dir: str, data: str, light: UploadFile, dark: UploadFile, stamp_id: Optional[str] = None):
+    from rt.services.editor_media_service import MAX_IMAGE_BYTES
+    try:
+        place = StampInput.model_validate_json(data)
+    except ValidationError:
+        raise ApiError(422, "stamp_invalid", "Stampa non valida.") from None
+    try:
+        images = [await f.read(MAX_IMAGE_BYTES + 1) for f in (light, dark)]
+    finally:
+        await light.close()
+        await dark.close()
+    return await run_in_threadpool(stamp_service.save, lesson_id, lesson_dir, place.model_dump(), *images, stamp_id)
+
+
+@router.post("/lessons/{lesson_id}/stamps", response_model=Stamp, status_code=201,
+             summary="Lascia nel testo dell'unità un'immagine di quello che si vede della lavagna")
+async def add_stamp(lesson_id: int, lesson_dir: LessonDir, _actor: Actor, data: str = Form(description="StampInput in JSON"),
+                    light: UploadFile = File(...), dark: UploadFile = File(...)):
+    return await _save_stamp(lesson_id, lesson_dir, data, light, dark)
+
+
+@router.put("/lessons/{lesson_id}/stamps/{stamp_id}", response_model=Stamp, summary="Sostituisce una stampa")
+async def replace_stamp(lesson_id: int, stamp_id: FileId, lesson_dir: LessonDir, _actor: Actor, data: str = Form(description="StampInput in JSON"),
+                        light: UploadFile = File(...), dark: UploadFile = File(...)):
+    return await _save_stamp(lesson_id, lesson_dir, data, light, dark, stamp_id)
+
+
+@router.get("/lessons/{lesson_id}/stamps/{stamp_id}", response_model=StampDrawings, summary="Disegni di una stampa, com'erano")
+def get_stamp(lesson_id: int, stamp_id: FileId, lesson_dir: LessonDir, _actor: Actor):
+    return stamp_service.read(lesson_dir, stamp_id)
+
+
+@router.delete("/lessons/{lesson_id}/stamps/{stamp_id}", status_code=204, summary="Toglie una stampa dal testo e dai media")
+def delete_stamp(lesson_id: int, stamp_id: FileId, lesson_dir: LessonDir, _actor: Actor):
+    stamp_service.delete(lesson_id, lesson_dir, stamp_id)
+    return Response(status_code=204)

@@ -50,10 +50,15 @@ def study_units(lesson_dir: str) -> List[Dict[str, Any]]:
     by_unit = doc_images.by_unit
     by_macro = doc_images.by_macro
     edits = load_document_edits(lesson_dir)
+    from rt.services.stamp_service import by_unit as stamps_by_unit
+    stamps = stamps_by_unit(lesson_dir)
     out = []
     for u in draft.units:
         s = sections.get(u.unit_id, {})
-        unit_imgs = list(by_unit.get(u.unit_id, []))
+        # Le stampe della lavagna lo Studio le mette nel punto del testo in cui sono state lasciate.
+        unit_stamps = stamps.get(u.unit_id, [])
+        stamp_names = {s["image"] for s in unit_stamps}
+        unit_imgs = [img for img in by_unit.get(u.unit_id, []) if os.path.basename(img["filename"]) not in stamp_names]
         inline_names = set(_INLINE_IMAGE_RE.findall(u.content or ""))
         seen_names = {os.path.basename(img["filename"]) for img in unit_imgs} | inline_names
         macro_id = u.unit_id.split(".", 1)[0] if "." in u.unit_id else None
@@ -72,6 +77,7 @@ def study_units(lesson_dir: str) -> List[Dict[str, Any]]:
             "immagini_sezione": immagini_sezione,
             "immagini_sezione_macro": immagini_sezione_macro,
             "start_formatted": s.get("start_formatted"),
+            "stamps": unit_stamps,
             "id": u.unit_id,
             "title": unit_title(edits, u.unit_id, u.title),
             "content": section_markdown + "\n\n" + u.content if section_markdown else u.content,
@@ -101,7 +107,7 @@ def study_lesson(lesson_id: int, lesson_dir: str) -> Dict[str, Any]:
     if ready:
         concepts = _unit_key_concepts(lesson_dir)
         for unit in study_units(lesson_dir):
-            units.append({**{k: unit[k] for k in ("id", "title", "start", "end", "pending", "immagini_sezione", "immagini_sezione_macro", "start_formatted")},
+            units.append({**{k: unit[k] for k in ("id", "title", "start", "end", "pending", "immagini_sezione", "immagini_sezione_macro", "start_formatted", "stamps")},
                           "suggested_qtype": suggested.get(unit["id"]),
                           "html": md.render(unit["content"]), "markdown": unit["content"], "questions": sum(unit["pending"].values()),
                           "key_concepts": concepts.get(unit["id"], []),

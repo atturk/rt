@@ -185,3 +185,84 @@ def test_list_only_boards_with_content(api_client, lesson):
     api_client.post(url, json={"elements": [el("a", 2, isDeleted=True), el("i", 2, type="image", isDeleted=True)]})
     restart()
     assert api_client.get("/api/v1/boards").json() == []  # svuotata
+
+
+# ---- Stampe nel testo
+
+def _stamp(**extra):
+    place = {"unit_id": "1.1", "offset": 12, "before": "prima del punto ", "after": "dopo il punto", "side": "right", "width": 300,
+             "height": 200, "out": 20, "view": {"x": 0, "y": 0, "width": 600, "height": 400},
+             "elements": [el("img", fileId="foto", type="image"), el("a")]} | extra
+    return {"data": {"data": json.dumps(place)}, "files": {"light": ("l.png", mock_png("stampa"), "image/png"), "dark": ("d.png", mock_png("stampa"), "image/png")}}
+
+
+@pytest.mark.parametrize("lesson", ["cartella"], indirect=True)
+def test_stamps_are_unit_media_and_keep_their_place(api_client, lesson):
+    path, lid = lesson
+    run_mock_pipeline(path)
+    base = f"/api/v1/lessons/{lid}"
+    unit = lambda: next(u for u in api_client.get(f"{base}/study").json()["units"] if u["id"] == "1.1")  # noqa: E731
+    before = unit()
+    made = [api_client.post(f"{base}/stamps", **_stamp()) for _ in range(2)]
+    assert [r.status_code for r in made] == [201, 201], made[0].text
+    first, second = (r.json() for r in made)
+    assert first["image"] != second["image"]  # stessa vista, due immagini
+
+    now = unit()
+    assert [s["id"] for s in now["stamps"]] == [first["id"], second["id"]]
+    assert (now["stamps"][0]["offset"], now["stamps"][0]["side"], now["stamps"][0]["view"]["width"]) == (12, "right", 600)
+    # Nello Studio non compare due volte; nella lezione, e quindi nel PDF, è un media dell'unità.
+    assert now["html"] == before["html"] and now["immagini_sezione"] == before["immagini_sezione"]
+    images = {i["name"]: i for i in api_client.get(f"{base}/images").json()["images"]}
+    assert images[first["image"]]["units"] == ["1.1"] and images[first["image"]]["source_name"] == "Lavagna"
+    assert api_client.get(f"{base}/board/files/{first['dark']}").status_code == 200
+    assert [e["id"] for e in api_client.get(f"{base}/stamps/{first['id']}").json()["elements"]] == ["img", "a"]
+
+    # Il testo accanto serve solo a ritrovare il posto: niente descrizione a pagamento né contesto per l'IA.
+    from rt.pipeline import unit_media
+    assert unit_media.describe_missing(path, force_mock=True) == 0
+    assert "punto" not in unit_media.media_context_for_unit(path, "1.1", "1")
+
+    changed = api_client.put(f"{base}/stamps/{first['id']}", **_stamp(side="left", offset=40)).json()
+    assert changed["id"] == first["id"] and changed["image"] != first["image"]
+    assert [(s["id"], s["side"]) for s in unit()["stamps"]] == [(first["id"], "left"), (second["id"], "right")]
+    names = {i["name"] for i in api_client.get(f"{base}/images").json()["images"]}
+    assert first["image"] not in names and changed["image"] in names
+
+    assert api_client.delete(f"{base}/stamps/{first['id']}").status_code == 204
+    assert api_client.delete(f"{base}/stamps/{first['id']}").status_code == 404
+    # Eliminata dai media della lezione: sparisce anche dal testo.
+    assert api_client.post(f"{base}/media/delete", json={"names": [second["image"]], "image_names": [second["image"]]}).status_code == 200
+    assert unit()["stamps"] == []
+    assert unit()["html"] == before["html"]
+
+
+@pytest.mark.parametrize("lesson", ["cartella"], indirect=True)
+def test_stamps_refuse_bad_input(api_client, lesson):
+    path, lid = lesson
+    run_mock_pipeline(path)
+    url = f"/api/v1/lessons/{lid}/stamps"
+    assert api_client.post(url, **_stamp(unit_id="9.9")).status_code == 404
+    assert api_client.post(url, **_stamp(side="sopra")).status_code == 422
+    assert api_client.post(url, **_stamp(elements=[{"id": "x"}])).status_code == 422
+    bad = _stamp()
+    bad["files"]["dark"] = ("d.png", b"no", "image/png")
+    assert api_client.post(url, **bad).status_code == 422
+
+
+@pytest.mark.parametrize("lesson", ["cartella"], indirect=True)
+def test_board_cleanup_keeps_files_used_by_stamps(api_client, lesson):
+    path, lid = lesson
+    run_mock_pipeline(path)
+    base = f"/api/v1/lessons/{lid}"
+    for name in ("foto", "persa"):
+        assert api_client.put(f"{base}/board/files/{name}", files={"file": ("a.png", mock_png("stampa"), "image/png")}).status_code == 204
+    stamp = api_client.post(f"{base}/stamps", **_stamp()).json()
+    api_client.post(f"{base}/board", json={"elements": [el("a")]})
+    restart()
+    board_service.UNUSED_FILE_SECONDS, keep = -1, board_service.UNUSED_FILE_SECONDS
+    try:
+        api_client.get(f"{base}/board")
+    finally:
+        board_service.UNUSED_FILE_SECONDS = keep
+    assert [api_client.get(f"{base}/board/files/{f}").status_code for f in ("foto", "persa", stamp["dark"])] == [200, 404, 200]

@@ -65,6 +65,7 @@ _STATE_ENTRIES: Set[str] = {
     "transcript.json",  # nome legacy, vedi find_raw_transcript_source
     "lavagna.json",
     "lavagna",  # sottocartella con le immagini della lavagna
+    "stampe.json",
     "recall_audio_clips",  # sottocartella cache clip audio, non un singolo file
 }
 
