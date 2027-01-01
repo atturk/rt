@@ -52,7 +52,8 @@ export function useRemoveStamp(lessonId: number) {
         if (!response.ok) throw new Error('La stampa non si legge: riprova.')
         return response.blob()
       }
-      const [elements, light, dark] = await Promise.all([stampElements(lessonId, stamp.id), read(stampUrl(lessonId, stamp)), read(darkStampUrl(lessonId, stamp))])
+      const [elements, light] = await Promise.all([stampElements(lessonId, stamp.id), read(stampUrl(lessonId, stamp))])
+      const dark = await read(darkStampUrl(lessonId, stamp)).catch(() => light)
       await unwrap(api.DELETE('/api/v1/lessons/{lesson_id}/stamps/{stamp_id}', { params: path(lessonId, stamp.id) }))
       const { id: _id, image: _image, dark: _dark, ...place } = stamp
       return { data: { ...place, elements }, light, dark }

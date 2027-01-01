@@ -72,7 +72,9 @@ export function Stamps({ root, lessonId, stamps, onOpen, onEdit, onRemove }: { r
       <span className="rt-stamp-frame" style={{ aspectRatio: `${stamp.width} / ${stamp.height}` }}>
         <button type="button" className="rt-stamp-image" aria-label={`Ingrandisci: ${STAMP_ALT}`} disabled={!onOpen} onClick={() => onOpen?.(src)}>
           <img src={src} alt={STAMP_ALT} loading="lazy" className="rt-stamp-light" />
-          <img src={darkStampUrl(lessonId, stamp)} alt={STAMP_ALT} loading="lazy" className="rt-stamp-dark" />
+          <img src={darkStampUrl(lessonId, stamp)} alt={STAMP_ALT} loading="lazy" className="rt-stamp-dark"
+            // Versione scura persa (una RT più vecchia non la conosce e la pulisce): resta quella chiara.
+            onError={({ currentTarget }) => { if (currentTarget.getAttribute('src') !== src) currentTarget.src = src }} />
         </button>
         {onRemove && <span className="rt-stamp-tools">
           {onEdit && <IconButton label="Modifica" icon={Pencil} className={TOOL} data-testid="stamp-edit" onClick={() => onEdit(stamp)} />}
