@@ -3309,6 +3309,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recall/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ripasso aperto, da riprendere su un altro dispositivo */
+        get: operations["get_shared_review_api_v1_recall_review_get"];
+        /** Salva il ripasso aperto per gli altri dispositivi */
+        put: operations["put_shared_review_api_v1_recall_review_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/recall/subject": {
         parameters: {
             query?: never;
@@ -10483,6 +10501,51 @@ export interface components {
             telegram: components["schemas"]["TelegramSettings"];
             transcription: components["schemas"]["Transcription"];
             worker: components["schemas"]["WorkerSettings"];
+        };
+        /** SharedReview */
+        SharedReview: {
+            /**
+             * Accepted
+             * @description false: un'altra pagina era più avanti, qui c'è la sua versione
+             * @default true
+             */
+            accepted: boolean;
+            /** Age Seconds */
+            age_seconds: number;
+            /**
+             * Client
+             * @description La pagina che l'ha salvato
+             */
+            client: string;
+            /**
+             * Rev
+             * @description Cresce a ogni salvataggio; 0: nessun ripasso salvato
+             */
+            rev: number;
+            /**
+             * Review
+             * @description Domande rimaste, filtri e posto: li decide la web app
+             */
+            review?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** SharedReviewSave */
+        SharedReviewSave: {
+            /**
+             * Base
+             * @description La versione da cui parte la pagina
+             */
+            base: number;
+            /** Client */
+            client: string;
+            /**
+             * Review
+             * @description null: ripasso chiuso
+             */
+            review?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** Source */
         Source: {
@@ -26888,6 +26951,146 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DailyQuestionSearch"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_shared_review_api_v1_recall_review_get: {
+        parameters: {
+            query: {
+                /** @description «pagina», o lezione:unità per il ripasso dello Studio */
+                scope: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedReview"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_shared_review_api_v1_recall_review_put: {
+        parameters: {
+            query: {
+                /** @description «pagina», o lezione:unità per il ripasso dello Studio */
+                scope: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedReviewSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedReview"];
                 };
             };
             /** @description Autenticazione mancante o non valida */

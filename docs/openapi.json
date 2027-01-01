@@ -13517,6 +13517,85 @@
         "title": "Settings",
         "type": "object"
       },
+      "SharedReview": {
+        "properties": {
+          "accepted": {
+            "default": true,
+            "description": "false: un'altra pagina era più avanti, qui c'è la sua versione",
+            "title": "Accepted",
+            "type": "boolean"
+          },
+          "age_seconds": {
+            "title": "Age Seconds",
+            "type": "number"
+          },
+          "client": {
+            "description": "La pagina che l'ha salvato",
+            "title": "Client",
+            "type": "string"
+          },
+          "rev": {
+            "description": "Cresce a ogni salvataggio; 0: nessun ripasso salvato",
+            "title": "Rev",
+            "type": "integer"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Domande rimaste, filtri e posto: li decide la web app",
+            "title": "Review"
+          }
+        },
+        "required": [
+          "rev",
+          "client",
+          "age_seconds"
+        ],
+        "title": "SharedReview",
+        "type": "object"
+      },
+      "SharedReviewSave": {
+        "properties": {
+          "base": {
+            "description": "La versione da cui parte la pagina",
+            "minimum": 0.0,
+            "title": "Base",
+            "type": "integer"
+          },
+          "client": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Client",
+            "type": "string"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: ripasso chiuso",
+            "title": "Review"
+          }
+        },
+        "required": [
+          "client",
+          "base"
+        ],
+        "title": "SharedReviewSave",
+        "type": "object"
+      },
       "Source": {
         "properties": {
           "affidabilita": {
@@ -37873,6 +37952,196 @@
           }
         ],
         "summary": "Domande di tutte le lezioni, con i filtri della pagina Domande",
+        "tags": [
+          "recall"
+        ]
+      }
+    },
+    "/api/v1/recall/review": {
+      "get": {
+        "operationId": "get_shared_review_api_v1_recall_review_get",
+        "parameters": [
+          {
+            "description": "«pagina», o lezione:unità per il ripasso dello Studio",
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "description": "«pagina», o lezione:unità per il ripasso dello Studio",
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedReview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ripasso aperto, da riprendere su un altro dispositivo",
+        "tags": [
+          "recall"
+        ]
+      },
+      "put": {
+        "operationId": "put_shared_review_api_v1_recall_review_put",
+        "parameters": [
+          {
+            "description": "«pagina», o lezione:unità per il ripasso dello Studio",
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "description": "«pagina», o lezione:unità per il ripasso dello Studio",
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedReviewSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedReview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Salva il ripasso aperto per gli altri dispositivi",
         "tags": [
           "recall"
         ]

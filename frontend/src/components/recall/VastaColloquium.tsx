@@ -48,6 +48,7 @@ export function VastaIntermediateThread({
   onWrittenAnswerChange,
   onSubmitWritten,
   onDontKnow,
+  onRecording,
   submitShortcut,
   lessonId,
   resetKey,
@@ -61,6 +62,7 @@ export function VastaIntermediateThread({
   onWrittenAnswerChange: (value: string) => void
   onSubmitWritten: () => void
   onDontKnow: () => void
+  onRecording?: (active: boolean) => void
   submitShortcut: string
   lessonId: number
   resetKey: string
@@ -133,6 +135,7 @@ export function VastaIntermediateThread({
                     onChange={onWrittenAnswerChange}
                     onSubmit={onSubmitWritten}
                     onDontKnow={onDontKnow}
+                    onRecording={onRecording}
                     busy={busy}
                     placeholder="Completa la tua risposta…"
                     ariaLabel="Completa la tua risposta"
