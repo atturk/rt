@@ -8,7 +8,7 @@ it('«Media dell’unità» è spento, e dice perché, se l’unità non ne ha',
   const onScope = vi.fn()
   const board = (count: number) => (
     <QueryClientProvider client={new QueryClient()}>
-      <StudyBoard lessonId={1} unitId="1.1" unitItems={Array.from({ length: count }, (_, i) => ({ src: `/${i}.png`, alt: 'Slide' }))}
+      <StudyBoard lessonId={1} unitId="1.1" unitItems={Array.from({ length: count }, (_, i) => ({ src: `/${i}.png`, alt: 'Slide', docName: 'Slide' }))}
         onSelect={() => undefined} layout="vertical" minimal={false} scope="unit" onScope={onScope}
         onOpenUnit={() => undefined} onCycleLayout={() => undefined} onClose={() => undefined} />
     </QueryClientProvider>
