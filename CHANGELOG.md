@@ -17,6 +17,7 @@
 
 ### Modifiche
 - Installer per Mac più leggero: da 205 a 116 MB, senza download in più.
+- Verifica: aprendo un link a un'unità con segnalazioni aperte l'indirizzo conserva l'unità.
 - Trascrizione su Windows: il motore non manda più dati d'uso a Microsoft.
 - Timer: barra e pulsante vanno dal verde al giallo, all'arancione e al rosso; partito il conto il riquadro si chiude.
 - Zen: la barra del timer non copre più il testo, e aprire la barra in alto non lo muove.
