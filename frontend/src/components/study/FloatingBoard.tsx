@@ -240,7 +240,8 @@ export function FloatingBoard({ ref, lessonId, unitId, root, stamps, editing, on
 
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined' || !frame.current || full) { notify.current.onFar(false); return }
-    const observer = new IntersectionObserver(([entry]) => notify.current.onFar(entry.intersectionRatio < 0.2), { threshold: [0, 0.2, 0.4], rootMargin: `-${Math.round(top())}px 0px 0px` })
+    // Possono arrivarne più insieme: conta l'ultima.
+    const observer = new IntersectionObserver((entries) => notify.current.onFar(entries.at(-1)!.intersectionRatio < 0.2), { threshold: [0, 0.2, 0.4], rootMargin: `-${Math.round(top())}px 0px 0px` })
     observer.observe(frame.current)
     return () => { observer.disconnect(); notify.current.onFar(false) }
   }, [full, top])
