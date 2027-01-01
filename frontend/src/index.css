@@ -1183,8 +1183,6 @@ body:has(.rt-layout:is([data-rsvp], [data-zen])) dialog::backdrop { left: 0; }
 }
 .rt-editor-math-block math { font-size: 1.08em; }
 
-/* La barra laterale lascia la lettura al centro dello spazio disponibile. */
-
 .rt-rsvp-word[data-math] {
   width: 100%;
   max-width: 100%;

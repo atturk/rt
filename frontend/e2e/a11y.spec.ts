@@ -161,7 +161,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.keyboard.press('Escape')
 
     // Pagina Lezioni del design 4.2: gruppi per materia con lo sfondo, il tooltip di un'icona,
-    // selezione con la barra in basso, menu Ordina e popup Nuova lezione.
+    // selezione con la barra in basso, impostazioni e popup Nuova lezione.
     await page.goto('/')
     await page.getByRole('button', { name: 'Per materia' }).click()
     await page.mouse.move(0, 0)
@@ -174,9 +174,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('selection-bar')).toBeVisible()
     await expectNoViolations(page, 'selezione delle lezioni')
     await page.getByRole('button', { name: 'Annulla' }).click()
-    await page.getByRole('button', { name: 'Ordina' }).click()
-    await expect(page.getByRole('menu')).toBeVisible()
-    await expectNoViolations(page, 'menu Ordina')
+    await page.getByTestId('lessons-settings-btn').click()
+    await expect(page.getByTestId('lessons-settings')).toBeVisible()
+    await expectNoViolations(page, "impostazioni dell'elenco")
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Per data' }).click()
     await page.getByRole('button', { name: 'Nuova lezione' }).click()

@@ -80,7 +80,7 @@ Altre cose del testo:
 - **Freccia accanto ai titoli**: chiude e riapre la sezione. Il testo salvato non cambia.
 - **Icone dopo il timecode** (compaiono al passaggio del mouse): **Studia questa unità** e **Mettimi alla prova su questa unità**.
 - **Immagini**: trascina o incolla nel testo un PNG, JPEG o GIF. Un clic su un'immagine la apre grande.
-- **Barra di formattazione**: è spenta; la accendi in **Impostazioni › Editor e scorciatoie**. I tasti sono in [Scorciatoie](/guida/scorciatoie).
+- **Barra di formattazione**: è spenta; la accendi nelle [impostazioni della lezione](#impostazioni-della-lezione). I tasti sono in [Scorciatoie](/guida/scorciatoie).
 
 ## Timecode e audio
 
@@ -110,6 +110,15 @@ Con **⌥** (Alt su Windows) + clic destro ottieni il menu normale del browser.
 ## Pannelli laterali
 
 Si apre un pannello per volta. Lo chiudi con la **×**, con **Esc** o premendo di nuovo la sua icona. Trascina il bordo sinistro per allargarlo. RT ricorda il pannello aperto e la sua larghezza.
+
+## Impostazioni della lezione
+
+:icona-sliders-horizontal: in alto a destra. Cambiano solo come leggi: il testo salvato e il PDF restano uguali.
+
+- **Margini**, **Dimensione**, **Interlinea** e **Font** valgono qui, non nello Studio.
+- **Stato di studio sui titoli**: l'icona dello stato di ogni unità accanto al titolo.
+- **Immagini**: **Intere**, **Ridotte** o **Nascoste**.
+- **Idee nel testo** e **Proposte nel testo**: vedi [Arricchimento](/guida/arricchimento).
 
 ## Correggere una parola nel testo
 

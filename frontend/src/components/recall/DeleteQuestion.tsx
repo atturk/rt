@@ -6,7 +6,7 @@ import { CONFIRM_DELETE_PREFERENCE, usePreference } from '@/lib/preferences'
 
 /**
  * Eliminazione di una o più domande con la stessa conferma ovunque. «Non chiedere più» la spegne:
- * si riaccende in Impostazioni › Domande.
+ * si riaccende dal pannello della pagina Domande.
  */
 export function useConfirmQuestionDelete(): {
   confirmDelete: (count: number, run: () => void) => void

@@ -7,15 +7,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '@/api/client'
 import { PREFERENCES_KEY } from '@/lib/preferences'
 import { getZoom, resetZoom, setZoom } from '@/lib/zoom'
-import { getSavedStudyTextScale } from '@/lib/studyText'
 import { AppearanceSection, OutlineSettingsSection, SpeedSection, SpendLimitSection } from './preferences'
 import { testSettings } from './testSettings'
-
-// In jsdom il canvas non misura: tutti i font risultano installati.
-vi.mock('@/lib/studyText', async importOriginal => ({
-  ...await importOriginal<typeof import('@/lib/studyText')>(),
-  studyFontAvailable: () => true,
-}))
 
 let client: QueryClient
 
@@ -78,60 +71,15 @@ it('evento rt-zoom-change aggiorna il controllo', async () => {
   expect(screen.getByTestId('pref-zoom')).toHaveTextContent('150%')
 })
 
-it('Aspetto: Idee nel testo salva enrichment.idee-nel-testo', async () => {
-  const put = vi.spyOn(api, 'PUT').mockImplementation(((_path: string, { body }: { body: unknown }) =>
-    Promise.resolve({ data: body, response: new Response('{}') })) as never)
+it('Aspetto tiene solo ciò che vale in tutta RT: le impostazioni delle schermate sono nei loro pannelli', () => {
   render(
     <QueryClientProvider client={client}>
       <AppearanceSection settings={testSettings} />
     </QueryClientProvider>,
   )
-  const group = screen.getByRole('radiogroup', { name: 'Idee nel testo' })
-  expect(group).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('radio', { name: 'Riga' }))
-  expect(put).toHaveBeenCalledWith('/api/v1/preferences/{name}', {
-    params: { path: { name: 'enrichment.idee-nel-testo' } },
-    body: 'riga',
-  })
-})
-
-it('Aspetto non ha più la sezione Studio né i colori dell’evidenziatore', () => {
-  render(
-    <QueryClientProvider client={client}>
-      <AppearanceSection settings={testSettings} />
-    </QueryClientProvider>,
-  )
-  expect(screen.queryByText('Studio')).not.toBeInTheDocument()
-  expect(screen.queryByText(/Colori dell.evidenziatore/)).not.toBeInTheDocument()
-  expect(screen.queryByText('Frecce per cambiare unità')).not.toBeInTheDocument()
-})
-
-it('Testo dello Studio: Seravek salva study.text-font e 120% porta la scala a 1,2', async () => {
-  const stored: Record<string, unknown> = {}
-  vi.spyOn(api, 'GET').mockImplementation(((path: string) => Promise.resolve({ data: path === '/api/v1/preferences' ? stored : testSettings, response: new Response('{}') })) as never)
-  const put = vi.spyOn(api, 'PUT').mockImplementation(((_path: string, { params, body }: { params: { path: { name: string } }; body: unknown }) => {
-    stored[params.path.name] = body
-    return Promise.resolve({ data: body, response: new Response('{}') })
-  }) as never)
-  render(
-    <QueryClientProvider client={client}>
-      <AppearanceSection settings={testSettings} />
-    </QueryClientProvider>,
-  )
-  await userEvent.click(screen.getByRole('button', { name: 'Font' }))
-  await userEvent.click(screen.getByRole('menuitemradio', { name: 'Seravek' }))
-  expect(put).toHaveBeenCalledWith('/api/v1/preferences/{name}', { params: { path: { name: 'study.text-font' } }, body: 'seravek' })
-  expect(screen.getByTestId('pref-study-font')).toHaveAttribute('data-value', 'seravek')
-
-  await userEvent.click(screen.getByRole('button', { name: 'Dimensione' }))
-  await userEvent.click(screen.getByRole('menuitemradio', { name: '120%' }))
-  expect(getSavedStudyTextScale()).toBe(1.2)
-  expect(screen.getByTestId('pref-study-scale')).toHaveTextContent('120%')
-
-  const playerSwitch = screen.getByRole('switch', { name: "Il player segue l'unità" })
-  expect(playerSwitch).toHaveAttribute('aria-checked', 'true')
-  await userEvent.click(playerSwitch)
-  expect(put).toHaveBeenCalledWith('/api/v1/preferences/{name}', { params: { path: { name: 'study.player-follows-unit' } }, body: false })
+  const groups = Array.from(document.querySelectorAll('section[id]'), el => el.id)
+  expect(groups).toEqual(['aspetto', 'stati-unita', 'copia', 'pdf', 'file-salvati', 'audio'])
+  for (const name of ['Idee nel testo', 'Font', 'Lettera di fuoco', 'Pausa di base']) expect(screen.queryByText(name)).toBeNull()
 })
 
 it('PDF esportati: logo e QR di RT sono attivi e si spegne salvando pdf.qr-sito', async () => {

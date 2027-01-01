@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { expect, type APIRequestContext } from '@playwright/test'
+import { expect, type APIRequestContext, type Page } from '@playwright/test'
 
 import { test, apiGet, authHeaders, loginViaLink, saveFromPopup, uniqueAudio } from './support'
 
@@ -22,6 +22,14 @@ test.afterEach(async ({ page }) => {
   expect(response.ok()).toBeTruthy()
 })
 
+/** L'ordine sta nel pannello delle impostazioni dell'elenco. */
+async function sortBy(page: Page, option: string) {
+  await page.getByTestId('lessons-settings-btn').click()
+  await page.getByRole('button', { name: 'Ordine', exact: true }).click()
+  await page.getByRole('menuitemradio', { name: option }).click()
+  await page.getByRole('button', { name: 'Chiudi le impostazioni' }).click()
+}
+
 test('a 390 px il titolo è intero, il riepilogo resta nello schermo e i comandi della lezione stanno su una riga', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await loginViaLink(page)
@@ -41,7 +49,7 @@ test('a 390 px il titolo è intero, il riepilogo resta nello schermo e i comandi
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
 
-test('Avanzamento dello studio e ordinamento anche dal pulsante a ciclo su iPhone', async ({ page }) => {
+test('Avanzamento dello studio e ordinamento dal pannello', async ({ page }) => {
   await loginViaLink(page)
   const [l] = await apiGet<Lesson[]>(page.request, '/lessons?materia=STUDIO')
   const study = await apiGet<{ units: { id: string; status: string }[] }>(page.request, `/lessons/${l.id}/study`)
@@ -60,18 +68,12 @@ test('Avanzamento dello studio e ordinamento anche dal pulsante a ciclo su iPhon
     await expect(row.getByTestId('lesson-study-ring')).toHaveText('')
     await expect(row.getByTestId('lesson-subtitle')).not.toContainText('ignorate')
     await page.getByRole('button', { name: 'Per docente' }).click()
-    await page.getByRole('button', { name: 'Ordina', exact: true }).click()
-    await page.getByRole('menuitemradio', { name: 'Più avanti nello studio' }).click()
+    await sortBy(page, 'Più avanti nello studio')
     await expect(page.getByTestId('lesson-row').first()).toHaveAttribute('data-lesson-id', String(l.id))
     await page.getByRole('button', { name: 'Seleziona', exact: true }).click()
     // In selezione l'anello resta visibile ma non è un link.
     await expect(page.getByTestId('lesson-study-ring')).toHaveCount(1)
     await page.getByTestId('selection-bar').getByRole('button', { name: 'Annulla', exact: true }).click()
-    await page.setViewportSize({ width: 390, height: 844 })
-    const sort = page.getByRole('button', { name: /Ordina: Avanti/ })
-    await expect(sort).toBeVisible()
-    await sort.click()
-    await expect(page.getByRole('button', { name: /Ordina: Indietro/ })).toBeVisible()
   } finally {
     for (const unit of study.units) await page.request.put(`/api/v1/lessons/${l.id}/study/units/${unit.id}`, { headers: authHeaders(), data: { status: unit.status } })
   }
@@ -108,8 +110,7 @@ test('gruppi per data, materia e docente; ordinamento; le scelte restano dopo la
 
   // Ordina: dalla meno recente.
   await page.getByRole('button', { name: 'Per data' }).click()
-  await page.getByRole('button', { name: 'Ordina' }).click()
-  await page.getByRole('menuitemradio', { name: 'Dalla meno recente' }).click()
+  await sortBy(page, 'Dalla meno recente')
   const oldest = [...lessons].sort((a, b) => a.data.localeCompare(b.data))[0]
   await expect(rows.first()).toHaveAttribute('data-lesson-id', String(oldest.id))
 
@@ -117,12 +118,11 @@ test('gruppi per data, materia e docente; ordinamento; le scelte restano dopo la
   await page.reload()
   await expect(page.getByRole('button', { name: 'Per materia' })).toHaveAttribute('aria-pressed', 'true')
   await expect(groups).toHaveCount(subjects.length)
-  await page.getByRole('button', { name: 'Ordina' }).click()
-  await expect(page.getByRole('menuitemradio', { name: 'Dalla meno recente' })).toHaveAttribute('aria-checked', 'true')
-  await page.keyboard.press('Escape')
+  await expect(rows.first()).toBeVisible()
   await page.getByRole('button', { name: 'Per data' }).click()
-  await page.getByRole('button', { name: 'Ordina' }).click()
-  await page.getByRole('menuitemradio', { name: 'Dalla più recente' }).click()
+  await expect(rows.first()).toHaveAttribute('data-lesson-id', String(oldest.id))
+  await sortBy(page, 'Dalla più recente')
+  await expect(rows.first()).not.toHaveAttribute('data-lesson-id', String(oldest.id))
 })
 
 test('clic sulla riga apre la lezione; nessuna icona di azione', async ({ page }) => {

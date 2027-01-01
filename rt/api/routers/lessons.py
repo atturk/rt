@@ -715,6 +715,8 @@ def get_issues(lesson_id: int, lesson_dir: LessonDir, _actor: Actor,
     from rt.core.lesson_paths import lesson_path
     from rt.pipeline.ledger import load_resolved_draft
     from rt.pipeline.rewrite import get_draft_path
+    if not issues:  # Anche prima della trascrizione, quando segments.json non esiste ancora.
+        return {"pending": 0, "total": 0, "review_complete": True, "items": []}
     segments = load_segments_json(lesson_path(lesson_dir, "segments.json"))
     missing = set()
     draft = load_resolved_draft(lesson_dir, missing_decisions=missing) if fs.isfile(get_draft_path(lesson_dir)) else None

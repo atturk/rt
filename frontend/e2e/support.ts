@@ -264,7 +264,7 @@ export async function reviewLesson(page: Page, lessonId: number, type?: 'Quiz' |
 }
 
 export async function filterReview(page: Page, type: 'Quiz' | 'Mirata' | 'Vasta') {
-  await page.getByRole('button', { name: 'Apri filtri' }).click()
+  await page.getByRole('button', { name: 'Filtri e impostazioni' }).click()
   await page.getByTestId('question-filter-types').click()
   await page.getByRole('listbox', { name: 'Tipo di domanda' }).getByRole('option', { name: new RegExp(`^${type}`) }).click()
   await page.keyboard.press('Escape')

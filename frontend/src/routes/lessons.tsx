@@ -21,7 +21,8 @@ import { LessonsSettingsPanel } from '@/components/lessons/LessonsSettings'
 import { useStudyStatuses } from '@/components/lessons/useStudyStatuses'
 import { lessonFinished } from '@/lib/studyOverview'
 import { WelcomeBox } from '@/components/lessons/WelcomeBox'
-import { LessonSettingsPanel, useLessonTextProps } from '@/components/lesson/LessonSettings'
+import { LessonSettingsPanel } from '@/components/lesson/LessonSettings'
+import { useLessonTextProps } from '@/components/lesson/lessonView'
 import { PageHeader } from '@/components/shell/PageHeader'
 import { ScreenSettingsButton } from '@/components/shell/ScreenSettings'
 import { useScreenPanel } from '@/lib/screenPanel'
@@ -731,7 +732,7 @@ function LessonHeaderActions({ lesson: l, panel, onToggle, saveStatus, settingsO
   }
   useLessonKeys(l.id, a.recall.available, onToggle)
   return (
-    <div className="relative flex flex-wrap items-center gap-0.5 max-md:gap-0" data-testid="lesson-actions">
+    <div className="relative flex flex-wrap items-center gap-0.5 max-md:gap-0 max-md:[&_:is(a,button)]:w-[38px] max-md:[&_:is(a,button)]:min-w-[38px]" data-testid="lesson-actions">
       <SaveStatusIndicator status={saveStatus} />
       <IconButton label="Domande" shortcut="D" icon={Brain} active={panel === 'domande'} aria-expanded={panel === 'domande'} aria-controls={PANEL_ID} onClick={() => onToggle('domande')} />
       <IconLink label="Studio" shortcut="S" icon={BookOpen} to={`/studio/lezione/${l.id}`} unavailable={reason(a.recall)} />

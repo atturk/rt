@@ -26,7 +26,7 @@ import { LightweightSession, RecallSessionContent, RecallSessionHeader } from '.
 import { QuestionSettings } from './QuestionSettings'
 import { ScreenSettings, ScreenSettingsButton } from '@/components/shell/ScreenSettings'
 import { useReviewOptions } from '@/lib/reviewPrefs'
-import { SCREEN_PANEL_PARAM } from '@/lib/screenPanel'
+import { SCREEN_PANEL_PARAM, revealFoundSetting } from '@/lib/screenPanel'
 import { QuestionFiltersContent, QuestionReviewButton, QuestionSelectionBar } from './QuestionFilters'
 import { QuestionResults, QuestionsSkeleton } from './QuestionResults'
 
@@ -98,6 +98,7 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
   const [opened, setOpened] = useState<{ filters: QuestionFilters; selected: string[] | null; rule: string } | null>(
     () => (preset.kind === 'lessons' && preset.answers) || (!unit && searchParams.has(SCREEN_PANEL_PARAM)) ? { filters, selected, rule: reviewRule } : null)
   const filtersOpen = opened !== null
+  useEffect(() => { if (searchParams.has(SCREEN_PANEL_PARAM)) revealFoundSetting(location.state) }, []) // oxlint-disable-line react-hooks/exhaustive-deps
   const [turn, setTurn] = useState(0)
   const [evaluationLocked, setEvaluationLocked] = useState(false)
   const [answerComplete, setAnswerComplete] = useState(false)

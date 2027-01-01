@@ -8,7 +8,7 @@ import { ConfirmDialog } from '@/components/ui/dialog'
 import { IconButton } from '@/components/ui/icon-button'
 import { Input } from '@/components/ui/input'
 import { usePreference } from '@/lib/preferences'
-import { SettingsGroup, SettingsPage, SettingsRow, SettingsSwitch } from './ui'
+import { SettingsGroup, SettingsPage, SettingsRow } from './ui'
 
 const DEFAULT_SHORTCUTS: ShortcutPreferences = {}
 
@@ -26,7 +26,6 @@ function recordedKey(event: KeyboardEvent): string | null {
 type Conflict = { command: EditorCommand; other: EditorCommand; key: string; previous: string | null }
 
 export function EditorShortcutsSection() {
-  const [toolbar, saveToolbar] = usePreference('editor.toolbar', false)
   const [preferences, save] = usePreference<ShortcutPreferences>('editor.shortcuts', DEFAULT_SHORTCUTS)
   const [search, setSearch] = useState('')
   const [recording, setRecording] = useState<string | null>(null)
@@ -59,27 +58,16 @@ export function EditorShortcutsSection() {
   }
   return (
     <SettingsPage
-      title="Editor e scorciatoie"
-      description="Barra di formattazione e combinazioni da tastiera dell’editor."
+      title="Scorciatoie"
+      description="Combinazioni da tastiera dell’editor e dello Studio."
     >
-      <SettingsGroup title="Editor">
-        <SettingsSwitch
-          id="editor-toolbar"
-          label="Barra di formattazione"
-          info="Mostra la barra rapida sopra il testo delle lezioni per grassetto, corsivo, liste e link."
-          checked={toolbar}
-          onChange={saveToolbar}
-        />
-        <div className="px-4 py-3">
-          <Input
-            type="search"
-            aria-label="Cerca comando o combinazione"
-            placeholder="Cerca comando o combinazione"
-            value={search}
-            onChange={e => { setSearch(e.target.value); setRecording(null) }}
-          />
-        </div>
-      </SettingsGroup>
+      <Input
+        type="search"
+        aria-label="Cerca comando o combinazione"
+        placeholder="Cerca comando o combinazione"
+        value={search}
+        onChange={e => { setSearch(e.target.value); setRecording(null) }}
+      />
       {message && <Alert tone="warning">{message}</Alert>}
       {groups.map(group => (
         <SettingsGroup key={group} id={`scorciatoie-${group.toLowerCase()}`} title={group}>

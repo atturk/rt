@@ -21,7 +21,7 @@ Non spostare né rinominare i file a mano: le lezioni stanno nel database, non i
 | --- | --- | --- | --- |
 | `.rt` | Una lezione: fonti, testi, scaletta e immagini. Con **Includi lo stato di studio** anche lo stato delle unità | Elenco delle lezioni › seleziona › **Esporta lezioni (.rt)** | Trascinalo sulla finestra o aprilo con un doppio clic: si apre **Nuova lezione** con **Importa** |
 | `.rtdb` | Tutta la collezione: lezioni, database, calendario e impostazioni, **senza le chiavi** | **Impostazioni › Avanzate › Esporta tutto** | Doppio clic, oppure **Impostazioni › Avanzate › Importa** |
-| `.rtcal` | L'orario settimanale | **Impostazioni › Materie e calendario** | Doppio clic: si apre l'anteprima dell'orario |
+| `.rtcal` | L'orario settimanale | **Calendario**, nelle impostazioni in alto a destra | Doppio clic: si apre l'anteprima dell'orario |
 
 Con più lezioni selezionate, **Esporta lezioni (.rt)** salva un `.zip` con un `.rt` per ogni lezione.
 Per importare un `.rt` e per scegliere cosa fare con una lezione che hai già, vedi [Lezioni](/guida/lezioni).

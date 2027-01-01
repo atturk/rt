@@ -116,7 +116,7 @@ def _open(question: RecallQuestion, now: datetime, bank: RecallBank, lesson_dir:
 
 def _require_enabled(settings: SettingRepository) -> None:
     if settings.get(_ENABLED_KEY, True) is False:
-        raise Conflict("daily_review_disabled", "Il ripasso giornaliero è disattivato. Attivalo in Impostazioni › Domande.")
+        raise Conflict("daily_review_disabled", "Il ripasso giornaliero è disattivato. Attivalo dalle impostazioni della pagina Domande.")
 
 
 def daily_review(materia: str | None = None) -> dict:

@@ -5,7 +5,7 @@ import { planKeys } from '@/api/studySessions'
 import { PAUSE_EVENT, playPauseEnd, rememberPause, runningPause } from '@/lib/pauseAlarm'
 import { usePreference } from '@/lib/preferences'
 
-/** Suono di fine pausa in qualunque pagina di RT (Impostazioni › Studio › Sessioni e pause). */
+/** Suono di fine pausa in qualunque pagina di RT (pannello dello Studio). */
 export function PauseAlarm() {
   const [sound] = usePreference('study.pausa-suono', true)
   const [pause, setPause] = useState(runningPause)

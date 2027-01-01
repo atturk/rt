@@ -156,15 +156,16 @@ test('Documento con revisione non aggiornata: gli avvisi restano e il documento 
 
 test('intestazione: Domande, Studio, Arricchimento, Verifica, Dettagli ed Esporta sempre nello stesso posto, non disponibili con il motivo', async ({ page }) => {
   await loginViaLink(page)
-  const labels = ['Domande', 'Studio', 'Arricchimento', 'Verifica', 'Dettagli', 'Esporta']
+  const labels = ['Domande', 'Studio', 'Arricchimento', 'Verifica', 'Dettagli', 'Esporta', 'Impostazioni della lezione']
   const actions = page.getByTestId('lesson-actions')
 
   // Lezione senza rielaborazione: le icone ci sono; Recall, Studio e i download non disponibili, con il motivo
   const setupOnly = await lessonId(page, 'FISIOLOGIA')
   await page.goto(`/lezioni/${setupOnly}`)
   // Nome accessibile = testo del suggerimento, nello stesso ordine del design.
-  await expect(actions.locator('a, button')).toHaveCount(6)
-  expect(await actions.locator('a, button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(labels)
+  await expect(actions.locator('a, button')).toHaveCount(labels.length)
+  // «Dettagli» aggiunge «fonti nuove» appena arrivano le fonti: dipende da quanto è veloce la macchina.
+  expect(await actions.locator('a, button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')?.replace(' · fonti nuove', '')))).toEqual(labels)
   await expect(actions.getByRole('button', { name: 'Studio' })).toHaveAttribute('aria-disabled', 'true')
   await actions.getByRole('button', { name: 'Studio' }).hover()
   await expect(page.getByRole('tooltip')).toContainText(/rielaborazione/)

@@ -2,7 +2,7 @@
 
 Un foglio senza bordi per ogni lezione: ci scrivi, disegni e metti le immagini mentre studi. Si apre dallo [Studio](/guida/studio), dal pannello [Arricchimento](/guida/arricchimento) o da un tablet o telefono.
 
-Nello Studio premi **⇧M**, poi **Lavagna** nella barra del riquadro. RT ricorda la scelta: la volta dopo ⇧M la apre subito.
+Nello Studio premi **⇧M**, poi **Lavagna** nella barra del riquadro. RT ricorda la scelta: la volta dopo ⇧M la apre subito. Per aprire sempre la stessa cosa scegli **Vista divisa** nelle [impostazioni dello Studio](/guida/studio#impostazioni-dello-studio).
 
 La lavagna si salva da sola. È la stessa per tutte le unità della lezione.
 

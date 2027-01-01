@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type CSSProperties } from 'react'
+import { useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import type { EditorView } from '@codemirror/view'
 
@@ -7,31 +7,9 @@ import { useStudyLesson } from '@/api/recall'
 import { PanelChoice, PanelSection, PanelSwitch, ScreenSettings, TextRows } from '@/components/shell/ScreenSettings'
 import { resolveStudyStatus, type CustomStudyStatus } from '@/components/study/studyProgress'
 import { usePreference } from '@/lib/preferences'
-import { studyFontStack, useScreenText } from '@/lib/studyText'
+import { useScreenText } from '@/lib/studyText'
 import { setUnitStatuses } from './lessonUnits'
-
-export type LessonImages = 'intere' | 'ridotte' | 'nascoste'
-
-const useLessonMinutes = () => usePreference('lessons.minuto-sotto-titoli', true)
-const useLessonStatuses = () => usePreference('lessons.stato-sui-titoli', false)
-const useLessonImages = () => usePreference<LessonImages>('lessons.immagini', 'intere')
-
-/** Attributi e variabili CSS del documento (index.css, `.rt-lesson-text`) secondo le impostazioni. */
-export function useLessonTextProps() {
-  const text = useScreenText('lezione')
-  const [minutes] = useLessonMinutes()
-  const [images] = useLessonImages()
-  return {
-    wide: text.margins !== null,
-    margins: text.margins === null ? undefined : { '--lesson-margin': `${text.margins}%` } as CSSProperties,
-    document: {
-      className: 'rt-lesson-text',
-      'data-minutes': minutes ? undefined : 'nascosti',
-      'data-images': images === 'intere' ? undefined : images,
-      style: { '--lesson-scale': text.scale, '--lesson-line': text.line, '--lesson-font': studyFontStack(text.font) } as CSSProperties,
-    },
-  }
-}
+import { useLessonImages, useLessonMinutes, useLessonStatuses } from './lessonView'
 
 /** Impostazioni della pagina della lezione: cosa si vede nel testo, arricchimento, modifica e testo. */
 export function LessonSettingsPanel({ onClose }: { onClose: () => void }) {
@@ -54,7 +32,7 @@ export function LessonSettingsPanel({ onClose }: { onClose: () => void }) {
     <PanelSection title="Arricchimento">
       <PanelChoice label="Idee nel testo" value={inline} options={[['segnaposto', 'Segnaposto'], ['riga', 'Riga']]} onChange={setInline}
         info="Come compaiono le idee dell'arricchimento in fondo alle unità" />
-      <PanelChoice label="Proposte nel testo" value={shown} options={[['arricchimento', 'Con Arricchimento'], ['sempre', 'Sempre']]} onChange={setShown}
+      <PanelChoice label="Proposte nel testo" value={shown} options={[['arricchimento', 'Col pannello'], ['sempre', 'Sempre']]} onChange={setShown}
         info="Le idee non ancora generate compaiono in fondo alle unità solo col pannello Arricchimento aperto, oppure sempre" />
     </PanelSection>
     <PanelSection title="Modifica">

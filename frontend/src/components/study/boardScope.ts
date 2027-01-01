@@ -4,11 +4,12 @@ export type BoardScope = 'unit' | 'lesson' | 'board'
 
 const KEY = 'rt-device:studio-riquadro'
 
-/** Cosa mostra il riquadro dello Studio. Chi lavora con la lavagna la ritrova alla lezione dopo. */
+/** Cosa mostra il riquadro dello Studio: resta l'ultima scelta anche riaprendo RT. */
 export function useBoardScope() {
   const [scope, setScope] = useState<BoardScope>(() => {
     try {
-      return localStorage.getItem(KEY) === 'board' ? 'board' : 'unit'
+      const saved = localStorage.getItem(KEY)
+      return saved === 'board' || saved === 'lesson' ? saved : 'unit'
     } catch {
       return 'unit'
     }

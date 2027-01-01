@@ -9,16 +9,23 @@ La lezione d'esempio non compare nell'archivio.
 - **Indietro** (←) torna al pannello **Arricchimento** della lezione da cui sei partito.
 - La ricerca trova il nome del file, il titolo delle lezioni che lo usano e il testo letto dalle pagine.
 - Il menu delle materie parte dalla materia della lezione da cui arrivi. Scegli **Tutte le materie** per vedere tutto.
-- **Raggruppa: lezione / tipo / nessuno**: RT ricorda la scelta.
 - I filtri **Tutti**, **PDF e slide**, **Foto**, **Audio**, **Testo** mostrano quanti file ci sono per tipo. **Non usati** mostra solo i file che nessuna lezione usa.
+- :icona-sliders-horizontal: apre le [impostazioni](#impostazioni-dellarchivio).
 
 ## Elenco dei file
 
 **Da continuare**, in cima, raccoglie i PDF e le presentazioni usati solo fino a una certa pagina, per esempio «Usate pag. 1–5 di 12 · prossima: 6». Compare solo se ogni lezione che usa il file ha un intervallo di pagine.
 
-Con **Raggruppa: lezione**, un file usato da più lezioni compare una volta sola, sotto la lezione più recente, con «anche in N altre». I file mai usati stanno in **Non ancora in una lezione**; quelli aggiunti negli ultimi 7 giorni hanno l'etichetta **Nuovo**.
+Con **Raggruppa per › Lezione**, un file usato da più lezioni compare una volta sola, sotto la lezione più recente, con «anche in N altre». I file mai usati stanno in **Non ancora in una lezione**; quelli aggiunti negli ultimi 7 giorni hanno l'etichetta **Nuovo**.
 
 Due o più foto della stessa lezione diventano una riga sola, «N foto».
+
+## Impostazioni dell'archivio
+
+- **Vista**: **Elenco** o **Griglia**, con miniature **Piccole**, **Medie** o **Grandi**.
+- **Pagine e peso**: il numero di pagine e la dimensione sotto il nome.
+- **Raggruppa per**: lezione, tipo o nessuno. **Ordina per**: data, nome o peso.
+- **Mostra «Da continuare»**: spento, il gruppo in cima non compare.
 
 ## Dettaglio di un file
 
@@ -70,4 +77,4 @@ In un gruppo di foto, seleziona le foto e premi **Elimina**: le foto usate da un
 
 - **Un file che cerchi non compare.** Controlla il menu delle materie: parte dalla materia della lezione da cui sei arrivato. Scegli **Tutte le materie**.
 - **Elimina file è grigio.** Il file è usato da almeno una lezione.
-- **Un PDF non è in Da continuare.** Le lezioni usano già fino all'ultima pagina, oppure almeno una lo usa intero, senza intervallo.
+- **Un PDF non è in Da continuare.** Il gruppo è spento nelle impostazioni. Oppure le lezioni usano già fino all'ultima pagina, oppure almeno una lo usa intero, senza intervallo.

@@ -124,7 +124,7 @@ test('Impostazioni e Job tornano all’indirizzo completo anche col secondo clic
       await page.goto(address)
       const nav = page.getByRole('navigation', { name: 'Navigazione' })
       await nav.getByRole('link', { name: 'Impostazioni', exact: true }).click()
-      await page.getByRole('navigation', { name: 'Sezioni delle impostazioni' }).getByRole('link', { name: /Editor e scorciatoie/ }).click()
+      await page.getByRole('navigation', { name: 'Sezioni delle impostazioni' }).getByRole('link', { name: /^Scorciatoie/ }).click()
       if (method === 'freccia') {
         // Sull'iPhone la sezione torna prima all'elenco delle Impostazioni, poi indietro.
         if (width < 768) await page.locator('main header').getByRole('link', { name: 'Impostazioni', exact: true }).click()

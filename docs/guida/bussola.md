@@ -30,9 +30,9 @@ La barra sopra le unità dice il tratto, la stima, i minuti di pausa e l'ora in 
 
 La sessione finisce quando ogni sua unità ha ricevuto uno stato diverso da **Da imparare** mentre la sessione era aperta: anche lo stesso di prima, per un ripasso. Se prima di iniziare la pausa rimetti un'unità **Da imparare**, la sessione riprende e la bussola torna normale. Lo Studio non ti sposta: la bussola diventa gialla e le frecce continuano a funzionare.
 
-Nella barra delle unità, mentre studi, la bandierina :icona-flag-triangle-right: segna la fine della sessione: dopo l'ultima unità, verde, e gialla con la bussola quando la pausa è pronta. Cliccandola apri la bussola. Si spegne da **Impostazioni › Aspetto e lettura › Sessioni e pause**.
+Nella barra delle unità, mentre studi, la bandierina :icona-flag-triangle-right: segna la fine della sessione: dopo l'ultima unità, verde, e gialla con la bussola quando la pausa è pronta. Cliccandola apri la bussola. Si spegne con **Bandierina di fine sessione** nelle impostazioni dello Studio.
 
-Nella modalità zen la bandierina :icona-flag-triangle-right: sta in alto a sinistra, accanto allo stato dell'unità, con il numero di unità che mancano alla pausa. Quando la pausa è pronta diventa gialla: cliccandola esci dallo zen e apri la bussola. Si spengono separatamente con **Unità alla pausa nella modalità zen** e **Avviso di pausa pronta nella modalità zen**, in **Impostazioni › Aspetto e lettura › Sessioni e pause**.
+Nella modalità zen la bandierina :icona-flag-triangle-right: sta in alto a sinistra, accanto allo stato dell'unità, con il numero di unità che mancano alla pausa. Quando la pausa è pronta diventa gialla: cliccandola esci dallo zen e apri la bussola. Si spengono separatamente con **Unità alla pausa** e **Avviso di pausa pronta**, nelle impostazioni della modalità zen.
 
 ## Pausa
 
@@ -87,11 +87,11 @@ La stima di ogni unità viene dal numero di parole e da una velocità di studio.
 
 | Velocità | Quando |
 | --- | --- |
-| **Velocità di studio impostata** | All'inizio: quella delle Impostazioni (180 parole al minuto). |
+| **Velocità di studio impostata** | All'inizio: quella delle impostazioni dello Studio (180 parole al minuto). |
 | **Il tuo ritmo** | Dopo 8 unità studiate in almeno 2 lezioni. |
 | **Il tuo ritmo in questa lezione** | Pesa sempre di più man mano che studi unità della lezione. |
 
-Con **Usa stime dinamiche** spento (**Impostazioni › Aspetto e lettura › Sessioni e pause**) vale sempre la velocità impostata.
+Con **Usa stime dinamiche** spento vale sempre la velocità impostata.
 
 RT conta solo il tempo attivo e lo dà all'unità aperta:
 
@@ -111,7 +111,7 @@ Il tempo misurato si vede in tre posti:
 |---|---|
 | **Bussola** | In ogni riga il tempo già studiato accanto alla stima («12 min / ~18 min»); in alto, accanto a :icona-clock:, il totale della lezione, con la media per unità nel suggerimento. |
 | **Lezioni › :icona-info: Avanzamento** del gruppo (per esempio una materia) | Tempo di studio totale, media per lezione e per unità. |
-| **Impostazioni › Aspetto e lettura › Sessioni e pause** | Il tuo tempo su tutte le lezioni, le medie per lezione e per unità e il tuo ritmo in parole al minuto. |
+| **Impostazioni dello Studio › Il tuo tempo di studio** | Il tuo tempo su tutte le lezioni, le medie per lezione e per unità e il tuo ritmo in parole al minuto. |
 
 ## Riepilogo della lezione
 
@@ -132,9 +132,16 @@ Quelli di prima restano nella versione di prima: ripristinandola da **Versioni**
 
 ## Impostazioni
 
-| Dove | Cosa |
+Sono nel pannello dello Studio, :icona-sliders-horizontal: in alto a destra. Le ultime tre righe stanno in quello della modalità zen.
+
+| Voce | Cosa |
 | --- | --- |
-| **Aspetto e lettura › Inizia dalle previsioni** (acceso) | Spento, lo Studio parte sempre dalla prima unità, salvo con una sessione aperta. |
-| **Aspetto e lettura › Previsione nella modalità zen** (acceso) | Spento, in zen il tondino della previsione accanto al titolo non compare. |
-| **Aspetto e lettura › «Ora dillo tu» a fine unità** (spento) | In fondo a ogni unità racconti a memoria cosa ricordi; RT dà gli stessi tre punteggi e, se avevi fatto la previsione, quanto sono cambiati. |
-| **Aspetto e lettura › Sessioni e pause** | Usa stime dinamiche, velocità di studio (15–600 parole al minuto), durata della sessione veloce, pausa di base, bandierina di fine sessione, unità alla pausa e avviso di pausa pronta nella modalità zen, suono a fine pausa. |
+| **Inizia dalle previsioni** (acceso) | Spento, lo Studio parte sempre dalla prima unità, salvo con una sessione aperta. |
+| **«Ora dillo tu» a fine unità** (spento) | In fondo a ogni unità racconti a memoria cosa ricordi; RT dà gli stessi tre punteggi e, se avevi fatto la previsione, quanto sono cambiati. |
+| **Usa stime dinamiche**, **Velocità di studio** | Da 15 a 600 parole al minuto. |
+| **Sessione veloce** | Durata della sessione fissata dal mirino, da 10 a 240 minuti. |
+| **Pausa di base** | La pausa in fondo a ogni nuova sessione; a 0 non c'è. |
+| **Bandierina di fine sessione**, **Suono a fine pausa** | Accesi all'inizio. |
+| **Previsione accanto al titolo** | Spento, in zen il tondino della previsione non compare. |
+| **Unità alla pausa** | Il numero accanto alla bandierina, in zen. |
+| **Avviso di pausa pronta** | La bandierina gialla, in zen. |

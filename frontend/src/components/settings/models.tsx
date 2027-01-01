@@ -553,7 +553,7 @@ function PhaseRow({ phase, connections, showTemperature }: { phase: Phase; conne
       )}
       {isBatchSelected && (
         <p className="mt-2 text-meta text-muted-foreground" data-testid="phase-batch-hint">
-          Le risposte arrivano più tardi: RT deve poter lavorare in background (Impostazioni → Aspetto e lettura → Chiudendo la finestra con la X)
+          Le risposte arrivano più tardi: RT deve poter lavorare in background (Impostazioni → Aspetto → Chiudendo la finestra con la X)
         </p>
       )}
       {clear.isError && (

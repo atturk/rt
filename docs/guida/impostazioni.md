@@ -7,17 +7,34 @@ Un pallino su **Lavorazione delle lezioni** indica che manca un componente; su *
 
 **Cerca impostazioni** trova le singole voci: un clic sul risultato apre la sezione e porta alla riga.
 
-## Aspetto e lettura
+## Impostazioni delle schermate
 
-- **Sfondo dei gruppi in Lezioni**: colore dei riquadri che raggruppano le lezioni nell'elenco (Colori, Grigi, Niente).
+Qui c'è solo ciò che vale in tutta RT. Il resto si regola nella schermata a cui serve, con :icona-sliders-horizontal: in alto a destra:
+
+| Schermata | Cosa regola |
+| --- | --- |
+| [Lezioni](/guida/lezioni#impostazioni-dellelenco) | Righe, ordine, lezioni finite, colore dei gruppi |
+| [Lezione](/guida/lezione#impostazioni-della-lezione) | Testo, minuti, immagini, idee, barra di formattazione |
+| [Studio](/guida/studio#impostazioni-dello-studio) | Testo, unità, vista divisa, sessioni, bussola |
+| [Modalità zen](/guida/studio#modalita-zen) | Testo, sfondo, barra, scorciatoie |
+| [Lettura veloce](/guida/studio#lettura-veloce) | Parola, muro di testo, ritmo, suono |
+| [Domande](/guida/ripasso#impostazioni-del-ripasso) | Ordine, quante domande, valutazione, soglia |
+| [Archivio](/guida/archivio#impostazioni-dellarchivio) | Vista, miniature, gruppi, ordine |
+| [Calendario](/guida/calendario#impostazioni-del-calendario) | Giorni, ore, docente, scambio dell'orario |
+
+Ogni modifica vale subito e solo lì: margini e carattere della zen non cambiano quelli dello Studio. **Ripristina**, in fondo al pannello, chiede un secondo clic e riporta quella schermata com'era all'inizio.
+
+Mentre regoli margini, dimensione o sfondo il testo torna per un attimo a tutta larghezza, così vedi il risultato vero.
+
+**Cerca impostazioni** trova anche queste voci: il risultato apre la schermata con il pannello già aperto. Per lezione, Studio, zen e lettura veloce usa la tua lezione più recente.
+
+## Aspetto
+
 - **Zoom**: vale solo su questo dispositivo. Nell'app funzionano anche Cmd + e Cmd − (Ctrl su Windows).
-- **Testo dello Studio**: font e dimensione del testo in [Studio](/guida/studio). **Il player segue l'unità** sposta l'audio quando cambi unità. **Media dell'unità sempre aperti** (spento) apre da solo le immagini dell'unità, anche in zen. **Inizia dalle previsioni** apre sulla [Bussola](/guida/bussola) le lezioni con tutte le unità ancora «Da imparare»; **«Ora dillo tu» a fine unità** ti fa raccontare a memoria, in fondo a ogni unità, cosa ricordi.
 - **Stati delle unità**: gli stati che cicli con il tasto S o con un clic sull'icona dell'unità. Rinominali, cambia colore e icona, riordinali trascinandoli (o con Alt e le frecce), aggiungine altri con **Aggiungi stato**. Colore e icona si scelgono con un clic sull'icona dello stato. Con **Salta in Studio** le unità in quello stato non compaiono nello Studio; con **Considera come appresa** contano come apprese nell'avanzamento (percentuale, lezioni finite, fine prevista).
-- **Sessioni e pause**: in cima il tuo tempo di studio su tutte le lezioni, con medie e ritmo. Sotto: **Usa stime dinamiche**, velocità di studio (15–600 parole al minuto), sessione veloce (45 minuti), pausa di base (10 minuti), bandierina, avvisi della modalità zen e suono a fine pausa. Il messaggio Telegram si sceglie in [Telegram](#telegram). Vedi [Bussola](/guida/bussola#impostazioni).
 - **Copia**: cosa resta del formato quando copi testo da una lezione (grassetto, corsivo, evidenziazioni, colore).
 - **PDF esportati**: il logo «Rielaborato con RT» con il QR del sito nella prima pagina. È lo stesso interruttore di [Supporta RT](#supporta-rt).
 - **File salvati** (solo nell'app): apre il Finder (Esplora file su Windows) sul file appena esportato.
-- **Lettura veloce**: velocità, **Lettera di fuoco**, pausa dopo la frase, partenza subito dalla parola selezionata, font per dislessia e suono a ogni parola, per la [lettura veloce](/guida/studio#lettura-veloce) dello Studio. Il muro di testo si regola nella lettura veloce, con l'icona dei cursori.
 - **Audio**: velocità di riproduzione predefinita dell'audio delle lezioni.
 - **Avvio all'accesso** (solo Mac): RT parte quando accedi al Mac, così le lavorazioni interrotte da un riavvio ripartono da sole.
 
@@ -32,18 +49,11 @@ Un pallino su **Lavorazione delle lezioni** indica che manca un componente; su *
 
 Qui configuri come nascono le domande. Come si usano lo trovi in [Domande](/guida/domande) e [Ripasso](/guida/ripasso).
 
-### Ripasso
-
-- **Ripasso giornaliero**: la pagina Domande parte da quelle in scadenza. Spento, le scadenze spariscono e le domande le scegli tu.
-- **Riepilogo a fine ripasso**: accendilo per ritrovare le risposte da rivedere e i dubbi sul testo. È spento all'inizio.
-- **Conferma prima di eliminare una domanda**: spegnila per eliminare con un clic.
-
 ### Regole imparate dai tuoi voti
 
 - **Usa i voti per migliorare le domande**: quando voti una domanda nel ripasso, RT aggiorna le regole di quella materia.
 - **Rifornisci il pool automaticamente**: quando restano poche domande, RT ne genera altre in background. Ogni generazione è una chiamata al modello, quindi costa.
 - **Controlla le domande prima di salvarle**: un controllo scarta le domande che violano le regole.
-- **Soglia risposta corretta**: il punteggio minimo, dal 50 al 100%, perché una risposta aperta conti come corretta.
 
 Sotto compare un gruppo per ogni tipo di domanda e materia che hai votato. Le regole sono testo: correggile a mano o premi **Rigenera** per farle riscrivere dai voti.
 
@@ -64,18 +74,14 @@ Parti da **Nuovo tipo**, da un file con **Importa** (.json) o da un modello dell
 
 Prima di salvare, apri **Prova su un'unità**: scegli una lezione e un'unità e guarda cosa uscirebbe, senza salvare niente.
 
-## Materie e calendario
+## Materie
 
 - **Materie**: l'elenco che RT propone nel campo Materia, ciascuna con i suoi docenti. Un docente scritto in una lezione o nel calendario si aggiunge da solo.
 - Togli una materia con la X. La X c'è solo per le materie senza lezioni; se la materia è ancora nell'orario, RT te lo dice e la lascia.
-- **Avviso lezioni mancanti**: segnala le ore dell'orario per cui non hai ancora caricato la lezione.
-- **Giorni nel calendario**: i giorni della settimana che il calendario mostra; di partenza da lunedì a venerdì. Un giorno nascosto tiene il suo orario, non conta nelle lezioni mancanti e non cambia quando incolli uno stampo; riaccendendolo ricompare.
-- **Orario del calendario**: esporta o importa l'orario settimanale in un file .rtcal. Importando, RT avvisa se sostituisce l'orario attuale. Vedi [Calendario](/guida/calendario).
 
-## Editor e scorciatoie
+## Scorciatoie
 
-- **Barra di formattazione**: la barra sopra il testo delle lezioni per grassetto, corsivo, liste e link.
-- Sotto, ogni comando con la sua combinazione. Fai clic sulla combinazione e premi i tasti nuovi. Se sono già usati da un altro comando, **Scambia** li inverte. **Ripristina tutte** torna ai valori iniziali.
+Ogni comando con la sua combinazione. Fai clic sulla combinazione e premi i tasti nuovi. Se sono già usati da un altro comando, **Scambia** li inverte. **Ripristina tutte** torna ai valori iniziali.
 
 L'elenco completo è in [Scorciatoie](/guida/scorciatoie).
 

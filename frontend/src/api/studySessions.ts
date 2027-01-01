@@ -84,7 +84,7 @@ export function getSystemIdle(): Promise<number | null> {
   return unwrap(api.GET('/api/v1/study/system-idle', {})).then((r) => r.seconds ?? null).catch(() => null)
 }
 
-/** Tempo misurato su tutte le lezioni e il tuo ritmo (Impostazioni › Sessioni e pause). */
+/** Tempo misurato su tutte le lezioni e il tuo ritmo (pannello dello Studio). */
 export function useStudyTimes() {
   return useQuery({
     queryKey: ['study-times'],

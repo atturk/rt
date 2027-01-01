@@ -1,6 +1,6 @@
 import { usePreference } from './preferences'
 
-/** Preferenze della lettura veloce (pref `study.rsvp`, anche in Impostazioni › Aspetto e lettura). */
+/** Preferenze della lettura veloce (pref `study.rsvp`). */
 export type RsvpPreference = {
   wpm: number; orp: 'prima' | 'bilanciata' | 'dopo'; pauseMs: number; comma: boolean
   highlights: boolean; slowHighlights: boolean

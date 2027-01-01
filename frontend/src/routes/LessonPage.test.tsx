@@ -94,7 +94,7 @@ it('mostra i metadati sotto il titolo e le azioni del wireframe Main', () => {
   expect(screen.getByTestId('lesson-meta')).toHaveTextContent('9 unità · 1 h 20 min')
   expect(document.querySelector('header')).not.toHaveTextContent('Fisiologia')
   const actions = within(screen.getByTestId('lesson-actions'))
-  expect(actions.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Domande', 'Studio', 'Arricchimento', 'Verifica', 'Dettagli', 'Esporta'])
+  expect(actions.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Domande', 'Studio', 'Arricchimento', 'Verifica', 'Dettagli', 'Esporta', 'Impostazioni della lezione'])
   fireEvent.click(actions.getByRole('button', { name: 'Domande' }))
   expect(screen.getByRole('complementary', { name: 'Domande' })).toBeInTheDocument()
   fireEvent.click(actions.getByRole('button', { name: 'Arricchimento' }))

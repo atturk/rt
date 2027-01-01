@@ -38,15 +38,15 @@ La selezione resta nella lezione aperta. Torna a una sola unità con un clic nel
 
 ## Testo dell'unità
 
-Sotto il titolo c'è il minuto della registrazione in cui comincia l'unità. Se all'unità sono state collocate immagini dei materiali, **Mostra le immagini** (tasto **M**) le apre in una striscia. Con **Media dell'unità sempre aperti** (**Impostazioni › Aspetto e lettura › Testo dello Studio**) si aprono da sole, anche in modalità zen. In fondo all'unità trovi le immagini generate dall'[Arricchimento](/guida/arricchimento). Tasto destro su un'immagine, qui o nel visore, › **Copia immagine** la copia a piena risoluzione. Nel visore basta **⌘C**.
+Sotto il titolo c'è il minuto della registrazione in cui comincia l'unità. Se all'unità sono state collocate immagini dei materiali, **Mostra le immagini** (tasto **M**) le apre in una striscia. Con **Media sempre aperti** nelle [impostazioni](#impostazioni-dello-studio) si aprono da sole. In fondo all'unità trovi le immagini generate dall'[Arricchimento](/guida/arricchimento). Tasto destro su un'immagine, qui o nel visore, › **Copia immagine** la copia a piena risoluzione. Nel visore basta **⌘C**.
 
-**+** e **−** cambiano la grandezza del testo, dall'80% al 200%. Font e grandezza di partenza sono in **Impostazioni › Aspetto e lettura › Testo dello Studio**.
+**+** e **−** cambiano la grandezza del testo, dall'80% al 200%. Carattere, margini e interlinea sono nelle [impostazioni](#impostazioni-dello-studio).
 
 **⌘A** (Ctrl+A su Windows) seleziona solo titolo e testo dell'unità. Selezionando una formula ne vedi il testo sorgente, ed è quello che viene copiato.
 
 ## Lavagna e media accanto al testo
 
-**⇧M** divide la finestra: sopra le immagini o la lavagna, sotto il testo. Di nuovo **⇧M** le sposta a destra, poi ancora sopra. **Esc** chiude.
+**⇧M** divide la finestra: sopra le immagini o la lavagna, sotto il testo. Di nuovo **⇧M**, oppure **Esc**, chiude. Cosa si apre e dove, sopra o a destra, si sceglie con **Vista divisa** e **Posizione della vista divisa** nelle [impostazioni](#impostazioni-dello-studio).
 
 Nella barra del riquadro scegli cosa mostrare: **Media dell'unità**, **Media della lezione** o **Lavagna**, il foglio dove scrivere e raccogliere le immagini. Per la lavagna leggi la sua [pagina](/guida/lavagna).
 
@@ -78,7 +78,7 @@ Il cestino in **Strumenti** toglie tutte le evidenziazioni dell'unità, dopo una
 
 Gli stati sono **Da imparare**, **In apprendimento**, **Appresa** e **Ignorata**. **S**, o un clic sull'icona, passa al successivo; dopo l'ultimo ricomincia.
 
-Aprendo lo Studio, RT salta le unità **Appresa** e **Ignorata**. Le frecce invece le mostrano tutte. Stati tuoi, il loro ordine e quali saltare: **Impostazioni › Aspetto e lettura › Stati delle unità**.
+Aprendo lo Studio, RT salta le unità **Appresa** e **Ignorata**. Le frecce invece le mostrano tutte. Stati tuoi, il loro ordine e quali saltare: **Impostazioni › Aspetto › Stati delle unità**.
 
 ## Chat
 
@@ -105,22 +105,24 @@ La chat funziona anche in modalità zen: aprila e chiudila con **C**. Nella lett
 
 ## Lettura veloce
 
-**L** mostra il testo una parola alla volta al centro dello schermo. Parte dalla parola che hai selezionato, altrimenti dall'inizio dell'unità. Se hai selezionato una parola, la lettura parte subito, dopo il conto alla rovescia. Per aprirla in pausa spegni **Parti subito dalla parola selezionata** in [Impostazioni › Aspetto e lettura](/guida/impostazioni#aspetto-e-lettura). Il player audio si mette in pausa.
+**L** mostra il testo una parola alla volta al centro dello schermo. Parte dalla parola che hai selezionato, altrimenti dall'inizio dell'unità. Se hai selezionato una parola, la lettura parte subito, dopo il conto alla rovescia. Per aprirla in pausa spegni **Parti dalla selezione** nelle sue impostazioni. Il player audio si mette in pausa.
 
 **Spazio** avvia e ferma, **←** e **→** saltano di una frase, **↑** e **↓** cambiano la velocità (da 100 a 900 parole al minuto). **L** o **Esc** tornano allo Studio, anche senza fermare: il testo si sposta sull'ultima parola letta, al centro dello schermo, e la evidenzia per un attimo. Gli altri tasti sono in [Scorciatoie](/guida/scorciatoie#lettura-veloce).
 
-Sopra e sotto la parola c'è il testo intorno, il **muro di testo**: righe piene tutte della stessa larghezza, che sfumano verso i bordi; gli a capo diventano **¶**. La riga della parola si spezza lì: sopra quello che hai letto, sotto quello che viene, ogni parola al suo posto. Mentre leggi il muro è attenuato e scorre di una riga quando cambi riga; in pausa si accende del tutto, con le stesse righe. Con **Mentre leggi** a 0 il muro compare solo in pausa. Con la rotella, il trackpad o il dito scorri tutta l'unità: un clic su una parola sposta lì la lettura; senza clic, **Spazio** o **Play** riprendono dalla parola dove ti eri fermato. Le **Impostazioni della lettura veloce** (icona dei cursori) regolano pause, muro di testo (quanto si vede mentre leggi, da 0 a pieno; righe, da 1 fino al bordo; quante nitide prima della sfumatura; margini), formule, lettera di fuoco, font per dislessia, sfondo Irlen, suono, rumore di fondo e conto alla rovescia. Il conto alla rovescia (3 secondi di base) parte all'avvio e dopo una pausa di più di 5 secondi.
+Sopra e sotto la parola c'è il testo intorno, il **muro di testo**: righe piene tutte della stessa larghezza, che sfumano verso i bordi; gli a capo diventano **¶**. La riga della parola si spezza lì: sopra quello che hai letto, sotto quello che viene, ogni parola al suo posto. Mentre leggi il muro è attenuato e scorre di una riga quando cambi riga; in pausa si accende del tutto, con le stesse righe. Con **Muro mentre leggi** a 0 il muro compare solo in pausa. Con la rotella, il trackpad o il dito scorri tutta l'unità: un clic su una parola sposta lì la lettura; senza clic, **Spazio** o **Play** riprendono dalla parola dove ti eri fermato. Le **Impostazioni della lettura veloce** (icona dei cursori) regolano pause, muro di testo (quanto si vede mentre leggi, da 0 a pieno; righe, da 1 fino al bordo; quante nitide prima della sfumatura; margini), formule, lettera di fuoco, font per dislessia, sfondo Irlen, suono, rumore di fondo e conto alla rovescia. Il conto alla rovescia (3 secondi di base) parte all'avvio e dopo una pausa di più di 5 secondi.
 
 ## Modalità zen
 
 **Z** nasconde tutto tranne il testo. Porta il mouse in cima alla finestra per vedere la barra: stato, bandierina della sessione, titolo dell'unità, **Impostazioni zen** e **Esci dalla modalità zen**. Esci anche con **Z** o **Esc**.
 
-Domande, player e chat non hanno un pulsante nella barra: aprili con **D**, **P** e **C**. Le altre scorciatoie dello Studio funzionano anche in zen, vedi [Scorciatoie](/guida/scorciatoie#studio). La :icona-info: in **Impostazioni zen** porta lì.
+Domande, player e chat non hanno un pulsante nella barra: aprili con **D**, **P** e **C**. Le altre scorciatoie dello Studio funzionano anche in zen, vedi [Scorciatoie](/guida/scorciatoie#studio). Il pannello delle impostazioni ne ha una tabella.
 
-In **Impostazioni zen**:
+Nelle impostazioni della modalità zen:
 
 - **Sfondo Irlen**: un tondino per colore (pesca, menta, pergamena) e uno barrato per spegnerlo. Alcuni colori dell'evidenziatore si vedono poco.
-- **Margini** sceglie lo spazio ai lati del testo, in percentuale della finestra. **Automatici** tiene la colonna normale.
+- **Margini**, **Dimensione**, **Interlinea** e **Font** valgono solo in zen.
+- **Solo il paragrafo che leggi** attenua gli altri paragrafi.
+- **Nascondi la barra mentre leggi** la toglie finché non porti il mouse in cima.
 - **Stato dell'unità sempre visibile** lascia l'icona dello stato in alto anche a barra chiusa.
 
 ## Spostarsi tra le unità
@@ -128,16 +130,25 @@ In **Impostazioni zen**:
 - **←** e **→** passano all'unità precedente o successiva. Su telefono e tablet scorri col dito.
 - Con il player aperto, **←** e **→** spostano l'audio di 5 secondi e **Spazio** lo mette in pausa o lo fa ripartire. Per cambiare unità usa **⌥←** e **⌥→**.
 - Oltre la prima o l'ultima unità compare una linguetta: lezione prima o dopo dello stesso giorno, della stessa materia o dello stesso docente.
-- Con **Il player segue l'unità** acceso (**Impostazioni › Aspetto e lettura › Testo dello Studio**), cambiando unità l'audio salta al suo inizio.
+- Con **Il player segue l'unità** acceso, cambiando unità l'audio salta al suo inizio.
 
 Due tasti copiano l'unità aperta: **⌥⌘C** il testo in Markdown, **⌘K** le keywords, una per riga. Tutti i tasti sono in [Scorciatoie](/guida/scorciatoie).
+
+## Impostazioni dello Studio
+
+:icona-sliders-horizontal: in alto a destra. Zen e lettura veloce hanno le loro.
+
+- **Margini**: lo spazio ai lati del testo, in percentuale della finestra. **Automatici** tiene la colonna normale.
+- **Vista divisa**: cosa si apre con **⇧M**. **Come l'ultima volta** riprende l'ultima scelta.
+- **«Ora dillo tu» a fine unità** (spento): in fondo a ogni unità racconti a memoria cosa ricordi.
+- **Sessione veloce**, **Pausa di base**, **Inizia dalle previsioni** e le stime sono spiegate in [Bussola](/guida/bussola#impostazioni).
 
 ## Se qualcosa non va
 
 - **L'icona Studio è grigia.** La lezione non è ancora rielaborata. Segui l'avanzamento in **Lavorazioni**.
 - **Lo Studio non parte dalla prima unità.** Quelle prima sono **Appresa** o **Ignorata**. Torna indietro con **←** o da **Unità N di M**.
 - **Le frecce spostano l'audio invece dell'unità.** Il player è aperto: chiudilo con **P** o usa **⌥←** e **⌥→**.
-- **Le frecce non cambiano unità.** Riaccendile in **Impostazioni › Aspetto e lettura › Testo dello Studio › Frecce ← → tra le unità**.
+- **Le frecce non cambiano unità.** Riaccendi **Frecce ← → tra le unità** nelle [impostazioni dello Studio](#impostazioni-dello-studio).
 - **C non apre la chat.** Sei nella lettura veloce: esci prima.
 - **«Il modello … non legge le immagini».** Per **Chat dello Studio** scegli un modello che legge le immagini, oppure manda solo testo.
 - **«Microfono non consentito».** Apri **Impostazioni › Avanzate › Controlla permessi** e dai a RT il permesso del microfono.

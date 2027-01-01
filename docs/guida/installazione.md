@@ -36,7 +36,7 @@ RT diventa l'app che apre i file `.rt`, `.rtdb` e `.rtcal` (vedi [Dati e backup]
 
 Gli stessi passi sono nel file **Se RT non si apre**, dentro il `.dmg`, insieme al comando per il Terminale.
 
-RT parte da solo quando accendi il Mac, così le lavorazioni in sospeso ripartono. Per spegnerlo: **Impostazioni › Aspetto e lettura › Avvia RT all'accesso**.
+RT parte da solo quando accendi il Mac, così le lavorazioni in sospeso ripartono. Per spegnerlo: **Impostazioni › Aspetto › Avvia RT all'accesso**.
 
 ## Primo avvio
 

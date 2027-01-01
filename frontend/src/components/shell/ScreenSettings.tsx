@@ -145,12 +145,12 @@ export function PanelSection({ title, children }: { title: string; children: Rea
   </section>
 }
 
-type PanelRowProps = { rowId?: string; preview?: boolean; className?: string; children: ReactNode }
+type PanelRowProps = { /** Nome con cui la ricerca delle Impostazioni la trova. */ setting?: string; rowId?: string; preview?: boolean; className?: string; children: ReactNode }
 
 /** Una riga del pannello; con `preview` mostra il testo mentre la si tocca. */
-export function PanelRow({ rowId, preview = false, className, children }: PanelRowProps) {
+export function PanelRow({ setting, rowId, preview = false, className, children }: PanelRowProps) {
   const { row, touch } = useContext(PeekContext)
-  return <div className={cn('rt-screen-settings-row flex flex-col gap-2 px-4 py-2.5 text-body', className)} data-peeking={(preview && row !== null && row === rowId) || undefined}
+  return <div data-setting={setting} className={cn('rt-screen-settings-row flex flex-col gap-2 px-4 py-2.5 text-body', className)} data-peeking={(preview && row !== null && row === rowId) || undefined}
     onPointerDown={preview && rowId ? (event) => { if ((event.target as Element).matches('input[type="range"]')) touch(rowId, true) } : undefined}>
     {children}
   </div>
@@ -174,7 +174,7 @@ export function PanelSwitch({ id, label, info, checked, onChange, preview, disab
   id: string; label: string; info?: ReactNode; checked: boolean; onChange: (on: boolean) => void; preview?: boolean; disabled?: boolean; children?: ReactNode
 }) {
   const { row, changed } = usePreview(preview)
-  return <PanelRow {...row}>
+  return <PanelRow {...row} setting={label}>
     <div className="flex items-center justify-between gap-3">
       <Label label={label} info={info} htmlFor={id} />
       <Switch id={id} label={label} checked={checked} onChange={on => { changed(); onChange(on) }} disabled={disabled} />
@@ -190,7 +190,7 @@ export function PanelRange({ id, label, info, value, min, max, step = 1, text, o
   ends?: [string, string]
 }) {
   const { row, changed } = usePreview(preview)
-  return <PanelRow {...row}>
+  return <PanelRow {...row} setting={label}>
     <div className="flex items-center justify-between gap-3">
       <Label label={label} info={info} htmlFor={id} />
       <span className="shrink-0 text-meta tabular-nums text-muted-foreground" data-testid={valueTestId}>{text}</span>
@@ -205,7 +205,7 @@ export function PanelChoice<T extends string | number>({ label, info, value, opt
   label: string; info?: ReactNode; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; preview?: boolean; testId?: string
 }) {
   const { row, changed } = usePreview(preview)
-  return <PanelRow {...row}>
+  return <PanelRow {...row} setting={label}>
     <Label label={label} info={info} />
     <SlideToggle label={label} testId={testId} value={String(value)} options={options.map(([v, text]) => ({ value: String(v), label: text }))}
       onChange={next => { const choice = options.find(([v]) => String(v) === next); if (choice) { changed(); onChange(choice[0]) } }} />
@@ -216,10 +216,10 @@ export function PanelSelect<T extends string>({ id, label, info, value, options,
   id: string; label: string; info?: ReactNode; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; preview?: boolean; disabled?: boolean
 }) {
   const { row, changed } = usePreview(preview)
-  return <PanelRow {...row}>
-    <div className="flex items-center justify-between gap-3">
+  return <PanelRow {...row} setting={label}>
+    <div className="flex flex-col gap-2">
       <Label label={label} info={info} />
-      <SettingsSelect id={id} value={value} disabled={disabled} className="w-40 shrink-0" aria-label={label} onChange={event => { changed(); onChange(event.target.value as T) }}>
+      <SettingsSelect id={id} value={value} disabled={disabled} className="w-full" aria-label={label} onChange={event => { changed(); onChange(event.target.value as T) }}>
         {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
       </SettingsSelect>
     </div>
@@ -237,7 +237,7 @@ const IRLEN = [
 export function IrlenRow({ value, onChange, prefix }: { value: RsvpPreference['irlen']; onChange: (value: RsvpPreference['irlen']) => void; prefix: string }) {
   const id = useId()
   const { row, changed } = usePreview(true)
-  return <PanelRow {...row}>
+  return <PanelRow {...row} setting="Sfondo Irlen">
     <div className="flex items-center justify-between gap-3">
       <Label id={id} label="Sfondo Irlen" />
       <div className="flex items-center gap-2" role="radiogroup" aria-labelledby={id}>
