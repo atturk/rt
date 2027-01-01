@@ -164,7 +164,8 @@ test('intestazione: Domande, Studio, Arricchimento, Verifica, Dettagli ed Esport
   await page.goto(`/lezioni/${setupOnly}`)
   // Nome accessibile = testo del suggerimento, nello stesso ordine del design.
   await expect(actions.locator('a, button')).toHaveCount(labels.length)
-  expect(await actions.locator('a, button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(labels)
+  // «Dettagli» aggiunge «fonti nuove» appena arrivano le fonti: dipende da quanto è veloce la macchina.
+  expect(await actions.locator('a, button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')?.replace(' · fonti nuove', '')))).toEqual(labels)
   await expect(actions.getByRole('button', { name: 'Studio' })).toHaveAttribute('aria-disabled', 'true')
   await actions.getByRole('button', { name: 'Studio' }).hover()
   await expect(page.getByRole('tooltip')).toContainText(/rielaborazione/)
