@@ -49,6 +49,9 @@ const INDEX: Fix[] = [
   { why: 'Alzando la penna la pressione è 0: il tratto non deve finire con un punto sottile',
     from: 'const pressures = newElement2.simulatePressure ? [] : [...newElement2.pressures, childEvent.pressure];',
     to: 'const pressures = newElement2.simulatePressure ? [] : [...newElement2.pressures, childEvent.pressure || newElement2.pressures.at(-1) || 0.5];' },
+  { why: 'La penna non chiude da sola un tratto che finisce vicino a dove è cominciato (una «u» diventava «o»)',
+    from: 'if (multiPointElement.type === "line" || multiPointElement.type === "freedraw") {',
+    to: 'if (multiPointElement.type === "line") {' },
   { why: 'La gomma toglie le scritte, mai le immagini sotto',
     from: `        for (const element of elements) {
           if (element.locked) {

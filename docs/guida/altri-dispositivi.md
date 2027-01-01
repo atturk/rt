@@ -20,6 +20,8 @@ Dopo l'accesso il dispositivo resta collegato per 30 giorni.
 
 Dallo Studio, sulla lavagna, **Apri su un altro dispositivo** crea un QR che porta direttamente lì. Leggi [Lavagna](/guida/lavagna#lavagna-su-un-altro-dispositivo).
 
+Su un dispositivo già collegato basta aprire RT: se sul computer è aperta una lezione, propone la sua lavagna.
+
 ## Scollegare un dispositivo
 
 - Dal dispositivo: **Impostazioni › Info e aggiornamenti › Scollega questo dispositivo**.

@@ -37,7 +37,9 @@ Per importare un `.rt` e per scegliere cosa fare con una lezione che hai già, v
 > [!WARNING]
 > Il backup sta sullo stesso disco delle lezioni: se il disco si rompe, perdi anche il backup. Salva sempre una copia altrove.
 
-Su Mac la chiave che decifra le chiavi API sta nel Portachiavi e non entra nel backup. Se ripristini su un altro computer, le chiavi vanno reinserite in **Impostazioni › Modelli e connessioni**.
+Le chiavi API nel backup sono cifrate. A backup finito il riquadro mostra la chiave che le apre: premi **Copia chiave** e salvala fuori dal computer, per esempio in un gestore di password.
+
+Se importi il backup su un altro computer, RT te la chiede: incollala e premi **Usa chiave**. Se non ce l'hai, le lezioni ci sono tutte e reinserisci solo le chiavi API in **Impostazioni › Modelli e connessioni**.
 
 ## Esporta tutto e Importa
 

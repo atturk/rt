@@ -129,7 +129,7 @@ comunque il resto); `rt doctor` fa lo stesso controllo.
 
 **La chiave master non è nel backup.** Decifra `secrets.enc` e sta nel portachiavi di macOS (o
 in `RT_MASTER_KEY`). Salvala a parte, per esempio in un password manager: `rt secrets show-key`
-la mostra. Senza, dopo un ripristino su un altro Mac chiavi API e token vanno reinseriti.
+la mostra, e nell'app compare nel riquadro di fine backup. Senza, dopo un ripristino su un altro Mac chiavi API e token vanno reinseriti.
 
 Il ripristino si rifiuta se i servizi sono attivi (`rt service stop`), mette da parte database,
 configurazione e `.env` attuali in `~/.rt/backups/prima-del-ripristino-<data>`, copia solo i

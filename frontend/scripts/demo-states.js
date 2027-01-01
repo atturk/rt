@@ -51,6 +51,10 @@
       ['componenti-mancanti', 'componenti ancora da scaricare', '/impostazioni/lavorazione#componenti'],
       ['chiavi-illeggibili', 'archivio delle chiavi che non si apre', '/impostazioni/modelli-connessioni'],
     ],
+    'Altri dispositivi': [
+      ['tablet', 'RT su un tablet, con una lezione aperta sul computer', '/'],
+      ['tablet', 'sul computer hai cambiato lezione', '{lavagna}'],
+    ],
     'Altro': [
       ['tailscale', 'indirizzo per i dispositivi lontani', '/impostazioni/accesso'],
       ['tailscale-da-attivare', 'Tailscale c’è ma non porta ancora a RT', '/impostazioni/accesso'],
@@ -216,6 +220,11 @@
     [installed, 'GET', /^\/system\/info$/, change((info) => ({ ...info, version: NEXT }))],
     [on('chiavi-illeggibili'), 'GET', /^\/settings$/, change((settings) => ({ ...settings, secrets_encrypted: true, secrets_unreadable: true }))],
     [tailnet, 'GET', /^\/system\/tailnet$/, async () => json(tailnet)],
+    [on('tablet'), 'GET', /^\/computer\/lesson$/, async () => {
+      const lessons = await (await original(`${API}/lessons`)).json()
+      const open = lessons.find((item) => !item.is_sample) ?? lessons[0]
+      return json({ here: false, lesson: open ? { id: open.id, title: open.titolo || open.argomenti } : null })
+    }],
     [on('supporto'), 'GET', /^\/system\/support-prompt$/, change((body) => ({ ...body, visible: true }))],
     [on('pagina-rotta'), 'GET', /^\/(lessons|settings|calendar|archive)/, async () => json([null])],
     [true, 'POST', /^\/system\/quit$/, async () => { setTimeout(() => { quit = true }, 500); return new Response(null, { status: 204 }) }],
@@ -279,7 +288,7 @@
     apri_cartella_dati: () => broken ? failed : { ok: true },
     mostra_registri: () => broken ? failed : { ok: true },
     backup: () => start(transfer('backup', [['database', 1], ['media', 24], ['config', 1]], {
-      percorso: file('backup'), riepilogo: SUMMARY, avviso_chiave: 'Le chiavi dei servizi non sono nel backup: dopo un ripristino vanno reinserite.',
+      percorso: file('backup'), riepilogo: SUMMARY, avviso_chiave: 'Salva questa chiave fuori dal computer: serve a ritrovare le chiavi API se ripristini il backup altrove.',
     })),
     esporta_tutto: () => start(transfer('esporta', [['copia', 480e6]], { percorso: file('rt.rtdb'), riepilogo: SUMMARY })),
     importa: () => ({ conferma: {
@@ -306,7 +315,9 @@
   window.pywebview = { api: {
     azioni_avanzate: later(() => Object.keys(actions)),
     azione_avanzata: later((name) => actions[name]?.() ?? failed),
-    conferma_azione: later(() => start(transfer('importa', [['copia', 480e6]], { percorso: file('rt.rtdb'), riepilogo: SUMMARY }))),
+    conferma_azione: later(() => start(transfer('importa', [['copia', 480e6]], { percorso: file('rt.rtdb'), riepilogo: SUMMARY, chiave_mancante: true }))),
+    chiave_backup: later((copia) => broken ? { errore: 'Chiave non disponibile.' } : copia ? { ok: true } : { chiave: 'ZGVtby1ydC1jaGlhdmUtZmludGEtbm9uLXVzYXJsYSE=' }),
+    usa_chiave_backup: later((chiave) => chiave.length < 20 ? { errore: 'Questa chiave non apre il backup. Controlla di averla copiata tutta.' } : { ok: true }),
     salva_copia_backup: later(() => start(transfer('copia', [['copia', 480e6]], { percorso: file('backup.rtdb') }))),
     importa_collezione: later(() => start(transfer('importa', [['copia', 480e6]], { percorso: file('rt.rtdb'), riepilogo: SUMMARY }))),
     mostra_esportazione: async () => {},

@@ -642,10 +642,12 @@ def _server_exiting(request: Optional[Request]) -> bool:
 async def app_sse_stream(after: int, keepalive: float = SSE_KEEPALIVE_SECONDS, poll: float = SSE_POLL_SECONDS,
                          lifetime: Optional[float] = None, request: Optional[Request] = None) -> AsyncIterator[str]:
     """Eventi di tutti i job dopo after come SSE (evento 'job'), per il canale live della web
-    app. L'id di partenza va subito al browser, così una riconnessione (Last-Event-ID) riprende
+    app; l'evento 'computer' avvisa che sul computer è cambiata la lezione aperta. L'id di partenza va subito al browser, così una riconnessione (Last-Event-ID) riprende
     senza buchi. Asincrono: mentre aspetta non tiene un thread."""
     lifetime = SSE_APP_STREAM_SECONDS if lifetime is None else lifetime
+    from rt.services import computer_lesson
     cursor = after
+    computer = computer_lesson.version()
     yield f"retry: 3000\nid: {cursor}\n\n"
     start = last_sent = time.monotonic()
     while time.monotonic() - start < lifetime and not _server_exiting(request):
@@ -653,6 +655,10 @@ async def app_sse_stream(after: int, keepalive: float = SSE_KEEPALIVE_SECONDS, p
         for cursor, block in blocks:
             yield block
         now = time.monotonic()
+        if computer != computer_lesson.version():
+            computer = computer_lesson.version()
+            yield "event: computer\ndata: {}\n\n"
+            last_sent = now
         if blocks:
             last_sent = now
             continue

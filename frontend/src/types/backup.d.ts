@@ -1,7 +1,7 @@
 export type BackupEvent =
   | { inizio: true; tipo?: 'backup' | 'copia' | 'esporta' | 'importa' }
   | { fase: 'database' | 'media' | 'config' | 'copia'; fatto: number; totale: number; tipo?: 'backup' | 'copia' | 'esporta' | 'importa' }
-  | { fine: true; percorso: string; riepilogo?: string[]; avviso_chiave?: string; tipo?: 'backup' | 'copia' | 'esporta' | 'importa' }
+  | { fine: true; percorso: string; riepilogo?: string[]; avviso_chiave?: string; chiave_mancante?: boolean; tipo?: 'backup' | 'copia' | 'esporta' | 'importa' }
   | { errore: string; tipo?: 'backup' | 'copia' | 'esporta' | 'importa' }
 
 export type OpenedFileItem = { token: string; name: string; size: number }
@@ -51,6 +51,8 @@ declare global {
           annullato?: boolean
           errore?: string
         }>
+        chiave_backup?: (copia?: boolean) => Promise<{ ok?: boolean; chiave?: string; errore?: string }>
+        usa_chiave_backup?: (chiave: string) => Promise<{ ok?: boolean; errore?: string }>
         mostra_esportazione?: () => Promise<void> | void
         riavvia_dopo_importazione?: () => Promise<void> | void
         apri_aggiornamento?: () => Promise<void> | void
