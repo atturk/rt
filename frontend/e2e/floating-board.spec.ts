@@ -234,18 +234,14 @@ test('lasciata sopra una pila di stampe la lavagna scende sotto e resta in vista
     await expect(page.locator('.rt-stamp')).toHaveCount(n)
     await page.waitForTimeout(300)
   }
-  const first = (await page.locator('.rt-stamp-frame').first().boundingBox())!
-  await page.evaluate((y) => window.scrollBy(0, y - 300), first.y)
-  await page.waitForTimeout(200)
-  const target = (await page.locator('.rt-stamp-frame').first().boundingBox())!
-  // Richiamata dal pulsante se è lontana, poi lasciata sulla prima stampa.
-  const toggle = page.getByTestId('study-split-toggle')
-  if (await toggle.getAttribute('data-far')) await toggle.click()
-  await page.waitForTimeout(300)
+  // La lavagna sta sotto la terza stampa, mezza fuori dalla finestra.
+  await pip(page).evaluate((e) => window.scrollBy(0, e.getBoundingClientRect().top - 720))
+  await expect.poll(async () => (await pip(page).boundingBox())!.y).toBeGreaterThan(700)
+  const last = (await page.locator('.rt-stamp-frame').last().boundingBox())!
   const grip = (await page.getByTestId('float-grip').boundingBox())!
   await page.mouse.move(grip.x + grip.width / 2, grip.y + 10)
   await page.mouse.down()
-  await page.mouse.move(target.x + 60, target.y + 20, { steps: 10 })
+  await page.mouse.move(grip.x - 150, last.y - 100, { steps: 10 })
   await page.mouse.up()
   await expect(pip(page)).toBeInViewport({ ratio: 0.9 })
   await page.waitForTimeout(500)

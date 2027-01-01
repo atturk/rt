@@ -148,10 +148,11 @@ export function FloatingBoard({ ref, lessonId, unitId, root, stamps, editing, on
     sizeSlot(root, mark, box.current.x, box.current.w, box.current.h + BELOW)
   }, [root, columnTop])
   const intoView = useCallback((behavior?: ScrollBehavior) => {
-    const from = top(), { top: y, bottom } = frame.current!.getBoundingClientRect()
+    // La posizione d'arrivo: mentre scivola, quella misurata è ancora la vecchia.
+    const from = top(), y = columnTop() + box.current.y, bottom = y + box.current.h
     const by = y < from ? y - from - EDGE : bottom > window.innerHeight - EDGE ? Math.min(bottom - window.innerHeight + EDGE, y - from - EDGE) : 0
     if (by) window.scrollBy?.({ top: by, behavior })
-  }, [top])
+  }, [top, columnTop])
   const recall = useCallback(() => {
     const from = top()
     keepReading(root, from, () => {
