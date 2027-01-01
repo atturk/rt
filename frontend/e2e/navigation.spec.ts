@@ -118,6 +118,12 @@ test('Impostazioni e Job tornano all’indirizzo completo anche col secondo clic
   await loginViaLink(page)
   const [lesson] = await apiGet<Lesson[]>(page.request, '/lessons')
   const address = `/lezioni/${lesson.id}?panel=verifica#unit-1.1`
+  // Con segnalazioni aperte il pannello aggiunge da solo quella scelta (?issue=): il resto deve restare.
+  const expectAddress = () => expect.poll(() => {
+    const url = new URL(page.url())
+    url.searchParams.delete('issue')
+    return url.pathname + url.search + url.hash
+  }).toBe(address)
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 })
     for (const method of ['freccia', 'icona']) {
@@ -130,12 +136,12 @@ test('Impostazioni e Job tornano all’indirizzo completo anche col secondo clic
         if (width < 768) await page.locator('main header').getByRole('link', { name: 'Impostazioni', exact: true }).click()
         await page.getByRole('link', { name: 'Indietro', exact: true }).click()
       } else await nav.getByRole('link', { name: 'Impostazioni', exact: true }).click()
-      await expect(page).toHaveURL(new URL(address, page.url()).href)
+      await expectAddress()
       await expect(page.locator('[data-testid=lesson-panel][data-view=verifica]')).toBeVisible()
       await nav.getByRole('link', { name: 'Lavorazioni', exact: true }).click()
       if (method === 'freccia') await page.getByRole('link', { name: 'Indietro', exact: true }).click()
       else await nav.getByRole('link', { name: 'Lavorazioni', exact: true }).click()
-      await expect(page).toHaveURL(new URL(address, page.url()).href)
+      await expectAddress()
     }
   }
 })
