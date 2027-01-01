@@ -407,3 +407,23 @@ test('Lavagna in una scheda a parte: il riquadro si chiude e i media seguono lâ€
   await refreshed
   await other.close()
 })
+
+test('Lavagna: la penna lascia aperto un cerchio non finito', async ({ page }) => {
+  await openStudio(page)
+  await tool(page, 'freedraw').click()
+  const box = (await page.locator('.excalidraw canvas.interactive').boundingBox())!
+  const [cx, cy] = [box.x + box.width - 200, box.y + box.height / 2]
+  // Fra inizio e fine restano 6 pixel: Excalidraw originale sotto gli 8 chiude il tratto.
+  const point = (k: number) => [cx + 40 * Math.sin(k * (2 * Math.PI - 0.15)), cy - 40 * Math.cos(k * (2 * Math.PI - 0.15))] as const
+  await page.mouse.move(...point(0))
+  await page.mouse.down()
+  for (let i = 1; i <= 24; i++) await page.mouse.move(...point(i / 24))
+  await page.mouse.up()
+  const stroke = async () => (await only(page, 'freedraw'))[0] as (Item & { points: [number, number][]; lastCommittedPoint?: unknown }) | undefined
+  // lastCommittedPoint arriva alzando la penna: prima il tratto non Ã¨ finito.
+  await expect.poll(async () => !!(await stroke())?.lastCommittedPoint).toBe(true)
+  const { points } = (await stroke())!
+  const gap = Math.hypot(points.at(-1)![0] - points[0][0], points.at(-1)![1] - points[0][1])
+  expect(gap).toBeGreaterThan(4)
+  expect(gap).toBeLessThan(8)
+})
