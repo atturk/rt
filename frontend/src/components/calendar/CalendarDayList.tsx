@@ -15,7 +15,9 @@ export function CalendarDayList({
   onSelectDayIndex,
   onOpenEvent,
   onPrepareLessons,
+  showTeacher = true,
 }: {
+  showTeacher?: boolean
   days: CalendarDayView[]
   readOnly?: boolean
   selectedDayIndex: number
@@ -110,7 +112,7 @@ export function CalendarDayList({
                         >
                           {ev.materia.toUpperCase()}
                         </span>
-                        {ev.docente && (
+                        {showTeacher && ev.docente && (
                           <span className="text-[11px] text-muted-foreground">
                             {ev.docente}
                           </span>

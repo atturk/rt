@@ -1,6 +1,6 @@
 import type { Lesson } from './format'
 import {
-  categoryPinLabel, filterMissingLessons, formatDuration, groupLabel, markdownExportNote, lessonStatus, lessonSubtitle, lessonsGroups, parseCategoryPins, parseLessonsPrefs, parseSearchPin, sameSearchPin, selectionDetails, shortDate, sortSelection, subjectName,
+  filterMissingLessons, formatDuration, groupLabel, markdownExportNote, lessonStatus, lessonSubtitle, lessonsGroups, parseCategoryPins, parseLessonsPrefs, parseSearchPin, sameSearchPin, selectionDetails, shortDate, sortSelection, subjectName,
 } from './lessonsPage'
 
 const lesson = (id: number, extra: Partial<Lesson> = {}) =>
@@ -263,15 +263,6 @@ describe('pin categorie e pin ricerca', () => {
       mese: '',
     })
     expect(parseCategoryPins(JSON.stringify({ docente: 'Rossi' }))).toEqual({ docente: 'Rossi' })
-  })
-
-  it('categoryPinLabel formatta l’etichetta come i titoli dei gruppi', () => {
-    expect(categoryPinLabel('materia', 'FISIOLOGIA', NOW)).toBe('Fisiologia')
-    expect(categoryPinLabel('materia', '', NOW)).toBe('Senza materia')
-    expect(categoryPinLabel('docente', 'Rossi', NOW)).toBe('Rossi')
-    expect(categoryPinLabel('docente', '', NOW)).toBe('Senza docente')
-    expect(categoryPinLabel('data', '2026-10-02', NOW)).toBe('Oggi · venerdì 2 ottobre')
-    expect(categoryPinLabel('mese', '2026-10', NOW)).toBe('Ottobre 2026')
   })
 
   it('parseSearchPin e sameSearchPin scartano ricerche vuote e ignorano spazi ai lati', () => {

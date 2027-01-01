@@ -1,5 +1,8 @@
 import { useSearchParams } from 'react-router'
-import { shiftVisibleDay, useCalendarDays } from '@/lib/calendarDays'
+import { shiftVisibleDay, useCalendarDays, useCalendarOptions } from '@/lib/calendarDays'
+import { useScreenPanel } from '@/lib/screenPanel'
+import { CalendarSettingsPanel } from '@/components/calendar/CalendarSettings'
+import { ScreenSettingsButton } from '@/components/shell/ScreenSettings'
 import { errorMessage } from '@/api/client'
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
@@ -99,12 +102,12 @@ export function CalendarPage() {
   const [currentDate, setCurrentDate] = useState(() => requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : getTodayIso())
   const [calendarView, setCalendarView] = useState<'week' | 'day' | 'year'>(() => {
     if (requestedEvent) return 'week'
-    try { const saved = sessionStorage.getItem('rt:calendar-view'); return saved === 'day' || saved === 'year' ? saved : 'week' } catch { return 'week' }
+    try { const saved = localStorage.getItem('rt-device:calendar-view'); return saved === 'day' || saved === 'year' ? saved : 'week' } catch { return 'week' }
   })
   const setView = (view: 'week' | 'day' | 'year') => {
     if (view !== calendarView) setSelectedWeeks([])
     setCalendarView(view)
-    try { sessionStorage.setItem('rt:calendar-view', view) } catch { /* La vista resta nella pagina. */ }
+    try { localStorage.setItem('rt-device:calendar-view', view) } catch { /* La vista resta nella pagina. */ }
     setEditing(null)
     setRangeEdit([])
     setMultiple(false)
@@ -173,7 +176,12 @@ export function CalendarPage() {
 
   const week = weekQuery.data
   const [visibleDays] = useCalendarDays()
-  const days = (week?.days ?? []).filter((d) => visibleDays.includes(d.day_of_week))
+  const [options] = useCalendarOptions()
+  const [settingsOpen, setSettingsOpen] = useScreenPanel()
+  const allDays = (week?.days ?? []).filter((d) => visibleDays.includes(d.day_of_week))
+  // Modificando l'orario le ore annullate si vedono sempre: il loro posto è occupato.
+  const days = options.cancelled || editing ? allDays
+    : allDays.map((d) => ({ ...d, events: (d.events ?? []).filter((ev) => ev.status !== 'annullata') }))
   // L'etichetta segue i giorni mostrati (lun–ven se sabato e domenica sono nascosti).
   const first = days[0], last = days[days.length - 1]
   const weekLabel = !first || !last || visibleDays.length === 7 ? week?.label
@@ -184,7 +192,7 @@ export function CalendarPage() {
   const gridEditing = outsideRange ? null : editing
   const targetRanges: Array<{ from: string; to?: string }> = editing === 'range' ? rangeEdit : week ? [{ from: week.start_date }] : []
   const liveEvent = activeEventRef
-    ? days
+    ? allDays
         .flatMap((d) => d.events)
         .find((ev) => ev?.key === activeEventRef.event.key && ev?.date === activeEventRef.event.date)
     : undefined
@@ -342,6 +350,7 @@ export function CalendarPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
+      {settingsOpen && <CalendarSettingsPanel onClose={() => setSettingsOpen(false)} />}
       {/* Header barra calendario */}
       <header className="relative flex h-(--header-height) shrink-0 items-center gap-1 border-b border-border px-3 sm:px-4 max-[540px]:h-auto max-[540px]:flex-wrap max-[540px]:justify-center max-[540px]:py-1">
         <h1 className="mr-2 text-base font-semibold max-md:sr-only">Calendario</h1>
@@ -450,6 +459,7 @@ export function CalendarPage() {
             <IconButton label="Anno" icon={LayoutGrid} active={annual} onClick={() => { if (!annual) setView('year') }} />
           </div>
         )}
+        <ScreenSettingsButton label="Impostazioni del calendario" open={settingsOpen} onToggle={() => { closeAllPopups(); setSettingsOpen(!settingsOpen) }} testId="calendar-settings-btn" />
       </header>
 
       {outsideRange && <div className="border-b px-4 py-1 text-xs text-muted-foreground" role="status">Fuori dall'intervallo scelto</div>}
@@ -462,7 +472,7 @@ export function CalendarPage() {
           </Button>
         </Alert>
       )}
-      <div className="flex flex-1 min-h-0 overflow-auto">
+      <div className="rt-screen-body flex flex-1 min-h-0 overflow-auto">
         {!calendarQuery.data && !calendarQuery.isError && (
           <div role="status" className="w-full">
             <p className="px-4 pt-4 text-sm text-muted-foreground">Caricamento calendario…</p>
@@ -485,6 +495,9 @@ export function CalendarPage() {
         {week && !dayMode && !annual && (
           <CalendarWeekGrid
             days={days}
+            start={options.start}
+            end={options.end}
+            showTeacher={options.teacher}
             editing={gridEditing}
             readOnly={outsideRange}
             selectedEventKey={activeEvent?.event.key ?? null}
@@ -513,6 +526,7 @@ export function CalendarPage() {
         {week && dayMode && !annual && (
           <CalendarDayList
             days={days}
+            showTeacher={options.teacher}
             selectedDayIndex={selectedDayIndex}
             readOnly={outsideRange}
             onPrepareLessons={!editing && day?.events?.some(event => !eventUnavailable(event)) ? trigger => prepareLessons(day.date, trigger) : undefined}

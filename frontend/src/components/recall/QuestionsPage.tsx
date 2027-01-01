@@ -1,5 +1,5 @@
-import { Brain, SlidersHorizontal } from 'lucide-react'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Brain, RotateCcw, SlidersHorizontal } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 
 import { useAllQuestions, usePostponeDailyReview } from '@/api/dailyReview'
@@ -10,19 +10,24 @@ import { ActionErrorAlert } from '@/components/jobs/ActionErrorAlert'
 import { QuestionEditModal } from '@/components/lesson/panels/QuestionEditModal'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
+import { cn } from '@/lib/utils'
 import { lessonTitle } from '@/lib/format'
 import { shortDate, subjectName } from '@/lib/lessonsPage'
 import { matchesQuery } from '@/lib/lessonSearch'
 import { DAILY_REVIEW_PREFERENCE, usePreference } from '@/lib/preferences'
 import {
   buildQueue, filterQuestions, itemKey, matchKey, presetFilters, presetFromParams, presetPool, questionKey, readSavedReview, saveReview,
-  type QuestionFilters, type QuestionPool, type QuestionPreset, type QuestionResult, type QueueItem,
+  type HeldAnswer, type QuestionFilters, type QuestionPool, type QuestionPreset, type QuestionResult, type QueueItem,
 } from '@/lib/questionPool'
 import { useRecallReviewPreference } from '@/lib/recallReviewPreference'
 import { useConfirmQuestionDelete } from './DeleteQuestion'
 import { EmptyGeneration } from './EmptyGeneration'
 import { LightweightSession, RecallSessionContent, RecallSessionHeader } from './LightweightSession'
-import { QUESTION_FILTERS_ID, QuestionFiltersContent, QuestionFiltersPanel, QuestionReviewButton, QuestionSelectionBar } from './QuestionFilters'
+import { QuestionSettings } from './QuestionSettings'
+import { ScreenSettings, ScreenSettingsButton } from '@/components/shell/ScreenSettings'
+import { useReviewOptions } from '@/lib/reviewPrefs'
+import { SCREEN_PANEL_PARAM } from '@/lib/screenPanel'
+import { QuestionFiltersContent, QuestionReviewButton, QuestionSelectionBar } from './QuestionFilters'
 import { QuestionResults, QuestionsSkeleton } from './QuestionResults'
 
 const RecallReview = lazy(() => import('./RecallReview'))
@@ -87,8 +92,11 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
   const [selected, setSelected] = useState<string[] | null>(saved ? saved.selected : preset.kind === 'chosen' ? preset.keys : null)
   const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set(saved?.reviewed))
   /** Filtri e selezione all'apertura: chiudendo senza cambiare niente il ripasso resta com'è. */
-  const [opened, setOpened] = useState<{ filters: QuestionFilters; selected: string[] | null } | null>(
-    () => preset.kind === 'lessons' && preset.answers ? { filters, selected } : null)
+  const [options] = useReviewOptions()
+  const [searchParams] = useSearchParams()
+  const reviewRule = `${options.order} ${options.limit}`
+  const [opened, setOpened] = useState<{ filters: QuestionFilters; selected: string[] | null; rule: string } | null>(
+    () => (preset.kind === 'lessons' && preset.answers) || (!unit && searchParams.has(SCREEN_PANEL_PARAM)) ? { filters, selected, rule: reviewRule } : null)
   const filtersOpen = opened !== null
   const [turn, setTurn] = useState(0)
   const [evaluationLocked, setEvaluationLocked] = useState(false)
@@ -97,7 +105,6 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
   const [summarySeen, setSummarySeen] = useState(false)
   const [editing, setEditing] = useState<QuestionResult | null>(null)
   const [query, setQuery] = useState(filters.question.trim())
-  const trigger = useRef<HTMLButtonElement>(null)
 
   const finished = pool !== null && pool.queue.length === 0
   const questions = useAllQuestions('', filtersOpen || !pool || finished)
@@ -118,7 +125,7 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
   const items = useMemo(() => questions.data?.items ?? [], [questions.data])
 
   // Le prime domande si scelgono una volta sola, sui dati appena letti: una risposta non le rimescola.
-  if (!pool && questions.data && questions.isFetchedAfterMount && lessons.data) setPool(presetPool(preset, items, lessonList))
+  if (!pool && questions.data && questions.isFetchedAfterMount && lessons.data) setPool(presetPool(preset, items, lessonList, options))
 
   const saveable = pool && pool.kind !== 'due' && pool.queue.length > 0
   useEffect(() => {
@@ -142,6 +149,8 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
   const selectedKeys = useMemo(() => new Set((selected ?? []).filter(key => known.has(key))), [selected, known])
   const resultKeys = results.map(matchKey)
   const target = selected ? [...selectedKeys] : pending || error ? [] : resultKeys
+  // Il limite vale per le domande filtrate: quelle scelte a mano si fanno tutte.
+  const targetCount = selected || !options.limit ? target.length : Math.min(target.length, options.limit)
 
   const types = settings.data?.types ?? []
   const typeName = (id: string) => BASE_RECALL_TYPES.find(type => type.id === id)?.nome ?? types.find(type => type.id === id)?.nome ?? 'Tipo eliminato'
@@ -160,20 +169,22 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
       filters: { ...filters, ...change },
       // Di un ripasso scelto a mano restano spuntate le domande ancora da fare.
       selected: selected && pool?.queue.length ? pool.queue.map(itemKey) : null,
+      rule: reviewRule,
     }
     setFilters(next.filters)
     setSelected(next.selected)
     setOpened(next)
   }
 
-  const closePanel = () => {
-    setOpened(null)
-    trigger.current?.focus()
-  }
+  const closePanel = () => setOpened(null)
 
-  const startPool = (matches: Parameters<typeof buildQueue>[0]) => {
+
+  const startPool = (matches: Parameters<typeof buildQueue>[0], kind: QuestionPool['kind'] = 'custom', limit = options.limit) => {
     const current = pool?.queue[0]
-    let queue = buildQueue(matches)
+    // Gli esiti tenuti per la fine restano in coda anche cambiando domande.
+    const later = pool?.queue.filter(item => item.later) ?? []
+    const waiting = new Set(later.map(itemKey))
+    let queue = [...buildQueue(matches.filter(item => !waiting.has(matchKey(item))), { order: options.order, limit, lessons: lessonList }), ...later]
     // La domanda aperta resta davanti se è fra le scelte; se ha già avuto risposta è finita.
     const open = current && queue.find(item => itemKey(item) === itemKey(current))
     if (open) {
@@ -185,7 +196,7 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
       setAnswerComplete(false)
       setEvaluationLocked(false)
     }
-    setPool({ kind: 'custom', position: 1, queue })
+    setPool({ kind, position: 1, queue })
     setReviewed(new Set())
     setSummarySeen(false)
     postpone.reset()
@@ -193,14 +204,22 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
 
   const applyFilters = () => {
     const keys = new Set(target)
-    startPool(items.filter(item => keys.has(matchKey(item))))
+    const chosen = items.filter(item => keys.has(matchKey(item)))
+    startPool(chosen, 'custom', selected ? 0 : options.limit)
     closePanel()
   }
 
   const closeFilters = () => {
     if (!opened) return
-    const changed = JSON.stringify({ filters, selected }) !== JSON.stringify(opened)
+    const changed = JSON.stringify({ filters, selected }) !== JSON.stringify({ filters: opened.filters, selected: opened.selected })
     if (changed && target.length > 0) return applyFilters()
+    // Cambiati solo ordine o numero: le stesse domande, ricomposte.
+    if (!changed && pool?.queue.length && opened.rule !== reviewRule) {
+      if (pool.kind === 'custom') {
+        const keys = new Set(pool.queue.map(itemKey))
+        startPool(items.filter(item => keys.has(matchKey(item))), 'custom', selected ? 0 : options.limit)
+      } else startPool(filterQuestions(items, lessonList, presetFilters(preset.kind === 'lessons' ? { ...preset, answers: false } : preset)), pool.kind)
+    }
     setFilters(opened.filters)
     setSelected(opened.selected)
     closePanel()
@@ -234,6 +253,13 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
     setTurn(previous => previous + 1)
     setAnswerComplete(false)
     setEvaluationLocked(false)
+  }
+  /** Domande ancora da fare; dietro, gli esiti da vedere alla fine. */
+  const waiting = pool?.queue.filter(item => item.later).length ?? 0
+  const markReviewed = (item: QueueItem) => setReviewed(previous => previous.has(itemKey(item)) ? previous : new Set(previous).add(itemKey(item)))
+  const holdResult = (item: QueueItem, held?: HeldAnswer) => {
+    markReviewed(item)
+    updateQueue(queue => [...without(itemKey(item))(queue), { ...item, later: true, held }], 1)
   }
   const without = (key: string) => (queue: QueueItem[]) => queue.filter(item => itemKey(item) !== key)
 
@@ -281,6 +307,11 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
     else updateQueue(without(itemKey(item)), 1)
   }
 
+  // Finito un ripasso col limite: le altre domande dello stesso ripasso.
+  const more = !finished || !options.limit || questions.isFetching || pool?.kind === 'custom' || preset.kind === 'chosen' ? 0
+    : filterQuestions(items, lessonList, presetFilters(preset.kind === 'lessons' ? { ...preset, answers: false } : preset))
+      .filter(item => !reviewed.has(matchKey(item))).length
+
   const wrongFilters: QuestionFilters = { ...presetFilters(preset), types: [], visibility: 'seen', schedule: 'all', outcome: 'sbagliata' }
   const wrong = !finished || questions.isFetching ? [] : presetLessons.length
     ? filterQuestions(items, lessonList, wrongFilters)
@@ -290,7 +321,7 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
     const { data } = await questions.refetch()
     setReviewed(new Set())
     setTurn(previous => previous + 1)
-    if (data) setPool(presetPool(preset, data.items, lessonList))
+    if (data) setPool(presetPool(preset, data.items, lessonList, options))
   }
 
   const lessonLabel = filters.lessonIds.length === 1
@@ -307,11 +338,7 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
 
   const screen = (
     <div className="flex flex-1 flex-col bg-background" data-testid="recall-session-page" hidden={summaryOpen}
-      onKeyDown={event => {
-        if (event.key !== 'Escape' || !filtersOpen || event.defaultPrevented) return
-        event.preventDefault()
-        closeFilters()
-      }}>
+>
       <RecallSessionHeader
         title={unit ? unit.title : 'Domande'}
         back={unit ? { onClick: unit.onBack, label: 'Torna allo studio' } : { to: exitPath, label: 'Esci' }}
@@ -319,32 +346,33 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
         actions={<>
           {(filtersOpen ? !pending : current) && (
             <span className="shrink-0 text-meta text-muted-foreground" data-testid="questions-count">
-              {filtersOpen ? plural(results.length, 'domanda', 'domande') : `${pool!.queue.length} da fare`}
+              {filtersOpen ? plural(results.length, 'domanda', 'domande')
+                : current?.later ? plural(waiting, 'esito', 'esiti') : `${pool!.queue.length - waiting} da fare`}
             </span>
           )}
           {unit?.headerAction}
-          <IconButton
-            ref={trigger}
-            label={filtersOpen ? 'Chiudi filtri' : 'Apri filtri'}
-            icon={SlidersHorizontal}
-            active={filtersOpen || pool?.kind === 'custom'}
-            aria-expanded={filtersOpen}
-            aria-controls={filtersOpen ? QUESTION_FILTERS_ID : undefined}
+          <ScreenSettingsButton
+            label="Filtri e impostazioni"
+            testId="question-filters-btn"
+            open={filtersOpen}
+            dot={pool?.kind === 'custom'}
             disabled={!filtersOpen && (evaluationLocked || postpone.isPending)}
-            onClick={filtersOpen ? closeFilters : () => openFilters()}
+            onToggle={filtersOpen ? closeFilters : () => openFilters()}
           />
         </>}
       />
-      <div className="flex flex-1 flex-col md:flex-row">
+      <div className={cn('rt-screen-body flex flex-1 flex-col', filtersOpen && 'max-md:pb-[75dvh]')}>
         {filtersOpen && (
-          <QuestionFiltersPanel onClose={closeFilters}
-            onReset={() => { setFilters(presetFilters({ kind: 'chosen', keys: [] })); setSelected(null) }}
+          <ScreenSettings title="Filtri e impostazioni" testId="question-filters" closeLabel="Chiudi e applica" interactive onClose={closeFilters}
+            actions={<IconButton label="Azzera i filtri" icon={RotateCcw}
+              onClick={() => { setFilters(presetFilters({ kind: 'chosen', keys: [] })); setSelected(null) }} />}
             toolbar={<QuestionSelectionBar active={selected !== null} count={selectedKeys.size} allSelected={allSelected} hasResults={results.length > 0}
               onToggle={() => setSelected(selected ? null : [])} onSelectAll={toggleAll} />}
-            footer={<QuestionReviewButton count={target.length} onClick={applyFilters} />}>
+            footer={<div className="shrink-0 border-t px-4 py-3"><QuestionReviewButton count={targetCount} onClick={applyFilters} /></div>}>
             <QuestionFiltersContent filters={filters} onChange={changeFilters} lessonLabel={lessonLabel} types={typeGroups}
               units={(unitLesson !== null && study.data?.units || []).map(item => ({ id: item.id, label: `${item.id} ${item.title}` }))} />
-          </QuestionFiltersPanel>
+            <QuestionSettings />
+          </ScreenSettings>
         )}
         <RecallSessionContent>
           <ActionErrorAlert error={error} onDismiss={retry} dismissLabel="Riprova" />
@@ -372,7 +400,12 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
                     lessonTitle: currentLesson ? lessonTitle(currentLesson) : 'Lezione',
                     lessonDetails: currentLesson && [subjectName(currentLesson.materia), shortDate(currentLesson.data)].filter(Boolean).join(' · '),
                     position: pool!.position,
-                    total: pool!.position - 1 + pool!.queue.length,
+                    total: pool!.position - 1 + pool!.queue.length - waiting,
+                    later: options.later,
+                    showOrigin: options.origin,
+                    resultsLeft: current.later ? waiting : 0,
+                    held: current.held,
+                    onHold: current.later ? undefined : held => holdResult(current, held),
                     hasMore: pool!.queue.length > 1,
                     postponing: postpone.isPending,
                     deleting: actions.isPending,
@@ -380,7 +413,10 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
                     seen: current.seen,
                     refill: pool!.kind === 'pending' && !unit,
                     onAdvance: () => advance(current),
-                    onSkip: () => updateQueue(queue => [...without(itemKey(current))(queue), current]),
+                    onSkip: () => updateQueue(queue => {
+                      const rest = without(itemKey(current))(queue)
+                      return [...rest.filter(item => !item.later), current, ...rest.filter(item => item.later)]
+                    }),
                     onRemove: () => updateQueue(without(itemKey(current))),
                     onDelete: () => deleteQuestion(current.lessonId, current.questionId),
                     onReplace: questionId => updateQueue(queue => queue.map(item =>
@@ -389,7 +425,7 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
                       { lessonId: current.lessonId, questionId: current.questionId },
                       { onSuccess: () => updateQueue(without(itemKey(current)), 1) },
                     ) : undefined,
-                    onReviewed: () => setReviewed(previous => previous.has(itemKey(current)) ? previous : new Set(previous).add(itemKey(current))),
+                    onReviewed: () => markReviewed(current),
                     onEnd: end,
                     onEvaluationLock: setEvaluationLocked,
                     onAnswerComplete: setAnswerComplete,
@@ -405,6 +441,7 @@ function QuestionsScreen({ preset, scope, unit }: { preset: QuestionPreset; scop
                       unit={unit && preset.kind === 'unit' ? { id: preset.unitId, suggestions: unit.suggestions, suggestedQtype: unit.suggestedQtype } : undefined} />
                   )}
                   <div className="mt-4 flex flex-wrap items-center justify-center gap-2 [&_button]:min-h-(--control-size)">
+                    {more > 0 && <Button size="sm" onClick={() => void rebuild()}>Continua con {options.limit ? Math.min(more, options.limit) : more}</Button>}
                     {wrong.length > 0 && (
                       <Button variant="outline" size="sm" onClick={() => { setSelected(null); startPool(wrong) }}>Ripassa le sbagliate ({wrong.length})</Button>
                     )}

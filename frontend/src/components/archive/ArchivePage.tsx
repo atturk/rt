@@ -10,6 +10,9 @@ import { IconButton } from '@/components/ui/icon-button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { useIsPhone } from '@/lib/phone'
+import { useScreenPanel } from '@/lib/screenPanel'
+import { ScreenSettingsButton } from '@/components/shell/ScreenSettings'
+import { ArchiveSettingsPanel, useArchiveView } from './ArchiveSettings'
 import { usePreference } from '@/lib/preferences'
 import { cn } from '@/lib/utils'
 import { ArchiveDetailPanel, PhotoClusterView } from './ArchiveDetail'
@@ -47,6 +50,8 @@ export function ArchivePage() {
   const [kind, setKind] = useState('')
   const [onlyUnused, setOnlyUnused] = useState(false)
   const [groupMode, setGroupMode] = usePreference<GroupMode>('archive.group', 'lezione')
+  const [settingsOpen, setSettingsOpen] = useScreenPanel()
+  const [view] = useArchiveView()
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   useEffect(() => {
@@ -104,10 +109,10 @@ export function ArchivePage() {
     })
   }, [allFiles, kind, onlyUnused])
 
-  const groups = useMemo(() => groupFiles(filteredFiles, groupMode), [filteredFiles, groupMode])
+  const groups = useMemo(() => groupFiles(filteredFiles, groupMode, undefined, view.sort), [filteredFiles, groupMode, view.sort])
   const continueFiles = useMemo(
-    () => filteredFiles.filter((f) => Boolean(f.da_continuare)),
-    [filteredFiles],
+    () => view.continueFiles ? filteredFiles.filter((f) => Boolean(f.da_continuare)) : [],
+    [filteredFiles, view.continueFiles],
   )
 
   const clustersById = useMemo(() => {
@@ -175,7 +180,8 @@ export function ArchivePage() {
 
   return (
     // Quando sono affiancati, elenco e dettaglio scorrono ciascuno per conto suo.
-    <div className={cn('flex min-h-0 flex-1 flex-col bg-background p-5', sideBySide && 'h-dvh max-h-dvh')} data-testid="archive-page">
+    <div className={cn('rt-screen-body flex min-h-0 flex-1 flex-col bg-background p-5', sideBySide && 'h-dvh max-h-dvh')} data-testid="archive-page">
+      {settingsOpen && <ArchiveSettingsPanel group={groupMode} onGroup={(next) => { setGroupMode(next); resetSelection() }} onClose={() => setSettingsOpen(false)} />}
       <header className="mb-5 flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-3 max-md:gap-2">
           <IconButton
@@ -207,19 +213,7 @@ export function ArchivePage() {
               <option key={s}>{s}</option>
             ))}
           </Select>
-          <Select
-            aria-label="Raggruppa"
-            value={groupMode}
-            onChange={(e) => {
-              setGroupMode(e.target.value as GroupMode)
-              resetSelection()
-            }}
-            className="h-(--control-size) w-auto min-w-0 max-w-64 text-body max-md:flex-1 max-md:max-w-none max-md:text-sm"
-          >
-            <option value="lezione">Raggruppa: lezione</option>
-            <option value="tipo">Raggruppa: tipo</option>
-            <option value="nessuno">Raggruppa: nessuno</option>
-          </Select>
+          <ScreenSettingsButton label="Impostazioni dell'archivio" open={settingsOpen} onToggle={() => setSettingsOpen(!settingsOpen)} testId="archive-settings-btn" />
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -276,6 +270,7 @@ export function ArchivePage() {
             <ArchiveListSkeleton />
           ) : (files.isSuccess || groups.length > 0) && (
             <ArchiveList
+              view={view}
               groups={groups}
               continueFiles={continueFiles}
               selectedFileSha={sha}

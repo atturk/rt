@@ -51,7 +51,7 @@ vi.mock('@/api/calendar', async (importOriginal) => {
 
 vi.mock('@/lib/calendarDays', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/calendarDays')>()
-  return { ...actual, useCalendarDays: () => [[0, 1, 2, 3, 4, 5, 6], () => {}] }
+  return { ...actual, useCalendarDays: () => [[0, 1, 2, 3, 4, 5, 6], () => {}], useCalendarOptions: () => [actual.DEFAULT_CALENDAR_VIEW, () => {}] }
 })
 
 vi.mock('@/api/hooks', async (importOriginal) => {
@@ -314,7 +314,7 @@ describe('CalendarPage: modifica di un\'ora', () => {
   } as unknown as CalendarWeekView
 
   beforeEach(() => {
-  sessionStorage.removeItem('rt:calendar-view')
+  localStorage.removeItem('rt-device:calendar-view')
     calendarMocks.week = week
     for (const fn of [
       calendarMocks.createOverride,
@@ -572,7 +572,7 @@ describe('CalendarPage: intervallo di settimane', () => {
     days: [{ ...dummyDay, events: [event] }], summary: { is_period_start: false, hours_total: 2, recorded_count: 0, skip_count: 0, modified_hours_count: 0, to_recover: [] },
   }
   beforeEach(() => {
-  sessionStorage.removeItem('rt:calendar-view')
+  localStorage.removeItem('rt-device:calendar-view')
     calendarMocks.week = week
     calendarMocks.template = []
     for (const mock of [calendarMocks.createTemplate, calendarMocks.deleteTemplate, calendarMocks.createOverride, calendarMocks.deleteOverride]) mock.mockReset().mockResolvedValue({})

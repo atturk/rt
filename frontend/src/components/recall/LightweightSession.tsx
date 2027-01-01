@@ -1,6 +1,7 @@
 import { useRecallRules } from '@/api/recallRules'
 import { isMacKeyboard } from '@/components/lesson/markdownShortcuts'
 import { cleanComment, questionTypeId, typeLabel } from '@/lib/recall'
+import type { HeldAnswer } from '@/lib/questionPool'
 import {
   CalendarClock,
   Clock,
@@ -87,6 +88,16 @@ export type SessionQueue = {
   deleting: boolean
   /** Domanda scelta dai filtri: si apre anche se non è in scadenza. */
   practice: boolean
+  /** Esiti da vedere dopo tutte le risposte. */
+  later?: boolean
+  /** Lezione e unità sopra la domanda. */
+  showOrigin?: boolean
+  /** Esiti ancora da vedere, quando le risposte sono finite. */
+  resultsLeft?: number
+  /** Quiz risposto prima: si mostra l'esito senza riproporlo. */
+  held?: HeldAnswer
+  /** Mette da parte l'esito e passa alla domanda dopo; assente quando si stanno già guardando gli esiti. */
+  onHold?: (held?: HeldAnswer) => void
   /** Già risposta in passato: la nuova risposta non genera varianti. */
   seen: boolean
   /** Ripasso delle domande da porre della lezione: il server può rifornire il pool. */
@@ -112,7 +123,8 @@ export function LightweightSession({ lessonId, questionId, queue }: {
   questionId: string
   queue: SessionQueue
 }) {
-  const { practice, refill, onReviewed } = queue
+  const { practice, refill, onReviewed, held, showOrigin = true } = queue
+  const hold = queue.later ? queue.onHold : undefined
   const savedAnswerReviewed = useEffectEvent(onReviewed)
   const mac = typeof navigator !== 'undefined' && isMacKeyboard()
   const submitShortcut = mac ? '⌘ Invio' : 'Ctrl Invio'
@@ -275,6 +287,13 @@ export function LightweightSession({ lessonId, questionId, queue }: {
       setCommentModalOpen(false)
       setCommentText('')
 
+      if (held) {
+        setCurrentQuestion(held.question as RecallQuestion)
+        setSelectedChoice(held.choice)
+        setEvaluatedResult({ correct: held.correct, outcome: held.correct ? 'corretta' : 'sbagliata', explanation: held.explanation, correctIndex: held.correctIndex })
+        setLoadingNext(false)
+        return
+      }
       try {
         const q: RecallQuestion = await startQuestion({ questionId, practice, refill })
         if (seq !== requestSeq.current) return
@@ -300,7 +319,7 @@ export function LightweightSession({ lessonId, questionId, queue }: {
         }
       }
     },
-    [questionId, practice, refill, startQuestion],
+    [questionId, practice, refill, startQuestion, held],
   )
 
   // Caricamento iniziale: la pagina monta una sessione nuova per ogni domanda.
@@ -324,6 +343,10 @@ export function LightweightSession({ lessonId, questionId, queue }: {
     try {
       const res = await submitAnswer({ questionId: currentQuestion.id, choice })
       const quiz = 'quiz' in res ? (res.quiz as Schemas['QuizResult']) : null
+      if (hold) {
+        prefetchStatic(lessonId)
+        return hold({ question: currentQuestion, choice, correct: quiz?.correct ?? false, explanation: quiz?.question.explanation ?? undefined, correctIndex: quiz?.question.correct_index ?? undefined })
+      }
       setEvaluatedResult({
         correct: quiz?.correct ?? false,
         outcome: quiz?.correct ? 'corretta' : 'sbagliata',
@@ -356,6 +379,8 @@ export function LightweightSession({ lessonId, questionId, queue }: {
         ...(hasPointsVasta ? { round: vastaRounds.length + 1 } : {}),
       })
       setFailedEvaluationJob(null)
+      // Le vaste si completano a giri: il primo si valuta intanto, gli altri alla fine.
+      if (result.job && hold) return hold()
       if (result.job) setEvaluationJob(result.job.job_id)
     } catch (err) {
       setGeneralError(err)
@@ -471,10 +496,15 @@ export function LightweightSession({ lessonId, questionId, queue }: {
         ...(hasPointsVasta ? { round: vastaRounds.length + 1 } : {}),
       })
       if (res.job) {
+        if (hold) return hold()
         setEvaluationJob(res.job.job_id)
         return
       }
       const quiz = 'quiz' in res ? (res.quiz as Schemas['QuizResult']) : null
+      if (hold) {
+        prefetchStatic(lessonId)
+        return hold({ question: currentQuestion, choice: null, correct: false, explanation: quiz?.question.explanation ?? currentQuestion.explanation ?? undefined, correctIndex: quiz?.question.correct_index ?? undefined })
+      }
       setEvaluatedResult({
         correct: false,
         outcome: 'sbagliata',
@@ -641,9 +671,9 @@ export function LightweightSession({ lessonId, questionId, queue }: {
             <div className="flex flex-col gap-4" data-testid="recall-question" data-question-id={currentQuestion.id} data-type={questionTypeId(currentQuestion)}>
               <div className="flex flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-x-1 text-meta text-muted-foreground" data-testid="recall-question-meta">
-                  <span>{typeLabel(questionTypeId(currentQuestion), types)} · unità {currentQuestion.unit_ids.join(', ')}</span>
-                  <QuestionLessonInfo title={queue.lessonTitle} details={queue.lessonDetails} />
-                  <span>· {queue.position} di {queue.total}</span>
+                  <span>{typeLabel(questionTypeId(currentQuestion), types)}{showOrigin && ` · unità ${currentQuestion.unit_ids.join(', ')}`}</span>
+                  {showOrigin && <QuestionLessonInfo title={queue.lessonTitle} details={queue.lessonDetails} />}
+                  <span>· {queue.resultsLeft ? (queue.resultsLeft === 1 ? 'ultimo esito' : `esiti, ne restano ${queue.resultsLeft}`) : `${queue.position} di ${queue.total}`}</span>
                 </div>
                 <h2 className="flex items-start gap-2 text-heading font-semibold leading-relaxed">
                   <span className="min-w-0 flex-1" data-testid="recall-question-text">

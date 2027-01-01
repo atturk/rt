@@ -197,7 +197,7 @@ export function Layout() {
           if (!data || typeof data !== 'object' || Array.isArray(data)) {
             throw new Error('File non valido')
           }
-          navigate('/impostazioni/materie-calendario', {
+          navigate('/calendario?impostazioni=1', {
             state: { importCalendarFile: { name: file.name, data: data as Record<string, unknown> } },
           })
         } catch {

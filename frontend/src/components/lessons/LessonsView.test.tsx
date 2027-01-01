@@ -151,7 +151,7 @@ describe('LessonsView - raggruppamento', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Fisiologia' })).toBeInTheDocument()
   })
 
-  it('su telefono mostra Data e Recenti come pulsanti a sola icona e il pulsante Nuova lezione che apre il popup', () => {
+  it('su telefono mostra Data come pulsante a sola icona e il pulsante Nuova lezione che apre il popup', () => {
     mockIsPhone = true
     const qc = new QueryClient()
     render(
@@ -185,10 +185,10 @@ describe('LessonsView - raggruppamento', () => {
     fireEvent.click(newLessonBtn)
     expect(mockOpenNewLesson).toHaveBeenCalledTimes(1)
 
-    // Data e Recenti a sola icona con aria-label, più il pulsante pin nell'intestazione
     expect(screen.getByRole('button', { name: /Raggruppa: Data/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Ordina: Recenti/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Fissa la ricerca' })).toBeInTheDocument()
+    // Ordine nel pannello delle impostazioni; il pin compare dentro la ricerca solo con del testo.
+    expect(screen.queryByRole('button', { name: /Ordina/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Fissa la ricerca' })).toBeNull()
   })
 
   it('mostra il pin accanto al gruppo, visibile sempre sul gruppo fissato e su touch/mobile, nascosto se hideGroupPins', () => {

@@ -8,12 +8,13 @@ import { QuestionsPage, UnitQuestions } from './QuestionsPage'
 
 type Item = Record<string, unknown> & { lesson_id: number; question_id: string }
 const state = vi.hoisted(() => ({
-  items: [] as Record<string, unknown>[], preferences: {} as Record<string, unknown>, action: vi.fn(), postpone: vi.fn(),
+  items: [] as Record<string, unknown>[], preferences: {} as Record<string, unknown>, action: vi.fn(), postpone: vi.fn(), saveRules: vi.fn(),
   queue: null as unknown,
 }))
 
 vi.mock('@/lib/preferences', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/preferences')>(),
+  useSliderPreference: (name: string, fallback: unknown) => [state.preferences[name] ?? fallback, (value: unknown) => { state.preferences[name] = value }],
   usePreference: (name: string, fallback: unknown) => [state.preferences[name] ?? fallback, (value: unknown) => { state.preferences[name] = value }],
 }))
 vi.mock('@/api/hooks', async (importOriginal) => ({
@@ -47,6 +48,10 @@ vi.mock('@/api/dailyReview', () => ({
     refetch: () => Promise.resolve({ data: { enabled: true, items: state.items } }),
   }),
   usePostponeDailyReview: () => ({ mutate: state.postpone, reset: vi.fn(), isPending: false, error: null }),
+}))
+vi.mock('@/api/recallRules', () => ({
+  useRecallRules: () => ({ data: { votes_enabled: true, presave_check: true, auto_refill: false, correct_threshold: 85, groups: [] } }),
+  useSaveRecallVotes: () => ({ mutate: state.saveRules, reset: vi.fn(), error: null }),
 }))
 vi.mock('./EmptyGeneration', () => ({ EmptyGeneration: () => <div data-testid="generation" /> }))
 vi.mock('./LightweightSession', async (importOriginal) => ({
@@ -146,15 +151,55 @@ describe('ripasso', () => {
   })
 })
 
+describe('impostazioni della pagina', () => {
+  it('col limite fa poche domande alla volta e poi continua con le altre', async () => {
+    state.preferences['recall.ripasso'] = { limit: 1 }
+    open()
+    expect(session()).toBe('1:due1 1/1')
+    act(() => queue().onReviewed())
+    act(() => queue().onAdvance())
+    fireEvent.click(screen.getByRole('button', { name: 'Continua con 1' }))
+    await waitFor(() => expect(screen.getByTestId('session')).toBeInTheDocument())
+  })
+
+  it('valutazione alla fine: le risposte avanzano e gli esiti arrivano in fondo', () => {
+    state.preferences['recall.ripasso'] = { later: true }
+    open()
+    const held = { question: { id: 'due1' }, choice: 1, correct: false }
+    act(() => queue().onHold!(held))
+    expect(session()).toBe('1:due2 2/2')
+    // Saltando, la domanda resta prima degli esiti.
+    act(() => queue().onSkip())
+    expect(session()).toBe('1:due2 2/2')
+    act(() => queue().onHold!())
+    expect(session()).toMatch(/^1:due1/)
+    expect(queue()).toMatchObject({ resultsLeft: 2, held })
+    expect(queue().onHold).toBeUndefined()
+    expect(screen.getByTestId('questions-count')).toHaveTextContent('2 esiti')
+    act(() => queue().onAdvance())
+    act(() => queue().onAdvance())
+    expect(screen.getByRole('status')).toHaveTextContent('Hai finito queste domande.')
+  })
+
+  it('la soglia si salva per tutta l’app, anche chiudendo subito', () => {
+    open()
+    click('Filtri e impostazioni')
+    fireEvent.change(screen.getByRole('slider', { name: 'Corretta da' }), { target: { value: '70' } })
+    expect(screen.getByTestId('correct-threshold-value')).toHaveTextContent('70%')
+    click('Chiudi e applica')
+    expect(state.saveRules.mock.calls[0][0]).toEqual({ votes_enabled: true, presave_check: true, auto_refill: false, correct_threshold: 70 })
+  })
+})
+
 describe('filtri e selezione', () => {
   it('chiudere senza cambiare niente lascia il ripasso; cambiare filtro e chiudere lo applica tenendo la domanda aperta', () => {
     open()
     act(() => queue().onSkip())
-    click('Apri filtri')
+    click('Filtri e impostazioni')
     click('Chiudi e applica')
     expect(session()).toBe('1:due2 1/2')
 
-    click('Apri filtri')
+    click('Filtri e impostazioni')
     expect(rows()).toEqual(['1:due1', '1:due2'])
     fireEvent.click(screen.getByText('Corrette', { exact: true }))
     expect(rows()).toEqual(['1:due2'])
@@ -165,7 +210,7 @@ describe('filtri e selezione', () => {
 
   it('la selezione si accumula fra filtri diversi e si ripassa solo quella', () => {
     open('/domande?lezioni=1')
-    click('Apri filtri')
+    click('Filtri e impostazioni')
     expect(screen.queryByRole('checkbox')).toBeNull()
     click('Seleziona domande')
     expect(screen.getByRole('button', { name: 'Ripassa 0' })).toBeDisabled()
@@ -178,14 +223,14 @@ describe('filtri e selezione', () => {
     click('Ripassa 2')
     expect(session()).toBe('1:new 1/2')
     // Riaprendo restano spuntate; togliendo tutte le filtrate resta l'altra.
-    click('Apri filtri')
+    click('Filtri e impostazioni')
     click('Togli tutte le filtrate')
     expect(screen.getByTestId('question-pool-count')).toHaveTextContent('1 scelta')
   })
 
   it('l’unità si sceglie solo con una lezione precisa e si azzera cambiandola', () => {
     open()
-    click('Apri filtri')
+    click('Filtri e impostazioni')
     expect(screen.getByLabelText('Unità')).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Cerca lezione'), { target: { value: 'acidi' } })
     fireEvent.click(screen.getAllByText('Tutte', { exact: true })[1])

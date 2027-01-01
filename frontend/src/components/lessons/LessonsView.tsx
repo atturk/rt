@@ -1,6 +1,6 @@
 import { Tooltip, type TooltipTriggerProps } from '@/components/ui/tooltip'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Archive, Check, Brain, Calendar, CalendarRange, FileText, Info, List, ListFilter, Pin, Plus, Search, SquareCheck, SquareMinus, Tag, Trash2, User, X } from 'lucide-react'
+import { Archive, Check, Brain, Calendar, CalendarRange, FileText, Info, List, Pin, Plus, Search, SquareCheck, SquareMinus, Tag, Trash2, User, X } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
@@ -11,14 +11,15 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 
 import { IconButton, IconLink } from '@/components/ui/icon-button'
-import { LinkMenuButton, MenuButton, type MenuSection } from '@/components/ui/menu'
+import { LinkMenuButton } from '@/components/ui/menu'
 import { Modal } from '@/components/ui/modal'
+import { ScreenSettingsButton } from '@/components/shell/ScreenSettings'
 import { useOpenNewLesson } from '@/components/shell/newLesson'
 import { lessonTitle, type Lesson } from '@/lib/format'
 import {
-  GROUPING_LABELS, GROUP_CYCLE, groupBackground, PHONE_GROUP_LABELS, PHONE_SORT_LABELS, SORT_CYCLE, SORT_OPTIONS,
+  GROUPING_LABELS, GROUP_CYCLE, groupBackground, PHONE_GROUP_LABELS, DEFAULT_LESSON_ROWS, useLessonRows,
   STATUS_LABELS, groupLabel, lessonStatus, lessonSubtitle,
-  type LessonStatus, type LessonsGrouping, type LessonsPrefs, type LessonsSort,
+  type LessonStatus, type LessonsGrouping, type LessonsPrefs, type LessonRows,
 } from '@/lib/lessonsPage'
 import type { LessonGroup } from '@/lib/lessonView'
 import { useIsPhone } from '@/lib/phone'
@@ -35,7 +36,7 @@ const GROUP_ICONS = { data: Calendar, mese: CalendarRange, materia: Tag, docente
 
 // ---------------------------------------------------------------- intestazione
 
-/** Azioni dell'intestazione: raggruppa (icone), ordina, cerca, seleziona; sul telefono Raggruppa e Ordina a un tocco. */
+/** Azioni dell'intestazione: raggruppa (icone; a un tocco sul telefono), cerca, seleziona e impostazioni. */
 export function LessonsHeaderActions({
   prefs,
   onPrefs,
@@ -43,10 +44,10 @@ export function LessonsHeaderActions({
   onQuery,
   selecting,
   onSelecting,
-  pinActive = false,
-  pinLabel = 'Fissa la ricerca',
-  pinDisabled = false,
+  pinned = false,
   onTogglePin,
+  settingsOpen = false,
+  onSettings,
 }: {
   prefs: LessonsPrefs
   onPrefs: (patch: Partial<LessonsPrefs>) => void
@@ -54,10 +55,12 @@ export function LessonsHeaderActions({
   onQuery: (q: string) => void
   selecting: boolean
   onSelecting: (on: boolean) => void
-  pinActive?: boolean
-  pinLabel?: string
-  pinDisabled?: boolean
+  /** La ricerca è fissata: si riapplica riaprendo la pagina. */
+  pinned?: boolean
+  /** Assente quando non c'è niente da fissare. */
   onTogglePin?: () => void
+  settingsOpen?: boolean
+  onSettings?: () => void
 }) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [savedDateChoice, setSavedDateChoice] = useState<'data' | 'mese'>(() => (prefs.group === 'mese' ? 'mese' : 'data'))
@@ -95,10 +98,6 @@ export function LessonsHeaderActions({
   const phone = useIsPhone()
   const openNewLesson = useOpenNewLesson()
   const input = useRef<HTMLInputElement>(null)
-  const sortSection: MenuSection = {
-    label: 'Ordina',
-    items: (Object.keys(SORT_OPTIONS) as LessonsSort[]).map((sort) => ({ label: SORT_OPTIONS[sort], checked: prefs.sort === sort, onSelect: () => onPrefs({ sort }) })),
-  }
 
   const cycleGroup = () => {
     if (prefs.group === 'data' || prefs.group === 'mese') {
@@ -106,11 +105,6 @@ export function LessonsHeaderActions({
     }
     const nextIndex = (GROUP_CYCLE.indexOf(prefs.group) + 1) % GROUP_CYCLE.length
     onPrefs({ group: GROUP_CYCLE[nextIndex] })
-  }
-
-  const cycleSort = () => {
-    const nextIndex = (SORT_CYCLE.indexOf(prefs.sort) + 1) % SORT_CYCLE.length
-    onPrefs({ sort: SORT_CYCLE[nextIndex] })
   }
 
   const GroupIcon = GROUP_ICONS[prefs.group]
@@ -142,7 +136,6 @@ export function LessonsHeaderActions({
               onClick={() => selectGroup('docente')}
             />
           </div>
-          <MenuButton label="Ordina" icon={ListFilter} sections={[sortSection]} className="max-md:hidden" />
         </>
       ) : (
         <>
@@ -151,12 +144,6 @@ export function LessonsHeaderActions({
             icon={GroupIcon}
             className="md:hidden"
             onClick={cycleGroup}
-          />
-          <IconButton
-            label={`Ordina: ${PHONE_SORT_LABELS[prefs.sort]} (tocca per cambiare)`}
-            icon={ListFilter}
-            className="md:hidden"
-            onClick={cycleSort}
           />
           <IconButton
             label="Mostra la ricerca"
@@ -171,15 +158,6 @@ export function LessonsHeaderActions({
           />
         </>
       )}
-      <IconButton
-        label={pinLabel}
-        icon={Pin}
-        active={pinActive}
-        aria-pressed={pinActive}
-        disabled={pinDisabled}
-        className={cn(pinActive && '[&_svg]:fill-current')}
-        onClick={onTogglePin}
-      />
       {phone && (
         <IconButton
           label="Nuova lezione"
@@ -211,6 +189,15 @@ export function LessonsHeaderActions({
           onChange={(event) => onQuery(event.target.value)}
           className="w-full min-w-0 bg-transparent text-meta text-foreground outline-none max-md:text-body"
         />
+        {onTogglePin && (
+          <IconButton
+            label={pinned ? 'Togli la ricerca fissata' : 'Fissa la ricerca'}
+            icon={Pin}
+            aria-pressed={pinned}
+            className={cn('-mr-2 size-7 [&_svg]:size-3.5', pinned && 'text-success [&_svg]:fill-current')}
+            onClick={onTogglePin}
+          />
+        )}
       </form>
       <IconButton
         label="Seleziona"
@@ -219,6 +206,7 @@ export function LessonsHeaderActions({
         active={selecting}
         onClick={() => onSelecting(!selecting)}
       />
+      {onSettings && <ScreenSettingsButton label="Impostazioni delle lezioni" open={settingsOpen} onToggle={onSettings} testId="lessons-settings-btn" />}
     </>
   )
 }
@@ -242,7 +230,8 @@ function StatusDot({ status }: { status: LessonStatus }) {
   )
 }
 
-export function LessonRow({ lesson, grouping, running, failedJob, selecting, selected, onSelect, highlighted }: {
+export function LessonRow({ lesson, grouping, running, failedJob, selecting, selected, onSelect, highlighted, rows = DEFAULT_LESSON_ROWS }: {
+  rows?: LessonRows
   lesson: Lesson
   grouping: LessonsGrouping
   running: boolean
@@ -253,20 +242,26 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
   highlighted?: boolean
 }) {
   const title = lessonTitle(lesson)
-  const subtitle = lessonSubtitle(lesson, grouping)
+  const subtitle = rows.details ? lessonSubtitle(lesson, grouping) : ''
   const failed = !running && Boolean(failedJob) && !failedJob?.dismissed
   const broken = failed && lesson.phases.rewrite !== 'VALID'
   const failedTitle = failed ? (failedJob?.error_message || failedJob?.error || 'Elaborazione non riuscita.') : undefined
   const titleId = useId()
-  const row = 'relative flex items-start gap-3 rounded-lg px-2.5 py-3 text-foreground no-underline transition-colors hover:bg-muted max-md:px-2 max-md:py-1.5'
+  const row = cn('relative flex items-start gap-3 rounded-lg px-2.5 text-foreground no-underline transition-colors hover:bg-muted max-md:px-2',
+    rows.compact ? 'items-center py-0.5' : 'py-3 max-md:py-1.5')
+  const ring = (interactive: boolean) => rows.ring && (
+    <div className="relative z-1 flex shrink-0 self-center items-center gap-2" data-testid="lesson-indicators">
+      <div className={cn('flex items-center justify-center', rows.compact ? 'size-7 max-md:size-9' : 'size-(--control-size)')}><StudyRing lesson={lesson} interactive={interactive} /></div>
+    </div>
+  )
   const renderTitle = (trigger?: TooltipTriggerProps) => selecting
-    ? <span {...trigger} id={titleId} className="block text-body">{title}</span>
-    : <Link {...trigger} id={titleId} to={`/lezioni/${lesson.id}`} className="block text-body after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-2 focus-visible:outline-ring">{title}</Link>
+    ? <span {...trigger} id={titleId} className={cn('block text-body', rows.compact && 'truncate')}>{title}</span>
+    : <Link {...trigger} id={titleId} to={rows.opens === 'studio' && (lesson.unit_count ?? 0) > 0 ? `/studio/lezione/${lesson.id}` : `/lezioni/${lesson.id}`} className={cn("block text-body after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-2 focus-visible:outline-ring", rows.compact && 'truncate')}>{title}</Link>
   const text = (
-    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+    <span className={cn('min-w-0 flex-1', rows.compact ? 'flex flex-wrap items-center gap-x-3 md:flex-nowrap [&>:first-child]:max-w-full' : '[overflow-wrap:anywhere]')}>
       {failedTitle ? <Tooltip content={failedTitle}>{renderTitle}</Tooltip> : renderTitle()}
       {subtitle && (
-        <span className="block text-meta text-muted-foreground" data-testid="lesson-subtitle">
+        <span className={cn('block text-meta text-muted-foreground', rows.compact && 'min-w-0 truncate max-md:hidden md:min-w-40 md:flex-1')} data-testid="lesson-subtitle">
           {subtitle}
         </span>
       )}
@@ -285,17 +280,13 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
           <Checkbox className="mt-0.5" label={`Seleziona ${title}`} checked={selected} onChange={onSelect} />
           <StatusDot status={lessonStatus(lesson, running, broken)} />
           {text}
-          <div className="flex shrink-0 self-center items-center gap-2" data-testid="lesson-indicators">
-            <div className="flex size-(--control-size) items-center justify-center"><StudyRing lesson={lesson} interactive={false} /></div>
-          </div>
+          {ring(false)}
         </label>
       ) : (
         <div className={cn(row, highlighted ? 'bg-accent' : 'transition-colors duration-500 motion-reduce:transition-none')}>
           <StatusDot status={lessonStatus(lesson, running, broken)} />
           {text}
-          <div className="relative z-1 flex shrink-0 self-center items-center gap-2" data-testid="lesson-indicators">
-            <div className="flex size-(--control-size) items-center justify-center"><StudyRing lesson={lesson} /></div>
-          </div>
+          {ring(true)}
         </div>
       )}
     </li>
@@ -425,6 +416,7 @@ export function LessonsList({
   onToggleGroupPin?: (key: string) => void
 }) {
   const background = useSettings().data?.preferences?.sfondo_gruppi
+  const [rows] = useLessonRows()
   const toggle = (ids: number[], on: boolean) => {
     const next = new Set(selected)
     for (const id of ids) {
@@ -460,6 +452,7 @@ export function LessonsList({
             {group.lessons.map((lesson) => (
               <LessonRow
                 key={lesson.id}
+                rows={rows}
                 lesson={lesson}
                 grouping={grouping}
                 running={running.has(lesson.id)}
@@ -511,7 +504,7 @@ export function SelectionBar({ lessons, visibleLessons, onSelectAll, onCancel, o
       role="region"
       aria-label="Selezione"
       data-testid="selection-bar"
-      className="fixed bottom-[18px] left-1/2 z-10 flex max-w-[calc(100vw-32px)] -translate-x-1/2 flex-col gap-2 rounded-lg border bg-card py-2 pl-4 pr-3 shadow-panel md:left-[calc(50%+var(--rail-width)/2)] md:max-w-[calc(100vw-88px)] max-md:bottom-[calc(76px+env(safe-area-inset-bottom))]"
+      className="fixed bottom-[18px] left-1/2 z-10 flex max-w-[calc(100vw-32px)] -translate-x-1/2 flex-col gap-2 rounded-lg border bg-card py-2 pl-4 pr-3 shadow-panel md:left-[calc(50%+var(--rail-width)/2-var(--screen-panel,0px)/2)] md:max-w-[calc(100vw-88px)] max-md:bottom-[calc(76px+env(safe-area-inset-bottom))]"
     >
       <div className="flex flex-wrap items-center justify-center gap-1.5">
         <span className="mr-1 text-meta" aria-live="polite" data-testid="selection-count">

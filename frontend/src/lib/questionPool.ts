@@ -1,6 +1,7 @@
 import type { Schemas } from '@/api/client'
 import type { Lesson } from './format'
 import { matchesQuery } from './lessonSearch'
+import { DEFAULT_REVIEW, type ReviewOptions } from './reviewPrefs'
 
 export type QuestionMatch = Schemas['DailyQuestionMatch']
 export type QuestionResult = QuestionMatch & { lesson: Lesson }
@@ -32,7 +33,15 @@ export type QuestionPreset =
   | { kind: 'unit'; lessonId: number; unitId: string; types: string[] }
   | { kind: 'chosen'; keys: string[] }
 
-export type QueueItem = { lessonId: number; questionId: string; due: boolean; seen: boolean }
+/** Quiz già risposto con l'esito tenuto da parte fino alla fine del ripasso. */
+export type HeldAnswer = { question: unknown; choice: number | null; correct: boolean; explanation?: string; correctIndex?: number }
+
+export type QueueItem = {
+  lessonId: number; questionId: string; due: boolean; seen: boolean
+  /** Risposta data, esito da vedere alla fine: sta in coda dopo le domande ancora da fare. */
+  later?: boolean
+  held?: HeldAnswer
+}
 
 export type QuestionPool = {
   /** pending: le domande da porre di una lezione o di un'unità; custom: scelte dai filtri. */
@@ -97,25 +106,37 @@ function shuffled<T>(items: readonly T[], random: () => number): T[] {
   return result
 }
 
-/** Prima le domande lasciate a metà; le scadute dalla più vecchia; le altre mescolate. */
-export function buildQueue(items: readonly QuestionMatch[], random: () => number = Math.random): QueueItem[] {
+const unitNumber = (item: QuestionMatch) => item.unit_ids[0] ?? ''
+
+/** Prima le domande lasciate a metà, poi secondo l'ordine scelto. «Scadenza»: le scadute dalla più
+ *  vecchia e le altre mescolate; «lezione»: dalla lezione meno recente, per unità. */
+export function buildQueue(items: readonly QuestionMatch[], options: Pick<ReviewOptions, 'order' | 'limit'> & { lessons?: readonly Lesson[] } = DEFAULT_REVIEW,
+  random: () => number = Math.random): QueueItem[] {
   const open = items.filter(item => item.open)
-  const rest = items.filter(item => !item.open)
-  const due = rest.filter(item => item.due)
-  return [...open, ...due, ...shuffled(rest.filter(item => !item.due), random)].map(item => ({
+  let rest = items.filter(item => !item.open)
+  if (options.order === 'mescolate') rest = shuffled(rest, random)
+  else if (options.order === 'lezione') {
+    const sorted = [...options.lessons ?? []].sort((a, b) => a.data.localeCompare(b.data) || a.ora.localeCompare(b.ora) || a.id - b.id)
+    const places = new Map(sorted.map((lesson, place) => [lesson.id, place]))
+    rest = [...rest].sort((a, b) => (places.get(a.lesson_id) ?? 0) - (places.get(b.lesson_id) ?? 0) || a.lesson_id - b.lesson_id
+      || unitNumber(a).localeCompare(unitNumber(b), 'it', { numeric: true }))
+  } else rest = [...rest.filter(item => item.due), ...shuffled(rest.filter(item => !item.due), random)]
+  const queue = [...open, ...rest]
+  return (options.limit ? queue.slice(0, options.limit) : queue).map(item => ({
     lessonId: item.lesson_id, questionId: item.question_id, due: item.due, seen: item.seen,
   }))
 }
 
-export function presetPool(preset: QuestionPreset, items: readonly QuestionMatch[], lessons: readonly Lesson[]): QuestionPool {
+export function presetPool(preset: QuestionPreset, items: readonly QuestionMatch[], lessons: readonly Lesson[],
+  options: Pick<ReviewOptions, 'order' | 'limit'> = DEFAULT_REVIEW): QuestionPool {
   if (preset.kind === 'chosen') {
     const keys = new Set(preset.keys)
-    return { kind: 'custom', position: 1, queue: buildQueue(items.filter(item => keys.has(matchKey(item)))) }
+    return { kind: 'custom', position: 1, queue: buildQueue(items.filter(item => keys.has(matchKey(item))), { ...options, lessons, limit: 0 }) }
   }
   return {
     kind: preset.kind === 'due' ? 'due' : 'pending',
     position: 1,
-    queue: buildQueue(filterQuestions(items, lessons, presetFilters(preset.kind === 'lessons' ? { ...preset, answers: false } : preset))),
+    queue: buildQueue(filterQuestions(items, lessons, presetFilters(preset.kind === 'lessons' ? { ...preset, answers: false } : preset)), { ...options, lessons }),
   }
 }
 

@@ -1,6 +1,4 @@
-import { Brain, CheckCheck, ListChecks, RotateCcw, X } from 'lucide-react'
-import { useEffect, useRef, type ReactNode } from 'react'
-
+import { Brain, CheckCheck, ListChecks, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
 import { DatePicker } from '@/components/ui/date-time-picker'
@@ -12,38 +10,9 @@ import { SlideToggle } from '@/components/ui/slide-toggle'
 import { cn } from '@/lib/utils'
 import type { QuestionFilters } from '@/lib/questionPool'
 
-export const QUESTION_FILTERS_ID = 'question-filters'
-
 function today() {
   const date = new Date()
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-}
-
-/** Contenitore laterale: titolo, chiusura e scorrimento. I filtri sono in QuestionFiltersContent. */
-export function QuestionFiltersPanel({ onClose, onReset, toolbar, footer, children }: {
-  onClose: () => void
-  onReset: () => void
-  /** Riga fissa sotto il titolo. */
-  toolbar: ReactNode
-  /** Riga fissa in fondo. */
-  footer: ReactNode
-  children: ReactNode
-}) {
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => heading.current?.focus(), [])
-  return (
-    <aside id={QUESTION_FILTERS_ID} aria-labelledby="question-filters-title" data-testid="question-filters"
-      className="flex flex-col self-stretch border-b bg-card md:sticky md:top-(--header-height) md:order-last md:h-[calc(100dvh-var(--header-height))] md:w-[340px] md:shrink-0 md:self-start md:border-b-0 md:border-l">
-      <div className="flex shrink-0 items-center gap-1 border-b py-2 pl-4 pr-2.5">
-        <h2 id="question-filters-title" ref={heading} tabIndex={-1} className="flex-1 text-body font-semibold outline-none">Filtri</h2>
-        <IconButton label="Azzera i filtri" icon={RotateCcw} onClick={onReset} />
-        <IconButton label="Chiudi e applica" icon={X} onClick={onClose} />
-      </div>
-      {toolbar}
-      <div className="min-h-0 flex-1 md:overflow-y-auto">{children}</div>
-      <div className="sticky bottom-0 shrink-0 border-t max-md:bottom-[calc(64px+env(safe-area-inset-bottom))] bg-card px-4 py-3">{footer}</div>
-    </aside>
-  )
 }
 
 /** Selezione a mano: l'altezza è fissa, così accendendola niente si sposta. */

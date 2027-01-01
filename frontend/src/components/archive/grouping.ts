@@ -1,5 +1,8 @@
 import type { ArchiveRow } from '@/api/archive'
 
+/** Ordine dei file dentro ogni gruppo: i più recenti, per nome o i più pesanti. */
+export type ArchiveSort = 'data' | 'nome' | 'peso'
+
 export type GroupMode = 'lezione' | 'tipo' | 'nessuno'
 
 export type ArchiveFileItem = {
@@ -152,7 +155,9 @@ export function fileTypeLabel(
   return ext ? ext.slice(1).toUpperCase() : 'File'
 }
 
-function sortByAddedDesc(files: ArchiveRow[]): ArchiveRow[] {
+function sortFiles(files: ArchiveRow[], sort: ArchiveSort): ArchiveRow[] {
+  if (sort === 'nome') return [...files].sort((a, b) => a.nome.localeCompare(b.nome, 'it', { numeric: true, sensitivity: 'base' }))
+  if (sort === 'peso') return [...files].sort((a, b) => b.dimensione - a.dimensione)
   return [...files].sort((a, b) => (b.aggiunto_il || '').localeCompare(a.aggiunto_il || ''))
 }
 
@@ -198,8 +203,8 @@ function collapsePhotos(
   return result
 }
 
-export function groupFiles(files: ArchiveRow[], mode: GroupMode, now = new Date()): ArchiveGroup[] {
-  const sorted = sortByAddedDesc(files)
+export function groupFiles(files: ArchiveRow[], mode: GroupMode, now = new Date(), sort: ArchiveSort = 'data'): ArchiveGroup[] {
+  const sorted = sortFiles(files, sort)
   if (sorted.length === 0) return []
 
   if (mode === 'nessuno') {

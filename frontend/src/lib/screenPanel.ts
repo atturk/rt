@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useLocation, useSearchParams } from 'react-router'
 
 /** `?impostazioni=1`: la ricerca delle Impostazioni porta qui col pannello già aperto. */
 export const SCREEN_PANEL_PARAM = 'impostazioni'
@@ -7,6 +7,7 @@ export const SCREEN_PANEL_PARAM = 'impostazioni'
 /** Pannello delle impostazioni di una schermata: chiuso all'ingresso, salvo arrivarci dalla ricerca. */
 export function useScreenPanel(): [boolean, (open: boolean) => void] {
   const [params, setParams] = useSearchParams()
+  const { state } = useLocation()
   const requested = params.has(SCREEN_PANEL_PARAM)
   const [open, setOpen] = useState(requested)
   useEffect(() => {
@@ -17,7 +18,7 @@ export function useScreenPanel(): [boolean, (open: boolean) => void] {
       const next = new URLSearchParams(previous)
       next.delete(SCREEN_PANEL_PARAM)
       return next
-    }, { replace: true })
-  }, [requested, setParams])
+    }, { replace: true, state })
+  }, [requested, setParams, state])
   return [open, useCallback((next: boolean) => setOpen(next), [])]
 }

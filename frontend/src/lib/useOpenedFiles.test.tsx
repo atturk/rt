@@ -73,7 +73,7 @@ describe('useOpenedFiles', () => {
     expect(files[1].name).toBe('vecchia.zip')
   })
 
-  it('caso 2: .rtcal naviga a Impostazioni -> Calendario e non chiama /calendar/import', async () => {
+  it('caso 2: .rtcal apre il pannello del Calendario e non chiama /calendar/import', async () => {
     const openNewLesson = vi.fn()
     const navigate = vi.fn()
     const calendarData = { format: 'rt-calendar', version: 1, entries: [] }
@@ -99,7 +99,7 @@ describe('useOpenedFiles', () => {
     // Non apre Nuova lezione
     expect(openNewLesson).not.toHaveBeenCalled()
     // Naviga a Impostazioni -> Materie e calendario con lo state
-    expect(navigate).toHaveBeenCalledWith('/impostazioni/materie-calendario', {
+    expect(navigate).toHaveBeenCalledWith('/calendario?impostazioni=1', {
       state: { importCalendarFile: { name: 'orario.rtcal', data: calendarData } },
     })
   })

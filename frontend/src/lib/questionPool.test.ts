@@ -54,8 +54,15 @@ describe('filtri', () => {
 
 describe('prime domande', () => {
   it('prima quelle a metà, poi le scadute nell’ordine ricevuto, poi le altre mescolate', () => {
-    const queue = buildQueue([item(1, 'd1', { due: true }), item(1, 'd2', { due: true }), item(1, 'x'), item(1, 'y'), item(1, 'o', { open: true })], () => 0)
+    const queue = buildQueue([item(1, 'd1', { due: true }), item(1, 'd2', { due: true }), item(1, 'x'), item(1, 'y'), item(1, 'o', { open: true })], undefined, () => 0)
     expect(queue.map(itemKey)).toEqual(['1:o', '1:d1', '1:d2', '1:y', '1:x'])
+  })
+
+  it('ordine per lezione e numero di domande', () => {
+    const lessons = [{ id: 1, data: '2026-12-09', ora: '' }, { id: 2, data: '2026-12-01', ora: '' }] as never
+    const items = [item(1, 'a', { unit_ids: ['1.10'] }), item(1, 'b', { unit_ids: ['1.2'] }), item(2, 'c', { unit_ids: ['3.1'] })]
+    expect(buildQueue(items, { order: 'lezione', limit: 0, lessons }).map(entry => entry.questionId)).toEqual(['c', 'b', 'a'])
+    expect(buildQueue(items, { order: 'lezione', limit: 2, lessons })).toHaveLength(2)
   })
 
   it('dall’unità le vaste restano fuori, dalla lezione no; dalle risposte si ripassa quel che manca', () => {

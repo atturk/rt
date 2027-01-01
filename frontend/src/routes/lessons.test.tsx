@@ -216,7 +216,7 @@ describe('pagina Lezioni', () => {
     expect(JSON.parse(localStorage.getItem('rt-lessons-page')!)).toMatchObject({ group: 'mese' })
   })
 
-  it('su telefono: i pulsanti raggruppa e ordina passano al valore successivo a ogni tocco', () => {
+  it('su telefono: il pulsante raggruppa passa al valore successivo a ogni tocco', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query.includes('767.98px'),
       media: query,
@@ -242,23 +242,6 @@ describe('pagina Lezioni', () => {
     expect(screen.getByRole('button', { name: /Raggruppa: Nessuno/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Raggruppa: Nessuno/ }))
     expect(screen.getByRole('button', { name: /Raggruppa: Data/ })).toBeInTheDocument()
-
-    const sortBtn = screen.getByRole('button', { name: /Ordina: Recenti/ })
-    expect(sortBtn).toBeInTheDocument()
-    fireEvent.click(sortBtn)
-    expect(screen.getByRole('button', { name: /Ordina: Vecchie/ })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Ordina: Vecchie/ }))
-    expect(screen.getByRole('button', { name: /Ordina: Create/ })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Ordina: Create/ }))
-    expect(screen.getByRole('button', { name: /Ordina: A–Z/ })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Ordina: A–Z/ }))
-    expect(screen.getByRole('button', { name: /Ordina: Studio/ })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Ordina: Studio/ }))
-    expect(screen.getByRole('button', { name: /Ordina: Avanti/ })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Ordina: Avanti/ }))
-    expect(screen.getByRole('button', { name: /Ordina: Indietro/ })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Ordina: Indietro/ }))
-    expect(screen.getByRole('button', { name: /Ordina: Recenti/ })).toBeInTheDocument()
   })
 
   it('pin di categoria: fissa il gruppo in cima, sostituisce nello stesso raggruppamento e sgancia al secondo clic', async () => {
@@ -275,7 +258,7 @@ describe('pagina Lezioni', () => {
       params: { path: { name: 'lessons.pins' } },
       body: { materia: 'PATOLOGIA' },
     }))
-    expect(screen.getAllByRole('button', { name: 'Togli Patologia dalla cima' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: 'Togli Patologia dalla cima' })).toHaveLength(1)
 
     // Fissare un'altra categoria nello stesso raggruppamento sostituisce la precedente
     fireEvent.click(screen.getByRole('button', { name: 'Fissa in cima Biochimica' }))
@@ -286,8 +269,7 @@ describe('pagina Lezioni', () => {
     }))
 
     // Secondo clic sul gruppo fissato lo sgancia
-    const [, groupPin] = screen.getAllByRole('button', { name: 'Togli Biochimica dalla cima' })
-    fireEvent.click(groupPin)
+    fireEvent.click(screen.getByRole('button', { name: 'Togli Biochimica dalla cima' }))
     await waitFor(() => expect(groups()).toEqual(['Biochimica', 'Patologia']))
     await waitFor(() => expect(del).toHaveBeenCalledWith('/api/v1/preferences/{name}', {
       params: { path: { name: 'lessons.pins' } },
@@ -351,30 +333,43 @@ describe('pagina Lezioni', () => {
     expect(groups()).toEqual(['Biochimica', 'Patologia'])
   })
 
-  it('icona intestazione verde con pin di categoria: clic sgancia la categoria senza fissare la ricerca', async () => {
-    localStorage.setItem('rt-pref:lessons.pins', JSON.stringify({ materia: 'PATOLOGIA' }))
-    const del = vi.spyOn(api, 'DELETE').mockResolvedValue(ok(undefined))
+  it('pannello: ordine, righe compatte, anello, dettagli, clic e lezioni finite', async () => {
+    const stored: Record<string, unknown> = {}
+    type Opts = { params: { path: { name: string } }; body?: unknown }
+    vi.spyOn(api, 'GET').mockImplementation((() => Promise.resolve(ok({ ...stored }))) as never)
+    vi.spyOn(api, 'PUT').mockImplementation(((_: string, o: Opts) => {
+      if (o.params) stored[o.params.path.name] = o.body
+      return Promise.resolve(ok(undefined))
+    }) as never)
+    vi.spyOn(api, 'DELETE').mockImplementation(((_: string, o: Opts) => {
+      delete stored[o.params.path.name]
+      return Promise.resolve(ok(undefined))
+    }) as never)
     renderDashboard()
+    fireEvent.click(screen.getByRole('button', { name: 'Impostazioni delle lezioni' }))
+    const panel = screen.getByTestId('lessons-settings')
+    const total = screen.getAllByTestId('lesson-row').length
+    expect(screen.getAllByTestId('lesson-subtitle').length).toBe(total)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Per materia' }))
-    fireEvent.change(screen.getByLabelText('Cerca'), { target: { value: '2026' } })
-    expect(groups()).toEqual(['Patologia', 'Biochimica'])
+    fireEvent.click(within(panel).getByRole('switch', { name: 'Dettagli sotto il titolo' }))
+    await waitFor(() => expect(screen.queryByTestId('lesson-subtitle')).toBeNull())
+    fireEvent.click(within(panel).getByRole('switch', { name: 'Anello di avanzamento' }))
+    await waitFor(() => expect(screen.queryByTestId('lesson-indicators')).toBeNull())
+    fireEvent.click(within(panel).getByRole('radio', { name: 'Compatte' }))
+    await waitFor(() => expect(stored['lessons.righe']).toMatchObject({ compact: true, ring: false, details: false }))
 
-    const header = screen.getByRole('banner')
-    const headerPin = within(header).getByRole('button', { name: 'Togli Patologia dalla cima' })
-    expect(headerPin).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(panel).getByRole('button', { name: /Ordine/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Per titolo' }))
+    expect(JSON.parse(localStorage.getItem('rt-lessons-page')!)).toMatchObject({ sort: 'titolo' })
 
-    fireEvent.click(headerPin)
-    await waitFor(() => expect(del).toHaveBeenCalledWith('/api/v1/preferences/{name}', {
-      params: { path: { name: 'lessons.pins' } },
-    }))
-    expect(groups()).toEqual(['Biochimica', 'Patologia'])
-    expect(localStorage.getItem('rt-pref:lessons.search-pin')).toBeNull()
-    const normalHeaderPin = within(header).getByRole('button', { name: 'Fissa la ricerca' })
-    expect(normalHeaderPin).toHaveAttribute('aria-pressed', 'false')
+    // Ripristina chiede conferma e rimette tutto com'era.
+    fireEvent.click(within(panel).getByTestId('screen-settings-reset'))
+    fireEvent.click(within(panel).getByTestId('screen-settings-reset'))
+    await waitFor(() => expect(screen.getAllByTestId('lesson-subtitle').length).toBe(total))
+    expect(JSON.parse(localStorage.getItem('rt-lessons-page')!)).toMatchObject({ sort: 'recenti' })
   })
 
-  it('pin della ricerca: disabilitato se ricerca vuota, nasconde i pin di categoria in tutte le viste e li ripristina quando tolto', async () => {
+  it('pin della ricerca: assente se ricerca vuota, nasconde i pin di categoria in tutte le viste e li ripristina quando tolto', async () => {
     localStorage.setItem('rt-pref:lessons.pins', JSON.stringify({ materia: 'PATOLOGIA' }))
     // RT ricorda le preferenze come il server vero: quello che si salva torna alla rilettura.
     const stored: Record<string, unknown> = { 'lessons.pins': { materia: 'PATOLOGIA' } }
@@ -390,12 +385,9 @@ describe('pagina Lezioni', () => {
     }) as never)
     renderDashboard()
 
-    // Nel raggruppamento data (nessun pin di categoria) con ricerca vuota: pulsante disabilitato
+    // Nel raggruppamento data (nessun pin di categoria) con ricerca vuota: il pulsante non c'è
     const header = screen.getByRole('banner')
-    const disabledPin = within(header).getByRole('button', { name: 'Fissa la ricerca' })
-    expect(disabledPin).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(disabledPin)
-    expect(put).not.toHaveBeenCalled()
+    expect(within(header).queryByRole('button', { name: 'Fissa la ricerca' })).toBeNull()
 
     // Con ricerca attiva: fissa la ricerca nelle preferenze di RT (resta dopo il riavvio)
     fireEvent.change(screen.getByLabelText('Cerca'), { target: { value: '  2026  ' } })
@@ -424,7 +416,6 @@ describe('pagina Lezioni', () => {
     expect(localStorage.getItem('rt-pref:lessons.search-pin')).toBeNull()
     expect(screen.getAllByTestId('group-pin').length).toBeGreaterThan(0)
     expect(groups()).toEqual(['Patologia', 'Biochimica'])
-    expect(within(header).getByRole('button', { name: 'Togli Patologia dalla cima' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('pin della ricerca salvato si riapplica riaprendo l’app senza filtri URL', () => {

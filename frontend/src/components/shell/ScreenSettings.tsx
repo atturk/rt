@@ -19,11 +19,11 @@ type Peek = { row: string | null; touch: (row: string, held: boolean) => void }
 const PeekContext = createContext<Peek>({ row: null, touch: () => undefined })
 
 /** Il pulsante delle impostazioni di una schermata: sempre l'ultimo a destra nella barra. */
-export function ScreenSettingsButton({ label = 'Impostazioni di questa schermata', open, onToggle, dot, testId }: {
-  label?: string; open: boolean; onToggle: () => void; dot?: boolean; testId?: string
+export function ScreenSettingsButton({ label = 'Impostazioni di questa schermata', open, onToggle, dot, testId, disabled }: {
+  disabled?: boolean; label?: string; open: boolean; onToggle: () => void; dot?: boolean; testId?: string
 }) {
   return <IconButton label={label} icon={SlidersHorizontal} active={open} aria-expanded={open} onClick={onToggle}
-    data-screen-settings-toggle data-testid={testId}
+    data-screen-settings-toggle data-testid={testId} disabled={disabled}
     badge={dot ? <span className="absolute right-1 top-1 size-2 rounded-full bg-(--acc) dark:bg-success" data-testid="screen-settings-dot" aria-hidden /> : undefined} />
 }
 
@@ -32,7 +32,11 @@ export function ScreenSettingsButton({ label = 'Impostazioni di questa schermata
  * (`rt-screen-body`), foglio dal basso sul telefono. Le righe con `preview` cambiano il testo:
  * mentre si toccano il testo torna a tutta larghezza e resta visibile solo quella riga.
  */
-export function ScreenSettings({ title, testId, onClose, onReset, footer, children }: {
+export function ScreenSettings({ title, testId, onClose, onReset, footer, toolbar, actions, interactive = false, closeLabel = 'Chiudi le impostazioni', children }: {
+  /** Pulsanti accanto alla chiusura e riga fissa sotto il titolo. */
+  actions?: ReactNode; toolbar?: ReactNode; closeLabel?: string
+  /** Il contenuto si usa insieme al pannello: toccarlo sul telefono non lo chiude. */
+  interactive?: boolean
   title: string; testId: string; onClose: () => void; onReset?: () => void; footer?: ReactNode; children: ReactNode
 }) {
   const ref = useRef<HTMLElement>(null)
@@ -87,14 +91,14 @@ export function ScreenSettings({ title, testId, onClose, onReset, footer, childr
     return () => window.removeEventListener('keydown', onKey, true)
   }, [close])
   useEffect(() => {
-    if (!phone) return
+    if (!phone || interactive) return
     const outside = (event: PointerEvent) => {
       const target = event.target as Element
       if (!ref.current?.contains(target) && !target.closest('[data-screen-settings-toggle], dialog')) onClose()
     }
     window.addEventListener('pointerdown', outside)
     return () => window.removeEventListener('pointerdown', outside)
-  }, [phone, onClose])
+  }, [phone, interactive, onClose])
 
   const peek = useMemo(() => ({ row, touch }), [row, touch])
   return (
@@ -103,8 +107,10 @@ export function ScreenSettings({ title, testId, onClose, onReset, footer, childr
         className="rt-screen-settings">
         <div className="rt-screen-settings-head flex shrink-0 items-center gap-1 py-2 pl-4 pr-2">
           <h2 className="min-w-0 flex-1 truncate text-body font-semibold">{title}</h2>
-          <IconButton label="Chiudi le impostazioni" icon={X} onClick={close} />
+          {actions}
+          <IconButton label={closeLabel} icon={X} onClick={close} />
         </div>
+        {toolbar}
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-4">
           {children}
           {onReset && <ResetButton onReset={onReset} />}

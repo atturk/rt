@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/jobs'
 import { cn } from '@/lib/utils'
+import { DEFAULT_ARCHIVE_VIEW, type ArchiveView } from './ArchiveSettings'
 import {
   audioMinutes,
   color,
@@ -15,6 +16,11 @@ import {
   plural,
   type ArchiveGroup,
 } from './grouping'
+
+/** Lato delle miniature nell'elenco e larghezza minima delle caselle nella griglia. */
+const THUMB_SIZES = { piccole: 'w-16 max-h-12', medie: 'w-24 max-h-18', grandi: 'w-36 max-h-28' } as const
+const ICON_SIZES = { piccole: 'h-12 w-16', medie: 'h-18 w-24', grandi: 'h-28 w-36' } as const
+const GRID_SIZES = { piccole: '120px', medie: '170px', grandi: '240px' } as const
 
 const fallbackIcons = { slide: Layers, testo: FileText, audio: FileAudio, immagine: ImageIcon }
 
@@ -38,12 +44,14 @@ function CoverThumb({
   sha,
   version,
   tipo,
-  className,
+  size = 'piccole',
+  grid = false,
 }: {
   sha: string
   version: number
   tipo: string
-  className?: string
+  size?: ArchiveView['thumbs']
+  grid?: boolean
 }) {
   const [failed, setFailed] = useState(false)
   if (tipo === 'audio' || failed) {
@@ -51,8 +59,8 @@ function CoverThumb({
     return (
       <div
         className={cn(
-          'flex h-12 w-16 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground',
-          className,
+          'flex shrink-0 items-center justify-center rounded bg-muted text-muted-foreground',
+          grid ? 'aspect-[4/3] w-full' : ICON_SIZES[size],
         )}
       >
         <Icon className="size-5" aria-hidden />
@@ -65,7 +73,7 @@ function CoverThumb({
       alt=""
       loading="lazy"
       onError={() => setFailed(true)}
-      className={cn('max-h-12 w-16 shrink-0 rounded bg-muted object-cover', className)}
+      className={cn('shrink-0 rounded bg-muted', grid ? 'aspect-[4/3] w-full object-contain' : ['object-cover', THUMB_SIZES[size]])}
     />
   )
 }
@@ -85,7 +93,9 @@ export function ArchiveList({
   onSelectFile,
   onSelectCluster,
   onContinue,
+  view = DEFAULT_ARCHIVE_VIEW,
 }: {
+  view?: ArchiveView
   groups: ArchiveGroup[]
   continueFiles: ArchiveRow[]
   selectedFileSha?: string
@@ -94,8 +104,9 @@ export function ArchiveList({
   onSelectCluster: (clusterId: string) => void
   onContinue: (sha: string) => void
 }) {
+  const grid = view.layout === 'griglia'
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5" data-testid="archive-list" data-layout={view.layout}>
       {continueFiles.length > 0 && (
         <section aria-label="Da continuare" className="flex flex-col gap-2">
           <h2 className="text-[13px] font-medium text-muted-foreground">Da continuare</h2>
@@ -113,7 +124,7 @@ export function ArchiveList({
                 key={file.impronta}
                 className="flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/5 p-3"
               >
-                <CoverThumb sha={file.impronta} version={file.versione} tipo={file.tipo} />
+                <CoverThumb sha={file.impronta} version={file.versione} tipo={file.tipo} size={view.thumbs} />
                 <div className="min-w-0 flex-1">
                   <span className="block truncate text-body font-medium">{file.nome}</span>
                   <span className="block truncate text-meta text-muted-foreground">{progressText}</span>
@@ -165,6 +176,7 @@ export function ArchiveList({
               </div>
             )}
 
+            <div className={grid ? 'grid gap-2' : 'flex flex-col gap-1'} style={grid ? { gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${GRID_SIZES[view.thumbs]}), 1fr))` } : undefined}>
             {group.items.map((item) => {
               if (item.kind === 'photos') {
                 const countLabel = plural(item.files.length, 'foto', 'foto')
@@ -186,14 +198,16 @@ export function ArchiveList({
                       aria-pressed={active}
                       aria-label={longDate ? `${countLabel}, ${longDate}` : countLabel}
                       onClick={() => onSelectCluster(item.id)}
-                      className="flex w-full cursor-pointer items-center gap-3 text-left"
+                      className={cn('flex w-full cursor-pointer text-left', grid ? 'flex-col gap-2' : 'items-center gap-3')}
                     >
                       <CoverThumb
                         sha={item.files[0].impronta}
                         version={item.files[0].versione}
                         tipo="immagine"
+                        size={view.thumbs}
+                        grid={grid}
                       />
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 max-w-full">
                         <span className="block truncate text-body font-medium">{countLabel}</span>
                         <span className="block truncate text-meta text-muted-foreground">
                           {shortDate ? `aggiunte il ${shortDate}` : 'foto'}
@@ -203,7 +217,7 @@ export function ArchiveList({
                         <Badge tone="success">Nuovo</Badge>
                       )}
                     </button>
-                    <div aria-hidden="true" className="mt-2 flex items-center gap-1.5 pl-[76px]">
+                    {!grid && <div aria-hidden="true" className={cn('mt-2 flex flex-wrap items-center gap-1.5', { piccole: 'pl-[76px]', medie: 'pl-[108px]', grandi: 'pl-[156px]' }[view.thumbs])}>
                       {preview.map((photo) => (
                         <img
                           key={photo.impronta}
@@ -222,7 +236,7 @@ export function ArchiveList({
                           +{extra}
                         </span>
                       )}
-                    </div>
+                    </div>}
                   </div>
                 )
               }
@@ -261,26 +275,28 @@ export function ArchiveList({
                   aria-pressed={active}
                   onClick={() => onSelectFile(file.impronta)}
                   className={cn(
-                    'flex w-full cursor-pointer items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-muted',
+                    'flex w-full cursor-pointer rounded-lg p-2 text-left transition-colors hover:bg-muted',
+                    grid ? 'flex-col gap-2' : 'items-center gap-3',
                     active && 'bg-muted',
                   )}
                 >
-                  <CoverThumb sha={file.impronta} version={file.versione} tipo={file.tipo} />
-                  <div className="min-w-0 flex-1">
+                  <CoverThumb sha={file.impronta} version={file.versione} tipo={file.tipo} size={view.thumbs} grid={grid} />
+                  <div className="min-w-0 max-w-full flex-1">
                     <span
                       className="block truncate text-body font-medium"
                       title={shownName !== file.nome ? file.nome : undefined}
                     >
                       {shownName}
                     </span>
-                    <span className="block truncate text-meta text-muted-foreground">
+                    {view.meta && <span className="block truncate text-meta text-muted-foreground">
                       {fileMetaText(file)}
-                    </span>
+                    </span>}
                   </div>
                   {rightBadge}
                 </button>
               )
             })}
+            </div>
           </section>
         ))
       )}

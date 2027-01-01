@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 
 import type { CalendarMissingLessons, CalendarToRecoverItem } from '@/api/calendar'
 import { lessonTitle, type Lesson } from './format'
-import { dayLabel, groupLessons, monthLabel, sortLessons, type LessonGroup } from './lessonView'
+import { groupLessons, sortLessons, type LessonGroup } from './lessonView'
 import { usePreference } from './preferences'
 
 /**
@@ -25,11 +25,6 @@ export const SORT_OPTIONS: Record<LessonsSort, string> = {
   'studio-recente': 'Studiate di recente',
   'piu-avanti': 'Più avanti nello studio',
   'piu-indietro': 'Più indietro nello studio',
-}
-export const SORT_CYCLE: LessonsSort[] = ['recenti', 'meno-recenti', 'ricreate', 'titolo', 'studio-recente', 'piu-avanti', 'piu-indietro']
-export const PHONE_SORT_LABELS: Record<LessonsSort, string> = {
-  recenti: 'Recenti', 'meno-recenti': 'Vecchie', ricreate: 'Create', titolo: 'A–Z',
-  'studio-recente': 'Studio', 'piu-avanti': 'Avanti', 'piu-indietro': 'Indietro',
 }
 
 /** Sfondo del gruppo n-esimo secondo la preferenza (variabili --group-* in index.css). */
@@ -70,23 +65,9 @@ export function parseCategoryPins(raw: unknown): CategoryPins {
   }
 }
 
-export function categoryPinLabel(grouping: PinnableGrouping, key: string, now = new Date()): string {
-  switch (grouping) {
-    case 'data':
-      return key ? dayLabel(key, now) : 'Senza data'
-    case 'mese':
-      return key ? monthLabel(`${key}-01`) : 'Senza data'
-    case 'materia':
-      return key ? subjectName(key) : 'Senza materia'
-    case 'docente':
-      return key || 'Senza docente'
-  }
-}
-
 export function useCategoryPins(): {
   pins: CategoryPins
   togglePin: (grouping: PinnableGrouping, key: string) => void
-  unpinGroup: (grouping: PinnableGrouping) => void
 } {
   const [pref, setPref] = usePreference<CategoryPins | undefined>(CATEGORY_PINS_PREF, undefined)
   const pins = useMemo(() => parseCategoryPins(pref), [pref])
@@ -101,14 +82,7 @@ export function useCategoryPins(): {
     setPref(Object.keys(next).length > 0 ? next : undefined)
   }, [pins, setPref])
 
-  const unpinGroup = useCallback((grouping: PinnableGrouping) => {
-    if (!Object.hasOwn(pins, grouping)) return
-    const next: CategoryPins = { ...pins }
-    delete next[grouping]
-    setPref(Object.keys(next).length > 0 ? next : undefined)
-  }, [pins, setPref])
-
-  return { pins, togglePin, unpinGroup }
+  return { pins, togglePin }
 }
 
 export type SearchPin = { q: string; materia: string; stato: string }
@@ -194,6 +168,16 @@ export function useLessonsPrefs(): [LessonsPrefs, (patch: Partial<LessonsPrefs>)
     })
   }, [])
   return [prefs, update]
+}
+
+/** Com'è fatta una riga dell'elenco e quali lezioni mostra (pannello delle impostazioni di Lezioni). */
+export type LessonRows = { compact: boolean; ring: boolean; details: boolean; opens: 'lezione' | 'studio'; hideFinished: boolean }
+export const DEFAULT_LESSON_ROWS: LessonRows = { compact: false, ring: true, details: true, opens: 'lezione', hideFinished: false }
+
+export function useLessonRows(): [LessonRows, (patch: Partial<LessonRows>) => void, () => void] {
+  const [saved, setSaved] = usePreference<Partial<LessonRows> | undefined>('lessons.righe', undefined)
+  const rows = useMemo(() => ({ ...DEFAULT_LESSON_ROWS, ...saved }), [saved])
+  return [rows, patch => setSaved({ ...rows, ...patch }), () => setSaved(undefined)]
 }
 
 /** Gruppi della pagina: dentro ogni gruppo l'ordine scelto; i giorni seguono la direzione della data. L'eventuale gruppo fissato sta sempre in cima. */

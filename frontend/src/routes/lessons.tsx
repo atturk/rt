@@ -17,6 +17,9 @@ import { RetryButton } from '@/components/jobs/JobParts'
 import { MissingModelAction } from '@/components/jobs/LessonConflictAction'
 import { LessonWaiting } from '@/components/jobs/JobsIndicator'
 import { LessonsHeaderActions, LessonsList, SelectionBar } from '@/components/lessons/LessonsView'
+import { LessonsSettingsPanel } from '@/components/lessons/LessonsSettings'
+import { useStudyStatuses } from '@/components/lessons/useStudyStatuses'
+import { lessonFinished } from '@/lib/studyOverview'
 import { WelcomeBox } from '@/components/lessons/WelcomeBox'
 import { LessonSettingsPanel, useLessonTextProps } from '@/components/lesson/LessonSettings'
 import { PageHeader } from '@/components/shell/PageHeader'
@@ -32,7 +35,6 @@ import { hasMissingModelError, isActive, isMainPipelineJob } from '@/lib/jobs'
 import { useFilteredLessons } from '@/lib/lessonFilters'
 import {
   LEGACY_PINNED_VIEW_PREF,
-  categoryPinLabel,
   formatDuration,
   isPinnableGrouping,
   lessonsGroups,
@@ -40,6 +42,7 @@ import {
   shortDate,
   subjectName,
   useCategoryPins,
+  useLessonRows,
   useLessonsPrefs,
   useSearchPin,
   type LessonsPrefs,
@@ -70,7 +73,10 @@ export function DashboardPage() {
   const openNewLesson = useOpenNewLesson()
   const { filters, setFilter, resetFilters, applyFilters, filtered } = useFilteredLessons(all.data)
   const [prefs, setPrefs] = useLessonsPrefs()
-  const { pins, togglePin, unpinGroup } = useCategoryPins()
+  const [settingsOpen, setSettingsOpen] = useScreenPanel()
+  const [rows, setRows] = useLessonRows()
+  const statuses = useStudyStatuses()
+  const { pins, togglePin } = useCategoryPins()
   const { searchPin, pinSearch, unpinSearch } = useSearchPin()
   const [legacyPinned, setLegacyPinned] = usePreference<unknown>(LEGACY_PINNED_VIEW_PREF, undefined)
   const [searchParams] = useSearchParams()
@@ -127,19 +133,10 @@ export function DashboardPage() {
   const pinnableGrouping = isPinnableGrouping(prefs.group) ? prefs.group : null
   const activeCategoryPin = !searchPin && pinnableGrouping ? pins[pinnableGrouping] : undefined
   const hasSearchFilters = Boolean(filters.q.trim() || filters.materia || filters.state)
-  const pinActive = Boolean(searchPin || activeCategoryPin !== undefined)
-  const pinDisabled = !pinActive && !hasSearchFilters
-  const pinLabel = searchPin
-    ? 'Togli la ricerca fissata'
-    : activeCategoryPin !== undefined && pinnableGrouping
-      ? `Togli ${categoryPinLabel(pinnableGrouping, activeCategoryPin)} dalla cima`
-      : 'Fissa la ricerca'
 
   const handleTogglePin = () => {
     if (searchPin) {
       unpinSearch()
-    } else if (activeCategoryPin !== undefined && pinnableGrouping) {
-      unpinGroup(pinnableGrouping)
     } else if (hasSearchFilters) {
       pinSearch({ q: filters.q.trim(), materia: filters.materia, stato: filters.state })
     }
@@ -180,8 +177,11 @@ export function DashboardPage() {
     seenLessonJobs.add(j.lesson_id)
     if (j.state === 'failed' && !j.dismissed) failedJobs.set(j.lesson_id, j)
   }
-  const groups = lessonsGroups(filtered, prefs, undefined, activeCategoryPin)
-  const chosen = filtered.filter((l) => selected.has(l.id))
+  // Cercando si trovano anche le finite: nasconderle serve solo a sfoltire l'elenco.
+  const shown = rows.hideFinished && !filters.q.trim() ? filtered.filter(lesson => !lessonFinished(lesson, statuses)) : filtered
+  const hiddenCount = filtered.length - shown.length
+  const groups = lessonsGroups(shown, prefs, undefined, activeCategoryPin)
+  const chosen = shown.filter((l) => selected.has(l.id))
   useSearchShortcut('lessons-search')
   const stopSelecting = () => {
     setSelecting(false)
@@ -200,14 +200,15 @@ export function DashboardPage() {
             onQuery={(q) => handleFilter('q', q)}
             selecting={selecting}
             onSelecting={(on) => (on ? setSelecting(true) : stopSelecting())}
-            pinActive={pinActive}
-            pinLabel={pinLabel}
-            pinDisabled={pinDisabled}
-            onTogglePin={handleTogglePin}
+            pinned={Boolean(searchPin)}
+            onTogglePin={searchPin || hasSearchFilters ? handleTogglePin : undefined}
+            settingsOpen={settingsOpen}
+            onSettings={() => setSettingsOpen(!settingsOpen)}
           />
         }
       />
-      <div className={cn('flex-1 px-7 py-6 max-md:px-4 max-md:py-2', selecting && 'pb-24')} data-testid="lessons-page">
+      {settingsOpen && <LessonsSettingsPanel prefs={prefs} onPrefs={handlePrefs} onClose={() => setSettingsOpen(false)} />}
+      <div className={cn('rt-screen-body flex-1 px-7 py-6 max-md:px-4 max-md:py-2', selecting && 'pb-24')} data-testid="lessons-page">
         {all.isPending && <LessonsSkeleton />}
         {all.isError && (
           <p role="alert" className="flex items-center gap-3 text-body">
@@ -230,7 +231,7 @@ export function DashboardPage() {
             <button type="button" className="underline" onClick={handleResetFilters}>Mostra tutte</button>
           </p>
         )}
-        {filtered.length > 0 && (
+        {shown.length > 0 && (
           <LessonsList
             groups={groups}
             grouping={prefs.group}
@@ -247,13 +248,19 @@ export function DashboardPage() {
             }}
           />
         )}
+        {hiddenCount > 0 && (
+          <p className="mt-4 text-center text-meta text-muted-foreground" data-testid="lessons-hidden">
+            {hiddenCount === 1 ? '1 lezione finita nascosta' : `${hiddenCount} lezioni finite nascoste`}{' · '}
+            <button type="button" className="underline" onClick={() => setRows({ hideFinished: false })}>Mostra</button>
+          </p>
+        )}
       </div>
       {selecting && <SelectionBar
         lessons={chosen}
-        visibleLessons={filtered}
+        visibleLessons={shown}
         onSelectAll={(on) => setSelected((current) => {
           const next = new Set(current)
-          for (const lesson of filtered) {
+          for (const lesson of shown) {
             if (on) next.add(lesson.id)
             else next.delete(lesson.id)
           }

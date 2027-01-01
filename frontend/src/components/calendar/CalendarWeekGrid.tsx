@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { AlertCircle, Ban, Plus, SkipForward, X } from 'lucide-react'
 import type { CalendarDayView, CalendarEventView } from '@/api/calendar'
+import { calendarHours, DEFAULT_CALENDAR_VIEW } from '@/lib/calendarDays'
 import { Tooltip } from '@/components/ui/tooltip'
 import { getSubjectColor } from './subjectColor'
 import { EventStatus, EventTooltipContent } from './EventTooltipContent'
@@ -8,8 +9,6 @@ import { getEventTooltip } from './calendarUtils'
 import type { PopupAnchor } from './CalendarPopups'
 
 
-const T0 = 8.5
-const HOURS_COUNT = 10 // 08:30 .. 17:30
 const HOUR_HEIGHT = 46
 // Sotto quest'altezza (in ore) il blocco ha posto solo per materia e orario: il docente resta nel tooltip.
 const MIN_HOURS_FOR_DOCENTE = 1.5
@@ -22,6 +21,9 @@ function fmtHour(h: number): string {
 
 export function CalendarWeekGrid({
   days,
+  start = DEFAULT_CALENDAR_VIEW.start,
+  end = DEFAULT_CALENDAR_VIEW.end,
+  showTeacher = true,
   editing,
   readOnly = false,
   selectedEventKey,
@@ -32,6 +34,10 @@ export function CalendarWeekGrid({
   onEditEvent,
 }: {
   days: CalendarDayView[]
+  /** Prima e ultima ora mostrate; le lezioni fuori allungano la giornata. */
+  start?: number
+  end?: number
+  showTeacher?: boolean
   editing: 'week' | 'tpl' | 'range' | null
   readOnly?: boolean
   selectedEventKey: string | null
@@ -42,12 +48,13 @@ export function CalendarWeekGrid({
   /** In modalità modifica il clic su un'ora apre il popup per cambiarla. */
   onEditEvent?: (event: CalendarEventView, anchor: PopupAnchor) => void
 }) {
+  const { start: firstHour, count: hours } = calendarHours({ start, end }, days.flatMap(day => day.events ?? []))
   const containerRef = useRef<HTMLDivElement>(null)
 
   // Calcolo linea orario corrente (oggi)
   const now = new Date()
   const nowHour = now.getHours() + now.getMinutes() / 60
-  const showNowLine = nowHour >= T0 && nowHour <= T0 + HOURS_COUNT
+  const showNowLine = nowHour >= firstHour && nowHour <= firstHour + hours
 
   return (
     <div
@@ -110,7 +117,7 @@ export function CalendarWeekGrid({
 
       {/* Colonna orari */}
       <div className="pt-2">
-        {Array.from({ length: HOURS_COUNT }, (_, i) => T0 + i).map((h) => (
+        {Array.from({ length: hours }, (_, i) => firstHour + i).map((h) => (
           <div
             key={h}
             style={{ height: `${HOUR_HEIGHT}px` }}
@@ -127,7 +134,7 @@ export function CalendarWeekGrid({
         const emptySlots: number[] = []
         const events = day.events ?? []
         if (editing) {
-          for (let t = T0; t < T0 + HOURS_COUNT - 0.5; t += 1.0) {
+          for (let t = firstHour; t < firstHour + hours - 0.5; t += 1.0) {
             // Se non c'è già un evento che copre quest'ora
             const occupied = events.some(
               (e) => t >= e.start_hour && t < e.end_hour,
@@ -142,7 +149,7 @@ export function CalendarWeekGrid({
           <div
             key={day.date}
             style={{
-              height: `${HOURS_COUNT * HOUR_HEIGHT + 10}px`,
+              height: `${hours * HOUR_HEIGHT + 10}px`,
               backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${HOUR_HEIGHT - 1}px, var(--border) ${HOUR_HEIGHT - 1}px ${HOUR_HEIGHT}px)`,
             }}
             className="relative mt-2 border-l border-border/50"
@@ -155,7 +162,7 @@ export function CalendarWeekGrid({
                     <button
                       type="button"
                       style={{
-                        top: `${(h - T0) * HOUR_HEIGHT + 2}px`,
+                        top: `${(h - firstHour) * HOUR_HEIGHT + 2}px`,
                         height: `${HOUR_HEIGHT - 4}px`,
                       }}
                       className="absolute inset-x-1 flex items-center justify-center rounded-lg border border-dashed border-border text-muted-foreground opacity-0 transition-opacity hover:opacity-100 hover:bg-muted/40"
@@ -182,11 +189,11 @@ export function CalendarWeekGrid({
             {events.map((ev) => {
               const color = getSubjectColor(ev.materia)
 
-              const top = (ev.start_hour - T0) * HOUR_HEIGHT + 2
+              const top = (ev.start_hour - firstHour) * HOUR_HEIGHT + 2
               const height = (ev.end_hour - ev.start_hour) * HOUR_HEIGHT - 4
               const isSelected = selectedEventKey === ev.key
               const tooltip = getEventTooltip(ev)
-              const showDocente = !!ev.docente && ev.end_hour - ev.start_hour >= MIN_HOURS_FOR_DOCENTE
+              const showDocente = showTeacher && !!ev.docente && ev.end_hour - ev.start_hour >= MIN_HOURS_FOR_DOCENTE
 
               return (
                 <div
@@ -277,7 +284,7 @@ export function CalendarWeekGrid({
             {/* Linea ora corrente (se oggi) */}
             {day.is_today && showNowLine && (
               <div
-                style={{ top: `${(nowHour - T0) * HOUR_HEIGHT}px` }}
+                style={{ top: `${(nowHour - firstHour) * HOUR_HEIGHT}px` }}
                 className="pointer-events-none absolute inset-x-0 z-20 h-0.5 bg-danger"
               >
                 <div className="absolute -left-1 -top-1 size-2.5 rounded-full bg-danger" />
