@@ -1931,3 +1931,15 @@ def test_cleanup_keeps_old_shell_until_new_revision_is_installed(isolated_data, 
     (isolated_data / "browsers" / "chromium_headless_shell-1300").mkdir()
     components.cleanup_old_browsers()
     assert not old_shell.exists()
+
+
+def test_mac_without_onnx_engine_shows_no_reinstall_warning(monkeypatch):
+    from rt.core import components, onnx_stt
+
+    monkeypatch.setattr(onnx_stt, "available", lambda: False)
+    monkeypatch.setattr(onnx_stt, "unavailable_reason", lambda: "Pacchetto onnx-asr non installato: reinstalla RT.")
+    monkeypatch.setattr(components, "_effective_engine_safe", lambda: "macparakeet")
+    monkeypatch.setattr(components, "macparakeet_available", lambda: True)
+    assert components._component_meta("transcription")["unavailable_reason"] is None
+    monkeypatch.setattr(components, "_effective_engine_safe", lambda: "parakeet")
+    assert "reinstalla" in components._component_meta("transcription")["unavailable_reason"]

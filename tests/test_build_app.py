@@ -152,7 +152,36 @@ def test_build_macos_signs_macho_then_bundle_and_runs_dmgbuild(tmp_path, monkeyp
     names = [c[0] for c in calls]
     assert names.index("hdiutil") > calls.index(dmgbuild_call)
     convert = next(c for c in calls if c[:2] == ["hdiutil", "convert"])
-    assert convert[2] == rw_dmg and convert[-2:] == ["-o", dmg]
+    assert convert[2:] == [rw_dmg, "-format", "ULMO", "-o", dmg]
+
+
+def test_trim_macos_removes_tk_pip_and_headers_only(tmp_path):
+    python = tmp_path / "python"
+    site = "lib/python3.12/site-packages"
+    gone = ["lib/libtcl9.0.dylib", "lib/libtcl9tk9.0.dylib", "lib/tk9.0/tk.tcl", "lib/itcl4.3.9/a", "lib/thread3.0.7/a",
+            "lib/python3.12/lib-dynload/_tkinter.cpython-312-darwin.so", "bin/pip3", "include/Python.h",
+            f"{site}/pip/__init__.py", f"{site}/pip-26.3.dist-info/METADATA", f"{site}/pymupdf/mupdf-devel/a.h"]
+    kept = ["bin/python3.12", "lib/libpython3.12.dylib", "lib/python3.12/threading.py",
+            "lib/python3.12/lib-dynload/_ssl.cpython-312-darwin.so",
+            f"{site}/pymupdf/__init__.py", f"{site}/pipeline_x/__init__.py"]
+    for name in gone + kept:
+        path = python / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x")
+
+    _trim(str(tmp_path), "macos")
+
+    assert [n for n in gone if (python / n).exists()] == []
+    assert [n for n in kept if not (python / n).exists()] == []
+
+
+def test_remove_onnx_engine_checks_remaining_dependencies(monkeypatch):
+    import scripts.build_app as build_app
+    calls = []
+    monkeypatch.setattr(build_app.subprocess, "run", lambda cmd, **kw: calls.append((cmd, kw)))
+    build_app._remove_onnx_engine("py")
+    assert "onnxruntime" in calls[0][0] and "uninstall" in calls[0][0]
+    assert calls[1] == (["py", "-m", "pip", "check"], {"check": True})
 
 
 def _fake_app(tmp_path, main: bytes):

@@ -18,6 +18,7 @@ runner di GitHub hanno già.
     python scripts/build_app.py [--out dist] [--python 3.12]
 """
 import argparse
+import glob
 import hashlib
 import json
 import os
@@ -220,6 +221,7 @@ def build_payload(target: str, payload: str, archive: str, spa_dist: str) -> str
     if target == "windows" and not os.path.isfile(os.path.join(payload, "python", "pythonw.exe")):
         raise SystemExit("Il Python dell'app non contiene pythonw.exe.")
     if target == "macos":
+        _remove_onnx_engine(python)
         _prepare_macos_dependencies(payload)
     subprocess.run([python, "-c", "import webview"], check=True)
     if target == "windows":
@@ -280,6 +282,18 @@ def write_build_info(payload: str, target: str, env: dict | None = None) -> dict
     return info
 
 
+# Il motore ONNX e quello che porta solo lui. L'app Mac è solo Apple Silicon e lì RT trascrive sempre
+# con macparakeet (rt.core.config.effective_engine): nel .dmg sarebbero circa 32 MB mai usati.
+ONNX_PACKAGES = ("onnx-asr", "onnxruntime", "numpy", "flatbuffers", "protobuf",
+                 "huggingface_hub", "hf-xet", "fsspec", "filelock", "tqdm")
+
+
+def _remove_onnx_engine(python: str) -> None:
+    subprocess.run([python, "-m", "pip", "uninstall", "-y", "-q", "--disable-pip-version-check", *ONNX_PACKAGES], check=True)
+    # Se un aggiornamento fa usare uno di questi pacchetti a un'altra dipendenza, la build si ferma qui.
+    subprocess.run([python, "-m", "pip", "check"], check=True)
+
+
 def _prepare_macos_dependencies(payload: str) -> None:
     """L'app è solo arm64: toglie test, simboli e copie Intel dalle dipendenze native."""
     for directory, folders, files in os.walk(os.path.join(payload, "python", "lib")):
@@ -301,13 +315,27 @@ def _prepare_macos_dependencies(payload: str) -> None:
 
 
 def _trim(payload: str, target: str) -> None:
-    """Toglie quello che all'app non serve (test e IDE della libreria standard)."""
+    """Toglie quello che all'app non serve: test e IDE; sul Mac anche Tcl/Tk, pip e file per compilare estensioni."""
+    python = os.path.join(payload, "python")
     lib = os.path.join(payload, "python", "Lib") if target == "windows" else None
     if lib is None:
         base = os.path.join(payload, "python", "lib")
         lib = next((os.path.join(base, d) for d in os.listdir(base) if d.startswith("python3")), base)
     for name in ("test", "idlelib", "tkinter", "turtledemo", "ensurepip"):
         shutil.rmtree(os.path.join(lib, name), ignore_errors=True)
+    if target == "macos":
+        unused = [
+            "include", "lib/pkgconfig",  # per compilare estensioni C
+            "lib/libtcl*", "lib/libtk*", "lib/tcl*", "lib/tk*", "lib/itcl*", "lib/thread*",  # solo per tkinter
+            "lib/python3*/lib-dynload/_tkinter*",
+            "bin/pip*", "lib/python3*/site-packages/pip", "lib/python3*/site-packages/pip-*.dist-info",  # l'app si aggiorna intera
+            "lib/python3*/site-packages/pymupdf/mupdf-devel",
+        ]
+        for path in [p for pattern in unused for p in glob.glob(os.path.join(python, *pattern.split("/")))]:
+            if os.path.isdir(path) and not os.path.islink(path):
+                shutil.rmtree(path)
+            else:
+                os.remove(path)
     # Il bytecode compilato resta: senza, ogni processo dell'app ricompila all'avvio.
 
 
@@ -506,13 +534,13 @@ def build_macos(work: str, out: str, archive: str, spa_dist: str) -> str:
         "RT", rw_dmg,
     ], check=True)
     hide_dmg_service_files(rw_dmg, work)
+    # ULMO (LZMA) pesa circa un quarto meno di UDZO e si apre da macOS 10.15; RT chiede macOS 14.
     # Sui runner macOS hdiutil a volte risponde «Resource temporarily unavailable» (immagine ancora
     # occupata dopo il detach): riprova qualche volta prima di arrendersi.
     for attempt in range(4):
         if os.path.exists(dmg):
             os.remove(dmg)
-        result = subprocess.run(["hdiutil", "convert", rw_dmg, "-format", "UDZO", "-imagekey", "zlib-level=9",
-                                 "-o", dmg])
+        result = subprocess.run(["hdiutil", "convert", rw_dmg, "-format", "ULMO", "-o", dmg])
         if result.returncode == 0:
             break
         if attempt == 3:
