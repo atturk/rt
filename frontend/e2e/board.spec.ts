@@ -146,8 +146,11 @@ test('Lavagna: la scritta segue l’immagine, si stacca, la gomma non tocca l’
   await openStudio(page)
   await page.getByTestId('board-full').click()
   // La vista si salva con un attimo di ritardo: at() deve leggere quella a tutto schermo.
-  const canvas = (await page.locator('.excalidraw canvas.interactive').boundingBox())!
-  await expect.poll(() => page.evaluate((id) => (JSON.parse(localStorage.getItem(`rt-device:lavagna-vista:${id}`) ?? 'null') as { height?: number } | null)?.height, lessonId)).toBe(canvas.height)
+  await expect.poll(async () => {
+    const height = (await page.locator('.excalidraw canvas.interactive').boundingBox())!.height
+    const saved = await page.evaluate((id) => (JSON.parse(localStorage.getItem(`rt-device:lavagna-vista:${id}`) ?? 'null') as { height?: number } | null)?.height, lessonId)
+    return height > 400 && saved === height
+  }).toBe(true)
   await addImages(page, 'Media della lezione', 1)
   await expect.poll(async () => (await only(page, 'image')).length).toBe(1)
   let [image] = await only(page, 'image')
