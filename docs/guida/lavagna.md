@@ -10,7 +10,7 @@ La lavagna si salva da sola. È la stessa per tutte le unità della lezione.
 
 | Pulsante | Cosa fa |
 | --- | --- |
-| **Media dell'unità**, **Media della lezione**, **Lavagna** | Cambiano cosa mostra il riquadro |
+| **Media dell'unità**, **Media della lezione**, **Lavagna** | Cambiano cosa mostra il riquadro. Il primo è spento se l'unità non ha media |
 | **Apri su un altro dispositivo** | Mostra il QR da inquadrare |
 | **Schermo intero** | La lavagna copre tutta la finestra |
 | **Lavagna a destra** / **Lavagna sopra** | Sposta il riquadro |

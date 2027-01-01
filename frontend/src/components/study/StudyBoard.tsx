@@ -24,11 +24,12 @@ const SCOPES = [
   { value: 'board', label: 'Lavagna', icon: PenLine },
 ] as const
 
-function ScopeButtons({ scope, onScope, side }: { scope: BoardScope; onScope: (scope: BoardScope) => void; side: 'top' | 'bottom' }) {
+function ScopeButtons({ scope, onScope, side, unitEmpty }: { unitEmpty: boolean; scope: BoardScope; onScope: (scope: BoardScope) => void; side: 'top' | 'bottom' }) {
   return (
     <div role="group" aria-label="Cosa mostrare" className="flex items-center gap-0.5">
       {SCOPES.map(({ value, label, icon }) => (
-        <IconButton key={value} data-testid={`study-scope-${value}`} label={label} icon={icon} side={side} aria-pressed={scope === value} active={scope === value}
+        <IconButton key={value} data-testid={`study-scope-${value}`} label={label} icon={icon} side={side}
+          unavailable={value === 'unit' && unitEmpty ? 'questa unità non ne ha' : undefined} aria-pressed={scope === value} active={scope === value}
           className={BAR_BUTTON} onClick={() => onScope(value)} />
       ))}
     </div>
@@ -88,7 +89,7 @@ function Whiteboard({ lessonId, unitId, unitItems, elements, layout, minimal, sc
           {!floating && <span className="truncate text-[13px] font-medium @max-xs:hidden">Lavagna</span>}
           <BoardStatusDot {...status} />
         </div>
-        <ScopeButtons scope={scope} onScope={onScope} side={side} />
+        <ScopeButtons unitEmpty={!unitItems.length} scope={scope} onScope={onScope} side={side} />
         <span aria-hidden="true" className={cn('h-5 w-px bg-border', !floating && 'mx-1.5')} />
         {!floating && <IconButton data-testid="board-qr" label="Apri su un altro dispositivo" icon={TabletSmartphone} className={BAR_BUTTON} onClick={() => setQr(true)} />}
         <IconButton data-testid="board-full" label={full ? 'Riduci' : 'Schermo intero'} icon={full ? Minimize2 : Maximize2} side={side} className={BAR_BUTTON} onClick={() => setFull(!full)} />
@@ -134,7 +135,7 @@ function MediaPane({
     },
     onCycleLayout,
     onClose,
-    scope: { current: scope, control: <ScopeButtons scope={scope} onScope={changeScope} side={minimal ? 'top' : 'bottom'} /> },
+    scope: { current: scope, control: <ScopeButtons unitEmpty={!unitItems.length} scope={scope} onScope={changeScope} side={minimal ? 'top' : 'bottom'} /> },
     emptyMessage: showAll
       ? catalog.isPending ? 'Caricamento delle slide…' : catalogError ? 'Impossibile caricare le slide.' : 'Nessuna slide nella lezione.'
       : 'Nessuna slide assegnata a questa unità.',

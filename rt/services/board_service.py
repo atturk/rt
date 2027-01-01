@@ -18,6 +18,7 @@ import re
 import threading
 import time
 import warnings
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from rt.core.lesson_paths import lesson_path
@@ -116,6 +117,50 @@ def read_board(lesson_id: int, lesson_dir: str) -> dict:
     with board.lock:
         _load(board, lesson_dir)
         return _snapshot(board)
+
+
+# lezione → (chiave del file, riassunto): l'Archivio non rilegge ogni volta tutte le lavagne
+_summaries: Dict[str, Tuple[Any, Optional[dict]]] = {}
+
+
+def _summary(rows: List[dict], changed_at: float) -> Optional[dict]:
+    live = [e for e in rows if not e.get("isDeleted")]
+    if not live:
+        return None
+    updated = max((e["updated"] for e in rows if isinstance(e.get("updated"), (int, float))), default=0) / 1000
+    return {"updated_at": datetime.fromtimestamp(updated or changed_at, timezone.utc),
+            "element_count": len(live), "image_count": sum(1 for e in live if e["type"] == "image")}
+
+
+def list_boards() -> List[dict]:
+    """Le lavagne con qualcosa dentro, dalla più recente."""
+    from rt.services.lesson_service import list_lessons
+    out = []
+    with fs.read_snapshot():
+        for lesson in list_lessons():
+            path = lesson_path(lesson["path"], BOARD_FILE)
+            board = _boards.get(lesson["id"])
+            if board is not None and board.dirty:  # ultimo secondo, non ancora su disco
+                with board.lock:
+                    summary = _summary(list(board.elements.values()), time.time())
+            else:
+                if not fs.isfile(path):
+                    _summaries.pop(path, None)
+                    continue
+                key = fs.file_cache_key(path)
+                cached = _summaries.get(path)
+                if cached is None or cached[0] != key:
+                    try:
+                        with fs.open(path, encoding="utf-8") as stream:
+                            rows = [e for e in (json.load(stream).get("elements") or []) if _valid_element(e)]
+                        cached = (key, _summary(rows, fs.getmtime(path)))
+                    except (OSError, ValueError, AttributeError):
+                        cached = (key, None)  # illeggibile: l'errore lo dice la lavagna quando si apre
+                    _summaries[path] = cached
+                summary = cached[1]
+            if summary:
+                out.append({"lesson_id": lesson["id"], **{k: lesson[k] for k in ("titolo", "argomenti", "materia", "data", "is_sample")}, **summary})
+    return sorted(out, key=lambda b: b["updated_at"], reverse=True)
 
 
 def _newer(incoming: dict, current: Optional[dict]) -> bool:

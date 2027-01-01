@@ -2,6 +2,7 @@
 import asyncio
 import json
 import time
+from datetime import datetime
 from typing import Annotated, Any, AsyncIterator, Dict, List, Optional
 
 from fastapi import APIRouter, File, Path, Query, Request, Response, UploadFile
@@ -32,6 +33,23 @@ class BoardChanges(BaseModel):
 
 class BoardApplied(BaseModel):
     accepted: int = Field(description="Elementi più recenti di quelli già salvati")
+
+
+class BoardSummary(BaseModel):
+    lesson_id: int
+    titolo: str
+    argomenti: str
+    materia: str
+    data: str
+    is_sample: bool = False
+    updated_at: datetime = Field(description="Ultima modifica della lavagna")
+    element_count: int
+    image_count: int
+
+
+@router.get("/boards", response_model=List[BoardSummary], summary="Lavagne con qualcosa dentro, dalla più recente")
+def list_boards(_actor: Actor):
+    return board_service.list_boards()
 
 
 @router.get("/lessons/{lesson_id}/board", response_model=BoardScene, summary="Lavagna della lezione")
