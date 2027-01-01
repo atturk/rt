@@ -10,8 +10,6 @@ import { exportQuestionType, useQuestionSettings, useSaveQuestionType, useDelete
 import { TypeIcon } from '@/components/recall/TypeIcon'
 import { TYPE_ICON_NAMES } from '@/lib/typeIcons'
 import { QUESTION_TYPE_LABELS } from '@/lib/questionTypes'
-import { CONFIRM_DELETE_PREFERENCE, DAILY_REVIEW_PREFERENCE, usePreference } from '@/lib/preferences'
-import { useRecallReviewPreference } from '@/lib/recallReviewPreference'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
@@ -31,36 +29,11 @@ function withVariantDefaults(definition: QuestionDefinition): QuestionDefinition
 
 export function QuestionsSettingsSection() {
   const query = useQuestionSettings()
-  const [dailyReview, setDailyReview] = usePreference(DAILY_REVIEW_PREFERENCE, true)
-  const [recallReview, setRecallReview] = useRecallReviewPreference()
-  const [confirmDelete, setConfirmDelete] = usePreference(CONFIRM_DELETE_PREFERENCE, true)
   return (
     <SettingsPage
       title="Domande"
       description="Regole imparate dai tuoi voti, tipi personalizzati per materia e modelli pronti."
     >
-      <SettingsGroup id="ripasso" title="Ripasso">
-        <SettingsSwitch
-          id="recall-daily"
-          label="Ripasso giornaliero"
-          description="Apri la pagina Domande su quelle in scadenza, in base alle risposte che hai già dato."
-          checked={dailyReview !== false}
-          onChange={setDailyReview}
-        />
-        <SettingsSwitch
-          id="pref-recall-review"
-          label="Riepilogo a fine ripasso"
-          info="Ritrova le risposte da rivedere e i dubbi aperti sul testo."
-          checked={recallReview}
-          onChange={setRecallReview}
-        />
-        <SettingsSwitch
-          id="pref-recall-confirm-delete"
-          label="Conferma prima di eliminare una domanda"
-          checked={confirmDelete !== false}
-          onChange={setConfirmDelete}
-        />
-      </SettingsGroup>
       {query.isError ? <Alert tone="danger">{errorMessage(query.error)}</Alert>
         : query.data ? <QuestionsSettings data={query.data} />
         : <p className="text-body text-muted-foreground">Carico i tipi di domanda…</p>}
@@ -416,14 +389,6 @@ export function VoteRulesSettings() {
         disabled={settings.isPending}
         onChange={presave_check => settings.mutate({ votes_enabled: data?.votes_enabled ?? true, presave_check, auto_refill: data?.auto_refill ?? false })}
       />
-      <CorrectThresholdRow
-        initial={data?.correct_threshold ?? 85}
-        enabled={Boolean(data)}
-        settings={settings}
-        votesEnabled={data?.votes_enabled ?? true}
-        presaveCheck={data?.presave_check ?? true}
-        autoRefill={data?.auto_refill ?? false}
-      />
       {(data?.groups ?? []).map((group, index) => {
         const label = `${typeName(group.type)}${group.subject ? ` · ${group.subject}` : ''}`
         const summary = `${group.votes} ${group.votes === 1 ? 'voto' : 'voti'}`
@@ -440,65 +405,6 @@ export function VoteRulesSettings() {
         )
       })}
     </SettingsGroup>
-  )
-}
-
-function CorrectThresholdRow({
-  initial,
-  enabled,
-  settings,
-  votesEnabled,
-  presaveCheck,
-  autoRefill,
-}: {
-  initial: number
-  enabled: boolean
-  settings: ReturnType<typeof useSaveRecallVotes>
-  votesEnabled: boolean
-  presaveCheck: boolean
-  autoRefill: boolean
-}) {
-  const [draft, setDraft] = useState<{ base: number; value: number } | null>(null)
-  const value = draft && draft.base === initial ? draft.value : initial
-  const clamp = (n: number) => Math.max(50, Math.min(100, Math.round(n)))
-
-  const autoSave = useAutoSave(settings, value, {
-    delay: 300,
-    enabled,
-    initial,
-    serialize: (val) => ({
-      votes_enabled: votesEnabled,
-      presave_check: presaveCheck,
-      auto_refill: autoRefill,
-      correct_threshold: clamp(val),
-    }),
-  })
-
-  return (
-    <SettingsRow
-      htmlFor="recall-correct-threshold"
-      label="Soglia risposta corretta"
-      info="Punteggio minimo (50–100%) su correttezza, completezza e attinenza perché una risposta aperta risulti corretta."
-      status={autoSave}
-      control={
-        <div className="flex items-center gap-2.5">
-          <input
-            id="recall-correct-threshold"
-            type="range"
-            min={50}
-            max={100}
-            step={1}
-            value={value}
-            onChange={(e) => setDraft({ base: initial, value: clamp(Number(e.target.value)) })}
-            onBlur={autoSave.flush}
-            className="w-32 accent-accent-foreground"
-          />
-          <span className="w-10 text-right text-meta tabular-nums text-foreground" data-testid="correct-threshold-value">
-            {value}%
-          </span>
-        </div>
-      }
-    />
   )
 }
 

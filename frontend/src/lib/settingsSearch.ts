@@ -26,49 +26,24 @@ function group(section: SettingsPath, anchor: string | undefined, items: Item[])
 
 export const SETTINGS_ENTRIES: SettingsEntry[] = [
   ...group('aspetto', 'aspetto', [
-    ['Tema', 'chiaro scuro sistema notte dark'], ['Idee nel testo', 'arricchimento segnaposto'],
-    ['Proposte nel testo', 'arricchimento'], ['Sfondo dei gruppi in Lezioni', 'colori grigi elenco'],
-    ['Zoom', 'ingrandisci dimensione', 'app'],
-  ]),
-  ...group('aspetto', 'testo-studio', [
-    ['Font', 'carattere'], ['Dimensione', 'testo grande piccolo carattere'], ["Il player segue l'unità", 'audio'],
-    ["Media dell'unità sempre aperti", 'immagini'], ['Frecce ← → tra le unità', 'tastiera'],
-    ['Inizia dalle previsioni', 'bussola'], ['Previsione nella modalità zen', 'bussola'],
-    ['«Ora dillo tu» a fine unità', 'richiamo'],
-  ]),
-  ...group('aspetto', 'sessioni', [
-    ['Il tuo tempo di studio', 'statistiche ritmo'], ['Usa stime dinamiche', 'bussola tempi'],
-    ['Velocità di studio per le stime', 'parole al minuto bussola'], ['Durata della sessione veloce', 'minuti bussola mirino'],
-    ['Pausa di base', 'minuti bussola'], ['Bandierina di fine sessione', 'bussola'],
-    'Unità alla pausa nella modalità zen', ['Avviso di pausa pronta nella modalità zen', 'bussola'], ['Suono a fine pausa', 'audio notifica'],
+    ['Tema', 'chiaro scuro sistema notte dark'], ['Zoom', 'ingrandisci dimensione', 'app'],
   ]),
   ...group('aspetto', 'stati-unita', [['Stati delle unità', 'appresa ignorata da imparare personalizzati salta in studio']]),
   ...group('aspetto', 'copia', [['Grassetto', 'copia formattazione'], ['Corsivo', 'copia formattazione'], ['Evidenziazioni', 'copia formattazione'], ['Colore del testo', 'copia formattazione']]),
   ...group('aspetto', 'pdf', [['Logo e QR di RT («Rielaborato con RT») nella prima pagina', 'pdf esportati']]),
   ...group('aspetto', 'file-salvati', [['Mostra i file appena salvati', 'finder esplora file download', 'app']]),
-  ...group('aspetto', 'lettura-veloce', [
-    ['Velocità (parole/min)', 'lettura veloce rsvp'], ['Lettera di fuoco', 'lettura veloce'], ['Pausa dopo la frase (ms)', 'lettura veloce'],
-    ['Parti subito dalla parola selezionata', 'lettura veloce'], ['Font per dislessia', 'lettura veloce carattere'], ['Suono a ogni parola', 'lettura veloce'],
-  ]),
   ...group('aspetto', 'audio', [['Velocità di riproduzione', 'player audio']]),
   ...group('aspetto', 'avvio-accesso', [["Avvia RT all'accesso", 'avvio automatico login', 'mac']]),
   ...group('aspetto', 'chiusura-finestra', [['Chiudendo la finestra con la X', 'background esci chiusura', 'app']]),
 
-  ...group('domande', 'ripasso', [['Ripasso giornaliero', 'ripasso di oggi scadenza'], ['Riepilogo a fine ripasso', 'riassunto'], ['Conferma prima di eliminare una domanda', 'cancella popup']]),
   ...group('domande', 'vote-rules', [
     ['Usa i voti per migliorare le domande', 'pollice regole'], ['Rifornisci il pool automaticamente', 'genera'],
-    ['Controlla le domande prima di salvarle', 'verifica'], ['Soglia risposta corretta', 'percentuale voto'],
+    ['Controlla le domande prima di salvarle', 'verifica'],
   ]),
   ...group('domande', 'question-types', [['Tipi personalizzati', 'nuovo tipo importa esporta json materia']]),
   ...group('domande', 'question-gallery', [['Galleria dei modelli pronti', 'tipi esempi']]),
 
   ...group('materie-calendario', 'subjects', [['Materie', 'elenco docenti professori'], 'Aggiungi materia']),
-  ...group('materie-calendario', 'calendario', [
-    ['Avviso lezioni mancanti', 'calendario'], ['Giorni nel calendario', 'sabato domenica settimana'], ['Orario del calendario', 'importa esporta settimana tipo'],
-  ]),
-
-  ...group('editor', undefined, [['Barra di formattazione', 'editor toolbar']]),
-
   ...group('lavorazione', 'trascrizione', [
     ['Motore', 'trascrizione macparakeet parakeet onnx server stt'], ['Base URL del server', 'trascrizione stt'],
     ['Modello', 'trascrizione stt server'], ['Chiave API (facoltativa)', 'trascrizione stt server'],
@@ -121,8 +96,71 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   ]),
 ]
 
+/** Schermate con le loro impostazioni nel pannello laterale: la ricerca porta lì, col pannello aperto. */
+export const SCREENS = [
+  { id: 'lezioni', label: 'Elenco delle lezioni', to: '/' },
+  { id: 'lezione', label: 'Pagina della lezione', to: '/lezioni/:id' },
+  { id: 'studio', label: 'Studio', to: '/studio/lezione/:id' },
+  { id: 'zen', label: 'Modalità zen', to: '/studio/lezione/:id', panel: 'zen' },
+  { id: 'lettura', label: 'Lettura veloce', to: '/studio/lezione/:id', panel: 'lettura' },
+  { id: 'ripassi', label: 'Pagina Domande', to: '/domande' },
+  { id: 'archivio', label: 'Archivio', to: '/archivio' },
+  { id: 'calendario', label: 'Calendario', to: '/calendario' },
+] as const satisfies readonly { id: string; label: string; to: string; panel?: string }[]
+export type ScreenId = (typeof SCREENS)[number]['id']
+export type ScreenEntry = { section: ScreenId; label: string; words?: string }
+
+const screen = (section: ScreenId, items: [label: string, words?: string][]): ScreenEntry[] => items.map(([label, words]) => ({ section, label, words }))
+const TEXT: [string, string?][] = [['Margini', 'testo larghezza'], ['Dimensione', 'testo grande piccolo carattere'], ['Interlinea', 'testo righe spazio'], ['Font', 'testo carattere']]
+
+/** Indirizzo del pannello; senza una lezione elaborata quelli dello Studio non ci sono. */
+export function screenAddress(id: ScreenId, lessonId: number | undefined): string | null {
+  const target: { to: string; panel?: string } = SCREENS.find(s => s.id === id)!
+  if (target.to.includes(':id') && lessonId === undefined) return null
+  return `${target.to.replace(':id', String(lessonId))}?impostazioni=${target.panel ?? 1}`
+}
+
+/** Le voci dei pannelli; settingsSearch.test.ts controlla che seguano i pannelli veri. */
+export const SCREEN_ENTRIES: ScreenEntry[] = [
+  ...screen('lezioni', [
+    ['Righe', 'compatte comode densità'], ['Anello di avanzamento', 'studio percentuale'], ['Dettagli sotto il titolo', 'data docente'], ['Il clic apre', 'lezione studio'],
+    ['Ordine', 'ordina data titolo'], ['Nascondi le lezioni finite', 'apprese complete'], ['Sfondo dei gruppi', 'colori grigi'], ['Avviso lezioni mancanti', 'calendario orario'],
+  ]),
+  ...screen('lezione', [
+    ...TEXT, ['Minuto sotto i titoli', 'registrazione audio'], ['Stato di studio sui titoli', 'appresa'], ['Immagini', 'ridotte nascoste'],
+    ['Idee nel testo', 'arricchimento segnaposto'], ['Proposte nel testo', 'arricchimento'], ['Barra di formattazione', 'editor toolbar'],
+  ]),
+  ...screen('studio', [
+    ...TEXT, ['Media sempre aperti', "immagini dell'unità"], ['Minuto sotto il titolo', 'registrazione audio'], ['Vista divisa', 'lavagna media riquadro split'],
+    ['Posizione della vista divisa', 'lavagna a destra sopra'], ['«Ora dillo tu» a fine unità', 'richiamo'], ['Frecce ← → tra le unità', 'tastiera'], ["Il player segue l'unità", 'audio'],
+    ['Sessione veloce', 'durata minuti bussola mirino'], ['Pausa di base', 'minuti bussola'], ['Bandierina di fine sessione', 'bussola'], ['Suono a fine pausa', 'audio notifica'],
+    ['Inizia dalle previsioni', 'bussola'], ['Usa stime dinamiche', 'bussola tempi'], ['Velocità di studio', 'parole al minuto bussola stime'], ['Il tuo tempo di studio', 'statistiche ritmo'],
+  ]),
+  ...screen('zen', [
+    ...TEXT, ['Sfondo Irlen', 'colore dislessia'], ['Solo il paragrafo che leggi', 'concentrazione'], ['Nascondi la barra mentre leggi'], ["Stato dell'unità sempre visibile", 'icona'],
+    ['Unità alla pausa', 'bandierina bussola'], ['Avviso di pausa pronta', 'bandierina bussola'], ['Media sempre aperti', "immagini dell'unità"], ['Lavagna', 'vista divisa posizione'],
+    ['Previsione accanto al titolo', 'bussola'],
+  ]),
+  ...screen('lettura', [
+    ['Dimensione', 'testo grande piccolo carattere'], ['Lettera di fuoco'], ['Font per dislessia', 'carattere'], ['Mostra le evidenziazioni'], ['Muro mentre leggi', 'testo intorno opacità'],
+    ['Righe sopra e sotto', 'muro'], ['Righe nitide prima della sfumatura', 'muro'], ['Margini delle righe', 'muro'], ['Parti dalla selezione', 'subito parola'], ['Pausa dopo la frase', 'punto'],
+    ['Virgola come pausa piena'], ['Rallenta sulle evidenziate'], ['Pausa sulle formule'], ['Conto alla rovescia', 'partenza'], ['Passo indietro', 'parole'], ['Suono', 'clic parola'],
+    ['Rumore di fondo', 'bianco rosa marrone'], ['Sfondo Irlen', 'colore dislessia'],
+  ]),
+  ...screen('ripassi', [
+    ['Ordine', 'scadenza a caso'], ['Domande per ripasso', 'quante numero limite'], ['Mostra lezione e unità'], ['Riepilogo a fine ripasso', 'riassunto'], ['Ripasso giornaliero', 'ripasso di oggi scadenza'],
+    ['Valutazione', 'subito alla fine'], ['Corretta da', 'soglia percentuale voto risposta'], ['Conferma prima di eliminare', 'cancella popup'],
+  ]),
+  ...screen('archivio', [
+    ['Vista', 'elenco griglia'], ['Miniature', 'anteprime grandi piccole'], ['Pagine e peso', 'dimensione file'], ['Raggruppa per', 'lezione tipo'], ['Ordina per', 'data nome peso'], ['Mostra «Da continuare»'],
+  ]),
+  ...screen('calendario', [
+    ['Inizia alle', 'orario ore'], ['Finisce alle', 'orario ore'], ['Giorni nel calendario', 'sabato domenica settimana'], ['Docente', 'professore'], ['Ore annullate'], ['Orario del calendario', 'importa esporta settimana tipo rtcal'],
+  ]),
+]
+
 /** Tutte le parole della ricerca, senza accenti; almeno una nella voce, le altre anche nel nome della sezione. */
-export function searchSettings(query: string, entries: SettingsEntry[], sectionLabel: (path: SettingsPath) => string): SettingsEntry[] {
+export function searchSettings<E extends { section: string; label: string; words?: string }>(query: string, entries: readonly E[], sectionLabel: (section: E['section']) => string): E[] {
   const terms = normalizeText(query).split(/\s+/).filter(Boolean)
   if (!terms.length) return []
   return entries.filter((entry) => {

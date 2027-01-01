@@ -52,7 +52,7 @@ I filtri si azzerano quando chiudi il pannello. Con il pannello stretto, **Raggr
 - **Mirata** e **Vasta**: hai risposto «Non lo so», oppure (nelle vaste) il voto è sotto 18, oppure correttezza, completezza o attinenza è sotto la soglia. Conta la valutazione finale, dopo l'eventuale domanda di approfondimento.
 - **Tipi personalizzati**: come sopra, ma contano solo correttezza e completezza.
 
-La soglia è 85% e si cambia in **Impostazioni › Domande**, alla voce **Soglia risposta corretta**.
+La soglia è 85% e si cambia con **Corretta da** nelle [impostazioni del ripasso](/guida/ripasso#impostazioni-del-ripasso).
 
 ### Segni sulla riga
 

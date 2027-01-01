@@ -75,10 +75,10 @@ export function rowsToPricing(rows: PricingRow[]): Record<string, Record<string,
 }
 
 export const SETTINGS_SECTIONS = [
-  { path: 'aspetto', label: 'Aspetto e lettura', description: 'Tema, studio, lettura veloce' },
+  { path: 'aspetto', label: 'Aspetto', description: 'Tema, stati delle unità, copia' },
   { path: 'domande', label: 'Domande', description: 'Tipi personalizzati per materia, modelli e prove' },
-  { path: 'materie-calendario', label: 'Materie e calendario', description: 'Materie, docenti, orario e avvisi' },
-  { path: 'editor', label: 'Editor e scorciatoie', description: 'Comandi e tasti dell’editor' },
+  { path: 'materie-calendario', label: 'Materie', description: 'Materie e docenti' },
+  { path: 'editor', label: 'Scorciatoie', description: 'Tasti dell’editor e dello Studio' },
   { path: 'lavorazione', label: 'Lavorazione delle lezioni', description: 'Trascrizione, scaletta, arricchimento, job' },
   { path: 'modelli-connessioni', label: 'Modelli e connessioni', description: 'Modelli per fase, chiavi e costi' },
   { path: 'telegram', label: 'Telegram', description: 'Notifiche nella tua chat' },

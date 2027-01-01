@@ -57,7 +57,7 @@ function CalendarDaysRow() {
   }
   return (
     <>
-      <PanelRow>
+      <PanelRow setting="Giorni nel calendario">
         <span className="flex items-center gap-1">Giorni nel calendario<SettingsInfoButton label="Giorni nel calendario" info="Un giorno nascosto tiene il suo orario: riaccendendolo ricompare." /></span>
           <div className="flex gap-1" role="group" aria-label="Giorni nel calendario" data-testid="calendar-days">
             {ALL_CALENDAR_DAYS.map(day => {

@@ -60,8 +60,9 @@ import { useClickExpand } from '@/lib/useClickExpand'
 import { useIsPhone } from '@/lib/phone'
 import { useHighlighterPrefs, useRsvpPrefs, useZenPrefs, type RsvpPreference } from '@/lib/studyPrefs'
 import { studyFontStack, useScreenText, type ScreenText } from '@/lib/studyText'
-import { StudySettingsPanel, useStudyBoardPosition, useStudyMinute, ZenSettingsPanel } from './StudySettings'
+import { StudySettingsPanel, useStudyBoardPosition, useStudyMinute, useStudySplitContent, ZenSettingsPanel } from './StudySettings'
 import { ScreenSettingsButton } from '@/components/shell/ScreenSettings'
+import { SCREEN_PANEL_PARAM, revealFoundSetting } from '@/lib/screenPanel'
 import { useFocusParagraph } from './useFocusParagraph'
 import { useRsvpLayout, useZenLayout, useStudyZen } from '@/lib/zen'
 import { cn } from '@/lib/utils'
@@ -212,7 +213,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
       autoStart.current = !(requested >= 0 || enterLast.current || onlyUnits || enterFirst.current)
       // Lezione «pulita» (tutte le unità nello stato iniziale, anche se già aperte): si comincia dalle previsioni, se l'opzione è accesa.
       // Con una sessione aperta (o la pausa da fare) si parte sempre dalla bussola.
-      setPredictionsOpen(autoStart.current && (Boolean(plan?.session) || (startFromPredictions && loaded.units.every(u => (u.status ?? 'da-imparare') === 'da-imparare'))))
+      setPredictionsOpen(autoStart.current && !new URLSearchParams(location.search).has(SCREEN_PANEL_PARAM) && (Boolean(plan?.session) || (startFromPredictions && loaded.units.every(u => (u.status ?? 'da-imparare') === 'da-imparare'))))
       setUnitIndex(requested >= 0 ? requested : enterLast.current ? Math.max(0, loaded.units.length - 1) : onlyUnits || enterFirst.current ? 0 : initialStudyUnit(loaded.units, customStatuses))
       setSelection(null)
       enterLast.current = false
@@ -446,6 +447,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const [zenPrefs, setZenPrefs] = useZenPrefs()
   const [rsvpPrefs] = useRsvpPrefs()
   const [studyBoard, setStudyBoard] = useStudyBoardPosition()
+  const [splitContent] = useStudySplitContent()
   const boardLayout: BoardLayout | null = boardOpen ? zenActive ? zenPrefs.board : studyBoard : null
   const activeBoardLayout = boardAvailable ? boardLayout : null
   const mediaOpen = zenActive ? zenPrefs.mediaOpen : studyMediaOpen
@@ -486,8 +488,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const closeBoard = useCallback(() => {
     savePosition()
     setBoardOpen(false)
-    setBoardScope(current => current === 'lesson' ? 'unit' : current)
-  }, [savePosition, setBoardScope])
+  }, [savePosition])
   /** Dalla barra della lavagna: cambia posto e se lo ricorda, come dal pannello. */
   const flipBoard = () => {
     savePosition()
@@ -497,8 +498,9 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const toggleBoard = useCallback(() => {
     if (boardOpen) { closeBoard(); return }
     savePosition()
+    if (splitContent !== 'last') setBoardScope(splitContent)
     setBoardOpen(true)
-  }, [boardOpen, closeBoard, savePosition])
+  }, [boardOpen, closeBoard, savePosition, splitContent, setBoardScope])
   const openInlineMedia = (src: string) => {
     const index = boardItems.findIndex(item => item.src === src)
     if (index < 0) return
@@ -751,6 +753,23 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     setIndexOpen(false)
     setDetailsOpen(false)
   }, [textRoot, getSelectionRange, setSpeedReading, setReaderMounted, setIndexOpen, setDetailsOpen, setReaderStartAt, setReaderOpenId, rsvpPrefs.autoStartSelection])
+
+  // Dalla ricerca delle Impostazioni: pannello dello Studio, della zen o della lettura veloce già aperto.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    const requested = params.get(SCREEN_PANEL_PARAM)
+    if (!requested || !textRoot || !unit || phase !== 'lettura') return
+    params.delete(SCREEN_PANEL_PARAM)
+    navigate({ pathname: location.pathname, search: params.toString(), hash: location.hash }, { replace: true, state: location.state })
+    if (requested === 'lettura') {
+      openReader()
+      setReaderSettings(true)
+    } else {
+      if (requested === 'zen') setZenMode(true)
+      toggleSettings(true)
+    }
+    revealFoundSetting(location.state)
+  }, [location.pathname, location.search, location.hash, location.state, navigate, textRoot, unit, phase, openReader, setZenMode, toggleSettings])
 
   // Tasto P: apre e chiude il player audio, sia nello Studio sia nella lettura veloce.
   const studyHasAudio = Boolean(loaded?.has_audio)

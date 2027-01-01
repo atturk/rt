@@ -1,6 +1,6 @@
 # Calendario
 
-L'orario settimanale delle tue lezioni, dal lunedì al venerdì. Se hai lezione anche nel fine settimana, accendi sabato e domenica in **Impostazioni › Materie e calendario › Giorni nel calendario**. Un giorno nascosto tiene il suo orario: riaccendendolo ricompare. Lo apri con **Calendario** nella barra laterale.
+L'orario settimanale delle tue lezioni, dal lunedì al venerdì. Se hai lezione anche nel fine settimana, accendi sabato e domenica nelle [impostazioni](#impostazioni-del-calendario). Lo apri con **Calendario** nella barra laterale.
 
 ## Barra in alto
 
@@ -12,6 +12,7 @@ L'orario settimanale delle tue lezioni, dal lunedì al venerdì. Se hai lezione 
 | :icona-info: **Riepilogo della settimana** | Ore, ore registrate, ore da saltare e quante ore sono diverse dalla settimana tipo. |
 | :icona-pencil: **Modifica orario** | Apre i modi di modifica (vedi sotto). |
 | :icona-columns-2: :icona-rows-3: :icona-layout-grid: **Settimana**, **Giorno**, **Anno** | Le tre viste. Con la finestra stretta resta solo **Giorno**. |
+| :icona-sliders-horizontal: **Impostazioni** | Vedi [Impostazioni del calendario](#impostazioni-del-calendario). |
 
 In **Vai alla settimana** il colore più intenso vuol dire più ore; una barretta a sinistra segna dove l'orario cambia.
 
@@ -104,11 +105,17 @@ Clic per selezionare una settimana, doppio clic o Invio per aprirla.
 
 Nel **Riepilogo della settimana** premi **Inizio del periodo**: da quella settimana RT conta le ore passate senza lezione, tranne quelle **Da saltare** o **Annullate**.
 
-Nell'[elenco delle lezioni](/guida/lezioni) compare allora un triangolo arancione, «N lezioni mancanti», nell'intestazione dei gruppi. Clic su una voce per aprire quell'ora nel calendario. L'avviso si spegne in **Impostazioni › Materie e calendario › Avviso lezioni mancanti**.
+Nell'[elenco delle lezioni](/guida/lezioni) compare allora un triangolo arancione, «N lezioni mancanti», nell'intestazione dei gruppi. Clic su una voce per aprire quell'ora nel calendario. L'avviso si spegne con **Avviso lezioni mancanti**, nelle impostazioni dell'elenco.
+
+## Impostazioni del calendario
+
+- **Giorni nel calendario**: un giorno nascosto tiene il suo orario e non conta nelle lezioni mancanti; riaccendendolo ricompare.
+- **Inizia alle** e **Finisce alle**: le ore mostrate nella vista **Settimana**. Una lezione fuori da queste ore si vede comunque.
+- **Docente** e **Ore annullate** si possono nascondere.
 
 ## Salvare o spostare l'orario
 
-**Impostazioni › Materie e calendario** ha **Esporta l'orario** e **Importa un orario**. Il file `rt-orario-<data>.rtcal` contiene la settimana tipo, le modifiche delle singole settimane, le materie e i docenti. Non contiene stati, note né lezioni.
+In fondo alle impostazioni del calendario ci sono **Esporta l'orario** e **Importa un orario**. Il file `rt-orario-<data>.rtcal` contiene la settimana tipo, le modifiche delle singole settimane, le materie e i docenti. Non contiene stati, note né lezioni.
 
 Importando puoi scegliere **Solo in un periodo** (**Dal**, **Al**). Se l'orario attuale ha già ore in quel periodo, il pulsante diventa **Sostituisci**.
 

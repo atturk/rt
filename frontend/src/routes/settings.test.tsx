@@ -66,6 +66,7 @@ function realSettings(path: string, phone = false, info: object = {}) {
   vi.spyOn(api, 'GET').mockImplementation(((path: string) => Promise.resolve({
     data: path === '/api/v1/settings' ? testSettings : path === '/api/v1/settings/enrichment' ? enrichmentSettings
       : path === '/api/v1/system/info' ? info
+      : path === '/api/v1/settings/questions' ? { types: [], templates: [], materie: [] }
       : path === '/api/v1/system/cache' ? { audio: { entries: 0, bytes: 0 }, waveform: { entries: 0, bytes: 0 }, total: { entries: 0, bytes: 0 } } : {},
     response: new Response('{}', { status: 200 }),
   })) as never)
@@ -81,7 +82,7 @@ describe('Le otto sezioni', () => {
     const nav = await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })
     expect(within(nav).getAllByRole('link')).toHaveLength(SETTINGS_SECTIONS.length + 1)
     expect(within(nav).getByRole('link', { name: /^Guida/ })).toHaveAttribute('href', '/guida')
-    const aspectLink = within(nav).getByRole('link', { name: 'Aspetto e lettura' })
+    const aspectLink = within(nav).getByRole('link', { name: 'Aspetto' })
     expect(aspectLink).toHaveAttribute('aria-current', 'page')
     expect(aspectLink.className).toContain('bg-muted')
     expect(aspectLink.className).toContain('font-medium')
@@ -95,8 +96,8 @@ describe('Le otto sezioni', () => {
     realSettings('/impostazioni/aspetto', false, { feedback_bug_url: 'https://example.test/bug' })
     const nav = await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })
     const search = within(nav).getByRole('searchbox', { name: 'Cerca impostazioni' })
-    await userEvent.type(search, 'DOCENTI calendàrio')
-    expect(within(nav).getAllByRole('link').map(l => l.textContent)).toEqual(['Materie e calendario', 'Materie'])
+    await userEvent.type(search, 'PROFESSORI matèrie')
+    expect(within(nav).getAllByRole('link').map(l => l.textContent)).toEqual(['Materie', 'Materie'])
     await userEvent.clear(search)
     await userEvent.type(search, 'parallelo')
     expect(within(nav).getAllByRole('link').map(l => l.textContent)).toEqual(['Lavorazione delle lezioni', 'Lavora in parallelo'])
@@ -111,10 +112,22 @@ describe('Le otto sezioni', () => {
     expect(search).toHaveFocus()
     expect(within(nav).getByTestId('link-bug-feedback')).toBeVisible()
   })
+  it('la ricerca trova anche le impostazioni delle schermate e apre il loro pannello', async () => {
+    realSettings('/impostazioni/aspetto')
+    const nav = await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })
+    const search = within(nav).getByRole('searchbox', { name: 'Cerca impostazioni' })
+    await userEvent.type(search, 'miniature')
+    expect(within(nav).getAllByRole('link').map(l => [l.textContent, l.getAttribute('href')])).toEqual([
+      ['Archivio', '/archivio?impostazioni=1'], ['Miniature', '/archivio?impostazioni=1'],
+    ])
+    await userEvent.clear(search)
+    await userEvent.type(search, 'calendario')
+    expect(within(nav).getByRole('link', { name: 'Calendario' })).toHaveAttribute('href', '/calendario?impostazioni=1')
+  })
   it('ogni voce mostrata nelle pagine si trova con la ricerca', async () => {
     // Si vedono solo aprendo o modificando qualcosa, o sono dati: non sono voci da cercare.
     const known = new Set([...SETTINGS_ENTRIES.map(e => e.label), ...editorCommands.map(c => c.etichetta), ...testSettings.phases.map(p => p.label)])
-    const groups = new Set(['Aspetto', 'Testo dello Studio', 'Sessioni e pause', 'Copia', 'PDF esportati', 'Lettura veloce', 'Audio', 'Ripasso', 'Calendario', 'Editor',
+    const groups = new Set(['Aspetto', 'Copia', 'PDF esportati', 'Audio', 'Regole imparate dai tuoi voti',
       'Trascrizione', 'Scaletta', 'Arricchimento', 'Velocità', 'Spesa', 'Avanzate', 'Collegamento', 'Info', 'Configurazione', 'Audio e immagini', 'Forme d’onda', 'Totale', 'Dati', 'Accesso', 'Applicazione',
       ...editorCommands.map(c => c.gruppo)])
     for (const { path } of SETTINGS_SECTIONS) {
@@ -216,14 +229,14 @@ describe('Le otto sezioni', () => {
     realSettings('/impostazioni', true)
     const nav = await screen.findByRole('navigation', { name: 'Sezioni delle impostazioni' })
     expect(screen.queryByRole('radiogroup', { name: 'Tema' })).toBeNull()
-    await userEvent.type(within(nav).getByRole('searchbox', { name: 'Cerca impostazioni' }), 'lettura veloce')
-    expect(within(nav).getByRole('link', { name: 'Lettera di fuoco' })).toBeVisible()
-    await userEvent.click(within(nav).getByRole('link', { name: /Aspetto e lettura/ }))
+    await userEvent.type(within(nav).getByRole('searchbox', { name: 'Cerca impostazioni' }), 'evidenziazioni')
+    expect(within(nav).getByRole('link', { name: 'Evidenziazioni' })).toBeVisible()
+    await userEvent.click(within(nav).getByRole('link', { name: /^Aspetto/ }))
     expect(await screen.findByRole('radiogroup', { name: 'Tema' })).toBeVisible()
     expect(screen.queryByRole('navigation', { name: 'Sezioni delle impostazioni' })).toBeNull()
     expect(screen.getByRole('link', { name: 'Impostazioni' })).toHaveAttribute('href', '/impostazioni')
     await userEvent.click(screen.getByRole('link', { name: 'Impostazioni' }))
-    expect(await screen.findByRole('searchbox', { name: 'Cerca impostazioni' })).toHaveValue('lettura veloce')
+    expect(await screen.findByRole('searchbox', { name: 'Cerca impostazioni' })).toHaveValue('evidenziazioni')
   })
   it.each(Object.entries(SETTINGS_REDIRECTS))('il vecchio URL %s porta alla sezione %s e conserva i parametri', async (old, next) => {
     realSettings(`/impostazioni/${old}?fase=rewrite`)
@@ -238,7 +251,7 @@ describe('Le otto sezioni', () => {
   it('i vecchi path /impostazioni/calendario e /impostazioni/materie reindirizzano a materie-calendario', async () => {
     realSettings('/impostazioni/calendario')
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/impostazioni/materie-calendario'))
-    expect(await screen.findByRole('region', { name: 'Calendario' })).toBeVisible()
+    expect(await screen.findByRole('region', { name: 'Materie' })).toBeVisible()
     cleanup(); vi.restoreAllMocks()
     realSettings('/impostazioni/materie')
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/impostazioni/materie-calendario'))

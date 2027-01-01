@@ -10,6 +10,7 @@ import {
   Keyboard,
   LogOut,
   Palette,
+  PanelRight,
   Search,
   Send,
   SlidersHorizontal,
@@ -22,7 +23,7 @@ import {
 } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, type To } from 'react-router'
 
 import { api, errorMessage, unwrap } from '@/api/client'
 import { useLessons, useLogout } from '@/api/hooks'
@@ -56,7 +57,7 @@ import { normalizeText } from '@/lib/lessonSearch'
 import { useIsPhone } from '@/lib/phone'
 import { cn } from '@/lib/utils'
 import { isAppWindow, isDesktopApp } from '@/lib/zoom'
-import { revealSetting, searchSettings, SETTINGS_ENTRIES, type SettingsEntry } from '@/lib/settingsSearch'
+import { revealSetting, screenAddress, SCREEN_ENTRIES, SCREENS, searchSettings, SETTINGS_ENTRIES, type SettingsEntry } from '@/lib/settingsSearch'
 import { editorCommands } from '@/components/lesson/markdownShortcuts'
 import { SettingsDisclosure, SettingsGroup, SettingsPage, SettingsRow } from '@/components/settings/ui'
 import { SETUP_PATH } from './setupGate'
@@ -142,6 +143,7 @@ export function SettingsLayout() {
   }
   const entries = searchSettings(query, allEntries, sectionName)
   const sections = SETTINGS_SECTIONS.filter(s => matches(s.label, s.description) || entries.some(e => e.section === s.path))
+  const screens = useScreenResults(query, terms)
   const showGuide = matches('Guida', 'Manuale e argomenti')
   const showFeedback = (info?.feedback_bug_url || info?.feedback_feature_url) && matches('Bug e feedback', 'Segnala un problema o un’idea')
   const showSupport = (info?.donazioni_url || info?.community_discord_url) && matches('Supporta RT', 'Donazioni e community')
@@ -206,23 +208,14 @@ export function SettingsLayout() {
                 </span>
               </NavLink>
               {found.length > 0 && (
-                <ul aria-label={`Voci in ${s.label}`} className="mb-1 flex flex-col">
-                  {found.map((entry) => (
-                    <li key={`${entry.anchor}:${entry.label}`}>
-                      <Link
-                        to={{ pathname: targetTo, hash: entry.anchor ? `#${entry.anchor}` : '' }}
-                        state={{ voce: entry.label }}
-                        className="flex min-h-9 items-center rounded-lg py-1.5 pl-9.5 pr-3 text-body text-foreground/80 transition-colors hover:bg-muted/60 hover:text-foreground max-md:min-h-11"
-                      >
-                        {entry.label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
+                <FoundEntries name={s.label} entries={found.map((entry) => ({
+                  key: `${entry.anchor}:${entry.label}`, label: entry.label, to: { pathname: targetTo, hash: entry.anchor ? `#${entry.anchor}` : '' },
+                }))} />
               )}
               </Fragment>
             )
           })}
+          <ScreenResults screens={screens} />
           {showGuide && <Link
             to="/guida"
             onClick={(e) => {
@@ -246,7 +239,7 @@ export function SettingsLayout() {
           </Link>}
           {showFeedback && <FeedbackNavLink phone={phone} />}
           {showSupport && <SupportButton />}
-          {sections.length === 0 && !showGuide && !showFeedback && !showSupport && (
+          {sections.length === 0 && screens.length === 0 && !showGuide && !showFeedback && !showSupport && (
             <p role="status" className="px-3 py-2.5 text-meta text-muted-foreground">Nessuna impostazione trovata.</p>
           )}
         </nav>}
@@ -256,6 +249,51 @@ export function SettingsLayout() {
       </div>
     </PageBody>
   </>
+}
+
+/** Impostazioni che stanno nelle schermate: il risultato apre la schermata con il pannello già aperto. */
+function useScreenResults(query: string, terms: string[]) {
+  const lessons = useLessons({}, terms.length > 0).data
+  if (!terms.length) return []
+  // La lezione elaborata più recente: lì si aprono i pannelli della lezione, dello Studio e della zen.
+  const lesson = (Array.isArray(lessons) ? lessons : []).filter(l => l.phases?.rewrite === 'VALID')
+    .reduce<{ id: number; data: string } | undefined>((last, l) => (!last || l.data > last.data ? l : last), undefined)
+  const entries = searchSettings(query, SCREEN_ENTRIES, id => SCREENS.find(s => s.id === id)!.label)
+  return SCREENS.flatMap(({ id, label }) => {
+    const to = screenAddress(id, lesson?.id)
+    const found = entries.filter(entry => entry.section === id)
+    return to && (found.length || terms.every(term => normalizeText(label).includes(term))) ? [{ id, label, to, found }] : []
+  })
+}
+
+function ScreenResults({ screens }: { screens: ReturnType<typeof useScreenResults> }) {
+  return screens.map(({ id, label, to, found }) => (
+      <Fragment key={id}>
+        <Link to={to} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-body text-foreground/80 transition-colors hover:bg-muted/60 hover:text-foreground">
+          <PanelRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          {label}
+        </Link>
+        {found.length > 0 && <FoundEntries name={label} entries={found.map(entry => ({ key: entry.label, label: entry.label, to }))} />}
+      </Fragment>
+  ))
+}
+
+function FoundEntries({ name, entries }: { name: string; entries: { key: string; label: string; to: To }[] }) {
+  return (
+    <ul aria-label={`Voci in ${name}`} className="mb-1 flex flex-col">
+      {entries.map((entry) => (
+        <li key={entry.key}>
+          <Link
+            to={entry.to}
+            state={{ voce: entry.label }}
+            className="flex min-h-9 items-center rounded-lg py-1.5 pl-9.5 pr-3 text-body text-foreground/80 transition-colors hover:bg-muted/60 hover:text-foreground max-md:min-h-11"
+          >
+            {entry.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 function FeedbackNavLink({ phone }: { phone: boolean }) {
@@ -344,7 +382,7 @@ export function AppearanceSettingsPage() {
   return (
     <WithSettings>
       {(s) => (
-        <SettingsPage title="Aspetto e lettura" description="Tema, testo dello Studio, copia, lettura veloce e comportamento della finestra.">
+        <SettingsPage title="Aspetto" description="Tema, stati delle unità, copia, PDF e comportamento della finestra.">
           <AppearanceSection settings={s} />
           <StartAtLoginSection settings={s} />
           <CloseActionSection settings={s} />

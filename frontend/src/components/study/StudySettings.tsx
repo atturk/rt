@@ -89,7 +89,7 @@ function StudyTimes() {
   if (!times || (times.seconds ?? 0) < 60) return null
   const t = timeAverages(times)
   const parts = [t.perLesson && `${t.perLesson} a lezione`, t.perUnit && `${t.perUnit} a unità`, times.wpm != null && `${Math.round(times.wpm)} parole/min`].filter(Boolean)
-  return <PanelRow>
+  return <PanelRow setting="Il tuo tempo di studio">
     <div className="flex items-baseline justify-between gap-3" data-testid="study-times">
       <span>Il tuo tempo di studio</span><b className="font-semibold tabular-nums">{t.total}</b>
     </div>

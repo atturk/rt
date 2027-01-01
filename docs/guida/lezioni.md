@@ -8,18 +8,17 @@ L'elenco di tutte le tue lezioni. È la prima pagina di RT; ci torni con l'icona
 | --- | --- |
 | :icona-calendar: :icona-calendar-range: **Per data** | Raggruppa per giorno. Secondo clic: **Per mese**. Terzo clic: nessun gruppo. |
 | :icona-tag: :icona-user: **Per materia**, **Per docente** | Raggruppa per materia o per docente. Un secondo clic toglie i gruppi. |
-| :icona-list-filter: **Ordina** | Dalla più recente, Dalla meno recente, (Ri)create di recente, Per titolo, Studiate di recente, Più avanti nello studio, Più indietro nello studio. |
-| :icona-pin: **Fissa la ricerca** | RT riapplica il testo cercato a ogni apertura. È spenta finché non cerchi qualcosa. |
-| **Cerca** | Premi **/** per andarci da qualunque punto della pagina. |
+| **Cerca** | Premi **/** per andarci da qualunque punto della pagina. :icona-pin: **Fissa la ricerca**, che compare mentre cerchi, riapplica il testo a ogni apertura. |
 | :icona-square-check: **Seleziona** | Mostra le caselle per scegliere più lezioni. |
+| :icona-sliders-horizontal: **Impostazioni** | Vedi [Impostazioni dell'elenco](#impostazioni-dellelenco). |
 
-Sul telefono **Raggruppa** e **Ordina** sono due icone: ogni tocco passa alla scelta successiva. La ricerca si apre con la lente.
+Sul telefono **Raggruppa** è un'icona: ogni tocco passa alla scelta successiva. La ricerca si apre con la lente.
 
 **Cerca** guarda titolo, argomenti, materia, docente e data. Ogni parola scritta deve comparire, in qualunque ordine. Accenti e maiuscole non contano. La data si scrive come preferisci: «26/09/2026», «26 settembre 2026», «2026-09-26».
 
 ## Gruppi
 
-Ogni gruppo ha un riquadro colorato. Il colore si cambia in **Impostazioni › Aspetto e lettura › Sfondo dei gruppi in Lezioni**.
+Ogni gruppo ha un riquadro colorato. Il colore si cambia con **Sfondo dei gruppi** nelle [impostazioni](#impostazioni-dellelenco).
 
 Passa il mouse sul titolo di un gruppo e premi la puntina: **Fissa in cima** tiene quel giorno, mese, materia o docente in testa all'elenco. Vale per il raggruppamento in cui l'hai fissato.
 
@@ -32,7 +31,7 @@ L'icona del grafico apre il **Riepilogo completo**:
 - **Ripassi**: risposte corrette e sbagliate. In **Da riprendere** ci sono le domande sbagliate, unità per unità: :icona-brain: le ripropone, senza generarne di nuove.
 - **Attività**: i giorni di studio dell'ultimo anno.
 
-Un triangolo giallo accanto al titolo del gruppo indica le lezioni mancanti: ore dell'orario già passate, non annullate, senza una lezione collegata. Il clic le elenca; ognuna apre il [Calendario](/guida/calendario) su quell'ora. L'avviso si spegne in **Impostazioni › Materie e calendario › Avviso lezioni mancanti**.
+Un triangolo giallo accanto al titolo del gruppo indica le lezioni mancanti: ore dell'orario già passate, non annullate, senza una lezione collegata. Il clic le elenca; ognuna apre il [Calendario](/guida/calendario) su quell'ora. L'avviso si spegne con **Avviso lezioni mancanti** nelle [impostazioni](#impostazioni-dellelenco).
 
 ## Righe
 
@@ -53,6 +52,16 @@ L'anello a destra è l'avanzamento nello [Studio](/guida/studio): verde le unit�
 Tornando da una lezione, la sua riga si illumina per 2 secondi.
 
 Con zero lezioni vedi invece la schermata di benvenuto: è spiegata in [Primi passi](/guida/index).
+
+## Impostazioni dell'elenco
+
+:icona-sliders-horizontal: in alto a destra.
+
+- **Righe › Compatte**: una riga sola per lezione.
+- **Anello di avanzamento** e **Dettagli sotto il titolo** si possono togliere.
+- **Il clic apre**: la pagina della lezione oppure subito lo Studio. Le lezioni non ancora rielaborate aprono sempre la pagina.
+- **Ordine**: per data, creazione, titolo, ultimo studio o avanzamento.
+- **Nascondi le lezioni finite**: toglie quelle con tutte le unità apprese.
 
 ## Selezionare più lezioni
 
@@ -97,5 +106,5 @@ Non c'è un pulsante Importa. Trascina i file .rt o .zip sulla finestra, oppure 
 ## Se qualcosa non va
 
 - **L'elenco non si carica.** Compare un messaggio rosso: premi **Riprova**. Se si ripete, guarda [Problemi](/guida/problemi).
-- **Una lezione non compare.** Controlla il campo **Cerca** e la puntina in alto: una ricerca fissata resta attiva anche dopo aver riaperto RT.
+- **Una lezione non compare.** Se in fondo leggi quante lezioni finite sono nascoste, premi **Mostra**. Controlla anche **Cerca** e la sua puntina: una ricerca fissata resta attiva anche dopo aver riaperto RT.
 - **Esporta PDF è grigio.** Nessuna lezione selezionata ha il documento finale.

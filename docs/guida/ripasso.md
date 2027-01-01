@@ -18,11 +18,11 @@ Tutte le domande stanno in una pagina sola, **Domande**: rispondi una alla volta
 
 La scadenza parte dall'ultima risposta conclusa: 1 giorno se sbagliata, 3 se parziale, 7 se corretta. Arrivano prima le più vecchie; **Rimanda a domani** sposta la domanda al giorno dopo.
 
-Se oggi non scade niente, **Scegli le domande** apre i filtri. Per spegnere le scadenze disattiva **Ripasso giornaliero** in **Impostazioni › Domande**: la pagina resta, con le domande che scegli tu.
+Se oggi non scade niente, **Scegli le domande** apre i filtri. Per spegnere le scadenze disattiva **Ripasso giornaliero** nelle [impostazioni](#impostazioni-del-ripasso): la pagina resta, con le domande che scegli tu.
 
 ## Filtri
 
-:icona-sliders-horizontal: **Apri filtri** mostra a destra i filtri e al centro le domande che corrispondono.
+:icona-sliders-horizontal: **Filtri e impostazioni** mostra a destra i filtri e al centro le domande che corrispondono. Un pallino sull'icona indica un filtro attivo.
 
 | Filtro | Cosa sceglie |
 | --- | --- |
@@ -36,6 +36,16 @@ Se oggi non scade niente, **Scegli le domande** apre i filtri. Per spegnere le s
 | **Cerca domande** | Parole della domanda, delle alternative o della tua risposta |
 
 **Ripassa** in fondo, con il numero di domande, avvia il ripasso su quelle trovate. Anche chiudere il pannello dopo aver cambiato un filtro le applica; senza cambi il ripasso resta com'era.
+
+## Impostazioni del ripasso
+
+Sotto i filtri, nello stesso pannello.
+
+- **Ordine** e **Domande per ripasso**: valgono dal prossimo ripasso. Finito un gruppo, **Continua con…** passa alle domande rimaste.
+- **Mostra lezione e unità**: spento, non vedi da dove viene la domanda.
+- **Valutazione › Alla fine**: rispondi a tutte di seguito, e gli esiti arrivano insieme.
+- **Corretta da** (85%): il minimo di correttezza, completezza e attinenza perché una risposta aperta conti come corretta. Vale in tutta RT.
+- **Conferma prima di eliminare**: spenta, una domanda si elimina con un clic.
 
 ## Scegliere le domande una per una
 
@@ -54,7 +64,7 @@ Nell'elenco dei filtri ogni riga ha:
 - :icona-history: le risposte date, dalla più recente: un clic apre la valutazione;
 - **⋯** con **Modifica**, **Segna da porre** (o **Segna come posta**) ed **Elimina**.
 
-Eliminando una domanda RT chiede conferma e toglie anche le sue risposte. **Non chiedere più** spegne la conferma; si riaccende in **Impostazioni › Domande**.
+Eliminando una domanda RT chiede conferma e toglie anche le sue risposte. **Non chiedere più** spegne la conferma; si riaccende nelle [impostazioni](#impostazioni-del-ripasso).
 
 Sopra la domanda aperta trovi tipo, unità e posto nel ripasso. L'orologio accanto al testo indica una domanda nata prima dell'ultima aggiunta di fonti.
 
@@ -83,7 +93,7 @@ Se la risposta va nella direzione giusta ma è incompleta arriva una **Domanda d
 - **Salta**: vedi subito **Cosa mancava**.
 - **Non lo so**: il modello spiega la parte mancante nel commento.
 
-Dopo l'approfondimento i punteggi mostrati sono quelli della seconda risposta; la prima resta sotto **Prima valutazione**. Sotto quale percentuale una risposta conta come sbagliata lo decidi in **Impostazioni › Domande**.
+Dopo l'approfondimento i punteggi mostrati sono quelli della seconda risposta; la prima resta sotto **Prima valutazione**. Sotto quale percentuale una risposta conta come sbagliata lo decidi con **Corretta da** nelle [impostazioni](#impostazioni-del-ripasso).
 
 ## Domande vaste
 
@@ -113,7 +123,7 @@ I pollici compaiono solo se in **Impostazioni › Domande** è acceso **Usa i vo
 
 ## Quando le domande finiscono
 
-Accendi **Riepilogo a fine ripasso** in **Impostazioni › Domande › Ripasso**. Il riepilogo è spento all'inizio.
+Accendi **Riepilogo a fine ripasso** nelle [impostazioni](#impostazioni-del-ripasso). Il riepilogo è spento all'inizio.
 
 - **Fine** o **Termina** apre **Punti da rivedere**. Per ogni unità trovi l'ultimo esito delle risposte da rivedere e i dubbi aperti sul testo.
 - **Rileggi il paragrafo** apre il testo. Usa **Torna al riepilogo**, poi **Torna al ripasso** per riprendere la sessione o **Chiudi ripasso** per uscire.

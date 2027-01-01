@@ -187,7 +187,7 @@ it('mostra varianti batch e nota di background solo sulle fasi idonee e salva ba
   fireEvent.change(outlineInput, { target: { value: 'google/gemini-2.5-flash:batch' } })
 
   expect(within(outlineRow).getByTestId('phase-batch-hint')).toHaveTextContent(
-    'Impostazioni → Aspetto e lettura → Chiudendo la finestra con la X',
+    'Impostazioni → Aspetto → Chiudendo la finestra con la X',
   )
 
   fireEvent.blur(outlineInput)

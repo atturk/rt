@@ -700,7 +700,7 @@ function TypeOption({ id, name, tip, checked, onPick }: { id: string; name: stri
 }
 
 /**
- * «Ora dillo tu» (facoltativo, Impostazioni › Aspetto e lettura): a fine unità lo studente racconta a
+ * «Ora dillo tu» (facoltativo, dal pannello dello Studio): a fine unità lo studente racconta a
  * memoria cosa ha letto; i punteggi si confrontano con la previsione, se c'era.
  */
 export function RecallAfterUnit({ lessonId, unitId, prediction, recall }: {

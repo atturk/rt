@@ -1,6 +1,6 @@
 # Scorciatoie
 
-Tutti i tasti di RT, schermata per schermata. Su Windows **⌘** è **Ctrl** e **⌥** è **Alt**. I tasti segnati come personalizzabili si cambiano in **Impostazioni › Editor e scorciatoie**.
+Tutti i tasti di RT, schermata per schermata. Su Windows **⌘** è **Ctrl** e **⌥** è **Alt**. I tasti segnati come personalizzabili si cambiano in **Impostazioni › Scorciatoie**.
 
 ## Ovunque
 
@@ -66,7 +66,7 @@ Personalizzabili, tranne Annulla, Ripeti e Cerca.
 | P | Player audio, se la lezione ha l'audio |
 | Spazio | Con il player aperto: pausa e riproduzione |
 | M | Mostra o nasconde le immagini dell'unità |
-| ⇧M | Apre la [lavagna](/guida/studio#lavagna) sopra il testo; di nuovo la sposta a destra o sopra. Esc la chiude |
+| ⇧M | Apre e chiude la [vista divisa](/guida/studio#lavagna-e-media-accanto-al-testo) con media o lavagna |
 | T | Apre il [timer](/guida/studio#timer); di nuovo T lo avvia. Durante il conto: pausa |
 | + / − | Testo più grande o più piccolo |
 | ← / → | Unità precedente o successiva. Con il player aperto: audio ±5 secondi |

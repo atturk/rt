@@ -49,7 +49,7 @@ Dopo **Chiudi e decidi dopo** la lavorazione non riparte da sola: quando hai dec
 
 ## In attesa del fornitore
 
-Succede con i modelli in modalità batch: le risposte arrivano entro 24 ore e costano meno. RT le riceve anche con la finestra chiusa, se lavora in background. Lo scegli in **Impostazioni › Aspetto e lettura › Chiudendo la finestra con la X**.
+Succede con i modelli in modalità batch: le risposte arrivano entro 24 ore e costano meno. RT le riceve anche con la finestra chiusa, se lavora in background. Lo scegli in **Impostazioni › Aspetto › Chiudendo la finestra con la X**.
 
 ## Notifiche e uscita
 

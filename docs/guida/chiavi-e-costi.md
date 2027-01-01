@@ -60,7 +60,7 @@ Un esempio misurato, con un uso tipico per un semestre: 81 lezioni, 104 ore di a
 
 ## Spendere meno
 
-- **Modelli batch.** Su OpenRouter e Google alcuni modelli hanno anche la versione batch: nell'elenco dei modelli di una fase c'è scritto «batch (−50%, risposte entro 24 h)». Costano la metà, ma le risposte arrivano più tardi. RT deve restare acceso in background: **Impostazioni › Aspetto e lettura › Chiudendo la finestra con la X**.
+- **Modelli batch.** Su OpenRouter e Google alcuni modelli hanno anche la versione batch: nell'elenco dei modelli di una fase c'è scritto «batch (−50%, risposte entro 24 h)». Costano la metà, ma le risposte arrivano più tardi. RT deve restare acceso in background: **Impostazioni › Aspetto › Chiudendo la finestra con la X**.
 - **Un modello per fase.** In **Modelli per fase** puoi tenere un modello più capace per **Rielaborazione** e uno più economico per le altre fasi. Il **Prova** di ogni fase fa una chiamata minima per controllare che il modello risponda.
 
 ## Se qualcosa non va
