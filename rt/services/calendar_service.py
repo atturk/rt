@@ -440,6 +440,17 @@ def link_lesson(
 # Risoluzione Lezione e Avanzamento Studio
 # ---------------------------------------------------------------------------
 
+def release_moved_lesson(session: Session, lesson_id: int, old_date: str) -> None:
+    """Una lezione spostata ad altra data lascia le ore del giorno vecchio a cui era collegata a mano.
+    La nota dell'ora resta; un collegamento voluto con un altro giorno non si tocca."""
+    for row in session.scalars(select(CalendarEntryState).where(
+            CalendarEntryState.lesson_id == lesson_id, CalendarEntryState.date == old_date)):
+        row.lesson_id = None
+        row.manual_link = False
+        if row.status == "seguita":
+            row.status = None
+
+
 def _get_lesson_metadata(lesson: Lesson) -> Dict[str, str]:
     """Legge i metadati di una lezione (info.yaml o colonne del DB)."""
     data = {"ora": "", "titolo": lesson.titolo or "", "materia": lesson.materia or "", "data": lesson.data or ""}
@@ -537,6 +548,7 @@ def _resolve_day_events(
     day_state: Optional[CalendarDayState],
     entry_states_by_key: Dict[str, CalendarEntryState],
     now: datetime.datetime,
+    planning: bool = False,
 ) -> List[schemas.CalendarEventView]:
     date_str = target_date.isoformat()
     day_of_week = target_date.weekday()
@@ -609,23 +621,22 @@ def _resolve_day_events(
             session, date_str, s["start_time"], s["materia"], es
         )
 
+        slot_end_dt = datetime.datetime.combine(
+            target_date,
+            datetime.time(int(end_f), int(round((end_f - int(end_f)) * 60))),
+        )
         # Risoluzione stato
         if day_status == "annullata" or (es and es.status == "annullata"):
             effective_status = "annullata"
         elif lesson_summary is not None:
-            effective_status = "seguita"
+            # Con la pianificazione un'ora ancora da venire resta da seguire, anche se la lezione c'è già.
+            effective_status = "seguire" if planning and slot_end_dt >= now else "seguita"
         elif es and es.status:
             effective_status = es.status
         elif day_status:
             effective_status = day_status
         else:
-            # Calcolo passato / futuro
-            slot_end_dt = datetime.datetime.combine(
-                target_date,
-                datetime.time(int(end_f), int(round((end_f - int(end_f)) * 60))),
-            )
-            is_past = slot_end_dt < now
-            effective_status = "nonseguita" if is_past else "seguire"
+            effective_status = "nonseguita" if slot_end_dt < now else "seguire"
 
         events.append(
             schemas.CalendarEventView(
@@ -656,6 +667,7 @@ def _resolve_dates(
 ) -> Dict[str, Tuple[List[schemas.CalendarEventView], Optional[CalendarDayState]]]:
     """Ore e stato del giorno per ogni data, con poche query per tutto l'intervallo."""
     date_strs = [d.isoformat() for d in dates]
+    planning = planning_enabled(session)
     templates = session.scalars(
         select(CalendarTemplateEntry).order_by(
             CalendarTemplateEntry.day_of_week,
@@ -693,6 +705,7 @@ def _resolve_dates(
             day_state=day_states_by_date.get(d_str),
             entry_states_by_key=entry_states_by_date_key.get(d_str, {}),
             now=now,
+            planning=planning,
         )
         resolved[d_str] = (events, day_states_by_date.get(d_str))
     return resolved
@@ -720,6 +733,13 @@ def _day_view(
 
 
 DEFAULT_VISIBLE_DAYS = (0, 1, 2, 3, 4)
+
+
+def planning_enabled(session) -> bool:
+    """«Abilita pianificazione»: le lezioni con data futura sono in programma, non già seguite."""
+    from rt.db.models import Setting
+    row = session.get(Setting, "pref:lessons.pianificazione")
+    return row is not None and row.value is True
 
 
 def visible_weekdays(session) -> set:
@@ -761,7 +781,7 @@ def get_week_view(target_date_str: str, db=None) -> schemas.CalendarWeekView:
         hours_total = sum(
             (e.end_hour - e.start_hour) for e in all_week_events if e.status != "annullata"
         )
-        recorded_count = sum(1 for e in all_week_events if e.lesson is not None)
+        recorded_count = sum(1 for e in all_week_events if e.lesson is not None and e.status != "seguire")
         skip_count = sum(1 for e in all_week_events if e.status == "saltare")
         modified_count = sum(1 for e in all_week_events if e.is_modified)
 

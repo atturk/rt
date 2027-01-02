@@ -1,7 +1,9 @@
 import { useSettings } from '@/api/settings'
 import { useGeneralPreference } from '@/components/settings/useGeneralPreference'
+import { PlanningSwitch } from '@/components/shared/PlanningSwitch'
 import { PanelChoice, PanelSection, PanelSelect, PanelSwitch, ScreenSettings } from '@/components/shell/ScreenSettings'
 import { SORT_OPTIONS, useLessonRows, type LessonsPrefs, type LessonsSort } from '@/lib/lessonsPage'
+import { usePlanning } from '@/lib/planning'
 import { usePreference } from '@/lib/preferences'
 
 const SORTS = Object.entries(SORT_OPTIONS) as [LessonsSort, string][]
@@ -13,12 +15,14 @@ export function LessonsSettingsPanel({ prefs, onPrefs, onClose }: {
 }) {
   const [rows, setRows, resetRows] = useLessonRows()
   const [missing, setMissing] = usePreference('calendar.missing-warning', true)
+  const [, setPlanning] = usePlanning()
   const settings = useSettings()
   const background = useGeneralPreference()
   const shown = background.isPending ? background.variables.sfondo_gruppi : undefined
   const reset = () => {
     resetRows()
     setMissing(true)
+    setPlanning(false)
     onPrefs({ sort: 'recenti' })
     background.mutate({ sfondo_gruppi: 'colori' })
   }
@@ -34,6 +38,7 @@ export function LessonsSettingsPanel({ prefs, onPrefs, onClose }: {
       <PanelSelect id="lessons-ordine" label="Ordine" value={prefs.sort} options={SORTS} onChange={sort => onPrefs({ sort })} />
       <PanelSwitch id="lessons-finite" label="Nascondi le lezioni finite" checked={rows.hideFinished} onChange={hideFinished => setRows({ hideFinished })}
         info="Finite: ogni unità è appresa o ignorata. Cercando si trovano lo stesso." />
+      <PlanningSwitch />
       <PanelChoice label="Sfondo dei gruppi" testId="lessons-sfondo" value={shown ?? settings.data?.preferences?.sfondo_gruppi ?? 'colori'} options={BACKGROUNDS}
         onChange={sfondo_gruppi => background.mutate({ sfondo_gruppi })} />
       <PanelSwitch id="lessons-mancanti" label="Avviso lezioni mancanti" checked={missing !== false} onChange={setMissing}

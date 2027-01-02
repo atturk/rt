@@ -19,6 +19,7 @@ import { LessonWaiting } from '@/components/jobs/JobsIndicator'
 import { LessonsHeaderActions, LessonsList, SelectionBar } from '@/components/lessons/LessonsView'
 import { LessonsSettingsPanel } from '@/components/lessons/LessonsSettings'
 import { useStudyStatuses } from '@/components/lessons/useStudyStatuses'
+import { usePlanning } from '@/lib/planning'
 import { lessonFinished } from '@/lib/studyOverview'
 import { WelcomeBox } from '@/components/lessons/WelcomeBox'
 import { LessonSettingsPanel } from '@/components/lesson/LessonSettings'
@@ -38,6 +39,7 @@ import {
   LEGACY_PINNED_VIEW_PREF,
   formatDuration,
   isPinnableGrouping,
+  isUpcoming,
   lessonsGroups,
   sameSearchPin,
   shortDate,
@@ -130,6 +132,7 @@ export function DashboardPage() {
     return () => clearTimeout(timer)
   }, [highlightedLessonId])
 
+  const [planning] = usePlanning()
   const pinnableGrouping = isPinnableGrouping(prefs.group) ? prefs.group : null
   const activeCategoryPin = !searchPin && pinnableGrouping ? pins[pinnableGrouping] : undefined
   const hasSearchFilters = Boolean(filters.q.trim() || filters.materia || filters.state)
@@ -180,7 +183,8 @@ export function DashboardPage() {
   // Cercando si trovano anche le finite: nasconderle serve solo a sfoltire l'elenco.
   const shown = rows.hideFinished && !filters.q.trim() ? filtered.filter(lesson => !lessonFinished(lesson, statuses)) : filtered
   const hiddenCount = filtered.length - shown.length
-  const groups = lessonsGroups(shown, prefs, undefined, activeCategoryPin)
+  const groups = lessonsGroups(shown, prefs, undefined, activeCategoryPin,
+    planning ? lesson => isUpcoming(lesson) && !lesson.is_sample && !lessonFinished(lesson, statuses) : undefined)
   const chosen = shown.filter((l) => selected.has(l.id))
   useSearchShortcut('lessons-search')
   const stopSelecting = () => {

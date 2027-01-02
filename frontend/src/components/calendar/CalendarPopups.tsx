@@ -117,7 +117,7 @@ export function EventPopup({
           {(['seguire', 'seguita', 'nonseguita', 'saltare', 'annullata'] as const).map(
             (s) => {
               const active = event.status === s
-              const disabled = isRecorded && s !== 'seguita'
+              const disabled = isRecorded && s !== event.status
               const Icon =
                 s === 'seguita'
                   ? Check
@@ -174,7 +174,7 @@ export function EventPopup({
           {(['seguire', 'seguita', 'nonseguita', 'saltare', 'annullata'] as const).map(
             (s) => {
               const active = event.status === s
-              const disabled = isRecorded && s !== 'seguita'
+              const disabled = isRecorded && s !== event.status
               const Icon =
                 s === 'seguita'
                   ? Check

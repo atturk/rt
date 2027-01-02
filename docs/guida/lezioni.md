@@ -33,6 +33,15 @@ L'icona del grafico apre il **Riepilogo completo**:
 
 Un triangolo giallo accanto al titolo del gruppo indica le lezioni mancanti: ore dell'orario già passate, non annullate, senza una lezione collegata. Il clic le elenca; ognuna apre il [Calendario](/guida/calendario) su quell'ora. L'avviso si spegne con **Avviso lezioni mancanti** nelle [impostazioni](#impostazioni-dellelenco).
 
+## In programma
+
+Con **Abilita pianificazione** nelle [impostazioni](#impostazioni-dellelenco), le lezioni da oggi in poi stanno in cima, nel gruppo **In programma**. La più vicina è la prima, con «Oggi», «Domani» o il giorno. Una lezione esce dal gruppo quando è finita o il giorno dopo la sua data.
+
+1. In [Nuova lezione](/guida/nuova-lezione) carica il materiale che hai già, per esempio le slide, e scegli una data futura. La lavorazione parte subito, non in quella data.
+2. Dopo la lezione aggiungi l'audio dalle fonti, in [Dettagli](/guida/dettagli).
+
+Per spostarla cambia la data in Dettagli.
+
 ## Righe
 
 Sotto il titolo compare solo ciò che il gruppo non dice già: data, materia, docente. Poi unità, domande, «Verificato» (nessuna segnalazione aperta della [Verifica](/guida/verifica)) e il numero di media.
@@ -62,6 +71,7 @@ Con zero lezioni vedi invece la schermata di benvenuto: è spiegata in [Primi pa
 - **Il clic apre**: la pagina della lezione oppure subito lo Studio. Le lezioni non ancora rielaborate aprono sempre la pagina.
 - **Ordine**: per data, creazione, titolo, ultimo studio o avanzamento.
 - **Nascondi le lezioni finite**: toglie quelle con tutte le unità apprese.
+- **Abilita pianificazione**: mostra il gruppo [In programma](#in-programma).
 
 ## Selezionare più lezioni
 

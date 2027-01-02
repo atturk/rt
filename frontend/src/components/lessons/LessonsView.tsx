@@ -18,7 +18,7 @@ import { lessonTitle, type Lesson } from '@/lib/format'
 import { exportPath } from '@/lib/exportPath'
 import {
   GROUPING_LABELS, GROUP_CYCLE, groupBackground, PHONE_GROUP_LABELS, DEFAULT_LESSON_ROWS, useLessonRows,
-  STATUS_LABELS, groupLabel, lessonStatus, lessonSubtitle,
+  PLANNED_GROUP, STATUS_LABELS, groupLabel, lessonStatus, lessonSubtitle,
   type LessonStatus, type LessonsGrouping, type LessonsPrefs, type LessonRows,
 } from '@/lib/lessonsPage'
 import type { LessonGroup } from '@/lib/lessonView'
@@ -232,7 +232,8 @@ function StatusDot({ status }: { status: LessonStatus }) {
   )
 }
 
-export function LessonRow({ lesson, grouping, running, failedJob, selecting, selected, onSelect, highlighted, rows = DEFAULT_LESSON_ROWS }: {
+export function LessonRow({ lesson, grouping, running, failedJob, selecting, selected, onSelect, highlighted, planned, rows = DEFAULT_LESSON_ROWS }: {
+  planned?: boolean
   rows?: LessonRows
   lesson: Lesson
   grouping: LessonsGrouping
@@ -244,7 +245,7 @@ export function LessonRow({ lesson, grouping, running, failedJob, selecting, sel
   highlighted?: boolean
 }) {
   const title = lessonTitle(lesson)
-  const subtitle = rows.details ? lessonSubtitle(lesson, grouping) : ''
+  const subtitle = rows.details ? lessonSubtitle(lesson, grouping, undefined, planned) : ''
   const failed = !running && Boolean(failedJob) && !failedJob?.dismissed
   const broken = failed && lesson.phases.rewrite !== 'VALID'
   const failedTitle = failed ? (failedJob?.error_message || failedJob?.error || 'Elaborazione non riuscita.') : undefined
@@ -446,7 +447,7 @@ export function LessonsList({
               selectedCount={group.lessons.filter((l) => selected.has(l.id)).length}
               onSelectGroup={(on) => toggle(group.lessons.map((l) => l.id), on)}
               pinned={!hideGroupPins && pinnedGroupKey !== undefined && group.key === pinnedGroupKey}
-              hidePin={hideGroupPins}
+              hidePin={hideGroupPins || group.key === PLANNED_GROUP}
               onTogglePin={onToggleGroupPin ? () => onToggleGroupPin(group.key) : undefined}
             />
           )}
@@ -457,6 +458,7 @@ export function LessonsList({
                 rows={rows}
                 lesson={lesson}
                 grouping={grouping}
+                planned={group.key === PLANNED_GROUP}
                 running={running.has(lesson.id)}
                 failedJob={failedJobs?.get(lesson.id)}
                 selecting={selecting}

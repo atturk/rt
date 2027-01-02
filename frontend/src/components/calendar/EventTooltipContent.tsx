@@ -1,13 +1,13 @@
 import type { CalendarEventView } from '@/api/calendar'
 import { Tooltip } from '@/components/ui/tooltip'
 import { StatusIcon } from './StatusIcon'
-import { STATUS_LABELS } from './calendarUtils'
+import { STATUS_LABELS, lessonStatusLabel } from './calendarUtils'
 
 export function EventTooltipContent({ event, editing = false }: { event: CalendarEventView; editing?: boolean }) {
   const status = event.lesson
     ? event.lesson.units_total > 0
-      ? `Seguita · ${event.lesson.units_learned}/${event.lesson.units_total} unità apprese`
-      : 'Seguita · in rielaborazione'
+      ? `${lessonStatusLabel(event)} · ${event.lesson.units_learned}/${event.lesson.units_total} unità apprese`
+      : `${lessonStatusLabel(event)} · in rielaborazione`
     : STATUS_LABELS[event.status] ?? 'Da seguire'
   return <div className="space-y-0.5">
     {editing && <div className="mb-1">Modifica quest'ora</div>}

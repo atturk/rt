@@ -2,12 +2,14 @@ import { useState } from 'react'
 
 import { calendarTransferApi } from '@/api/calendar'
 import { CalendarScheduleSettings } from '@/components/settings/CalendarScheduleSettings'
+import { PlanningSwitch } from '@/components/shared/PlanningSwitch'
 import { SettingsInfoButton } from '@/components/settings/ui'
 import { PanelRange, PanelRow, PanelSection, PanelSwitch, ScreenSettings } from '@/components/shell/ScreenSettings'
 import { Alert } from '@/components/ui/alert'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Tooltip } from '@/components/ui/tooltip'
 import { ALL_CALENDAR_DAYS, CALENDAR_DAY_LETTERS, CALENDAR_DAY_NAMES, DEFAULT_CALENDAR_DAYS, DEFAULT_CALENDAR_VIEW, hoursOnWeekday, useCalendarDays, useCalendarOptions } from '@/lib/calendarDays'
+import { usePlanning } from '@/lib/planning'
 import { cn } from '@/lib/utils'
 
 const clock = (hour: number) => `${String(Math.floor(hour)).padStart(2, '0')}:${hour % 1 ? '30' : '00'}`
@@ -16,9 +18,10 @@ const clock = (hour: number) => `${String(Math.floor(hour)).padStart(2, '0')}:${
 export function CalendarSettingsPanel({ onClose }: { onClose: () => void }) {
   const [options, setOptions] = useCalendarOptions()
   const [, setDays] = useCalendarDays()
+  const [, setPlanning] = usePlanning()
   const [error, setError] = useState<string | null>(null)
   return <ScreenSettings title="Impostazioni del calendario" testId="calendar-settings" onClose={onClose}
-    onReset={() => { setOptions(DEFAULT_CALENDAR_VIEW); setDays([...DEFAULT_CALENDAR_DAYS]) }}>
+    onReset={() => { setOptions(DEFAULT_CALENDAR_VIEW); setDays([...DEFAULT_CALENDAR_DAYS]); setPlanning(false) }}>
     <PanelSection title="Giornata">
       <CalendarDaysRow />
       <PanelRange id="calendar-inizio" label="Inizia alle" min={6} max={12} step={0.5} value={options.start} text={clock(options.start)} onChange={start => setOptions({ start })}
@@ -28,6 +31,7 @@ export function CalendarSettingsPanel({ onClose }: { onClose: () => void }) {
     <PanelSection title="Ogni ora">
       <PanelSwitch id="calendar-docente" label="Docente" checked={options.teacher} onChange={teacher => setOptions({ teacher })} />
       <PanelSwitch id="calendar-annullate" label="Ore annullate" checked={options.cancelled} onChange={cancelled => setOptions({ cancelled })} />
+      <PlanningSwitch />
     </PanelSection>
     <PanelSection title="Orario">
       <CalendarScheduleSettings onError={setError} />

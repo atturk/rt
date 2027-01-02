@@ -1,6 +1,6 @@
 import type { Lesson } from './format'
 import {
-  filterMissingLessons, formatDuration, groupLabel, markdownExportNote, lessonStatus, lessonSubtitle, lessonsGroups, parseCategoryPins, parseLessonsPrefs, parseSearchPin, sameSearchPin, selectionDetails, shortDate, sortSelection, subjectName,
+  filterMissingLessons, formatDuration, groupLabel, markdownExportNote, lessonStatus, lessonSubtitle, isUpcoming, lessonsGroups, parseCategoryPins, parseLessonsPrefs, parseSearchPin, sameSearchPin, selectionDetails, shortDate, sortSelection, subjectName,
 } from './lessonsPage'
 
 const lesson = (id: number, extra: Partial<Lesson> = {}) =>
@@ -122,6 +122,30 @@ describe('formati', () => {
     expect(formatDuration(3120)).toBe('52 min')
     expect(formatDuration(3900)).toBe('1 h 05 min')
     expect(formatDuration(null)).toBe('—')
+  })
+})
+
+describe('pianificazione', () => {
+  const rows = [
+    lesson(1, { data: '2026-10-20', materia: 'FISIOLOGIA' }), lesson(2, { data: '2026-10-03', materia: 'FARMACOLOGIA' }),
+    lesson(3, { data: '2026-10-02' }), lesson(4, { data: '2026-10-01' }), lesson(5, { data: '' }),
+  ]
+  const planned = (l: (typeof rows)[number]) => isUpcoming(l, NOW)
+  it('«In programma» in cima, dalla più vicina, qualunque sia l’ordine e il raggruppamento', () => {
+    for (const group of ['data', 'mese', 'materia', 'docente'] as const) {
+      const groups = lessonsGroups(rows, { group, sort: 'recenti' }, NOW, undefined, planned)
+      expect(groups[0].label).toBe('In programma')
+      expect(groups[0].lessons.map(l => l.id)).toEqual([3, 2, 1])
+      expect(groups.slice(1).flatMap(g => g.lessons.map(l => l.id)).sort()).toEqual([4, 5])
+    }
+  })
+  it('senza lezioni in programma, a impostazione spenta o senza gruppi non compare', () => {
+    expect(lessonsGroups(rows.slice(3), { group: 'data', sort: 'recenti' }, NOW, undefined, planned).map(g => g.label)).not.toContain('In programma')
+    expect(lessonsGroups(rows, { group: 'data', sort: 'recenti' }, NOW).map(g => g.label)).not.toContain('In programma')
+    expect(lessonsGroups(rows, { group: 'nessuno', sort: 'recenti' }, NOW, undefined, planned)).toHaveLength(1)
+  })
+  it('le righe dicono Oggi, Domani o il giorno', () => {
+    expect([rows[2], rows[1], rows[0]].map(l => lessonSubtitle(l, 'data', NOW, true).split(' · ')[0])).toEqual(['Oggi', 'Domani', 'mar 20 ott'])
   })
 })
 

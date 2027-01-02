@@ -8,14 +8,17 @@ export const STATUS_LABELS: Record<string, string> = {
   annullata: 'Annullata',
 }
 
+/** Un'ora con la lezione è «Seguita»; con la pianificazione, finché non è passata, è «In programma». */
+export const lessonStatusLabel = (event: CalendarEventView) => event.status === 'seguire' ? 'In programma' : 'Seguita'
+
 export function getEventTooltip(e: CalendarEventView): string {
   const time = `${e.start_time}–${e.end_time}`
   let desc = ''
   if (e.lesson) {
     if (e.lesson.units_total > 0) {
-      desc = `Seguita · ${e.lesson.units_learned}/${e.lesson.units_total} unità apprese`
+      desc = `${lessonStatusLabel(e)} · ${e.lesson.units_learned}/${e.lesson.units_total} unità apprese`
     } else {
-      desc = 'Seguita · in rielaborazione'
+      desc = `${lessonStatusLabel(e)} · in rielaborazione`
     }
   } else {
     desc = STATUS_LABELS[e.status] ?? 'Da seguire'
