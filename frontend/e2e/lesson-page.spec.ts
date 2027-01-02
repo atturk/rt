@@ -172,7 +172,7 @@ test('tabelle: modificando una cella restano spazi, allineamento, formule e colo
     await page.request.delete(`/api/v1/lessons/${id}/document/lease?token=${encodeURIComponent(token)}`, { headers: authHeaders() })
   }
   const head = '| Nome | Formula | Note |\n| :--- | :---: | ---: |\n'
-  await write(`${original.markdown.trimEnd()}\n\n${head}| primo | $\\{a\\}$ e $|x|$ | fine |\n\nDopo la tabella.\n`)
+  await write(`${original.markdown.trimEnd()}\n\n${head}| primo | $\\{a\\}$ e $|x|$ | la fine |\n\nDopo la tabella.\n\n${'Un paragrafo lungo.\n\n'.repeat(200)}`)
   await page.goto(`/lezioni/${id}`)
   const cells = page.getByTestId('lesson-document').locator('.cm-atomic-table td .cm-atomic-table-cell-source')
   await expect(cells).toHaveCount(3)
@@ -182,9 +182,21 @@ test('tabelle: modificando una cella restano spazi, allineamento, formule e colo
   await cells.nth(1).click()
   await page.keyboard.press('End')
   await page.keyboard.type(' ok tre', { delay: 20 })
-  await expect(cells.nth(0)).toHaveText('primo uno due')
+  // In mezzo alla cella, accanto a uno spazio che c'era già.
+  await cells.nth(2).click()
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.type(' vera e', { delay: 20 })
+  // Scorrendo lontano la cella resta attiva e riceve il testo.
+  await cells.nth(0).click()
+  await page.keyboard.press('End')
+  await page.mouse.wheel(0, 6000)
+  await expect(cells.nth(0)).not.toBeInViewport()
+  await page.keyboard.type(' quattro', { delay: 20 })
+  await expect(cells.nth(0)).toHaveText('primo uno due quattro')
   await expect.poll(async () => (await apiGet<{ markdown: string }>(page.request, `/lessons/${id}/document`)).markdown, { timeout: 45_000 })
-    .toContain(`${head}| primo uno due | $\\{a\\}$ e $|x|$ ok tre | fine |\n\nDopo la tabella.`)
+    .toContain(`${head}| primo uno due quattro | $\\{a\\}$ e $|x|$ ok tre | la vera e fine |\n\nDopo la tabella.`)
   await page.goto('/lezioni')
   await write(original.markdown)
 })

@@ -2,7 +2,8 @@
  * Correzioni alle tabelle di @atomic-editor/editor, che modificando una cella perdeva testo:
  * - il `|` dentro una formula (`$|x|$`) divideva la cella e l'ultima colonna spariva;
  * - dalle formule della cella modificata spariva la barra di `\{`, `\,`, `\|`, `\(`;
- * - lo spazio in fondo alla cella veniva tolto mentre si scriveva («uno due» diventava «unodue»);
+ * - lo spazio appena scritto veniva tolto («uno due» diventava «unodue»);
+ * - scorrendo lontano dalla cella attiva, il testo scritto finiva sotto la tabella o si perdeva;
  * - l'allineamento delle colonne (`:---:`) tornava a sinistra.
  * Le formule si riconoscono come in rt/core/markdown_render.py. Come per Excalidraw, se una versione
  * nuova cambia quel codice la build si ferma.
@@ -52,9 +53,34 @@ const FIXES = [
             continue;
         }
         // CommonMark backslash escape` },
-  // Lo spazio unificatore resta visibile in fondo alla cella; readCellSource lo toglie dal testo salvato.
-  { from: `(source.textContent ?? '').replace(/\\s+/g, ' ').trim();`,
-    to: `(source.textContent ?? '').replace(/\\s+/g, ' ').replace(/^ | $/g, '\\u00a0');` },
+  // Mentre si scrive gli spazi restano tutti, e visibili; nel testo salvato si uniscono.
+  { from: `        const raw = (source.textContent ?? '').replace(/\\s+/g, ' ').trim();
+        cell.dataset.raw = raw;`,
+    to: `        const raw = (source.textContent ?? '').replace(/\\s/g, ' ').replace(/^ | $| (?= )/g, '\\u00a0');
+        cell.dataset.raw = raw;` },
+  { from: `        refreshCellPreview(cell);
+        dispatchModelFromDom(view, cell);`, to: `        refreshCellPreview(cell);
+        cell.dataset.raw = raw.replace(/\\s+/g, ' ').trim();
+        dispatchModelFromDom(view, cell);` },
+  // CodeMirror toglie dalla pagina ciò che esce di vista, ma non il punto in cui sta il suo cursore:
+  // con il cursore sulla tabella la cella attiva resta, anche scorrendo lontano.
+  { from: `    source.addEventListener('focus', () => updateActiveMarkForSource(source));`,
+    to: `    source.addEventListener('focus', () => {
+        updateActiveMarkForSource(source);
+        const anchor = view.posAtDOM(cell.closest('.cm-atomic-table'));
+        const { main } = view.state.selection;
+        if (!main.empty || main.head !== anchor) view.dispatch({ selection: { anchor } });
+    });` },
+  // Inizio e Fine si muovono nella cella invece di scorrere la pagina.
+  { from: `        if (event.key === 'Tab' || event.key === 'Enter') {`,
+    to: `        if ((event.key === 'Home' || event.key === 'End') && !event.metaKey && !event.ctrlKey && !event.altKey) {
+            event.preventDefault();
+            event.stopPropagation();
+            source.ownerDocument.getSelection()?.modify(event.shiftKey ? 'extend' : 'move', event.key === 'Home' ? 'backward' : 'forward', 'lineboundary');
+            updateActiveMarkForSource(source);
+            return;
+        }
+        if (event.key === 'Tab' || event.key === 'Enter') {` },
   { from: `        else if (cursor.name === 'TableRow') {`,
     to: `        else if (cursor.name === 'TableDelimiter') {
             aligns = splitRowCells(state.sliceDoc(cursor.from, cursor.to));
