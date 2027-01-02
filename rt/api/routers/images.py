@@ -37,6 +37,8 @@ class LessonImage(BaseModel):
     units: List[str] = Field(default_factory=list, description="Unità in cui compare nel documento")
     slide_title: str = ""
     alt_text: str = ""
+    caption: Optional[str] = Field(None, description="Didascalia scritta dall'utente; assente se è quella automatica")
+    caption_auto: Optional[str] = Field(None, description="Didascalia automatica, che torna se quella dell'utente si toglie")
     in_document: bool = Field(description="True se il documento la richiama (finale se aggiornato, "
                                           "altrimenti l'anteprima dalla bozza)")
     crop_of: Optional[str] = Field(None, description="Hash o identificativo dell'immagine originale se ritaglio")
@@ -168,6 +170,8 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
     document_images = _document_image_units(load_markdown_preview(lesson_dir) or "")
     descriptions = load_image_descriptions(lesson_dir)
     fill_material_texts(lesson_dir, descriptions)  # solo in memoria: la GET non scrive
+    from rt.pipeline.image_captions import automatic_caption, load_image_captions, with_caption
+    captions = load_image_captions(lesson_dir)
 
     unplaced_by_key: dict[tuple[str, int], dict] = {}
     mat_path = lesson_path(lesson_dir, "material_attachments.json")
@@ -256,7 +260,9 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
                     units=units,
                     in_document=in_doc,
                     slide_title=str(found_desc.get("slide_title") or page_title or ""),
-                    alt_text=str(found_desc.get("alt_text") or default_alt),
+                    alt_text=str(with_caption(lesson_dir, found_desc, captions.get(found_hash)).get("alt_text") or default_alt),
+                    caption=captions.get(found_hash),
+                    caption_auto=automatic_caption(lesson_dir, {"alt_text": default_alt, **found_desc}),
                     crop_of=found_desc.get("crop_of"),
                     crop_index=found_desc.get("crop_index"),
                     descritta=_is_described(found_desc),
@@ -300,6 +306,7 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
                     in_document=False,
                     slide_title=str(page_title or ""),
                     alt_text=default_alt,
+                    caption_auto=str(page_title or ""),
                     descritta=descritta,
                     macro_ids=[],
                     unplaced=is_unplaced,
@@ -370,7 +377,9 @@ def list_images(lesson_id: int, lesson_dir: LessonDir, _actor: Actor):
             units=units,
             in_document=in_doc,
             slide_title=str(desc.get("slide_title") or ""),
-            alt_text=str(desc.get("alt_text") or ""),
+            alt_text=str(with_caption(lesson_dir, desc, captions.get(h)).get("alt_text") or ""),
+            caption=captions.get(h),
+            caption_auto=automatic_caption(lesson_dir, desc),
             crop_of=desc.get("crop_of"),
             crop_index=desc.get("crop_index"),
             descritta=_is_described(desc),
@@ -541,6 +550,21 @@ def remove_from_text(
     )
 
 
+class ImageCaptionRequest(BaseModel):
+    name: str = Field(..., description="Nome o identificativo dell'immagine")
+    caption: str = Field("", max_length=300, description="Didascalia; vuota rimette quella automatica")
+    lease_token: Optional[str] = None
+    update_document: bool = Field(True, description="False se il testo lo cambia l'editor aperto")
+
+
+@router.put("/lessons/{lesson_id}/media/caption", response_model=EditorImage,
+            summary="Cambia la didascalia (testo alternativo) di un'immagine, ovunque compaia nella lezione")
+def put_media_caption(lesson_id: int, lesson_dir: LessonDir, _actor: Actor, req: ImageCaptionRequest):
+    from rt.services.editor_media_service import set_image_caption
+    return set_image_caption(lesson_id=lesson_id, lesson_dir=lesson_dir, image_name=req.name, caption=req.caption,
+                             lease_token=req.lease_token, update_document=req.update_document)
+
+
 class DescribeImagesRequest(BaseModel):
     names: list[str] = Field(..., description="Nomi o identificativi delle immagini da descrivere")
     mock: bool = Field(False, description="Usa mock LLM")
@@ -626,7 +650,8 @@ def image_info(description: dict, text: str = "") -> ImageInfo:
             summary="Testo estratto, descrizione e ruolo di un'immagine della lezione")
 def media_info(lesson_id: int, lesson_dir: LessonDir, _actor: Actor, name: str = Query(...)):
     from rt.pipeline.add_images import load_image_descriptions
-    descriptions = load_image_descriptions(lesson_dir)
+    from rt.pipeline.image_captions import with_captions
+    descriptions = with_captions(lesson_dir, load_image_descriptions(lesson_dir))
     found = descriptions.get(name) or next((d for d in descriptions.values()
         if os.path.basename(d.get("filename", "")) == os.path.basename(name) or d.get("source") == name), None)
     if found is None:

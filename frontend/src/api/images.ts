@@ -92,6 +92,14 @@ export function deleteMedia(id: number, imageNames: string[], updateDocument = t
   }))
 }
 
+/** Cambia la didascalia (testo alternativo) di un'immagine; vuota rimette quella automatica. */
+export function setImageCaption(id: number, name: string, caption: string, updateDocument = true) {
+  return unwrap(api.PUT('/api/v1/lessons/{lesson_id}/media/caption', {
+    params: path(id),
+    body: { name, caption, update_document: updateDocument },
+  }))
+}
+
 /** Descrive con vision le immagini indicate (se non ancora descritte). */
 export async function describeMedia(id: number, names: string[], mock = false) {
   await releaseEditor(id)

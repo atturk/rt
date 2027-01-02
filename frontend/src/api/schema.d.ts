@@ -1800,6 +1800,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lessons/{lesson_id}/enrichment/{element_id}/caption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Caption */
+        put: operations["caption_api_v1_lessons__lesson_id__enrichment__element_id__caption_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lessons/{lesson_id}/export": {
         parameters: {
             query?: never;
@@ -1935,6 +1952,23 @@ export interface paths {
         /** File di una pagina dei materiali */
         get: operations["get_material_image_api_v1_lessons__lesson_id__materials__impronta___name__get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lessons/{lesson_id}/media/caption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Cambia la didascalia (testo alternativo) di un'immagine, ovunque compaia nella lezione */
+        put: operations["put_media_caption_api_v1_lessons__lesson_id__media_caption_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7357,6 +7391,8 @@ export interface components {
             brief?: {
                 [key: string]: unknown;
             } | null;
+            /** Caption */
+            caption?: string | null;
             /** Check */
             check?: {
                 [key: string]: unknown;
@@ -7435,6 +7471,15 @@ export interface components {
              * @default 0
              */
             utility: number;
+        };
+        /** ElementCaption */
+        ElementCaption: {
+            /**
+             * Caption
+             * @description Didascalia; vuota torna al titolo
+             * @default
+             */
+            caption: string;
         };
         /** ElementEdit */
         ElementEdit: {
@@ -7714,6 +7759,28 @@ export interface components {
             ignorata: boolean;
             /** Pagine */
             pagine: number[];
+        };
+        /** ImageCaptionRequest */
+        ImageCaptionRequest: {
+            /**
+             * Caption
+             * @description Didascalia; vuota rimette quella automatica
+             * @default
+             */
+            caption: string;
+            /** Lease Token */
+            lease_token?: string | null;
+            /**
+             * Name
+             * @description Nome o identificativo dell'immagine
+             */
+            name: string;
+            /**
+             * Update Document
+             * @description False se il testo lo cambia l'editor aperto
+             * @default true
+             */
+            update_document: boolean;
         };
         /** ImageInfo */
         ImageInfo: {
@@ -8453,6 +8520,16 @@ export interface components {
              * @default
              */
             alt_text: string;
+            /**
+             * Caption
+             * @description Didascalia scritta dall'utente; assente se è quella automatica
+             */
+            caption?: string | null;
+            /**
+             * Caption Auto
+             * @description Didascalia automatica, che torna se quella dell'utente si toglie
+             */
+            caption_auto?: string | null;
             /**
              * Crop Index
              * @description Indice progressivo del ritaglio per la pagina
@@ -20172,6 +20249,79 @@ export interface operations {
             };
         };
     };
+    caption_api_v1_lessons__lesson_id__enrichment__element_id__caption_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+                element_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ElementCaption"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrichmentView"];
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     export_lesson_api_v1_lessons__lesson_id__export_get: {
         parameters: {
             query?: {
@@ -20907,6 +21057,78 @@ export interface operations {
                     "image/jpeg": unknown;
                     "image/png": unknown;
                     "image/webp": unknown;
+                };
+            };
+            /** @description Autenticazione mancante o non valida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CSRF non valido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Risorsa non trovata */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflitto (es. job in corso sulla lezione) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Richiesta non valida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_media_caption_api_v1_lessons__lesson_id__media_caption_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id della lezione (da GET /lessons) */
+                lesson_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImageCaptionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorImage"];
                 };
             };
             /** @description Autenticazione mancante o non valida */

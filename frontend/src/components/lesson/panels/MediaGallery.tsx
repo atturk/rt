@@ -284,6 +284,11 @@ function MediaCell({
     fullCaption = img.alt_text || 'Immagine'
     shortCaption = fullCaption
   }
+  if (img.caption) {
+    // Scritta dall'utente: le pagine tengono il numero, le altre immagini non hanno un nome migliore.
+    if (img.page != null && !isSinglePhoto(img)) fullCaption = `${fullCaption} · ${img.caption}`
+    else fullCaption = shortCaption = img.caption
+  }
 
   let ariaLabel: string
   const unplacedSuffix = img.suggested_macro

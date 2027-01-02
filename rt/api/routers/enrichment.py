@@ -145,6 +145,16 @@ def edit(lesson_id: int, element_id: str, body: ElementEdit, lesson_dir: LessonD
     return service.view(lesson_dir)
 
 
+class ElementCaption(BaseModel):
+    caption: str = Field("", max_length=300, description="Didascalia; vuota torna al titolo")
+
+
+@router.put("/lessons/{lesson_id}/enrichment/{element_id}/caption", response_model=EnrichmentView)
+def caption(lesson_id: int, element_id: str, body: ElementCaption, lesson_dir: LessonDir, actor: Actor):
+    _call(service.mutate, lesson_dir, element_id, "caption", body.caption)
+    return service.view(lesson_dir)
+
+
 class Action(BaseModel):
     action: Literal["dismiss", "restore", "delete"]
 

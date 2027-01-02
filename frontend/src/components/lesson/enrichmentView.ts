@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { Element } from '@/api/enrichment'
 import type { ImageItem } from '@/components/images/imageUtils'
-import { assetUrl } from '@/lib/enrichment'
+import { assetUrl, elementCaption } from '@/lib/enrichment'
 
 export type EnrichmentViewState = {
   scale: number
@@ -167,8 +167,8 @@ export function buildEnrichmentViewerItems(
     return {
       src: snapshotUrl ?? '',
       snapshotUrl: isInteractive ? snapshotUrl : undefined,
-      alt: el.title,
-      caption: el.title,
+      alt: elementCaption(el),
+      caption: elementCaption(el),
       subtitle,
       docName: subtitle || 'Arricchimento',
       interactiveUrl: isInteractive && el.asset_html ? assetUrl(lessonId, el.asset_html) : undefined,

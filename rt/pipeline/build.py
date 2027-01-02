@@ -276,6 +276,7 @@ def _upgrade_legacy_material_alts(
 
     needs_upgrade = any(
         not img.get("unplaced")
+        and not img.get("caption")
         and outdated(str(img.get("alt_text") or ""))
         and tag_re.match(str(img.get("source") or ""))
         for group in (images_by_macro, images_by_unit)
@@ -298,7 +299,7 @@ def _upgrade_legacy_material_alts(
         for img in items:
             alt = str(img.get("alt_text") or "")
             match = tag_re.match(str(img.get("source") or ""))
-            if img.get("unplaced") or not outdated(alt) or not match:
+            if img.get("unplaced") or img.get("caption") or not outdated(alt) or not match:
                 out.append(img)
                 continue
             src = by_key.get(match.group(1))

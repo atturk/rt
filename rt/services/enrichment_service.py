@@ -180,6 +180,8 @@ class Element(IdeaText):
     asset_image: Optional[str] = None
     asset_html: Optional[str] = None
     asset_mode: Optional[Mode] = None
+    # Didascalia scritta dall'utente: al posto del titolo dove l'elemento si vede, senza toccare la generazione.
+    caption: Optional[str] = None
     request: Optional[str] = None
     selection: Optional[str] = None
     context_unit_ids: list[str] = Field(default_factory=list)
@@ -260,7 +262,8 @@ def save(lesson_dir: str, state: EnrichmentState):
 
 def _publish_manifest(lesson_dir, state):
     # Pending regeneration continues to publish the last successful version.
-    assets = [{"id": e.id, "unit_id": e.unit_id, "image": e.asset_image, "html": e.asset_html}
+    assets = [{"id": e.id, "unit_id": e.unit_id, "image": e.asset_image, "html": e.asset_html,
+               **({"alt": e.caption} if e.caption else {})}
               for e in state.elements if e.asset_image and e.status not in ("deleted", "dismissed")]
     _write_json(os.path.join(lesson_dir, MANIFEST), assets)
     from rt.services.documents_service import request_documents
@@ -653,6 +656,9 @@ def mutate(lesson_dir, element_id, action, text=None):
             if element.title != old_title or element.concept != old_concept:
                 element.brief = None
             element.edited = True
+        elif action == "caption":
+            from rt.core.captions import clean_caption
+            element.caption = clean_caption(text)
         elif action == "dismiss":
             element.status = "dismissed"
         elif action == "restore":
@@ -661,7 +667,7 @@ def mutate(lesson_dir, element_id, action, text=None):
             element.status = "deleted"
         save(lesson_dir, state)
         # Un elemento già generato e ignorato esce dal testo e resta nei media; ripristinato ci torna.
-        if action == "delete" or (action in ("dismiss", "restore") and element.asset_image):
+        if action == "delete" or (action in ("caption", "dismiss", "restore") and element.asset_image):
             _publish_manifest(lesson_dir, state)
 
 
@@ -923,7 +929,7 @@ def document_blocks(lesson_dir):
         assets = json.load(f)
     blocks = {}
     for asset in assets:
-        block = f"<!-- rt-enrichment:start:{asset['id']} -->\n![Elemento grafico]({asset['image']})"
+        block = f"<!-- rt-enrichment:start:{asset['id']} -->\n![{asset.get('alt') or 'Elemento grafico'}]({asset['image']})"
         if asset.get("html"):
             block += f"\n\n[Apri la visualizzazione interattiva]({asset['html']})"
         block += "\n<!-- rt-enrichment:end -->\n"
