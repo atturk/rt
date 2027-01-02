@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 
 import { darkenPixels, protectPixels } from './darken'
-import { locate, putBack, visibleElements } from './stamp'
+import { locate, putBack, stampScale, visibleElements } from './stamp'
 import type { BoardApi, ExcalidrawElement } from './types'
 
 vi.mock('@excalidraw/excalidraw', () => ({
@@ -44,4 +44,17 @@ test('versione scura senza context.filter: il foglio si scurisce, le fotografie 
   protectPixels(photo)
   darkenPixels(photo)
   for (const [i, value] of [180, 120, 90].entries()) expect(Math.abs(photo[i] - value)).toBeLessThan(32)
+})
+
+test('la stampa tiene il dettaglio delle fotografie, senza diventare enorme', () => {
+  const pip = { x: 0, y: 0, width: 400, height: 280 }
+  // Solo disegni: abbastanza da ingrandirla.
+  expect(stampScale(pip, 1, [])).toBe(6)
+  // Foto da 1200 punti larga 160: tutto il suo dettaglio.
+  expect(stampScale(pip, 1, [7.5, 2])).toBe(7.5)
+  // Foto grande e rimpicciolita: fino al limite.
+  const most = stampScale(pip, 1, [40])
+  expect(most * most * 400 * 280).toBeLessThanOrEqual(10_000_001)
+  expect(most * 400).toBeLessThanOrEqual(4096)
+  expect(stampScale({ x: 0, y: 0, width: 9000, height: 3000 }, 0.1, []) * 9000).toBeLessThanOrEqual(4096)
 })

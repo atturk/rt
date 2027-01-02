@@ -85,14 +85,19 @@ def read(lesson_dir: str, stamp_id: str) -> dict:
     return {"elements": stamp["elements"]}
 
 
-def _png(content: bytes, stamp_id: str) -> bytes:
-    """PNG riscritto con il nome della stampa dentro: due stampe uguali restano due immagini diverse."""
+def _picture(content: bytes, stamp_id: str) -> bytes:
+    """PNG o JPEG con il nome della stampa dentro: due stampe uguali restano due immagini diverse.
+    Il JPEG non si ricomprime: il nome entra come commento."""
     if len(content) > MAX_IMAGE_BYTES:
         raise TooLarge("image_too_large", "Immagine troppo grande: massimo 10 MB.")
     try:
         with Image.open(io.BytesIO(content)) as image:
-            if image.format != "PNG" or max(image.size) > MAX_SIDE:
+            if image.format not in ("PNG", "JPEG") or max(image.size) > MAX_SIDE:
                 raise Invalid("image_invalid", "Immagine non valida.")
+            if image.format == "JPEG":
+                image.load()
+                note = f"rt-stampa {stamp_id}".encode("ascii")
+                return content[:2] + b"\xff\xfe" + (len(note) + 2).to_bytes(2, "big") + note + content[2:]
             info, out = PngInfo(), io.BytesIO()
             info.add_text("rt-stampa", stamp_id)
             image.save(out, "PNG", pnginfo=info)
@@ -125,8 +130,8 @@ def save(lesson_id: int, lesson_dir: str, data: dict, light: bytes, dark: bytes,
     if not all(board_service._valid_element(e) for e in data["elements"]):
         raise Invalid("board_element_invalid", "Elementi della lavagna non validi.")
     new_id = stamp_id or uuid.uuid4().hex[:16]
-    light = _png(light, f"{new_id}:{uuid.uuid4().hex}")
-    dark = _png(dark, new_id)
+    light = _picture(light, f"{new_id}:{uuid.uuid4().hex}")
+    dark = _picture(dark, new_id)
     image_hash = compute_image_hash(light)
     with _editing(lesson_id, lesson_dir):
         from rt.pipeline.outline import load_outline
@@ -141,7 +146,7 @@ def save(lesson_id: int, lesson_dir: str, data: dict, light: bytes, dark: bytes,
         if stamp_id and previous is None:
             raise NotFound("stamp_not_found", "Stampa non trovata.")
         descriptions = load_image_descriptions(lesson_dir)
-        relative = save_raw_image(lesson_dir, light, image_hash, ext=".png")
+        relative = save_raw_image(lesson_dir, light, image_hash)
         # Il testo accanto serve a ritrovare l'unità se la scaletta cambia: niente descrizione a pagamento.
         descriptions[image_hash] = {"filename": relative, "source": f"{SOURCE}{new_id}", "slide_title": "", "ocr_text": "",
                                     "visual_elements": [], "summary_keywords": [], "alt_text": ALT,

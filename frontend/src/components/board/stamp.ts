@@ -5,6 +5,11 @@ import { freeSpot, overlaps, type Rect } from './placement'
 import type { BoardApi, BoardSnapshot, BinaryFiles, BinaryFileData, ExcalidrawElement } from './types'
 
 const MAX_SIDE = 4096
+/** Oltre, la stampa pesa troppo e l'iPad non riesce a disegnarla. */
+const MAX_AREA = 10_000_000
+/** Lato lungo anche senza fotografie: quanto basta a ingrandirla nel visore. */
+const MIN_SIDE = 2400
+const MAX_BYTES = 9.5 * 1024 * 1024
 type Exported = Parameters<typeof exportToCanvas>[0]
 
 const bounds = (elements: readonly ExcalidrawElement[]): Rect => {
@@ -24,8 +29,34 @@ export function visibleElements(elements: readonly ExcalidrawElement[], view: Re
   return elements.filter((e) => !e.isDeleted && (seen.has(e.id) || (e.type === 'text' && e.containerId && seen.has(e.containerId))))
 }
 
-const png = (canvas: HTMLCanvasElement) => new Promise<Blob>((resolve, reject) =>
-  canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('La stampa non è riuscita.')), 'image/png'))
+const encode = (canvas: HTMLCanvasElement, type: string, quality?: number) => new Promise<Blob>((resolve, reject) =>
+  canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('La stampa non è riuscita.')), type, quality))
+
+/** PNG per i soli disegni, JPEG se ci sono fotografie: a questa grandezza un PNG peserebbe decine di MB. */
+async function picture(canvas: HTMLCanvasElement, photos: boolean, under: string): Promise<Blob> {
+  if (!photos) return encode(canvas, 'image/png')
+  // Il JPEG non ha trasparenza: sotto un foglio trasparente va il colore della pagina.
+  const context = canvas.getContext('2d')!
+  context.setTransform(1, 0, 0, 1, 0, 0)
+  context.globalCompositeOperation = 'destination-over'
+  context.fillStyle = under
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  const blob = await encode(canvas, 'image/jpeg', 0.92)
+  return blob.size > MAX_BYTES ? encode(canvas, 'image/jpeg', 0.8) : blob
+}
+
+async function load(file: BinaryFileData): Promise<HTMLImageElement> {
+  const image = new Image()
+  image.src = file.dataURL
+  await image.decode()
+  return image
+}
+
+/** Punti per unità di lavagna che tengono tutto il dettaglio delle fotografie inquadrate. */
+export function stampScale(view: Rect, zoom: number, details: number[]): number {
+  const side = Math.max(view.width, view.height)
+  return Math.min(Math.max(2 * zoom, MIN_SIDE / side, ...details), MAX_SIDE / side, Math.sqrt(MAX_AREA / (view.width * view.height)))
+}
 
 /** Le fotografie coi colori che, scuriti con il foglio, tornano giusti. */
 async function protectFiles(files: BinaryFiles, elements: readonly ExcalidrawElement[]): Promise<BinaryFiles> {
@@ -34,10 +65,7 @@ async function protectFiles(files: BinaryFiles, elements: readonly ExcalidrawEle
   await Promise.all([...ids].map(async (id) => {
     const file = files[id]
     if (!file || file.mimeType === 'image/svg+xml') return
-    const image = new Image()
-    image.src = file.dataURL
-    await image.decode()
-    const canvas = protectImage(image)!
+    const canvas = protectImage(await load(file))!
     ready[id] = { ...file, mimeType: 'image/png', dataURL: canvas.toDataURL('image/png') as BinaryFileData['dataURL'] }
   }))
   return ready
@@ -49,7 +77,12 @@ export async function snapshot(api: BoardApi): Promise<BoardSnapshot> {
   const view = boardView(api)
   const elements = visibleElements(api.getSceneElements(), view)
   const files = api.getFiles()
-  const scale = Math.min(2 * state.zoom.value, MAX_SIDE / Math.max(view.width, view.height))
+  const details = (await Promise.all(elements.map(async (e) => {
+    const file = e.type === 'image' && e.fileId ? files[e.fileId] : undefined
+    if (e.type !== 'image' || !file || file.mimeType === 'image/svg+xml') return 0
+    return load(file).then((image) => (e.crop?.width ?? image.naturalWidth) / e.width, () => 0)
+  }))).filter(Boolean)
+  const scale = stampScale(view, state.zoom.value, details)
   // Un riquadro della lavagna grande quanto la vista: Excalidraw ritaglia esattamente lì.
   const frame = { id: 'rt-stampa', type: 'frame', ...view, angle: 0, name: null, isDeleted: false, groupIds: [], frameId: null, opacity: 100, strokeWidth: 0, roundness: null, boundElements: null } as unknown as Exported['exportingFrame']
   const draw = (dark: boolean, content: BinaryFiles) => exportToCanvas({
@@ -64,7 +97,8 @@ export async function snapshot(api: BoardApi): Promise<BoardSnapshot> {
     dark = await draw(false, await protectFiles(files, elements))
     paintPixels(dark, darkenPixels)
   }
-  return { light: await png(light), dark: await png(dark), view, width: state.width, height: state.height, elements }
+  const photos = details.length > 0
+  return { light: await picture(light, photos, '#ffffff'), dark: await picture(dark, photos, '#121212'), view, width: state.width, height: state.height, elements }
 }
 
 type Found = { view: Rect; missing: ExcalidrawElement[] }

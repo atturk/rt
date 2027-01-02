@@ -247,8 +247,31 @@ def test_stamps_refuse_bad_input(api_client, lesson):
     assert api_client.post(url, **_stamp(side="sopra")).status_code == 422
     assert api_client.post(url, **_stamp(elements=[{"id": "x"}])).status_code == 422
     bad = _stamp()
+    bad["files"]["light"] = ("l.jpg", b"\xff\xd8\xff\xe0rotto", "image/jpeg")
+    assert api_client.post(url, **bad).status_code == 422
+    bad = _stamp()
     bad["files"]["dark"] = ("d.png", b"no", "image/png")
     assert api_client.post(url, **bad).status_code == 422
+
+
+@pytest.mark.parametrize("lesson", ["cartella"], indirect=True)
+def test_stamps_with_photos_stay_jpeg_untouched(api_client, lesson):
+    import io
+
+    from PIL import Image
+    path, lid = lesson
+    run_mock_pipeline(path)
+    out = io.BytesIO()
+    Image.effect_noise((400, 300), 80).convert("RGB").save(out, "JPEG", quality=92)
+    photo, base = out.getvalue(), f"/api/v1/lessons/{lid}"
+    sent = {**_stamp(), "files": {k: (f"{k}.jpg", photo, "image/jpeg") for k in ("light", "dark")}}
+    first, second = (api_client.post(f"{base}/stamps", **sent).json() for _ in range(2))
+    assert first["image"].endswith(".jpg") and first["image"] != second["image"]
+    for url in (f"{base}/assets/images/{first['image']}", f"{base}/board/files/{first['dark']}"):
+        got = api_client.get(url)
+        assert got.headers["content-type"] == "image/jpeg"
+        assert Image.open(io.BytesIO(got.content)).tobytes() == Image.open(io.BytesIO(photo)).tobytes()
+        assert len(got.content) - len(photo) < 100
 
 
 @pytest.mark.parametrize("lesson", ["cartella"], indirect=True)

@@ -283,3 +283,32 @@ test('lontano dai disegni, il pulsante per tornarci sta intero e al centro in ba
   await phone.click()
   await expect(phone).toHaveCount(0)
 })
+
+test('la stampa di una foto rimpicciolita tiene le sue scritte leggibili', async ({ page }) => {
+  // Una diapositiva con righe sottili, grande 2400 punti e larga poco nella lavagna.
+  const slide = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 2400
+    canvas.height = 1350
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#f4f1ea'
+    context.fillRect(0, 0, 2400, 1350)
+    context.fillStyle = '#222'
+    context.font = '44px sans-serif'
+    for (let y = 120; y < 1300; y += 80) context.fillText('Sistolica, diastolica, media e differenziale: PAM = PAD + 1/3 PP, da GC e resistenze', 90, y)
+    return canvas.toDataURL('image/jpeg', 0.95).split(',')[1]
+  })
+  await page.request.put(`/api/v1/lessons/${lessonId}/board/files/diapositiva-e2e`, { headers: authHeaders(), multipart: { file: { name: 'd.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(slide, 'base64') } } })
+  await page.request.post(`/api/v1/lessons/${lessonId}/board`, { headers: authHeaders(), data: { client: 'altro', elements: [{
+    id: 'diapositiva', type: 'image', x: 0, y: 0, width: 640, height: 360, angle: 0, strokeColor: 'transparent', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 1, strokeStyle: 'solid', roughness: 0, opacity: 100, groupIds: [], frameId: null, index: 'a1', roundness: null, seed: 1, version: 1, versionNonce: 1, isDeleted: false, boundElements: null, updated: Date.now(), link: null, locked: false, status: 'saved', fileId: 'diapositiva-e2e', scale: [1, 1], crop: null,
+  }] } })
+  await openFloating(page)
+  await page.waitForTimeout(800)
+  await page.getByTestId('float-stamp').click()
+  const image = page.locator('.rt-stamp img.rt-stamp-light')
+  await expect(image).toHaveCount(1)
+  await expect.poll(() => image.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(2300)
+  await expect(image).toHaveAttribute('src', /\.jpg$/)
+  const bytes = await page.evaluate(async (src) => (await (await fetch(src)).blob()).size, (await image.getAttribute('src'))!)
+  expect(bytes).toBeLessThan(6_000_000)
+})

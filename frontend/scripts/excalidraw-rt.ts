@@ -176,13 +176,14 @@ const INDEX: Fix[] = [
 /** Il disegno sul foglio sta in un file a parte, che si riconosce dal contenuto: il nome cambia con la versione. */
 const RENDER_MARK = 'var IMAGE_INVERT_FILTER = '
 const RENDER: Fix[] = [
-  { why: 'Nel tema scuro le foto restano coi loro colori anche in Safari e nell\'app del Mac, dove manca context.filter',
+  { why: 'Nel tema scuro le foto restano coi loro colori anche in Safari e nell\'app del Mac, dove manca context.filter; rimpicciolite, le scritte dentro restano leggibili',
     from: `        context.drawImage(
           img,
           x,
           y,
           width,`,
-    to: `        context.drawImage(
+    to: `        context.imageSmoothingQuality = "high";
+        context.drawImage(
           !renderConfig.isExporting && shouldResetImageFilter(element, renderConfig, appState) && globalThis.__rtProtectImage?.(img) || img,
           x,
           y,
