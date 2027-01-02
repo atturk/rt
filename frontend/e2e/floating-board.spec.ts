@@ -320,8 +320,8 @@ test('il visore mostra la stampa chiara o scura come nel testo', async ({ page }
   await expect(page.locator('.rt-stamp')).toHaveCount(1)
   await page.getByTestId('float-close').click()
   const slide = page.locator('.rt-viewer-slide')
-  const corner = () => slide.evaluate(async (img: HTMLImageElement) => {
-    await img.decode()
+  const corner = () => slide.evaluate((img: HTMLImageElement) => {
+    if (!img.complete || !img.naturalWidth) return 128 // sta cambiando versione
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 1
     canvas.getContext('2d')!.drawImage(img, 0, 0, 20, 20, 0, 0, 1, 1)
