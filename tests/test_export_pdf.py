@@ -155,7 +155,7 @@ def test_export_pdf_without_rt_qr_when_preference_is_off(api_client, ws, monkeyp
     res = api_client.get(f"/api/v1/lessons/{lid}/export?format=pdf")
     assert res.status_code == 200
     assert res.content == b"%PDF-1.4 senza qr"
-    mock_page.evaluate.assert_not_called()
+    assert mock_page.evaluate.call_count == 1  # solo l'impaginazione, niente timbro
     mock_page.set_content.assert_not_called()
     assert mock_page.pdf.call_count == 1
 
@@ -455,3 +455,27 @@ def test_pdf_metadata_from_lesson_details(api_client, ws):
     assert meta["author"] == "RT - Mario Rossi"
     assert meta["keywords"] == "Lipidi, Fosfolipidi, Colesterolo"
     assert meta["creator"] == "RT"
+
+
+def test_pdf_defaults_ignore_current_look_and_placed_images(monkeypatch, api_client):
+    """«Salva tutti con impostazioni predefinite» non usa le scelte in corso né le immagini spostate."""
+    from rt.services.preferences_service import save_preference
+
+    save_preference(lessons_router.PDF_OPTIONS_PREFERENCE, {"margin_left": 40})
+    save_preference(lessons_router.PDF_DEFAULTS_PREFERENCE, {"margin_left": 25})
+    save_preference(f"{lessons_router.PDF_IMAGES_PREFERENCE}7", {"a.png": {"side": "left", "width": 30}})
+    browser = MagicMock()
+    page = browser.new_context.return_value.new_page.return_value
+    page.pdf.return_value = b"%PDF"
+    monkeypatch.setattr("rt.llm.enrichment_media.launch_capture_browser", lambda p, **kw: browser)
+    seen = []
+    monkeypatch.setattr(lessons_router, "apply_print_layout",
+                        lambda _page, options, images, **_kw: seen.append((options.margin_left, images)))
+    lessons_router._render_pdf_pages(7, 80)
+    lessons_router._render_pdf_pages(7, 80, defaults=True)
+    assert seen == [(40, {"a.png": {"side": "left", "width": 30}}), (25, None)]
+
+
+def test_damaged_pdf_options_fall_back_to_defaults():
+    assert lessons_router.pdf_options({"margin_left": 900}).margin_left == 18
+    assert lessons_router.pdf_options("rotta").format == "A4"

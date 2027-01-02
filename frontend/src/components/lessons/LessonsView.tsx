@@ -1,22 +1,21 @@
 import { Tooltip, type TooltipTriggerProps } from '@/components/ui/tooltip'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Archive, Check, Brain, Calendar, CalendarRange, FileText, Info, List, Pin, Plus, Search, SquareCheck, SquareMinus, Tag, Trash2, User, X } from 'lucide-react'
+import { Check, Brain, Calendar, CalendarRange, Download, Info, List, Pin, Plus, Search, SquareCheck, SquareMinus, Tag, Trash2, User, X } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage, unwrap, type Schemas } from '@/api/client'
-import { exportLessonsMultiple } from '@/lib/fileStatus'
 import { useSettings } from '@/api/settings'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 
 import { IconButton, IconLink } from '@/components/ui/icon-button'
-import { LinkMenuButton } from '@/components/ui/menu'
 import { Modal } from '@/components/ui/modal'
 import { SearchHelp } from '@/components/shell/SearchHelp'
 import { ScreenSettingsButton } from '@/components/shell/ScreenSettings'
 import { useOpenNewLesson } from '@/components/shell/newLesson'
 import { lessonTitle, type Lesson } from '@/lib/format'
+import { exportPath } from '@/lib/exportPath'
 import {
   GROUPING_LABELS, GROUP_CYCLE, groupBackground, PHONE_GROUP_LABELS, DEFAULT_LESSON_ROWS, useLessonRows,
   STATUS_LABELS, groupLabel, lessonStatus, lessonSubtitle,
@@ -26,13 +25,11 @@ import type { LessonGroup } from '@/lib/lessonView'
 import { useIsPhone } from '@/lib/phone'
 import { lessonsReviewPath } from '@/lib/questionPool'
 import { cn } from '@/lib/utils'
-import { usePreference } from '@/lib/preferences'
 import { segmentsLabel, studySegments } from '@/lib/studyOverview'
 import { useStudyStatuses } from './useStudyStatuses'
 import { MissingLessonsButton } from './MissingLessonsButton'
 import { GroupStudyInfo } from './GroupStudyInfo'
 import { SelectionDetails } from './SelectionDetails'
-import { RecentExportsButton } from './RecentExportsButton'
 
 const GROUP_ICONS = { data: Calendar, mese: CalendarRange, materia: Tag, docente: User, nessuno: List } as const
 
@@ -485,24 +482,9 @@ export function SelectionBar({ lessons, visibleLessons, onSelectAll, onCancel, o
 }) {
   const selectedIds = new Set(lessons.map((l) => l.id))
   const allSelected = visibleLessons.length > 0 && visibleLessons.every((l) => selectedIds.has(l.id))
-  const finals = lessons.filter((l) => l.phases.build === 'VALID')
   const ready = lessons.filter((l) => l.phases.rewrite === 'VALID')
   const [deleting, setDeleting] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const [exportStudy, setExportStudy] = usePreference('export.study', true)
-  const [exporting, setExporting] = useState(false)
-
-  const runExport = (format: 'pdf' | 'zip') => {
-    setExporting(true)
-    void exportLessonsMultiple({
-      ids: lessons.map((l) => l.id),
-      format,
-      name: 'Lezioni selezionate',
-      study: format === 'zip' && exportStudy,
-    }).finally(() => {
-      setExporting(false)
-    })
-  }
 
   return (
     <div
@@ -532,21 +514,13 @@ export function SelectionBar({ lessons, visibleLessons, onSelectAll, onCancel, o
           to={ready.length ? lessonsReviewPath(ready.map((l) => l.id)) : '/'}
           unavailable={lessons.length === 0 ? 'nessuna lezione selezionata' : ready.length === 0 ? 'nessuna lezione selezionata ha la rielaborazione' : null}
         />
-        <IconButton
-          label="Esporta PDF"
-          icon={FileText}
+        <IconLink
+          label="Esporta"
+          icon={Download}
           side="top"
-          onClick={() => runExport('pdf')}
-          unavailable={exporting ? 'esportazione in corso' : lessons.length === 0 ? 'nessuna lezione selezionata' : finals.length === 0 ? 'nessuna lezione selezionata ha il documento finale' : null}
-          hint={finals.length < lessons.length && finals.length > 0 ? `${finals.length} di ${lessons.length} lezioni hanno il documento finale` : undefined}
+          to={lessons.length ? exportPath(lessons.map((l) => l.id)) : '/'}
+          unavailable={lessons.length === 0 ? 'nessuna lezione selezionata' : null}
         />
-        <LinkMenuButton label="Esporta lezioni (.rt)" icon={Archive} side="top"
-          unavailable={exporting ? 'esportazione in corso' : lessons.length === 0 ? 'nessuna lezione selezionata' : null}
-          items={[
-            { label: 'Includi lo stato di studio', checked: exportStudy, onSelect: () => setExportStudy(!exportStudy) },
-            { label: 'Esporta lezioni (.rt)', onSelect: () => runExport('zip') },
-          ]} />
-        <RecentExportsButton side="top" />
         <IconButton
           label="Elimina le lezioni selezionate"
           icon={Trash2}

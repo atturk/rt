@@ -20,6 +20,8 @@ class LessonExportRequest(BaseModel):
     format: Literal["markdown", "zip", "sources", "pdf"] = "markdown"
     name: str = Field("lezioni", max_length=120, description="Nome del file scaricato (senza estensione)")
     study: bool = Field(False, description="Include lo stato di studio negli archivi completi")
+    defaults: bool = Field(False, description="PDF: usa le impostazioni predefinite e lascia le immagini al loro posto")
+    merge: bool = Field(False, description="PDF: un solo file con tutte le lezioni, nell'ordine di ids")
 
 
 PdfMargin = Annotated[int, Field(ge=5, le=60)]
@@ -103,7 +105,7 @@ class LessonExportFileItem(BaseModel):
 class RecentExport(BaseModel):
     id: str
     lesson_id: Optional[int] = Field(None, description="Assente se l'esportazione riguarda più lezioni")
-    format: Literal["pdf", "zip", "sources"]
+    format: Literal["pdf", "zip", "sources", "markdown"]
     name: str
     files: int
     skipped: int = Field(0, description="Lezioni saltate perché senza documento finale")

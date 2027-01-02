@@ -8564,6 +8564,12 @@
       },
       "LessonExportRequest": {
         "properties": {
+          "defaults": {
+            "default": false,
+            "description": "PDF: usa le impostazioni predefinite e lascia le immagini al loro posto",
+            "title": "Defaults",
+            "type": "boolean"
+          },
           "format": {
             "default": "markdown",
             "enum": [
@@ -8583,6 +8589,12 @@
             "minItems": 1,
             "title": "Ids",
             "type": "array"
+          },
+          "merge": {
+            "default": false,
+            "description": "PDF: un solo file con tutte le lezioni, nell'ordine di ids",
+            "title": "Merge",
+            "type": "boolean"
           },
           "name": {
             "default": "lezioni",
@@ -13243,7 +13255,8 @@
             "enum": [
               "pdf",
               "zip",
-              "sources"
+              "sources",
+              "markdown"
             ],
             "title": "Format",
             "type": "string"

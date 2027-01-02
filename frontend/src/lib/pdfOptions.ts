@@ -5,6 +5,8 @@ export type PdfImagePlace = Schemas['PdfImagePlace']
 export type PdfImages = Record<string, PdfImagePlace>
 
 export const PDF_OPTIONS_PREFERENCE = 'pdf.opzioni'
+/** Aspetto da cui si riparte e di «Salva tutti con impostazioni predefinite». */
+export const PDF_DEFAULTS_PREFERENCE = 'pdf.predefinite'
 export const PDF_QR_PREFERENCE = 'pdf.qr-sito'
 export const pdfImagesPreference = (lessonId: number) => `pdf.immagini.${lessonId}`
 

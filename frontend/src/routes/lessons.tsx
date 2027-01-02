@@ -50,10 +50,6 @@ import {
   type SearchPin,
 } from '@/lib/lessonsPage'
 import { consumeLastClosedLessonId, setLastClosedLessonId } from '@/lib/lastClosedLesson'
-import { fetchExport } from '@/lib/fileExport'
-import { trackFileExport } from '@/lib/fileStatus'
-import { recentExportItems } from '@/lib/recentExports'
-import { useRecentExports } from '@/api/exports'
 import { UnknownFilters } from '@/components/shell/SearchHelp'
 import type { LessonListFilters } from '@/lib/lessonSearch'
 import { cn } from '@/lib/utils'
@@ -61,9 +57,9 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { IconButton, IconLink } from '@/components/ui/icon-button'
-import { LinkMenuButton } from '@/components/ui/menu'
 import { Tooltip } from '@/components/ui/tooltip'
 import { lessonTitle } from '@/lib/format'
+import { exportPath } from '@/lib/exportPath'
 import { usePreference } from '@/lib/preferences'
 
 export { PrintLessonPage } from '@/components/lesson/PrintLessonPage'
@@ -717,8 +713,6 @@ function useLessonKeys(lessonId: number, studyAvailable: boolean, onToggle: (vie
 }
 
 function LessonHeaderActions({ lesson: l, panel, onToggle, saveStatus, settingsOpen, onSettings }: { settingsOpen: boolean; onSettings: () => void; lesson: Schemas['LessonDetail']; panel: PanelView | null; onToggle: (view: PanelView) => void; saveStatus: EditorSaveStatus }) {
-  const [exportStudy, setExportStudy] = usePreference('export.study', true)
-  const recentExports = useRecentExports(l.id)
   const sourcesQuery = useSources(l.id)
   const { dismissed: unusedDismissed } = useUnusedSourcesDismissed(l.id, sourcesQuery.data)
   const hasDot = Boolean(
@@ -726,15 +720,6 @@ function LessonHeaderActions({ lesson: l, panel, onToggle, saveStatus, settingsO
   )
   const a = l.actions ?? { recall: NOT_LOADED, images: NOT_LOADED, export_markdown: NOT_LOADED, export_zip: NOT_LOADED }
   const reason = (action: ActionState) => (action.available ? null : (action.reason ?? 'non disponibile'))
-  const exportSingle = (url: string, busyMessage: string, doneLabel: string, fileType = 'application/octet-stream') => {
-    void trackFileExport((signal) => fetchExport(url, { signal }), {
-      busyMessage,
-      doneLabel,
-      fileType,
-      url,
-      shareTitle: l.titolo || l.folder_name,
-    })
-  }
   useLessonKeys(l.id, a.recall.available, onToggle)
   return (
     <div className="relative flex flex-wrap items-center gap-0.5 max-md:gap-0 max-md:[&_:is(a,button)]:w-[38px] max-md:[&_:is(a,button)]:min-w-[38px]" data-testid="lesson-actions">
@@ -760,20 +745,7 @@ function LessonHeaderActions({ lesson: l, panel, onToggle, saveStatus, settingsO
           />
         )}
       </div>
-      <LinkMenuButton
-        label="Esporta"
-        icon={Download}
-        onOpen={() => void recentExports.refetch()}
-        items={[
-          { label: 'Markdown', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=markdown`, 'Preparo il Markdown…', 'Markdown pronto', 'text/markdown'), title: a.export_markdown.preview ? PREVIEW_HINT : undefined, unavailable: reason(a.export_markdown) },
-          { label: 'PDF', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=pdf`, 'Preparo il PDF…', 'PDF pronto', 'application/pdf'), title: a.export_markdown.preview ? PREVIEW_HINT : undefined, unavailable: reason(a.export_markdown) },
-          { label: 'Lezione (.rt)', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=zip&scope=all${exportStudy ? '&study=1' : ''}`, 'Preparo la lezione…', 'Lezione pronta (.rt)', 'application/zip'), title: a.export_zip.preview ? PREVIEW_HINT : undefined, unavailable: reason(a.export_zip) },
-          { label: 'Solo le fonti (zip)', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=zip&scope=sources`, 'Preparo le fonti…', 'Fonti pronte', 'application/zip') },
-          { label: 'Includi lo stato di studio', checked: exportStudy, onSelect: () => setExportStudy(!exportStudy) },
-          { label: 'Debug (senza media)', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=zip&scope=debug`, 'Preparo il pacchetto di debug…', 'Debug pronto', 'application/zip') },
-          ...recentExportItems(recentExports.data),
-        ]}
-      />
+      <IconLink label="Esporta" icon={Download} to={exportPath([l.id])} />
       <ScreenSettingsButton label="Impostazioni della lezione" open={settingsOpen} onToggle={onSettings} testId="lesson-settings-btn" />
     </div>
   )
@@ -835,4 +807,3 @@ function DocumentCard({ lesson: l, outline, job, failed = false, onEditingChange
 
 type ActionState = Schemas['LessonAction']
 const NOT_LOADED: ActionState = { available: false, reason: 'Stato della lezione non disponibile.', preview: false }
-const PREVIEW_HINT = 'Anteprima dalla bozza: il documento finale non è ancora stato creato o non è aggiornato.'

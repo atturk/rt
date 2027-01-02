@@ -680,6 +680,21 @@ def set_pdf_renderer(renderer) -> None:
     _PDF_RENDERER = renderer
 
 
+def _merge_pdfs(paths: list, target: str, title: str) -> None:
+    """Un solo PDF con le lezioni una dopo l'altra e un segnalibro per ciascuna."""
+    import pymupdf
+    merged, bookmarks = pymupdf.open(), []
+    for path in paths:
+        with pymupdf.open(path) as document:
+            stem = os.path.splitext(os.path.basename(path))[0]
+            bookmarks.append([1, (document.metadata or {}).get("title") or stem, merged.page_count + 1])
+            merged.insert_pdf(document)
+    merged.set_toc(bookmarks)
+    merged.set_metadata({"title": title, "creator": "RT"})
+    merged.save(target, garbage=3, deflate=True)
+    merged.close()
+
+
 def export_lessons_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
     """Lo stesso export multiplo del GET, con avanzamento e file riscaricabile per 24 ore."""
     import shutil
@@ -690,12 +705,14 @@ def export_lessons_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
         ExportError, export_many_to_tempfile, many_export_filename,
         export_zip_to_tempfile, zip_name, lesson_file_names, export_mode, final_markdown_name
     )
+    from rt.services.recent_exports import write_card
     sweep_stale_exports()
     raw_ids = list(dict.fromkeys(job.payload["ids"]))
     id_to_dir = {i: resolve_lesson_dir(i) for i in raw_ids}
     total = len(id_to_dir)
     fmt = job.payload.get("format", "markdown")
     study = job.payload.get("study", False)
+    title = job.payload.get("name", "lezioni")
 
     job_dir = os.path.join(exports_root(), os.path.basename(job.id))
     os.makedirs(job_dir, mode=0o700, exist_ok=True)
@@ -739,7 +756,7 @@ def export_lessons_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
                     continue
                 pdf_stem = final_md[:-3] if final_md.endswith(".md") else final_md
                 pdf_filename = unique(f"{pdf_stem}.pdf")
-                content = _render_pdf(lesson_id, port)
+                content = _render_pdf(lesson_id, port, **({"defaults": True} if job.payload.get("defaults") else {}))
                 target_path = os.path.join(job_dir, pdf_filename)
                 with open(target_path, "wb") as f:
                     f.write(content)
@@ -761,31 +778,57 @@ def export_lessons_job(job: JobInfo, ctx: RunContext) -> JobOutcome:
                     if os.path.isfile(single):
                         os.unlink(single)
 
-        elif fmt in ("markdown", "sources"):
+        elif fmt == "markdown":
+            from rt.storage.export import final_markdown
+            for index, lesson_dir in enumerate(id_to_dir.values()):
+                progress(index, total, lesson_dir)
+                if export_mode(lesson_dir) != "final":
+                    continue
+                md_name, text = final_markdown(lesson_dir)
+                separate_files.append(unique(md_name))
+                with open(os.path.join(job_dir, separate_files[-1]), "wb") as f:
+                    f.write(text)
+                included += 1
+
+        elif fmt == "sources":
             try:
                 path, included = export_many_to_tempfile(list(id_to_dir.values()), fmt, progress=progress, study=study)
             except ExportError as exc:
                 raise NotFound("export_not_available", str(exc)) from exc
-            zip_filename = many_export_filename(job.payload.get("name", "lezioni"), fmt)
+            zip_filename = many_export_filename(title, fmt)
             target = job_export_path(job.id, zip_filename)
             shutil.move(path, target)
+            write_card(job_dir, lesson_id=None, format=fmt, name=zip_filename, files=[zip_filename], skipped=total - included)
             ctx.progress(EXPORT_LESSONS, total, total, message=f"Archivio pronto: {included} lezioni")
-            return _done({"file": zip_filename, "size": os.path.getsize(target), "included": included, "skipped": total - included})
+            return _done({"file": zip_filename, "files": [zip_filename], "size": os.path.getsize(target), "included": included, "skipped": total - included})
 
         else:
             raise NotFound("export_not_available", f"Formato non supportato: {fmt}")
 
         if not included:
             raise NotFound("export_not_available", "Nessuna lezione del gruppo ha un documento finale aggiornato."
-                           if fmt == "pdf" else "Nessuna lezione da esportare.")
+                           if fmt in ("pdf", "markdown") else "Nessuna lezione da esportare.")
 
-        zip_filename = many_export_filename(job.payload.get("name", "lezioni"), fmt)
+        if fmt == "pdf" and job.payload.get("merge"):
+            paths = [os.path.join(job_dir, name) for name in separate_files]
+            separate_files = [os.path.splitext(many_export_filename(title, fmt))[0] + ".pdf"]
+            merged = os.path.join(job_dir, ".unito.pdf")
+            _merge_pdfs(paths, merged, title)
+            for path in paths:
+                os.unlink(path)
+            target = os.path.join(job_dir, separate_files[0])
+            os.replace(merged, target)
+            write_card(job_dir, lesson_id=None, format=fmt, name=separate_files[0], files=separate_files, skipped=total - included)
+            ctx.progress(EXPORT_LESSONS, total, total, message=f"PDF pronto: {included} lezioni")
+            return _done({"file": separate_files[0], "files": separate_files, "size": os.path.getsize(target),
+                          "included": included, "skipped": total - included})
+
+        zip_filename = many_export_filename(title, fmt)
         zip_target = os.path.join(job_dir, zip_filename)
-        with zipfile.ZipFile(zip_target, "w", zipfile.ZIP_DEFLATED if fmt == "pdf" else zipfile.ZIP_STORED) as zf:
+        with zipfile.ZipFile(zip_target, "w", zipfile.ZIP_DEFLATED if fmt != "zip" else zipfile.ZIP_STORED) as zf:
             for fname in separate_files:
                 zf.write(os.path.join(job_dir, fname), fname)
 
-        from rt.services.recent_exports import write_card
         write_card(job_dir, lesson_id=None, format=fmt, name=zip_filename, files=separate_files, skipped=total - included)
         ctx.progress(EXPORT_LESSONS, total, total, message=f"Archivio pronto: {included} lezioni")
         return _done({

@@ -118,6 +118,8 @@ export async function trackFileExport(
     isShare?: boolean
     shareTitle?: string
     onShare?: (file: File) => Promise<void>
+    /** Salva appena pronto, senza il popup «Salva / Condividi». */
+    direct?: boolean
   },
 ): Promise<File | null> {
   const controller = new AbortController()
@@ -140,6 +142,12 @@ export async function trackFileExport(
     if (controller.signal.aborted) {
       clearFileStatus()
       return null
+    }
+
+    if (options.direct) {
+      saveFile(file)
+      setFileStatus({ kind: 'done', label: options.doneLabel, filename: file.name })
+      return file
     }
 
     const canShare = Boolean(options.isShare || options.onShare || canShareFiles(options.fileType || file.type || 'application/pdf'))
@@ -207,15 +215,24 @@ export async function trackFileExport(
   }
 }
 
-/** Esporta più lezioni come job asincrono tracciato nel popup file-status. */
+export type ExportFormat = RecentExport['format']
+
+const BUSY: Record<ExportFormat, string> = {
+  pdf: 'Preparo i PDF…', zip: 'Preparo le lezioni…', sources: 'Preparo le fonti…', markdown: 'Preparo i Markdown…',
+}
+
+/** Esporta più lezioni come job asincrono tracciato nel popup file-status; true se i file sono pronti. */
 export async function exportLessonsMultiple(params: {
   ids: number[]
-  format: 'pdf' | 'zip'
+  format: ExportFormat
   name?: string
   study?: boolean
-}): Promise<void> {
-  const { ids, format, name = 'Lezioni selezionate', study = false } = params
-  if (ids.length === 0) return
+  /** PDF: impostazioni predefinite; un file solo con tutte le lezioni. */
+  defaults?: boolean
+  merge?: boolean
+}): Promise<boolean> {
+  const { ids, format, name = 'Lezioni selezionate', study = false, defaults = false, merge = false } = params
+  if (ids.length === 0) return false
 
   let jobId: string | null = null
   let cancelled = false
@@ -237,42 +254,42 @@ export async function exportLessonsMultiple(params: {
 
   setFileStatus({
     kind: 'busy',
-    message: format === 'pdf' ? 'Preparo il PDF…' : 'Preparo le lezioni…',
+    message: BUSY[format],
     onCancel: cancelJob,
   })
 
   try {
     const postRes = await api.POST('/api/v1/lesson-exports', {
-      body: { ids, format, name, study } as never,
+      body: { ids, format, name, study, defaults, merge },
     })
     if (postRes.error || !postRes.data) {
       const err = postRes.error as { message?: string }
       setFileStatus({ kind: 'error', message: err?.message || 'Esportazione non riuscita' })
-      return
+      return false
     }
     jobId = postRes.data.job_id
 
     // Attendi il completamento
     while (!cancelled) {
       await new Promise((r) => setTimeout(r, 400))
-      if (cancelled) return
+      if (cancelled) return false
 
       const jobRes = await api.GET('/api/v1/jobs/{job_id}', { params: { path: { job_id: jobId } } })
       if (!jobRes.data) continue
 
       const job = jobRes.data
       if (job.state === 'running' || job.state === 'queued') {
-        const msg = (job.progress?.message as string | undefined) || (format === 'pdf' ? 'Preparo il PDF…' : 'Preparo le lezioni…')
+        const msg = (job.progress?.message as string | undefined) || BUSY[format]
         setFileStatus({ kind: 'busy', message: msg, onCancel: cancelJob })
       } else if (job.state === 'failed') {
         setFileStatus({ kind: 'error', message: job.error || 'Nessuna lezione del gruppo ha un documento finale aggiornato.' })
-        return
+        return false
       } else if (job.state === 'succeeded') {
         break
       }
     }
 
-    if (cancelled || !jobId) return
+    if (cancelled || !jobId) return false
 
     const currentJobId = jobId
     let files: ExportFileInfo[] = []
@@ -293,10 +310,12 @@ export async function exportLessonsMultiple(params: {
     }
 
     showGroup(currentJobId, format, files, skipped)
+    return true
   } catch (err: unknown) {
     const error = err as { message?: string }
     setFileStatus({ kind: 'error', message: error?.message || 'Esportazione non riuscita' })
   }
+  return false
 }
 
 type GroupBridge = {
@@ -305,13 +324,18 @@ type GroupBridge = {
 }
 
 /** Popup di un'esportazione di più lezioni già pronta sul computer: i file si scaricano premendo Salva o Condividi. */
-function showGroup(jobId: string, format: 'pdf' | 'zip', files: ExportFileInfo[], skipped: number): void {
-  const label = format === 'pdf'
-    ? (files.length === 1 ? '1 PDF pronto' : `${files.length} PDF pronti`)
-    : (files.length === 1 ? '1 lezione pronta (.rt)' : `${files.length} lezioni pronte (.rt)`)
+function showGroup(jobId: string, format: ExportFormat, files: ExportFileInfo[], skipped: number): void {
+  const one = files.length === 1
+  const label = {
+    pdf: one ? '1 PDF pronto' : `${files.length} PDF pronti`,
+    zip: one ? '1 lezione pronta (.rt)' : `${files.length} lezioni pronte (.rt)`,
+    sources: 'Fonti pronte',
+    markdown: one ? '1 Markdown pronto' : `${files.length} Markdown pronti`,
+  }[format]
 
+  const missing = format === 'sources' ? 'senza fonti' : 'senza documento finale'
   const skippedMessage = skipped > 0
-    ? (skipped === 1 ? '(1 senza documento finale saltata)' : `(${skipped} senza documento finale saltate)`)
+    ? (skipped === 1 ? `(1 ${missing} saltata)` : `(${skipped} ${missing} saltate)`)
     : undefined
 
   const bridge = (window as unknown as { pywebview?: { api?: GroupBridge } }).pywebview?.api
@@ -322,7 +346,7 @@ function showGroup(jobId: string, format: 'pdf' | 'zip', files: ExportFileInfo[]
       canShare = true
     } else if (typeof navigator.canShare === 'function') {
       try {
-        const dummies = files.map((f) => new File([''], f.name, { type: format === 'pdf' ? 'application/pdf' : 'application/zip' }))
+        const dummies = files.map((f) => new File([''], f.name, { type: FILE_TYPES[format] }))
         canShare = navigator.canShare({ files: dummies })
       } catch {
         canShare = false
@@ -404,7 +428,9 @@ function showGroup(jobId: string, format: 'pdf' | 'zip', files: ExportFileInfo[]
   }, jobId)
 }
 
-const READY_LABELS = { pdf: 'PDF pronto', zip: 'Lezione pronta (.rt)', sources: 'Fonti pronte' }
+export const READY_LABELS: Record<ExportFormat, string> = { pdf: 'PDF pronto', zip: 'Lezione pronta (.rt)', sources: 'Fonti pronte', markdown: 'Markdown pronto' }
+
+export const FILE_TYPES: Record<ExportFormat, string> = { pdf: 'application/pdf', zip: 'application/zip', sources: 'application/zip', markdown: 'text/markdown' }
 
 /** Riapre il popup di un'esportazione recente: subito se il file è ancora qui, altrimenti riscaricandolo dal computer. */
 export async function reopenExport(item: RecentExport): Promise<void> {
@@ -416,7 +442,7 @@ export async function reopenExport(item: RecentExport): Promise<void> {
     try {
       const response = await fetch(`/api/v1/lesson-exports/${item.id}/files`)
       if (!response.ok) throw new Error('I file non sono più disponibili: esporta di nuovo le lezioni.')
-      showGroup(item.id, item.format === 'pdf' ? 'pdf' : 'zip', (await response.json()) as ExportFileInfo[], item.skipped ?? 0)
+      showGroup(item.id, item.format, (await response.json()) as ExportFileInfo[], item.skipped ?? 0)
     } catch (error) {
       setFileStatus({ kind: 'error', message: (error as Error).message })
     }
@@ -425,6 +451,6 @@ export async function reopenExport(item: RecentExport): Promise<void> {
   await trackFileExport((signal) => fetchExport(recentExportUrl(item.id), { signal }), {
     busyMessage: 'Scarico dal computer…',
     doneLabel: READY_LABELS[item.format],
-    fileType: item.format === 'pdf' ? 'application/pdf' : 'application/zip',
+    fileType: FILE_TYPES[item.format],
   })
 }

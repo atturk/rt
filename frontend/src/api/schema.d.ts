@@ -8491,6 +8491,12 @@ export interface components {
         /** LessonExportRequest */
         LessonExportRequest: {
             /**
+             * Defaults
+             * @description PDF: usa le impostazioni predefinite e lascia le immagini al loro posto
+             * @default false
+             */
+            defaults: boolean;
+            /**
              * Format
              * @default markdown
              * @enum {string}
@@ -8501,6 +8507,12 @@ export interface components {
              * @description Id delle lezioni
              */
             ids: number[];
+            /**
+             * Merge
+             * @description PDF: un solo file con tutte le lezioni, nell'ordine di ids
+             * @default false
+             */
+            merge: boolean;
             /**
              * Name
              * @description Nome del file scaricato (senza estensione)
@@ -10507,7 +10519,7 @@ export interface components {
              * Format
              * @enum {string}
              */
-            format: "pdf" | "zip" | "sources";
+            format: "pdf" | "zip" | "sources" | "markdown";
             /** Id */
             id: string;
             /**

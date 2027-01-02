@@ -339,8 +339,10 @@ def _local_port(request: Request) -> int:
 RT_SITE_URL = "https://atturk.github.io/rt/"
 # Preferenza personale (Impostazioni › Aspetto): false toglie il QR di RT dai PDF.
 PDF_QR_PREFERENCE = "pdf.qr-sito"
-# Scelte dell'anteprima: l'aspetto vale per tutti i PDF, le immagini per la lezione (+ id).
+# Scelte della schermata di esportazione: l'aspetto in uso e quello predefinito valgono per tutti
+# i PDF, le immagini per la lezione (+ id).
 PDF_OPTIONS_PREFERENCE = "pdf.opzioni"
+PDF_DEFAULTS_PREFERENCE = "pdf.predefinite"
 PDF_IMAGES_PREFERENCE = "pdf.immagini."
 
 
@@ -514,14 +516,21 @@ def print_stamp(page, options: schemas.PdfOptions) -> Optional[bytes]:
             stamp_page.close()
 
 
-def _render_pdf(lesson_id: int, port: int) -> bytes:
-    return _apply_pdf_metadata(_render_pdf_pages(lesson_id, port), lesson_id)
+def _render_pdf(lesson_id: int, port: int, *, defaults: bool = False) -> bytes:
+    return _apply_pdf_metadata(_render_pdf_pages(lesson_id, port, defaults=defaults), lesson_id)
 
 
-def _render_pdf_pages(lesson_id: int, port: int) -> bytes:
+def _render_pdf_pages(lesson_id: int, port: int, *, defaults: bool = False) -> bytes:
     from playwright.sync_api import sync_playwright
     from rt.api import auth
     from rt.core import components
+
+    from rt.services.preferences_service import list_preferences
+
+    # Subito, non a pagina pronta: intanto nella schermata si può già passare alla lezione dopo.
+    preferences = list_preferences()
+    options = pdf_options(preferences.get(PDF_DEFAULTS_PREFERENCE if defaults else PDF_OPTIONS_PREFERENCE))
+    images = None if defaults else preferences.get(f"{PDF_IMAGES_PREFERENCE}{lesson_id}")
 
     if not os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "").strip():
         os.environ["PLAYWRIGHT_BROWSERS_PATH"] = components.browsers_dir()
@@ -539,10 +548,7 @@ def _render_pdf_pages(lesson_id: int, port: int) -> bytes:
             browser = launch_pdf_browser(p)
             try:
                 page = open_print_page(browser, session_id, lesson_id, port)
-                from rt.services.preferences_service import list_preferences
-                preferences = list_preferences()
-                options = pdf_options(preferences.get(PDF_OPTIONS_PREFERENCE))
-                apply_print_layout(page, options, preferences.get(f"{PDF_IMAGES_PREFERENCE}{lesson_id}"))
+                apply_print_layout(page, options, images)
                 pdf_main = print_pdf(page, options)
                 if preferences.get(PDF_QR_PREFERENCE, True) is False:
                     return pdf_main
@@ -731,7 +737,8 @@ def download_lesson_export(job_id: str, _actor: Actor):
     path = job_export_path(info.id, filename) if filename else ""
     if not path or not os.path.isfile(path):
         raise ApiError(404, "export_not_available", "L'archivio non è più disponibile: esporta di nuovo le lezioni.")
-    return FileResponse(path, media_type="application/zip", filename=os.path.basename(path))
+    return FileResponse(path, media_type="application/pdf" if path.endswith(".pdf") else "application/zip",
+                        filename=os.path.basename(path))
 
 
 @router.get("/lesson-exports/{job_id}/files", response_model=List[schemas.LessonExportFileItem],
@@ -771,7 +778,7 @@ def download_single_lesson_export_file(job_id: str, filename: str, _actor: Actor
     path = os.path.join(exports_root(), os.path.basename(job_id), clean_name)
     if not os.path.isfile(path):
         raise ApiError(404, "export_not_available", "File non trovato.")
-    media_type = "application/pdf" if clean_name.endswith(".pdf") else "application/zip"
+    media_type = {".pdf": "application/pdf", ".md": "text/markdown"}.get(os.path.splitext(clean_name)[1], "application/zip")
     disposition = f"attachment; filename*=UTF-8''{quote(clean_name)}"
     return FileResponse(path, media_type=media_type, filename=clean_name,
                         headers={"Content-Disposition": disposition})
