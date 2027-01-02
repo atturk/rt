@@ -1,5 +1,19 @@
 # Novità di RT
 
+## 4.3.16b8 — 2027-01-02
+
+### Novità
+- Lezioni, «Abilita pianificazione» nelle impostazioni: le lezioni con una data futura stanno in cima nel gruppo «In programma», con «Oggi» e «Domani»; nel calendario restano in programma finché l'ora non passa.
+
+### Modifiche
+- Lavagna: si stampano anche gli schemi fitti scritti a mano; prima «Stampa» dava l'errore «Part exceeded maximum size».
+- Stampe della lavagna più nitide: tengono il dettaglio delle foto. Quelle già fatte si rifanno con «Modifica» e poi «Aggiorna la stampa».
+- Visore: nel tema scuro le stampe della lavagna si aprono scure, come nel testo.
+- Calendario: cambiando data a una lezione collegata a mano, la vecchia ora si libera.
+- Lezioni: una lezione senza titolo tiene il suo nome quando cambi data o materia; prima diventava «Lezione».
+- Editor della lezione: sotto un'immagine in mezzo al testo il clic mette il cursore sulla riga giusta.
+- Editor della lezione: Annulla e Ripeti funzionano anche nelle celle delle tabelle.
+
 ## 4.3.16b7 — 2027-01-02
 
 ### Novità
