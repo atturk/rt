@@ -28,6 +28,13 @@ it('su e giù partono da dove si trova, fino ai bordi', () => {
   expect(stepBlock(preview, 'a.png', { side: 'left', width: 30, off: false, before: { i: 9, t: '' } }, 1)).toBeNull()
 })
 
+it('con il testo accanto il primo passo in su va davvero in su', () => {
+  const beside = { ...preview, images: [{ ...preview.images[0], rect: { page: 1, x: 51, y: 203, width: 245, height: 200 } }] }
+  const left = { side: 'left', width: 50, off: false } as const
+  expect(stepBlock(beside, 'a.png', left, -1)).toEqual({ i: 0, t: 'blocco 0' })
+  expect(stepBlock(beside, 'a.png', left, 1)).toEqual({ i: 5, t: 'blocco 5' })
+})
+
 it('un\'immagine mai toccata parte dalla larghezza che ha sul foglio', () => {
   expect(currentPlace(preview, PDF_DEFAULTS, 'a.png', undefined)).toEqual({ side: 'center', width: 50, off: false })
 })

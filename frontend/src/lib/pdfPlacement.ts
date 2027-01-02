@@ -53,8 +53,8 @@ export function stepBlock(preview: PdfPreview, key: string, place: PdfImagePlace
   } else {
     const rect = preview.images.find((image) => image.key === key)?.rect
     if (!rect) return null
-    const middle = rect.y + rect.height / 2
-    at = blocks.findIndex((b) => b.page > rect.page || (b.page === rect.page && b.y > middle))
+    // Anche i blocchi accanto a un'immagine messa di lato vengono dopo di lei.
+    at = blocks.findIndex((b) => b.page > rect.page || (b.page === rect.page && b.y + b.height > rect.y + 2))
   }
   if (at < 0) at = blocks.length
   const next = at + step
