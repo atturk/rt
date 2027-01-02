@@ -29,7 +29,7 @@ export function useSaveStamp(lessonId: number) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ id, files: { data, light, dark } }: { id?: string; files: StampFiles }) => {
-      const body = formData({ data: JSON.stringify(data), light, dark }) as never
+      const body = formData({ data: new Blob([JSON.stringify(data)], { type: 'application/json' }), light, dark }) as never
       return unwrap(id
         ? api.PUT('/api/v1/lessons/{lesson_id}/stamps/{stamp_id}', { params: path(lessonId, id), body })
         : api.POST('/api/v1/lessons/{lesson_id}/stamps', { params: { path: { lesson_id: lessonId } }, body }))

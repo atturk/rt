@@ -333,3 +333,24 @@ test('il visore mostra la stampa chiara o scura come nel testo', async ({ page }
   await expect.poll(corner).toBeLessThan(40)
   await page.screenshot({ path: 'test-results/visore-scuro.png' })
 })
+
+test('una pagina fitta scritta a mano si stampa: i disegni passano il MB', async ({ page }) => {
+  const strokes = Array.from({ length: 150 }, (_, i) => ({
+    id: `riga-${i}`, type: 'freedraw', x: (i % 15) * 24, y: Math.floor(i / 15) * 24, width: 20, height: 20, angle: 0, strokeColor: '#1e1e1e', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 0.5, strokeStyle: 'solid', roughness: 0, opacity: 100, groupIds: [], frameId: null, index: null, roundness: null, seed: i + 1, version: 1, versionNonce: 1, isDeleted: false, boundElements: null, updated: Date.now(), link: null, locked: false, simulatePressure: false, lastCommittedPoint: null,
+    points: Array.from({ length: 200 }, (_, n) => [10 + 9.123456789 * Math.cos(n / 9), 10 + 9.123456789 * Math.sin(n / 7)]), pressures: Array.from({ length: 200 }, (_, n) => 0.3 + n / 777),
+  }))
+  expect(JSON.stringify(strokes).length).toBeGreaterThan(1_400_000)
+  await page.request.post(`/api/v1/lessons/${lessonId}/board`, { headers: authHeaders(), data: { client: 'altro', elements: strokes } })
+  await openFloating(page)
+  const drawn = async () => (await (await page.request.get(`/api/v1/lessons/${lessonId}/board`, { headers: authHeaders() })).json()).elements.filter((e: { id: string; isDeleted: boolean }) => e.id.startsWith('riga-') && !e.isDeleted).length
+  // Se la stampa non riesce, i disegni restano sulla lavagna e si può riprovare.
+  await page.route('**/stamps', (route) => route.request().method() === 'POST' ? route.fulfill({ status: 413, json: { error: { code: 'stamp_too_large', message: 'Troppi disegni in una stampa sola: inquadrane una parte.' } } }) : route.fallback())
+  await page.getByTestId('float-stamp').click()
+  await expect(page.getByText('Troppi disegni in una stampa sola')).toBeVisible()
+  await expect(page.locator('.rt-stamp')).toHaveCount(0)
+  expect(await drawn()).toBe(150)
+  await page.unroute('**/stamps')
+  await page.getByTestId('float-stamp').click()
+  await expect(page.locator('.rt-stamp')).toHaveCount(1)
+  expect(await drawn()).toBe(150)
+})

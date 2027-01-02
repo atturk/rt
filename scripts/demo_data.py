@@ -463,8 +463,8 @@ def _board(client, lesson: dict) -> None:
         data = {"unit_id": unit, "offset": offset, "side": side, "width": 400, "height": 310, "out": out,
                 "view": {"x": 0, "y": 600 if elements is gone else 0, "width": 400, "height": 310},
                 "elements": [{**e, "isDeleted": False, "version": 1} for e in elements]}
-        replies.append(client.post(f"{base}/stamps", data={"data": json.dumps(data)},
-                                   files={"light": ("stampa.png", _print(False), "image/png"), "dark": ("scura.png", _print(True), "image/png")}))
+        replies.append(client.post(f"{base}/stamps",
+                                   files={"data": ("dati.json", json.dumps(data), "application/json"), "light": ("stampa.png", _print(False), "image/png"), "dark": ("scura.png", _print(True), "image/png")}))
     for reply in replies:
         if reply.status_code >= 400:
             raise RuntimeError(f"Dati della demo: lavagna -> {reply.status_code} {reply.text}")

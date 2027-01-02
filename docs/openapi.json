@@ -1179,6 +1179,7 @@
             "type": "string"
           },
           "data": {
+            "contentMediaType": "application/octet-stream",
             "description": "StampInput in JSON",
             "title": "Data",
             "type": "string"
@@ -1620,6 +1621,7 @@
             "type": "string"
           },
           "data": {
+            "contentMediaType": "application/octet-stream",
             "description": "StampInput in JSON",
             "title": "Data",
             "type": "string"

@@ -5,7 +5,7 @@ import time
 from datetime import datetime
 from typing import Annotated, Any, AsyncIterator, Dict, List, Optional
 
-from fastapi import APIRouter, File, Form, Path, Query, Request, Response, UploadFile
+from fastapi import APIRouter, File, Path, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
@@ -127,30 +127,37 @@ class StampDrawings(BaseModel):
     elements: List[Dict[str, Any]]
 
 
-async def _save_stamp(lesson_id: int, lesson_dir: str, data: str, light: UploadFile, dark: UploadFile, stamp_id: Optional[str] = None):
+# Una pagina fitta scritta a mano passa il MB, il limite dei campi di testo di un modulo: i dati viaggiano come file.
+MAX_STAMP_DATA = 50 * 1024 * 1024
+
+
+async def _save_stamp(lesson_id: int, lesson_dir: str, data: UploadFile, light: UploadFile, dark: UploadFile, stamp_id: Optional[str] = None):
     from rt.services.editor_media_service import MAX_IMAGE_BYTES
     try:
-        place = StampInput.model_validate_json(data)
-    except ValidationError:
-        raise ApiError(422, "stamp_invalid", "Stampa non valida.") from None
-    try:
+        drawings = await data.read(MAX_STAMP_DATA + 1)
         images = [await f.read(MAX_IMAGE_BYTES + 1) for f in (light, dark)]
     finally:
-        await light.close()
-        await dark.close()
+        for upload in (data, light, dark):
+            await upload.close()
+    if len(drawings) > MAX_STAMP_DATA:
+        raise ApiError(413, "stamp_too_large", "Troppi disegni in una stampa sola: inquadrane una parte.")
+    try:
+        place = await run_in_threadpool(StampInput.model_validate_json, drawings)
+    except ValidationError:
+        raise ApiError(422, "stamp_invalid", "Stampa non valida.") from None
     from rt.services import stamp_service  # al primo uso: porta con sé il client dell'IA, lento da caricare
     return await run_in_threadpool(stamp_service.save, lesson_id, lesson_dir, place.model_dump(), *images, stamp_id)
 
 
 @router.post("/lessons/{lesson_id}/stamps", response_model=Stamp, status_code=201,
              summary="Lascia nel testo dell'unità un'immagine di quello che si vede della lavagna")
-async def add_stamp(lesson_id: int, lesson_dir: LessonDir, _actor: Actor, data: str = Form(description="StampInput in JSON"),
+async def add_stamp(lesson_id: int, lesson_dir: LessonDir, _actor: Actor, data: UploadFile = File(description="StampInput in JSON"),
                     light: UploadFile = File(...), dark: UploadFile = File(...)):
     return await _save_stamp(lesson_id, lesson_dir, data, light, dark)
 
 
 @router.put("/lessons/{lesson_id}/stamps/{stamp_id}", response_model=Stamp, summary="Sostituisce una stampa")
-async def replace_stamp(lesson_id: int, stamp_id: FileId, lesson_dir: LessonDir, _actor: Actor, data: str = Form(description="StampInput in JSON"),
+async def replace_stamp(lesson_id: int, stamp_id: FileId, lesson_dir: LessonDir, _actor: Actor, data: UploadFile = File(description="StampInput in JSON"),
                         light: UploadFile = File(...), dark: UploadFile = File(...)):
     return await _save_stamp(lesson_id, lesson_dir, data, light, dark, stamp_id)
 

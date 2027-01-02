@@ -193,7 +193,7 @@ def _stamp(**extra):
     place = {"unit_id": "1.1", "offset": 12, "before": "prima del punto ", "after": "dopo il punto", "side": "right", "width": 300,
              "height": 200, "out": 20, "view": {"x": 0, "y": 0, "width": 600, "height": 400},
              "elements": [el("img", fileId="foto", type="image"), el("a")]} | extra
-    return {"data": {"data": json.dumps(place)}, "files": {"light": ("l.png", mock_png("stampa"), "image/png"), "dark": ("d.png", mock_png("stampa"), "image/png")}}
+    return {"files": {"data": ("dati.json", json.dumps(place), "application/json"), "light": ("l.png", mock_png("stampa"), "image/png"), "dark": ("d.png", mock_png("stampa"), "image/png")}}
 
 
 @pytest.mark.parametrize("lesson", ["cartella"], indirect=True)
@@ -264,7 +264,7 @@ def test_stamps_with_photos_stay_jpeg_untouched(api_client, lesson):
     out = io.BytesIO()
     Image.effect_noise((400, 300), 80).convert("RGB").save(out, "JPEG", quality=92)
     photo, base = out.getvalue(), f"/api/v1/lessons/{lid}"
-    sent = {**_stamp(), "files": {k: (f"{k}.jpg", photo, "image/jpeg") for k in ("light", "dark")}}
+    sent = {**_stamp(), "files": {**_stamp()["files"], **{k: (f"{k}.jpg", photo, "image/jpeg") for k in ("light", "dark")}}}
     first, second = (api_client.post(f"{base}/stamps", **sent).json() for _ in range(2))
     assert first["image"].endswith(".jpg") and first["image"] != second["image"]
     for url in (f"{base}/assets/images/{first['image']}", f"{base}/board/files/{first['dark']}"):
@@ -272,6 +272,19 @@ def test_stamps_with_photos_stay_jpeg_untouched(api_client, lesson):
         assert got.headers["content-type"] == "image/jpeg"
         assert Image.open(io.BytesIO(got.content)).tobytes() == Image.open(io.BytesIO(photo)).tobytes()
         assert len(got.content) - len(photo) < 100
+
+
+@pytest.mark.parametrize("lesson", ["cartella"], indirect=True)
+def test_stamps_accept_a_page_full_of_handwriting(api_client, lesson):
+    path, lid = lesson
+    run_mock_pipeline(path)
+    url = f"/api/v1/lessons/{lid}/stamps"
+    strokes = [el(f"t{i}", type="freedraw", points=[[n * 1.123456789012345, n * 2.123456789012345] for n in range(300)]) for i in range(200)]
+    assert len(json.dumps(strokes)) > 2 * 1024 * 1024
+    made = api_client.post(url, **_stamp(elements=strokes))
+    assert made.status_code == 201, made.text
+    assert api_client.get(f"{url}/{made.json()['id']}").json()["elements"] == strokes
+    assert api_client.put(f"{url}/{made.json()['id']}", **_stamp(elements=strokes)).status_code == 200
 
 
 @pytest.mark.parametrize("lesson", ["cartella"], indirect=True)
