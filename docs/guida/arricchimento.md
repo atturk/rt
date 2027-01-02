@@ -62,6 +62,7 @@ Con almeno un'immagine scelta compare una barra.
 | Pulsante | Cosa fa |
 | --- | --- |
 | :icona-info: **Informazioni** | Titolo, descrizione e testo letto nell'immagine. Solo con un'immagine. |
+| :icona-captions: **Modifica didascalia** | Cambia il testo alternativo, che è anche la didascalia nel visore e nel PDF. Vuota, torna quella automatica. Solo con un'immagine. |
 | :icona-scan-eye: **Descrivi** | Fa descrivere le immagini al modello della fase **Descrizione immagine**. |
 | :icona-wand-sparkles: **Posiziona** | RT sceglie l'unità e mette lì le immagini. |
 | :icona-arrow-down-to-line: **Inserisci al cursore** | Mette le immagini dove hai cliccato nel testo. |

@@ -16,6 +16,7 @@ FILES = ("sources.json", "segments.json", "outline.json", "outline_approval.json
          "unit_relevance_resolved.json", "section_labels.json", "documents.json",
          "rielaborato.md", "pre-elaborato.md", "Errori concettuali.md",
          "material_attachments.json", "assets/images/placement.json", "assets/images/descriptions.json",
+         "assets/images/captions.json",
          # Bussola e stati di studio (rt/services/study_reset.py): la versione li porta con sé.
          "study_predictions.json", "study_sessions.json", "study_status.json")
 POINTER = "update_snapshot.json"

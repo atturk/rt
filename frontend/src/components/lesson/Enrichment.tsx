@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { createPortal } from 'react-dom'
 import { AlertCircle, Loader2, Maximize2, Minus, Plus, RotateCcw, Scan, Sparkles, TriangleAlert, X } from 'lucide-react'
 import { useEnrichment, useEnrichmentActions, type Element } from '@/api/enrichment'
-import { assetUrl, ideaFamily, ideaTooltip, kindLabel } from '@/lib/enrichment'
+import { assetUrl, elementCaption, ideaFamily, ideaTooltip, kindLabel } from '@/lib/enrichment'
 import { usePreference } from '@/lib/preferences'
 import { useEnrichmentPanelOpen } from '@/lib/enrichmentPanelOpen'
 import { cn } from '@/lib/utils'
@@ -233,7 +233,7 @@ export function GeneratedElement({
   const snapshotUrl = assetUrl(lessonId, element.asset_image)
   return element.asset_html && (element.asset_mode ?? element.mode) === 'interactive' ? (
     <InteractiveElement
-      title={element.title}
+      title={elementCaption(element)}
       url={assetUrl(lessonId, element.asset_html)}
       snapshotUrl={snapshotUrl}
       onFullscreen={onFullscreen}
@@ -241,7 +241,7 @@ export function GeneratedElement({
   ) : (
     <img
       src={snapshotUrl}
-      alt={element.title}
+      alt={elementCaption(element)}
       className={cn('w-full rounded-lg', onFullscreen && 'cursor-zoom-in')}
       loading="lazy"
       onDoubleClick={onFullscreen}
@@ -379,7 +379,7 @@ export function EnrichmentCard({
   return <section className="not-prose my-4 flex flex-col gap-3 rounded-lg border bg-card p-4" data-enrichment-id={e.id}>
     <div className="flex items-start justify-between gap-2">
       <div><p className="text-xs text-muted-foreground">{kindLabel(e.kind)} · {e.unit_id}{e.status === 'dismissed' ? ' · Ignorata' : ''}</p>
-        <h4 className="font-semibold">{e.title}</h4></div>
+        <h4 className="font-semibold">{elementCaption(e)}</h4></div>
     </div>
     {e.stale && <Alert tone="warning">Il testo dell’unità è cambiato da quando è stata preparata questa idea.</Alert>}
     <GeneratedElement element={e} lessonId={lessonId} onFullscreen={onFullscreen} />

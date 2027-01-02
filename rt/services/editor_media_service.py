@@ -275,6 +275,47 @@ def remove_images_from_lesson(lesson_id: int, lesson_dir: str, image_names: list
     return {'removed': sorted(names)}
 
 
+def set_image_caption(lesson_id: int, lesson_dir: str, image_name: str, caption: str,
+                      lease_token: str | None = None, update_document: bool = True) -> dict:
+    """Didascalia (testo alternativo) scritta dall'utente; vuota rimette quella automatica. Sotto i
+    titoli l'alt viene da captions.json; le immagini dentro il testo di un'unità lo hanno nella bozza
+    e si riscrive lì. Con update_document=False il testo lo cambia l'editor aperto."""
+    from rt.pipeline.image_captions import load_image_captions, save_image_caption, with_caption
+    from rt.services.lesson_service import load_markdown_preview
+    try:
+        with lesson_work_lock(lesson_dir):
+            with session_scope(_require_db()) as session:
+                _guard(session, lesson_id, lesson_dir, lease_token, document=update_document)
+            tag = _MATERIAL_TAG.match(image_name or '')
+            if tag:
+                image_hash, entry = _copy_material_page(lesson_dir, tag.group(1), int(tag.group(2)))
+            else:
+                descriptions = load_image_descriptions(lesson_dir)
+                matches = _hashes_for_names(descriptions, {os.path.basename(image_name or '')})
+                if not matches:
+                    raise NotFound('image_not_found', 'Immagine non trovata.')
+                image_hash = next(iter(matches))
+                entry = descriptions[image_hash]
+            changed = save_image_caption(lesson_dir, image_hash, caption)
+            entry = with_caption(lesson_dir, entry, load_image_captions(lesson_dir).get(image_hash))
+            if changed:
+                if update_document:
+                    alt = re.sub(r'[\[\]\\\r\n]', ' ', str(entry.get('alt_text') or ''))
+                    reference = re.compile(r'!\[[^\]]*\](\((?:assets/images/)?'
+                                           + re.escape(os.path.basename(entry['filename'])) + r'(?:#[^)\s]*)?\))')
+
+                    def rename(text):
+                        return reference.sub(lambda m: f'![{alt}]{m.group(1)}', text)
+                    shown = load_markdown_preview(lesson_dir)
+                    if rename(shown) != shown:
+                        _rewrite_document(lesson_dir, rename)
+                from rt.services.documents_service import request_documents
+                request_documents(lesson_dir)
+    except LessonBusy:
+        raise Conflict('lesson_busy', 'La lezione è in lavorazione.') from None
+    return _editor_image(lesson_id, entry)
+
+
 def _deletable(desc: dict) -> bool:
     """Le pagine dei materiali si tolgono togliendo la fonte: eliminarne la copia la farebbe tornare."""
     source = str(desc.get('source') or '')
@@ -374,7 +415,8 @@ def crop_image(lesson_id: int, lesson_dir: str, image_name: str, rect: list[floa
             from rt.core.captions import ALT_SEPARATOR, clean_caption
             root = orig.get('crop_root') or orig.get('crop_of') or orig_hash
             root_entry = descriptions.get(root, orig)
-            title = clean_caption(root_entry.get('slide_title'))
+            from rt.pipeline.image_captions import load_image_captions
+            title = load_image_captions(lesson_dir).get(root) or clean_caption(root_entry.get('slide_title'))
             if not title and ALT_SEPARATOR in str(root_entry.get('alt_text') or ''):
                 title = clean_caption(str(root_entry['alt_text']).rsplit(ALT_SEPARATOR, 1)[0])
             match = re.search(r':(\d+)$', str(root_entry.get('source') or '')) or \

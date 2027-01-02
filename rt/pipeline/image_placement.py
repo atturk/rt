@@ -122,7 +122,8 @@ def images_for_document(lesson_dir: str, outline: Any) -> DocumentImages:
     if not placement:
         return DocumentImages({}, False, {})
     from rt.pipeline.add_images import load_image_descriptions
-    descriptions = load_image_descriptions(lesson_dir)
+    from rt.pipeline.image_captions import with_captions
+    descriptions = with_captions(lesson_dir, load_image_descriptions(lesson_dir))
     macro_ids = {str(m.id) for m in getattr(outline, "macro_sections", [])}
     unit_ids = {str(u.id) for m in getattr(outline, "macro_sections", []) for u in getattr(m, "units", [])}
 
