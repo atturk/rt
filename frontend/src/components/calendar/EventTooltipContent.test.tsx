@@ -64,6 +64,9 @@ it.each(['seguire', 'seguita', 'nonseguita', 'saltare', 'annullata'])('mantiene 
 })
 it.each([0, 8])('mostra il progresso della lezione con %i unità', total => {
   const value = { ...event, lesson: { id: 1, path: '/lezione', titolo: 'Lezione', materia: 'Analisi', data: event.date, ora: '09:30', units_total: total, units_learned: 5, is_processing: false } }
-  render(<EventTooltipContent event={value} />)
+  const { rerender } = render(<EventTooltipContent event={{ ...value, status: 'seguita' }} />)
   expect(screen.getByText(total ? 'Seguita · 5/8 unità apprese' : 'Seguita · in rielaborazione', { exact: false })).toBeVisible()
+  // Con la pianificazione RT lascia «seguire» l'ora futura che ha già la lezione.
+  rerender(<EventTooltipContent event={{ ...value, status: 'seguire' }} />)
+  expect(screen.getByText(total ? 'In programma · 5/8 unità apprese' : 'In programma · in rielaborazione', { exact: false })).toBeVisible()
 })

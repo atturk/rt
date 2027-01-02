@@ -761,3 +761,55 @@ def test_week_view_includes_saturday_and_sunday(rt_db):
     assert all(len(row.days) == 7 for row in year)
     row = next(r for r in year if r.start_date == "2026-10-12")
     assert [e.materia for e in row.days[5].events] == ["Laboratorio"]
+
+
+def _planned_lesson(rt_db, root, day):
+    from rt.db.repositories import LessonRepository
+    from rt.db.session import session_scope
+    lesson_dir = root / f"[{day}] FISIOLOGIA - Rene"
+    lesson_dir.mkdir(parents=True)
+    (lesson_dir / "info.yaml").write_text(
+        f"data: '{day}'\nora: '09:30'\nmateria: 'FISIOLOGIA'\ntitolo: 'Rene'\n", encoding="utf-8")
+    with session_scope(rt_db) as s:
+        lesson = LessonRepository(s).get_or_create(str(lesson_dir))
+        lesson.data, lesson.materia = day, "FISIOLOGIA"
+        s.flush()
+        return lesson.id
+
+
+def _weekly_hour(rt_db, weekday):
+    calendar_service.create_template_entry(schemas.CalendarTemplateEntryCreate(
+        day_of_week=weekday, start_time="09:30", end_time="11:30", materia="FISIOLOGIA"), db=rt_db)
+
+
+@pytest.mark.parametrize("planning, offset, status, recorded", [
+    (False, 10, "seguita", 1), (True, 10, "seguire", 0), (True, -10, "seguita", 1)])
+def test_planned_hour_is_not_attended_yet(client, rt_db, tmp_path, planning, offset, status, recorded):
+    import datetime
+    day = datetime.date.today() + datetime.timedelta(days=offset)
+    _weekly_hour(rt_db, day.weekday())
+    _planned_lesson(rt_db, tmp_path / "lezioni", day.isoformat())
+    assert client.put("/api/v1/preferences/lessons.pianificazione", json=planning).status_code < 300
+    assert client.put("/api/v1/preferences/calendar.giorni", json=[0, 1, 2, 3, 4, 5, 6]).status_code < 300
+    event = calendar_service.get_day_view(day.isoformat(), db=rt_db).events[0]
+    assert (event.status, event.is_recorded) == (status, True)
+    assert calendar_service.get_week_view(day.isoformat(), db=rt_db).summary.recorded_count == recorded
+
+
+def test_moving_a_lesson_frees_the_hour_linked_by_hand(client, rt_db, tmp_path, monkeypatch):
+    root = tmp_path / "lezioni"
+    monkeypatch.setattr("rt.services.lesson_metadata_service.lessons_root", lambda: str(root))
+    _weekly_hour(rt_db, 0)
+    lesson_id = _planned_lesson(rt_db, root, "2026-10-12")
+    hour = lambda day: calendar_service.get_day_view(day, db=rt_db).events[0]
+    for day in ("2026-10-12", "2026-10-26"):
+        calendar_service.set_entry_state(schemas.CalendarEntryStateSet(
+            date=day, entry_key=hour(day).key, note="Aula 3"), db=rt_db)
+        calendar_service.link_lesson(schemas.CalendarLinkLessonRequest(
+            date=day, entry_key=hour(day).key, lesson_id=lesson_id), db=rt_db)
+    assert client.patch(f"/api/v1/lessons/{lesson_id}/metadata", json={"data": "2026-10-19"}).status_code == 200
+    old = hour("2026-10-12")
+    assert (old.lesson, old.status, old.note) == (None, "nonseguita", "Aula 3")
+    assert hour("2026-10-19").lesson.id == lesson_id
+    # Il collegamento voluto con un altro giorno resta.
+    assert hour("2026-10-26").lesson.id == lesson_id

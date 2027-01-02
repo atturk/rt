@@ -62,6 +62,9 @@ def _update_locked(lesson_id: int, lesson_dir: str, updates: Dict[str, Any]) -> 
             from rt.core.idempotency import PhaseStatus, check_phase_status, compute_source_fingerprint
             still_valid = [p for p in ("prepare", "outline")
                            if check_phase_status(lesson_dir, p)[0] == PhaseStatus.VALID]
+            if 'data' in changed and info.get('data'):
+                from rt.services.calendar_service import release_moved_lesson
+                release_moved_lesson(session, lesson_id, str(info['data']))
             info.update(changed)
             safe = lambda value: re.sub(r'\s+', ' ', re.sub(r'[/\\:*?"<>|]', ' ', value)).strip().rstrip('.')
             name = f"[{info.get('data') or '0000-00-00'}] {safe(info.get('materia') or 'MATERIA')} - {safe(info.get('titolo') or 'Lezione')}"

@@ -131,6 +131,8 @@ export function dayLabel(date: string, now = new Date()): string {
   const sameYear = d.getFullYear() === now.getFullYear()
   const text = d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) })
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+  if (date.startsWith(isoDay(tomorrow))) return `Domani · ${text}`
   if (date.startsWith(isoDay(now))) return `Oggi · ${text}`
   if (date.startsWith(isoDay(yesterday))) return `Ieri · ${text}`
   return capitalize(text)

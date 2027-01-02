@@ -74,7 +74,7 @@ Clic su un'ora per aprirla. In alto ci sono materia, giorno, orario e docente, p
 | **Da saltare** | Non ci andrai e non la recuperi. |
 | **Annullata** | Il docente non ha fatto lezione. |
 
-Se l'ora ha già una lezione, l'unico stato possibile è **Seguita**. **Note** aggiunge una nota all'ora: nella griglia la segnala un puntino sull'icona.
+Se l'ora ha già una lezione, lo stato è **Seguita** e non si cambia. Con **Abilita pianificazione**, nelle [impostazioni](#impostazioni-del-calendario), resta **Da seguire** finché l'ora non è passata. **Note** aggiunge una nota all'ora: nella griglia la segnala un puntino sull'icona.
 
 Sotto c'è la lezione collegata:
 
@@ -112,6 +112,7 @@ Nell'[elenco delle lezioni](/guida/lezioni) compare allora un triangolo arancion
 - **Giorni nel calendario**: un giorno nascosto tiene il suo orario e non conta nelle lezioni mancanti; riaccendendolo ricompare.
 - **Inizia alle** e **Finisce alle**: le ore mostrate nella vista **Settimana**. Una lezione fuori da queste ore si vede comunque.
 - **Docente** e **Ore annullate** si possono nascondere.
+- **Abilita pianificazione**: un'ora futura con la lezione è **In programma** e diventa **Seguita** quando passa. È la stessa impostazione di [Lezioni](/guida/lezioni#in-programma).
 
 ## Salvare o spostare l'orario
 

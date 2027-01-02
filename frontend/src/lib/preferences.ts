@@ -63,7 +63,7 @@ async function fetchPreferences(): Promise<Preferences> {
 }
 
 /** Il primo valore viene dalla copia locale; RT resta la fonte condivisa e autorevole. */
-export function usePreference<T>(name: string, fallback: T): [T, (value: T | undefined) => void] {
+export function usePreference<T>(name: string, fallback: T): [T, (value: T | undefined, options?: { onSuccess?: () => void }) => void] {
   const client = useQueryClient()
   const query = useQuery({ queryKey: PREFERENCES_KEY, queryFn: fetchPreferences, staleTime: 30_000 })
   const mutation = useMutation({

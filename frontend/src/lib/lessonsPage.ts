@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 
 import type { CalendarMissingLessons, CalendarToRecoverItem } from '@/api/calendar'
 import { lessonTitle, type Lesson } from './format'
-import { groupLessons, sortLessons, type LessonGroup } from './lessonView'
+import { groupLessons, isoDay, sortLessons, type LessonGroup } from './lessonView'
 import { usePreference } from './preferences'
 
 /**
@@ -180,8 +180,32 @@ export function useLessonRows(): [LessonRows, (patch: Partial<LessonRows>) => vo
   return [rows, patch => setSaved({ ...rows, ...patch }), () => setSaved(undefined)]
 }
 
+export const PLANNED_GROUP = 'in-programma'
+
+/** Da oggi in poi; le finite e l'esempio li esclude chi chiama. */
+export function isUpcoming(lesson: Lesson, now = new Date()): boolean {
+  return Boolean(lesson.data) && lesson.data.slice(0, 10) >= isoDay(now)
+}
+
+/** "Oggi", "Domani", "mar 12 gen": il giorno di una lezione in programma. */
+export function plannedDay(date: string, now = new Date()): string {
+  const day = date.slice(0, 10)
+  if (day === isoDay(now)) return 'Oggi'
+  if (day === isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1))) return 'Domani'
+  const d = parseIso(date)
+  return d ? `${d.toLocaleDateString('it-IT', { weekday: 'short' })} ${shortDate(date, now)}` : date
+}
+
 /** Gruppi della pagina: dentro ogni gruppo l'ordine scelto; i giorni seguono la direzione della data. L'eventuale gruppo fissato sta sempre in cima. */
-export function lessonsGroups(lessons: Lesson[], prefs: LessonsPrefs, now = new Date(), pinnedKey?: string): LessonGroup[] {
+export function lessonsGroups(lessons: Lesson[], prefs: LessonsPrefs, now = new Date(), pinnedKey?: string, planned?: (lesson: Lesson) => boolean): LessonGroup[] {
+  if (planned && prefs.group !== 'nessuno') {
+    const upcoming = lessons.filter(planned)
+    if (upcoming.length) {
+      const ids = new Set(upcoming.map(lesson => lesson.id))
+      return [{ key: PLANNED_GROUP, label: 'In programma', lessons: sortLessons(upcoming, 'data', 'asc') },
+        ...lessonsGroups(lessons.filter(lesson => !ids.has(lesson.id)), prefs, now, pinnedKey)]
+    }
+  }
   let sorted = sortLessons(lessons, 'data', prefs.sort === 'meno-recenti' ? 'asc' : 'desc')
   if (prefs.sort === 'titolo') sorted = sortLessons(lessons, 'titolo', 'asc')
   else if (prefs.sort === 'studio-recente') {
@@ -255,12 +279,14 @@ export function unitsText(lesson: Pick<Lesson, 'unit_count'>): string | null {
 }
 
 /** Sottotitolo grigio della riga: i soli campi non già detti dal raggruppamento. */
-export function lessonSubtitle(lesson: Lesson, group: LessonsGrouping, now = new Date()): string {
-  const date = lesson.data ? shortDate(lesson.data, now) : null
+export function lessonSubtitle(lesson: Lesson, group: LessonsGrouping, now = new Date(), planned = false): string {
+  const date = lesson.data ? (planned ? plannedDay : shortDate)(lesson.data, now) : null
   const subject = lesson.is_sample ? 'Esempio' : (lesson.materia ? subjectName(lesson.materia) : null)
   const teacher = lesson.is_sample ? null : (lesson.docente?.trim() || null)
   const fields =
-    group === 'data'
+    planned
+      ? [date, subject, teacher]
+      : group === 'data'
       ? [subject, teacher]
       : group === 'mese'
         ? [date, subject, teacher]
