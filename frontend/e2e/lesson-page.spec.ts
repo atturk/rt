@@ -158,6 +158,37 @@ test('menu contestuale: Domande su questa parte apre il pannello Domande sulle u
   await expect(panel.getByText(`Nuove domande su ${unit}`)).toBeVisible()
 })
 
+// Prima di scripts/table-editor.ts scrivere in una cella toglieva gli spazi e faceva perdere testo.
+test('tabelle: modificando una cella restano spazi, allineamento, formule e colonne', async ({ page }) => {
+  await loginViaLink(page)
+  const id = await lessonId(page, 'CHIRURGIA')
+  const original = await apiGet<{ markdown: string }>(page.request, `/lessons/${id}/document`)
+  const write = async (markdown: string) => {
+    const lease = await page.request.post(`/api/v1/lessons/${id}/document/lease`, { headers: authHeaders() })
+    expect(lease.ok()).toBeTruthy()
+    const { token } = await lease.json()
+    const save = await page.request.put(`/api/v1/lessons/${id}/document/draft`, { headers: authHeaders(), data: { markdown, lease_token: token } })
+    expect(save.ok(), await save.text()).toBeTruthy()
+    await page.request.delete(`/api/v1/lessons/${id}/document/lease?token=${encodeURIComponent(token)}`, { headers: authHeaders() })
+  }
+  const head = '| Nome | Formula | Note |\n| :--- | :---: | ---: |\n'
+  await write(`${original.markdown.trimEnd()}\n\n${head}| primo | $\\{a\\}$ e $|x|$ | fine |\n\nDopo la tabella.\n`)
+  await page.goto(`/lezioni/${id}`)
+  const cells = page.getByTestId('lesson-document').locator('.cm-atomic-table td .cm-atomic-table-cell-source')
+  await expect(cells).toHaveCount(3)
+  await cells.nth(0).click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' uno due', { delay: 20 })
+  await cells.nth(1).click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' ok tre', { delay: 20 })
+  await expect(cells.nth(0)).toHaveText('primo uno due')
+  await expect.poll(async () => (await apiGet<{ markdown: string }>(page.request, `/lessons/${id}/document`)).markdown, { timeout: 45_000 })
+    .toContain(`${head}| primo uno due | $\\{a\\}$ e $|x|$ ok tre | fine |\n\nDopo la tabella.`)
+  await page.goto('/lezioni')
+  await write(original.markdown)
+})
+
 // Come l'allineamento in settings.spec.ts si scrive su CHIRURGIA: la lezione di BIOCHIMICA la
 // esporta e reimporta new-lesson.spec.ts, che vuole il documento come l'ha scritto la pipeline.
 test('formule: il LaTeX si vede reso nell’editor e torna in chiaro con il cursore dentro', async ({ page }) => {

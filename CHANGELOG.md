@@ -14,7 +14,7 @@
 
 ### Modifiche
 - PDF e pagina della lezione: le tabelle sono disegnate come tabelle, non più come testo con le barre.
-- Editor della lezione: in una tabella una formula con le barre, come $|x|$, non divide più la cella; prima, modificando la tabella, l'ultima colonna si perdeva.
+- Editor della lezione: modificando una cella di una tabella non si perdono più gli spazi, l'allineamento delle colonne e le formule con le barre, come $|x|$, che facevano sparire l'ultima colonna.
 - Esportazione «Debug (senza media)» tolta dal menu: tornerà in Impostazioni › Avanzate.
 - Tempo di studio: con lo Studio aperto su due dispositivi lo stesso tempo conta una volta sola.
 - Stato delle unità e sessione di studio: cambiati su un dispositivo, si aggiornano subito anche sull'altro.

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 
-// Il pacchetto non espone questo file: qui si prova la correzione di scripts/table-math.ts
+// Il pacchetto non espone questo file: qui si prova la correzione di scripts/table-editor.ts
 import { serializeTable, splitRowCells } from '../../node_modules/@atomic-editor/editor/dist/table-widget.js'
 
 it.each([

@@ -6,7 +6,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
 import { excalidrawAlias, excalidrawForRt } from './scripts/excalidraw-rt.ts'
-import { tableMath } from './scripts/table-math.ts'
+import { tableEditor } from './scripts/table-editor.ts'
 
 // In sviluppo 'npm run dev' inoltra /api e /login a 'rt api' (127.0.0.1:8765): stessa
 // origine come in produzione, dove FastAPI serve la build.
@@ -48,11 +48,11 @@ async function demoSession(cookie: string | undefined): Promise<string[]> {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), excalidrawForRt(), tableMath(), process.env.RT_DEMO ? demoStates : null],
+  plugins: [react(), tailwindcss(), excalidrawForRt(), tableEditor(), process.env.RT_DEMO ? demoStates : null],
   resolve: {
     alias: [{ find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) }, ...excalidrawAlias],
   },
-  optimizeDeps: { rolldownOptions: { plugins: [excalidrawForRt(), tableMath()] } },
+  optimizeDeps: { rolldownOptions: { plugins: [excalidrawForRt(), tableEditor()] } },
   server: {
     fs: {
       allow: ['..'],
@@ -71,7 +71,7 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
     globals: true,
-    // Senza, i test userebbero l'editor senza la correzione di scripts/table-math.ts.
+    // Senza, i test userebbero l'editor senza la correzione di scripts/table-editor.ts.
     server: { deps: { inline: [/@atomic-editor\/editor/] } },
   },
 })
