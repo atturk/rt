@@ -1,5 +1,5 @@
 import { parseImageAlt, type ImageItem } from '@/components/images/imageUtils'
-import { stampUrl, type Stamp } from '@/api/stamps'
+import { darkStampUrl, stampUrl, type Stamp } from '@/api/stamps'
 import { withImageUrls } from '@/lib/images'
 
 /** Le immagini della lavagna seguono l'ordine del testo, comprese quelle fuori dalla striscia. */
@@ -19,7 +19,7 @@ export function studyImages(lessonId: number, html: string, attachments: string[
   }
   for (const stamp of stamps) {
     const src = stampUrl(lessonId, stamp)
-    if (!images.has(src)) images.set(src, { src, alt: 'Stampa della lavagna', docName: 'Stampa della lavagna' })
+    if (!images.has(src)) images.set(src, { src, darkSrc: darkStampUrl(lessonId, stamp), alt: 'Stampa della lavagna', docName: 'Stampa della lavagna' })
   }
   return [...images.values()]
 }

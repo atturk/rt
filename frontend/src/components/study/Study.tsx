@@ -475,6 +475,9 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
   const unitMedia = useMemo(() => unitBoardMedia(boardItems, unitId), [boardItems, unitId])
   const activeBoardLayout = boardAvailable && !floating ? boardLayout : null
   const mediaOpen = zenActive ? zenPrefs.mediaOpen : studyMediaOpen
+  // Con una tinta Irlen il foglio è chiaro anche nel tema scuro: le stampe restano chiare, come nel testo.
+  const tinted = zenActive && zenPrefs.irlen !== null
+  const viewerItems = useMemo(() => tinted ? boardItems.map((item) => ({ ...item, darkSrc: undefined })) : boardItems, [boardItems, tinted])
   // Un pannello laterale alla volta: aprendo le impostazioni si chiude la chat, e viceversa.
   const [settingsOpen, setSettingsOpen] = useState(false)
   const toggleSettings = useCallback((open: boolean) => { setSettingsOpen(open); if (open) setChatOpen(false) }, [])
@@ -538,7 +541,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
     if (index < 0) return
     window.dispatchEvent(new CustomEvent('rt-image-viewer-open', {
       cancelable: true,
-      detail: { images: boardItems, index },
+      detail: { images: viewerItems, index },
     }))
   }
   useEffect(() => {
@@ -1337,7 +1340,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
           boardLayout={activeBoardLayout}
           board={activeBoardLayout && <StudyBoard
             lessonId={lesson!.id}
-            unitItems={boardItems}
+            unitItems={viewerItems}
             elements={generated}
             units={enrichment.data?.units}
             selected={chosenMedia}

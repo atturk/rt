@@ -1,6 +1,8 @@
 export type ImageItem = {
   id?: string
   src: string
+  /** Da mostrare nel tema scuro; l'immagine resta quella di `src`. */
+  darkSrc?: string
   alt: string
   text?: string
   caption?: string

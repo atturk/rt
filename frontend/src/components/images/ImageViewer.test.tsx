@@ -1,10 +1,15 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render as renderPlain, screen } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { ImageViewer } from './ImageViewer'
 import type { ImageItem } from './imageUtils'
 import { copyImageToClipboard } from '@/lib/copyImage'
 
 vi.mock('@/lib/copyImage', () => ({ copyImageToClipboard: vi.fn(() => Promise.resolve()) }))
+
+/** Il tema è una preferenza che si legge da RT. */
+const render = (ui: ReactElement) => renderPlain(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { enabled: false } } })}>{ui}</QueryClientProvider>)
 
 describe('ImageViewer', () => {
   const images: ImageItem[] = [
@@ -32,6 +37,26 @@ describe('ImageViewer', () => {
     expect(copy).toHaveBeenCalledTimes(1)
     window.getSelection()?.removeAllRanges()
     text.remove()
+  })
+
+  it('tema scuro: mostra e copia la versione scura, e se manca torna a quella chiara', async () => {
+    localStorage.setItem('rt-pref:theme', '"scuro"')
+    const copy = vi.mocked(copyImageToClipboard)
+    copy.mockClear()
+    render(<ImageViewer />)
+    act(() => {
+      window.dispatchEvent(new CustomEvent('rt-image-viewer-open', { detail: { images: [{ src: '/chiara.png', darkSrc: '/scura.png', alt: 'Stampa', docName: 'Stampa' }, images[0]], index: 0 } }))
+    })
+    const shown = () => document.querySelector('.rt-viewer-slide')!
+    expect(shown()).toHaveAttribute('src', '/scura.png')
+    await act(async () => { fireEvent.keyDown(window, { key: 'c', ctrlKey: true }) })
+    expect(copy).toHaveBeenCalledWith('/scura.png')
+    fireEvent.error(shown())
+    expect(shown()).toHaveAttribute('src', '/chiara.png')
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(shown()).toHaveAttribute('src', '/img1.png')
+    localStorage.removeItem('rt-pref:theme')
+    document.documentElement.classList.remove('dark')
   })
 
   it('si apre con l’evento rt-image-viewer-open e mostra didascalia e contatore', () => {

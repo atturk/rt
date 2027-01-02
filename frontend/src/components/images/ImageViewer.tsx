@@ -19,11 +19,13 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type SetStateAction,
+  type SyntheticEvent,
   type TouchEvent,
 } from 'react'
 import { useEnrichmentView } from '@/components/lesson/enrichmentView'
 import { IconButton } from '@/components/ui/icon-button'
 import { copyImageToClipboard } from '@/lib/copyImage'
+import { useTheme } from '@/lib/theme'
 import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { OPEN_STUDY_BOARD, type BoardLayout, type ImageItem } from './imageUtils'
@@ -35,6 +37,11 @@ const MINIMAP_W = 180
 const MINIMAP_H = 96
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform)
+
+/** Versione scura che non si legge: resta quella chiara. */
+const showLight = (src: string) => ({ currentTarget }: SyntheticEvent<HTMLImageElement>) => {
+  if (currentTarget.getAttribute('src') !== src) currentTarget.src = src
+}
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
@@ -78,6 +85,8 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
   const minimapDragRef = useRef<number | null>(null)
 
   const current = state && state.images.length > 0 ? state.images[state.index] : null
+  const [theme] = useTheme()
+  const shown = (image: ImageItem) => (theme === 'dark' && image.darkSrc) || image.src
   const src = current?.src
   const imgView = savedView && savedView.src === src ? savedView.view : FITTED_VIEW
   const setImgView = useCallback((update: SetStateAction<ImageView>) => {
@@ -241,7 +250,7 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
       const mod = IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
       if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c') {
         // Degli interattivi si copia la loro istantanea.
-        const src = current?.interactiveUrl ? current.snapshotUrl : current?.src
+        const src = current?.interactiveUrl ? current.snapshotUrl : imgRef.current?.getAttribute('src') ?? current?.src
         if (editing || window.getSelection()?.toString().trim() || !src) return
         e.preventDefault()
         copyImageToClipboard(src).then(() => setCopied('ok'), () => setCopied('error'))
@@ -552,7 +561,8 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
         ) : current?.src ? (
           <img
             ref={imgRef}
-            src={current.src}
+            src={shown(current)}
+            onError={current.darkSrc ? showLight(current.src) : undefined}
             alt={current.alt}
             draggable={false}
             onPointerDown={onImagePointerDown}
@@ -637,7 +647,7 @@ export function ImageViewer({ pane }: { pane?: ViewerPane } = {}) {
                   aria-label={pageLabel}
                   onClick={() => setIndex(idx)}
                 >
-                  {img.src && <img src={img.src} alt={img.alt} loading="lazy" />}
+                  {img.src && <img src={shown(img)} alt={img.alt} loading="lazy" onError={img.darkSrc ? showLight(img.src) : undefined} />}
                 </button>
               )
             })}

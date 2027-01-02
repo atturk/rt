@@ -312,3 +312,24 @@ test('la stampa di una foto rimpicciolita tiene le sue scritte leggibili', async
   const bytes = await page.evaluate(async (src) => (await (await fetch(src)).blob()).size, (await image.getAttribute('src'))!)
   expect(bytes).toBeLessThan(6_000_000)
 })
+
+test('il visore mostra la stampa chiara o scura come nel testo', async ({ page }) => {
+  await openFloating(page)
+  await scribble(page)
+  await page.getByTestId('float-stamp').click()
+  await expect(page.locator('.rt-stamp')).toHaveCount(1)
+  await page.getByTestId('float-close').click()
+  const slide = page.locator('.rt-viewer-slide')
+  const corner = () => slide.evaluate(async (img: HTMLImageElement) => {
+    await img.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    canvas.getContext('2d')!.drawImage(img, 0, 0, 20, 20, 0, 0, 1, 1)
+    return canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data[0]
+  })
+  await page.locator('.rt-stamp-image').click()
+  await expect.poll(corner).toBeGreaterThan(240)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect.poll(corner).toBeLessThan(40)
+  await page.screenshot({ path: 'test-results/visore-scuro.png' })
+})
