@@ -118,7 +118,7 @@ describe('pagina Lezioni', () => {
     expect(groupElements[1].getAttribute('style')).toContain('var(--group-2)')
   })
 
-  it('selezione: la casella del gruppo prende tutto il gruppo, la barra scarica Markdown e zip', () => {
+  it('selezione: la casella del gruppo prende tutto il gruppo, la barra porta all\'esportazione', () => {
     renderDashboard()
     fireEvent.click(screen.getByRole('button', { name: 'Seleziona' }))
     const [today] = screen.getAllByTestId('lesson-group')
@@ -127,9 +127,7 @@ describe('pagina Lezioni', () => {
     expect(within(row(2)).getByRole('checkbox')).toBeChecked()
     const bar = screen.getByTestId('selection-bar')
     expect(within(bar).getByTestId('selection-count')).toHaveTextContent('2 selezionate')
-    // Esporta PDF solo delle lezioni con il documento finale; .rt di tutte.
-    expect(within(bar).getByRole('button', { name: 'Esporta PDF' })).not.toHaveAttribute('aria-disabled')
-    expect(within(bar).getByRole('button', { name: 'Esporta lezioni (.rt)' })).not.toHaveAttribute('aria-disabled')
+    expect(within(bar).getByRole('link', { name: 'Esporta' })).toHaveAttribute('href', '/esporta?lezioni=1,2')
     // Recall sulla selezione: solo le lezioni con la rielaborazione
     expect(within(bar).getByRole('link', { name: 'Ripasso sulle lezioni selezionate' })).toHaveAttribute('href', '/domande?lezioni=1')
 

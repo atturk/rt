@@ -130,16 +130,12 @@ for (const theme of ['light', 'dark'] as const) {
       await expectNoViolations(page, name)
       if (wizard) await page.unroute(/^https?:\/\//, blockExternalRequests)
     }
-    // Pagina della lezione (design 4.2): pannello Dettagli, menu Esporta, menu contestuale e Genera.
+    // Pagina della lezione (design 4.2): pannello Dettagli, menu contestuale e Genera.
     const done = await lessonId(page, 'BIOCHIMICA')
     await page.goto(`/lezioni/${done}`)
     await page.getByTestId('lesson-actions').getByRole('button', { name: 'Dettagli' }).click()
     await expect(page.getByTestId('lesson-details')).toBeVisible()
     await expectNoViolations(page, 'pannello Dettagli')
-    await page.keyboard.press('Escape')
-    await page.getByTestId('lesson-actions').getByRole('button', { name: 'Esporta' }).click()
-    await expect(page.getByRole('menu', { name: 'Esporta' })).toBeVisible()
-    await expectNoViolations(page, 'menu Esporta')
     await page.keyboard.press('Escape')
     await page.getByTestId('lesson-document').locator('[data-unit-id]').first().click({ button: 'right' })
     await expect(page.getByTestId('document-menu')).toBeVisible()

@@ -57,6 +57,8 @@ async function fetchPreferences(): Promise<Preferences> {
     }
   }
   try { localStorage.removeItem(MIGRATIONS) } catch { /* Copia facoltativa. */ }
+  // Una lettura in mezzo al movimento di un cursore non deve riportarlo al valore di prima.
+  for (const [name, { value }] of pendingSaves) values[name] = value
   return values
 }
 
@@ -104,7 +106,8 @@ export function usePreference<T>(name: string, fallback: T): [T, (value: T | und
   return [value, mutation.mutate]
 }
 
-const pendingSaves = new Map<string, ReturnType<typeof setTimeout>>()
+/** Cursori mossi da un attimo: il valore nuovo non è ancora partito verso RT. */
+const pendingSaves = new Map<string, { timer: ReturnType<typeof setTimeout>; value: unknown }>()
 
 /** Come usePreference per i cursori: il valore si vede subito, a RT arriva quando ci si ferma. */
 export function useSliderPreference<T>(name: string, fallback: T): [T, (value: T) => void] {
@@ -113,7 +116,7 @@ export function useSliderPreference<T>(name: string, fallback: T): [T, (value: T
   return [value, (next) => {
     client.setQueryData<Preferences>(PREFERENCES_KEY, old => ({ ...old, [name]: next }))
     cachePreference(name, next)
-    clearTimeout(pendingSaves.get(name))
-    pendingSaves.set(name, setTimeout(() => { pendingSaves.delete(name); save(next) }, 300))
+    clearTimeout(pendingSaves.get(name)?.timer)
+    pendingSaves.set(name, { value: next, timer: setTimeout(() => { pendingSaves.delete(name); save(next) }, 300) })
   }]
 }

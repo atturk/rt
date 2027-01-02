@@ -267,3 +267,55 @@ def test_delete_export_stays_inside_its_folder(api_client, workspace, rt_db):
     for bad in ("%2E%2E", "%2E"):
         api_client.delete(f"/api/v1/lesson-exports/{bad}")
     assert len(os.listdir(exports_root())) == 1
+
+
+def _pdf(title: str, pages: int = 1) -> bytes:
+    import pymupdf
+    document = pymupdf.open()
+    for _ in range(pages):
+        document.new_page()
+    document.set_metadata({"title": title})
+    return document.tobytes()
+
+
+def test_export_pdf_merged_with_bookmarks_or_with_defaults(api_client, workspace, rt_db, monkeypatch):
+    import pymupdf
+
+    from rt.services import api_jobs
+    calls = []
+    monkeypatch.setattr(api_jobs, "_PDF_RENDERER", lambda lid, port, **options: calls.append(options) or _pdf(f"Lezione {lid}", 2))
+    run_mock_pipeline(make_lesson(workspace), with_review=False)
+    run_mock_pipeline(make_lesson(workspace, name="seconda lezione"), with_review=False)
+    ids = [lesson["id"] for lesson in api_client.get("/api/v1/lessons").json()]
+
+    def export(**options):
+        job_id = api_client.post("/api/v1/lesson-exports", json={"ids": ids, "format": "pdf", "name": "Esame", **options}).json()["job_id"]
+        Worker(DbJobQueue(rt_db)).run_once()
+        result = api_client.get(f"/api/v1/jobs/{job_id}").json()["result"]
+        assert result["included"] == 2
+        return job_id, result["files"]
+
+    job_id, files = export(merge=True)
+    assert files == ["Esame.pdf"]
+    response = api_client.get(f"/api/v1/lesson-exports/{job_id}/files/Esame.pdf")
+    with pymupdf.open(stream=response.content, filetype="pdf") as merged:
+        assert merged.page_count == 4
+        assert [(title, page) for _, title, page in merged.get_toc()] == [(f"Lezione {ids[0]}", 1), (f"Lezione {ids[1]}", 3)]
+    assert calls == [{}, {}]
+
+    calls.clear()
+    _, files = export(defaults=True)
+    assert len(files) == 2
+    assert calls == [{"defaults": True}, {"defaults": True}]
+
+
+def test_export_markdown_keeps_one_file_per_lesson(api_client, workspace, rt_db):
+    run_mock_pipeline(make_lesson(workspace), with_review=False)
+    run_mock_pipeline(make_lesson(workspace, name="seconda lezione"), with_review=False)
+    ids = [lesson["id"] for lesson in api_client.get("/api/v1/lessons").json()]
+    job_id = api_client.post("/api/v1/lesson-exports", json={"ids": ids, "format": "markdown", "name": "Esame"}).json()["job_id"]
+    Worker(DbJobQueue(rt_db)).run_once()
+    files = api_client.get(f"/api/v1/lesson-exports/{job_id}/files").json()
+    assert len(files) == 2 and all(f["name"].endswith(".md") for f in files)
+    response = api_client.get(f"/api/v1/lesson-exports/{job_id}/files/{files[0]['name']}")
+    assert response.headers["content-type"].startswith("text/markdown")

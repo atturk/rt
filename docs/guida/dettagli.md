@@ -132,7 +132,7 @@ L'ultima lavorazione della lezione. **ultimi 5** apre l'elenco, con **Annulla** 
 **Elimina la lezione…**, poi scrivi `confermo`.
 
 > [!WARNING]
-> L'eliminazione cancella la lezione e tutti i suoi file, e non si annulla. Se ti serve ancora, prima usa **Esporta › Lezione (.rt)**.
+> L'eliminazione cancella la lezione e tutti i suoi file, e non si annulla. Se ti serve ancora, prima usa **Esporta › Lezione .rt**.
 
 ## Aggiungere slide a una lezione già fatta
 

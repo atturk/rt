@@ -163,17 +163,22 @@ test('selezione per gruppo: recall sulle lezioni scelte e scaricamento zip', asy
   await page.setViewportSize({ width: 1280, height: 800 })
 
   // L'export è un job: avanzamento nella barra, poi a job finito compare il bottone Salva.
-  await bar.getByRole('button', { name: 'Esporta lezioni (.rt)' }).click()
-  const check = page.getByRole('menuitemcheckbox', { name: 'Includi lo stato di studio' })
+  const other = lessons.find((l) => l.materia !== 'BIOCHIMICA')!
+  await page.locator(`[data-testid=lesson-row][data-lesson-id="${other.id}"]`).getByRole('checkbox').check()
+  await bar.getByRole('link', { name: 'Esporta' }).click()
+  await page.getByRole('radio', { name: 'Lezione .rt' }).click()
+  const check = page.getByRole('switch', { name: 'Includi lo stato di studio' })
   await expect(check).toHaveAttribute('aria-checked', 'true')
   await check.click()
   await expect.poll(async () => (await apiGet<Record<string, unknown>>(page.request, '/preferences'))['export.study']).toBe(false)
   const exportRequest = page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/api/v1/lesson-exports'))
-  await page.getByRole('menuitem', { name: 'Esporta lezioni (.rt)', exact: true }).click()
+  await page.getByRole('button', { name: 'Esporta le lezioni' }).click()
   expect((await exportRequest).postDataJSON().study).toBe(false)
   const file = await saveFromPopup(page)
   expect(file.suggestedFilename()).toMatch(/\.zip$/)
 
+  await page.getByRole('button', { name: 'Indietro' }).click()
+  await page.getByRole('button', { name: 'Seleziona' }).click()
   await bar.getByRole('button', { name: 'Annulla' }).click()
   await expect(bar).toBeHidden()
   await expect(page.getByRole('checkbox')).toHaveCount(0)
@@ -230,12 +235,6 @@ test('selezione: Elimina le lezioni selezionate con la conferma scritta; il Mark
   await row(first).getByRole('checkbox').check()
   await row(second).getByRole('checkbox').check()
   const bar = page.getByTestId('selection-bar')
-
-  // Senza documento finale il PDF in blocco non c'è: il suggerimento dice perché.
-  const markdown = bar.getByRole('button', { name: 'Esporta PDF' })
-  await expect(markdown).toHaveAttribute('aria-disabled', 'true')
-  await markdown.hover()
-  await expect(page.getByRole('tooltip').filter({ hasText: 'documento finale' })).toBeVisible()
 
   await bar.getByRole('button', { name: 'Elimina le lezioni selezionate' }).click()
   const dialog = page.getByRole('dialog', { name: 'Eliminare le 2 lezioni selezionate?' })

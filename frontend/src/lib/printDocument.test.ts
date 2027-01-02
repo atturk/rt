@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildPrintCaption, shortDocName, transformPrintDom, waitForImagesLoaded } from './printDocument'
+import { PDF_DEFAULTS, printCss } from './pdfOptions'
+import { buildPrintCaption, findBlock, layoutPrintDocument, shortDocName, transformPrintDom, waitForImagesLoaded } from './printDocument'
 
 describe('shortDocName', () => {
   it('toglie estensione, sostituisce _ e - con spazio, compatta e taglia a 40 caratteri', () => {
@@ -160,4 +161,52 @@ it('PDF: il timecode non interrompe la griglia e la larghezza nel testo resta in
   transformPrintDom(root)
   expect(root.querySelectorAll('.pdf-image-grid .pdf-image-card')).toHaveLength(2)
   expect(root.querySelector('p img[width]')).toHaveAttribute('width', '320')
+})
+
+describe('scelte dell\'anteprima', () => {
+  const base = document.createElement('div')
+  base.innerHTML = '<h2>Uno</h2><p><img src="/m/a.png?max=1600" alt=""></p><p><img src="/m/b.png" alt=""></p><p>Primo</p><h2>Due</h2><p>Secondo</p>'
+  const layout = (images = {}, options = {}, mark = false) => {
+    const root = document.createElement('div')
+    return { root, result: layoutPrintDocument(base, root, { ...PDF_DEFAULTS, ...options }, images, mark) }
+  }
+
+  it('senza scelte impagina come sempre', () => {
+    const plain = base.cloneNode(true) as HTMLElement
+    transformPrintDom(plain)
+    const { root, result } = layout()
+    root.querySelectorAll('img').forEach((img) => img.removeAttribute('data-pdf-image'))
+    expect(root.innerHTML).toBe(plain.innerHTML)
+    expect(result.images.map((i) => i.key)).toEqual(['a.png', 'b.png'])
+    expect(result.count).toBe(6)
+  })
+
+  it('sposta un\'immagine davanti a un blocco e ne toglie un\'altra', () => {
+    const { root } = layout({ 'a.png': { side: 'left', width: 30, before: { i: 5, t: 'Secondo' } }, 'b.png': { side: 'center', width: 50, off: true } })
+    const figure = root.querySelector<HTMLElement>('.pdf-placed')!
+    expect(figure.nextElementSibling).toHaveTextContent('Secondo')
+    expect(figure.dataset.side).toBe('left')
+    expect(figure.style.width).toBe('30%')
+    expect(root.querySelectorAll('img')).toHaveLength(1)
+    expect(root.querySelector('.pdf-image-grid')).toBeNull()
+  })
+
+  it('senza immagini non ne resta nessuna; ogni sezione dopo la prima va a pagina nuova', () => {
+    const { root } = layout({}, { images: false, section_break: true })
+    expect(root.querySelector('img')).toBeNull()
+    expect(Array.from(root.querySelectorAll('h2')).map((h) => h.className)).toEqual(['', 'print-section-break'])
+  })
+
+  it('ritrova il blocco dal testo anche se il documento è cambiato', () => {
+    expect(findBlock(['x', 'A', 'B', 'A'], { i: 2, t: 'A' })).toBe(1)
+    expect(findBlock(['x'], { i: 2, t: 'A' })).toBeNull()
+    expect(findBlock(['x'], { i: 9, t: '' })).toBe(1)
+  })
+
+  it('margini, dimensione e didascalie arrivano nel foglio di stile', () => {
+    const css = printCss({ ...PDF_DEFAULTS, margin_left: 40, size: 21, captions: false })
+    expect(css).toContain('margin: 20mm 18mm 18mm 40mm')
+    expect(css).toContain('font-size: 38pt')
+    expect(css).toMatch(/pdf-image-caption \{[^}]*display: none/)
+  })
 })

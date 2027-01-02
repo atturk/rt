@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, type Page } from '@playwright/test'
 
-import { test, apiGet, authHeaders, exportItem, saveFromPopup, loginViaLink, openLessonDetails, lessonJobs, runPhase } from './support'
+import { test, apiGet, authHeaders, exportLesson, saveFromPopup, loginViaLink, openLessonDetails, lessonJobs, runPhase } from './support'
 
 type Lesson = { id: number; materia: string }
 type PhaseReport = { phases: { phase: string; status: string; reason: string }[] }
@@ -36,31 +36,28 @@ test('la vista lezione mostra documento, fasi, validazioni, costi e download', a
   await page.getByTestId('details-panel').getByRole('button', { name: /^dettaglio/ }).click()
   await expect(page.getByTestId('cost-panel')).toContainText('Scaletta')
 
-  await (await exportItem(page, 'Markdown')).click()
-  expect((await saveFromPopup(page)).suggestedFilename()).toMatch(/\.md$/)
+  expect((await exportLesson(page, 'Markdown')).suggestedFilename()).toMatch(/\.md$/)
 })
 
-test('dall\'elenco si scaricano i Markdown finali senza aprire la lezione (barra della selezione)', async ({ page }) => {
+test('dall\'elenco si esportano più lezioni (barra della selezione)', async ({ page }) => {
   await loginViaLink(page)
   const lessons = await apiGet<(Lesson & { phases: Record<string, string> })[]>(page.request, '/lessons')
   const built = lessons.find((l) => l.phases.build === 'VALID')!
-  const notBuilt = lessons.find((l) => l.phases.build !== 'VALID')!
+  const notBuilt = lessons.find((l) => l.phases.rewrite !== 'VALID')!
   await page.goto('/')
   const row = (id: number) => page.locator(`[data-testid=lesson-row][data-lesson-id="${id}"]`)
   await page.getByRole('button', { name: 'Seleziona' }).click()
   const bar = page.getByTestId('selection-bar')
-  // Senza documento finale il PDF non c'è: il pulsante resta, non disponibile.
-  await row(notBuilt.id).getByRole('checkbox').check()
-  await expect(bar.getByRole('button', { name: 'Esporta PDF' })).toHaveAttribute('aria-disabled', 'true')
-  await row(notBuilt.id).getByRole('checkbox').uncheck()
-
   await row(built.id).getByRole('checkbox').check()
-  await bar.getByRole('button', { name: 'Esporta lezioni (.rt)' }).click()
-  await page.getByRole('menuitem', { name: 'Esporta lezioni (.rt)', exact: true }).click()
+  await row(notBuilt.id).getByRole('checkbox').check()
+  await bar.getByRole('link', { name: 'Esporta' }).click()
+  await page.getByRole('radio', { name: 'Lezione .rt' }).click()
+  await page.getByRole('button', { name: 'Esporta le lezioni' }).click()
   // Nel browser più lezioni si salvano in un solo zip (job export_lessons, poi Salva nel riquadro).
   const file = await saveFromPopup(page)
   expect(file.suggestedFilename()).toMatch(/\.zip$/)
   expect(readFileSync((await file.path())!).subarray(0, 2).toString()).toBe('PK')
+  await page.getByRole('button', { name: 'Indietro' }).click()
   await expect(page).toHaveURL(/\/$/)
 })
 
@@ -107,17 +104,15 @@ test('esportazione: Markdown finale e zip completo uguali a quelli dell\'API', a
   const id = await lessonId(page, 'BIOCHIMICA')
   await page.goto(`/lezioni/${id}`)
 
-  await (await exportItem(page, 'Markdown')).click()
-  let download = saveFromPopup(page)
-  const markdown = readFileSync((await (await download).path())!, 'utf-8')
+  const markdown = readFileSync((await (await exportLesson(page, 'Markdown')).path())!, 'utf-8')
   const fromApi = await page.request.get(`/api/v1/lessons/${id}/export?format=markdown`, { headers: authHeaders() })
   expect(markdown).toBe(await fromApi.text())
   expect(markdown).toContain('# ')
 
-  await (await exportItem(page, /^Lezione/)).click()
-  download = saveFromPopup(page)
-  const zip = readFileSync((await (await download).path())!)
-  expect((await download).suggestedFilename()).toMatch(/\.rt$/)
+  await page.goto(`/lezioni/${id}`)
+  const download = await exportLesson(page, 'Lezione .rt')
+  const zip = readFileSync((await download.path())!)
+  expect(download.suggestedFilename()).toMatch(/\.rt$/)
   expect(zip.subarray(0, 2).toString()).toBe('PK')
   expect(zip.includes(Buffer.from('info.yaml'))).toBeTruthy()
 })
@@ -169,22 +164,8 @@ test('intestazione: Domande, Studio, Arricchimento, Verifica, Dettagli ed Esport
   await expect(actions.getByRole('button', { name: 'Studio' })).toHaveAttribute('aria-disabled', 'true')
   await actions.getByRole('button', { name: 'Studio' }).hover()
   await expect(page.getByRole('tooltip')).toContainText(/rielaborazione/)
-  await actions.getByRole('button', { name: 'Esporta' }).click()
-  const menu = page.getByRole('menu', { name: 'Esporta' })
-  await expect(menu.getByRole('menuitem', { name: /^Markdown/ })).toBeVisible()
-  await expect(menu.getByRole('menuitem', { name: /^PDF/ })).toBeVisible()
-  await expect(menu.getByRole('menuitem', { name: /^Lezione \(\.rt\)/ })).toBeVisible()
-  await expect(menu.getByRole('menuitem', { name: /^Solo le fonti \(zip\)/ })).toBeVisible()
-  // Le fonti si scaricano anche prima della rielaborazione
-  await expect(menu.getByRole('menuitem', { name: /^Solo le fonti/ })).not.toHaveAttribute('aria-disabled', 'true')
-  for (const item of (await menu.getByRole('menuitem').all()).slice(0, 3)) {
-    await expect(item).toHaveAttribute('aria-disabled', 'true')
-    await expect(item).not.toHaveAttribute('title')
-    await item.hover()
-    await expect(page.getByRole('tooltip')).toContainText(/rielaborazione/)
-  }
-  await page.keyboard.press('Escape')
-  await expect(menu).toBeHidden()
+  // Le fonti e il .rt si esportano anche prima della rielaborazione; il PDF offre di completare la lezione.
+  await expect(actions.getByRole('link', { name: 'Esporta' })).toHaveAttribute('href', `/esporta?lezioni=${setupOnly}`)
 
   // Dettagli e Verifica aprono il pannello laterale; Esc lo chiude
   await actions.getByRole('button', { name: 'Dettagli' }).click()
@@ -207,10 +188,10 @@ test('intestazione: Domande, Studio, Arricchimento, Verifica, Dettagli ed Esport
   await page.goto(`/lezioni/${reviewed}`)
   await expect(page.getByTestId('lesson-meta')).toContainText(/unità · /)
   await expect(page.getByTestId('document-preview-note')).toHaveCount(0)
-  await (await exportItem(page, 'Markdown')).click()
-  const download = await saveFromPopup(page)
+  const download = await exportLesson(page, 'Markdown')
   expect(download.suggestedFilename()).not.toMatch(/\(anteprima\)\.md$/)
   await expect(page.getByRole('button', { name: 'Salva', exact: true })).toBeHidden()
+  await page.goto(`/lezioni/${reviewed}`)
 
   // Domande apre il pannello (riempito nel giro 2, G5).
   await actions.getByRole('button', { name: 'Domande' }).click()

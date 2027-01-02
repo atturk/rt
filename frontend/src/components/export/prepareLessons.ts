@@ -13,6 +13,9 @@ export const onlyBuild = (lesson: Lesson) => lesson.phases.rewrite === 'VALID'
 export const COST_HINT = 'Fa le fasi che mancano con i tuoi modelli: può avere un costo.'
 export const actionLabel = (lesson: Lesson) => (onlyBuild(lesson) ? 'Crea il documento finale' : 'Completa la lezione')
 
+/** Ferma finché non si decide (scaletta, limite di spesa): si risponde dalla pagina della lezione. */
+export const needsDecision = (job?: { state: string }) => job?.state === 'waiting_for_decision'
+
 /** Porta le lezioni al documento finale: solo la fase Documento dove basta, altrimenti quelle che mancano. */
 export function usePrepareLessons() {
   const client = useQueryClient()
@@ -20,7 +23,7 @@ export function usePrepareLessons() {
   const queued = useJobs({ state: 'queued', limit: 500 })
   const waiting = useJobs({ state: 'waiting_for_decision', limit: 500 })
   const failed = useJobs({ state: 'failed', limit: 100 })
-  const active = [...running.data ?? [], ...queued.data ?? [], ...waiting.data ?? []].filter((job) => job.type !== 'documents' && isActiveJob(job.state))
+  const active = [...running.data ?? [], ...queued.data ?? [], ...waiting.data ?? []].filter((job) => job.type !== 'documents' && (isActiveJob(job.state) || needsDecision(job)))
   const mutation = useMutation({
     mutationFn: async (lessons: Lesson[]) => {
       for (const lesson of lessons.filter(onlyBuild)) {

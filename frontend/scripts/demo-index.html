@@ -40,6 +40,11 @@
         ['Immagini da collocare', `${full}?panel=classificatore`], ['Dettagli', `${full}?panel=dettagli`],
         ['Segnalazioni da decidere', `/lezioni/${find('DEMO VERIFICA')}?panel=verifica`], ['Stampa', `${full}/stampa`],
       ],
+      'Esportazione': [
+        ['Una lezione', `/esporta?lezioni=${find('DEMO COMPLETA')}`],
+        ['Più lezioni, anche senza documento finale', `/esporta?lezioni=${byId.map((lesson) => lesson.id).join(',')}`],
+        ['Lezione .rt', `/esporta?lezioni=${find('DEMO COMPLETA')}&tipo=zip`],
+      ],
       'Studio': [
         ['Studio', study], ['Lezione con previsioni, tempi e sessione aperta', `/studio/lezione/${studied}`],
         ['Lavagna', `/lavagna/${find('DEMO COMPLETA')}`], ['Lavagna vuota', `/lavagna/${studied}`],

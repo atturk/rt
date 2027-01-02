@@ -14,16 +14,17 @@ const MARGIN_FIELDS = [['margin_top', 'Sopra'], ['margin_bottom', 'Sotto'], ['ma
 /** Un margine in millimetri: si applica appena il numero è valido, altrimenti torna com'era uscendo. */
 function MarginField({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
-  const text = draft ?? String(value)
-  const valid = Number(text) >= PDF_MARGIN_MIN && Number(text) <= PDF_MARGIN_MAX
+  const inRange = (text: string) => text !== '' && Number(text) >= PDF_MARGIN_MIN && Number(text) <= PDF_MARGIN_MAX
+  // Il margine può cambiare anche dal foglio o con «Ripristina» mentre il campo ha ancora il cursore.
+  const text = draft !== null && (!inRange(draft) || Number(draft) === value) ? draft : String(value)
+  const valid = inRange(text)
   return (
     <label className="flex items-center justify-between gap-2 text-meta text-muted-foreground">
       {label}
       <CountInput value={text} invalid={!valid} aria-label={`Margine ${label.toLowerCase()} in millimetri`} className="h-8 w-16 text-right text-body text-foreground"
         onChange={(next) => {
           setDraft(next)
-          const number = Number(next)
-          if (next && number >= PDF_MARGIN_MIN && number <= PDF_MARGIN_MAX) onChange(number)
+          if (inRange(next)) onChange(Number(next))
         }} onBlur={() => setDraft(null)} />
     </label>
   )

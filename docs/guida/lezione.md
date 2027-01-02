@@ -13,7 +13,7 @@ Qui leggi, ascolti e correggi una lezione. Ci arrivi con un clic su una lezione 
 | :icona-image: **Arricchimento** | A | Grafici, infografiche e immagini della lezione ([Arricchimento](/guida/arricchimento)) |
 | :icona-shield-check: **Verifica** | V | Il controllo del testo sulle fonti ([Verifica](/guida/verifica)) |
 | :icona-info: **Dettagli** | I | Fonti, dati della lezione, fasi e costi ([Dettagli](/guida/dettagli)) |
-| :icona-download: **Esporta** | | Il menu per salvare la lezione in un file |
+| :icona-download: **Esporta** | | La schermata per salvare la lezione in un file ([Esporta](#esporta)) |
 
 I tasti non valgono mentre scrivi nel testo o in un campo.
 
@@ -21,18 +21,34 @@ Un pallino arancione su **Dettagli** vuol dire che ci sono fonti non ancora usat
 
 ## Esporta
 
-| Voce | Cosa ottieni |
+:icona-download: apre la schermata di esportazione. In alto scegli il tipo di file:
+
+| Tipo | Cosa ottieni |
 | --- | --- |
-| **Markdown** | Il testo della lezione in un file .md |
 | **PDF** | Il testo impaginato, con le immagini |
-| **Lezione (.rt)** | La lezione intera, da aprire in RT su un altro computer |
-| **Solo le fonti (zip)** | Gli audio e i materiali che hai caricato |
-| **Includi lo stato di studio** | Spunta, accesa di default: mette nel .rt anche il tuo stato di studio |
-| **Debug (senza media)** | Un pacchetto per segnalare un problema, senza audio e immagini |
+| **Lezione .rt** | La lezione intera, da aprire in RT su un altro computer. **Includi lo stato di studio**, acceso di default, ci mette anche il tuo stato di studio |
+| **Fonti** | Gli audio e i materiali che hai caricato, in uno zip |
+| **Markdown** | Il testo della lezione in un file .md |
 
-Hai chiuso il riquadro con **Salva** e **Condividi**? Premi subito **Riapri**. Più tardi, per 24 ore, trovi PDF, .rt e fonti in fondo a questo menu: per esempio «Riapri PDF delle 22:14». Funziona anche da un altro dispositivo, senza rifare il file.
+Le stesse scelte valgono per più lezioni insieme: selezionale in [Lezioni](/guida/lezioni#selezionare-più-lezioni).
 
-Se il documento finale non è ancora pronto, Markdown, PDF e .rt escono dalla bozza: il suggerimento sulla voce lo dice.
+Se il documento finale non è pronto, Markdown e .rt escono dalla bozza. Il PDF invece non esce: al posto dell'anteprima trovi **Crea il documento finale**, che non costa nulla, oppure **Completa la lezione**, che fa le fasi mancanti e usa i modelli scelti.
+
+### Anteprima del PDF
+
+Il foglio che vedi è il PDF vero: stesse righe, stesse pagine.
+
+- **Margini**: trascina le linee tratteggiate sul foglio, oppure scrivi i millimetri nel pannello.
+- **Immagini**: trascinane una dove la vuoi. Vicino a un bordo si mette di lato e il testo le gira intorno; in mezzo resta al centro. Tira l'angolo per la larghezza. Con un clic compaiono le icone per spostarla di un blocco, allinearla, toglierla o rimetterla al suo posto. Quelle tolte restano in fondo al pannello.
+- **Formato**, **Font**, **Dimensione**, **Interlinea**, didascalie, numeri di pagina e il resto sono nel pannello :icona-sliders-horizontal:.
+
+Aspetto e margini valgono per tutte le lezioni; le immagini spostate solo per la loro. Niente di tutto questo cambia il testo della lezione.
+
+**Usa come predefinite** tiene l'aspetto di adesso come punto di partenza. **Ripristina** torna alle tue predefinite e rimette le immagini al loro posto; se sei già su quelle, torna a quelle di RT.
+
+### Riprendere un file
+
+Hai chiuso il riquadro con **Salva** e **Condividi**? Premi subito **Riapri**. Più tardi, per 24 ore, lo trovi in :icona-history: **Ultime esportazioni**, in alto nella schermata di esportazione. Funziona anche da un altro dispositivo, senza rifare il file.
 
 Per il PDF RT usa un browser: quello del computer o quello che scarica da sé. Vedi [Componenti](/guida/impostazioni).
 

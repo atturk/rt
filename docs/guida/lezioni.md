@@ -74,14 +74,26 @@ Premi **Seleziona**. La casella sul titolo di un gruppo seleziona tutto il grupp
 | :icona-square-check: **Seleziona tutto** | Seleziona le lezioni visibili: con una ricerca attiva, solo quelle trovate. |
 | :icona-info: **Dettagli della selezione** | Totali e lavorazioni in blocco (sotto). |
 | :icona-brain: **Ripasso sulle lezioni selezionate** | Una sessione di [ripasso](/guida/ripasso) sulle lezioni già rielaborate. |
-| :icona-file-text: **Esporta PDF** | Un PDF con le lezioni che hanno il documento finale. Le altre restano fuori. |
-| :icona-archive: **Esporta lezioni (.rt)** | Un pacchetto da reimportare su un altro computer. **Includi lo stato di studio** porta con sé anche gli stati delle unità. |
-| :icona-history: **Ultime esportazioni** | Riapre un'esportazione pronta delle ultime 24 ore, senza rifarla. Compare solo se ce n'è una. |
+| :icona-download: **Esporta** | La schermata di esportazione con le lezioni scelte (sotto). |
 | :icona-trash-2: **Elimina le lezioni selezionate** | Chiede di scrivere **confermo**. |
 | :icona-x: **Annulla** | Chiude la selezione. |
 
 > [!WARNING]
 > **Elimina** cancella le lezioni e tutti i loro file, audio compreso. Non si annulla. Se ti servono ancora, prima esportale in .rt.
+
+## Esportare più lezioni
+
+**Esporta** apre la stessa schermata della singola lezione, con l'elenco delle lezioni scelte. Tipi di file e anteprima sono in [La pagina della lezione](/guida/lezione#esporta).
+
+Per i PDF hai tre strade:
+
+- **Salva e passa al successivo**: salva il PDF che vedi e apre la lezione dopo. La spunta nell'elenco segna quelli già salvati.
+- **Salva tutti con impostazioni predefinite**: un PDF per lezione, senza guardarli. Usa le tue predefinite e lascia le immagini al loro posto originale.
+- **Unisci in un solo PDF**: un unico file con un segnalibro per lezione. Usa l'aspetto e le immagini che hai scelto.
+
+Le lezioni senza documento finale restano fuori dai PDF. **Prepara le … senza documento finale** le completa tutte: se mancano rielaborazione o trascrizione, usa i modelli scelti.
+
+Lezioni .rt e fonti escono in uno zip.
 
 ## Dettagli della selezione
 
@@ -108,4 +120,4 @@ Non c'è un pulsante Importa. Trascina i file .rt o .zip sulla finestra, oppure 
 
 - **L'elenco non si carica.** Compare un messaggio rosso: premi **Riprova**. Se si ripete, guarda [Problemi](/guida/problemi).
 - **Una lezione non compare.** Se in fondo leggi quante lezioni finite sono nascoste, premi **Mostra**. Controlla anche **Cerca** e la sua puntina: una ricerca fissata resta attiva anche dopo aver riaperto RT.
-- **Esporta PDF è grigio.** Nessuna lezione selezionata ha il documento finale.
+- **Mancano dei PDF.** Le lezioni senza documento finale vengono saltate: il riquadro dice quante.

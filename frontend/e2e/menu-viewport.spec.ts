@@ -11,7 +11,7 @@ async function insideScreen(page: Page, menu: Locator) {
 }
 
 for (const width of [1280, 390]) {
-  test(`menu Verifica ed Esporta interamente visibili a ${width} px`, async ({ page }) => {
+  test(`menu della Verifica interamente visibili a ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     await loginViaLink(page)
     const [lesson] = await apiGet<{ id: number }[]>(page.request, '/lessons?materia=FARMACOLOGIA')
@@ -26,10 +26,6 @@ for (const width of [1280, 390]) {
     await unitMenu.click()
     await insideScreen(page, page.getByRole('menu', { name: /^Azioni sull/ }))
     await page.keyboard.press('Escape')
-    await page.goto(`/lezioni/${lesson.id}`)
-    await page.getByTestId('lesson-actions').getByRole('button', { name: 'Esporta' }).click()
-    await insideScreen(page, page.getByRole('menu', { name: 'Esporta' }))
-    await page.keyboard.press('Escape')
-    await expect(page.getByTestId('lesson-actions').getByRole('button', { name: 'Esporta' })).toBeFocused()
+    await expect(unitMenu).toBeFocused()
   })
 }
