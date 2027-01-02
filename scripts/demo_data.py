@@ -24,6 +24,11 @@ def day(offset: int) -> str:
     return (date.today() + timedelta(days=offset)).isoformat()
 
 
+def next_weekday() -> str:
+    """Il prossimo giorno dal lunedì al venerdì: gli altri il Calendario li nasconde."""
+    return next(day(n) for n in range(1, 4) if (date.today() + timedelta(days=n)).weekday() < 5)
+
+
 # (titolo della sezione, titolo dell'unità, testo): due unità per sezione, come la lezione di esempio.
 STUDIED_UNITS = [
     ("L'acqua sulla Terra", "Dove si trova l'acqua",
@@ -345,7 +350,8 @@ def _schedule() -> dict:
 
 def _calendar(call, lessons: dict) -> None:
     call("POST", "/calendar/import", {"data": _schedule(), "dry_run": False})
-    for materia in ("DEMO COMPLETA", "SCIENZE DELLA TERRA"):  # un'ora nel giorno esatto di ogni lezione pronta
+    call("PUT", "/preferences/lessons.pianificazione", True)
+    for materia in ("DEMO COMPLETA", "SCIENZE DELLA TERRA", "DEMO IN PROGRAMMA"):  # un'ora nel giorno esatto della lezione
         lesson = lessons[materia]
         call("POST", "/calendar/override", {"date": lesson["data"], "action": "added", "start_time": "17:00", "end_time": "18:30",
                                             "materia": materia, "docente": TEACHER})
@@ -480,6 +486,9 @@ def seed_api(app, token: str) -> None:
     _settings(call)
     _calendar(call, lessons)
     _study(call, lessons[STUDIED_SUBJECT])
+    exported = client.get(f"/api/v1/lessons/{lessons[STUDIED_SUBJECT]['id']}/export?format=zip&scope=all")  # «Ultime esportazioni»
+    if exported.status_code >= 400:
+        raise RuntimeError(f"Dati della demo: esportazione -> {exported.status_code} {exported.text}")
     seed_database(lessons)
 
 

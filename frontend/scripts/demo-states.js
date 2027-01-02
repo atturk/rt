@@ -28,8 +28,8 @@
       ['zen', 'modalità zen già aperta', '{studio}'],
       ['lavagna-flottante', 'lavagna accanto al paragrafo', '{studio}?unita=1.2'],
       ['lavagna-lontana', 'rimasta indietro scorrendo: il pulsante in alto la richiama', '{studio}?unita=1.2', 'lavagna-flottante'],
-      ['stampa-modifica', '«Modifica» su una stampa', '{studio}?unita=1.2'],
-      ['stampa-disegni-eliminati', '«Modifica» quando i disegni non ci sono più', '{studio}?unita=2.2', 'stampa-modifica'],
+      ['stampa-modifica', '«Modifica» su una stampa', '{studiata}?unita=1.2'],
+      ['stampa-disegni-eliminati', '«Modifica» quando i disegni non ci sono più', '{studiata}?unita=2.2', 'stampa-modifica'],
       ['timer-verde', 'timer appena partito', '{studio}'],
       ['timer-giallo', 'a poco più di metà', '{studio}'],
       ['timer-arancione', 'resta circa un terzo', '{studio}'],
@@ -185,7 +185,15 @@
   }
   let loggedOut = on('accesso')
   let quit = on('spento')
+  // Questi stati si vedono solo senza un ripasso già aperto: quello della demo resta com'è, qui se ne tiene uno a parte.
+  const openReview = { rev: 0, review: null }
   const routes = [
+    [on('domande-finite', 'domande-nessuna', 'ripasso-spento'), 'GET', /^\/recall\/review$/, change((body) => ({ ...body, ...openReview }))],
+    [on('domande-finite', 'domande-nessuna', 'ripasso-spento'), 'PUT', /^\/recall\/review$/, async (request) => {
+      const { base, review } = await request.json()
+      Object.assign(openReview, { rev: base + 1, review })
+      return json({ ...openReview, accepted: true })
+    }],
     [Object.keys(preferences).length, 'GET', /^\/preferences$/, change((saved) => ({ ...saved, ...preferences }))],
     // Una preferenza cambiata da qui vale come sempre.
     [Object.keys(preferences).length, 'PUT', /^\/preferences\//, async (request, path) => {

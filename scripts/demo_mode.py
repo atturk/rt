@@ -7,7 +7,7 @@ L'elenco di tutte le schermate e di tutti gli stati, con i link, è su http://lo
 
 Lezioni: una completa e mai studiata (immagini, lavagna, audio, fonti, domande di ogni tipo), una già
 studiata a metà (stati, previsioni, sessione in corso, chat, interattivi), una con segnalazioni da decidere, una con la
-scaletta da approvare, una appena trascritta, una fallita, una con la spesa da confermare e quattro ferme per sempre a metà (trascrizione,
+scaletta da approvare, una appena trascritta, una fallita, una con la spesa da confermare, una in programma per il prossimo giorno di lezione e quattro ferme per sempre a metà (trascrizione,
 scaletta, rielaborazione, verifica).
 
 Le risposte finte dell'IA impiegano RT_DEMO_SECONDS secondi (predefinito 4). Dal computer non esce nessuna
@@ -249,6 +249,7 @@ def seed(root: str) -> None:
     demo_data.enrichment(studied, generated=True)
     demo_data.enrichment(full, generated=False)
     demo_data.archive_only()
+    _plain_lesson(root, demo_data.next_weekday(), "DEMO IN PROGRAMMA", "Preparata prima della lezione")
     _plain_lesson(root, day(-12), "DEMO SCALETTA", "Scaletta da approvare")
     _plain_lesson(root, day(-13), "DEMO TRASCRITTA", "Pronta da rielaborare")
     _plain_lesson(root, day(-14), "DEMO ERRORE", "Rielaborazione fallita")

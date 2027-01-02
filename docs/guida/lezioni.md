@@ -35,7 +35,7 @@ Un triangolo giallo accanto al titolo del gruppo indica le lezioni mancanti: ore
 
 ## In programma
 
-Con **Abilita pianificazione** nelle [impostazioni](#impostazioni-dellelenco), le lezioni da oggi in poi stanno in cima, nel gruppo **In programma**. La più vicina è la prima, con «Oggi», «Domani» o il giorno. Una lezione esce dal gruppo quando è finita o il giorno dopo la sua data.
+Con **Abilita pianificazione** nelle [impostazioni](#impostazioni-dellelenco), le lezioni da oggi in poi stanno in cima, nel gruppo **In programma**. La più vicina è la prima, con «Oggi», «Domani» o il giorno. Una lezione esce dal gruppo quando è finita o il giorno dopo la sua data. Con **Senza gruppi** il gruppo non c'è.
 
 1. In [Nuova lezione](/guida/nuova-lezione) carica il materiale che hai già, per esempio le slide, e scegli una data futura. La lavorazione parte subito, non in quella data.
 2. Dopo la lezione aggiungi l'audio dalle fonti, in [Dettagli](/guida/dettagli).

@@ -65,9 +65,13 @@ def _update_locked(lesson_id: int, lesson_dir: str, updates: Dict[str, Any]) -> 
             if 'data' in changed and info.get('data'):
                 from rt.services.calendar_service import release_moved_lesson
                 release_moved_lesson(session, lesson_id, str(info['data']))
+            # Senza titolo l'elenco mostra il nome della cartella: resta quello che c'era, mai un generico «Lezione».
+            topic = re.sub(r'^\[\d{4}-\d{2}-\d{2}\]\s*', '', row.folder_name or os.path.basename(row.path))
+            prefix = f"{info.get('materia') or 'MATERIA'} - "
+            topic = topic[len(prefix):] if topic.casefold().startswith(prefix.casefold()) else ''
             info.update(changed)
             safe = lambda value: re.sub(r'\s+', ' ', re.sub(r'[/\\:*?"<>|]', ' ', value)).strip().rstrip('.')
-            name = f"[{info.get('data') or '0000-00-00'}] {safe(info.get('materia') or 'MATERIA')} - {safe(info.get('titolo') or 'Lezione')}"
+            name = f"[{info.get('data') or '0000-00-00'}] {safe(info.get('materia') or 'MATERIA')} - {safe(info.get('titolo') or (topic if topic != 'Lezione' else '') or str(info.get('argomenti') or '')[:120]) or 'Lezione'}"
             target = os.path.join(os.path.dirname(row.path), name)
             if target != row.path and (os.path.lexists(target) or session.scalar(select(Lesson.id).where(Lesson.path == target))):
                 raise Conflict("lesson_name_conflict", "Esiste già una lezione con questo nome.")

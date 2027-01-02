@@ -30,7 +30,7 @@
     const STATES = { running: 'in corso', queued: 'in coda', failed: 'non riuscita', succeeded: 'finita', cancelled: 'annullata', waiting_for_decision: 'in attesa di una scelta' }
     const SCREENS = {
       'Pagine': [
-        ['Lezioni', '/'], ['Domande', '/domande'], ['Archivio', '/archivio'], ['Calendario', '/calendario'], ['Lavorazioni', '/job'],
+        ['Lezioni, con il gruppo «In programma»', '/'], ['Domande', '/domande'], ['Archivio', '/archivio'], ['Calendario', '/calendario'], ['Lavorazioni', '/job'],
         ['Guida', '/guida'], ['Permessi', '/permessi'], ['Pagina che non esiste', '/pagina-che-non-esiste'],
         ['Link di accesso scaduto', '/login?error=link'],
       ],
@@ -43,6 +43,7 @@
       'Esportazione': [
         ['Una lezione', `/esporta?lezioni=${find('DEMO COMPLETA')}`],
         ['Più lezioni, anche senza documento finale', `/esporta?lezioni=${byId.map((lesson) => lesson.id).join(',')}`],
+        ['Ultime esportazioni, dall’icona in alto', `/esporta?lezioni=${studied}`],
         ['Lezione .rt', `/esporta?lezioni=${find('DEMO COMPLETA')}&tipo=zip`],
       ],
       'Studio': [
@@ -63,7 +64,7 @@
       'Lavorazioni, una per stato': jobs.map((job) => [`${STATES[job.state] ?? job.state} · ${name(lessons.find((l) => l.id === job.lesson_id) ?? {})}`, `/job/${job.id}`]),
     }
     const withState = (path, state) => {
-      const url = new URL(path.replace('{piena}', full).replace('{studio}', study).replace('{lavagna}', study.replace('/studio/lezione', '/lavagna')), location.origin)
+      const url = new URL(path.replace('{piena}', full).replace('{studio}', study).replace('{studiata}', `/studio/lezione/${studied}`).replace('{lavagna}', study.replace('/studio/lezione', '/lavagna')), location.origin)
       if (state) url.searchParams.set('demo', state)
       return url.pathname + url.search.replaceAll('%2C', ',') + url.hash
     }

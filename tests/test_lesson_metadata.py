@@ -41,6 +41,28 @@ def test_metadata_rename_keeps_id_and_history(api_client, lesson, rt_db, storage
         assert LessonRepository(s).get_by_path(body['path']).id == lesson_id
     assert api_client.get(f'/api/v1/lessons/{lesson_id}').status_code == 200
 
+
+@pytest.mark.parametrize('storage', ['folder', 'db'])
+def test_date_change_without_title_keeps_name(api_client, tmp_path, monkeypatch, rt_db, storage):
+    from rt.core.state import update_info_yaml
+    root = isolated_workspace(tmp_path, monkeypatch)
+    lesson = make_lesson(root)
+    info = read_info_yaml(lesson_path(lesson, 'info.yaml'))
+    named = os.path.join(root, f"[{info['data']}] {info['materia']} - Glicolisi, in breve")
+    os.rename(lesson, named)
+    update_info_yaml(lesson_path(named, 'info.yaml'), {'titolo': None, 'argomenti': 'Altro'})
+    lesson_id = ident(api_client)
+    if storage == 'db':
+        from rt.storage.migrate import migrate_storage
+        assert not migrate_storage(root).errors
+    url = f'/api/v1/lessons/{lesson_id}/metadata'
+    for body, name in (({'data': '2026-10-03'}, f"[2026-10-03] {info['materia']} - Glicolisi, in breve"),
+                       ({'materia': 'fisiologia'}, '[2026-10-03] FISIOLOGIA - Glicolisi, in breve')):
+        res = api_client.patch(url, json=body)
+        assert res.status_code == 200, res.text
+        assert res.json()['folder_name'] == name
+
+
 @pytest.mark.parametrize('state', ['queued', 'running', 'waiting_for_decision'])
 def test_metadata_busy(api_client, lesson, rt_db, state):
     from rt.db.models import Job

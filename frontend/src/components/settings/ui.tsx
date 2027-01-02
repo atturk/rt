@@ -119,7 +119,7 @@ export function SettingsGroup({
                 {titleInfo && <SettingsInfoButton label={titleText} info={titleInfo} />}
               </div>
             )}
-            {description && <p className="text-meta text-muted-foreground">{description}</p>}
+            {description && <div className="text-meta text-muted-foreground">{description}</div>}
           </div>
           {headerAction}
         </div>
