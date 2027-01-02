@@ -265,4 +265,21 @@ test('lontano dai disegni, il pulsante per tornarci sta intero e al centro in ba
   await page.screenshot({ path: 'test-results/torna-ai-disegni.png' })
   await back.click()
   await expect(back).toHaveCount(0)
+
+  // Anche sul telefono: al centro del foglio e su una riga.
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto(`/lavagna/${lessonId}`)
+  const canvas = page.locator('.rt-board canvas.interactive')
+  await expect(canvas).toBeVisible({ timeout: 20_000 })
+  await page.mouse.move(195, 400)
+  const phone = page.locator('.scroll-back-to-content')
+  await expect(async () => {
+    await page.mouse.wheel(0, 600)
+    await expect(phone).toBeVisible({ timeout: 200 })
+  }).toPass({ timeout: 10_000 })
+  const [small, whole] = [(await phone.boundingBox())!, (await canvas.boundingBox())!]
+  expect(Math.abs(small.x + small.width / 2 - whole.x - whole.width / 2)).toBeLessThan(3)
+  expect(small.height).toBeLessThan(50)
+  await phone.click()
+  await expect(phone).toHaveCount(0)
 })
