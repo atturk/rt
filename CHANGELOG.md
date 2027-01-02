@@ -13,6 +13,7 @@
 - Studio e zen: l'icona del timer può restare sempre dello stesso colore, senza seguire la barra.
 
 ### Modifiche
+- PDF e pagina della lezione: le tabelle sono disegnate come tabelle, non più come testo con le barre.
 - Esportazione «Debug (senza media)» tolta dal menu: tornerà in Impostazioni › Avanzate.
 - Tempo di studio: con lo Studio aperto su due dispositivi lo stesso tempo conta una volta sola.
 - Stato delle unità e sessione di studio: cambiati su un dispositivo, si aggiornano subito anche sull'altro.
