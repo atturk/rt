@@ -248,3 +248,21 @@ test('lasciata sopra una pila di stampe la lavagna scende sotto e resta in vista
   await expect(pip(page)).toBeInViewport({ ratio: 0.9 })
   expect(await covered(page, '.rt-floating-board, .rt-stamp-frame')).toEqual([])
 })
+
+test('lontano dai disegni, il pulsante per tornarci sta intero e al centro in basso', async ({ page }) => {
+  await openFloating(page)
+  await scribble(page)
+  await page.getByTestId('float-selection').click()
+  const sheet = (await pip(page).locator('canvas.interactive').boundingBox())!
+  await page.mouse.move(sheet.x + sheet.width / 2, sheet.y + sheet.height / 2)
+  await page.mouse.wheel(0, 3000)
+  const back = pip(page).locator('.scroll-back-to-content')
+  await expect(back).toBeVisible()
+  const box = (await back.boundingBox())!, board = (await pip(page).boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(board.x)
+  expect(Math.abs(box.x + box.width / 2 - board.x - board.width / 2)).toBeLessThan(3)
+  expect(box.y + box.height).toBeLessThanOrEqual(board.y + board.height)
+  await page.screenshot({ path: 'test-results/torna-ai-disegni.png' })
+  await back.click()
+  await expect(back).toHaveCount(0)
+})

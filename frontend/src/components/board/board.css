@@ -29,6 +29,9 @@
 /* Al posto della barra intera in basso: ☰, annulla e ripeti in un'isola piccola a sinistra. */
 .rt-board .excalidraw .App-bottom-bar { margin: 0 !important; padding: 0 12px calc(12px + var(--sab, 0px)); }
 .rt-board .excalidraw .App-bottom-bar > .Island { width: max-content; min-width: 0; }
+/* «Scorri fino al contenuto» si centra sul foglio, non sull'isola, che è piccola o vuota. */
+.rt-board .excalidraw .App-bottom-bar > .Island:has(.scroll-back-to-content) { position: static; }
+.rt-board .excalidraw .App-bottom-bar .scroll-back-to-content { width: max-content; white-space: nowrap; }
 .rt-board .excalidraw .App-bottom-bar .App-toolbar-content { justify-content: flex-start; gap: 4px; padding: 4px; }
 .rt-board .excalidraw .App-bottom-bar .App-toolbar-content > div:last-child { display: flex; }
 .rt-board .excalidraw .App-bottom-bar .dropdown-menu--mobile { left: 0; width: max-content; min-width: 240px; max-width: calc(100vw - 24px); }
@@ -86,6 +89,7 @@
 .rt-board-zen-bar { right: 60px; bottom: max(14px, env(safe-area-inset-bottom)); }
 /* Stretta: sopra l'isola di Excalidraw, che si allarga quando c'è qualcosa di selezionato. */
 [data-floating]:has(.excalidraw--mobile) .rt-board-zen-bar { right: auto; left: 12px; bottom: 68px; }
+[data-floating] .rt-board:not([data-mode=float]) .excalidraw--mobile .scroll-back-to-content { bottom: calc(124px + var(--sab, 0px)); }
 /* ☰, strumenti e pannelli scendono sotto lo stato dell'unità e il timer. */
 [data-floating] .rt-board .FixedSideContainer_side_top { top: 56px; }
 [data-floating] .rt-board .rt-board-panel-toggle { margin-top: 40px; }
