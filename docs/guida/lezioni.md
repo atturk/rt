@@ -76,6 +76,7 @@ Premi **Seleziona**. La casella sul titolo di un gruppo seleziona tutto il grupp
 | :icona-brain: **Ripasso sulle lezioni selezionate** | Una sessione di [ripasso](/guida/ripasso) sulle lezioni già rielaborate. |
 | :icona-file-text: **Esporta PDF** | Un PDF con le lezioni che hanno il documento finale. Le altre restano fuori. |
 | :icona-archive: **Esporta lezioni (.rt)** | Un pacchetto da reimportare su un altro computer. **Includi lo stato di studio** porta con sé anche gli stati delle unità. |
+| :icona-history: **Ultime esportazioni** | Riapre un'esportazione pronta delle ultime 24 ore, senza rifarla. Compare solo se ce n'è una. |
 | :icona-trash-2: **Elimina le lezioni selezionate** | Chiede di scrivere **confermo**. |
 | :icona-x: **Annulla** | Chiude la selezione. |
 

@@ -113,11 +113,13 @@ export type LinkMenuItem = { label: string; href?: string; download?: boolean; t
  * Pulsante a icona con un menu di link (Esporta: Markdown, zip). Stessa tastiera di MenuButton;
  * una voce non disponibile resta nel menu con il motivo (aria-disabled).
  */
-export function LinkMenuButton({ label, icon, items, className, buttonClassName, testId, side = 'bottom', unavailable }: {
+export function LinkMenuButton({ label, icon, items, className, buttonClassName, testId, side = 'bottom', unavailable, onOpen }: {
   label: string; icon: LucideIcon; items: LinkMenuItem[]; className?: string; side?: 'top' | 'bottom'; unavailable?: string | null
   /** Classi del pulsante a icona (per esempio una misura più piccola nelle righe dei pannelli). */
   buttonClassName?: string
   testId?: string
+  /** Per le voci che si caricano solo quando serve. */
+  onOpen?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const menuId = useId()
@@ -152,7 +154,7 @@ export function LinkMenuButton({ label, icon, items, className, buttonClassName,
   const itemClass = 'flex min-h-10 w-full items-center gap-2.5 rounded-md px-2.5 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring'
   return (
     <div ref={root} className={cn('relative', className)}>
-      <IconButton label={label} icon={icon} side={side} unavailable={unavailable} className={buttonClassName} data-testid={testId} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} active={open} onClick={() => setOpen(!open)} />
+      <IconButton label={label} icon={icon} side={side} unavailable={unavailable} className={buttonClassName} data-testid={testId} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} active={open} onClick={() => { if (!open) onOpen?.(); setOpen(!open) }} />
       {open && createPortal(
         <div ref={menu} id={menuId} role="menu" aria-label={label} onKeyDown={onKeyDown}
           style={position.style}
@@ -165,7 +167,7 @@ export function LinkMenuButton({ label, icon, items, className, buttonClassName,
                 <span className="sr-only">: {item.unavailable}</span>
               </span>}</Tooltip>
             ) : item.onSelect ? (
-              <Tooltip key={item.label} content={item.title} disabled={!item.title}>{(trigger) => (
+              <Tooltip key={item.testId ?? item.label} content={item.title} disabled={!item.title}>{(trigger) => (
                 <button type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
                   {...trigger}
                   aria-checked={item.checked} tabIndex={-1} data-testid={item.testId} className={cn(itemClass, item.className)} onClick={() => {

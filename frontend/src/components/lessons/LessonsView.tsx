@@ -32,6 +32,7 @@ import { useStudyStatuses } from './useStudyStatuses'
 import { MissingLessonsButton } from './MissingLessonsButton'
 import { GroupStudyInfo } from './GroupStudyInfo'
 import { SelectionDetails } from './SelectionDetails'
+import { RecentExportsButton } from './RecentExportsButton'
 
 const GROUP_ICONS = { data: Calendar, mese: CalendarRange, materia: Tag, docente: User, nessuno: List } as const
 
@@ -545,6 +546,7 @@ export function SelectionBar({ lessons, visibleLessons, onSelectAll, onCancel, o
             { label: 'Includi lo stato di studio', checked: exportStudy, onSelect: () => setExportStudy(!exportStudy) },
             { label: 'Esporta lezioni (.rt)', onSelect: () => runExport('zip') },
           ]} />
+        <RecentExportsButton side="top" />
         <IconButton
           label="Elimina le lezioni selezionate"
           icon={Trash2}

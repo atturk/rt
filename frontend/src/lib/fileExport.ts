@@ -2,6 +2,17 @@
  * Unico punto di scaricamento e salvataggio file dell'applicazione.
  */
 
+const exportIds = new WeakMap<File, string>()
+
+/** Id con cui il computer conserva per 24 ore il file scaricato, se lo conserva. */
+export function exportIdOf(file: File): string | undefined {
+  return exportIds.get(file)
+}
+
+export function recentExportUrl(id: string): string {
+  return `/api/v1/lesson-exports/recent/${encodeURIComponent(id)}/file`
+}
+
 /** Scarica un file esportato dall'API usando fetch autenticato (stessa sessione). */
 export async function fetchExport(
   url: string,
@@ -42,7 +53,10 @@ export async function fetchExport(
   }
   const contentType = response.headers.get('content-type') || 'application/octet-stream'
   const blob = await response.blob()
-  return new File([blob], filename, { type: contentType })
+  const file = new File([blob], filename, { type: contentType })
+  const exportId = response.headers.get('x-rt-export-id')
+  if (exportId) exportIds.set(file, exportId)
+  return file
 }
 
 /** Salva un file nel browser tramite blob link temporaneo con revoca ritardata (60s). */
@@ -82,8 +96,8 @@ export function canShareFiles(fileType = 'application/pdf'): boolean {
   return false
 }
 
-/** Condivide un file tramite Web Share API di sistema. */
-export async function shareFile(file: File, options?: { title?: string }): Promise<void> {
+/** Condivide un file tramite Web Share API di sistema; false se l'utente chiude il menu senza scegliere. */
+export async function shareFile(file: File, options?: { title?: string }): Promise<boolean> {
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     let fileToShare = file
     if (navigator.canShare && !navigator.canShare({ files: [fileToShare] })) {
@@ -102,11 +116,11 @@ export async function shareFile(file: File, options?: { title?: string }): Promi
     } catch (err: unknown) {
       const error = err as { name?: string; message?: string }
       if (error?.name === 'AbortError') {
-        // L'utente chiude il menu di sistema: nessun messaggio d'errore
-        return
+        return false
       }
       throw err
     }
   }
+  return true
 }
 

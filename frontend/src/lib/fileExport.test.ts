@@ -152,7 +152,7 @@ describe('fileExport', () => {
       Object.assign(navigator, { share, canShare })
 
       const file = new File(['pdf'], 'lezione.pdf', { type: 'application/pdf' })
-      await expect(shareFile(file)).resolves.toBeUndefined()
+      await expect(shareFile(file)).resolves.toBe(false)
     })
 
     it('NotAllowedError attiva il bottone Condividi nella barra di stato', async () => {

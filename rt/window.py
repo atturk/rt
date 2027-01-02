@@ -924,7 +924,10 @@ class DesktopApi:
         import requests
         from rt.api import auth
 
-        if not (isinstance(percorso_api, str) and percorso_api.startswith("/api/v1/lessons/") and "/export?" in percorso_api):
+        if not isinstance(percorso_api, str) or not (
+            (percorso_api.startswith("/api/v1/lessons/") and "/export?" in percorso_api)
+            or re.fullmatch(r"/api/v1/lesson-exports/recent/[A-Za-z0-9_-]+/file", percorso_api)
+        ):
             return {"errore": "Percorso non ammesso per la condivisione."}
 
         base = self._base_url.rstrip('/')

@@ -72,6 +72,7 @@ def create_app(auth_disabled: bool = False, cors_origins: Optional[Iterable[str]
         def _background_startup():
             for label, fn_path in (
                 ("Indice ricerca", "rt.services.fts_service:ensure_fts_index"),
+                ("Esportazioni scadute", "rt.services.api_jobs:sweep_stale_exports"),
                 ("Migrazione prompt", "rt.services.prompt_settings:migrate_prompt_overrides"),
                 ("Pulizia backup", "rt.services.backup_service:cleanup_backups_on_startup"),
                 ("Ripresa componenti", "rt.core.components:resume_interrupted_downloads"),

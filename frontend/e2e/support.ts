@@ -95,7 +95,7 @@ export async function saveFromPopup(page: Page, timeout = 50_000) {
 
 export async function exportItem(page: Page, name: string | RegExp) {
   await page.getByTestId('lesson-actions').getByRole('button', { name: 'Esporta' }).click()
-  return page.getByRole('menu', { name: 'Esporta' }).getByRole('menuitem', { name })
+  return page.getByRole('menu', { name: 'Esporta' }).getByRole('menuitem', { name }).filter({ hasNotText: /^Riapri/ })
 }
 
 /** PDF di una pagina, abbastanza valido per PyMuPDF. */

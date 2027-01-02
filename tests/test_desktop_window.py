@@ -1122,6 +1122,7 @@ def test_condividi_native(monkeypatch):
     assert "errore" in api.condividi("/api/v1/system/status")
     assert "errore" in api.condividi("/api/v1/lessons/1/view")
     assert "errore" in api.condividi("../secret")
+    assert "errore" in api.condividi("/api/v1/lesson-exports/recent/../../system/file")
 
     # Mock requests response
     class FakeResponse:
@@ -1179,10 +1180,14 @@ def test_condividi_native(monkeypatch):
     assert api.condividi("/api/v1/lessons/1/export?format=pdf") == {"ok": True}
     assert len(calls) == 1 and calls[0][1]["Authorization"] == "Bearer tok"
 
-    assert picker_class.call_count == 2
+    # Un'esportazione già pronta si condivide senza rifarla
+    assert api.condividi("/api/v1/lesson-exports/recent/lezione-0a1b/file") == {"ok": True}
+    assert calls[-1][0].endswith("/recent/lezione-0a1b/file")
+
+    assert picker_class.call_count == 3
     file_arg = picker_class.call_args[0][0][0]
     assert file_arg.endswith("lezione prova.pdf")
-    assert picker_instance.showRelativeToRect_ofView_preferredEdge_.call_count == 2
+    assert picker_instance.showRelativeToRect_ofView_preferredEdge_.call_count == 3
 
 
 def test_set_zoom_macos(monkeypatch):

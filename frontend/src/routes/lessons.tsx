@@ -52,6 +52,8 @@ import {
 import { consumeLastClosedLessonId, setLastClosedLessonId } from '@/lib/lastClosedLesson'
 import { fetchExport } from '@/lib/fileExport'
 import { trackFileExport } from '@/lib/fileStatus'
+import { recentExportItems } from '@/lib/recentExports'
+import { useRecentExports } from '@/api/exports'
 import { UnknownFilters } from '@/components/shell/SearchHelp'
 import type { LessonListFilters } from '@/lib/lessonSearch'
 import { cn } from '@/lib/utils'
@@ -716,6 +718,7 @@ function useLessonKeys(lessonId: number, studyAvailable: boolean, onToggle: (vie
 
 function LessonHeaderActions({ lesson: l, panel, onToggle, saveStatus, settingsOpen, onSettings }: { settingsOpen: boolean; onSettings: () => void; lesson: Schemas['LessonDetail']; panel: PanelView | null; onToggle: (view: PanelView) => void; saveStatus: EditorSaveStatus }) {
   const [exportStudy, setExportStudy] = usePreference('export.study', true)
+  const recentExports = useRecentExports(l.id)
   const sourcesQuery = useSources(l.id)
   const { dismissed: unusedDismissed } = useUnusedSourcesDismissed(l.id, sourcesQuery.data)
   const hasDot = Boolean(
@@ -760,6 +763,7 @@ function LessonHeaderActions({ lesson: l, panel, onToggle, saveStatus, settingsO
       <LinkMenuButton
         label="Esporta"
         icon={Download}
+        onOpen={() => void recentExports.refetch()}
         items={[
           { label: 'Markdown', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=markdown`, 'Preparo il Markdown…', 'Markdown pronto', 'text/markdown'), title: a.export_markdown.preview ? PREVIEW_HINT : undefined, unavailable: reason(a.export_markdown) },
           { label: 'PDF', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=pdf`, 'Preparo il PDF…', 'PDF pronto', 'application/pdf'), title: a.export_markdown.preview ? PREVIEW_HINT : undefined, unavailable: reason(a.export_markdown) },
@@ -767,6 +771,7 @@ function LessonHeaderActions({ lesson: l, panel, onToggle, saveStatus, settingsO
           { label: 'Solo le fonti (zip)', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=zip&scope=sources`, 'Preparo le fonti…', 'Fonti pronte', 'application/zip') },
           { label: 'Includi lo stato di studio', checked: exportStudy, onSelect: () => setExportStudy(!exportStudy) },
           { label: 'Debug (senza media)', onSelect: () => exportSingle(`/api/v1/lessons/${l.id}/export?format=zip&scope=debug`, 'Preparo il pacchetto di debug…', 'Debug pronto', 'application/zip') },
+          ...recentExportItems(recentExports.data),
         ]}
       />
       <ScreenSettingsButton label="Impostazioni della lezione" open={settingsOpen} onToggle={onSettings} testId="lesson-settings-btn" />
