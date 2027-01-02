@@ -91,6 +91,13 @@ body { margin: 0; background: #ffffff; }
 .print-page ol { list-style: decimal; padding-left: 1.4em; margin-top: 0.4em; margin-bottom: 0.8em; }
 .print-page li { margin-bottom: 0.25em; }
 .print-page ul ul, .print-page ol ul { list-style: circle; }
+/* Accanto a un'immagine messa di lato la tabella si stringe; sotto il 55% della riga scende. */
+.print-content .rt-table-wrap { display: flow-root; min-width: 55%; margin: 0.4em 0 1em; }
+.print-content table { width: 100%; border-collapse: collapse; font-size: 0.92em; line-height: 1.4; text-align: left; hyphens: manual; }
+.print-content :is(th, td) { padding: 0.35em 0.6em; border: 0.25mm solid #d1d5db; vertical-align: top; overflow-wrap: anywhere; }
+.print-content th { font-weight: 700; background: #f3f4f6; }
+.print-content thead { display: table-header-group; }
+.print-content tr { break-inside: avoid; }
 .print-timecode {
   font-family: ${SANS}; font-size: ${pt(8.5)}; font-weight: 400; color: #6b7280; margin-left: 0.4em;
   ${o.timecodes ? '' : 'display: none;'}

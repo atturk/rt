@@ -334,15 +334,15 @@ input[type="number"].no-spinner {
   border-radius: 4px;
   padding: 0 0.25rem;
 }
-/* Tabelle nelle risposte della chat: scorrono di lato se non entrano, senza spezzare le parole. */
-.rt-chat-md .rt-table-wrap { margin: 0 0 1rem; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
-.rt-chat-md table { width: 100%; border-collapse: collapse; font-size: var(--size-meta); line-height: 1.5; overflow-wrap: normal; }
-.rt-chat-md th, .rt-chat-md td { padding: 6px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); min-width: 7rem; }
-.rt-chat-md th { font-weight: 600; background: var(--muted); }
-.rt-chat-md tr:last-child td { border-bottom: 0; }
-.rt-chat-md :is(th, td) + :is(th, td) { border-left: 1px solid var(--border); }
-.rt-chat-md :is(th, td)[style*='center'] { text-align: center; }
-.rt-chat-md :is(th, td)[style*='right'] { text-align: right; }
+/* Tabelle nella chat e nel documento della lezione: scorrono di lato se non entrano, senza spezzare le parole. */
+:is(.rt-chat-md, .rt-document) .rt-table-wrap { margin: 0 0 1rem; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+:is(.rt-chat-md, .rt-document) table { width: 100%; border-collapse: collapse; font-size: var(--size-meta); line-height: 1.5; overflow-wrap: normal; }
+:is(.rt-chat-md, .rt-document) th, :is(.rt-chat-md, .rt-document) td { padding: 6px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); min-width: 7rem; }
+:is(.rt-chat-md, .rt-document) th { font-weight: 600; background: var(--muted); }
+:is(.rt-chat-md, .rt-document) tr:last-child td { border-bottom: 0; }
+:is(.rt-chat-md, .rt-document) :is(th, td) + :is(th, td) { border-left: 1px solid var(--border); }
+:is(.rt-chat-md, .rt-document) :is(th, td)[style*='center'] { text-align: center; }
+:is(.rt-chat-md, .rt-document) :is(th, td)[style*='right'] { text-align: right; }
 .rt-document img {
   max-width: 100%;
   max-height: 70vh;

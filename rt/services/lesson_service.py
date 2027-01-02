@@ -946,13 +946,13 @@ def _unit_key_concepts(lesson_dir: str) -> Dict[str, List[str]]:
 
 @fs.read_snapshot()
 def lesson_document(lesson_dir: str) -> Dict[str, Any]:
-    from rt.core.markdown_render import markdown_parser
+    from rt.core.markdown_render import markdown_parser, table_source
     markdown = load_markdown_preview(lesson_dir)
     final = _document_is_final(lesson_dir)
     sections = document_sections(lesson_dir)
-    md = markdown_parser()  # HTML grezzo escapato, formule intatte
+    md = markdown_parser(tables=True)  # HTML grezzo escapato, formule intatte
     from rt.services.enrichment_service import strip_generated
-    tokens = md.parse(strip_generated(markdown))
+    tokens = md.parse(table_source(strip_generated(markdown)))
     _mark_unit_blocks(tokens, sections)
     html = md.renderer.render(tokens, md.options, {})
     return {"final": final, "pending": markdown in (NO_PREVIEW_MARKDOWN, TRANSCRIPTION_READY_MARKDOWN), "markdown": markdown,

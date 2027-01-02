@@ -28,7 +28,7 @@ def test_raw_html_stays_escaped():
     assert "<script>" not in render_markdown("<script>alert(1)</script> $x$")
 
 
-def test_chat_tables_render_wrapped_and_documents_stay_commonmark():
+def test_tables_render_wrapped_only_when_asked():
     from rt.core.markdown_render import render_markdown
 
     md = "| Lipoproteina | Sede |\n|---|:---:|\n| **VLDL** | fegato |\n"
@@ -49,3 +49,21 @@ def test_chat_table_pipes_inside_math_do_not_split_cells():
     assert "<td>5$</td>" in html
     # Fuori dalle tabelle le formule restano come sono.
     assert "$|x|$" in render_markdown("testo $|x|$", tables=True)
+
+
+@pytest.mark.parametrize("source", [
+    "$|x|$ e \\(|v|\\) nel testo",
+    "| x | senza riga dei trattini $|a|$",
+    "|x| = x se $|x|$ è positivo",
+    "$$\n|a| = \\begin{cases} a \\\\ -a \\end{cases}\n$$",
+    "```\n| $|a|$ | b |\n|---|---|\n```",
+    "Titolo con | barra\n---\n\n- uno | due\n- tre",
+])
+def test_text_without_tables_is_the_same_with_tables_on(source):
+    assert render_markdown(source, tables=True) == render_markdown(source)
+
+
+def test_table_without_outer_pipes_and_escaped_dollar():
+    html = render_markdown("Norma $|v|$ | Prezzo\n--- | ---\n$|x|$ | \\$5 | \n", tables=True)
+    assert "<th>Norma $\\vert{}v\\vert{}$</th>" in html
+    assert "<td>$\\vert{}x\\vert{}$</td>" in html and "<td>$5</td>" in html
