@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 
-import { test, apiGet, authHeaders, loginViaLink, openLessonDetails } from './support'
+import { test, apiGet, editorGaps, authHeaders, loginViaLink, openLessonDetails } from './support'
 
 // Pagina della lezione del design 4.2 (schermate 02 e 02b): barra audio con la velocità a valori
 // fissi e menu contestuale del documento (Copia, Genera, Domande, Verifica).
@@ -173,32 +173,40 @@ test('tabelle: modificando una cella restano spazi, allineamento, formule e colo
   }
   const head = '| Nome | Formula | Note |\n| :--- | :---: | ---: |\n'
   await write(`${original.markdown.trimEnd()}\n\n${head}| primo | $\\{a\\}$ e $|x|$ | la fine |\n\nDopo la tabella.\n\n${'Un paragrafo lungo.\n\n'.repeat(200)}`)
-  await page.goto(`/lezioni/${id}`)
-  const cells = page.getByTestId('lesson-document').locator('.cm-atomic-table td .cm-atomic-table-cell-source')
-  await expect(cells).toHaveCount(3)
-  await cells.nth(0).click()
-  await page.keyboard.press('End')
-  await page.keyboard.type(' uno due', { delay: 20 })
-  await cells.nth(1).click()
-  await page.keyboard.press('End')
-  await page.keyboard.type(' ok tre', { delay: 20 })
-  // In mezzo alla cella, accanto a uno spazio che c'era già.
-  await cells.nth(2).click()
-  await page.keyboard.press('Home')
-  await page.keyboard.press('ArrowRight')
-  await page.keyboard.press('ArrowRight')
-  await page.keyboard.type(' vera e', { delay: 20 })
-  // Scorrendo lontano la cella resta attiva e riceve il testo.
-  await cells.nth(0).click()
-  await page.keyboard.press('End')
-  await page.mouse.wheel(0, 6000)
-  await expect(cells.nth(0)).not.toBeInViewport()
-  await page.keyboard.type(' quattro', { delay: 20 })
-  await expect(cells.nth(0)).toHaveText('primo uno due quattro')
-  await expect.poll(async () => (await apiGet<{ markdown: string }>(page.request, `/lessons/${id}/document`)).markdown, { timeout: 45_000 })
-    .toContain(`${head}| primo uno due quattro | $\\{a\\}$ e $|x|$ ok tre | la vera e fine |\n\nDopo la tabella.`)
-  await page.goto('/lezioni')
-  await write(original.markdown)
+  try {
+    await page.goto(`/lezioni/${id}`)
+    const cells = page.getByTestId('lesson-document').locator('.cm-atomic-table td .cm-atomic-table-cell-source')
+    await expect(cells).toHaveCount(3)
+    await cells.nth(0).click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' uno due', { delay: 20 })
+    await cells.nth(1).click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' ok tre', { delay: 20 })
+    // In mezzo alla cella, accanto a uno spazio che c'era già.
+    await cells.nth(2).click()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.type(' vera e', { delay: 20 })
+    // Scorrendo lontano la cella resta attiva e riceve il testo.
+    await cells.nth(0).click()
+    await page.keyboard.press('End')
+    await page.mouse.wheel(0, 6000)
+    await expect(cells.nth(0)).not.toBeInViewport()
+    await page.keyboard.type(' quattro', { delay: 20 })
+    await expect(cells.nth(0)).toHaveText('primo uno due quattro')
+    // Annulla e Ripeti valgono anche dentro la cella.
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(cells.nth(0)).toHaveText('primo uno due')
+    await page.keyboard.press('ControlOrMeta+Shift+z')
+    await expect(cells.nth(0)).toHaveText('primo uno due quattro')
+    await expect.poll(async () => (await apiGet<{ markdown: string }>(page.request, `/lessons/${id}/document`)).markdown, { timeout: 45_000 })
+      .toContain(`${head}| primo uno due quattro | $\\{a\\}$ e $|x|$ ok tre | la vera e fine |\n\nDopo la tabella.`)
+  } finally {
+    await page.goto('/lezioni')
+    await write(original.markdown)
+  }
 })
 
 // Come l'allineamento in settings.spec.ts si scrive su CHIRURGIA: la lezione di BIOCHIMICA la
@@ -221,16 +229,8 @@ test('formule: il LaTeX si vede reso nell’editor e torna in chiaro con il curs
   await expect(formulas).toHaveCount(2)
   await expect(formulas.first().locator('math')).toBeVisible()
   await expect(editor).not.toContainText('$E = mc^2$')
-  // Un vuoto tra due blocchi è un margine che CodeMirror non conta: da lì in giù i clic sbagliano riga.
-  const gaps = () => page.evaluate(() => {
-    const blocks = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="lesson-document"] .cm-content > *')).filter((el) => el.offsetHeight > 0)
-    return blocks.slice(1).flatMap((el, i) => {
-      const gap = el.getBoundingClientRect().top - blocks[i].getBoundingClientRect().bottom
-      return Math.abs(gap) > 1 ? [`${blocks[i].className} → ${el.className}: ${gap}`] : []
-    })
-  })
   await expect(editor.locator('.rt-enrichment-slot:not(:empty)').first()).toBeAttached()
-  expect(await gaps()).toEqual([])
+  expect(await editorGaps(page)).toEqual([])
   // Il clic sulla formula porta il cursore dentro: tornano i delimitatori, come in Obsidian.
   await formulas.first().click()
   await expect(editor).toContainText('$E = mc^2$')

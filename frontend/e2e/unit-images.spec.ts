@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { test, apiGet, authHeaders, loginViaLink } from './support'
+import { test, apiGet, editorGaps, authHeaders, loginViaLink } from './support'
 
 test('graffetta: immagine dal testo alla sezione, persistenza e Studio', async ({ page }) => {
   const [lesson] = await apiGet<{ id: number }[]>(page.request, '/lessons?materia=CHIRURGIA')
@@ -80,6 +80,11 @@ test('anteprima modificabile: clic apre il visore, doppio clic mostra il markdow
 
     const inline = editor.locator(`img[data-image-name="${image.name}"]`)
     await expect(inline).toBeVisible()
+    await editor.locator('.cm-content').click()
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'ControlOrMeta+End')
+    await page.keyboard.type('\n\nDopo la figura.')
+    await expect(editor).toContainText('Dopo la figura.')
+    expect(await editorGaps(page)).toEqual([])
 
     // 1. Clic singolo a pannello chiuso: apre il visore
     await inline.click()

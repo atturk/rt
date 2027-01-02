@@ -763,6 +763,8 @@ input[type="number"].no-spinner {
   margin-bottom: 20px;
 }
 
+/* Come testo in riga lascerebbero sotto un vuoto che CodeMirror non conta: i clic più sotto sbaglierebbero riga. */
+.rt-lesson-editor :is(.cm-atomic-image, .rt-editor-image) { vertical-align: top; }
 /* Immagini della lezione che atomic-editor non disegna da sé (lessonImages). */
 .rt-lesson-editor .rt-editor-image {
   padding: 8px 0;

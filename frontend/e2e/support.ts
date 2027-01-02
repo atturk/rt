@@ -281,3 +281,12 @@ export async function filterReview(page: Page, type: 'Quiz' | 'Mirata' | 'Vasta'
   await page.getByTestId('question-review-start').click()
   await expect(page.getByTestId('recall-question')).toHaveAttribute('data-type', type.toLowerCase())
 }
+
+/** Vuoti tra i blocchi dell'editor della lezione: CodeMirror non li conta, e da lì in giù i clic sbagliano riga. */
+export const editorGaps = (page: Page) => page.evaluate(() => {
+  const blocks = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="lesson-document"] .cm-content > *')).filter((el) => el.offsetHeight > 0)
+  return blocks.slice(1).flatMap((el, i) => {
+    const gap = el.getBoundingClientRect().top - blocks[i].getBoundingClientRect().bottom
+    return Math.abs(gap) > 1 ? [`${blocks[i].className} → ${el.className}: ${gap}`] : []
+  })
+})

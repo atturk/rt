@@ -4,6 +4,7 @@
  * - dalle formule della cella modificata spariva la barra di `\{`, `\,`, `\|`, `\(`;
  * - lo spazio appena scritto veniva tolto («uno due» diventava «unodue»);
  * - scorrendo lontano dalla cella attiva, il testo scritto finiva sotto la tabella o si perdeva;
+ * - annullando, la cella non cambiava;
  * - l'allineamento delle colonne (`:---:`) tornava a sinistra.
  * Le formule si riconoscono come in rt/core/markdown_render.py. Come per Excalidraw, se una versione
  * nuova cambia quel codice la build si ferma.
@@ -68,8 +69,8 @@ const FIXES = [
     to: `    source.addEventListener('focus', () => {
         updateActiveMarkForSource(source);
         const anchor = view.posAtDOM(cell.closest('.cm-atomic-table'));
-        const { main } = view.state.selection;
-        if (!main.empty || main.head !== anchor) view.dispatch({ selection: { anchor } });
+        // Ogni passaggio in una cella apre un nuovo passo di Annulla.
+        view.dispatch({ selection: { anchor }, annotations: isolateHistory.of('full') });
     });` },
   // Inizio e Fine si muovono nella cella invece di scorrere la pagina.
   { from: `        if (event.key === 'Tab' || event.key === 'Enter') {`,
@@ -81,6 +82,45 @@ const FIXES = [
             return;
         }
         if (event.key === 'Tab' || event.key === 'Enter') {` },
+  // Annulla e Ripeti passano da CodeMirror, che ha la storia del documento.
+  { from: `        if (event.key === 'Tab' || event.key === 'Enter') {`,
+    to: `        const key = event.key.toLowerCase();
+        if ((event.metaKey || event.ctrlKey) && !event.altKey && (key === 'z' || (key === 'y' && !event.metaKey))) {
+            event.preventDefault();
+            event.stopPropagation();
+            (key === 'y' || event.shiftKey ? redo : undo)(view);
+            return;
+        }
+        if (event.key === 'Tab' || event.key === 'Enter') {` },
+  { from: `import { Decoration, EditorView, WidgetType, keymap, } from '@codemirror/view';`,
+    to: `import { isolateHistory, redo, undo } from '@codemirror/commands';
+import { Decoration, EditorView, WidgetType, keymap, } from '@codemirror/view';` },
+  // Le celle guardavano solo quante sono: annullando, la tabella mostrava ancora il testo di prima.
+  { from: `        if (other.model.rows.length !== this.model.rows.length)
+            return false;
+        return true;
+    }`, to: `        if (other.model.rows.length !== this.model.rows.length)
+            return false;
+        return serializeTable(other.model) === serializeTable(this.model);
+    }
+    updateDOM(wrap) {
+        const width = this.model.header.length;
+        const texts = [this.model.header, ...this.model.rows].flatMap((row) => Array.from({ length: width }, (_, c) => row[c] ?? ''));
+        const cells = getAllCells(wrap);
+        if (wrap.querySelectorAll('th').length !== width || cells.length !== texts.length) return false;
+        if (cells.some((cell) => (getCellSource(cell).contentEditable === 'false') !== this.readOnly)) return false;
+        cells.forEach((cell, i) => {
+            if (i < width) cell.dataset.align = this.model.aligns[i] ?? '---';
+            // La cella in cui si scrive è già uguale al documento: non si tocca, e il cursore resta dov'è.
+            if (escapeCell(readCellSource(cell)) === escapeCell(texts[i])) return;
+            const source = getCellSource(cell);
+            cell.dataset.raw = texts[i];
+            renderCellSourceDecorated(source);
+            refreshCellPreview(cell);
+            if (source === source.ownerDocument.activeElement) placeCaretAtEnd(source);
+        });
+        return true;
+    }` },
   { from: `        else if (cursor.name === 'TableRow') {`,
     to: `        else if (cursor.name === 'TableDelimiter') {
             aligns = splitRowCells(state.sliceDoc(cursor.from, cursor.to));
