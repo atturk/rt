@@ -1,5 +1,26 @@
 # Novità di RT
 
+## 4.3.16b7 — 2027-01-02
+
+### Novità
+- Esportazione: una sola schermata per PDF, lezione .rt, fonti e Markdown, per una o più lezioni. Si apre con un clic su «Esporta», dalla lezione o dalla selezione.
+- PDF: anteprima del file vero. Margini e immagini si trascinano sul foglio; carattere, dimensione, interlinea e il resto si cambiano dal pannello, e si possono tenere come predefiniti.
+- PDF di più lezioni: «Salva e passa al successivo», «Salva tutti con impostazioni predefinite» oppure un solo PDF con i segnalibri.
+- PDF: le lezioni senza documento finale si preparano da lì, una o tutte insieme.
+- Arricchimento: la didascalia (testo alternativo) di un'immagine si modifica dalla barra delle immagini scelte; vale nel testo, nel visore e nel PDF. Vuota, torna quella automatica.
+- Esportazione: se chiudi per sbaglio il riquadro con «Salva» e «Condividi», «Riapri» lo riporta subito. Per 24 ore ritrovi i file in «Ultime esportazioni», l'orologio in alto nella schermata di esportazione, anche da un altro dispositivo e senza rifare il file.
+- Zen: l'icona del timer si può togliere; il timer resta con T.
+- Studio e zen: l'icona del timer può restare sempre dello stesso colore, senza seguire la barra.
+
+### Modifiche
+- Esportazione «Debug (senza media)» tolta dal menu: tornerà in Impostazioni › Avanzate.
+- Tempo di studio: con lo Studio aperto su due dispositivi lo stesso tempo conta una volta sola.
+- Stato delle unità e sessione di studio: cambiati su un dispositivo, si aggiornano subito anche sull'altro.
+- Condivisione: se chiudi il menu di condivisione senza scegliere, il riquadro resta aperto.
+- Condivisione di più lezioni da tablet o telefono: se lo scaricamento è lungo, basta premere di nuovo «Condividi», senza riscaricare.
+- Zen: T apre il timer anche con «Nascondi la barra mentre leggi».
+- Lavagna: «Scorri indietro fino al contenuto» è intero e al centro, non più tagliato a sinistra.
+
 ## 4.3.16b6 — 2027-01-01
 
 ### Novità
