@@ -14,6 +14,7 @@
 
 ### Modifiche
 - PDF e pagina della lezione: le tabelle sono disegnate come tabelle, non più come testo con le barre.
+- Editor della lezione: sotto una formula su riga propria o un riquadro di arricchimento il clic mette il cursore nel punto giusto; prima poteva finire qualche riga più in basso.
 - Editor della lezione: modificando una cella di una tabella non si perdono più gli spazi, l'allineamento delle colonne e le formule con le barre, come $|x|$, che facevano sparire l'ultima colonna. Il testo resta nella cella anche se nel frattempo la pagina scorre.
 - Esportazione «Debug (senza media)» tolta dal menu: tornerà in Impostazioni › Avanzate.
 - Tempo di studio: con lo Studio aperto su due dispositivi lo stesso tempo conta una volta sola.

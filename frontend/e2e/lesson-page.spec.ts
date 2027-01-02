@@ -221,6 +221,16 @@ test('formule: il LaTeX si vede reso nell’editor e torna in chiaro con il curs
   await expect(formulas).toHaveCount(2)
   await expect(formulas.first().locator('math')).toBeVisible()
   await expect(editor).not.toContainText('$E = mc^2$')
+  // Un vuoto tra due blocchi è un margine che CodeMirror non conta: da lì in giù i clic sbagliano riga.
+  const gaps = () => page.evaluate(() => {
+    const blocks = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="lesson-document"] .cm-content > *')).filter((el) => el.offsetHeight > 0)
+    return blocks.slice(1).flatMap((el, i) => {
+      const gap = el.getBoundingClientRect().top - blocks[i].getBoundingClientRect().bottom
+      return Math.abs(gap) > 1 ? [`${blocks[i].className} → ${el.className}: ${gap}`] : []
+    })
+  })
+  await expect(editor.locator('.rt-enrichment-slot:not(:empty)').first()).toBeAttached()
+  expect(await gaps()).toEqual([])
   // Il clic sulla formula porta il cursore dentro: tornano i delimitatori, come in Obsidian.
   await formulas.first().click()
   await expect(editor).toContainText('$E = mc^2$')
