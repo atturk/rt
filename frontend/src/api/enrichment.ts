@@ -35,8 +35,11 @@ export function useEnrichmentActions(id: number) {
   const edit = useMutation({ mutationFn: ({ id: element, ...body }: Schemas['ElementEdit'] & { id: string }) => unwrap(api.PUT('/api/v1/lessons/{lesson_id}/enrichment/{element_id}', {
     params: { path: { ...params.path, element_id: element } }, body,
   })), onSuccess: refresh })
+  const caption = useMutation({ mutationFn: ({ element, caption }: { element: string; caption: string }) => unwrap(api.PUT('/api/v1/lessons/{lesson_id}/enrichment/{element_id}/caption', {
+    params: { path: { ...params.path, element_id: element } }, body: { caption },
+  })), onSuccess: refresh })
   const cap = useMutation({ mutationFn: (body: Schemas['Cap']) => unwrap(api.PUT('/api/v1/lessons/{lesson_id}/enrichment/cap', { params, body })), onSuccess: refresh })
-  return { analyze, generate, action, edit, cap, refresh }
+  return { analyze, generate, action, edit, caption, cap, refresh }
 }
 
 export function useBatchEnrichment() {

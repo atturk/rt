@@ -832,6 +832,8 @@ class SystemIdle(BaseModel):
 class StudyTimeIn(BaseModel):
     unit_id: str = Field(min_length=1, max_length=64)
     seconds: float = Field(gt=0, le=120)
+    ago: float = Field(0, ge=0, le=86400, description="Secondi passati da quando questo tempo è finito")
+    client: str = Field("", max_length=64, description="La pagina che lo manda: due dispositivi insieme contano una volta sola")
 
 
 class DeleteStatusResult(BaseModel):

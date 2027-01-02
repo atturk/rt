@@ -65,6 +65,8 @@ IMAGE_PLACEMENT_FILE = "assets/images/placement.json"
 # Entra nell'impronta del build solo se esiste, così i documenti creati prima restano validi.
 DOCUMENT_EDITS_FILE = "document_edits.json"
 ENRICHMENT_MANIFEST = "assets/enrichment/manifest.json"
+# Didascalie delle immagini scritte dall'utente (rt.pipeline.image_captions): come sopra, solo se esiste.
+IMAGE_CAPTIONS_FILE = "assets/images/captions.json"
 
 # Input del documento finale: quello che cambia il testo dell'anteprima. science_issues.json
 # non c'è: una nuova review non cambia il documento finché non si decide sulle sue issue.
@@ -78,7 +80,7 @@ _LEGACY_BUILD_INPUT_FILES = ["segments.json", "outline.json", "draft.json", "sci
 PHASE_INPUT_FILES = {
     "rewrite": ["segments.json", "outline.json"],
     "review": ["draft.json", "segments.json"],
-    "build": BUILD_INPUT_FILES + [DOCUMENT_EDITS_FILE, ENRICHMENT_MANIFEST],
+    "build": BUILD_INPUT_FILES + [DOCUMENT_EDITS_FILE, ENRICHMENT_MANIFEST, IMAGE_CAPTIONS_FILE],
 }
 
 INPUT_LABELS = {
@@ -89,6 +91,7 @@ INPUT_LABELS = {
     IMAGE_PLACEMENT_FILE: "immagini",
     DOCUMENT_EDITS_FILE: "modifiche all'anteprima",
     ENRICHMENT_MANIFEST: "elementi grafici",
+    IMAGE_CAPTIONS_FILE: "didascalie",
 }
 
 
@@ -223,6 +226,8 @@ def compute_source_fingerprint(
             in_hashes.append("edits:" + compute_file_sha256(lesson_path(lesson_dir, DOCUMENT_EDITS_FILE)))
         if fs.isfile(lesson_path(lesson_dir, ENRICHMENT_MANIFEST)):
             in_hashes.append("enrichment:" + compute_file_sha256(lesson_path(lesson_dir, ENRICHMENT_MANIFEST)))
+        if fs.isfile(lesson_path(lesson_dir, IMAGE_CAPTIONS_FILE)):
+            in_hashes.append("captions:" + compute_file_sha256(lesson_path(lesson_dir, IMAGE_CAPTIONS_FILE)))
         from rt.core.state import read_info_yaml
         info_path = lesson_path(lesson_dir, "info.yaml")
         info = read_info_yaml(info_path) if fs.isfile(info_path) else {}
@@ -235,7 +240,7 @@ def compute_source_fingerprint(
 
 def _legacy_build_fingerprint(lesson_dir: str) -> Optional[str]:
     """Impronta del build nel formato precedente, valida solo senza immagini posizionate."""
-    if any(fs.isfile(lesson_path(lesson_dir, name)) for name in (IMAGE_PLACEMENT_FILE, DOCUMENT_EDITS_FILE, ENRICHMENT_MANIFEST)):
+    if any(fs.isfile(lesson_path(lesson_dir, name)) for name in (IMAGE_PLACEMENT_FILE, DOCUMENT_EDITS_FILE, ENRICHMENT_MANIFEST, IMAGE_CAPTIONS_FILE)):
         return None
     from rt.core.state import read_info_yaml
     info_path = lesson_path(lesson_dir, "info.yaml")
@@ -259,7 +264,7 @@ def accepted_fingerprints(lesson_dir: str, phase_name: str) -> List[str]:
 
 # Input facoltativi: registrati solo quando esistono, così il manifest delle lezioni che non li
 # usano resta quello di prima.
-OPTIONAL_INPUT_FILES = {DOCUMENT_EDITS_FILE, ENRICHMENT_MANIFEST}
+OPTIONAL_INPUT_FILES = {DOCUMENT_EDITS_FILE, ENRICHMENT_MANIFEST, IMAGE_CAPTIONS_FILE}
 
 
 def phase_input_hashes(lesson_dir: str, phase_name: str) -> Dict[str, str]:

@@ -135,7 +135,7 @@ export function ZenSettingsPanel({ onClose, hasNonYellowHighlight }: { onClose: 
           info="La lavagna sta accanto al paragrafo, e il testo le gira intorno. Vale anche nello Studio." />
         <PanelSwitch id="zen-previsione" label="Previsione accanto al titolo" checked={prediction} onChange={setPrediction} />
       </PanelSection>
-      <TimerRows view={timer} onChange={setTimer} prefix="zen" />
+      <TimerRows view={timer} onChange={setTimer} prefix="zen" canHideIcon />
       <TextRows text={text} prefix="zen" />
       <ZenShortcuts />
     </ScreenSettings>

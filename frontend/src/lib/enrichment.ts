@@ -44,3 +44,6 @@ export function ideaTooltip(element: Pick<IdeaFields, 'concept' | 'description'>
 const HTML_ASSET_VERSION = 'vista1'
 export const assetUrl = (lessonId: number, path: string) =>
   `/api/v1/lessons/${lessonId}/${path}${path.endsWith('.html') ? `?v=${HTML_ASSET_VERSION}` : ''}`
+
+/** Quello che si legge con l'elemento: la didascalia scritta dall'utente, altrimenti il titolo. */
+export const elementCaption = (element: { title: string; caption?: string | null }) => element.caption || element.title

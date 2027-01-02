@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 export type ZenPauseFlag = { left: number; seconds: number | null; ready: boolean; onOpen: () => void }
 
 export function ZenHeader({
-  title, settings, onSettings, onExit, hideBar = false, status, onStatus, pauseFlag, timerControl, timerStrip, timerHeight = 0, timerWide = false, splitControl,
+  title, settings, onSettings, onExit, hideBar = false, status, onStatus, pauseFlag, timerControl, timerStrip, timerHeight = 0, timerWide = false, timerIcon = true, splitControl,
 }: {
   title: string; settings: boolean; onSettings: (open: boolean) => void; onExit: () => void
   /** Con la barra chiusa non resta niente sullo schermo, neanche stato, bandierina e timer. */
@@ -28,6 +28,8 @@ export function ZenHeader({
   timerHeight?: number
   /** Il pulsante del timer contiene anche i numeri. */
   timerWide?: boolean
+  /** Spenta l'icona non occupa posto: resta solo il tasto T. */
+  timerIcon?: boolean
   splitControl?: ReactNode
 }) {
   const [prefs] = useRsvpPrefs()
@@ -112,8 +114,9 @@ export function ZenHeader({
     {pinnedStatus && renderStatusButton(true)}
     {pinnedStatus && renderFlag(true)}
     {timerStrip && (barOpen || !hideBar) && <div className={cn('fixed inset-x-0 z-[38]', barOpen ? 'top-[52px]' : 'top-0')}>{timerStrip}</div>}
-    {timerControl && (barOpen || !hideBar) && <div className="fixed right-2 z-[41] rounded-md bg-background/90" style={{ top: barOpen ? 8 : Math.max(8, belowTimer) }}>{timerControl}</div>}
-    <div ref={bar} className={cn('rt-zen-bar flex items-center gap-2 bg-background px-3', timerControl && (timerWide ? 'pr-24' : 'pr-[calc(var(--control-size)+1rem)]'))} data-open={barOpen || undefined}
+    {/* Nascosto, non tolto: T deve funzionare anche a barra chiusa. */}
+    {timerControl && <div className={cn('fixed right-2 z-[41] rounded-md bg-background/90', !barOpen && hideBar && 'invisible')} style={{ top: barOpen ? 8 : Math.max(8, belowTimer) }}>{timerControl}</div>}
+    <div ref={bar} className={cn('rt-zen-bar flex items-center gap-2 bg-background px-3', timerControl && timerIcon && (timerWide ? 'pr-24' : 'pr-[calc(var(--control-size)+1rem)]'))} data-open={barOpen || undefined}
       data-testid="zen-bar" onPointerEnter={event => { if (event.pointerType === 'mouse') show() }}
       onPointerLeave={event => {
         if (!(event.relatedTarget instanceof Element && event.relatedTarget.closest('.rt-zen-status, .rt-zen-flag'))) leave()

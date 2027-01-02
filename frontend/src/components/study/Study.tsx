@@ -7,6 +7,7 @@ import { AudioProvider, useLessonAudio } from '@/components/lesson/audio'
 import { commandShortcut, editorCommands, matchesShortcut, DEFAULT_SHORTCUTS, type ShortcutPreferences } from '@/components/lesson/markdownShortcuts'
 import { formatUnitAsMarkdown } from '@/lib/studyMarkdown'
 import { readCopyFormat, selectionHtml } from '@/lib/copyFormat'
+import { elementCaption } from '@/lib/enrichment'
 import { usePreference } from '@/lib/preferences'
 import { lessonNeighbors } from '@/lib/lessonNeighbors'
 import { LessonJumpTab } from '@/components/shared/LessonJump'
@@ -1381,6 +1382,7 @@ function StudyFlowInner({ lessons, onlyUnits = null, back }: {
             timerControl={reading && timerControl}
             timerStrip={reading && timerBar}
             timerHeight={timerHeight}
+            timerIcon={timerView.icon}
             timerWide={Boolean(timer.run) && timerDigits(timerView) === 'button'}
             splitControl={boardControl}
             hideBar={zenPrefs.hideBar}
@@ -2217,7 +2219,7 @@ function UnitEnrichmentList({ lessonId, unitId }: { lessonId: number; unitId: st
     <div className="mt-8 flex flex-col gap-6" data-testid="study-enrichment-elements">
       {unitElements.map((el) => (
         <div key={el.id} className="flex flex-col gap-2" data-testid={`study-enrichment-${el.id}`}>
-          <h3 className="text-body font-semibold text-foreground">{el.title}</h3>
+          <h3 className="text-body font-semibold text-foreground">{elementCaption(el)}</h3>
           <GeneratedElement
             element={el}
             lessonId={lessonId}

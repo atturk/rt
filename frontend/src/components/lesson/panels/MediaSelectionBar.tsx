@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Crop, ImageMinus, Info, PenLine, ScanEye, Trash2, WandSparkles } from 'lucide-react'
+import { ArrowDownToLine, Captions, Crop, ImageMinus, Info, PenLine, ScanEye, Trash2, WandSparkles } from 'lucide-react'
 
 import { IconButton } from '@/components/ui/icon-button'
 import { SelectionBar } from '@/components/ui/selection-bar'
@@ -16,6 +16,8 @@ export interface MediaSelectionBarProps {
   onRemoveFromText: () => void
   onDelete: () => void
   onInfo?: () => void
+  canCaption?: boolean
+  onCaption?: () => void
   onBoard?: () => void
   onSelectAll?: () => void
   onClearSelection?: () => void
@@ -34,6 +36,8 @@ export function MediaSelectionBar({
   onRemoveFromText,
   onDelete,
   onInfo,
+  canCaption,
+  onCaption,
   onBoard,
 }: MediaSelectionBarProps) {
   if (selectedCount === 0) return null
@@ -53,6 +57,13 @@ export function MediaSelectionBar({
           unavailable={canCrop ? undefined : 'Solo con una immagine'}
           onClick={canCrop ? onInfo : undefined}
           data-testid="info-media-button"
+        />}
+        {onCaption && <IconButton
+          icon={Captions}
+          label="Modifica didascalia"
+          unavailable={canCaption ? undefined : 'Solo con una immagine'}
+          onClick={canCaption ? onCaption : undefined}
+          data-testid="caption-media-button"
         />}
         <IconButton
           icon={ScanEye}

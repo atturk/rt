@@ -13,6 +13,7 @@ import {
   materialSourceId,
   deleteMedia,
   removeFromText,
+  setImageCaption,
   useAddImages,
   useLessonImages,
   useRefreshImages,
@@ -46,12 +47,14 @@ import {
   EDITOR_MOVE_IMAGE_TO_UNIT_EVENT,
   EDITOR_REMOVE_IMAGE_FROM_UNIT_EVENT,
   EDITOR_REMOVE_IMAGE_OCCURRENCE_EVENT,
+  EDITOR_REPLACE_IMAGE_EVENT,
   EDITOR_REQUEST_CURSOR_STATE_EVENT,
 } from '../lessonImages'
 import { MediaGallery } from './MediaGallery'
 import { groupMediaImages, sectionTitlesFromMarkdown, unitsFromMarkdown, type MediaGrouping } from './mediaGalleryUtils'
 import { MediaSelectionBar } from './MediaSelectionBar'
 import { ImageInfoModal, type ImageInfoTarget } from '@/components/images/ImageInfoModal'
+import { ImageCaptionDialog } from '@/components/images/ImageCaptionDialog'
 import { DescribeHintDialog } from '@/components/images/DescribeHintDialog'
 import { usePreference } from '@/lib/preferences'
 import { useMarkEnrichmentPanelOpen } from '@/lib/enrichmentPanelOpen'
@@ -110,6 +113,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const refreshImages = useRefreshImages(id)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [infoTarget, setInfoTarget] = useState<ImageInfoTarget | null>(null)
+  const [captionImage, setCaptionImage] = useState<LessonImage | null>(null)
   const [describeHint, setDescribeHint] = useState(false)
   const [hideDescribeHint, setHideDescribeHint] = usePreference<boolean>('images.describe-hint', false)
   const classifier = useQuery({ queryKey: ['classifier-settings'], queryFn: () => unwrap(api.GET('/api/v1/settings/classifier')), staleTime: 60_000 })
@@ -125,7 +129,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
   const ideasEnabled = hasRewrite || lessonQuery.data === undefined
   const ideasLoading = ideasEnabled && ideasQuery.isPending
   const ideasError = ideasEnabled && ideasQuery.isError
-  const { analyze, generate, action, refresh: refreshEnrichment } = useEnrichmentActions(id)
+  const { analyze, generate, action, caption: elementCaption, refresh: refreshEnrichment } = useEnrichmentActions(id)
 
   const [openUpload, setOpenUpload] = useState(false)
   const [uploadFiles, setUploadFiles] = useState<File[]>([])
@@ -353,6 +357,24 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
     setInfoTarget({ lessonId: id, name: selected.name })
   }
 
+  const captionSelected = selectedNames.size === 1 ? imageList.find((i) => selectedNames.has(i.name)) : undefined
+  const saveCaption = async (image: LessonImage, caption: string) => {
+    const element = enrichmentByName.get(image.name)
+    if (element) {
+      await elementCaption.mutateAsync({ element: element.id, caption })
+    } else {
+      // Con l'editor aperto il testo lo cambia l'editor, come per Togli ed Elimina.
+      const saved = await setImageCaption(id, image.name, caption, !editorEditable)
+      if (editorEditable) {
+        window.dispatchEvent(new CustomEvent(EDITOR_REPLACE_IMAGE_EVENT, {
+          detail: { originalName: saved.name, newName: saved.name, newAltText: saved.alt_text },
+        }))
+      }
+    }
+    setSelectedNames(new Set())
+    void refreshImages()
+  }
+
   const describeSelected = async () => {
     const names = undescribedSelected.map((img) => img.name)
     if (!names.length) return
@@ -444,7 +466,7 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
 
   const handleBoard = async () => {
     const items = imageList.filter((i) => selectedNames.has(i.name) && i.url)
-      .map((i) => ({ key: i.name, url: i.url, label: i.slide_title || i.alt_text || i.name, unit: i.units?.[0] }))
+      .map((i) => ({ key: i.name, url: i.url, label: i.caption || i.slide_title || i.alt_text || i.name, unit: i.units?.[0] }))
     setSelectedNames(new Set())
     try {
       const { addToClosedBoard } = await import('@/components/board/images')
@@ -1025,11 +1047,14 @@ export function EnrichmentPanel({ lessonId }: { lessonId?: number }) {
           onRemoveFromText={handleRemoveFromText}
           onDelete={() => setConfirmDelete(true)}
           onInfo={handleInfo}
+          canCaption={Boolean(captionSelected?.url)}
+          onCaption={() => setCaptionImage(captionSelected ?? null)}
           onBoard={() => void handleBoard()}
           onSelectAll={() => setSelectedNames(new Set(imageList.map((i) => i.name)))}
           onClearSelection={() => setSelectedNames(new Set())}
         />
         <ImageInfoModal target={infoTarget} onClose={() => setInfoTarget(null)} />
+        <ImageCaptionDialog image={captionImage} onClose={() => setCaptionImage(null)} onSave={(caption) => saveCaption(captionImage!, caption)} />
         <DescribeHintDialog open={describeHint} onCancel={() => setDescribeHint(false)}
           onConfirm={(hide) => { setDescribeHint(false); if (hide) setHideDescribeHint(true); void describeSelected() }} />
         <ConfirmDialog

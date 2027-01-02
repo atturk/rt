@@ -643,12 +643,14 @@ async def app_sse_stream(after: int, keepalive: float = SSE_KEEPALIVE_SECONDS, p
                          lifetime: Optional[float] = None, request: Optional[Request] = None) -> AsyncIterator[str]:
     """Eventi di tutti i job dopo after come SSE (evento 'job'), per il canale live della web
     app; l'evento 'computer' avvisa che sul computer è cambiata la lezione aperta,
-    l'evento 'review' che un ripasso è andato avanti. L'id di partenza va subito al browser, così una riconnessione (Last-Event-ID) riprende
-    senza buchi. Asincrono: mentre aspetta non tiene un thread."""
+    'review' che un ripasso è andato avanti, 'study' che è cambiato lo stato di un'unità
+    o la sessione di studio. L'id di partenza va subito al browser, così una riconnessione
+    (Last-Event-ID) riprende senza buchi. Asincrono: mentre aspetta non tiene un thread."""
     lifetime = SSE_APP_STREAM_SECONDS if lifetime is None else lifetime
-    from rt.services import computer_lesson, shared_review
+    from rt.services import computer_lesson, shared_review, study_changes
     cursor = after
-    computer, review = computer_lesson.version(), shared_review.version()
+    live = {"computer": computer_lesson.version, "review": shared_review.version, "study": study_changes.version}
+    seen = {name: version() for name, version in live.items()}
     yield f"retry: 3000\nid: {cursor}\n\n"
     start = last_sent = time.monotonic()
     while time.monotonic() - start < lifetime and not _server_exiting(request):
@@ -656,14 +658,11 @@ async def app_sse_stream(after: int, keepalive: float = SSE_KEEPALIVE_SECONDS, p
         for cursor, block in blocks:
             yield block
         now = time.monotonic()
-        if computer != computer_lesson.version():
-            computer = computer_lesson.version()
-            yield "event: computer\ndata: {}\n\n"
-            last_sent = now
-        if review != shared_review.version():
-            review = shared_review.version()
-            yield "event: review\ndata: {}\n\n"
-            last_sent = now
+        for name, version in live.items():
+            if seen[name] != version():
+                seen[name] = version()
+                yield f"event: {name}\ndata: {{}}\n\n"
+                last_sent = now
         if blocks:
             last_sent = now
             continue

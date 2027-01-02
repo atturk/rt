@@ -10,6 +10,7 @@ import { useEffect } from 'react'
 
 import { isPageHidden, onVisibilityChange } from '@/lib/visibility'
 import { lessonKeys, queryKeys, reviewKeys } from './hooks'
+import { unsavedStatuses } from './pageClient'
 import type { paths } from './schema'
 
 const EVENTS_PATH = '/api/v1/events' satisfies keyof paths
@@ -81,7 +82,7 @@ function invalidateJobQueries(client: QueryClient) {
 // aver perso un aggiornamento mentre lo stream era chiuso.
 const JOB_QUERY_ROOTS = new Set([
   queryKeys.allLessons[0], 'lesson', 'jobs', 'job', 'calendar', 'enrichment', 'outline',
-  'images', 'classifier', 'relevance', 'recall', 'recall-subject', 'recall-types', queryKeys.costs[0],
+  'images', 'classifier', 'relevance', 'recall', 'recall-subject', 'recall-types', 'study-plan', queryKeys.costs[0],
 ])
 
 function catchUpJobQueries(client: QueryClient) {
@@ -89,6 +90,15 @@ function catchUpJobQueries(client: QueryClient) {
     type: 'active',
     predicate: ({ queryKey }) => JOB_QUERY_ROOTS.has(String(queryKey[0])),
   })
+}
+
+/** Stati delle unità e sessione di studio, cambiati magari da un altro dispositivo. */
+function studyChanged(client: QueryClient) {
+  // Con uno stato appena scelto qui si aspetta: salvandolo lo Studio rilegge tutto.
+  if (unsavedStatuses.count) return
+  void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === 'recall' && queryKey[2] === 'study' })
+  void client.invalidateQueries({ queryKey: ['study-plan'] })
+  void client.invalidateQueries({ queryKey: queryKeys.allLessons })
 }
 
 /** Gli eventi arrivano a raffiche (una per unità): si invalida al massimo ogni FLUSH_MS. */
@@ -146,12 +156,14 @@ export function useLiveUpdates(enabled: boolean) {
       const url = lastId === null ? EVENTS_PATH : `${EVENTS_PATH}?after=${encodeURIComponent(lastId)}`
       const es = new EventSource(url, { withCredentials: true })
       source = es
+      const reopened = reconnecting
       let catchUp = reconnecting && lastId === null
       reconnecting = true
       const computerChanged = () => void client.invalidateQueries({ queryKey: ['computer'] })
       es.addEventListener('computer', computerChanged)
       const reviewChanged = () => void client.invalidateQueries({ queryKey: ['review'] })
       es.addEventListener('review', reviewChanged)
+      es.addEventListener('study', () => studyChanged(client))
       es.onopen = () => {
         retryMs = RETRY_MIN_MS
         computerChanged()
@@ -162,6 +174,7 @@ export function useLiveUpdates(enabled: boolean) {
           catchUpJobQueries(client)
         } else {
           invalidateJobQueries(client)
+          if (reopened) studyChanged(client)
         }
       }
       es.addEventListener('job', (message: MessageEvent<string>) => {

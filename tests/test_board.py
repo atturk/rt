@@ -223,11 +223,12 @@ def test_stamps_are_unit_media_and_keep_their_place(api_client, lesson):
     assert unit_media.describe_missing(path, force_mock=True) == 0
     assert "punto" not in unit_media.media_context_for_unit(path, "1.1", "1")
 
+    assert api_client.put(f"{base}/media/caption", json={"name": first["image"], "caption": "Schema del ciclo"}).status_code == 200
     changed = api_client.put(f"{base}/stamps/{first['id']}", **_stamp(side="left", offset=40)).json()
     assert changed["id"] == first["id"] and changed["image"] != first["image"]
     assert [(s["id"], s["side"]) for s in unit()["stamps"]] == [(first["id"], "left"), (second["id"], "right")]
-    names = {i["name"] for i in api_client.get(f"{base}/images").json()["images"]}
-    assert first["image"] not in names and changed["image"] in names
+    captions = {i["name"]: i["caption"] for i in api_client.get(f"{base}/images").json()["images"]}
+    assert first["image"] not in captions and captions[changed["image"]] == "Schema del ciclo"
 
     assert api_client.delete(f"{base}/stamps/{first['id']}").status_code == 204
     assert api_client.delete(f"{base}/stamps/{first['id']}").status_code == 404

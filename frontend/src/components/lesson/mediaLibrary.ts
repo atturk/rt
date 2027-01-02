@@ -1,7 +1,7 @@
 import type { Element as EnrichmentElement } from '@/api/enrichment'
 import type { LessonImage } from '@/api/images'
 import type { ImageItem } from '@/components/images/imageUtils'
-import { assetUrl, kindLabel } from '@/lib/enrichment'
+import { assetUrl, elementCaption, kindLabel } from '@/lib/enrichment'
 
 /** I media dell'Arricchimento includono i materiali non assegnati e gli elementi generati. */
 export function lessonMediaLibrary(lessonId: number, images: LessonImage[], elements: EnrichmentElement[]) {
@@ -17,8 +17,10 @@ export function lessonMediaLibrary(lessonId: number, images: LessonImage[], elem
         url: el.asset_image ? assetUrl(lessonId, el.asset_image) : '',
         source_name: 'Arricchimento',
         source: 'enrichment',
-        alt_text: el.title || `${kindLabel(el.kind)} ${el.unit_id}`,
+        alt_text: elementCaption(el) || `${kindLabel(el.kind)} ${el.unit_id}`,
         slide_title: el.title || '',
+        caption: el.caption || '',
+        caption_auto: el.title || '',
         units: [el.unit_id],
         in_document: el.status !== 'dismissed',
         in_assets: true,
@@ -51,7 +53,7 @@ export function mediaViewerItems(
       snapshotUrl: isInteractive ? img.url : undefined,
       alt: img.alt_text || img.name,
       text: img.text_excerpt || undefined,
-      caption: element?.title || img.slide_title || undefined,
+      caption: (element && elementCaption(element)) || img.caption || img.slide_title || undefined,
       subtitle: element ? (title ? `${element.unit_id} · ${title}` : element.unit_id) : undefined,
       docName: img.source_name || img.source || 'Media',
       pageNumber: img.page ?? undefined,

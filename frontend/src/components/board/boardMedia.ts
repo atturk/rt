@@ -21,6 +21,6 @@ export function useLessonBoardMedia(lessonId: number, elements?: EnrichmentEleme
   const { data } = useLessonImages(lessonId, enabled)
   return useMemo(() => data ? lessonMediaLibrary(lessonId, data.images, elements ?? []).images
     .filter((image) => image.url)
-    .map((image) => ({ key: image.name, url: image.url, label: image.slide_title || image.alt_text || image.name, unit: image.units?.[0] })) : null,
+    .map((image) => ({ key: image.name, url: image.url, label: image.caption || image.slide_title || image.alt_text || image.name, unit: image.units?.[0] })) : null,
   [lessonId, data, elements])
 }

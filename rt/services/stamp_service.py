@@ -20,6 +20,7 @@ from rt.core.process_lock import LessonBusy, lesson_work_lock
 from rt.db.session import session_scope
 from rt.pipeline.add_images import (compute_image_hash, get_images_dir, load_image_descriptions,
                                     save_image_descriptions, save_raw_image)
+from rt.pipeline.image_captions import load_image_captions, save_image_caption
 from rt.pipeline.image_placement import load_image_placement, save_image_placement
 from rt.services import board_service
 from rt.services.editor_media_service import MAX_IMAGE_BYTES, _guard, _strip_placement
@@ -158,6 +159,11 @@ def save(lesson_id: int, lesson_dir: str, data: dict, light: bytes, dark: bytes,
             placement["units"].setdefault(data["unit_id"], []).append(image_hash)
             save_image_placement(lesson_dir, placement["macros"], placement["carousel"], units=placement["units"])
         if previous:
+            # La didascalia scritta dall'utente segue la stampa, che ora è un'altra immagine.
+            caption = load_image_captions(lesson_dir).get(previous["hash"])
+            if caption:
+                save_image_caption(lesson_dir, image_hash, caption)
+                save_image_caption(lesson_dir, previous["hash"], None)
             _remove_image(lesson_dir, descriptions, previous["hash"])
     return _view(stamp, data["unit_id"], os.path.basename(relative))
 

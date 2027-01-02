@@ -782,3 +782,37 @@ it('nasconde il badge unplaced-count quando tutte le voci sono collocate', async
 })
 
 
+
+it('modifica la didascalia di un’immagine e di un elemento generato; con l’editor aperto il testo lo cambia l’editor', async () => {
+  mockApi()
+  const put = vi.spyOn(api, 'PUT').mockResolvedValue(ok({ name: 'img1.png', path: 'assets/images/img1.png', url: '', alt_text: 'Aorta — img1.png' }) as never)
+  const replaced = vi.fn()
+  window.addEventListener('rt-editor-replace-image', replaced)
+  renderPanel()
+  const edit = async (cell: string, text: string) => {
+    fireEvent.click((await screen.findByTestId(cell)).querySelector('button')!)
+    fireEvent.click(await screen.findByTestId('caption-media-button'))
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Didascalia' }), { target: { value: text } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salva' }))
+    await waitFor(() => expect(screen.queryByTestId('media-selection-bar')).not.toBeInTheDocument())
+  }
+
+  await edit('media-cell-img1.png', 'Aorta')
+  expect(put).toHaveBeenLastCalledWith('/api/v1/lessons/{lesson_id}/media/caption', expect.objectContaining({
+    body: { name: 'img1.png', caption: 'Aorta', update_document: true },
+  }))
+  expect(replaced).not.toHaveBeenCalled()
+
+  act(() => { window.dispatchEvent(new CustomEvent('rt-editor-cursor-state', { detail: { hasCursor: true, editable: true } })) })
+  await edit('media-cell-img1.png', 'Aorta')
+  expect(put).toHaveBeenLastCalledWith('/api/v1/lessons/{lesson_id}/media/caption', expect.objectContaining({
+    body: { name: 'img1.png', caption: 'Aorta', update_document: false },
+  }))
+  expect((replaced.mock.calls[0][0] as CustomEvent).detail).toEqual({ originalName: 'img1.png', newName: 'img1.png', newAltText: 'Aorta — img1.png' })
+
+  await edit('media-cell-gap.png', 'Gap anionico')
+  expect(put).toHaveBeenLastCalledWith('/api/v1/lessons/{lesson_id}/enrichment/{element_id}/caption', {
+    params: { path: { lesson_id: 5, element_id: 'el-3' } }, body: { caption: 'Gap anionico' },
+  })
+  window.removeEventListener('rt-editor-replace-image', replaced)
+})

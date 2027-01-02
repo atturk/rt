@@ -6323,6 +6323,17 @@
             ],
             "title": "Brief"
           },
+          "caption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption"
+          },
           "check": {
             "anyOf": [
               {
@@ -6512,6 +6523,19 @@
           "kind"
         ],
         "title": "Element",
+        "type": "object"
+      },
+      "ElementCaption": {
+        "properties": {
+          "caption": {
+            "default": "",
+            "description": "Didascalia; vuota torna al titolo",
+            "maxLength": 300,
+            "title": "Caption",
+            "type": "string"
+          }
+        },
+        "title": "ElementCaption",
         "type": "object"
       },
       "ElementEdit": {
@@ -7096,6 +7120,44 @@
           "ignorata"
         ],
         "title": "IgnoreRequest",
+        "type": "object"
+      },
+      "ImageCaptionRequest": {
+        "properties": {
+          "caption": {
+            "default": "",
+            "description": "Didascalia; vuota rimette quella automatica",
+            "maxLength": 300,
+            "title": "Caption",
+            "type": "string"
+          },
+          "lease_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lease Token"
+          },
+          "name": {
+            "description": "Nome o identificativo dell'immagine",
+            "title": "Name",
+            "type": "string"
+          },
+          "update_document": {
+            "default": true,
+            "description": "False se il testo lo cambia l'editor aperto",
+            "title": "Update Document",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ImageCaptionRequest",
         "type": "object"
       },
       "ImageInfo": {
@@ -8622,6 +8684,30 @@
             "default": "",
             "title": "Alt Text",
             "type": "string"
+          },
+          "caption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Didascalia scritta dall'utente; assente se è quella automatica",
+            "title": "Caption"
+          },
+          "caption_auto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Didascalia automatica, che torna se quella dell'utente si toglie",
+            "title": "Caption Auto"
           },
           "crop_index": {
             "anyOf": [
@@ -16276,6 +16362,21 @@
       },
       "StudyTimeIn": {
         "properties": {
+          "ago": {
+            "default": 0,
+            "description": "Secondi passati da quando questo tempo è finito",
+            "maximum": 86400.0,
+            "minimum": 0.0,
+            "title": "Ago",
+            "type": "number"
+          },
+          "client": {
+            "default": "",
+            "description": "La pagina che lo manda: due dispositivi insieme contano una volta sola",
+            "maxLength": 64,
+            "title": "Client",
+            "type": "string"
+          },
           "seconds": {
             "exclusiveMinimum": 0.0,
             "maximum": 120.0,
@@ -28855,6 +28956,114 @@
         ]
       }
     },
+    "/api/v1/lessons/{lesson_id}/enrichment/{element_id}/caption": {
+      "put": {
+        "operationId": "caption_api_v1_lessons__lesson_id__enrichment__element_id__caption_put",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "element_id",
+            "required": true,
+            "schema": {
+              "title": "Element Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElementCaption"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrichmentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Caption",
+        "tags": [
+          "arricchimento"
+        ]
+      }
+    },
     "/api/v1/lessons/{lesson_id}/export": {
       "get": {
         "description": "Usa il documento finale se esiste ed è aggiornato; altrimenti, con la bozza pronta, l'anteprima che il build produrrebbe ora: il nome dei file contiene \"(anteprima)\" e lo zip ha un LEGGIMI che lo spiega.",
@@ -29974,6 +30183,105 @@
           }
         ],
         "summary": "File di una pagina dei materiali",
+        "tags": [
+          "immagini"
+        ]
+      }
+    },
+    "/api/v1/lessons/{lesson_id}/media/caption": {
+      "put": {
+        "operationId": "put_media_caption_api_v1_lessons__lesson_id__media_caption_put",
+        "parameters": [
+          {
+            "description": "Id della lezione (da GET /lessons)",
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "description": "Id della lezione (da GET /lessons)",
+              "title": "Lesson Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageCaptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditorImage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Autenticazione mancante o non valida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "CSRF non valido"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Risorsa non trovata"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflitto (es. job in corso sulla lezione)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Richiesta non valida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cambia la didascalia (testo alternativo) di un'immagine, ovunque compaia nella lezione",
         "tags": [
           "immagini"
         ]

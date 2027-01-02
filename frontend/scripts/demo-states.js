@@ -39,6 +39,8 @@
       ['timer-barra-sottile', 'barra bassa, numeri nel pulsante', '{studio}', 'timer-giallo'],
       ['timer-senza-barra', 'solo il pulsante', '{studio}', 'timer-giallo'],
       ['timer-senza-numeri', 'solo il colore', '{studio}', 'timer-giallo'],
+      ['timer-icona-neutra', 'icona sempre dello stesso colore', '{studio}', 'timer-giallo'],
+      ['timer-senza-icona', 'zen senza icona, solo la barra', '{studio}', 'zen,timer-giallo'],
     ],
     'App desktop': [
       ['app', 'finestra dell’app: backup, permessi, diagnostica, condivisione', '/impostazioni/avanzate'],
@@ -171,9 +173,10 @@
   if (on('lavagna-flottante')) preferences['study.lavagna-flottante'] = true
   const view = Object.entries({
     'barra-alta': [125, true, 'bar'], 'barra-sottile': [40, true, 'button'], 'senza-barra': [0, true, 'button'], 'senza-numeri': [100, false, 'bar'],
+    'icona-neutra': [100, true, 'bar', { tint: false }], 'senza-icona': [100, true, 'bar', { icon: false }],
   }).find(([name]) => on(`timer-${name}`))?.[1]
   if (on('ripasso-spento')) preferences['recall.daily'] = false
-  if (view) preferences['study.timer-studio'] = preferences['study.timer-zen'] = { height: view[0], digits: view[1], place: view[2] }
+  if (view) preferences['study.timer-studio'] = preferences['study.timer-zen'] = { height: view[0], digits: view[1], place: view[2], ...view[3] }
 
   /** Le risposte che uno stato riscrive: [stati, metodo, percorso, risposta]. */
   const change = (body) => async (request) => {
